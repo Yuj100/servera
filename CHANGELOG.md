@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Penpot template.** Design and prototype as a team, in one step: Penpot with its exporter on
+  Postgres and Valkey, with its files in a bucket, and its first profile's password generated, so
+  no stranger can register or sign in first.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

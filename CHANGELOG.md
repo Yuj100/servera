@@ -35,6 +35,9 @@ How to write an entry:
 
 ### Fixed
 
+- **Scheduled backups past their retention are removed again.** Since v0.1.0-rc.4 every pruning
+  run failed before removing anything, so old scheduled backups stayed on disk and off-site.
+
 - **A domain whose server is offline says so.** When every server running a service has been gone
   for a while, its domain answers at once with "503: the server running this service is offline"
   (and `Retry-After`), instead of trying for six seconds and returning an empty 502, or a 404 once

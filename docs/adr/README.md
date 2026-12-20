@@ -92,6 +92,7 @@ record supersedes an earlier one.
 | [0084](0084-a-persons-picture.md) | A person's picture | Accepted |
 | [0085](0085-servers-without-a-public-address.md) | Servers without a public address | Accepted |
 | [0086](0086-an-installation-with-no-public-server.md) | An installation with no public server: Cloudflare Tunnel | Accepted |
+| [0088](0088-a-mac-as-a-server-in-one-click.md) | A Mac as a server, in one click | Accepted |
 
 ## Template
 

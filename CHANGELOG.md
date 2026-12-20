@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.31 (2026-12-20)
+
+A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old
+backups are pruned again.
+
 ### Added
 
 - **changedetection.io template.** Watch web pages for changes and get notified by email, ntfy or

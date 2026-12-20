@@ -17,6 +17,13 @@ How to write an entry:
 
 ### Added
 
+### Added
+
+- **Outline template.** A team wiki and knowledge base with real-time editing, in one step:
+  Outline on Postgres, Redis and a bucket for its files, signing in through your OpenID Connect
+  provider (the Pocket ID or Keycloak template) or with emailed links. Its workspace is created
+  before it serves, so no stranger can claim it.
+
 - **Apache Superset template.** Dashboards, charts and SQL exploration over your databases, in one
   step: Superset with its Postgres and Valkey, and its admin created with a generated password
   before it serves, so no one else can sign in first.

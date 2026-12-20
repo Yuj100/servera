@@ -17,6 +17,10 @@ How to write an entry:
 
 ### Added
 
+- **changedetection.io template.** Watch web pages for changes and get notified by email, ntfy or
+  a webhook, in one step: changedetection.io with a headless browser for pages that need
+  JavaScript, and its sign-in password generated, so no one can read or change your watches.
+
 - **Servers behind a router.** A computer at home or in an office (a mini PC, a Raspberry Pi, a box
   with a GPU, an Ubuntu VM on a Mac) joins your installation with nothing opened on its router:
   Servers → Add Server → Behind a router. It runs only the services you move to it, reached on their

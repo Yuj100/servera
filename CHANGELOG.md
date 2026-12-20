@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Chatwoot template.** A shared inbox for website live chat, email and social messages, with a
+  help center, in one step: Chatwoot and Sidekiq on Postgres and Redis, with attachments in a
+  bucket, set up with its super admin's password generated, so its onboarding page is never open
+  to strangers.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

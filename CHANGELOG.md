@@ -43,6 +43,10 @@ How to write an entry:
   Redis, its files in a bucket, and its first user, organisation, project and API keys made from
   generated secrets, with sign-up off.
 
+- **Penpot template.** Design and prototype as a team, in one step: Penpot with its exporter on
+  Postgres and Valkey, with its files in a bucket, and its first profile's password generated, so
+  no stranger can register or sign in first.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

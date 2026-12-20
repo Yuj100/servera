@@ -33,6 +33,11 @@ How to write an entry:
   bucket, set up with its super admin's password generated, so its onboarding page is never open
   to strangers.
 
+- **LibreChat template.** A ChatGPT-style chat for OpenAI, Anthropic, Google and many more
+  providers at once, in one step: LibreChat on MongoDB with Meilisearch for search and its files in
+  a bucket, set up with its admin's password generated and sign-up off, so no stranger can make an
+  account.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

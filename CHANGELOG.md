@@ -17,6 +17,11 @@ How to write an entry:
 
 ### Added
 
+- **Previews can start their databases from a backup.** Under Settings → Previews, a project admin
+  chooses, for each database of the base environment, a backup that new previews of pull requests
+  from the same repository restore before their apps deploy, so migrations and reviews run on
+  realistic data. Pull requests from forks always start empty, and the choice is in the audit log.
+
 - **Apache Superset template.** Dashboards, charts and SQL exploration over your databases, in one
   step: Superset with its Postgres and Valkey, and its admin created with a generated password
   before it serves, so no one else can sign in first.

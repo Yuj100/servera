@@ -21609,6 +21609,12 @@
           "repo": {
             "type": "string"
           },
+          "seeds": {
+            "items": {
+              "$ref": "#/components/schemas/SeedState"
+            },
+            "type": "array"
+          },
           "state": {
             "enum": [
               "active",
@@ -21673,6 +21679,29 @@
         ],
         "type": "object"
       },
+      "PreviewDatabase": {
+        "properties": {
+          "engine": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seed": {
+            "$ref": "#/components/schemas/PreviewSeedChoice"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "engine"
+        ],
+        "type": "object"
+      },
       "PreviewGitHub": {
         "properties": {
           "app": {
@@ -21692,6 +21721,50 @@
         ],
         "type": "object"
       },
+      "PreviewSeed": {
+        "properties": {
+          "backupId": {
+            "description": "A successful logical backup of the service in the base environment.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "backupId"
+        ],
+        "type": "object"
+      },
+      "PreviewSeedChoice": {
+        "properties": {
+          "backupId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "missing": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "backupId",
+          "createdAt",
+          "sizeBytes",
+          "missing"
+        ],
+        "type": "object"
+      },
       "PreviewSettings": {
         "properties": {
           "baseEnvironmentId": {
@@ -21703,6 +21776,12 @@
           },
           "limit": {
             "type": "integer"
+          },
+          "seeds": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewSeed"
+            },
+            "type": "array"
           },
           "sleepMinutes": {
             "maximum": 1440,
@@ -21725,6 +21804,12 @@
           },
           "base": {
             "$ref": "#/components/schemas/Environment"
+          },
+          "databases": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewDatabase"
+            },
+            "type": "array"
           },
           "github": {
             "$ref": "#/components/schemas/PreviewGitHub"
@@ -21757,7 +21842,8 @@
           "repos",
           "apps",
           "github",
-          "unread"
+          "unread",
+          "databases"
         ],
         "type": "object"
       },
@@ -22161,6 +22247,12 @@
           },
           "limit": {
             "type": "integer"
+          },
+          "seeds": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewSeed"
+            },
+            "type": "array"
           },
           "sleepMinutes": {
             "maximum": 1440,
@@ -23711,6 +23803,45 @@
           "id",
           "userName",
           "active"
+        ],
+        "type": "object"
+      },
+      "SeedState": {
+        "properties": {
+          "backupCreatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "backupId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "restoring",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceId",
+          "serviceName",
+          "backupId",
+          "backupCreatedAt",
+          "state"
         ],
         "type": "object"
       },

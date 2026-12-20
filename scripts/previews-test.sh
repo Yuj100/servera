@@ -14,6 +14,9 @@
 #      gets a preview
 #   4. a preview deleted by hand is not made again while its pull request stays open
 #   5. turning previews off deletes them
+#   6. with a backup chosen for Postgres and MySQL (ADR 0087), a new same-repository preview's
+#      databases hold production's rows and its app deploys only after them; a fork's approved
+#      preview starts empty; choosing the seeds is in the audit log
 set -euo pipefail
 
 URL=${SERVERA_URL:-http://servera.localhost}
@@ -54,7 +57,9 @@ pr() { # number head-ref head-sha base-ref head-repo
   printf '{"number":%s,"title":"Change %s","html_url":"https://github.com/%s/pull/%s","user":{"login":"someone"},"head":{"ref":"%s","sha":"%s","repo":{"full_name":"%s"}},"base":{"ref":"%s","repo":{"full_name":"%s","default_branch":"main"}}}' \
     "$1" "$1" "$REPO" "$1" "$2" "$3" "$5" "$4" "$REPO"
 }
-pulls() { local IFS=,; echo "[$*]" >"$WORK/gh/repos/$REPO/pulls"; }
+# Written aside and renamed into place: the fake API reads the file through a bind mount, and one
+# rewritten in place could be read empty for a moment (a pull request "closed" for one poll).
+pulls() { local IFS=,; echo "[$*]" >"$WORK/gh/repos/$REPO/.pulls.next" && mv "$WORK/gh/repos/$REPO/.pulls.next" "$WORK/gh/repos/$REPO/pulls"; }
 pulls
 docker rm -f "$FAKE" >/dev/null 2>&1 || true
 docker run -d --name "$FAKE" --network servera-system -v "$WORK/gh:/srv:ro" python:3.13-alpine \
@@ -67,11 +72,12 @@ SHA44=$(tag_commit v0.44.0)
 SHA43=$(tag_commit v0.43.0)
 [ -n "$SHA44" ] && [ -n "$SHA43" ] || fail "cannot read $REPO's tags"
 
-step "A project: a Flask app from $REPO@v0.45.0 with its Postgres, on a domain"
+step "A project: a Flask app from $REPO@v0.45.0 with its Postgres and a MySQL, on a domain"
 RES=$(api POST /projects "{\"name\":\"$NAME\"}")
 P=$(echo "$RES" | json 'd["project"]["id"]')
 PROD=$(echo "$RES" | json 'd["environment"]["id"]')
 DB=$(api POST "/projects/$P/services" '{"template":"postgres","deploy":true}' | json 'd["id"]')
+MY=$(api POST "/projects/$P/services" '{"template":"mysql","deploy":true}' | json 'd["id"]')
 WEB=$(api POST "/projects/$P/services" "{\"name\":\"web\",\"source\":{\"type\":\"repo\",\"repo\":\"$REPO\",\"branch\":\"v0.45.0\",\"rootDir\":\"examples/python-flask\"},\"variables\":{\"DATABASE_URL\":\"\${{Postgres.DATABASE_URL}}\"}}" | json 'd["id"]')
 api POST "/services/$WEB/domains?environment=$PROD" '{}' >/dev/null
 api POST "/services/$WEB/deployments?environment=$PROD" >/dev/null
@@ -87,6 +93,7 @@ wait_active() { # service env
 }
 wait_active "$WEB" "$PROD"
 wait_active "$DB" "$PROD"
+wait_active "$MY" "$PROD"
 ok "the app runs in production"
 
 step "1. Previews on: a pull request gets its environment"
@@ -176,5 +183,69 @@ expect "#11 gets a preview" "$(echo "$OUT" | json '[p["state"] for p in d["previ
 OUT=$(api PUT "/projects/$P/previews" '{"enabled":false}')
 expect "turning previews off deletes them" "$(echo "$OUT" | json 'len(d["previews"])'),$(api GET "/projects/$P" | json 'len([e for e in d["environments"] if e.get("preview")])')" "0,0"
 expect "production is untouched" "$(state "$WEB" "$PROD")" "active"
+
+step "6. Previews started from chosen backups"
+in_ctr() { # service env command…: runs it in the service's container, on this machine's Docker or
+  # inside a second server's (scripts/dev-node.sh), wherever the database was placed
+  local svc=$1 env=$2 id n
+  shift 2
+  local filters=(--filter "label=dev.servera.service=$svc" --filter "label=dev.servera.environment=$env")
+  id=$(docker ps -q "${filters[@]}" | head -n 1)
+  if [ -n "$id" ]; then docker exec "$id" "$@"; return; fi
+  for n in $(docker ps --format '{{.Names}}' --filter name=^servera-node); do
+    id=$(docker exec "$n" docker ps -q "${filters[@]}" | head -n 1)
+    if [ -n "$id" ]; then docker exec "$n" docker exec "$id" "$@"; return; fi
+  done
+  echo "no container for $svc in $env" >&2
+  return 1
+}
+pg_in() { # service env sql
+  in_ctr "$1" "$2" sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -h 127.0.0.1 -U postgres -d app -tAc \"$3\""
+}
+my_in() { # service env sql
+  in_ctr "$1" "$2" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$(command -v mysql || command -v mariadb)" -h 127.0.0.1 -u root "$MYSQL_DATABASE" -N -B -e "$1"' sh "$3"
+}
+backup() { # service: a manual backup of production, once it succeeded
+  api POST "/services/$1/backups?environment=$PROD" >/dev/null
+  local id=""
+  for _ in $(seq 1 100); do
+    id=$(api GET "/services/$1/backups?environment=$PROD" | json '[b["id"] for b in d if b["status"]=="succeeded" and b["kind"]=="logical"][0] if any(b["status"]=="succeeded" and b["kind"]=="logical" for b in d) else ""')
+    [ -n "$id" ] && break
+    sleep 3
+  done
+  [ -n "$id" ] || fail "the backup of $1 did not succeed"
+  echo "$id"
+}
+seeds_of() { api GET "/projects/$P/previews" | json "','.join(sorted(s['state'] for p in d['previews'] if p['number']==$1 for s in (p.get('seeds') or [])))"; }
+pg_in "$DB" "$PROD" "create table seeds(name text); insert into seeds values ('from-production')" >/dev/null
+my_in "$MY" "$PROD" "create table seeds(name text); insert into seeds values ('from-production')" >/dev/null
+BPG=$(backup "$DB")
+BMY=$(backup "$MY")
+ok "production's Postgres and MySQL are backed up with a row each"
+pulls
+OUT=$(api PUT "/projects/$P/previews" "{\"enabled\":true,\"limit\":3,\"seeds\":[{\"serviceId\":\"$DB\",\"backupId\":\"$BPG\"},{\"serviceId\":\"$MY\",\"backupId\":\"$BMY\"}]}")
+expect "the settings show both chosen backups" "$(echo "$OUT" | json "','.join(sorted((x.get('seed') or {}).get('backupId','') for x in d['databases']))")" "$(printf '%s\n' "$BPG" "$BMY" | sort | paste -sd, -)"
+WS=$(api GET "/projects/$P" | json 'd["project"]["workspaceId"] if "project" in d else d["workspaceId"]')
+expect "choosing them is in the audit log" "$(api GET "/workspaces/$WS/audit-log?category=previews" | json "len([e for e in d['entries'] if e['action']=='previews.seed' and e.get('projectId')=='$P'])")" "2"
+pulls "$(pr 12 v0.44.0 "$SHA44" v0.45.0 "$REPO")" "$(pr 13 feature "$SHA43" v0.45.0 someone/railpack)"
+OUT=$(api POST "/projects/$P/previews/sync")
+PR12=$(api GET "/projects/$P" | json '[e["id"] for e in d["environments"] if (e.get("preview") or {}).get("number")==12][0]')
+expect "#12's app waits for the seeds" "$(state "$WEB" "$PR12")" "none"
+for _ in $(seq 1 200); do
+  case $(seeds_of 12) in *pending* | *restoring* | "") sleep 3 ;; *) break ;; esac
+done
+expect "#12's two seeds are restored" "$(seeds_of 12)" "done,done"
+expect "#12's Postgres holds production's row" "$(pg_in "$DB" "$PR12" "select name from seeds")" "from-production"
+expect "#12's MySQL holds production's row" "$(my_in "$MY" "$PR12" "select name from seeds")" "from-production"
+expect "and each seed's result is in the audit log" "$(api GET "/workspaces/$WS/audit-log?category=preview" | json "len([e for e in d['entries'] if e['action']=='preview.seed' and e.get('projectId')=='$P'])")" "2"
+wait_active "$WEB" "$PR12"
+ok "#12's app deployed after its seeds"
+PV13=$(echo "$OUT" | json '[p["id"] for p in d["previews"] if p["number"]==13][0]')
+api POST "/projects/$P/previews/$PV13/approve" "{\"sha\":\"$SHA43\"}" >/dev/null
+PR13=$(api GET "/projects/$P" | json '[e["id"] for e in d["environments"] if (e.get("preview") or {}).get("number")==13][0]')
+wait_active "$DB" "$PR13"
+expect "#13, from a fork, has no seeds" "$(seeds_of 13)" ""
+expect "and its Postgres starts empty" "$(pg_in "$DB" "$PR13" "select count(*) from pg_tables where tablename='seeds'")" "0"
+api PUT "/projects/$P/previews" '{"enabled":false}' >/dev/null
 
 printf '\n\033[1;32mPreviews test passed.\033[0m\n'

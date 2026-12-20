@@ -169,6 +169,7 @@ belong to their owners and only name the app a template deploys.
 | changedetection.io | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/changedetection.svg) (Apache-2.0), drawn as a one-colour mark |
 | Apache Superset | Simple Icons 16.40.0; the mark itself is Apache Superset's, under the [ASF's trademark policy](https://www.apache.org/foundation/marks/) |
 | Outline | Simple Icons 16.40.0 |
+| Chatwoot | Simple Icons 16.40.0 |
 
 ## Adding a template
 

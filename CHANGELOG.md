@@ -28,6 +28,11 @@ How to write an entry:
   step: Superset with its Postgres and Valkey, and its admin created with a generated password
   before it serves, so no one else can sign in first.
 
+- **Chatwoot template.** A shared inbox for website live chat, email and social messages, with a
+  help center, in one step: Chatwoot and Sidekiq on Postgres and Redis, with attachments in a
+  bucket, set up with its super admin's password generated, so its onboarding page is never open
+  to strangers.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

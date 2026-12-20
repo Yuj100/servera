@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **LibreChat template.** A ChatGPT-style chat for OpenAI, Anthropic, Google and many more
+  providers at once, in one step: LibreChat on MongoDB with Meilisearch for search and its files in
+  a bucket, set up with its admin's password generated and sign-up off, so no stranger can make an
+  account.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

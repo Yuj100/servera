@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Apache Superset template.** Dashboards, charts and SQL exploration over your databases, in one
+  step: Superset with its Postgres and Valkey, and its admin created with a generated password
+  before it serves, so no one else can sign in first.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

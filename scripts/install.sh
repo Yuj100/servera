@@ -663,11 +663,14 @@ done
 curl -fsS http://127.0.0.1:8080/healthz >/dev/null || die "the control plane did not become healthy; see: docker logs servera-server"
 if [ "$TUNNEL" -eq 1 ]; then
   log "Waiting for the Cloudflare Tunnel to carry https://$PANEL_DOMAIN"
+  # Resolved through Cloudflare's DNS over HTTPS: the first try runs before the record exists, and
+  # the machine's resolver would keep that "no such name" for the zone's negative TTL.
+  panel_up() { curl -fsS --max-time 5 --doh-url https://cloudflare-dns.com/dns-query -o /dev/null "https://$PANEL_DOMAIN/healthz" 2>/dev/null; }
   for _ in $(seq 1 60); do
-    curl -fsS --max-time 5 -o /dev/null "https://$PANEL_DOMAIN/healthz" 2>/dev/null && break
+    panel_up && break
     sleep 3
   done
-  curl -fsS --max-time 5 -o /dev/null "https://$PANEL_DOMAIN/healthz" 2>/dev/null ||
+  panel_up ||
     warn "https://$PANEL_DOMAIN does not answer through Cloudflare yet; see: docker logs servera-server | grep -i tunnel"
 fi
 

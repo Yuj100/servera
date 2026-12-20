@@ -92,11 +92,33 @@ changes, and removes it when the installation has no tunnel.
 | --- | --- | --- |
 | The connector stops or crashes | The installation is unreachable from the internet until Docker restarts it (seconds) | Restart policy `always`; the agent checks it on every reconcile |
 | Cloudflare is down or the machine's internet is | Unreachable | The same as any server losing its uplink; services keep running and serve again when it is back |
-| The tunnel is deleted at Cloudflare | Unreachable until the next reconcile (15 s) creates a new one and points every record at it | The reconciler owns it |
+| The tunnel is deleted at Cloudflare | Unreachable until the next reconcile (15 s at most) creates a new one, points every record at it and restarts the connector, and Cloudflare routes the names to it (about a minute and a half more, measured) | The reconciler owns it |
 | A record is deleted or changed at Cloudflare | That hostname fails until the next reconcile puts it back | Only records with Servera's comment are touched |
 | The API token is revoked or loses a permission | The tunnel keeps serving (the connector has its own token); new domains get no record, and the domain's status says why | Settings → Cloudflare takes a new token |
 | A visitor sends `X-Forwarded-Proto` or `Cf-Connecting-Ip` itself | Ignored: only Cloudflare's addresses and `servera-system` are believed | The connector sets them for every request |
 | A generated domain clashes with an existing record in the zone | That domain is not routed; its status names the clash | Servera never changes a record it did not create |
+
+## Verified
+
+Against Cloudflare itself, with a scoped token that expired in a week and was deleted afterwards: an
+Ubuntu 24.04 VM on a Mac (Lima), behind the Mac's NAT with no port forwarded, installed with
+`--tunnel`, the dashboard at a test name and the apps under the zone.
+
+- The tunnel was created and its connector registered four connections; the dashboard answered from
+  the internet through Cloudflare (HTTPS with Cloudflare's certificate for the zone), and HTTP was
+  redirected to HTTPS with its path.
+- A template added through the dashboard's API got its generated domain at once and answered from
+  the internet 35 seconds later, image pull included.
+- The tunnel deleted at Cloudflare: Servera noticed in 13 s, made a new one, pointed both records at
+  it and restarted the connector within 18 s; Cloudflare served the names again 123 s after the
+  deletion.
+- A record deleted at Cloudflare was back in 16 s; its app answered in 19 s.
+- The VM off: Cloudflare answered 502. Started again: the dashboard and the app answered 8 s after it
+  booted.
+- The edge logged the visitor's own public address, not the connector's.
+- Found and fixed: the installer's wait for the dashboard resolved the name before its record
+  existed, and the machine's resolver kept "no such name"; it resolves through Cloudflare's DNS over
+  HTTPS now.
 
 ## Alternatives considered
 

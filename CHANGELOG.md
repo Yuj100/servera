@@ -15,6 +15,16 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **Adding a server to a pre-release installation.** The join command now names the installation's
+  version. Without it the installer pulled `latest`, which only a stable release has, so a server
+  added to a pre-release installation stopped at "cannot pull" before it joined.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

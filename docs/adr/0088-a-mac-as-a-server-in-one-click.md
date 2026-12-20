@@ -136,6 +136,13 @@ it had started the VM; Start was back online within 10 s; trying again after a f
 in 16 s; Remove left no VM, no server and no helper. The power assertion was held only while the VM
 served.
 
+Then on a real installation (v0.1.0-rc.31, its one public server in Germany), with Servera for Mac
+1.3 (7) as released, notarized: the Mac joined behind a router in about five minutes, Ubuntu's
+download included. A service moved to it answered on the installation's generated domain with
+HTTPS in about 230 ms per request from the same Mac, its requests arriving over the private network
+from the public server. With the Mac stopped, the domain answered 503 with `Retry-After: 30` after
+57 s (ADR 0085's 45 s, plus the check); started again, it answered 200 after 9 s.
+
 ## Consequences
 
 - The Mac app grows by about 90 MB before compression (Lima for Apple Silicon and Intel, its

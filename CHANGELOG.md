@@ -15,7 +15,17 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.32 (2026-12-21)
+
+Your own Mac can be a server in one click, previews can start their databases from a backup, six
+new templates, and servers join pre-release installations again.
+
 ### Added
+
+- **A Mac as a server, in one click.** In Servera for Mac 1.3, Servers → This Mac → Use This Mac
+  makes the Mac a server of your installation, behind your router: choose its CPUs, memory and
+  disk, and the app runs a small Linux VM for it, starts it when you log in and keeps the Mac awake
+  while it serves. Move services to it; they answer on your domains through your public servers.
 
 - **Previews can start their databases from a backup.** Under Settings → Previews, a project admin
   chooses, for each database of the base environment, a backup that new previews of pull requests

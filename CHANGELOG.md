@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Langfuse template.** LLM observability for the AI apps you run, with traces, evaluations,
+  prompt management and costs, in one step: Langfuse with its worker, ClickHouse, Postgres and
+  Redis, its files in a bucket, and its first user, organisation, project and API keys made from
+  generated secrets, with sign-up off.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

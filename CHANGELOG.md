@@ -15,6 +15,12 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Apache Superset template.** Dashboards, charts and SQL exploration over your databases, in one
+  step: Superset with its Postgres and Valkey, and its admin created with a generated password
+  before it serves, so no one else can sign in first.
+
 ## v0.1.0-rc.31 (2026-12-20)
 
 A computer at home can be a server, or the whole installation through a Cloudflare Tunnel, and old

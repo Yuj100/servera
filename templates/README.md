@@ -171,6 +171,7 @@ belong to their owners and only name the app a template deploys.
 | Outline | Simple Icons 16.40.0 |
 | Chatwoot | Simple Icons 16.40.0 |
 | LibreChat | its logo from [danny-avila/LibreChat](https://github.com/danny-avila/LibreChat/blob/main/client/public/assets/logo.svg) (MIT), drawn as it is without its hidden layers |
+| Langfuse | its logo from [langfuse/langfuse](https://github.com/langfuse/langfuse/blob/main/web/public/icon.svg) (MIT), drawn as it is |
 
 ## Adding a template
 

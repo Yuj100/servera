@@ -38,6 +38,11 @@ How to write an entry:
   a bucket, set up with its admin's password generated and sign-up off, so no stranger can make an
   account.
 
+- **Langfuse template.** LLM observability for the AI apps you run, with traces, evaluations,
+  prompt management and costs, in one step: Langfuse with its worker, ClickHouse, Postgres and
+  Redis, its files in a bucket, and its first user, organisation, project and API keys made from
+  generated secrets, with sign-up off.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

@@ -5688,6 +5688,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStackRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "default": {
             "description": "",
@@ -15674,6 +15684,11 @@
           "name": {
             "type": "string"
           },
+          "nodeId": {
+            "description": "The server it runs on from the start (GET /nodes), instead of the one Servera picks. It stays there, as after a move.",
+            "format": "uuid",
+            "type": "string"
+          },
           "source": {
             "$ref": "#/components/schemas/SourceConfig"
           },
@@ -15699,6 +15714,16 @@
           },
           "version": {
             "description": "A database template's version, such as Postgres 16, 17 or 18.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CreateStackRequest": {
+        "properties": {
+          "nodeId": {
+            "description": "The server the template's services run on from the start (GET /nodes), instead of the ones Servera picks.",
+            "format": "uuid",
             "type": "string"
           }
         },

@@ -122,7 +122,10 @@ func NewMCPServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "servera", Title: "Servera", Version: Version}, &mcp.ServerOptions{
 		Instructions: "Use these tools to deploy, inspect and operate apps and databases on a self-hosted Servera installation. " +
 			"Targets default to the project/environment/service linked to the working directory (`servera link`). " +
-			"Confirm with the user before destructive tools (delete-*, restore-*, stop-service).",
+			"Confirm with the user before destructive tools (delete-*, restore-*, stop-service). " +
+			"When the person wants something to run on a particular machine (their Mac, a home server, one that costs nothing), " +
+			"pass its name as `server` to create-service, deploy-template or deploy-directory (list-nodes shows the servers): " +
+			"it then runs there from the start, never on another server first.",
 	})
 
 	// ---- account & projects ----
@@ -135,7 +138,17 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"user": me, "url": cl.URL}, nil
+		out := map[string]any{"user": me, "url": cl.URL}
+		// This MCP server is the servera CLI: older than the installation, it lacks newer tools and
+		// options (ADR 0091). The person runs the upgrade, then restarts the MCP client.
+		if inst, _ := installationVersion(ctx); inst != "" {
+			cli := map[string]any{"version": Version, "installation": inst, "outdated": olderThan(Version, inst)}
+			if olderThan(Version, inst) {
+				cli["upgrade"] = "Ask the person to run `servera upgrade` in a terminal, then restart this MCP client."
+			}
+			out["cli"] = cli
+		}
+		return out, nil
 	}, readOnly)
 
 	tool(s, "list-projects", "List all projects.", func(ctx context.Context, _ empty) (any, error) {
@@ -356,6 +369,7 @@ func NewMCPServer() *mcp.Server {
 		Template  string            `json:"template,omitempty" jsonschema:"Database template: postgres, mysql, mariadb, redis, mongo (see search-templates)"`
 		Variables map[string]string `json:"variables,omitempty"`
 		Deploy    *bool             `json:"deploy,omitempty" jsonschema:"Deploy right away (default true)"`
+		Server    string            `json:"server,omitempty" jsonschema:"Server to run it on from the start, by name or ID (list-nodes): use it when the person wants it on a particular machine, such as their Mac or a machine behind a router; otherwise Servera picks one"`
 	}
 	tool(s, "create-service", "Create a service from a GitHub repository, a Docker image, a template (database), or empty (deploy later with deploy-directory).", func(ctx context.Context, in createServiceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
@@ -363,6 +377,9 @@ func NewMCPServer() *mcp.Server {
 			return nil, err
 		}
 		body := map[string]any{"name": in.Name, "variables": in.Variables, "deploy": in.Deploy == nil || *in.Deploy}
+		if err := serverBody(ctx, tg.client, in.Server, body); err != nil {
+			return nil, err
+		}
 		switch {
 		case in.Template != "":
 			body["template"] = templateKey(in.Template)
@@ -436,11 +453,26 @@ func NewMCPServer() *mcp.Server {
 		Path    string `json:"path,omitempty" jsonschema:"Directory to upload (default: the working directory). Git-ignored files are skipped."`
 		Message string `json:"message,omitempty"`
 		Wait    bool   `json:"wait,omitempty" jsonschema:"Wait for the deployment to finish and return the build log tail"`
+		Server  string `json:"server,omitempty" jsonschema:"For a service never deployed yet: the server to run it on, by name or ID (list-nodes); a running service moves with move-service"`
 	}
 	tool(s, "deploy-directory", "Upload a local directory and deploy it (like `servera up`).", func(ctx context.Context, in deployDirIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
+		}
+		if in.Server != "" {
+			id, err := resolveServer(ctx, tg.client, in.Server)
+			if err != nil {
+				return nil, err
+			}
+			if d := tg.service.Deployment; d != nil {
+				if d.NodeID != id {
+					return nil, fmt.Errorf("%s has run already: move it to %s with move-service, then deploy", tg.service.Service.Name, in.Server)
+				}
+			} else if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/move"+tg.envQ(),
+				map[string]string{"nodeId": id}, nil); err != nil { // never deployed: it only takes the server
+				return nil, err
+			}
 		}
 		dir := in.Path
 		if dir == "" {
@@ -1251,6 +1283,7 @@ func NewMCPServer() *mcp.Server {
 		projectIn
 		Template string `json:"template" jsonschema:"Template key, e.g. n8n or postgres"`
 		Name     string `json:"name,omitempty"`
+		Server   string `json:"server,omitempty" jsonschema:"Server its services run on from the start, by name or ID (list-nodes), such as the person's Mac; otherwise Servera picks"`
 	}
 	type composeIn struct {
 		projectIn
@@ -1289,14 +1322,19 @@ func NewMCPServer() *mcp.Server {
 		if err := tg.client.Do(ctx, http.MethodGet, "/stacks", nil, &stacks); err != nil {
 			return nil, err
 		}
+		body := map[string]any{}
+		if err := serverBody(ctx, tg.client, in.Server, body); err != nil {
+			return nil, err
+		}
 		for _, st := range stacks {
 			if strings.EqualFold(st.Key, in.Template) {
 				var created []Service
-				return created, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+st.Key, nil, &created)
+				return created, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+st.Key, body, &created)
 			}
 		}
+		body["template"], body["name"], body["deploy"] = templateKey(in.Template), in.Name, true
 		var sv Service
-		return sv, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services"+tg.envQ(), map[string]any{"template": templateKey(in.Template), "name": in.Name, "deploy": true}, &sv)
+		return sv, tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/services"+tg.envQ(), body, &sv)
 	})
 
 	registerDatabaseTools(s)

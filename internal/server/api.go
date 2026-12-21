@@ -1052,6 +1052,9 @@ type createServiceRequest struct {
 	// A function's first files (source.type code, ADR 0067): these, or the runtime's starter.
 	Files   []codebundle.File `json:"files,omitempty"`
 	Starter string            `json:"starter,omitempty" enum:"http,webhook,cron," description:"Without files, the runtime's starter to begin from: http (the default), webhook or cron."`
+	// NodeID: the server it runs on from its first deployment, instead of the one placement picks
+	// (ADR 0091); a server behind a router (a Mac, ADR 0088) takes work only this way or by a move.
+	NodeID *uuid.UUID `json:"nodeId,omitempty" description:"The server it runs on from the start (GET /nodes), instead of the one Servera picks. It stays there, as after a move."`
 }
 
 func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
@@ -1130,10 +1133,22 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name must be at most 64 characters")
 		return
 	}
+	if in.NodeID != nil {
+		if _, err := s.chosenNode(r, *in.NodeID); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	sv, err := s.store.CreateService(r.Context(), ns)
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if in.NodeID != nil {
+		if err := s.placeOn(r.Context(), p.ID, sv.ID, *in.NodeID); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if ns.Config.Source.FromRepo() {
 		s.kickGitHooks() // a newly followed repository's webhook (ADR 0044)

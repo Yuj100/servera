@@ -36,6 +36,14 @@ credentials of `servera login`. Design: [ADR 0012](../adr/0012-cli-and-mcp.md).
 For agents running in CI or on another machine, set `SERVERA_URL` and `SERVERA_TOKEN` in the
 server's environment instead of logging in.
 
+The MCP server is the CLI: `servera upgrade` updates both, then restart the agent's MCP client.
+The `whoami` tool says when the CLI is older than the installation ([CLI guide](cli.md#keeping-it-in-step)).
+
+To run something on a particular machine, such as your Mac or a machine at home
+([your own computer](your-own-computer.md)), tell the agent so: `create-service`, `deploy-template`
+and `deploy-directory` take a `server` (its name, from `list-nodes`), and what they create runs
+there from its first deployment, never on another server first.
+
 ## How tools pick their target
 
 Every tool that acts on a project, environment or service accepts optional `project`,

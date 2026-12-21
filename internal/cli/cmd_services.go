@@ -240,7 +240,7 @@ func linkService(cmd *cobra.Command, t targetFlags, ref string) error {
 
 func addCmd() *cobra.Command {
 	var t targetFlags
-	var database, name, repo, branch, image, stack string
+	var database, name, repo, branch, image, stack, server string
 	var vars []string
 	var asJSON bool
 	c := &cobra.Command{Use: "add", Short: "Add a service: a database (-d), a repository (-r), an image (-i) or a template's services (-t)", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -249,9 +249,12 @@ func addCmd() *cobra.Command {
 			return err
 		}
 		if stack != "" {
-			return addStack(cmd.Context(), tg, stack, asJSON)
+			return addStack(cmd.Context(), tg, stack, server, asJSON)
 		}
 		body := map[string]any{"name": name}
+		if err := serverBody(cmd.Context(), tg.client, server, body); err != nil {
+			return err
+		}
 		switch {
 		case database != "":
 			body["template"] = map[string]string{"postgres": "postgres", "postgresql": "postgres", "redis": "valkey", "valkey": "valkey", "redis-official": "redis", "mysql": "mysql", "mariadb": "mariadb", "mongo": "mongo", "mongodb": "mongo"}[strings.ToLower(database)]
@@ -296,13 +299,14 @@ func addCmd() *cobra.Command {
 	c.Flags().StringVarP(&image, "image", "i", "", "Docker image to deploy")
 	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami… (servera add -t list)")
 	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera node list)")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
 }
 
 // addStack creates a template's services (an app with its databases) in the project; "list" lists
 // the templates.
-func addStack(ctx context.Context, tg *target, key string, asJSON bool) error {
+func addStack(ctx context.Context, tg *target, key, server string, asJSON bool) error {
 	var stacks []struct {
 		Key, Name, Description, Category string
 		Services                         []struct{ Name string }
@@ -328,8 +332,12 @@ func addStack(ctx context.Context, tg *target, key string, asJSON bool) error {
 	if !found {
 		return fmt.Errorf("unknown template %q (%s)", key, strings.Join(keys, ", "))
 	}
+	body := map[string]any{}
+	if err := serverBody(ctx, tg.client, server, body); err != nil {
+		return err
+	}
 	var created []Service
-	if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+strings.ToLower(key), nil, &created); err != nil {
+	if err := tg.client.Do(ctx, http.MethodPost, "/projects/"+tg.project.ID+"/stacks/"+strings.ToLower(key), body, &created); err != nil {
 		return err
 	}
 	if asJSON {
@@ -869,6 +877,7 @@ func templatesCmd() *cobra.Command {
 func deployTemplateCmd() *cobra.Command {
 	var t targetFlags
 	var tmpl []string
+	var server string
 	c := &cobra.Command{Use: "deploy", Short: "Provision a template (database) into the project", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
@@ -878,8 +887,12 @@ func deployTemplateCmd() *cobra.Command {
 			return errors.New("pass --template (see `servera templates`)")
 		}
 		for _, k := range tmpl {
+			body := map[string]any{"template": k}
+			if err := serverBody(cmd.Context(), tg.client, server, body); err != nil {
+				return err
+			}
 			var sv Service
-			if err := tg.client.Do(cmd.Context(), http.MethodPost, "/projects/"+tg.project.ID+"/services", map[string]any{"template": k}, &sv); err != nil {
+			if err := tg.client.Do(cmd.Context(), http.MethodPost, "/projects/"+tg.project.ID+"/services", body, &sv); err != nil {
 				return err
 			}
 			fmt.Println("Deployed", bold(sv.Name))
@@ -888,6 +901,7 @@ func deployTemplateCmd() *cobra.Command {
 	}}
 	addTargetFlags(c, &t, false)
 	c.Flags().StringArrayVarP(&tmpl, "template", "t", nil, "Template key (repeatable)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start: name or ID (servera node list)")
 	return c
 }
 

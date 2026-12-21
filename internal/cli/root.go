@@ -47,6 +47,7 @@ func NewRoot() *cobra.Command {
 		SilenceErrors: true,
 		Version:       Version,
 	}
+	root.SetVersionTemplate("servera {{.Version}}\n`servera version` compares it with your installation; `servera upgrade` brings it in step.\n")
 	root.AddCommand(
 		loginCmd(), logoutCmd(), whoamiCmd(),
 		initCmd(), listCmd(), projectCmd(), linkCmd(), unlinkCmd(), statusCmd(), openCmd(), docsCmd(),
@@ -57,7 +58,23 @@ func NewRoot() *cobra.Command {
 		cronCmd(), metricsCmd(), templatesCmd(), deployTemplateCmd(),
 		backupCmd(), postgresCmd(), nodeCmd(),
 		configCmd(), tokenCmd(), tcpProxyCmd(), composeCmd(), bucketCmd(), functionsCmd(), webhookCmd(), monitorCmd(), deleteCmd(), apiCmd(), mcpCmd(), versionCmd(),
+		upgradeCmd(),
 	)
+	// One line on stderr, after the command, when the CLI is older than the installation (ADR 0091):
+	// not for the MCP server (its stdout is the protocol, its stderr a client's log), nor for the
+	// commands that already say it, nor when stderr is not a terminal.
+	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) {
+		switch cmd.Name() {
+		case "mcp", "version", "upgrade", "completion", "help":
+			return
+		}
+		if fi, err := os.Stderr.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+			return
+		}
+		if line := updateNotice(cmd.Context()); line != "" {
+			fmt.Fprintln(os.Stderr, "\n"+line)
+		}
+	}
 	return root
 }
 
@@ -256,10 +273,4 @@ func openBrowser(url string) {
 		c = exec.Command("xdg-open", url)
 	}
 	_ = c.Start()
-}
-
-func versionCmd() *cobra.Command {
-	return &cobra.Command{Use: "version", Short: "Print the CLI version", Run: func(*cobra.Command, []string) {
-		fmt.Println("servera", Version)
-	}}
 }

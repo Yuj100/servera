@@ -26,6 +26,23 @@ sudo install bin/servera /usr/local/bin/servera
 Cross-compile for another machine with `GOOS=linux GOARCH=amd64 go build -o servera ./cmd/servera`.
 Shell completion: `servera completion bash|zsh|fish|powershell --help`.
 
+### Keeping it in step
+
+The CLI, and the MCP server it runs, is made for the version of the installation it talks to:
+an older one lacks the newer commands, tools and options.
+
+```bash
+servera version     # this CLI, and the installation's version
+servera upgrade     # install the CLI of the installation's version, in place
+```
+
+`servera upgrade` downloads that version from the GitHub releases (the newest release when not
+signed in; `--version v0.1.0-rc.35` for another), checks it against the release's SHA-256 sums and
+replaces the program it runs as. Restart MCP clients (Claude, Cursor…) afterwards to load the new
+tools. Other commands say so in one line, once a day, when the CLI is older than the installation;
+`SERVERA_NO_UPDATE_NOTICE=1` turns that off. A CLI from before v0.1.0-rc.35 has no `upgrade`:
+install it once more with the installer above.
+
 ## Sign in
 
 ```bash
@@ -103,6 +120,7 @@ servera add -r owner/repo --branch main  # from GitHub (private repos need the G
 servera add -i nginx:1.27 -s proxy       # from an image
 servera add -t n8n                       # a template: the app with its databases (-t list lists them)
 servera add -s web                       # empty; deploy it with `servera up`
+servera add -d postgres --server tayfuns-mac-studio   # on that server from the start (servera node list)
 servera service source connect --repo owner/repo   # (re)connect a source
 servera deploy -t postgres               # provision a template
 servera templates search redis

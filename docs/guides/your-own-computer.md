@@ -38,6 +38,9 @@ and wait for it while it is off.
   Cloudflare Tunnel is one server, so it cannot take this Mac.
 - The VM has no access to the Mac's GPU. A service that needs a local model can reach one running on
   macOS itself at `host.lima.internal`.
+- To create something there from the start, pick the server: `servera add … --server <name>`, or
+  tell an agent "on my Mac" ([MCP](mcp.md)); in the API, `nodeId` when creating a service or a
+  template's services.
 - Everything the server stores is in Servera Host's container
   (`~/Library/Containers/build.servera.vm`), and **Remove** deletes it.
 

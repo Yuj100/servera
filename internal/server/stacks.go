@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/servera-build/servera/internal/compose"
@@ -267,6 +268,8 @@ func (s *Server) stackIcon(w http.ResponseWriter, r *http.Request) {
 type createStackRequest struct {
 	projectParams
 	Key string `path:"key" json:"-"`
+	// NodeID: the server the template's services run on from the start (ADR 0091).
+	NodeID *uuid.UUID `json:"nodeId,omitempty" description:"The server the template's services run on from the start (GET /nodes), instead of the ones Servera picks."`
 }
 
 // POST /projects/{projectID}/stacks/{key}: create a template's services in the project, wired
@@ -282,6 +285,22 @@ func (s *Server) createStack(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		s.fail(w, ErrNotFound)
 		return
+	}
+	var in createStackRequest
+	if r.ContentLength != 0 {
+		if err := decode(r, &in); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	var node *Node
+	if in.NodeID != nil {
+		n, err := s.chosenNode(r, *in.NodeID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		node = &n
 	}
 	if st.Retired != "" {
 		s.fail(w, validationError{fmt.Errorf("the %s template is retired: %s", st.Name, st.Retired)})
@@ -306,7 +325,7 @@ func (s *Server) createStack(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, fmt.Errorf("template %s: %w", st.Key, err))
 		return
 	}
-	created, err := s.createPlanned(r.Context(), p, pv, existing, plannedOptions{Icon: st.Icon, Prefix: st.Name})
+	created, err := s.createPlanned(r.Context(), p, pv, existing, plannedOptions{Icon: st.Icon, Prefix: st.Name, Node: node})
 	if err != nil {
 		s.fail(w, err)
 		return

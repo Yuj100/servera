@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -209,4 +210,32 @@ func (s *Server) watchMove(sv Service, envID uuid.UUID, vol Volume, source, targ
 			return
 		}
 	}
+}
+
+// chosenNode is the server a person picked for new services to run on (ADR 0091). A server the
+// administrator took out of placement stays out of it for everyone else (ADR 0042).
+func (s *Server) chosenNode(r *http.Request, id uuid.UUID) (Node, error) {
+	n, err := s.store.GetNode(r.Context(), id)
+	if err != nil {
+		return n, validationError{errors.New("no such server")}
+	}
+	if !n.Schedulable && !s.isInstanceAdmin(r) {
+		return n, conflictError{errors.New(n.Name + " takes no new services right now; pick another server")}
+	}
+	return n, nil
+}
+
+// placeOn makes a new service run on a server in every environment of its project, from its first
+// deployment: the deployer places a service where its instance says (placeService).
+func (s *Server) placeOn(ctx context.Context, projectID, serviceID, nodeID uuid.UUID) error {
+	envs, err := s.store.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, e := range envs {
+		if err := s.store.SetInstanceNode(ctx, serviceID, e.ID, nodeID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -327,6 +327,9 @@ func (s *Server) importCompose(w http.ResponseWriter, r *http.Request) {
 type plannedOptions struct {
 	Icon   string
 	Prefix string
+	// Node is the server the services run on from their first deployment (ADR 0091); nil lets
+	// placement pick. Buckets live on the installation's storage either way.
+	Node *Node
 }
 
 // createPlanned creates a plan's services in a project, beside what it has, with their domains and
@@ -369,6 +372,11 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		}
 		if sv.Slug != cs.Slug {
 			s.log.Warn("compose import: slug differs from the plan", "service", cs.Name, "planned", cs.Slug, "got", sv.Slug)
+		}
+		if o.Node != nil && sv.Kind != "bucket" {
+			if err := s.placeOn(ctx, p.ID, sv.ID, o.Node.ID); err != nil {
+				return nil, err
+			}
 		}
 		created[cs.Name] = sv
 	}
@@ -419,7 +427,9 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 						port = t.Port
 					}
 				}
-				if port > 0 && !s.tunnelEnabled() { // a Cloudflare tunnel carries HTTP only (ADR 0086)
+				// A Cloudflare tunnel carries HTTP only (ADR 0086), and a server behind a router takes no
+				// connection from outside (ADR 0085).
+				if port > 0 && !s.tunnelEnabled() && (o.Node == nil || o.Node.Public) {
 					if _, err := s.store.CreateTCPProxy(ctx, sv.ID, e.ID, port, lo, hi); err != nil {
 						s.log.Warn("compose import: tcp proxy", "service", sv.Name, "err", err)
 					} else if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {

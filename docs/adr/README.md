@@ -96,6 +96,7 @@ record supersedes an earlier one.
 | [0088](0088-a-mac-as-a-server-in-one-click.md) | A Mac as a server, in one click | Accepted |
 | [0089](0089-moves-that-cannot-fail-halfway.md) | Moves that cannot fail halfway | Accepted |
 | [0090](0090-a-move-shows-its-steps.md) | A move shows its steps | Accepted |
+| [0091](0091-the-cli-in-step-and-a-server-from-the-start.md) | The CLI in step, and a server from the start | Accepted |
 
 ## Template
 

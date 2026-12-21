@@ -4392,6 +4392,11 @@ export interface components {
             deploy?: boolean;
             files?: components["schemas"]["File"][];
             name?: string;
+            /**
+             * Format: uuid
+             * @description The server it runs on from the start (GET /nodes), instead of the one Servera picks. It stays there, as after a move.
+             */
+            nodeId?: string;
             source?: components["schemas"]["SourceConfig"];
             /**
              * @description Without files, the runtime's starter to begin from: http (the default), webhook or cron.
@@ -4405,6 +4410,13 @@ export interface components {
             };
             /** @description A database template's version, such as Postgres 16, 17 or 18. */
             version?: string;
+        };
+        CreateStackRequest: {
+            /**
+             * Format: uuid
+             * @description The server the template's services run on from the start (GET /nodes), instead of the ones Servera picks.
+             */
+            nodeId?: string;
         };
         CreateTCPProxyRequest: {
             /** @description The service port. For a service template, zero or omission uses its default port. */
@@ -11476,7 +11488,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStackRequest"];
+            };
+        };
         responses: {
             /** @description Created */
             201: {

@@ -36,7 +36,7 @@ import (
 func upCmd() *cobra.Command {
 	var t targetFlags
 	var detach, ci, asJSON, yes, newProject, noGitignore, pathAsRoot, verbose bool
-	var message, name, workspace string
+	var message, name, workspace, server string
 	c := &cobra.Command{Use: "up [PATH]", Short: "Upload and deploy a directory", Args: cobra.MaximumNArgs(1),
 		Long: "Packs PATH (default: the current directory) honouring .gitignore, uploads it and builds it\n" +
 			"(Dockerfile if present, otherwise Railpack). Without --ci it keeps streaming the service's\n" +
@@ -54,7 +54,7 @@ func upCmd() *cobra.Command {
 				ci = true
 			}
 			if newProject {
-				if err := createAndLink(ctx, dir, name, workspace); err != nil {
+				if err := createAndLink(ctx, dir, name, workspace, server); err != nil {
 					return err
 				}
 			}
@@ -131,6 +131,7 @@ func upCmd() *cobra.Command {
 	c.Flags().BoolVar(&newProject, "new", false, "Create a new project and service for this directory and link it")
 	c.Flags().StringVar(&name, "name", "", "Name of the project created with --new (default: directory name)")
 	c.Flags().StringVarP(&workspace, "workspace", "w", "", "Workspace for the project created with --new")
+	c.Flags().StringVar(&server, "server", "", "With --new: the server it runs on from the start (a Mac, a machine behind a router): name or ID")
 	c.Flags().BoolVar(&noGitignore, "no-gitignore", false, "Upload ignored files too (only .git is skipped)")
 	c.Flags().BoolVar(&pathAsRoot, "path-as-root", false, "Use PATH as the archive root (always the case in Servera)")
 	c.Flags().BoolVar(&verbose, "verbose", false, "Print archive details")
@@ -139,7 +140,7 @@ func upCmd() *cobra.Command {
 
 // createAndLink creates a project with one empty service named after dir and links the
 // current directory to both (servera up --new).
-func createAndLink(ctx context.Context, dir, name, workspace string) error {
+func createAndLink(ctx context.Context, dir, name, workspace, server string) error {
 	cfg, err := LoadConfig()
 	if err != nil {
 		return err
@@ -175,8 +176,12 @@ func createAndLink(ctx context.Context, dir, name, workspace string) error {
 	if err := cl.Do(ctx, http.MethodPost, "/projects", body, &res); err != nil {
 		return err
 	}
+	svBody := map[string]any{"name": svcName, "source": nil}
+	if err := serverBody(ctx, cl, server, svBody); err != nil {
+		return err
+	}
 	var sv Service
-	if err := cl.Do(ctx, http.MethodPost, "/projects/"+res.Project.ID+"/services", map[string]any{"name": svcName, "source": nil}, &sv); err != nil {
+	if err := cl.Do(ctx, http.MethodPost, "/projects/"+res.Project.ID+"/services", svBody, &sv); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Created project %s with service %s\n", bold(res.Project.Name), bold(sv.Name))

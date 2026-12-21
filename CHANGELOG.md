@@ -15,6 +15,21 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **A server from the start.** A service or a template's services can be created on a server you
+  choose, such as your Mac: `servera add … --server <name>`, the MCP tools' `server`, or `nodeId` in
+  the API. Ask an agent to set something up "on my Mac" and it runs there from its first deploy,
+  never on another server first.
+- **`servera upgrade`.** The CLI, and the MCP server it runs, updates itself to the version your
+  installation runs, checked against the release's checksums. `servera version` shows both
+  versions, other commands say once a day when the CLI is behind, and the MCP `whoami` tool tells
+  agents. A CLI older than this release is installed once more with the installer first.
+
+### Upgrade notes
+
+- Nothing to do. Run `servera upgrade` (or the installer once, for an older CLI) to get the new CLI.
+
 ## v0.1.0-rc.34 (2026-12-21)
 
 A move shows its steps: checking the target, backing up, stopping, and copying the data as it goes,

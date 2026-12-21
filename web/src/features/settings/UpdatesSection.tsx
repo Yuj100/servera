@@ -172,6 +172,8 @@ function Status({
   const st = u?.status
   const failedRecently = st && !running && (u.stale || st.state === 'failed' || st.state === 'rolled-back') && same(st.from || v.current, v.current)
   const checkError = check.error ? errorMessage(check.error) : v.checkError
+  // Servera moved with the last upgrade; one of the other servers did not (ADR 0070).
+  const behind = u?.plan?.phase === 'failed' && same(u.plan.version, v.current)
 
   let tone: Tone
   let line: ReactNode
@@ -201,7 +203,30 @@ function Status({
           Try Again
         </Button>
       )
-  } else if (u?.plan?.phase === 'failed' && same(u.plan.version, v.current)) {
+  } else if (v.updateAvailable && v.latest) {
+    // Two releases behind, or a security fix, cannot wait (ADR 0069). A server left behind by the
+    // last upgrade does not stand in the way: this one moves it too.
+    tone = v.mustUpdate || behind ? 'warning' : 'change'
+    line = (
+      <>
+        {v.latest.version} is available
+        <span className="text-lead font-normal text-fg-muted">· you run {v.current}</span>
+      </>
+    )
+    detail = u?.available
+      ? behind
+        ? `Not every server runs ${v.current} yet: upgrading moves them too.`
+        : u.runningDeploys > 0
+          ? `${u.runningDeploys === 1 ? 'A deploy is running' : `${u.runningDeploys} deploys are running`}: upgrading now restarts ${u.runningDeploys === 1 ? 'it' : 'them'}.`
+          : 'Servera backs up its database first and goes back on its own if the new version does not start. Apps keep running.'
+      : (u?.reason ?? 'Checking whether this server can upgrade itself…')
+    if (u?.available)
+      action = (
+        <Button variant="primary" onClick={() => setConfirm(true)}>
+          Upgrade
+        </Button>
+      )
+  } else if (behind && u?.plan) {
     // Servera moved; one of the other servers did not (ADR 0070).
     tone = 'warning'
     line = (
@@ -211,26 +236,6 @@ function Status({
       </>
     )
     detail = u.plan.detail ? `${u.plan.detail}. Upgrade the rest under Servers.` : 'Upgrade the rest under Servers.'
-  } else if (v.updateAvailable && v.latest) {
-    // Two releases behind, or a security fix, cannot wait (ADR 0069).
-    tone = v.mustUpdate ? 'warning' : 'change'
-    line = (
-      <>
-        {v.latest.version} is available
-        <span className="text-lead font-normal text-fg-muted">· you run {v.current}</span>
-      </>
-    )
-    detail = u?.available
-      ? u.runningDeploys > 0
-        ? `${u.runningDeploys === 1 ? 'A deploy is running' : `${u.runningDeploys} deploys are running`}: upgrading now restarts ${u.runningDeploys === 1 ? 'it' : 'them'}.`
-        : 'Servera backs up its database first and goes back on its own if the new version does not start. Apps keep running.'
-      : (u?.reason ?? 'Checking whether this server can upgrade itself…')
-    if (u?.available)
-      action = (
-        <Button variant="primary" onClick={() => setConfirm(true)}>
-          Upgrade
-        </Button>
-      )
   } else if (!v.checkEnabled) {
     tone = 'neutral'
     line = (

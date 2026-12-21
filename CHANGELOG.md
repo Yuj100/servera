@@ -17,6 +17,10 @@ How to write an entry:
 
 ### Fixed
 
+- **No Upgrade button while a server lagged behind.** When the last upgrade left one of the other
+  servers on the old version, Settings → Updates showed only "Not every server runs" and offered no
+  way to the next release. The next release now shows with its Upgrade button, which moves the
+  server left behind too.
 - **WebSockets cut by every deploy.** Changing any route (a deploy, a domain added, a server going
   offline) reloads the edge, and Caddy closed every WebSocket through it: other servers' agents, the
   dashboard's live logs and your apps' own connections. They now stay open. A connection ends only

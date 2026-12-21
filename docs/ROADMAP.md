@@ -202,7 +202,7 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
 - ✅ Upgrades from the previous release tested on every release (`scripts/upgrade-path-test.sh`);
   ○ from every earlier 1.x once 1.0 is out
 - ○ Highly available Postgres out of beta (M12.5 step 2): 72 hours under load with a random nemesis
-  on real servers (running), then the faults only the simulation has met so far, on those servers:
+  on real servers (✅ 2026-12-21), then the faults only the simulation has met so far, on those servers:
   a frozen database server, a link cut one way, a lossy and slow link
 - ✅ Control-plane Postgres major-version upgrades: moved and checked by `upgrade.sh`, the old major
   kept as the way back ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
@@ -493,8 +493,10 @@ Adding servers should mean a lost server does not take the apps down, not only m
   in a deterministic fault simulation (`internal/takeover`, in CI); ✅ the agents' voters on the
   mesh, the guard on real Postgres, the control plane's takeover and the dashboard switch
   (`scripts/takeover-test.sh`: power cut, server cut off, standby lost, agent restart); ✅ on real servers (`scripts/takeover-real-test.sh`:
-  three providers in three countries, power cuts and network cuts, three runs in a row); 🚧 72 hours
-  under load, with a random nemesis on those servers (`scripts/takeover-soak-test.sh`, running; it
+  three providers in three countries, power cuts and network cuts, three runs in a row); ✅ 72 hours
+  under load, with a random nemesis on those servers (`scripts/takeover-soak-test.sh`, passed
+  2026-12-21: 782 rounds, 189 takeovers in 37 s median and 43 s at most, 2.7 million acknowledged
+  commits checked and none lost; it
   stands for the three-node nemesis on the dev stack, on real networks; it found every takeover
   leaving its previous data behind for good, now one copy per server,
   [ADR 0076](adr/0076-previous-data-retention.md), and a control plane that took a database over

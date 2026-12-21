@@ -13,7 +13,7 @@ const COLUMNS = 4
  * example all at 0,0 after an API-created project) are spread onto a grid client-side.
  * Nothing is persisted until the user drags a card.
  */
-export function layoutPositions(items: CanvasService[]): Map<string, { x: number; y: number }> {
+export function layoutPositions(items: Array<{ service: Pick<CanvasService['service'], 'id' | 'canvasX' | 'canvasY'> }>): Map<string, { x: number; y: number }> {
   const out = new Map<string, { x: number; y: number }>()
   const taken = new Set<string>()
   const key = (x: number, y: number) => `${Math.round(x)}:${Math.round(y)}`

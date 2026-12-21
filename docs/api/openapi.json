@@ -22669,8 +22669,32 @@
         ],
         "type": "object"
       },
+      "ProjectLink": {
+        "properties": {
+          "from": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "to": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "ProjectListItem": {
         "properties": {
+          "connections": {
+            "description": "Which service uses which, in the environment the project opens with.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectLink"
+            },
+            "type": "array"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -22754,7 +22778,8 @@
           "failing",
           "preview",
           "environments",
-          "favorite"
+          "favorite",
+          "connections"
         ],
         "type": "object"
       },
@@ -24875,6 +24900,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "canvasX": {
+            "format": "double",
+            "type": "number"
+          },
+          "canvasY": {
+            "format": "double",
+            "type": "number"
+          },
           "icon": {
             "type": "string"
           },
@@ -24902,6 +24935,9 @@
           },
           "trigger": {
             "type": "string"
+          },
+          "volume": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -24911,7 +24947,10 @@
           "template",
           "icon",
           "sourceType",
-          "status"
+          "status",
+          "canvasX",
+          "canvasY",
+          "volume"
         ],
         "type": "object"
       },

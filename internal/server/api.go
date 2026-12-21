@@ -515,6 +515,9 @@ type projectListItem struct {
 	// Each environment with its own counts, for "production · 4/4 online".
 	Environments []EnvironmentSummary `json:"environments" description:"Environment summaries, oldest first."`
 	Favorite     bool                 `json:"favorite" description:"Starred by the user asking."`
+	// Connections draw the project's card as its canvas: which service uses which, in the
+	// environment the project opens with.
+	Connections []ProjectLink `json:"connections" nullable:"false" description:"Which service uses which, in the environment the project opens with."`
 }
 
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
@@ -530,11 +533,12 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	envs := s.store.ProjectEnvironments(r.Context())
 	favorites := s.store.FavoriteProjects(r.Context(), principal(r.Context()).UserID)
 	previews := s.store.ProjectPreviews(r.Context())
+	links := s.projectLinks(r.Context(), ps)
 	out := make([]projectListItem, 0, len(ps))
 	for _, p := range ps {
 		svcs, _ := s.store.ListServices(r.Context(), p.ID)
 		st := states[p.ID]
-		out = append(out, projectListItem{Project: p, Services: len(svcs), Running: st[0], Deploying: st[1], Failing: st[2], Preview: previews[p.ID], Environments: envs[p.ID], Favorite: favorites[p.ID]})
+		out = append(out, projectListItem{Project: p, Services: len(svcs), Running: st[0], Deploying: st[1], Failing: st[2], Preview: previews[p.ID], Environments: envs[p.ID], Favorite: favorites[p.ID], Connections: links[p.ID]})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

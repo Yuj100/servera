@@ -6382,7 +6382,15 @@ export interface components {
             environments: components["schemas"]["Environment"][];
             project: components["schemas"]["Project"];
         };
+        ProjectLink: {
+            /** Format: uuid */
+            from: string;
+            /** Format: uuid */
+            to: string;
+        };
         ProjectListItem: {
+            /** @description Which service uses which, in the environment the project opens with. */
+            connections: components["schemas"]["ProjectLink"][];
             /** Format: date-time */
             createdAt: string;
             deploying: number;
@@ -6994,6 +7002,10 @@ export interface components {
         ServicePreview: {
             /** Format: date-time */
             at?: string;
+            /** Format: double */
+            canvasX: number;
+            /** Format: double */
+            canvasY: number;
             icon: string;
             /** Format: uuid */
             id: string;
@@ -7004,6 +7016,7 @@ export interface components {
             status: string;
             template: string;
             trigger?: string;
+            volume: boolean;
         };
         ServiceSyncItems: {
             /** @description Variables to copy, or remove when the source has none. */

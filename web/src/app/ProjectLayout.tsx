@@ -7,7 +7,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { attentionPlace, useOpenAttention } from '@/features/service/openAttention'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
-import { useCanvas, useProject } from '@/lib/queries'
+import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { ActivityFeed } from '@/features/project/ActivityFeed'
 import { AccountMenu } from './AppShell'
 import { Logo } from './Logo'
@@ -34,9 +34,7 @@ export function ProjectLayout({
   const project = useProject(projectId)
   const environments = project.data?.environments ?? []
   const env =
-    environments.find((e) => e.id === search.env) ??
-    environments.find((e) => e.slug === 'production') ??
-    environments[0]
+    environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
   const name = project.data?.project.name ?? ''
   const rest = location.pathname.split('/')[3]
   const place: Place = rest === 'observability' || rest === 'logs' || rest === 'settings' ? rest : 'architecture'

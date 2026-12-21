@@ -30,6 +30,8 @@ import { serviceStatusInfo } from '@/lib/status'
 import { openHost, primaryDomain } from '@/lib/domainState'
 import type { CanvasService, Connection } from '@/lib/types'
 import { layoutPositions, NODE_WIDTH } from './canvasLayout'
+import { PulseContext, usePulses } from './pulse'
+import { ServicePulse } from './ServicePulse'
 import { ConnectionEdge, type ConnectionEdgeType, type ConnectionState } from './ConnectionEdge'
 
 /** nodeName is set only when the installation has more than one node. */
@@ -75,6 +77,8 @@ export function ProjectCanvas({
     const list = clusterNodes.data ?? []
     return list.length > 1 ? new Map(list.map((n) => [n.id, n.name])) : null
   }, [clusterNodes.data])
+
+  const pulse = usePulses(projectId, environmentId, services.length > 0)
 
   const [hoveredId, setHoveredId] = useState<string | undefined>()
   const [refocus, setRefocus] = useState(0)
@@ -150,6 +154,7 @@ export function ProjectCanvas({
 
   return (
     <OpenVolume.Provider value={onOpenVolume}>
+    <PulseContext.Provider value={pulse}>
     <div className="h-full w-full" aria-label="Project canvas">
       <ReactFlow<ServiceNodeType>
         nodes={nodes}
@@ -191,9 +196,12 @@ export function ProjectCanvas({
         deleteKeyCode={null}
       >
         <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.4} color="var(--canvas-dot)" />
-        <Controls showInteractive={false} position="bottom-left">
-          {services.length > 1 && <ArrangeButton projectId={projectId} environmentId={environmentId} />}
-        </Controls>
+        {/* With a service open the view follows it, and the controls would lie over its neighbours. */}
+        {!selectedId && (
+          <Controls showInteractive={false} position="bottom-left">
+            {services.length > 1 && <ArrangeButton projectId={projectId} environmentId={environmentId} />}
+          </Controls>
+        )}
         <FocusSelected selectedId={selectedId} refocus={refocus} />
         <RefitOnResize selectedId={selectedId} />
       </ReactFlow>
@@ -211,6 +219,7 @@ export function ProjectCanvas({
         </div>
       )}
     </div>
+    </PulseContext.Provider>
     </OpenVolume.Provider>
   )
 }
@@ -387,7 +396,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
   const changed = pending.any && !busy
   const elapsed = useElapsed(current?.buildStartedAt ?? current?.createdAt, busy)
   const subtitle = (domain && openHost(domain)) ?? (service.kind === 'app' && !config.source.type ? 'No source yet' : '')
-  const tone = changed ? 'text-change' : failed ? 'text-danger' : busy ? 'text-warning' : status.tone === 'success' ? 'text-success' : 'text-fg-muted'
+  const tone = changed ? 'text-change' : failed ? 'text-danger' : busy ? 'text-warning' : 'text-fg-muted'
   // Amber, still: works, but something needs a person (a domain not pointing here, a variable
   // that does not resolve). In-progress amber pulses; this does not.
   const attention = item.attention ?? []
@@ -434,7 +443,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
           </span>
         )}
         {/* Without a subtitle the name sits level with the icon's middle. */}
-        <div className={cn('flex gap-3.5 pr-12', subtitle ? 'items-start' : 'items-center')}>
+        <div className={cn('flex gap-3.5', changed && 'pr-14', subtitle ? 'items-start' : 'items-center')}>
           <ServiceIcon
             service={service}
             source={config.source}
@@ -462,8 +471,13 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
               {busy && elapsed && <span className="font-mono text-caption tabular-nums opacity-80">{elapsed}</span>}
             </>
           )}
-          <span className="ml-auto" title={attention.map((a) => a.title).join('\n')}>
-            <AttentionMark count={attention.length} />
+          <span className="ml-auto flex items-center gap-2.5">
+            {status.tone === 'success' && !changed && <ServicePulse id={service.id} />}
+            {attention.length > 0 && (
+              <span title={attention.map((a) => a.title).join('\n')}>
+                <AttentionMark count={attention.length} />
+              </span>
+            )}
           </span>
         </p>
         {failed && deployment?.statusDetail && (
@@ -498,7 +512,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
         >
           <HardDrive className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{volume.name}</span>
-          {volume.usedBytes > 0 && <span className="font-mono text-micro tabular-nums">{bytes(volume.usedBytes, 0)}</span>}
+          {volume.usedBytes > 0 && <span className="text-caption tabular-nums">{bytes(volume.usedBytes, 0)}</span>}
         </button>
       )}
     </div>

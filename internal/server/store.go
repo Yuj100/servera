@@ -801,6 +801,11 @@ type ServicePreview struct {
 	Status  string     `json:"status"` // latest deployment, any environment; "" if never deployed
 	Trigger string     `json:"trigger,omitempty"`
 	At      *time.Time `json:"at,omitempty"`
+	// Where it stands on the project's canvas: the card draws the project as its canvas has it.
+	CanvasX float64 `json:"canvasX"`
+	CanvasY float64 `json:"canvasY"`
+	// Volume says that it keeps data on a volume, which hangs under its card.
+	Volume bool `json:"volume"`
 }
 
 // ProjectPreviews returns, per project, its services with their latest deployment.
@@ -808,7 +813,8 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	out := map[uuid.UUID][]ServicePreview{}
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
 		coalesce(src.type, ''), coalesce(src.repo, ''),
-		coalesce(d.status, ''), coalesce(d.trigger, ''), d.created_at
+		coalesce(d.status, ''), coalesce(d.trigger, ''), d.created_at, sv.canvas_x, sv.canvas_y,
+		EXISTS (SELECT 1 FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL)
 		FROM services sv
 		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
 			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
@@ -821,7 +827,7 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Status, &p.Trigger, &p.At) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Status, &p.Trigger, &p.At, &p.CanvasX, &p.CanvasY, &p.Volume) == nil {
 			out[id] = append(out[id], p)
 		}
 	}

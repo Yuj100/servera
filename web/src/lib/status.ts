@@ -16,7 +16,7 @@ const deploymentStatus: Record<DeploymentStatus, StatusInfo> = {
   queued: { label: 'Queued', tone: 'warning', busy: true },
   building: { label: 'Building', tone: 'warning', busy: true },
   deploying: { label: 'Deploying', tone: 'warning', busy: true },
-  active: { label: 'Running', tone: 'success', busy: false },
+  active: { label: 'Online', tone: 'success', busy: false },
   failed: { label: 'Failed', tone: 'danger', busy: false },
   crashed: { label: 'Crashed', tone: 'danger', busy: false },
   removed: { label: 'Removed', tone: 'neutral', busy: false },

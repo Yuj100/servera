@@ -181,15 +181,17 @@ export function useRevokeToken() {
     },
   })
 }
-export const useProject = (id: UUID) => useQuery({ queryKey: keys.project(id), queryFn: () => api.project(id) })
+export const projectQuery = (id: UUID) => queryOptions({ queryKey: keys.project(id), queryFn: () => api.project(id) })
+export const useProject = (id: UUID) => useQuery(projectQuery(id))
 
+/** The environment a project opens with: production, or else its first. */
+export const openingEnvironment = <E extends { slug: string }>(environments: E[]): E | undefined =>
+  environments.find((e) => e.slug === 'production') ?? environments[0]
+
+export const canvasQuery = (projectId: UUID, envId: UUID) =>
+  queryOptions({ queryKey: keys.canvas(projectId, envId), queryFn: () => api.canvas(projectId, envId) })
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
-  useQuery({
-    queryKey: keys.canvas(projectId, envId ?? ''),
-    queryFn: () => api.canvas(projectId, envId as UUID),
-    enabled: !!envId,
-    refetchInterval: 3000,
-  })
+  useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
 /** The project's move from Railway, if it has one; polled while a copy or the cutover runs. */
 export const useMigration = (projectId: UUID) =>

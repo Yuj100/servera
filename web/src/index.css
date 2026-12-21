@@ -427,6 +427,26 @@
   to { stroke-dashoffset: -10; }
 }
 
+/* A project's map on the projects page: the canvas's dots, fading out where the name begins. */
+.project-dots::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--canvas-dot) 0.8px, transparent 1.2px) center / 12px 12px;
+  -webkit-mask: linear-gradient(#000 62%, transparent);
+  mask: linear-gradient(#000 62%, transparent);
+}
+.project-map-line {
+  stroke-dasharray: 3 3;
+}
+.project-card:hover .project-map-line {
+  stroke: var(--fg-subtle);
+  animation: map-flow 0.9s linear infinite;
+}
+@keyframes map-flow {
+  to { stroke-dashoffset: -6; }
+}
+
 /* Technology logos (ServiceIcon) drawn in dark ink: lifted on the dark appearance. */
 .logo-lift {
   filter: brightness(2.4) saturate(1.1);
@@ -520,6 +540,38 @@
 ::view-transition-new(*) {
   animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Opening a project comes closer to its card and closing it goes back (lib/stage.ts): the map and
+   the canvas are one picture that changes its size, while the rest of the page changes around it. */
+html:active-view-transition-type(project-open, project-close) {
+  /* The other cards change with the page, not each on its own (the names are for reordering). */
+  & .project-row {
+    view-transition-name: none !important;
+  }
+  &::view-transition-group(project-stage) {
+    animation-duration: 440ms;
+    animation-timing-function: cubic-bezier(0.3, 0.9, 0.25, 1);
+    overflow: clip;
+    border-radius: 18px;
+  }
+  &::view-transition-image-pair(project-stage) {
+    isolation: isolate;
+  }
+  &::view-transition-old(project-stage),
+  &::view-transition-new(project-stage) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation-duration: 260ms;
+    animation-timing-function: ease;
+  }
+  &::view-transition-old(root) {
+    animation-duration: 140ms;
+  }
+  &::view-transition-new(root) {
+    animation-duration: 300ms;
+  }
 }
 
 /* The AI accent (docs/design/experience.md, "Colour"): only where Servera hands work to AI agents,

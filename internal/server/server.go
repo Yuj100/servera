@@ -175,6 +175,8 @@ type Server struct {
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
 	nodeUp  nodeUpgrade
 	cfCache cloudflareCache
+	// links are the connections the projects page draws (projectlinks.go).
+	links linkCache
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }

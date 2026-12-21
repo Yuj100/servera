@@ -20,7 +20,7 @@ away.
 ## Principles
 
 **Clarity.** The state of everything is readable at a glance, in words, not only colours. A service
-says "Running", "Deploying", "Failed"; a project says "All running" or "1 failed". Numbers
+says "Online", "Deploying", "Failed"; a project says "Online" or "api failed". Numbers
 come with their unit and their meaning ("18 objects", "Deployed 2 hours ago").
 
 **Deference.** The person's apps are the content; Servera's interface is the frame. The palette is
@@ -106,17 +106,27 @@ Project window
 
 ### Projects (home)
 
-When no project is open, the content area is **Projects**. A header with the title, a search field
-(`/`; it matches project, description and service names) and **New**, which opens the new-project palette (`/new`, [Starting a project](../guides/new-project.md)). Under it: the count, a "N failing" chip that filters to them, the sort (Recent
-Activity, Name, Date Created) and a grid / list switch; sort and view are remembered.
+When no project is open, the content area is **Projects**. A toolbar with a filter field
+(`/`; it matches project, description and service names), a "N failing" chip that filters to them, the
+sort (Recent Activity, Name, Date Created), a grid / list switch (sort and view are remembered) and
+**New**, which opens the new-project page (`/new`, [Starting a project](../guides/new-project.md)).
 
-Each project is a card: its logo (the Servera mark as an outline until it has one), its name and
-description, a star, a small canvas (dotted, like the real one)
-with a tile per service in its logo (a red dot when it failed, an amber pulsing dot while it
-deploys), and a footer with the environment that matters, "production · 4/4 online" or what is
-wrong where ("staging · 1 failed"), "+1" for other environments, and when it last changed. Hovering
-a service tile names it and its state; clicking it opens that service in its project. The list view
-shows the same facts as rows.
+Each project is a card that shows its **map**: the canvas seen from afar, on the canvas's dots, with
+the services where they stand there and the lines between them. A project is recognised by its shape
+before its name is read. Under the map: the name, how it is in words with the one dot that carries
+colour ("Online", "3 of 4 online", or what is wrong, "api failed · production +1"), and when it last
+changed. On the map only trouble has a colour: a failed service is outlined in red, one that deploys
+in amber; a stopped one is faint. A card too small for a name shows the service's mark alone. Hovering
+a service names it and its state; clicking it opens that service in its project. An empty project
+shows the outline of the first card. A project's own logo shows beside its name; without one there is
+none, since the same mark on every card says nothing.
+
+Opening a project comes closer to its map: the map grows into the canvas, its services staying where
+they are, and going back returns it to the card (440 ms, View Transitions; none with Reduced Motion or
+where the browser has none). The canvas is read while the pointer is still on the card, so it is there
+when it opens.
+
+The list view shows the same facts as rows, the services as bare logos. A phone always has the cards.
 
 Starred projects (stored per user on the server) get their own **Favorites** row above **All
 Projects**; starring moves the card there with a view transition (none with Reduced Motion). An
@@ -127,8 +137,12 @@ empty installation shows the first step instead (see *First run*).
 - **Toolbar**: project name, the environment pop-up (production · staging · …), then the actions:
   **Add** (⌘K), and **…** for project settings.
 - **Canvas**: services as cards, arranged freely; a dragged card snaps to the dot grid so cards line
-  up by themselves, and a translucent halo rings the card under the pointer. A card shows only the icon, the name, the address
-  and the state; everything else lives in the inspector. A database's volume hangs under its card as
+  up by themselves, and a translucent halo rings the card under the pointer. A card shows only the icon, the name, the address,
+  the state and its **pulse**; everything else lives in the inspector. The pulse is a line of the last
+  hour and what the service does now: requests a minute where it answers any ("284/min"), else its CPU
+  ("0.04 vCPU"). It shows what is measured and nothing else: a service without samples has none, and a
+  line between services does not move for traffic nobody counted. A healthy state is written in quiet
+  grey beside its green dot; red and amber are left for what needs a person. A database's volume hangs under its card as
   a strip with the volume's name. Selecting a card opens the inspector.
 - **Connections**: a dashed, right-angled line joins a service to every service it uses, derived
   from its variables: a reference (`${{Postgres.DATABASE_URL}}`, directly or through a shared
@@ -421,7 +435,7 @@ and says what happens to the data. Everything else asks once, plainly.
   "Reset Credentials", "Delete Project…" (an ellipsis means "asks for more before acting").
 - **Descriptions and messages**: sentence case, one sentence where possible, no jargon the person
   did not bring. Say "address", not "upstream"; "server", not "node", except on Servers.
-- **States**: Running, Building, Deploying, Failed, Crashed, Stopped, Queued, Removed.
+- **States**: Online, Building, Deploying, Failed, Crashed, Stopped, Queued, Removed.
 - **Errors**: what happened, then what to do. "The build failed: npm could not find package.json.
   Set the root directory in Settings → Source." Never only "Error".
 - **Empty states**: what this place is for, and the first action.

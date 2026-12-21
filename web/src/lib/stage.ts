@@ -1,0 +1,33 @@
+// Opening a project comes closer to its card, and closing it goes back to the card: the map on the
+// projects page and the canvas are one picture, so they share one view transition name. Only one
+// element of a page may carry it, so it is given to the card just before the transition starts.
+
+const NAME = 'project-stage'
+let last: string | undefined
+
+/** The project whose card the canvas goes back to. */
+export const lastStage = () => last
+
+/** The style of what shows a project: the canvas, or the card of the project just left. */
+export const stageStyle = (on = true) => (on ? { viewTransitionName: NAME } : undefined)
+
+const projectIn = (path: string | undefined) => /^\/projects\/([^/]+)\/?$/.exec(path ?? '')?.[1]
+
+/** The types of a navigation's view transition; false is no transition. */
+export function stageTransition({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }): string[] | false {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  const opening = fromLocation?.pathname === '/' ? projectIn(toLocation.pathname) : undefined
+  const closing = toLocation.pathname === '/' ? projectIn(fromLocation?.pathname) : undefined
+  if (opening) {
+    last = opening
+    document.querySelectorAll<HTMLElement>('[data-stage]').forEach((el) => {
+      el.style.viewTransitionName = el.dataset.stage === opening ? NAME : ''
+    })
+    return ['project-open']
+  }
+  if (closing) {
+    last = closing
+    return ['project-close']
+  }
+  return false
+}

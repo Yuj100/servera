@@ -23,6 +23,16 @@ How to write an entry:
   ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
 - `install.sh --node-name` names the server.
 
+- **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
+  services where you put them, the lines between them, and what failed in red. Opening a project
+  comes closer to the same picture.
+- **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
+  requests a minute or CPU.
+
+### Changed
+
+- A service that runs well says "Online" everywhere, as servers and projects do.
+
 ### Fixed
 
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's

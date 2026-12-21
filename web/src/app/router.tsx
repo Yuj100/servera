@@ -8,7 +8,8 @@ import {
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { isApiError } from '@/lib/api'
-import { meQuery, setupQuery } from '@/lib/queries'
+import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
+import { stageTransition } from '@/lib/stage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
@@ -216,6 +217,19 @@ export const projectRoute = createRoute({
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
   }),
+  // Read while the pointer is still on the project's card, so the canvas is there when it opens.
+  // A slow answer does not hold the page back.
+  loader: ({ context: { queryClient }, params: { projectId } }) =>
+    Promise.race([
+      queryClient
+        .ensureQueryData(projectQuery(projectId))
+        .then(({ environments }) => {
+          const env = openingEnvironment(environments ?? [])
+          return env && queryClient.ensureQueryData(canvasQuery(projectId, env.id))
+        })
+        .then(() => undefined, () => undefined),
+      new Promise<void>((done) => setTimeout(done, 300)),
+    ]),
   // The canvas (React Flow) and command palette load on demand.
   component: lazyRouteComponent(() => import('@/features/project/ProjectPage'), 'ProjectPage'),
 })
@@ -301,6 +315,8 @@ export const router = createRouter({
   defaultPendingComponent: () => <MarkLoader className="min-h-dvh" />,
   defaultPendingMs: 400,
   defaultPendingMinMs: 600,
+  // Without types a browser would run every navigation as a transition, so those go without.
+  defaultViewTransition: globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') ? { types: stageTransition } : false,
 })
 
 declare module '@tanstack/react-router' {

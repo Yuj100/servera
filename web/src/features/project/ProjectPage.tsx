@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Kbd } from '@/components/ui/Kbd'
 import { errorMessage } from '@/lib/api'
+import { stageStyle } from '@/lib/stage'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import { isTypingTarget, modKey, overlayOpen } from '@/lib/platform'
-import { useCanvas, useProject } from '@/lib/queries'
+import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { ServicePanel } from '../service/ServicePanel'
 import { VolumePanel } from '../volume/VolumePanel'
 import { COMPOSE_HANDOFF } from '../compose/composeText'
@@ -34,9 +35,7 @@ export function ProjectPage() {
 
   const environments = useMemo(() => project.data?.environments ?? [], [project.data])
   const env =
-    environments.find((e) => e.id === search.env) ??
-    environments.find((e) => e.slug === 'production') ??
-    environments[0]
+    environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
   const canvas = useCanvas(projectId, env?.id)
   const services = useMemo(() => canvas.data?.services ?? [], [canvas.data])
   const selected = services.find((s) => s.service.id === search.service)
@@ -84,6 +83,7 @@ export function ProjectPage() {
     <div className="absolute inset-0 flex">
       <div
         className="relative min-w-0 flex-1"
+        style={stageStyle()}
         onDragOver={(e) => {
           if (!env || !Array.from(e.dataTransfer.items).some((i) => i.kind === 'file')) return
           e.preventDefault()

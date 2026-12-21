@@ -15,7 +15,9 @@ How to write an entry:
 
 ## Unreleased
 
-The CLI looks like the dashboard in a terminal.
+## v0.1.0-rc.37 (2026-12-21)
+
+The CLI looks like the dashboard in a terminal, and the installers open with the mark.
 
 ### Added
 

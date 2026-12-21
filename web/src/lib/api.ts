@@ -90,7 +90,8 @@ import type {
   GitHubManifest,
   GitHubRepo,
   GitHubStatus,
-  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, SetupChecklist, StandbyStatus } from './types'
+  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, SetupChecklist, StandbyStatus,
+  DomainsState, DomainCheck } from './types'
 
 type Schemas = components['schemas']
 
@@ -479,6 +480,21 @@ export const api = {
       body: { offsiteNoticeDismissed: dismissed } satisfies Schemas['PutChecklistRequest'],
     }),
   cloudflare: () => request<CloudflareStatus>('GET', '/settings/cloudflare'),
+  domainsSettings: () => request<DomainsState>('GET', '/settings/domains'),
+  checkDomains: (panel: string, base: string) =>
+    request<DomainCheck>('POST', '/settings/domains/check', { body: { panel, base } satisfies Schemas['DomainPairRequest'] }),
+  stageDomainMove: (panel: string, base: string) =>
+    request<DomainsState>('POST', '/settings/domains/move', { body: { panel, base } satisfies Schemas['DomainPairRequest'] }),
+  cancelDomainMove: () => request<void>('DELETE', '/settings/domains/move'),
+  checkDomainMove: () => request<DomainsState>('POST', '/settings/domains/move/check'),
+  commitDomainMove: (password: string, code: string, signInReady: boolean) =>
+    request<DomainsState>('POST', '/settings/domains/move/commit', {
+      body: { password, code, signInReady } satisfies Schemas['CommitDomainsRequest'],
+    }),
+  moveDomainsBack: (password: string, code: string) =>
+    request<DomainsState>('POST', '/settings/domains/move-back', { body: { password, code } satisfies Schemas['ConfirmedRequest'] }),
+  retireDomains: (password: string, code: string, name: string) =>
+    request<DomainsState>('POST', '/settings/domains/retire', { body: { password, code, name } satisfies Schemas['RetireRequest'] }),
   saveCloudflare: (token: string) =>
     request<CloudflareStatus>('PUT', '/settings/cloudflare', { body: { token } satisfies Schemas['CloudflareSettings'] }),
   disconnectCloudflare: () => request<void>('DELETE', '/settings/cloudflare'),

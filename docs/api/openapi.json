@@ -17959,6 +17959,9 @@
           "previous": {
             "$ref": "#/components/schemas/DomainsPrev"
           },
+          "signInProviders": {
+            "type": "integer"
+          },
           "todo": {
             "items": {
               "$ref": "#/components/schemas/DomainTodo"
@@ -17979,6 +17982,7 @@
           "free",
           "fixed",
           "tunnel",
+          "signInProviders",
           "todo"
         ],
         "type": "object"

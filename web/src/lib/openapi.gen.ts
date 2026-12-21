@@ -426,6 +426,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/domain-move/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Answers a move's challenge while one is being proven, so the installation can tell a name reaches it. 404 otherwise. */
+        get: operations["domainMoveProbe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/domains/{domainID}": {
         parameters: {
             query?: never;
@@ -2959,6 +2976,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The dashboard's and the apps' domains, a move being proven, the previous names still served, and what is left to do before they can be retired. */
+        get: operations["getDomains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says whether the installation can move to these names, which DNS records they need and which app names would be renamed. Changes nothing. */
+        post: operations["checkDomains"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app. Starts proving a move: the new names are served next to the current ones and probed until they answer as this installation. 409 while a move is proven or previous names are still served. */
+        post: operations["stageDomainMove"];
+        /** @description Requires a dashboard session or a paired app. Cancels the move being proven; nothing else changed. */
+        delete: operations["cancelDomainMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/move-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app, the password and, when enabled, a two-step code. Returns to the previous names while they are still served. */
+        post: operations["moveDomainsBack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/move/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Probes the names of the move being proven now. */
+        post: operations["proveDomainMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/move/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app, the password and, when enabled, a two-step code. Switches to the proven names in one step; the previous names keep being served until retired. 409 when the names are not proven, or when sign-in providers exist and signInReady is not set for a new dashboard name. */
+        post: operations["commitDomainMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/domains/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session or a paired app, the old dashboard name typed, the password and, when enabled, a two-step code. Stops serving the previous names; cannot be undone. */
+        post: operations["retireDomains"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/notifications": {
         parameters: {
             query?: never;
@@ -4129,6 +4266,7 @@ export interface components {
         ClusterNode: {
             address: string;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
+            connectHost?: string;
             controlPlane: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -4149,6 +4287,11 @@ export interface components {
             version: string;
             volumes: number;
             workloads: number;
+        };
+        CommitDomainsRequest: {
+            code?: string;
+            password: string;
+            signInReady?: boolean;
         };
         ComposeBuild: {
             context: string;
@@ -4270,6 +4413,10 @@ export interface components {
              * @description When the confirmation lapses: the app asks again after it.
              */
             until: string;
+        };
+        ConfirmedRequest: {
+            code?: string;
+            password: string;
         };
         Connection: {
             /** Format: uuid */
@@ -4836,6 +4983,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "generated" | "custom";
+            previousHostname?: string;
             protected: boolean;
             rateLimit?: components["schemas"]["RateLimit"];
             records?: components["schemas"]["DNSRecord"][];
@@ -4845,6 +4993,18 @@ export interface components {
             status: "pending" | "active" | "error";
             statusDetail: string;
             targetPort: null | number;
+        };
+        DomainCheckOf: {
+            detail: string;
+            host: string;
+            ok: boolean;
+        };
+        DomainCheckResponse: {
+            certificateWarning: boolean;
+            problems: components["schemas"]["DomainProblem"][] | null;
+            records: components["schemas"]["DNSRecord"][] | null;
+            renames: components["schemas"]["NameRename"][] | null;
+            valid: boolean;
         };
         DomainCloudflare: {
             /** Format: date-time */
@@ -4865,6 +5025,64 @@ export interface components {
             provider?: string;
             /** @enum {string} */
             state: "unchecked" | "local" | "missing" | "elsewhere" | "proxied" | "ready" | "live" | "error";
+        };
+        DomainMoveState: {
+            base: string;
+            checks: components["schemas"]["DomainCheckOf"][] | null;
+            id: string;
+            /** @enum {string} */
+            origin: "dashboard" | "env";
+            panel: string;
+            proven: boolean;
+            /** Format: date-time */
+            provenAt?: string;
+            records: components["schemas"]["DNSRecord"][] | null;
+            renames: number;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        DomainPairRequest: {
+            base: string;
+            panel: string;
+        };
+        DomainProbeResponse: {
+            answer: string;
+        };
+        DomainProblem: {
+            /** @enum {string} */
+            field: "panel" | "base";
+            message: string;
+        };
+        DomainTodo: {
+            detail: string;
+            id: string;
+            items?: string[];
+            /** @enum {string} */
+            state: "done" | "pending" | "info";
+            title: string;
+            values?: components["schemas"]["DomainTodoValue"][];
+        };
+        DomainTodoValue: {
+            label: string;
+            value: string;
+        };
+        DomainsPrev: {
+            base: string;
+            /** Format: date-time */
+            movedAt: string;
+            panel: string;
+        };
+        DomainsState: {
+            base: string;
+            fixed: boolean;
+            free: boolean;
+            move?: components["schemas"]["DomainMoveState"];
+            panel: string;
+            panelUrl: string;
+            previous?: components["schemas"]["DomainsPrev"];
+            signInProviders: number;
+            todo: components["schemas"]["DomainTodo"][] | null;
+            tunnel: boolean;
         };
         DrainNodeResponse: {
             moved: string[];
@@ -5674,6 +5892,12 @@ export interface components {
             upgrades: string[];
             version: string;
         };
+        NameRename: {
+            domainId: string;
+            from: string;
+            service: string;
+            to: string;
+        };
         NetworkingConfig: {
             aliases?: string[];
             port?: number;
@@ -5686,6 +5910,7 @@ export interface components {
         Node: {
             address: string;
             capacity: null | components["schemas"]["NodeCapacitySchema"];
+            connectHost?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: uuid */
@@ -6527,6 +6752,11 @@ export interface components {
             rows: (null | string)[][];
             status?: string;
             truncated: boolean;
+        };
+        RetireRequest: {
+            code?: string;
+            name: string;
+            password: string;
         };
         RowChange: {
             key?: {
@@ -8198,6 +8428,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PairDeviceResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    domainMoveProbe: {
+        parameters: {
+            query?: {
+                /** @description A random challenge, 16 to 128 characters. */
+                c?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainProbeResponse"];
                 };
             };
             default: {
@@ -14871,6 +15132,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlPlaneBackup"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainPairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainCheckResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stageDomainMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainPairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cancelDomainMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    moveDomainsBack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    proveDomainMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    commitDomainMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitDomainsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    retireDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetireRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainsState"];
                 };
             };
             default: {

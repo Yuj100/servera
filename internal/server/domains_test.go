@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Every read of the two domains goes through s.names(): a read of the configured pair elsewhere
@@ -97,5 +98,25 @@ func TestCleanPair(t *testing.T) {
 	}
 	if got.Base != "apps.example.com" {
 		t.Errorf("base %q", got.Base)
+	}
+}
+
+// A deployment knows the apps domain that was in use when it went live.
+func TestBaseAt(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	st := domainsSetting{Base: "old.test", Moved: []domainMoved{
+		{From: domainPair{Base: "old.test"}, To: domainPair{Base: "new.test"}, At: t0, How: "dashboard"},
+		{From: domainPair{Base: "new.test"}, To: domainPair{Base: "old.test"}, At: t0.Add(2 * time.Hour), How: "back"},
+		{From: domainPair{Base: "new.test"}, To: domainPair{Base: "old.test"}, At: t0.Add(3 * time.Hour), How: "retire"},
+	}}
+	for at, want := range map[time.Time]string{
+		t0.Add(-time.Hour): "old.test", t0.Add(time.Hour): "new.test", t0.Add(4 * time.Hour): "old.test",
+	} {
+		if got := baseAt(st, at); got != want {
+			t.Errorf("baseAt(%v) = %s, want %s", at, got, want)
+		}
+	}
+	if got := baseAt(domainsSetting{Base: "a.test"}, t0); got != "a.test" {
+		t.Errorf("no moves: %s", got)
 	}
 }

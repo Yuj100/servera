@@ -19,6 +19,8 @@ export const keys = {
   version: ['system', 'version'] as const,
   upgrade: ['system', 'upgrade'] as const,
   cloudflare: ['settings', 'cloudflare'] as const,
+  domainsSettings: ['settings', 'domains'] as const,
+  domainsCheck: (panel: string, base: string) => ['settings', 'domains', 'check', panel, base] as const,
   github: ['settings', 'github'] as const,
   gitConnections: ['settings', 'git', 'connections'] as const,
   githubRepos: (workspaceId: UUID) => ['github', 'repos', workspaceId] as const,

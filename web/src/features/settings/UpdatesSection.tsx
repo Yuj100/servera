@@ -8,20 +8,20 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { Field, Input } from '@/components/ui/Input'
 import { Markdown } from '@/components/ui/Markdown'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteDate, absoluteTime, relativeTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
-import { keys, meQuery, versionQuery } from '@/lib/queries'
+import { keys, versionQuery } from '@/lib/queries'
 import type { Release, UpgradeInfo, VersionInfo } from '@/lib/types'
 import { listClass, Section } from '@/components/Pane'
+import { noIdentity } from '@/lib/identity'
+import { Identity } from './Identity'
 
 const isRelease = (v: string) => /^v?\d+\.\d+\.\d+/.test(v)
 const same = (a: string, b: string) => a.replace(/^v/, '') === b.replace(/^v/, '')
-const noIdentity = { password: '', code: '' }
 
 /**
  * Settings → Updates: whether Servera is up to date, the newest release's notes, each server's agent,
@@ -514,35 +514,3 @@ function Terminal({ v, others }: { v: VersionInfo; others: number }) {
   )
 }
 
-/**
- * What confirms an upgrade: the password, and a current code too when two-step sign-in is on (the
- * server asks for both, as it does to turn two-step sign-in off).
- */
-function Identity({ value, onChange }: { value: typeof noIdentity; onChange: (v: typeof noIdentity) => void }) {
-  const me = useQuery(meQuery)
-  return (
-    <div className="flex flex-col gap-3 text-left">
-      <Field label="Password" htmlFor="upgrade-password">
-        <Input
-          id="upgrade-password"
-          type="password"
-          autoComplete="current-password"
-          value={value.password}
-          onChange={(e) => onChange({ ...value, password: e.target.value })}
-        />
-      </Field>
-      {me.data?.user.twoStep && (
-        <Field label="Code from your app, or a recovery code" htmlFor="upgrade-code">
-          <Input
-            id="upgrade-code"
-            autoComplete="one-time-code"
-            spellCheck={false}
-            className="font-mono"
-            value={value.code}
-            onChange={(e) => onChange({ ...value, code: e.target.value })}
-          />
-        </Field>
-      )}
-    </div>
-  )
-}

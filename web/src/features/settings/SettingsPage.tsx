@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ArrowUpCircle, Bell, Cloud, GitBranch, KeyRound, LayoutGrid, LogIn, Package, ScrollText, ShieldAlert, UserRound, Users } from 'lucide-react'
+import { Archive, ArrowUpCircle, Bell, Cloud, GitBranch, Globe, KeyRound, LayoutGrid, LogIn, Package, ScrollText, ShieldAlert, UserRound, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PageHeader } from '@/components/Pane'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn'
 import { meQuery } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
 import { BackupsPane } from './backups/BackupsPane'
+import { DomainsSection } from './DomainsSection'
 import { AccountSection } from './AccountSection'
 import { ApiTokensSection } from './ApiTokensSection'
 import { AuditLogSection } from './AuditLogSection'
@@ -19,7 +20,7 @@ import { RegistriesSection } from './RegistriesSection'
 import { UpdatesSection } from './UpdatesSection'
 import { WorkspaceSection } from './WorkspaceSection'
 
-type Pane = 'workspace' | 'members' | 'registries' | 'audit' | 'backups' | 'signin' | 'github' | 'cloudflare' | 'notifications' | 'updates' | 'account' | 'tokens'
+type Pane = 'workspace' | 'members' | 'registries' | 'audit' | 'backups' | 'domains' | 'signin' | 'github' | 'cloudflare' | 'notifications' | 'updates' | 'account' | 'tokens'
 
 interface PaneInfo {
   id: Pane
@@ -68,6 +69,13 @@ const panes: PaneInfo[] = [
     title: 'Backups',
     icon: <Archive />,
     summary: 'Copies of your databases, volumes and buckets that survive the loss of this server.',
+    group: 'installation',
+  },
+  {
+    id: 'domains',
+    title: 'Domains',
+    icon: <Globe />,
+    summary: 'The dashboard’s address, and the domain apps get their names under.',
     group: 'installation',
   },
   {
@@ -206,6 +214,7 @@ export function SettingsPage() {
                 {current.id === 'backups' && (
                   <BackupsPane />
                 )}
+                {current.id === 'domains' && <DomainsSection />}
                 {current.id === 'signin' && <SignInSection />}
                 {current.id === 'github' && <GitHubSection />}
                 {current.id === 'cloudflare' && <CloudflareSection />}

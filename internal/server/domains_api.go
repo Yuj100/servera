@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 )
@@ -19,11 +20,13 @@ type domainsState struct {
 	// Free: the names are a free name under servera.run (ADR 0094).
 	Free bool `json:"free"`
 	// Fixed: SERVERA_PUBLIC_URL sets the dashboard's address; moves are off.
-	Fixed    bool             `json:"fixed"`
-	Tunnel   bool             `json:"tunnel"`
-	Previous *domainsPrev     `json:"previous,omitempty"`
-	Move     *domainMoveState `json:"move,omitempty"`
-	Todo     []domainTodo     `json:"todo"`
+	Fixed  bool `json:"fixed"`
+	Tunnel bool `json:"tunnel"`
+	// SignInProviders: identity providers use the dashboard's address; a move of it needs them updated.
+	SignInProviders int              `json:"signInProviders"`
+	Previous        *domainsPrev     `json:"previous,omitempty"`
+	Move            *domainMoveState `json:"move,omitempty"`
+	Todo            []domainTodo     `json:"todo"`
 }
 
 type domainMoveState struct {
@@ -109,7 +112,7 @@ func (s *Server) domainsSettingFresh(ctx context.Context) (domainsSetting, error
 func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsState {
 	out := domainsState{Panel: st.Panel, Base: st.Base, PanelURL: panelURLOf(st.Panel, s.tlsMode),
 		Free: strings.HasSuffix("."+st.Base, freeNameSuffix), Fixed: s.cfg.PublicURL != "", Tunnel: s.tunnelEnabled(),
-		Previous: st.Previous, Todo: []domainTodo{}}
+		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx)}
 	if m := st.Move; m != nil {
 		ms := &domainMoveState{ID: m.ID, Origin: m.Origin, Panel: m.Panel, Base: m.Base, StartedAt: m.StartedAt,
 			Proven: m.freshlyProven(), ProvenAt: m.ProvenAt, Checks: []domainCheckOf{}}
@@ -393,23 +396,27 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 			out = append(out, t)
 		}
 
-		// Services that read their addresses when they were deployed.
-		rows, err = s.store.db.Query(ctx, `SELECT DISTINCT sv.name FROM domains d JOIN services sv ON sv.id=d.service_id
+		// Services that read their addresses when they were deployed: those deployed while another
+		// apps domain was in use.
+		rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (sv.id, d.environment_id) sv.name, p.name, COALESCE(dep.live_at, dep.created_at)
+			FROM domains d JOIN services sv ON sv.id=d.service_id JOIN projects p ON p.id=sv.project_id
 			JOIN deployments dep ON dep.service_id=d.service_id AND dep.environment_id=d.environment_id AND dep.status='active'
-			WHERE d.previous_hostname IS NOT NULL AND COALESCE(dep.live_at, dep.created_at) < $1 ORDER BY 1`, prev.MovedAt)
+			WHERE d.previous_hostname IS NOT NULL ORDER BY sv.id, d.environment_id`)
 		if err == nil {
 			var items []string
 			for rows.Next() {
-				var name string
-				if rows.Scan(&name) == nil {
-					items = append(items, name)
+				var name, project string
+				var at time.Time
+				if rows.Scan(&name, &project, &at) == nil && baseAt(st, at) != st.Base {
+					items = append(items, name+" ("+project+")")
 				}
 			}
 			rows.Close()
+			sort.Strings(items)
 			t := domainTodo{ID: "redeploy", State: "done", Title: "Services know their new addresses"}
 			if len(items) > 0 {
 				t.State, t.Items = "pending", items
-				t.Detail = "They were deployed with the old addresses in SERVERA_PUBLIC_DOMAIN and the like: redeploy them."
+				t.Detail = "They were deployed with other addresses in SERVERA_PUBLIC_DOMAIN and the like: redeploy them."
 			}
 			out = append(out, t)
 		}
@@ -481,4 +488,24 @@ func (s *Server) movedHost(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// baseAt is the apps domain in use at a moment, from the moves on record.
+func baseAt(st domainsSetting, at time.Time) string {
+	moves := make([]domainMoved, 0, len(st.Moved))
+	for _, m := range st.Moved {
+		if m.How != "retire" {
+			moves = append(moves, m)
+		}
+	}
+	if len(moves) == 0 {
+		return st.Base
+	}
+	base := moves[0].From.Base
+	for _, m := range moves {
+		if !m.At.After(at) {
+			base = m.To.Base
+		}
+	}
+	return base
 }

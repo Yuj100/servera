@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.33 (2026-12-21)
+
+Moving a database can no longer leave it stopped: the target is checked first, an old image of
+Servera's own moves onto this release's, and a move that does not start goes back by itself.
+
 ### Fixed
 
 - **Moving a database to a server that cannot run its image.** A move now asks the target for the

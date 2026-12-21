@@ -4761,7 +4761,7 @@ export interface components {
             uploadSha256?: string;
         };
         /** @enum {string} */
-        DeploymentStatus: "waiting" | "queued" | "building" | "deploying" | "active" | "failed" | "crashed" | "removed" | "cancelled" | "skipped";
+        DeploymentStatus: "waiting" | "moving" | "queued" | "building" | "deploying" | "active" | "failed" | "crashed" | "removed" | "cancelled" | "skipped";
         Device: {
             /** Format: date-time */
             createdAt: string;
@@ -5626,6 +5626,8 @@ export interface components {
             nodeId: string;
         };
         MoveServiceResponse: {
+            /** Format: uuid */
+            deploymentId?: string;
             node: string;
             /** @enum {string} */
             status: "moving";

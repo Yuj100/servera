@@ -16978,6 +16978,7 @@
       "DeploymentStatus": {
         "enum": [
           "waiting",
+          "moving",
           "queued",
           "building",
           "deploying",
@@ -20084,6 +20085,10 @@
       },
       "MoveServiceResponse": {
         "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "node": {
             "type": "string"
           },

@@ -12,6 +12,7 @@ export interface StatusInfo {
 
 const deploymentStatus: Record<DeploymentStatus, StatusInfo> = {
   waiting: { label: 'Waiting', tone: 'info', busy: true },
+  moving: { label: 'Moving', tone: 'info', busy: true },
   queued: { label: 'Queued', tone: 'warning', busy: true },
   building: { label: 'Building', tone: 'warning', busy: true },
   deploying: { label: 'Deploying', tone: 'warning', busy: true },
@@ -44,7 +45,7 @@ export function serviceStatusInfo(d: Deployment | null, cron = false, asleep = f
 }
 
 export function isInProgress(status: string): boolean {
-  return status === 'waiting' || status === 'queued' || status === 'building' || status === 'deploying'
+  return status === 'waiting' || status === 'moving' || status === 'queued' || status === 'building' || status === 'deploying'
 }
 
 /**
@@ -55,8 +56,22 @@ export function deploymentReason(d: Pick<Deployment, 'status' | 'statusDetail'>)
   if (!d.statusDetail) return null
   if (d.status === 'failed' || d.status === 'crashed') return { text: d.statusDetail, danger: true }
   if (d.status === 'skipped') return { text: d.statusDetail, danger: d.statusDetail.startsWith('CI failed') }
-  if (d.status === 'waiting') return { text: d.statusDetail, danger: false }
+  if (d.status === 'waiting' || d.status === 'moving') return { text: d.statusDetail, danger: false }
   return null
+}
+
+const unit: Record<string, number> = { bytes: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
+
+/**
+ * How far a move's copy got, from its step ("Copying the data to mac: 72.1 MB of 118.0 MB", ADR 0090):
+ * 0 to 1, or null when the step says no amounts.
+ */
+export function moveProgress(detail: string | undefined | null): number | null {
+  const m = /([\d.]+) (bytes|KB|MB|GB) of ([\d.]+) (bytes|KB|MB|GB)/.exec(detail ?? '')
+  if (!m) return null
+  const done = Number(m[1]) * unit[m[2]]
+  const total = Number(m[3]) * unit[m[4]]
+  return total > 0 ? Math.min(1, done / total) : null
 }
 
 export function backupStatusInfo(status: string): StatusInfo {

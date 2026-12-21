@@ -469,6 +469,10 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
         {failed && deployment?.statusDetail && (
           <p className="mt-2 line-clamp-2 text-caption leading-snug text-danger/90">{deployment.statusDetail}</p>
         )}
+        {/* A move's step, while it copies the data (ADR 0090). */}
+        {deployment?.status === 'moving' && deployment.statusDetail && (
+          <p className="mt-2 line-clamp-2 text-caption leading-snug text-fg-muted">{deployment.statusDetail}</p>
+        )}
       </div>
 
       {volume && (

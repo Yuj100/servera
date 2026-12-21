@@ -1589,6 +1589,11 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 	if err != nil {
 		return Deployment{}, err
 	}
+	// Its data is on its way to another server (ADR 0090): a deployment now would start it on the old
+	// one, without it.
+	if _, err := s.store.MovingDeployment(ctx, serviceID, envID); err == nil {
+		return Deployment{}, conflictError{errors.New("it is moving to another server: deploy it once the move is done")}
+	}
 	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, TriggeredBy: by, Config: inst.Config, NodeID: inst.NodeID}
 	if cs != nil {
 		d.ChangeSetID, d.ChangeMessage = &cs.ID, cs.Message

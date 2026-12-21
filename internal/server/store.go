@@ -151,6 +151,7 @@ type DeploymentStatus string
 
 const (
 	StatusWaiting   DeploymentStatus = "waiting"   // a push waiting for its commit's CI checks
+	StatusMoving    DeploymentStatus = "moving"    // a move copying the service's data to its server (ADR 0090)
 	StatusQueued    DeploymentStatus = "queued"    // waiting for its build
 	StatusBuilding  DeploymentStatus = "building"  // its image is being built
 	StatusDeploying DeploymentStatus = "deploying" // its containers are starting
@@ -165,7 +166,7 @@ const (
 // Enum lists every status, for the API's document (ADR 0046). TestDeploymentStatusSets checks it
 // against its table of every status.
 func (DeploymentStatus) Enum() []any {
-	return []any{StatusWaiting, StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusFailed,
+	return []any{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusFailed,
 		StatusCrashed, StatusRemoved, StatusCancelled, StatusSkipped}
 }
 
@@ -199,15 +200,15 @@ func runningStatuses() []DeploymentStatus {
 	return []DeploymentStatus{StatusDeploying, StatusActive, StatusCrashed}
 }
 
-// inUseStatuses: holds its node, its image and its upload: in progress or running.
+// inUseStatuses: holds its node, its image and its upload: moving there, in progress or running.
 func inUseStatuses() []DeploymentStatus {
-	return []DeploymentStatus{StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusCrashed}
+	return []DeploymentStatus{StatusMoving, StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusCrashed}
 }
 
 // retiredOnDeleteStatuses: marked removed when its service, project or environment is deleted: every
 // deployment that has not ended.
 func retiredOnDeleteStatuses() []DeploymentStatus {
-	return []DeploymentStatus{StatusWaiting, StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusCrashed}
+	return []DeploymentStatus{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying, StatusActive, StatusCrashed}
 }
 
 // endedStatuses: given a finish time when a deployment moves to it.
@@ -217,7 +218,7 @@ func endedStatuses() []DeploymentStatus {
 
 // shownAsDeployingStatuses and shownAsFailingStatuses: how the projects page counts a service's latest deployment.
 func shownAsDeployingStatuses() []DeploymentStatus {
-	return []DeploymentStatus{StatusWaiting, StatusQueued, StatusBuilding, StatusDeploying}
+	return []DeploymentStatus{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying}
 }
 
 func shownAsFailingStatuses() []DeploymentStatus {
@@ -1711,10 +1712,11 @@ func (s *Store) CreateDeployment(ctx context.Context, d *Deployment) error {
 	cfg, _ := json.Marshal(d.Config)
 	src, _ := json.Marshal(d.Source)
 	d.ID = ids.New()
-	// A push waiting for its CI starts as 'waiting' (waitci.go); everything else is queued.
+	// A push waiting for its CI starts as 'waiting' (waitci.go), a move copying its data as 'moving'
+	// (ADR 0090); everything else is queued.
 	status := "queued"
-	if d.Status == StatusWaiting {
-		status = "waiting"
+	if d.Status == StatusWaiting || d.Status == StatusMoving {
+		status = string(d.Status)
 	}
 	if err := s.db.QueryRow(ctx, `INSERT INTO deployments (id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,change_set_id,change_message)
 		VALUES ($1,$2,$3,$4,$10,$11,$5,$6,$7,$8,$9,$12,$13) RETURNING created_at,updated_at,status`,
@@ -1977,6 +1979,18 @@ func (s *Store) ClaimQueuedDeployment(ctx context.Context) (Deployment, error) {
 	return scanDeployment(s.db.QueryRow(ctx, `UPDATE deployments SET status='building', status_detail='', build_started_at=now(), updated_at=now()
 		WHERE id = (SELECT id FROM deployments WHERE status='queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 		RETURNING `+deploymentCols))
+}
+
+// SetMovingDetail says what a move does now (ADR 0090); false when it is not moving any more.
+func (s *Store) SetMovingDetail(ctx context.Context, id uuid.UUID, detail string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$2, updated_at=now() WHERE id=$1 AND status='moving'`, id, detail)
+	return tag.RowsAffected() == 1, err
+}
+
+// MovingDeployment is a service's move in progress, if it has one.
+func (s *Store) MovingDeployment(ctx context.Context, serviceID, envID uuid.UUID) (Deployment, error) {
+	return scanDeployment(s.db.QueryRow(ctx, `SELECT `+deploymentCols+` FROM deployments
+		WHERE service_id=$1 AND environment_id=$2 AND status='moving' ORDER BY created_at DESC LIMIT 1`, serviceID, envID))
 }
 
 // RequeueInterrupted puts builds that were running when the control plane stopped back in the queue.

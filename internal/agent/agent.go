@@ -574,7 +574,7 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 	case protocol.RequestVolumeSend:
 		var p protocol.VolumeSendRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.VolumeSend(ctx, a.cfg.AgentImage, p)
+			data, err = a.runtime.VolumeSend(ctx, a.cfg.AgentImage, p, logf)
 		}
 	case protocol.RequestImageReceive:
 		var p protocol.ImageReceiveRequest

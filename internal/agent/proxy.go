@@ -202,6 +202,11 @@ func (r *Runtime) runHostOneOff(ctx context.Context, image, name, volume string,
 // runHostOneOffBinds runs the agent image once on the host network with the given binds and returns
 // its output.
 func (r *Runtime) runHostOneOffBinds(ctx context.Context, image, name string, binds, args []string, timeout time.Duration) (string, error) {
+	return r.runHostOneOffWatched(ctx, image, name, binds, args, timeout, nil)
+}
+
+// runHostOneOffWatched is runHostOneOffBinds that also hands each line to onLine as it is printed.
+func (r *Runtime) runHostOneOffWatched(ctx context.Context, image, name string, binds, args []string, timeout time.Duration, onLine func(string)) (string, error) {
 	if err := r.ensureImage(ctx, image); err != nil {
 		return "", err
 	}
@@ -229,6 +234,9 @@ func (r *Runtime) runHostOneOffBinds(ctx context.Context, image, name string, bi
 	wait := r.docker.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
 	if _, err := r.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return "", err
+	}
+	if onLine != nil {
+		go func() { _ = r.StreamLogsByID(ctx, created.ID, name, func(l protocol.LogLine) { onLine(l.Line) }) }()
 	}
 	var code int64
 	select {
@@ -279,9 +287,15 @@ func (r *Runtime) VolumeReceive(ctx context.Context, image string, req protocol.
 	return parseTransferResult(out)
 }
 
-func (r *Runtime) VolumeSend(ctx context.Context, image string, req protocol.VolumeSendRequest) (*protocol.VolumeTransferResult, error) {
-	out, err := r.runHostOneOff(ctx, image, "srv-send-"+strings.TrimPrefix(req.Volume, "servera-vol-"), req.Volume,
-		[]string{"volume-send", "--to", req.Target, "--token", req.Token, "--dir", "/data"}, 6*time.Hour)
+func (r *Runtime) VolumeSend(ctx context.Context, image string, req protocol.VolumeSendRequest, logf LogFunc) (*protocol.VolumeTransferResult, error) {
+	// The sender's progress lines go to the control plane as they come (a move shows its copy).
+	onLine := func(line string) {
+		if strings.HasPrefix(line, protocol.TransferProgress) {
+			logf("system", line)
+		}
+	}
+	out, err := r.runHostOneOffWatched(ctx, image, "srv-send-"+strings.TrimPrefix(req.Volume, "servera-vol-"),
+		[]string{req.Volume + ":/data"}, []string{"volume-send", "--to", req.Target, "--token", req.Token, "--dir", "/data"}, 6*time.Hour, onLine)
 	if err != nil {
 		return nil, err
 	}

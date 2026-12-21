@@ -95,6 +95,7 @@ record supersedes an earlier one.
 | [0087](0087-seeding-previews-from-a-chosen-backup.md) | Starting previews' databases from a chosen backup | Accepted |
 | [0088](0088-a-mac-as-a-server-in-one-click.md) | A Mac as a server, in one click | Accepted |
 | [0089](0089-moves-that-cannot-fail-halfway.md) | Moves that cannot fail halfway | Accepted |
+| [0090](0090-a-move-shows-its-steps.md) | A move shows its steps | Accepted |
 
 ## Template
 

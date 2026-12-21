@@ -231,6 +231,7 @@ func (s *Server) Run(ctx context.Context) error {
 		go s.runTunnel(ctx)
 	}
 	s.recoverMigrations(ctx)
+	s.recoverMoves(ctx)
 	started := time.Now()
 	go func() {
 		// The agents reconnect first: the recovery runs commands in the databases.

@@ -70,6 +70,7 @@ import { filterSuggestions, folderSuggestions, watchSuggestions } from './settin
 import { ChoiceList, OptionalSetting, Setting, SettingsSection, Slider, Stepper, TagList, ToggleSetting } from './settings/primitives'
 import { SuggestPopover } from './settings/Suggest'
 import { useSuggest } from './settings/useSuggest'
+import { moveProgress } from '@/lib/status'
 
 type SectionDef = { id: string; title: string; icon: ReactNode; danger?: boolean; body: ReactNode }
 
@@ -1270,7 +1271,9 @@ function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
     onSuccess: (res) => {
       setConfirm(false)
       setTarget('')
-      toast.success(`Moving ${service.name} to ${res.node}`, { description: 'A new deployment starts there.' })
+      toast.success(`Moving ${service.name} to ${res.node}`, {
+        description: res.deploymentId ? 'Each step shows under Server and on its card.' : 'A new deployment starts there.',
+      })
       void qc.invalidateQueries({ queryKey: keys.canvas(ctx.projectId, ctx.environment.id) })
       void qc.invalidateQueries({ queryKey: keys.serviceScoped(service.id, ctx.environment.id) })
       void qc.invalidateQueries({ queryKey: keys.nodes })
@@ -1278,11 +1281,14 @@ function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
     onError: () => setConfirm(false),
   })
   const list = nodes.data ?? []
+  // A move copying the data (ADR 0090): its deployment is on the target already, and says each step.
+  const moving = deployment?.status === 'moving' ? deployment : null
   const current = list.find((n) => n.id === deployment?.nodeId)
   const candidates = list.filter((n) => n.id !== current?.id && n.online && n.schedulable)
   const hasVolume = volumes.length > 0
   const targetNode = list.find((n) => n.id === target)
   if (nodes.isPending) return <Skeleton className="h-14 w-full" />
+  if (moving) return <MovingRow to={current?.name} detail={moving.statusDetail} />
   return (
     <Setting title="Server" description={candidates.length ? 'Move it to another server; traffic switches once it is healthy.' : undefined} keywords="node move host machine">
       <div className="flex items-center gap-3 rounded-card bg-surface-2/60 py-2 pr-2 pl-4">
@@ -1322,6 +1328,34 @@ function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
         loading={move.isPending}
         onConfirm={() => target && move.mutate(target)}
       />
+    </Setting>
+  )
+}
+
+/** A move under way: where to, its step, and how far the copy got. */
+function MovingRow({ to, detail }: { to?: string; detail?: string }) {
+  const share = moveProgress(detail)
+  return (
+    <Setting title="Server" keywords="node move host machine">
+      <div className="flex flex-col gap-2 rounded-card bg-surface-2/60 px-4 py-3">
+        <span className="flex items-center gap-3 text-lead">
+          <span className="size-2 shrink-0 animate-pulse-dot rounded-full bg-fg" aria-hidden />
+          Moving to {to ?? 'another server'}
+        </span>
+        {detail && <span className="pl-5 text-body text-fg-muted">{detail}</span>}
+        {share !== null && (
+          <span
+            className="ml-5 h-1 overflow-hidden rounded-full bg-surface-3"
+            role="progressbar"
+            aria-label="Data copied"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(share * 100)}
+          >
+            <span className="block h-full rounded-full bg-fg transition-[width] duration-700" style={{ width: `${share * 100}%` }} />
+          </span>
+        )}
+      </div>
     </Setting>
   )
 }

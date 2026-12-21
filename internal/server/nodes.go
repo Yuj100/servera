@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -319,6 +320,9 @@ type moveServiceRequest struct {
 type moveServiceResponse struct {
 	Status string `json:"status" enum:"moving"`
 	Node   string `json:"node"`
+	// DeploymentID is the move's deployment, whose detail says each step; none for a service
+	// without a volume, which simply runs again on the target.
+	DeploymentID *uuid.UUID `json:"deploymentId,omitempty"`
 }
 
 // moveService moves a service instance to another node. Stateless services are simply
@@ -359,14 +363,24 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := principal(r.Context()).UserID
 	s.audit(r, &sv.ProjectID, "service.move", "service", &sv.ID, map[string]string{"node": target.Name})
-	if err := s.doMoveService(r.Context(), sv, env.ID, target, &uid); err != nil {
+	dep, err := s.doMoveService(r.Context(), sv, env.ID, target, &uid)
+	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusAccepted, moveServiceResponse{Status: "moving", Node: target.Name})
+	res := moveServiceResponse{Status: "moving", Node: target.Name}
+	if dep != nil {
+		res.DeploymentID = &dep.ID
+	}
+	writeJSON(w, http.StatusAccepted, res)
 }
 
-func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID, target Node, by *uuid.UUID) error {
+// doMoveService moves a service to target. One without a volume runs again there at once. One with
+// a volume moves in the background, on a deployment of its own in the status "moving" whose detail
+// says each step (ADR 0090): the target is checked, a database is backed up, the service stops on
+// its server, its volume is copied, and the deployment is queued to start it on the target. That
+// deployment is returned, for the caller to show; nil when there is none.
+func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID, target Node, by *uuid.UUID) (*Deployment, error) {
 	// The register of automatic takeover names the database's server and its voters (ADR 0033):
 	// a database moved, or its standby moved off them, would be stopped as replaced.
 	db := sv.ID
@@ -374,85 +388,144 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 		db = *sv.StandbyOf
 	}
 	if _, err := s.store.ActiveTakeover(ctx, db, envID); err == nil {
-		return errors.New("this database has automatic takeover: turn it off (Settings → Database → High availability) to move it or its standby, then on again")
+		return nil, errors.New("this database has automatic takeover: turn it off (Settings → Database → High availability) to move it or its standby, then on again")
 	}
 	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	vols, err := s.store.ServiceVolumes(ctx, sv.ID, envID)
 	if err != nil {
-		return err
-	}
-	// What the service runs must run on the target before anything stops (ADR 0089).
-	update, err := s.moveImage(ctx, sv, envID, inst, target)
-	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(vols) == 0 {
-		return s.moveStateless(ctx, sv.ID, envID, target.ID, by)
+		// It keeps running where it is until the new deployment is live, so a target that cannot run
+		// it costs nothing: that deployment fails and says why.
+		return nil, s.moveStateless(ctx, sv.ID, envID, target.ID, by)
 	}
 	if len(vols) > 1 {
-		return errors.New("services with more than one volume cannot be moved yet")
+		return nil, errors.New("services with more than one volume cannot be moved yet")
 	}
 	vol := vols[0]
 	if vol.NodeID == nil {
 		// Never deployed: nothing to copy.
 		if err := s.store.SetInstanceNode(ctx, sv.ID, envID, target.ID); err != nil {
-			return err
+			return nil, err
 		}
 		_, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2 WHERE id=$1`, vol.ID, target.ID)
-		return err
+		return nil, err
 	}
 	source := *vol.NodeID
 	if source == target.ID {
-		return errors.New("the service is already on that node")
+		return nil, errors.New("the service is already on that node")
 	}
 	if !s.hub.Online(source) {
-		return errors.New("the node holding the volume is offline; restore from a backup on the target instead")
+		return nil, errors.New("the node holding the volume is offline; restore from a backup on the target instead")
 	}
 	if target.MeshIndex == nil {
-		return errors.New("the target node has not joined the mesh yet")
+		return nil, errors.New("the target node has not joined the mesh yet")
+	}
+	if moving, err := s.store.MovingDeployment(ctx, sv.ID, envID); err == nil {
+		return nil, fmt.Errorf("it is moving already (%s)", moving.StatusDetail)
+	}
+	src, err := s.store.GetNode(ctx, source)
+	if err != nil {
+		return nil, err
 	}
 	// Back to the server it just came from, having run nowhere since (a move that did not start,
 	// ADR 0089): that server's copy is current, so nothing is backed up or copied.
 	if vol.MovedFromNode != nil && *vol.MovedFromNode == target.ID {
 		if ok, err := s.store.MoveBackable(ctx, vol.ID, target.ID); err == nil && ok {
-			from, err := s.store.GetNode(ctx, source)
-			if err != nil {
-				return err
-			}
-			return s.returnVolume(ctx, sv, envID, vol, target, from, by, "Moved back from "+from.Name+", where it had not run since it moved")
+			return nil, s.returnVolume(ctx, sv, envID, vol, target, src, by, "Moved back from "+src.Name+", where it had not run since it moved")
 		}
 	}
+	dep := Deployment{ServiceID: sv.ID, EnvironmentID: envID, Trigger: "move", TriggeredBy: by, Config: inst.Config,
+		NodeID: &target.ID, Status: StatusMoving, StatusDetail: "Checking that " + target.Name + " can run it"}
+	if err := s.store.CreateDeployment(ctx, &dep); err != nil {
+		return nil, err
+	}
+	s.publishChange(ctx, &sv.ProjectID, nil, "deployment", "moving", &dep.ID)
+	go s.runMove(sv, envID, inst, vol, src, target, dep, by)
+	return &dep, nil
+}
 
-	// A final backup before anything stops.
+// runMove carries a move out, step by step, on its deployment (doMoveService). Each step is that
+// deployment's detail, until it is queued to start on the target; a step that fails before the data
+// moved leaves the service where it was, running.
+func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol Volume, src, target Node, dep Deployment, by *uuid.UUID) {
+	ctx := context.Background()
+	// step says what the move does now; false when the move ended meanwhile (its service deleted).
+	step := func(detail string) bool {
+		ok, err := s.store.SetMovingDetail(ctx, dep.ID, detail)
+		if err == nil && ok {
+			s.publishChange(ctx, &sv.ProjectID, nil, "deployment", "moving", &dep.ID)
+		}
+		return err == nil && ok
+	}
+	failed := func(why string) {
+		s.deployer.logf(dep.ID, "deploy", "✖ %s", why)
+		_ = s.store.SetDeploymentStatus(ctx, dep.ID, StatusFailed, why)
+		s.emitDeployment(dep, EventDeploymentFailed, why)
+	}
+	// Once it stopped, a move that cannot go on runs the service on its server again.
+	restart := func(why string) {
+		failed(why + "; it runs on " + src.Name + " again")
+		_, _ = s.enqueueDeployment(ctx, sv.ID, envID, "move-rollback", by)
+	}
+
+	// 1. The target can run what it runs (ADR 0089).
+	update, err := s.moveImage(ctx, sv, envID, inst, target)
+	if err != nil {
+		failed(err.Error())
+		return
+	}
+	// 2. A final backup before anything stops.
 	if engineOf(sv.Template) != "" {
+		if !step("Backing up") {
+			return
+		}
 		if _, err := s.runBackup(ctx, sv.ID, envID, "pre-move"); err != nil {
-			return fmt.Errorf("backup before the move failed, nothing was changed: %w", err)
+			failed("The backup before the move failed, so nothing was changed: " + err.Error())
+			return
 		}
 	}
-
-	// 1. Stop the service on the source node.
-	if dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil {
-		_ = s.store.SetDeploymentStatus(ctx, dep.ID, StatusRemoved, "moving to "+target.Name)
-		_, _ = s.store.db.Exec(ctx, `UPDATE deployments SET finished_at=now() - interval '1 hour' WHERE id=$1`, dep.ID)
-		s.hub.Push(ctx, source)
+	// 3. Stop the service on its server.
+	if !step("Stopping on " + src.Name) {
+		return
+	}
+	if old, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil {
+		_ = s.store.SetDeploymentStatus(ctx, old.ID, StatusRemoved, "moving to "+target.Name)
+		_, _ = s.store.db.Exec(ctx, `UPDATE deployments SET finished_at=now() - interval '1 hour' WHERE id=$1`, old.ID)
+		s.hub.Push(ctx, src.ID)
 		deadline := time.Now().Add(2 * time.Minute)
-		for len(s.hub.WorkloadStatuses(dep.ID)) > 0 {
+		for len(s.hub.WorkloadStatuses(old.ID)) > 0 {
 			if time.Now().After(deadline) {
-				return errors.New("the service did not stop within 2 minutes")
+				restart("It did not stop on " + src.Name + " within 2 minutes")
+				return
 			}
 			time.Sleep(time.Second)
 		}
 	}
-
-	// 2. Copy the volume directly between the nodes.
+	// 4. Copy the volume directly between the servers, over the mesh.
+	total := vol.UsedBytes // until the sender says how much there is
+	copying := func(sent int64) string {
+		switch {
+		case total > 0:
+			return fmt.Sprintf("Copying the data to %s: %s of %s", target.Name, humanBytes(min(sent, total)), humanBytes(total))
+		case sent > 0:
+			return fmt.Sprintf("Copying the data to %s: %s so far", target.Name, humanBytes(sent))
+		}
+		return "Copying the data to " + target.Name
+	}
+	if !step(copying(0)) {
+		restart("The move was stopped")
+		return
+	}
 	token := hex.EncodeToString(randomBytes(24))
 	listen := fmt.Sprintf("10.127.0.%d:%d", *target.MeshIndex, 51900+int(randomBytes(1)[0]))
 	recvDone := make(chan error, 1)
 	var recvRes protocol.VolumeTransferResult
-	cctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+	cctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
 	go func() {
 		recvDone <- s.hub.RequestOK(cctx, target.ID, protocol.RequestVolumeReceive,
@@ -460,42 +533,111 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 				// The target may still hold the copy this volume left there when it moved away.
 				Replace: vol.MovedFromNode != nil && *vol.MovedFromNode == target.ID}, nil, &recvRes)
 	}()
+	// The sender says how far it got every two seconds (agents from v0.1.0-rc.34); the step shows it
+	// at most once a second.
+	var last time.Time
+	progress := func(lines []protocol.LogLine) {
+		for _, l := range lines {
+			rest, ok := strings.CutPrefix(l.Line, protocol.TransferProgress)
+			if !ok || time.Since(last) < time.Second {
+				continue
+			}
+			f := strings.Fields(rest)
+			if len(f) == 0 {
+				continue
+			}
+			sent, err := strconv.ParseInt(f[0], 10, 64)
+			if err != nil {
+				continue
+			}
+			if len(f) > 1 {
+				if n, err := strconv.ParseInt(f[1], 10, 64); err == nil && n > 0 {
+					total = n
+				}
+			}
+			last = time.Now()
+			step(copying(sent))
+		}
+	}
 	var sendRes protocol.VolumeTransferResult
-	sendErr := s.hub.RequestOK(cctx, source, protocol.RequestVolumeSend,
-		protocol.VolumeSendRequest{Volume: vol.DockerName(), Target: listen, Token: token}, nil, &sendRes)
+	sendErr := s.hub.RequestOK(cctx, src.ID, protocol.RequestVolumeSend,
+		protocol.VolumeSendRequest{Volume: vol.DockerName(), Target: listen, Token: token}, progress, &sendRes)
+	if sendErr != nil {
+		cancel() // the receiver would otherwise wait for a sender that will not come
+	}
 	recvErr := <-recvDone
 	if sendErr != nil || recvErr != nil || sendRes.SHA256 != recvRes.SHA256 {
-		// Roll back: the service runs again on the source with its untouched volume.
-		_, _ = s.enqueueDeployment(ctx, sv.ID, envID, "move-rollback", by)
-		return fmt.Errorf("volume copy failed, the service was restarted on its old node: send=%v receive=%v", sendErr, recvErr)
+		// The service runs again on its server, with its untouched volume.
+		restart(fmt.Sprintf("Copying the data failed (send: %v, receive: %v)", sendErr, recvErr))
+		return
 	}
 	s.log.Info("volume moved", "service", sv.Name, "bytes", sendRes.Bytes, "sha256", sendRes.SHA256)
 
-	// 3. Point the volume and the service at the target and deploy there.
-	if _, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2, moved_from_node=$3, moved_at=now() WHERE id=$1`, vol.ID, target.ID, source); err != nil {
-		return err
+	// 5. Point the volume and the service at the target, and start it there.
+	if _, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2, moved_from_node=$3, moved_at=now() WHERE id=$1`, vol.ID, target.ID, src.ID); err != nil {
+		restart("Recording the move failed: " + err.Error())
+		return
 	}
 	if err := s.store.SetInstanceNode(ctx, sv.ID, envID, target.ID); err != nil {
-		return err
+		failed("Recording the move failed: " + err.Error())
+		return
 	}
 	if update != "" {
 		if err := s.takeUpdatedImage(ctx, sv, envID, inst, update, by); err != nil {
-			return err
+			failed("Taking this release's image failed: " + err.Error())
+			return
 		}
-	}
-	dep, err := s.enqueueDeployment(ctx, sv.ID, envID, "move", by)
-	if err != nil {
-		return err
-	}
-	if update != "" {
 		s.deployer.logf(dep.ID, "build", "%s cannot run %s, so the database moves onto this release's build of it, %s",
 			target.Name, imageName(inst.Config.Source.Image), update)
 	}
-	// Should it fail to start there, it goes back to its data on the source (ADR 0089).
-	if src, err := s.store.GetNode(ctx, source); err == nil {
-		go s.watchMove(sv, envID, vol, src, target, dep.ID, by)
+	s.deployer.logf(dep.ID, "build", "Moved %s of data from %s, verified", humanBytes(sendRes.Bytes), src.Name)
+	if !s.queueMoved(ctx, sv, envID, dep) {
+		return
 	}
-	return nil
+	// Should it fail to start there, it goes back to its data on the source (ADR 0089).
+	go s.watchMove(sv, envID, vol, src, target, dep.ID, by)
+}
+
+// queueMoved hands a move whose data is on the target to the deployer, with the target's settings
+// (an image it took on the way, ADR 0089).
+func (s *Server) queueMoved(ctx context.Context, sv Service, envID uuid.UUID, dep Deployment) bool {
+	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
+	if err != nil {
+		return false
+	}
+	cfg, _ := json.Marshal(inst.Config)
+	tag, err := s.store.db.Exec(ctx, `UPDATE deployments SET status='queued', status_detail='', config=$2, updated_at=now()
+		WHERE id=$1 AND status='moving'`, dep.ID, cfg)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false
+	}
+	s.publishChange(ctx, &sv.ProjectID, nil, "deployment", "queued", &dep.ID)
+	s.deployer.kick()
+	return true
+}
+
+// recoverMoves runs at start: a move the control plane was carrying out when it stopped goes on
+// on the target when its data got there, and otherwise the service runs on its server again.
+func (s *Server) recoverMoves(ctx context.Context) {
+	deps, err := s.store.DeploymentsByStatus(ctx, string(StatusMoving))
+	if err != nil {
+		return
+	}
+	for _, dep := range deps {
+		sv, err := s.store.GetService(ctx, dep.ServiceID)
+		if err != nil {
+			continue
+		}
+		vols, _ := s.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID)
+		if len(vols) == 1 && vols[0].NodeID != nil && dep.NodeID != nil && *vols[0].NodeID == *dep.NodeID {
+			s.queueMoved(ctx, sv, dep.EnvironmentID, dep)
+			continue
+		}
+		_ = s.store.SetDeploymentStatus(ctx, dep.ID, StatusFailed, "Servera restarted during the move; it runs on its server again")
+		if _, err := s.store.ActiveDeployment(ctx, dep.ServiceID, dep.EnvironmentID); err != nil {
+			_, _ = s.enqueueDeployment(ctx, dep.ServiceID, dep.EnvironmentID, "move-rollback", dep.TriggeredBy)
+		}
+	}
 }
 
 // takesWork reports whether a server is picked for work on its own: new services, replicas,

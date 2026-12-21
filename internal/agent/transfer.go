@@ -16,7 +16,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // Volume transfer protocol over a raw TCP connection on the mesh:
@@ -215,6 +218,31 @@ func VolumeSendMain(ctx context.Context, to, token, dir string) error {
 	h := sha256.New()
 	cw := &countingHashWriter{w: bw, h: h}
 	tw := tar.NewWriter(cw)
+	// What there is to send, for the progress lines: the files' bytes, as the archive carries them
+	// (its headers add a little).
+	var total int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				fmt.Printf("%s%d %d\n", protocol.TransferProgress, cw.sent.Load(), total)
+			}
+		}
+	}()
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -293,6 +321,8 @@ type countingHashWriter struct {
 		Sum([]byte) []byte
 	}
 	n int64
+	// sent is n for another goroutine to read: the progress lines.
+	sent atomic.Int64
 }
 
 func (c *countingHashWriter) Write(p []byte) (int, error) {
@@ -300,6 +330,7 @@ func (c *countingHashWriter) Write(p []byte) (int, error) {
 	if n > 0 {
 		c.h.Write(p[:n])
 		c.n += int64(n)
+		c.sent.Store(c.n)
 	}
 	return n, err
 }

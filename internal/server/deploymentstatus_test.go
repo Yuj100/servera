@@ -16,6 +16,7 @@ var deploymentStatusTable = []struct {
 	sets   []string
 }{
 	{StatusWaiting, []string{"retiredOnDelete", "shownAsDeploying"}},
+	{StatusMoving, []string{"inUse", "retiredOnDelete", "shownAsDeploying"}},
 	{StatusQueued, []string{"inProgress", "beforeStart", "inUse", "retiredOnDelete", "shownAsDeploying"}},
 	{StatusBuilding, []string{"inProgress", "beforeStart", "inUse", "retiredOnDelete", "shownAsDeploying"}},
 	{StatusDeploying, []string{"inProgress", "liveOrStarting", "running", "inUse", "retiredOnDelete", "shownAsDeploying"}},

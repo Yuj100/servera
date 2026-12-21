@@ -225,6 +225,7 @@ const statusWord: Record<string, { text: string; className: string } | undefined
   skipped: { text: 'Skipped', className: 'text-fg-muted' },
   cancelled: { text: 'Cancelled', className: 'text-fg-muted' },
   waiting: { text: 'Waiting for CI', className: 'text-fg' },
+  moving: { text: 'Moving', className: 'text-fg' },
   queued: { text: 'Queued', className: 'text-fg' },
   building: { text: 'Building', className: 'text-fg' },
   deploying: { text: 'Deploying', className: 'text-fg' },
@@ -304,7 +305,13 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServicePanelContext; onOp
 
 /** Where a deployment in flight is: the steps it goes through, the current one in full colour. */
 function Steps({ d }: { d: Deployment }) {
-  const steps = d.status === 'waiting' ? ['Waiting for CI', 'Building', 'Deploying'] : ['Queued', 'Building', 'Deploying']
+  // A move copies the data first (ADR 0090), then starts like any deployment.
+  const steps =
+    d.status === 'waiting'
+      ? ['Waiting for CI', 'Building', 'Deploying']
+      : d.trigger === 'move'
+        ? ['Moving the data', 'Building', 'Deploying']
+        : ['Queued', 'Building', 'Deploying']
   const current = d.status === 'deploying' ? 2 : d.status === 'building' ? 1 : 0
   return (
     <span className="mt-1 flex items-center gap-1.5 text-caption">

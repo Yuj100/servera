@@ -15,6 +15,18 @@ How to write an entry:
 
 ## Unreleased
 
+### Changed
+
+- **A move shows its steps.** Moving a database or another service with a volume answers at once
+  and goes on in the background, on its deployment, now in the status Moving: checking the target,
+  backing up, stopping, and copying the data with how much of it is across, in the dashboard and
+  the Mac and iPhone apps. Before, the Move button spun for minutes with no word of what happened.
+  A service cannot be deployed while it moves.
+
+### Upgrade notes
+
+- Nothing to do. The copy's progress shows once the servers' agents are upgraded too.
+
 ## v0.1.0-rc.33 (2026-12-21)
 
 Moving a database can no longer leave it stopped: the target is checked first, an old image of

@@ -124,7 +124,10 @@ Service → Settings → **Node → Move to…**
   copied there over the mesh (nothing is rebuilt) and settings you have not deployed yet stay
   pending. Traffic switches without downtime. If no online node holds the image, the same commit or
   upload is built again on the target.
-- **With a volume:** a backup is taken (databases), the service stops, the volume is streamed directly to
+- **With a volume:** the move runs in the background, on a deployment of its own whose status is
+  **Moving** and whose detail says each step, with the copy's progress as a bar in the dashboard and
+  the apps ([ADR 0090](../adr/0090-a-move-shows-its-steps.md)). A backup is taken (databases), the
+  service stops, the volume is streamed directly to
   the target node over the mesh, checked with SHA-256, and the service starts there. If anything fails,
   the service restarts on its old node with its untouched volume, also when it fails to start on the
   target after the copy. The old copy stays on the previous node for a day, so moving back within it

@@ -1107,6 +1107,11 @@ type InspectImageResult struct {
 
 // VolumeReceiveRequest starts a receiver that writes an incoming tar stream into an empty
 // volume. It returns once the transfer finished and was verified.
+// TransferProgress starts the lines a volume's sender prints every two seconds while it sends: the
+// bytes sent so far and the bytes there are to send. The agent passes them on as the request's log,
+// and the control plane shows a move's copy as it goes (ADR 0090).
+const TransferProgress = "progress "
+
 type VolumeReceiveRequest struct {
 	Volume string `json:"volume"`
 	Listen string `json:"listen"` // mesh ip:port

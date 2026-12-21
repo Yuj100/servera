@@ -440,6 +440,10 @@ if [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
   if [ -n "$JOIN_URL" ] && ! grep -qF " $PUBLIC_IP/" <<<"$(ip -4 -o addr show 2>/dev/null)"; then
     warn "$PUBLIC_IP is not on any of this machine's interfaces. If it is behind a router (at home, in an office) and UDP 51820 is not forwarded to it, run the installer again with --no-public-address"
   fi
+  # A free name points at that address: behind a router, visitors reach the router (ADR 0094).
+  if [ "$FREE_NAME" -eq 1 ] && ! grep -qF " $PUBLIC_IP/" <<<"$(ip -4 -o addr show 2>/dev/null)"; then
+    warn "$PUBLIC_IP is not on any of this machine's interfaces. If it is behind a router (at home, in an office), the free name opens from outside only once the router forwards TCP 80 and 443 to it"
+  fi
 fi
 if [ -z "$JOIN_URL" ] && [ "$TUNNEL" -eq 0 ] && [ "$FREE_NAME" -eq 0 ]; then
   check_dns "$PANEL_DOMAIN"

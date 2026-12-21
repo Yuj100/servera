@@ -163,9 +163,12 @@ func MeshApply(r io.Reader) error {
 		return err
 	}
 	m := in.Mesh
-	run := func(name string, args ...string) (string, error) {
+	runIn := func(stdin, name string, args ...string) (string, error) {
 		cmd := exec.Command(name, args...)
 		var out bytes.Buffer
+		if stdin != "" {
+			cmd.Stdin = strings.NewReader(stdin)
+		}
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
 		if err != nil {
@@ -173,6 +176,7 @@ func MeshApply(r io.Reader) error {
 		}
 		return out.String(), nil
 	}
+	run := func(name string, args ...string) (string, error) { return runIn("", name, args...) }
 
 	// 1. Interface and address.
 	if _, err := run("ip", "link", "show", MeshInterface); err != nil {
@@ -180,20 +184,16 @@ func MeshApply(r io.Reader) error {
 			return err
 		}
 	}
-	keyFile, err := os.CreateTemp("", "wgkey")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(keyFile.Name())
-	_, _ = keyFile.WriteString(in.PrivateKey)
-	keyFile.Close()
+	// The key goes in on stdin, never through a file: Ubuntu's AppArmor profile for wg reads keys
+	// only from /etc/wireguard, and since Docker 29.10.2 the host's profiles apply to the programs
+	// in a container too, so a key in /tmp was refused and the mesh never came up.
 	// A server behind a router (ADR 0085) has port 0: nobody dials it, so it keeps whatever port
 	// the kernel gave the interface, and a home machine's own WireGuard on 51820 is left alone.
-	wgArgs := []string{"set", MeshInterface, "private-key", keyFile.Name()}
+	wgArgs := []string{"set", MeshInterface, "private-key", "/dev/stdin"}
 	if m.ListenPort != 0 {
 		wgArgs = append(wgArgs, "listen-port", fmt.Sprint(m.ListenPort))
 	}
-	if _, err := run("wg", wgArgs...); err != nil {
+	if _, err := runIn(in.PrivateKey, "wg", wgArgs...); err != nil {
 		return err
 	}
 	out, _ := run("ip", "-4", "-o", "addr", "show", "dev", MeshInterface)

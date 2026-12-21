@@ -15,6 +15,17 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **The network between servers on Ubuntu 26.04 with a new Docker.** From Docker 29.10.2 on, Ubuntu's
+  AppArmor rules also apply inside containers and kept Servera from setting its WireGuard key: a new
+  installation, or one whose Docker was updated, could not connect a second server.
+
+### Changed
+
+- The installer says when a free name is given to a machine behind a router, where it opens from
+  outside only with TCP 80 and 443 forwarded.
+
 ## v0.1.0-rc.40 (2026-12-21)
 
 A server without a domain gets a free name.

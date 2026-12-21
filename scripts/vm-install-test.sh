@@ -75,6 +75,9 @@ vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --panel-d
 check "control plane healthy on $V1" "\"$V1\"" "curl -fsS http://127.0.0.1:8080/healthz"
 check "firewall active" "Status: active" "ufw status"
 check "secrets file is private (600)" "600" "stat -c %a /opt/servera/.env"
+# The mesh takes its key even with one server; the host's AppArmor profiles apply in the helper too.
+for _ in $(seq 1 20); do vmsh "docker exec servera-mesh wg show servera0 public-key" 2>/dev/null | grep -q '=$' && break; sleep 3; done
+check "server mesh has its key" "=" "docker exec servera-mesh wg show servera0 public-key"
 check "Docker live-restore on" '"live-restore": true' "cat /etc/docker/daemon.json"
 
 step "Owner, a deployed app, HTTPS through the edge"

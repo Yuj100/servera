@@ -10,10 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // Commands that complete the Railway CLI surface: delete, cron list, templates search,
@@ -139,16 +140,7 @@ func domainStatusCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(res)
 		}
-		keys := make([]string, 0, len(res))
-		for k := range res {
-			if k != "config" {
-				keys = append(keys, k)
-			}
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			fmt.Printf("%-9s %v\n", k+":", res[k])
-		}
+		printDomainStatus(res)
 		return nil
 	}}
 	c.Flags().StringVar(&t.project, "project", "", "Project ID or name (defaults to linked project)")
@@ -482,4 +474,70 @@ func tcpProxyCmd() *cobra.Command {
 	}
 	c.AddCommand(list, create, update, del)
 	return c
+}
+
+// printDomainStatus says what the installation found, then what this computer sees: a computer's
+// own resolver can remember for an hour that a new name did not exist, and that is no fault of the
+// domain.
+func printDomainStatus(res map[string]any) {
+	str := func(v any) string {
+		if v == nil {
+			return ""
+		}
+		return fmt.Sprint(v)
+	}
+	domain, state, detail := str(res["domain"]), str(res["state"]), str(res["detail"])
+	var records []string
+	if rs, ok := res["records"].([]any); ok {
+		for _, r := range rs {
+			if m, ok := r.(map[string]any); ok {
+				records = append(records, fmt.Sprintf("%v %v %v", m["type"], m["name"], m["value"]))
+			}
+		}
+	}
+	here := str(res["dns"])
+	if a, ok := res["dns"].([]string); ok {
+		here = strings.Join(a, ", ")
+	}
+	https := str(res["https"])
+	if m, ok := res["https"].(map[string]any); ok {
+		https = fmt.Sprintf("valid, from %v, until %v", m["issuer"], m["expires"])
+	}
+	lagging := state == "live" && strings.HasPrefix(here, "lookup failed")
+	if forPeople() {
+		ui()
+		st := state
+		if st == "" {
+			st = "unknown"
+		}
+		if res["attached"] == false {
+			show(tui.Header(domain, "not attached to this service"))
+		} else {
+			show(tui.Header(domain, "as the installation sees it"))
+			show("  " + tui.Status(st) + "  " + tui.Muted.Render(detail))
+			for _, r := range records {
+				show("  " + tui.Subtle.Render("record ") + " " + r)
+			}
+		}
+		show("\n" + tui.Title.Render("From this computer"))
+		show("  " + tui.Subtle.Render("DNS    ") + " " + here)
+		show("  " + tui.Subtle.Render("HTTPS  ") + " " + https)
+		if lagging {
+			show("\n" + tui.Note("This computer's DNS has not caught up: it may remember for up to an hour that the name did not exist.", ""))
+		}
+		return
+	}
+	fmt.Printf("domain:   %s\n", domain)
+	if res["attached"] == false {
+		fmt.Println("attached: no")
+	} else {
+		fmt.Printf("state:    %s\ndetail:   %s\n", state, detail)
+		for _, r := range records {
+			fmt.Printf("record:   %s\n", r)
+		}
+	}
+	fmt.Printf("dns here: %s\nhttps here: %s\n", here, https)
+	if lagging {
+		fmt.Println("note:     this computer's DNS has not caught up; it may remember for up to an hour that the name did not exist")
+	}
 }

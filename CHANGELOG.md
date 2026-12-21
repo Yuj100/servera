@@ -24,6 +24,10 @@ How to write an entry:
 - **"Not every server runs" staying after they all did.** When a server left behind by an upgrade
   was upgraded afterwards (Upgrade Servers, or `upgrade.sh --agent-only`), Settings → Updates kept
   the warning. It now goes once every server runs the version.
+- **`servera domain status` mixing two views.** It printed the installation's verdict and this
+  computer's own DNS lookup as one list, so a new domain the installation saw live could read as
+  broken while the computer's resolver still remembered it did not exist. The two are now shown
+  apart, with a note when only this computer has not caught up.
 
 ## v0.1.0-rc.37 (2026-12-21)
 

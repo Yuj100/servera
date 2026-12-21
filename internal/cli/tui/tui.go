@@ -54,16 +54,16 @@ func Status(s string) string {
 		"active": "Running", "moving": "Moving", "queued": "Queued", "building": "Building",
 		"deploying": "Deploying", "failed": "Failed", "crashed": "Crashed", "removed": "Stopped",
 		"stopped": "Stopped", "succeeded": "Succeeded", "running": "Running", "pending": "Pending",
-		"not deployed": "Not deployed", "paused": "Paused", "online": "Online", "offline": "Offline", "skipped": "Skipped",
+		"not deployed": "Not deployed", "paused": "Paused", "live": "Live", "error": "Error", "online": "Online", "offline": "Offline", "skipped": "Skipped",
 	}[s]
 	if word == "" {
 		word = strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):]
 	}
 	dot := Muted
 	switch s {
-	case "active", "succeeded", "online", "running":
+	case "active", "succeeded", "online", "running", "live":
 		dot = Success
-	case "failed", "crashed", "offline":
+	case "failed", "crashed", "offline", "error":
 		dot = Danger
 	case "moving", "queued", "building", "deploying", "pending":
 		dot = Warning

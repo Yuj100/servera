@@ -29,6 +29,24 @@ func TestOlderThan(t *testing.T) {
 	}
 }
 
+// upgrade never goes down on its own: rc.35 installed rc.34, which had no upgrade command.
+func TestUpgradesTo(t *testing.T) {
+	for _, tc := range []struct {
+		have, want string
+		up         bool
+	}{
+		{"v0.1.0-rc.24", "v0.1.0-rc.35", true},
+		{"main-cc91231", "v0.1.0-rc.35", true}, // a commit build takes the installation's release
+		{"v0.1.0-rc.35", "v0.1.0-rc.34", false},
+		{"v0.1.0-rc.35", "v0.1.0-rc.35", false},
+		{"v0.1.0-rc.35", "dev", false},
+	} {
+		if got := upgradesTo(tc.have, tc.want); got != tc.up {
+			t.Errorf("upgradesTo(%q, %q) = %v, want %v", tc.have, tc.want, got, tc.up)
+		}
+	}
+}
+
 // The running program is replaced whole, keeping its permissions.
 func TestReplaceSelf(t *testing.T) {
 	self := filepath.Join(t.TempDir(), "servera")

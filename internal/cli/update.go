@@ -41,6 +41,12 @@ func olderThan(have, want string) bool {
 	return releaseVersion(have) && releaseVersion(want) && semver.Compare(have, want) < 0
 }
 
+// upgradesTo reports whether `servera upgrade` installs want over have on its own: only a newer one.
+// Going down is asked for by name (--version): an older CLI may lack the upgrade command itself.
+func upgradesTo(have, want string) bool {
+	return releaseVersion(want) && have != want && !olderThan(want, have)
+}
+
 // installationVersion asks the signed-in installation which version it runs: the CLI that matches
 // it. "" when the CLI is not signed in or the installation does not say.
 func installationVersion(ctx context.Context) (version, url string) {
@@ -112,6 +118,8 @@ func versionCmd() *cobra.Command {
 		switch {
 		case olderThan(Version, inst):
 			fmt.Printf("This CLI is older than the installation: run `servera upgrade` for %s.\n", inst)
+		case olderThan(inst, Version):
+			fmt.Println("This CLI is newer than the installation: tools the installation does not have yet answer with an error until it is upgraded.")
 		case inst == "" && releaseVersion(Version):
 			if v, err := newestRelease(ctx); err == nil && olderThan(Version, v) {
 				fmt.Printf("%s is out: run `servera upgrade`.\n", v)
@@ -138,6 +146,12 @@ func upgradeCmd() *cobra.Command {
 				var err error
 				if to, from, err = wantedVersion(ctx); err != nil {
 					return fmt.Errorf("which version to install: %w", err)
+				}
+				// Never down on its own: an older CLI may lack this very command. A CLI newer than the
+				// installation waits for the installation to catch up.
+				if !upgradesTo(Version, to) && to != Version {
+					fmt.Printf("servera %s is newer than %s (%s): nothing to do. Upgrade the installation, or pass --version to go back.\n", Version, from, to)
+					return nil
 				}
 			}
 			if !releaseVersion(to) {

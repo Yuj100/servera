@@ -15,6 +15,20 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.36 (2026-12-21)
+
+`servera upgrade` no longer installs an older CLI.
+
+### Fixed
+
+- **`servera upgrade` going back.** Against an installation older than the CLI, it installed the
+  installation's version, older, which may lack the upgrade command itself. It now upgrades only;
+  going back takes `--version`, and `servera version` says when the CLI is the newer one.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## v0.1.0-rc.35 (2026-12-21)
 
 Services can be created on the server you choose, such as your Mac, and the CLI shows when it is

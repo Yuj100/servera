@@ -38,7 +38,8 @@ servera upgrade     # install the CLI of the installation's version, in place
 
 `servera upgrade` downloads that version from the GitHub releases (the newest release when not
 signed in; `--version v0.1.0-rc.35` for another), checks it against the release's SHA-256 sums and
-replaces the program it runs as. Restart MCP clients (Claude, Cursor…) afterwards to load the new
+replaces the program it runs as. It never installs an older CLI on its own: against an older
+installation it says so and leaves the CLI as it is. Restart MCP clients (Claude, Cursor…) afterwards to load the new
 tools. Other commands say so in one line, once a day, when the CLI is older than the installation;
 `SERVERA_NO_UPDATE_NOTICE=1` turns that off. A CLI from before v0.1.0-rc.35 has no `upgrade`:
 install it once more with the installer above.

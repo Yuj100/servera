@@ -135,6 +135,8 @@ lists what is done (✅) and what remains.
   choices, `up` and `service move` steps, readable logs across services; plain text for scripts
   ([ADR 0092](adr/0092-the-cli-looks-like-the-dashboard.md)), and installers that open with the mark
   ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)); ○ `servera logs -i`, a full-screen log viewer
+- ○ A free name under `servera.run` for installations without a domain, until they move to their own
+  ([ADR 0094](adr/0094-a-free-name-for-every-installation.md)); ✅ the page, terms and abuse contacts ([names/](../names/README.md))
 - ✅ TCP proxies with Railway's variables and `*_PUBLIC_URL` connection strings ([guide](guides/tcp-proxy.md));
   ✅ TLS for databases, with a certificate clients can verify and Require TLS
   ([ADR 0037](adr/0037-tls-for-tcp-proxies.md))

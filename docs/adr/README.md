@@ -99,6 +99,7 @@ record supersedes an earlier one.
 | [0091](0091-the-cli-in-step-and-a-server-from-the-start.md) | The CLI in step, and a server from the start | Accepted |
 | [0092](0092-the-cli-looks-like-the-dashboard.md) | The CLI looks like the dashboard | Accepted |
 | [0093](0093-the-installers-open-with-the-mark.md) | The installers open with the mark | Accepted |
+| [0094](0094-a-free-name-for-every-installation.md) | A free name for every installation | Accepted |
 
 ## Template
 

@@ -15,6 +15,10 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.39 (2026-12-21)
+
+WebSockets stay open through deploys, and the next release is always offered.
+
 ### Fixed
 
 - **No Upgrade button while a server lagged behind.** When the last upgrade left one of the other

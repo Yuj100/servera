@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Immich template.** A photo and video library with backup from your phone, albums, sharing,
+  faces, places and smart search, in one step: Immich with its machine learning service on
+  Postgres with pgvector and Redis. Its admin is created with a generated password before Immich
+  serves, so its sign-up page is never open to strangers.
+
 ## v0.1.0-rc.36 (2026-12-21)
 
 `servera upgrade` no longer installs an older CLI.

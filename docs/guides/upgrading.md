@@ -51,6 +51,9 @@ rollback included.
   once Servera runs the new version, it upgrades each other server's agent the same way, one at a
   time, stopping at the first that does not come back. The page shows them; it does not have to
   stay open. **Upgrade Servers** in the Servers section does the same for servers left behind.
+  A server that cannot reach the registry for a moment (a laptop just woken or on another network)
+  keeps trying for about a minute and a half before it gives up; asleep or offline, it is left
+  behind with the reason, and Upgrade Servers takes it on once it is back.
 - A deploy running at the time is restarted: the page says so first.
 
 The button needs a release that publishes `images.txt` (from v0.1.0-rc.5 on) and an agent that can

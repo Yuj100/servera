@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **A server's upgrade failing on a passing network hiccup.** A server whose network or DNS was
+  not working for a moment, such as a laptop that had just woken or changed Wi-Fi, gave up at once
+  with "no such host". It now tries again for about a minute and a half, and says plainly that it
+  could not look up the registry and why that may be.
+
 ## v0.1.0-rc.37 (2026-12-21)
 
 The CLI looks like the dashboard in a terminal, and the installers open with the mark.

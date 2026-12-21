@@ -633,12 +633,28 @@ var pullBackoff = []time.Duration{3 * time.Second, 7 * time.Second, 15 * time.Se
 // at once, or a CI run, meets that limit for a second. An image or tag that does not exist, or a
 // refused login, fails at once. note, when set, tells the deploy log about each wait.
 func (r *Runtime) pullImage(ctx context.Context, ref, auth string, note func(string)) error {
+	return r.pullImageRetrying(ctx, ref, auth, note, transientPullError)
+}
+
+// pullOwnImage pulls one of Servera's release images (the upgrader's), which exist: a name that
+// does not resolve then means this server's network or DNS is not working for the moment (a laptop
+// just woken or on another Wi-Fi), so it is tried again as long as a refusal would be.
+func (r *Runtime) pullOwnImage(ctx context.Context, ref string) error {
+	r.log.Info("pulling image", "image", ref)
+	err := r.pullImageRetrying(ctx, ref, "", nil, func(err error) bool { return transientPullError(err) || lookupFailed(err) })
+	if err != nil {
+		return pullError(ref, false, err)
+	}
+	return nil
+}
+
+func (r *Runtime) pullImageRetrying(ctx context.Context, ref, auth string, note func(string), transient func(error) bool) error {
 	for attempt := 0; ; attempt++ {
 		resp, err := r.docker.ImagePull(ctx, ref, client.ImagePullOptions{RegistryAuth: auth})
 		if err == nil {
 			err = resp.Wait(ctx)
 		}
-		if err == nil || ctx.Err() != nil || !transientPullError(err) || attempt >= len(pullBackoff) {
+		if err == nil || ctx.Err() != nil || !transient(err) || attempt >= len(pullBackoff) {
 			return err
 		}
 		wait := pullBackoff[attempt]
@@ -676,6 +692,10 @@ func transientPullError(err error) bool {
 func pullError(ref string, private bool, err error) error {
 	msg := err.Error()
 	switch {
+	case lookupFailed(err):
+		return fmt.Errorf("this server could not look up %s: the name does not exist, or the server's network or DNS "+
+			"is not working right now (a laptop that has just woken or changed networks); try again once it is online (%w)",
+			registryHost(ref), err)
 	case strings.Contains(msg, "no matching manifest"):
 		return fmt.Errorf("%s has no build for this server's processor (%s): run it on a server with one it has, "+
 			"or pick a tag or image built for %s", ref, goruntime.GOARCH, goruntime.GOARCH)
@@ -687,6 +707,20 @@ func pullError(ref string, private bool, err error) error {
 			"Settings → Registries (%w)", ref, err)
 	}
 	return fmt.Errorf("pull %s: %w", ref, err)
+}
+
+// lookupFailed says a pull could not resolve the registry's name.
+func lookupFailed(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "no such host") || strings.Contains(msg, "temporary failure in name resolution")
+}
+
+// registryHost is the registry a reference pulls from: docker.io when it names none.
+func registryHost(ref string) string {
+	if named, err := reference.ParseNormalizedNamed(ref); err == nil {
+		return reference.Domain(named)
+	}
+	return ref
 }
 
 // refusedPull says a registry would not hand the image over: unauthorized, denied, or (as Docker Hub

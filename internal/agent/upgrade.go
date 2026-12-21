@@ -59,8 +59,10 @@ func (r *Runtime) StartUpgrade(ctx context.Context, req protocol.StartUpgradeReq
 		// The previous upgrader's container: its result is in the status file.
 		_, _ = r.docker.ContainerRemove(ctx, upgraderName, client.ContainerRemoveOptions{Force: true})
 	}
-	if err := r.ensureImage(ctx, req.AgentImage); err != nil {
-		return fmt.Errorf("pull the upgrader: %w", err)
+	if _, err := r.docker.ImageInspect(ctx, req.AgentImage); err != nil {
+		if err := r.pullOwnImage(ctx, req.AgentImage); err != nil {
+			return fmt.Errorf("pull the upgrader: %w", err)
+		}
 	}
 	args := []string{"--dir", dir, "--version", req.Version, "--agent-image", req.AgentImage}
 	if req.AgentOnly {

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -24,5 +25,28 @@ func TestTransientPullError(t *testing.T) {
 		if got := transientPullError(errors.New(c.err)); got != c.want {
 			t.Errorf("%q: transient = %v, want %v", c.err, got, c.want)
 		}
+	}
+}
+
+// A name that does not resolve is final for an app's image (a misspelled registry) but passes for
+// Servera's own (the laptop's network coming back), as on a MacBook Pro after its upgrade began.
+func TestLookupFailures(t *testing.T) {
+	macbook := errors.New(`failed to resolve reference "ghcr.io/servera-build/servera-agent@sha256:9a24": failed to do request: ` +
+		`Head "https://ghcr.io/v2/servera-build/servera-agent/manifests/sha256:9a24": dial tcp: lookup ghcr.io on 127.0.0.53:53: no such host`)
+	if transientPullError(macbook) {
+		t.Error("an app's pull should not wait out a name that does not resolve")
+	}
+	if !lookupFailed(macbook) {
+		t.Error("the MacBook's error is a failed lookup")
+	}
+	if lookupFailed(errors.New("manifest unknown")) {
+		t.Error("a missing tag is no failed lookup")
+	}
+	err := pullError("ghcr.io/servera-build/servera-agent@sha256:9a24", false, macbook)
+	if !strings.Contains(err.Error(), "could not look up ghcr.io") || !strings.Contains(err.Error(), "network or DNS") {
+		t.Errorf("got %v", err)
+	}
+	if got := registryHost("nginx:1"); got != "docker.io" {
+		t.Errorf("registryHost(nginx:1) = %q", got)
 	}
 }

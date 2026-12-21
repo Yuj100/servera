@@ -1,0 +1,289 @@
+package names
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// fakeDNS is a zone in memory.
+type fakeDNS struct {
+	mu      sync.Mutex
+	n       int
+	records map[string]Record
+	fail    bool
+}
+
+func (f *fakeDNS) Create(_ context.Context, r Record) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail {
+		return "", fmt.Errorf("cloudflare is down")
+	}
+	f.n++
+	id := fmt.Sprintf("rec%d", f.n)
+	f.records[id] = r
+	return id, nil
+}
+
+func (f *fakeDNS) Update(_ context.Context, id string, r Record) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.records[id]; !ok {
+		return fmt.Errorf("no record %s", id)
+	}
+	f.records[id] = r
+	return nil
+}
+
+func (f *fakeDNS) Delete(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.records, id)
+	return nil
+}
+
+// zone lists the records as "TYPE name content", sorted.
+func (f *fakeDNS) zone() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, r := range f.records {
+		out = append(out, r.Type+" "+r.Name+" "+r.Content)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func newTestService(t *testing.T) (*Service, *fakeDNS, *time.Time) {
+	t.Helper()
+	url := os.Getenv("SERVERA_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("set SERVERA_TEST_DATABASE_URL or run scripts/test-db.sh")
+	}
+	ctx := t.Context()
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.ConnectConfig(ctx, cfg.ConnConfig.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.Close(context.Background()) })
+	db := fmt.Sprintf("names_test_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+db); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.Database = db
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = admin.Exec(context.Background(), "DROP DATABASE "+db+" WITH (FORCE)")
+	})
+	dns := &fakeDNS{records: map[string]Record{}}
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	s := &Service{DB: pool, DNS: dns, Zone: "servera.run", Log: slog.New(slog.DiscardHandler),
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, Now: func() time.Time { return now }}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return s, dns, &now
+}
+
+// call sends a request through the edge (10.0.0.2) for a client at from.
+func call(t *testing.T, s *Service, path, from string, auth [2]string, body any) (int, map[string]string) {
+	t.Helper()
+	var b []byte
+	if body != nil {
+		b, _ = json.Marshal(body)
+	}
+	r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(b))
+	r.RemoteAddr = "10.0.0.2:5555"
+	r.Header.Set("X-Forwarded-For", from)
+	if auth[0] != "" {
+		r.Header.Set("X-Api-User", auth[0])
+		r.Header.Set("X-Api-Key", auth[1])
+	}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	out := map[string]string{}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func TestNameLifecycle(t *testing.T) {
+	s, dns, now := newTestService(t)
+	ctx := t.Context()
+
+	// Claim: the name and its wildcard point at the caller, whatever it says.
+	code, c := call(t, s, "/v1/claim", "203.0.113.7", [2]string{}, map[string]string{"address": "198.51.100.1"})
+	if code != http.StatusCreated || !nameRE.MatchString(c["name"]) || len(c["key"]) != 43 || c["address"] != "203.0.113.7" {
+		t.Fatalf("claim %d %v", code, c)
+	}
+	name, key := c["name"], c["key"]
+	fqdn := name + ".servera.run"
+	want := []string{"A *." + fqdn + " 203.0.113.7", "A " + fqdn + " 203.0.113.7"}
+	if got := dns.zone(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("zone %v, want %v", got, want)
+	}
+	auth := [2]string{name, key}
+
+	// A wrong key, another name: refused.
+	if code, _ := call(t, s, "/v1/renew", "203.0.113.7", [2]string{name, strings.Repeat("x", 43)}, nil); code != http.StatusUnauthorized {
+		t.Errorf("renew with a wrong key: %d", code)
+	}
+
+	// Renew from a new address follows it; renew over IPv6 adds AAAA beside A.
+	*now = now.Add(24 * time.Hour)
+	if code, out := call(t, s, "/v1/renew", "203.0.113.8", auth, nil); code != http.StatusOK || out["address"] != "203.0.113.8" {
+		t.Fatalf("renew %d %v", code, out)
+	}
+	if code, _ := call(t, s, "/v1/renew", "2001:db8::7", auth, nil); code != http.StatusOK {
+		t.Fatalf("renew over IPv6: %d", code)
+	}
+	want = []string{"A *." + fqdn + " 203.0.113.8", "A " + fqdn + " 203.0.113.8", "AAAA *." + fqdn + " 2001:db8::7", "AAAA " + fqdn + " 2001:db8::7"}
+	if got := dns.zone(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("zone after renewals %v", got)
+	}
+
+	// acme-dns: two challenge values kept at a time, for the name and its wildcard.
+	for i, v := range []string{strings.Repeat("a", 43), strings.Repeat("b", 43), strings.Repeat("c", 43)} {
+		if code, out := call(t, s, "/update", "203.0.113.8", auth, map[string]string{"subdomain": name, "txt": v}); code != http.StatusOK || out["txt"] != v {
+			t.Fatalf("update %d: %d %v", i, code, out)
+		}
+	}
+	var txts []string
+	for _, r := range dns.zone() {
+		if strings.HasPrefix(r, "TXT ") {
+			txts = append(txts, r)
+		}
+	}
+	if len(txts) != 2 || !strings.Contains(txts[0], "_acme-challenge."+fqdn+" bbb") || !strings.Contains(txts[1], "ccc") {
+		t.Fatalf("challenges %v", txts)
+	}
+	if code, _ := call(t, s, "/update", "203.0.113.8", auth, map[string]string{"subdomain": "other", "txt": strings.Repeat("a", 43)}); code != http.StatusBadRequest {
+		t.Errorf("a challenge for another name: %d", code)
+	}
+	if code, _ := call(t, s, "/update", "203.0.113.8", auth, map[string]string{"subdomain": name, "txt": "not a digest"}); code != http.StatusBadRequest {
+		t.Errorf("a challenge that is not a digest: %d", code)
+	}
+
+	// The sweep: challenges go after an hour; IPv4 not renewed for 3 days goes while IPv6 is.
+	*now = now.Add(2 * time.Hour)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range dns.zone() {
+		if strings.HasPrefix(r, "TXT ") {
+			t.Errorf("challenge left after an hour: %s", r)
+		}
+	}
+	*now = now.Add(3 * 24 * time.Hour)
+	if code, _ := call(t, s, "/v1/renew", "2001:db8::7", auth, nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"AAAA *." + fqdn + " 2001:db8::7", "AAAA " + fqdn + " 2001:db8::7"}
+	if got := dns.zone(); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("zone after the stale family went %v", got)
+	}
+
+	// Suspended: records go, renewals are refused; back after unsuspend, at the next renewal.
+	if err := s.Suspend(ctx, name, "phishing report #12"); err != nil {
+		t.Fatal(err)
+	}
+	if len(dns.zone()) != 0 {
+		t.Fatalf("records of a suspended name: %v", dns.zone())
+	}
+	if code, out := call(t, s, "/v1/renew", "203.0.113.8", auth, nil); code != http.StatusForbidden || !strings.Contains(out["error"], "abuse@servera.run") {
+		t.Errorf("renew while suspended: %d %v", code, out)
+	}
+	if err := s.Unsuspend(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(t, s, "/v1/renew", "203.0.113.8", auth, nil); code != http.StatusOK || len(dns.zone()) != 2 {
+		t.Fatalf("after unsuspending: %d %v", code, dns.zone())
+	}
+
+	// Not renewed for 30 days: released, records gone, and the name never handed out again.
+	*now = now.Add(31 * 24 * time.Hour)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(dns.zone()) != 0 {
+		t.Fatalf("records of an expired name: %v", dns.zone())
+	}
+	if code, _ := call(t, s, "/v1/renew", "203.0.113.8", auth, nil); code != http.StatusGone {
+		t.Errorf("renew after release: %d", code)
+	}
+	list, _ := s.List(ctx)
+	if len(list) != 1 || !list[0].Released {
+		t.Errorf("list %+v", list)
+	}
+}
+
+// Claims are limited per address: three a day, five held at once. Private addresses get none.
+func TestClaimLimits(t *testing.T) {
+	s, dns, now := newTestService(t)
+	var keys [][2]string
+	for i := range 3 {
+		code, c := call(t, s, "/v1/claim", "203.0.113.20", [2]string{}, nil)
+		if code != http.StatusCreated {
+			t.Fatalf("claim %d: %d %v", i, code, c)
+		}
+		keys = append(keys, [2]string{c["name"], c["key"]})
+	}
+	if code, out := call(t, s, "/v1/claim", "203.0.113.20", [2]string{}, nil); code != http.StatusTooManyRequests || !strings.Contains(out["error"], "today") {
+		t.Errorf("a fourth claim in a day: %d %v", code, out)
+	}
+	*now = now.Add(25 * time.Hour)
+	for i := range 2 {
+		if code, _ := call(t, s, "/v1/claim", "203.0.113.20", [2]string{}, nil); code != http.StatusCreated {
+			t.Fatalf("claim on the next day %d: %d", i, code)
+		}
+	}
+	*now = now.Add(25 * time.Hour)
+	if code, out := call(t, s, "/v1/claim", "203.0.113.20", [2]string{}, nil); code != http.StatusTooManyRequests || !strings.Contains(out["error"], "holds 5") {
+		t.Errorf("a sixth name held: %d %v", code, out)
+	}
+	// Releasing one makes room.
+	if code, _ := call(t, s, "/v1/release", "203.0.113.20", keys[0], nil); code != http.StatusOK {
+		t.Fatalf("release: %d", code)
+	}
+	if code, _ := call(t, s, "/v1/claim", "203.0.113.20", [2]string{}, nil); code != http.StatusCreated {
+		t.Errorf("claim after a release: %d", code)
+	}
+	if code, _ := call(t, s, "/v1/claim", "192.168.1.5", [2]string{}, nil); code != http.StatusUnprocessableEntity {
+		t.Errorf("a private address claimed: %d", code)
+	}
+	// Cloudflare down: no half-made name, no records.
+	before := len(dns.zone())
+	dns.fail = true
+	if code, _ := call(t, s, "/v1/claim", "203.0.113.99", [2]string{}, nil); code != http.StatusInternalServerError {
+		t.Errorf("claim with Cloudflare down: %d", code)
+	}
+	dns.fail = false
+	if len(dns.zone()) != before {
+		t.Errorf("records left by a failed claim: %v", dns.zone())
+	}
+}

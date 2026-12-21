@@ -32,4 +32,4 @@ until docker exec "$container" pg_isready -q -h 127.0.0.1 -U postgres -d postgre
 done
 
 SERVERA_TEST_DATABASE_URL="postgres://postgres:postgres@$address/postgres?sslmode=disable" \
-  go test -count=1 -v ./internal/server/ "$@"
+  go test -count=1 -v ./internal/server/ ./internal/names/ "$@"

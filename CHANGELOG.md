@@ -15,6 +15,32 @@ How to write an entry:
 
 ## Unreleased
 
+The CLI looks like the dashboard in a terminal.
+
+### Added
+
+- **The CLI's screens.** In a terminal, tables line up whatever their colours, states read as a dot
+  and a word, choices (`servera link`, environments, databases) are lists to move through and
+  filter with `/`, and `servera up` shows its steps in place with the build's last lines, then where
+  the service is live. Piped, with `--json` or `--ci`, the output is the plain text it was.
+  `NO_COLOR` is respected; `SERVERA_THEME=light|dark` sets the palette.
+- **`servera status` says where each service runs** when the installation has more than one server,
+  and `servera node list` how each server is reached and its size.
+- **`servera service move`** moves a service, and its data, to another server, with its steps and
+  the copy's progress.
+- **The installers open with the mark.** The server installer shows the dashboard's mark as a dot
+  field beside what it is about to do, then one line per step with how long it took; what the
+  commands print goes to `/var/log/servera-install.log`, and a failing step shows its last lines.
+  It ends with the link that creates the owner account. The CLI installer has the same look.
+- **Readable logs.** `servera logs` shows each line's time, marks errors and warnings read from the
+  line itself, splits JSON lines into message and fields, and in a project with several services
+  shows all of them together instead of asking for one. `--http` lines up its columns.
+
+### Upgrade notes
+
+- Nothing to do. Scripts that read the CLI's output keep getting plain text; `servera status`
+  gains a SERVER column when there is more than one server.
+
 ## v0.1.0-rc.36 (2026-12-21)
 
 `servera upgrade` no longer installs an older CLI.

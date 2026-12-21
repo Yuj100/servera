@@ -131,6 +131,10 @@ lists what is done (✅) and what remains.
   [ADR 0012](adr/0012-cli-and-mcp.md))
 - ✅ An Agents page with a set-up prompt for AI agents, a CLI installer served by every installation,
   and `mcp install` for Claude Code, Cursor, VS Code, Codex, Gemini CLI and Windsurf ([guide](guides/agents.md))
+- ✅ CLI screens in the dashboard's look for people in a terminal: aligned tables, filterable
+  choices, `up` and `service move` steps, readable logs across services; plain text for scripts
+  ([ADR 0092](adr/0092-the-cli-looks-like-the-dashboard.md)), and installers that open with the mark
+  ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)); ○ `servera logs -i`, a full-screen log viewer
 - ✅ TCP proxies with Railway's variables and `*_PUBLIC_URL` connection strings ([guide](guides/tcp-proxy.md));
   ✅ TLS for databases, with a certificate clients can verify and Require TLS
   ([ADR 0037](adr/0037-tls-for-tcp-proxies.md))

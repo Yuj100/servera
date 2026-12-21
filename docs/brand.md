@@ -42,6 +42,14 @@ brand/source/rasterize.sh
 `mark.py` writes the SVGs in `brand/`, `web/public/favicon.svg` and `web/src/app/mark.ts` (the paths
 the dashboard draws). `rasterize.sh` renders the PNG icons with headless Chrome.
 
+The installers draw the mark in a terminal as the dashboard's dot field, in Braille cells
+([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)). After changing the mark, write it into
+`scripts/install.sh` and `scripts/install-cli.sh` again:
+
+```bash
+brand/source/terminal-mark.sh
+```
+
 ## Files
 
 | File | Use |

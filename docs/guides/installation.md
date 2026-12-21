@@ -27,7 +27,9 @@ curl -fsSL https://get.servera.build | sudo bash
 the newest release (the newest final one, or the newest release candidate while there is none),
 downloads that release's `install.sh`, checks it against the release's `checksums.txt`, and runs it.
 The installer asks for the dashboard's and the apps' domains on the terminal, says what it will do
-and asks before doing it. Its options follow `-s --`, without questions with `--yes`:
+and asks before doing it. In a terminal it then shows one line per step; what the commands print
+goes to `/var/log/servera-install.log`, whose last lines it shows if a step fails. Without a
+terminal, or with `NO_COLOR`, it prints plain lines instead. Its options follow `-s --`, without questions with `--yes`:
 
 ```bash
 curl -fsSL https://get.servera.build | sudo bash -s -- \

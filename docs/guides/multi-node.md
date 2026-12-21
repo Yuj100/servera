@@ -86,7 +86,8 @@ Public address). An API that accepts only known addresses needs that address:
 - A service with a volume never moves on its own. One without can move when its server is lost, and
   its replicas spread across servers: give the API every server's address, or keep that service to
   one replica.
-- **Move** (Settings → Scale) puts a service on the server whose address you gave.
+- **Move** (Settings → Scale) puts a service on the server whose address you gave. From a terminal: `servera service move --server <name>`; agents use the
+  MCP tool `move-service`.
 
 A shared outbound address for services on several servers (a NAT gateway or floating IP your
 provider offers) is set up at the provider, outside Servera.

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 func loginCmd() *cobra.Command {
@@ -53,6 +55,10 @@ func loginCmd() *cobra.Command {
 			if err := cfg.Save(); err != nil {
 				return err
 			}
+			if forPeople() {
+				show(tui.Done("Logged in as "+me.User.Email, "") + tui.Muted.Render("  on "+hostOf(cfg.URL)))
+				return nil
+			}
 			fmt.Printf("Logged in as %s on %s\n", bold(me.User.Email), cfg.URL)
 			return nil
 		},
@@ -76,12 +82,32 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 	if err := anon.Do(ctx, http.MethodPost, "/cli/login", map[string]string{"client": host}, &start); err != nil {
 		return "", fmt.Errorf("cannot reach %s: %w", base, err)
 	}
-	fmt.Fprintf(os.Stderr, "Your login code: %s\n", bold(start.UserCode))
-	if browserless || !isTTY(os.Stdout) {
-		fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the login,\nor approve it in the Servera app on a paired phone (Settings → CLI Sign-in).\n", start.VerifyURL)
+	var wait *tui.Live
+	if moving() {
+		ui()
+		how := "Opening it in your browser: approve the login there,"
+		if browserless {
+			how = "Open " + start.VerifyURL + " and approve the login,"
+		}
+		showErr(tui.Header("Log in to "+hostOf(base)) + "\n" +
+			"  " + tui.Muted.Render("Your code") + "   " + tui.Title.Render(start.UserCode) + "\n\n" +
+			"  " + tui.Muted.Render(how) + "\n" +
+			"  " + tui.Muted.Render("or in the Servera app on a paired phone (Settings → CLI Sign-in).") + "\n")
+		if !browserless {
+			openBrowser(start.VerifyURL)
+		}
+		wait = tui.NewLive(os.Stderr, termWidth, func(frame int) string {
+			return tui.Steps([]tui.Step{{Label: "Waiting for approval", State: "now"}}, frame)
+		})
+		defer wait.Stop("")
 	} else {
-		fmt.Fprintf(os.Stderr, "Opening %s: enter the code above and approve the login.\n", start.VerifyURL)
-		openBrowser(start.VerifyURL)
+		fmt.Fprintf(os.Stderr, "Your login code: %s\n", bold(start.UserCode))
+		if browserless || !isTTY(os.Stdout) {
+			fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the login,\nor approve it in the Servera app on a paired phone (Settings → CLI Sign-in).\n", start.VerifyURL)
+		} else {
+			fmt.Fprintf(os.Stderr, "Opening %s: enter the code above and approve the login.\n", start.VerifyURL)
+			openBrowser(start.VerifyURL)
+		}
 	}
 	deadline := time.Now().Add(time.Duration(start.ExpiresIn) * time.Second)
 	for time.Now().Before(deadline) {
@@ -255,9 +281,19 @@ func listProjects(cmd *cobra.Command, asJSON bool) error {
 	if asJSON {
 		return printJSON(ps)
 	}
-	rows := [][]string{{dim("NAME"), dim("SERVICES"), dim("ID")}}
+	if forPeople() {
+		ui()
+		rows := [][]string{}
+		for _, p := range ps {
+			rows = append(rows, []string{tui.Title.Render(p.Name), fmt.Sprint(p.Services), tui.Subtle.Render(p.ID)})
+		}
+		show(tui.Header("Projects", hostOf(cl.URL), plural(len(ps), "project")))
+		show(tui.Table([]string{"NAME", "SERVICES", "ID"}, rows))
+		return nil
+	}
+	rows := [][]string{{"NAME", "SERVICES", "ID"}}
 	for _, p := range ps {
-		rows = append(rows, []string{p.Name, fmt.Sprint(p.Services), dim(p.ID)})
+		rows = append(rows, []string{p.Name, fmt.Sprint(p.Services), p.ID})
 	}
 	table(rows)
 	return nil
@@ -323,11 +359,11 @@ func linkCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			names := make([]string, len(ps))
+			names, counts := make([]string, len(ps)), make([]string, len(ps))
 			for i, x := range ps {
-				names[i] = x.Name
+				names[i], counts[i] = x.Name, plural(x.Services, "service")
 			}
-			i, err := choose("Select a project", names)
+			i, err := chooseWith("Select a project", names, counts)
 			if err != nil {
 				return err
 			}
@@ -414,18 +450,72 @@ func statusCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(map[string]any{"project": tg.project, "environment": tg.env, "services": svcs})
 		}
-		fmt.Printf("Project: %s\nEnvironment: %s\n\n", bold(tg.project.Name), tg.env.Name)
-		rows := [][]string{{dim("SERVICE"), dim("STATUS"), dim("DOMAIN"), dim("CPU"), dim("MEMORY")}}
+		// Which server each service runs on: a person's Mac or a machine behind a router matters now.
+		servers := map[string]string{}
+		var ns []struct{ ID, Name string }
+		if tg.client.Do(cmd.Context(), http.MethodGet, "/nodes", nil, &ns) == nil && len(ns) > 1 {
+			for _, n := range ns {
+				servers[n.ID] = n.Name
+			}
+		}
+		state := func(s CanvasService) string {
+			if s.Deployment == nil {
+				return "not deployed"
+			}
+			return s.Deployment.Status
+		}
+		server := func(s CanvasService) string {
+			if s.Deployment == nil {
+				return ""
+			}
+			return servers[s.Deployment.NodeID]
+		}
+		domain := func(s CanvasService) string {
+			if len(s.Domains) == 0 {
+				return ""
+			}
+			return s.Domains[0].Hostname
+		}
+		if forPeople() {
+			ui()
+			head := []string{"SERVICE", "STATE"}
+			if len(servers) > 0 {
+				head = append(head, "SERVER")
+			}
+			head = append(head, "DOMAIN", "CPU", "MEMORY")
+			rows := [][]string{}
+			for _, s := range svcs {
+				row := []string{tui.Title.Render(s.Service.Name), tui.Status(state(s))}
+				if len(servers) > 0 {
+					row = append(row, tui.Muted.Render(server(s)))
+				}
+				dom := ""
+				if d := domain(s); d != "" {
+					dom = tui.Link.Render(d)
+				}
+				row = append(row, dom, fmt.Sprintf("%.1f%%", s.CPU), fmt.Sprintf("%.0f MB", s.MemoryMB))
+				rows = append(rows, row)
+			}
+			show(tui.Header(tg.project.Name, tg.env.Name, hostOf(tg.client.URL)))
+			if len(rows) == 0 {
+				show(tui.Note("No services yet:", "servera up"))
+				return nil
+			}
+			show(tui.Table(head, rows))
+			return nil
+		}
+		fmt.Printf("Project: %s\nEnvironment: %s\n\n", tg.project.Name, tg.env.Name)
+		head := []string{"SERVICE", "STATUS"}
+		if len(servers) > 0 {
+			head = append(head, "SERVER")
+		}
+		rows := [][]string{append(head, "DOMAIN", "CPU", "MEMORY")}
 		for _, s := range svcs {
-			st := "not deployed"
-			if s.Deployment != nil {
-				st = s.Deployment.Status
+			row := []string{s.Service.Name, state(s)}
+			if len(servers) > 0 {
+				row = append(row, server(s))
 			}
-			dom := ""
-			if len(s.Domains) > 0 {
-				dom = s.Domains[0].Hostname
-			}
-			rows = append(rows, []string{s.Service.Name, statusColor(st), dom, fmt.Sprintf("%.1f%%", s.CPU), fmt.Sprintf("%.0f MB", s.MemoryMB)})
+			rows = append(rows, append(row, domain(s), fmt.Sprintf("%.1f%%", s.CPU), fmt.Sprintf("%.0f MB", s.MemoryMB)))
 		}
 		table(rows)
 		return nil

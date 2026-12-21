@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // ---- environments -----------------------------------------------------------------------------------
@@ -217,7 +219,7 @@ func serviceCmd() *cobra.Command {
 	source.AddCommand(connect)
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	del.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	c.AddCommand(list, link, del, status, source, redeployCmd(), restartCmd(), logsCmd(), scaleCmd(), serviceFilesCmd())
+	c.AddCommand(list, link, del, status, source, redeployCmd(), restartCmd(), logsCmd(), scaleCmd(), serviceFilesCmd(), moveCmd())
 	return c
 }
 
@@ -432,6 +434,11 @@ func redeployCmd() *cobra.Command {
 		}
 		if asJSON {
 			return printJSON(d)
+		}
+		if forPeople() {
+			ui()
+			show(tui.Done("Redeploying "+tg.service.Service.Name, "") + "\n" + tui.Note("Follow it:", "servera logs -b "+d.ID))
+			return nil
 		}
 		fmt.Printf("Redeploying %s (%s)\n", tg.service.Service.Name, d.ID)
 		return nil

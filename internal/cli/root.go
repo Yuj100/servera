@@ -13,8 +13,11 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // Version is set by the build.
@@ -72,7 +75,7 @@ func NewRoot() *cobra.Command {
 			return
 		}
 		if line := updateNotice(cmd.Context()); line != "" {
-			fmt.Fprintln(os.Stderr, "\n"+line)
+			showErr("\n" + line)
 		}
 	}
 	return root
@@ -180,7 +183,22 @@ func printJSON(v any) error {
 	return enc.Encode(v)
 }
 
+// table prints rows; a first row in capitals is the header. In a terminal it is the dashboard's
+// table, aligned by what shows; elsewhere plain columns.
 func table(rows [][]string) {
+	if forPeople() && len(rows) > 0 {
+		ui()
+		if headerRow(rows[0]) {
+			h := make([]string, len(rows[0]))
+			for i, c := range rows[0] {
+				h[i] = ansi.Strip(c)
+			}
+			show(tui.Table(h, rows[1:]))
+		} else {
+			show(tui.Table(nil, rows))
+		}
+		return
+	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	for _, r := range rows {
 		fmt.Fprintln(tw, strings.Join(r, "\t"))
@@ -211,6 +229,10 @@ func color(code string) func(string) string {
 }
 
 func statusColor(s string) string {
+	if forPeople() {
+		ui()
+		return tui.Status(s)
+	}
 	switch s {
 	case "active", "succeeded":
 		return green(s)
@@ -238,8 +260,12 @@ func confirm(prompt string, yes bool) error {
 	return errors.New("cancelled")
 }
 
-// choose shows a numbered list and returns the chosen index.
-func choose(prompt string, items []string) (int, error) {
+// choose asks for one of items and returns its index.
+func choose(prompt string, items []string) (int, error) { return chooseWith(prompt, items, nil) }
+
+// chooseWith is choose with a quiet detail beside each item. In a terminal it is a list to move
+// through and filter; with stdin a terminal but not stderr, a numbered list.
+func chooseWith(prompt string, items, detail []string) (int, error) {
 	if len(items) == 0 {
 		return -1, errors.New("nothing to choose from")
 	}
@@ -248,6 +274,14 @@ func choose(prompt string, items []string) (int, error) {
 	}
 	if !isTTY(os.Stdin) {
 		return -1, fmt.Errorf("%s: pass it as a flag in non-interactive sessions", strings.ToLower(prompt))
+	}
+	if isTTY(os.Stderr) && os.Getenv("TERM") != "dumb" {
+		ui()
+		i, err := tui.Pick(prompt, items, detail, os.Stdin, os.Stderr)
+		if errors.Is(err, tui.ErrCancelled) {
+			return -1, errors.New("cancelled")
+		}
+		return i, err
 	}
 	fmt.Fprintln(os.Stderr, bold(prompt))
 	for i, it := range items {

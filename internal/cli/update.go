@@ -22,6 +22,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // Keeping the CLI (and the MCP server, which is the same program) in step with the installation
@@ -111,6 +113,25 @@ func versionCmd() *cobra.Command {
 			return json.NewEncoder(os.Stdout).Encode(map[string]any{
 				"cli": Version, "installation": inst, "url": url, "outdated": olderThan(Version, inst)})
 		}
+		if forPeople() {
+			ui()
+			out := tui.Text.Render("servera ") + tui.Title.Render(Version)
+			if inst != "" {
+				out += "\n" + tui.Muted.Render(hostOf(url)+" runs ") + tui.Text.Render(inst)
+			}
+			switch {
+			case olderThan(Version, inst):
+				out += "\n\n" + tui.Note("This CLI is older than your installation:", "servera upgrade")
+			case olderThan(inst, Version):
+				out += "\n\n" + tui.Note("This CLI is newer than your installation; tools it lacks answer with an error until it is upgraded.", "")
+			case inst == "" && releaseVersion(Version):
+				if v, err := newestRelease(ctx); err == nil && olderThan(Version, v) {
+					out += "\n\n" + tui.Note(v+" is out:", "servera upgrade")
+				}
+			}
+			show(out)
+			return nil
+		}
 		fmt.Println("servera", Version)
 		if inst != "" {
 			fmt.Printf("installation %s: %s\n", url, inst)
@@ -168,15 +189,38 @@ func upgradeCmd() *cobra.Command {
 			if self, err = filepath.EvalSymlinks(self); err != nil {
 				return err
 			}
-			fmt.Printf("Downloading servera %s for %s/%s\n", to, runtime.GOOS, runtime.GOARCH)
+			var p *process
+			if moving() {
+				p = newProcess("Upgrading servera", []string{Version + " → " + to, runtime.GOOS + "/" + runtime.GOARCH}, "Downloading", "Checking its checksum", "Replacing "+self)
+				defer p.stop()
+				p.at(0, "from GitHub")
+			} else {
+				fmt.Printf("Downloading servera %s for %s/%s\n", to, runtime.GOOS, runtime.GOARCH)
+			}
 			bin, err := downloadCLI(ctx, to)
 			if err != nil {
+				if p != nil {
+					p.fail()
+				}
 				return err
 			}
+			if p != nil {
+				p.label(0, "Downloaded")
+				p.label(1, "Checked its checksum")
+				p.at(2, "")
+			}
 			if err := replaceSelf(self, bin); err != nil {
+				if p != nil {
+					p.fail()
+				}
 				return fmt.Errorf("replace %s: %w (install it by hand: curl -fsSL <your installation>/cli/install.sh | sh)", self, err)
 			}
-			fmt.Printf("servera %s → %s (%s). Restart MCP clients to load it.\n", Version, to, self)
+			if p != nil {
+				p.label(2, "Replaced "+self)
+				p.done("  "+tui.Done("servera "+to, ""), "  "+tui.Note("Restart MCP clients (Claude, Cursor…) to load its tools.", ""), "")
+			} else {
+				fmt.Printf("servera %s → %s (%s). Restart MCP clients to load it.\n", Version, to, self)
+			}
 			clearUpdateNotice()
 			return nil
 		},
@@ -323,6 +367,10 @@ func updateNotice(ctx context.Context) string {
 		}
 	}
 	if olderThan(Version, c.Wanted) {
+		if isTTY(os.Stderr) && os.Getenv("TERM") != "dumb" {
+			ui()
+			return tui.Note(fmt.Sprintf("servera %s is older than your installation (%s):", Version, c.Wanted), "servera upgrade")
+		}
 		return fmt.Sprintf("servera %s is older than your installation (%s): run `servera upgrade`", Version, c.Wanted)
 	}
 	return ""

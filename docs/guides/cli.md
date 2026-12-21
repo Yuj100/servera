@@ -6,6 +6,11 @@ logs -b` becomes `servera logs -b`, and so on. The full mapping is in the
 [parity matrix](../research/railway-cli-mcp-parity.md); the design is in
 [ADR 0012](../adr/0012-cli-and-mcp.md).
 
+In a terminal its screens look like the dashboard: aligned tables, states as a dot and a word,
+lists to move through and filter, a deployment's steps redrawn in place. Piped, with `--json` or
+`--ci`, it prints plain text for scripts. `NO_COLOR` turns colours off, and `SERVERA_THEME=light`
+or `dark` skips asking the terminal for its background ([ADR 0092](../adr/0092-the-cli-looks-like-the-dashboard.md)).
+
 ## Install
 
 From your installation, which serves an installer for the CLI that matches its version (the release
@@ -110,8 +115,15 @@ honouring `.gitignore`). Outside a Git repository it walks the directory and ski
 `node_modules` and patterns from `.serveraignore`, `.gitignore` and `.dockerignore`;
 `--no-gitignore` uploads everything except `.git`. The build uses the Dockerfile at the root if
 there is one, otherwise Railpack (see [ADR 0006](../adr/0006-builds.md)); set the builder
-explicitly in the service settings to override that. In a terminal, `servera up` keeps streaming
-the service's logs after the deployment is live; Ctrl-C stops watching, not the service.
+explicitly in the service settings to override that. In a terminal, `servera up` shows its steps
+(packed, uploaded, built, started) with the build's last lines under them, and all of them when the
+build fails; once the deployment is live it keeps streaming the service's logs. Ctrl-C stops
+watching, not the service.
+
+To move a service, and its data, to another server: `servera service move --server
+tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
+with the copy's progress on screen, and goes back where it was if it does not start
+([multi-node guide](multi-node.md)).
 
 ## Services, databases, domains, volumes
 
@@ -171,7 +183,13 @@ servera logs -b                    # build logs of the latest deployment
 servera logs 01a2…                 # build and deploy logs of one deployment
 servera logs --latest              # newest deployment, even while building or after a failure
 servera logs --json                # one JSON object per line: ts, stream, line
+servera logs -p shop               # a project with several services: all of them, with a service column
 ```
+
+In a terminal each line starts with its time and, when several services stream together, the
+service; errors and warnings are marked, read from the line itself (JSON `level`, Postgres and
+Redis prefixes, `[warn]`, `Error:`), JSON lines show their message and then their fields. Piped,
+lines are printed as the service wrote them.
 
 `--since`/`--until` take RFC 3339 times or durations (`15m`, `2h`). `servera logs --http` shows
 requests from the edge proxy with `--method`, `--status`, `--path` and `--request-id` filters (see

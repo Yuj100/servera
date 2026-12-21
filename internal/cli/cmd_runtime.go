@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +30,8 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // ---- up --------------------------------------------------------------------------------------------------
@@ -61,6 +64,9 @@ func upCmd() *cobra.Command {
 			tg, err := resolve(ctx, t, true)
 			if err != nil {
 				return err
+			}
+			if !asJSON && !ci && !detach && !verbose && moving() {
+				return upForPeople(ctx, tg, dir, message, !noGitignore)
 			}
 			info := func(format string, a ...any) {
 				if !asJSON {
@@ -339,18 +345,26 @@ func humanBytes(n int) string {
 
 // followBuild streams a deployment's build and deploy logs until it reaches a final state.
 func followBuild(ctx context.Context, cl *Client, depID string, asJSON bool) (*Deployment, error) {
+	return watchDeployment(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
+}
+
+// watchDeployment follows a deployment until it ends: each build or deploy line to line, each
+// change of state to state (either may be nil). It returns the deployment as it ended.
+func watchDeployment(ctx context.Context, cl *Client, depID string, line func(LogLine), state func(Deployment)) (*Deployment, error) {
 	var last Deployment
 	err := cl.Stream(ctx, "/deployments/"+depID+"/logs", func(ev string, data []byte) bool {
 		switch ev {
 		case "logs":
 			var lines []LogLine
-			if json.Unmarshal(data, &lines) == nil {
+			if line != nil && json.Unmarshal(data, &lines) == nil {
 				for _, l := range lines {
-					printLog(l, asJSON)
+					line(l)
 				}
 			}
 		case "deployment":
-			_ = json.Unmarshal(data, &last)
+			if json.Unmarshal(data, &last) == nil && state != nil {
+				state(last)
+			}
 		case "end":
 			return false
 		}
@@ -359,17 +373,36 @@ func followBuild(ctx context.Context, cl *Client, depID string, asJSON bool) (*D
 	return &last, err
 }
 
-func printLog(l LogLine, asJSON bool) {
+var logDay sync.Once
+
+func printLog(l LogLine, asJSON bool) { printServiceLog(l, "", 0, asJSON) }
+
+// printServiceLog prints one log line; service (when several stream together) in a column width
+// wide. In a terminal it is the dashboard's line: time, level, message, fields (ADR 0092).
+func printServiceLog(l LogLine, service string, width int, asJSON bool) {
 	if asJSON {
-		raw, _ := json.Marshal(l)
+		var raw []byte
+		if service != "" {
+			raw, _ = json.Marshal(struct {
+				LogLine
+				Service string `json:"service"`
+			}{l, service})
+		} else {
+			raw, _ = json.Marshal(l)
+		}
 		fmt.Println(string(raw))
 		return
 	}
-	line := l.Line
-	if l.Stream == "stderr" {
-		line = red(line)
+	if forPeople() {
+		logDay.Do(func() { tui.WithDay(l.TS) }) // lines come oldest first
+		show(tui.LogLine(tui.Log{TS: l.TS, Service: service, Stream: l.Stream, Line: l.Line}, width, 0))
+		return
 	}
-	fmt.Println(line)
+	if service != "" {
+		fmt.Printf("%-*s  %s\n", width, service, l.Line)
+		return
+	}
+	fmt.Println(l.Line)
 }
 
 // ---- logs --------------------------------------------------------------------------------------------------
@@ -472,6 +505,21 @@ func logsCmd() *cobra.Command {
 				})
 			}
 			tg, err := resolve(ctx, t, true)
+			if err != nil && t.service == "" && !latest && strings.Contains(err.Error(), "several services") {
+				// No one service: all of them, together, each line saying whose it is.
+				if tg, err = resolve(ctx, t, false); err != nil {
+					return err
+				}
+				svcs, err := tg.client.Canvas(ctx, tg.project.ID, tg.env.ID)
+				if err != nil {
+					return err
+				}
+				n := lines
+				if n <= 0 {
+					n = 200
+				}
+				return allServiceLogs(ctx, tg, svcs, n, stream, filter != "" || since != "" || until != "", match, asJSON)
+			}
 			if err != nil {
 				return err
 			}
@@ -585,6 +633,14 @@ func printHTTPLog(e httpLogEntry, asJSON bool) {
 	if asJSON {
 		raw, _ := json.Marshal(e)
 		fmt.Println(string(raw))
+		return
+	}
+	if forPeople() {
+		w := 40
+		if tw := termWidth(); tw > 0 {
+			w = max(20, min(70, tw-44))
+		}
+		show(tui.HTTPLine(tui.HTTPLog{TS: e.TS, Status: e.Status, Method: e.Method, Path: e.Path, Ms: e.DurationMS, Bytes: e.Bytes}, w))
 		return
 	}
 	st := strconv.Itoa(e.Status)
@@ -1262,7 +1318,34 @@ func nodeCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ns)
 		}
-		rows := [][]string{{dim("NAME"), dim("ONLINE"), dim("SCHEDULABLE"), dim("WORKLOADS"), dim("MESH")}}
+		if forPeople() {
+			ui()
+			rows := [][]string{}
+			for _, n := range ns {
+				state := "online"
+				switch {
+				case n["online"] != true:
+					state = "offline"
+				case n["schedulable"] == false:
+					state = "paused"
+				}
+				where := "public address"
+				if n["public"] == false {
+					where = "behind a router"
+				}
+				size := ""
+				if c, ok := n["capacity"].(map[string]any); ok {
+					cpus, _ := c["cpus"].(float64)
+					mem, _ := c["memoryBytes"].(float64)
+					size = fmt.Sprintf("%d vCPU · %s · %v", int(cpus), tui.Bytes(mem), c["arch"])
+				}
+				rows = append(rows, []string{tui.Title.Render(fmt.Sprint(n["name"])), tui.Status(state), tui.Muted.Render(where), size, fmt.Sprint(n["workloads"])})
+			}
+			show(tui.Header("Servers", hostOf(cl.URL), plural(len(ns), "server")))
+			show(tui.Table([]string{"NAME", "STATE", "REACHED", "SIZE", "SERVICES"}, rows))
+			return nil
+		}
+		rows := [][]string{{"NAME", "ONLINE", "SCHEDULABLE", "WORKLOADS", "MESH"}}
 		for _, n := range ns {
 			rows = append(rows, []string{fmt.Sprint(n["name"]), fmt.Sprint(n["online"]), fmt.Sprint(n["schedulable"]), fmt.Sprint(n["workloads"]), fmt.Sprintf("10.127.0.%v", n["meshIndex"])})
 		}

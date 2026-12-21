@@ -14,7 +14,8 @@ Mail to `abuse@servera.run` and `security@servera.run` is forwarded by Cloudflar
 ## The names service
 
 [`cmd/servera-names`](../cmd/servera-names/main.go) hands the names out and keeps their records
-(`names.servera.build`). Built from the repository root with
+(`names.servera.build`, the `servera-names` project on the project's installation, which deploys it
+from `main` when its files change). Built from the repository root with
 [`deploy/names/Dockerfile`](../deploy/names/Dockerfile), it runs as one instance with:
 
 | Variable | Value |
@@ -35,8 +36,8 @@ servera-names suspend k7f3q "phishing, report of 2027-01-04"
 
 A suspended name loses its records at once and cannot renew; `unsuspend` lets it renew again.
 
-Deploy the page from this directory:
+Deploy the page from this directory (linked to the `servera-run` project):
 
 ```bash
-servera up names
+servera up
 ```

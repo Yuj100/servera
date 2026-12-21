@@ -135,10 +135,10 @@ lists what is done (✅) and what remains.
   choices, `up` and `service move` steps, readable logs across services; plain text for scripts
   ([ADR 0092](adr/0092-the-cli-looks-like-the-dashboard.md)), and installers that open with the mark
   ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)); ○ `servera logs -i`, a full-screen log viewer
-- 🚧 A free name under `servera.run` for installations without a domain, until they move to their own
+- ✅ A free name under `servera.run` for installations without a domain, until they move to their own
   ([ADR 0094](adr/0094-a-free-name-for-every-installation.md)); ✅ the page, terms and abuse contacts ([names/](../names/README.md)),
-  ✅ the names service, the installer's `--free-name`, renewal and release, the edge's wildcard certificate;
-  ○ the service running at `names.servera.build`
+  the names service at `names.servera.build`, the installer's `--free-name`, renewal and release, the
+  edge's wildcard certificate
 - ✅ Moving the installation's dashboard and apps domains from Settings → Domains: proven first, old names
   served until retired, other servers following on their own ([guide](guides/moving-domains.md),
   [ADR 0095](adr/0095-moving-the-installations-domains.md))

@@ -15,6 +15,19 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **WebSockets cut by every deploy.** Changing any route (a deploy, a domain added, a server going
+  offline) reloads the edge, and Caddy closed every WebSocket through it: other servers' agents, the
+  dashboard's live logs and your apps' own connections. They now stay open. A connection ends only
+  when its own address loses access (the domain is removed, moved to another service or put behind
+  sign-in), and then server-sent events and long requests end too, which before ran on.
+
+### Upgrade notes
+
+- The edge image goes to `2.11.9-2`: upgrading restarts the edge on each server once, which drops
+  open connections for a few seconds.
+
 ## v0.1.0-rc.38 (2026-12-21)
 
 The installation's domains can move, from the dashboard or the installer.

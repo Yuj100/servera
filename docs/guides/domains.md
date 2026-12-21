@@ -182,3 +182,8 @@ request's headers must arrive within 15 seconds, so a client that trickles them 
 connections (slowloris) is cut off, and an idle keep-alive connection closes after two minutes.
 Request bodies and responses have no time limit, so uploads, server-sent events and WebSockets run as
 long as they need.
+
+They also outlive changes elsewhere: a deploy, a domain added to another service or a server going
+offline does not close a WebSocket. One ends when its own address loses access: the domain is
+removed, given to another service, or put behind sign-in. Clients that reconnect on their own (most
+WebSocket libraries do) then get the new answer ([ADR 0096](../adr/0096-streams-that-outlive-edge-reloads.md)).

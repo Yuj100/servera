@@ -1,6 +1,8 @@
-# Servera's edge (ADR 0063): Caddy, as the official image ships it, built with the one module the
-# edge needs beyond it: caddy-ratelimit, by Caddy's author, for rate limits per domain. Its version
-# is pinned to a commit, verified against the Go checksum database when it is built.
+# Servera's edge (ADR 0063): Caddy, as the official image ships it, built with the modules the edge
+# needs beyond it: caddy-ratelimit, by Caddy's author, for rate limits per domain, and Servera's own
+# streamguard (ADR 0096, in ./streamguard), which keeps streams open across reloads and ends the ones
+# whose route lost its access. caddy-ratelimit is pinned to a commit, and every dependency is
+# verified against the Go checksum database when it is built.
 #
 # The image is versioned on its own (VERSION): <Caddy version>-<revision>. A Servera release
 # publishes it only when VERSION changes, so an upgrade restarts the edge only when the edge itself
@@ -10,11 +12,14 @@
 ARG CADDY_VERSION=2.11.9
 FROM caddy:${CADDY_VERSION}-builder-alpine AS build
 ARG RATELIMIT_VERSION=v0.1.1-0.20260612195517-5625512f24f6
-RUN xcaddy build --with github.com/mholt/caddy-ratelimit@${RATELIMIT_VERSION}
+COPY streamguard /src/streamguard
+RUN xcaddy build \
+      --with github.com/mholt/caddy-ratelimit@${RATELIMIT_VERSION} \
+      --with github.com/servera-build/servera/images/edge/streamguard=/src/streamguard
 
 FROM caddy:${CADDY_VERSION}-alpine
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
 LABEL org.opencontainers.image.title="Servera edge" \
-      org.opencontainers.image.description="Caddy with the rate limit module" \
+      org.opencontainers.image.description="Caddy with the rate limit and stream guard modules" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      dev.servera.edge.modules="rate_limit"
+      dev.servera.edge.modules="rate_limit servera_stream_guard"

@@ -85,24 +85,34 @@ func (e *Edge) Apply(ctx context.Context, routes []protocol.Route, certs ...Cert
 		}
 		return nil
 	}
-	err = e.load(ctx, body)
-	if err != nil && strings.Contains(err.Error(), "rate_limit") && hasRateLimits(routes) {
-		// An edge image without the rate limit module (stock Caddy) refuses the whole config: it
-		// serves the routes without their limits rather than not at all (ADR 0063).
-		plain, merr := json.Marshal(e.renderWith(routes, false, certs...))
-		if merr != nil {
-			return merr
+	// An edge image without one of Servera's modules refuses the whole config: it is loaded again
+	// without what the edge lacks, rather than not at all. Without the stream guard, streams are
+	// cut on reloads as Caddy does by default (ADR 0096); without rate limits, domains are served
+	// without them, and that is reported (ADR 0063).
+	opts := renderOpts{limits: true, guard: true}
+	degraded := ""
+	for {
+		err = e.load(ctx, body)
+		if err == nil {
+			break
 		}
-		if err = e.load(ctx, plain); err == nil {
-			e.lastHash = hash
-			e.degraded = "edge has no rate limit module: domains are served without their rate limits until the edge runs Servera's edge image"
-			return errors.New(e.degraded)
+		switch msg := err.Error(); {
+		case opts.guard && strings.Contains(msg, "servera_stream"):
+			opts.guard = false
+		case opts.limits && strings.Contains(msg, "rate_limit") && hasRateLimits(routes):
+			opts.limits = false
+			degraded = "edge has no rate limit module: domains are served without their rate limits until the edge runs Servera's edge image"
+		default:
+			return err
+		}
+		if body, err = json.Marshal(e.renderWith(routes, opts, certs...)); err != nil {
+			return err
 		}
 	}
-	if err != nil {
-		return err
+	e.lastHash, e.degraded = hash, degraded
+	if degraded != "" {
+		return errors.New(degraded)
 	}
-	e.lastHash, e.degraded = hash, ""
 	return nil
 }
 
@@ -171,11 +181,30 @@ func sortRoutes(routes []protocol.Route) {
 
 // render is Caddy's configuration for the routes.
 func (e *Edge) render(routes []protocol.Route, certs ...CertHost) obj {
-	return e.renderWith(routes, true, certs...)
+	return e.renderWith(routes, renderOpts{limits: true, guard: true}, certs...)
 }
 
-// renderWith is render; limits false leaves out the routes' rate limits.
-func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHost) obj {
+// renderOpts says which of Servera's edge modules the configuration uses: an edge image from
+// before one of them refuses a configuration naming it.
+type renderOpts struct {
+	limits bool // rate limits (ADR 0063)
+	guard  bool // streams that outlive reloads (ADR 0096)
+}
+
+// streamCloseDelay is how long a proxy's WebSockets outlive the configuration that opened them;
+// the stream guard ends sooner those whose route lost its access (ADR 0096).
+const streamCloseDelay = "24h"
+
+// accessKey is what a stream through a route was let in for: its host, the service and
+// environment it reaches, and the sign-in it passed. A reload that changes it ends the stream; one
+// that changes only upstreams, rate limits or sleep does not (ADR 0096).
+func accessKey(r protocol.Route) string {
+	return strings.Join([]string{r.Host, r.ServiceID, r.EnvironmentID, r.AuthURL}, "\x00")
+}
+
+// renderWith is render with only the modules opts allows.
+func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...CertHost) obj {
+	limits := opts.limits
 	sorted := append([]protocol.Route(nil), routes...)
 	sortRoutes(sorted)
 
@@ -198,6 +227,10 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 			continue
 		}
 		handlers := []obj{}
+		if opts.guard {
+			// First: every request, a stream above all, is registered under the route's access.
+			handlers = append(handlers, obj{"handler": "servera_stream_guard", "key": accessKey(r)})
+		}
 		// Before sign-in too: a client hammering a protected host is turned away here.
 		if limits && r.RateLimit != nil && r.RateLimit.Requests > 0 && r.RateLimit.WindowSeconds > 0 {
 			handlers = append(handlers, rateLimit(r.Host, *r.RateLimit))
@@ -232,6 +265,9 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 		}
 		if r.Asleep {
 			proxy := route0(ups)
+			if opts.guard {
+				proxy["stream_close_delay"] = streamCloseDelay
+			}
 			proxy["headers"] = obj{"request": obj{"set": obj{
 				wakeHeader:          []string{r.ServiceID + "/" + r.EnvironmentID},
 				"X-Forwarded-Proto": []string{e.scheme()},
@@ -271,6 +307,10 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 				},
 			}),
 			"terminal": true,
+		}
+		if opts.guard {
+			handle := route["handle"].([]obj)
+			handle[len(handle)-1]["stream_close_delay"] = streamCloseDelay
 		}
 		if r.AuthURL != "" {
 			// The access cookie is the edge's: the service never sees it, so its logs cannot leak it.
@@ -326,6 +366,9 @@ func (e *Edge) renderWith(routes []protocol.Route, limits bool, certs ...CertHos
 		})
 	}
 	apps := obj{"http": obj{"servers": servers}}
+	if opts.guard {
+		apps["servera_streams"] = obj{}
+	}
 
 	var policies []obj
 	if len(acmeHosts) > 0 {

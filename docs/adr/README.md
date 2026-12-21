@@ -101,6 +101,7 @@ record supersedes an earlier one.
 | [0093](0093-the-installers-open-with-the-mark.md) | The installers open with the mark | Accepted |
 | [0094](0094-a-free-name-for-every-installation.md) | A free name for every installation | Accepted |
 | [0095](0095-moving-the-installations-domains.md) | Moving the installation's domains | Accepted |
+| [0096](0096-streams-that-outlive-edge-reloads.md) | Streams that outlive edge reloads | Accepted |
 
 ## Template
 

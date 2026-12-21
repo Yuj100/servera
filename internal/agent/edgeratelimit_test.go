@@ -34,7 +34,11 @@ func TestEdgeRateLimit(t *testing.T) {
 			web = r["handle"].([]obj)
 		}
 	}
-	// The limit comes first, before sign-in and the service.
+	// The stream guard is first (ADR 0096), then the limit, before sign-in and the service.
+	if len(api) == 0 || api[0]["handler"] != "servera_stream_guard" || len(web) == 0 || web[0]["handler"] != "servera_stream_guard" {
+		t.Fatalf("no stream guard first: %v / %v", api, web)
+	}
+	api, web = api[1:], web[1:]
 	if len(api) != 3 || api[0]["handler"] != "rate_limit" || api[1]["handler"] != "reverse_proxy" {
 		t.Fatalf("api handlers: %v", api)
 	}
@@ -49,7 +53,7 @@ func TestEdgeRateLimit(t *testing.T) {
 	if srv["client_ip_headers"].([]string)[0] != "Cf-Connecting-Ip" || len(srv["trusted_proxies"].(obj)["ranges"].([]string)) != 22 {
 		t.Fatalf("trusted proxies: %v %v", srv["client_ip_headers"], srv["trusted_proxies"])
 	}
-	plain, _ := json.Marshal(e.renderWith(routes, false))
+	plain, _ := json.Marshal(e.renderWith(routes, renderOpts{guard: true}))
 	if strings.Contains(string(plain), "rate_limit") || !strings.Contains(string(plain), "api.example.com") {
 		t.Fatal("without limits: the routes stay, the limits go")
 	}

@@ -116,6 +116,15 @@ jobs:
               - images/edge/**
               - scripts/edge-image-test.sh
       - if: steps.changed.outputs.image == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: images/edge/streamguard/go.mod
+          cache-dependency-path: images/edge/streamguard/go.sum
+      - if: steps.changed.outputs.image == 'true'
+        name: Test the stream guard module
+        working-directory: images/edge/streamguard
+        run: go vet ./... && go test -race ./...
+      - if: steps.changed.outputs.image == 'true'
         run: docker build -t servera-edge-test images/edge
       - if: steps.changed.outputs.image == 'true'
         run: scripts/edge-image-test.sh servera-edge-test

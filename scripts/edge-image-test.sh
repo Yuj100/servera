@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests Servera's edge image (ADR 0063): it runs as the edge runs, takes a configuration with a rate
-# limit through the admin API, and turns away the requests beyond the limit with 429 while it
-# serves the others.
+# Tests Servera's edge image (ADR 0063, 0096): it has its modules, runs as the edge runs, takes a
+# configuration with a rate limit and the stream guard through the admin API, and turns away the
+# requests beyond the limit with 429 while it serves the others.
 #
 # Usage: scripts/edge-image-test.sh IMAGE      e.g. scripts/edge-image-test.sh servera/edge:dev
 set -euo pipefail
@@ -13,14 +13,18 @@ cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 cleanup
 
-grep -qx "http.handlers.rate_limit" <<<"$(docker run --rm "$IMAGE" caddy list-modules)" || fail "no rate limit module"
-ok "$(docker run --rm "$IMAGE" caddy version | cut -d' ' -f1) with http.handlers.rate_limit"
+MODULES=$(docker run --rm "$IMAGE" caddy list-modules)
+for m in http.handlers.rate_limit http.handlers.servera_stream_guard servera_streams; do
+  grep -qx "$m" <<<"$MODULES" || fail "no $m module"
+done
+ok "$(docker run --rm "$IMAGE" caddy version | cut -d' ' -f1) with rate_limit and Servera's stream guard"
 
 docker run -d --name "$NAME" "$IMAGE" caddy run >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME" wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 && break; sleep 1; done
 # Three requests per minute for a.test, none for b.test; the client is the connection's address.
-CONFIG='{"apps":{"http":{"servers":{"edge":{"listen":[":8080"],"automatic_https":{"disable":true},"routes":[
+CONFIG='{"apps":{"servera_streams":{},"http":{"servers":{"edge":{"listen":[":8080"],"automatic_https":{"disable":true},"routes":[
   {"match":[{"host":["a.test"]}],"handle":[
+    {"handler":"servera_stream_guard","key":"a.test"},
     {"handler":"rate_limit","rate_limits":{"a.test":{"key":"{http.vars.client_ip}","window":"60s","max_events":3}}},
     {"handler":"static_response","body":"ok"}],"terminal":true},
   {"match":[{"host":["b.test"]}],"handle":[{"handler":"static_response","body":"ok"}],"terminal":true}]}}}}}'

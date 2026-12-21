@@ -327,13 +327,18 @@ func (s *Server) publicURL() string {
 	if s.cfg.PublicURL != "" {
 		return strings.TrimSuffix(s.cfg.PublicURL, "/")
 	}
-	if s.cfg.PanelDomain == "" {
+	return panelURLOf(s.panelDomain(), s.tlsMode)
+}
+
+// panelURLOf is the dashboard's address at a name.
+func panelURLOf(panel string, tlsMode func(string) string) string {
+	if panel == "" {
 		return "http://localhost:8080"
 	}
-	if s.tlsMode(s.cfg.PanelDomain) == "none" {
-		return "http://" + s.cfg.PanelDomain
+	if tlsMode(panel) == "none" {
+		return "http://" + panel
 	}
-	return "https://" + s.cfg.PanelDomain
+	return "https://" + panel
 }
 
 // reachableFromInternet reports whether GitHub can deliver webhooks to publicURL.

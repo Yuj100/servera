@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/containerd/platforms"
 	bk "github.com/moby/buildkit/client"
@@ -43,9 +44,23 @@ type Builder struct {
 	BuildKitAddr string // e.g. unix:///run/buildkit/buildkitd.sock
 	WorkDir      string // scratch space for checkouts
 	Docker       *client.Client
-	// ServerHTTP and NodeToken let the builder download uploaded source archives.
+	// ServerHTTP and NodeToken let the builder download uploaded source archives. ServerHTTP
+	// follows the control plane when its address moves (ADR 0095).
 	ServerHTTP string
 	NodeToken  string
+	httpMu     sync.Mutex
+}
+
+func (b *Builder) setServerHTTP(u string) {
+	b.httpMu.Lock()
+	b.ServerHTTP = u
+	b.httpMu.Unlock()
+}
+
+func (b *Builder) serverBase() string {
+	b.httpMu.Lock()
+	defer b.httpMu.Unlock()
+	return b.ServerHTTP
 }
 
 // LogFunc receives build output line by line.
@@ -454,7 +469,7 @@ func platformConstraint(p specs.Platform) llb.ConstraintsOpt {
 // fetchArchive downloads an uploaded source archive from the control plane, verifies its
 // checksum and extracts it into dir. Paths are confined to dir.
 func (b *Builder) fetchArchive(ctx context.Context, id, wantSHA, dir string) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.ServerHTTP+"/api/agent/uploads/"+id, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.serverBase()+"/api/agent/uploads/"+id, nil)
 	if err != nil {
 		return 0, err
 	}

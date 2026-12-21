@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -128,6 +129,10 @@ type Server struct {
 	deployer       *deployer
 	ciKick         chan struct{} // wakes the Wait for CI loop (waitci.go)
 	previewKick    chan struct{} // wakes the pull request previews loop (previews.go)
+	// The installation's domains (ADR 0095): the snapshot every read goes through, and the loop
+	// that proves a staged move (domains.go).
+	domainSnap     atomic.Pointer[domainNames]
+	domainMoveKick chan struct{}
 	github         *ghClient
 	cli            *cliLogins
 	monitors       *monitorTracker
@@ -175,6 +180,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	s.deployer = newDeployer(s)
 	s.ciKick = make(chan struct{}, 1)
 	s.previewKick = make(chan struct{}, 1)
+	s.domainMoveKick = make(chan struct{}, 1)
 	s.github = newGHClient(s)
 	s.cli = &cliLogins{byCode: map[string]*cliLogin{}}
 	s.monitors = newMonitorTracker()
@@ -210,6 +216,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 
 // Run serves the API and runs background loops until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
+	s.loadDomains(ctx)
 	if err := s.initSetupToken(ctx); err != nil {
 		return err
 	}
@@ -226,6 +233,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runGitHooks(ctx)
 	go s.runCIWaiter(ctx)
 	go s.runDomainChecks(ctx)
+	go s.runDomainMoves(ctx)
 	if s.tunnelEnabled() {
 		s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
 		go s.runTunnel(ctx)
@@ -305,7 +313,7 @@ func (s *Server) Run(ctx context.Context) error {
 	srv.RegisterOnShutdown(func() { time.AfterFunc(shutdownGrace, endRequests) })
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	s.log.Info("control plane listening", "addr", s.cfg.Listen, "base_domain", s.cfg.BaseDomain)
+	s.log.Info("control plane listening", "addr", s.cfg.Listen, "base_domain", s.baseDomain())
 	select {
 	case <-ctx.Done():
 		// A connection still open once the requests were told to end is closed, not waited for.

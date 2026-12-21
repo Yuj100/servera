@@ -261,6 +261,15 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close("unsupported protocol version")
 		return
 	}
+	// The host it came in through: after the dashboard moved, whether it follows (ADR 0095).
+	if host := strings.ToLower(r.Host); requestHostRe.MatchString(host) {
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if err := h.srv.store.SetNodeConnectHost(ctx, node.ID, host); err != nil {
+			h.srv.log.Warn("node connect host", "err", err)
+		}
+	}
 	capRaw, _ := json.Marshal(hello.Capacity)
 	addr, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if err := h.srv.store.NodeSeen(ctx, node.ID, "online", hello.AgentVersion, addr, capRaw); err != nil {
@@ -295,7 +304,7 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 			h.srv.log.Error("node mesh", "err", err)
 		}
 	}
-	if err := conn.Send(ctx, protocol.TypeWelcome, "", protocol.Welcome{NodeID: node.ID.String(), EdgeBaseDomain: h.srv.cfg.BaseDomain, MeshIndex: meshIndex}); err != nil {
+	if err := conn.Send(ctx, protocol.TypeWelcome, "", protocol.Welcome{NodeID: node.ID.String(), EdgeBaseDomain: h.srv.baseDomain(), MeshIndex: meshIndex}); err != nil {
 		return
 	}
 

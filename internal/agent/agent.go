@@ -92,6 +92,7 @@ type Agent struct {
 	meshPrivate, meshPublic string
 	inputs                  map[string]chan protocol.Input
 	takeover                *takeoverSvc
+	urls                    *serverURLs // the control plane's address, which can move (ADR 0095)
 }
 
 func New(cfg Config, log *slog.Logger) (*Agent, error) {
@@ -111,7 +112,8 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	rt := NewRuntime(docker, log, cfg.SystemContainers)
 	rt.SetAgentImage(cfg.AgentImage)
 	rt.bundleDir = cfg.DataDir + "/functions"
-	rt.downloadBundle = bundleDownloader(serverHTTP(cfg.ServerURL), cfg.Token)
+	urls := loadServerURLs(cfg.DataDir, cfg.ServerURL)
+	rt.downloadBundle = bundleDownloader(urls.http, cfg.Token)
 	rt.networkGrace = cfg.NetworkGrace
 	a := &Agent{
 		meshPrivate: priv,
@@ -124,10 +126,11 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		edge:        NewEdge(cfg.EdgeAdmin, cfg.ACMEEmail, cfg.AskURL),
 		access:      NewAccessLog("", log),
 		builder: &Builder{BuildKitAddr: cfg.BuildKitAddr, WorkDir: cfg.DataDir + "/builds", Docker: docker,
-			ServerHTTP: serverHTTP(cfg.ServerURL), NodeToken: cfg.Token},
+			ServerHTTP: urls.http(), NodeToken: cfg.Token},
 		kick:     make(chan struct{}, 1),
 		requests: map[string]context.CancelFunc{},
 		unsent:   map[string]unsentResult{},
+		urls:     urls,
 	}
 	tk, err := newTakeoverSvc(a)
 	if err != nil {
@@ -180,10 +183,12 @@ func (a *Agent) Run(ctx context.Context) error {
 func (a *Agent) session(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, a.cfg.ServerURL, &websocket.DialOptions{
+	url := a.urls.dialTarget()
+	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + a.cfg.Token}},
 	})
 	if err != nil {
+		a.urls.failed()
 		return err
 	}
 	conn := wire.New(ws)
@@ -198,7 +203,7 @@ func (a *Agent) session(ctx context.Context) error {
 		MeshEndpoint:    a.meshEndpoint(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL},
 	}); err != nil {
 		return err
 	}
@@ -207,9 +212,13 @@ func (a *Agent) session(ctx context.Context) error {
 		return err
 	}
 	if env.Type != protocol.TypeWelcome {
+		a.urls.failed()
 		return fmt.Errorf("expected welcome, got %q", env.Type)
 	}
-	a.log.Info("connected to control plane")
+	var welcome protocol.Welcome
+	_ = json.Unmarshal(env.Data, &welcome)
+	a.urls.connected(url, welcome.NodeID)
+	a.log.Info("connected to control plane", "url", url)
 	a.setConn(conn)
 	defer a.dropConn(conn)
 	a.flushUnsent(ctx, conn)
@@ -247,6 +256,9 @@ func (a *Agent) session(ctx context.Context) error {
 				continue
 			}
 			a.setDesired(&ds)
+			if ds.ControlPlane != nil {
+				go a.followControlPlane(ctx, ds.ControlPlane, cancel)
+			}
 		case protocol.TypeRequest:
 			var req protocol.Request
 			if err := json.Unmarshal(env.Data, &req); err != nil {

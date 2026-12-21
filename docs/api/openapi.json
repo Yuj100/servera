@@ -1004,6 +1004,46 @@
         "x-servera-access": "public"
       }
     },
+    "/domain-move/probe": {
+      "get": {
+        "description": "Answers a move's challenge while one is being proven, so the installation can tell a name reaches it. 404 otherwise.",
+        "operationId": "domainMoveProbe",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "query",
+            "description": "A random challenge, 16 to 128 characters.",
+            "schema": {
+              "description": "A random challenge, 16 to 128 characters.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainProbeResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
     "/domains/{domainID}": {
       "delete": {
         "description": "",
@@ -11011,6 +11051,279 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/domains": {
+      "get": {
+        "description": "The dashboard's and the apps' domains, a move being proven, the previous names still served, and what is left to do before they can be retired.",
+        "operationId": "getDomains",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/check": {
+      "post": {
+        "description": "Says whether the installation can move to these names, which DNS records they need and which app names would be renamed. Changes nothing.",
+        "operationId": "checkDomains",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainPairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainCheckResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/move": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app. Starts proving a move: the new names are served next to the current ones and probed until they answer as this installation. 409 while a move is proven or previous names are still served.",
+        "operationId": "stageDomainMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainPairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Requires a dashboard session or a paired app. Cancels the move being proven; nothing else changed.",
+        "operationId": "cancelDomainMove",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/move-back": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app, the password and, when enabled, a two-step code. Returns to the previous names while they are still served.",
+        "operationId": "moveDomainsBack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/move/check": {
+      "post": {
+        "description": "Probes the names of the move being proven now.",
+        "operationId": "proveDomainMove",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/move/commit": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app, the password and, when enabled, a two-step code. Switches to the proven names in one step; the previous names keep being served until retired. 409 when the names are not proven, or when sign-in providers exist and signInReady is not set for a new dashboard name.",
+        "operationId": "commitDomainMove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitDomainsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/domains/retire": {
+      "post": {
+        "description": "Requires a dashboard session or a paired app, the old dashboard name typed, the password and, when enabled, a two-step code. Stops serving the previous names; cannot be undone.",
+        "operationId": "retireDomains",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainsState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/notifications": {
       "get": {
         "description": "",
@@ -14859,6 +15172,9 @@
               }
             ]
           },
+          "connectHost": {
+            "type": "string"
+          },
           "controlPlane": {
             "type": "boolean"
           },
@@ -14941,6 +15257,23 @@
           "services",
           "volumes",
           "controlPlane"
+        ],
+        "type": "object"
+      },
+      "CommitDomainsRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "signInReady": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -15325,6 +15658,20 @@
         },
         "required": [
           "until"
+        ],
+        "type": "object"
+      },
+      "ConfirmedRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -17195,6 +17542,9 @@
             ],
             "type": "string"
           },
+          "previousHostname": {
+            "type": "string"
+          },
           "protected": {
             "type": "boolean"
           },
@@ -17241,6 +17591,70 @@
           "createdAt",
           "dns",
           "protected"
+        ],
+        "type": "object"
+      },
+      "DomainCheckOf": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "ok",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "DomainCheckResponse": {
+        "properties": {
+          "certificateWarning": {
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/DomainProblem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/DNSRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "renames": {
+            "items": {
+              "$ref": "#/components/schemas/NameRename"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "problems",
+          "records",
+          "renames",
+          "certificateWarning"
         ],
         "type": "object"
       },
@@ -17335,6 +17749,237 @@
           "found",
           "checkedAt",
           "certExpiresAt"
+        ],
+        "type": "object"
+      },
+      "DomainMoveState": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/DomainCheckOf"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "dashboard",
+              "env"
+            ],
+            "type": "string"
+          },
+          "panel": {
+            "type": "string"
+          },
+          "proven": {
+            "type": "boolean"
+          },
+          "provenAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/DNSRecord"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "renames": {
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "origin",
+          "panel",
+          "base",
+          "startedAt",
+          "proven",
+          "checks",
+          "records",
+          "renames"
+        ],
+        "type": "object"
+      },
+      "DomainPairRequest": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "panel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "base"
+        ],
+        "type": "object"
+      },
+      "DomainProbeResponse": {
+        "properties": {
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "type": "object"
+      },
+      "DomainProblem": {
+        "properties": {
+          "field": {
+            "enum": [
+              "panel",
+              "base"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "type": "object"
+      },
+      "DomainTodo": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "pending",
+              "info"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/DomainTodoValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "title",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "DomainTodoValue": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "DomainsPrev": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "movedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "panel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel",
+          "base",
+          "movedAt"
+        ],
+        "type": "object"
+      },
+      "DomainsState": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "free": {
+            "type": "boolean"
+          },
+          "move": {
+            "$ref": "#/components/schemas/DomainMoveState"
+          },
+          "panel": {
+            "type": "string"
+          },
+          "panelUrl": {
+            "type": "string"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/DomainsPrev"
+          },
+          "todo": {
+            "items": {
+              "$ref": "#/components/schemas/DomainTodo"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tunnel": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "panel",
+          "base",
+          "panelUrl",
+          "free",
+          "fixed",
+          "tunnel",
+          "todo"
         ],
         "type": "object"
       },
@@ -20240,6 +20885,29 @@
         ],
         "type": "object"
       },
+      "NameRename": {
+        "properties": {
+          "domainId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domainId",
+          "service",
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "NetworkingConfig": {
         "properties": {
           "aliases": {
@@ -20284,6 +20952,9 @@
                 "$ref": "#/components/schemas/NodeCapacitySchema"
               }
             ]
+          },
+          "connectHost": {
+            "type": "string"
           },
           "createdAt": {
             "format": "date-time",
@@ -23297,6 +23968,24 @@
           "rows",
           "cut",
           "truncated"
+        ],
+        "type": "object"
+      },
+      "RetireRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "name"
         ],
         "type": "object"
       },

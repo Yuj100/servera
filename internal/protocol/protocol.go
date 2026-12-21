@@ -151,6 +151,16 @@ type DesiredState struct {
 	// BehindTunnel: requests reach the edge through the tunnel's connector, on servera-system. The
 	// edge believes that network's forwarded headers and sends HTTP requests on to HTTPS.
 	BehindTunnel bool `json:"behindTunnel,omitempty"`
+	// ControlPlane is the dashboard's new address after it moved (ADR 0095), for an agent that
+	// connected through the old one; nil otherwise. Sent only to agents with FeatureServerURL.
+	ControlPlane *ControlPlaneURL `json:"controlPlane,omitempty"`
+}
+
+// ControlPlaneURL is where an agent connects after the dashboard moved: URL, checked first; Fallback
+// is the address it connected through, still served until the old names are retired.
+type ControlPlaneURL struct {
+	URL      string `json:"url"`
+	Fallback string `json:"fallback,omitempty"`
 }
 
 // Tunnel is a Cloudflare Tunnel connector (ADR 0086).
@@ -1274,6 +1284,10 @@ const EventWake = "wake"
 
 // FeaturePooler: the agent runs DesiredState.Poolers (ADR 0062).
 const FeaturePooler = "pooler"
+
+// FeatureServerURL: the agent follows DesiredState.ControlPlane to the dashboard's new address and
+// serves GET /api/agent/whoami checks (ADR 0095).
+const FeatureServerURL = "server-url"
 
 // VolumeBackupRequest archives an app's volume into the node's backup directory (ADR 0035).
 type VolumeBackupRequest struct {

@@ -292,7 +292,7 @@ func (s *Server) edgeAuthURL(ctx context.Context, nodeID uuid.UUID) string {
 	if s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
 		return "http://" + s.cfg.PanelUpstream + "/api/edge/check"
 	}
-	if s.cfg.PanelDomain == "" && s.cfg.PublicURL == "" {
+	if s.panelDomain() == "" && s.cfg.PublicURL == "" {
 		return ""
 	}
 	return s.publicURL() + "/api/edge/check"
@@ -306,7 +306,9 @@ func (s *Store) DomainByHost(ctx context.Context, host string) (Domain, error) {
 	if !hostnameRe.MatchString(host) {
 		return Domain{}, ErrNotFound
 	}
-	d, err := scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1)`, host))
+	// A name still served after the apps domain moved is its domain's too (ADR 0095).
+	d, err := scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1) OR previous_hostname=lower($1)
+		ORDER BY previous_hostname=lower($1) LIMIT 1`, host))
 	if errors.Is(err, ErrNotFound) {
 		if label, parent, ok := strings.Cut(host, "."); ok && strings.Contains(parent, ".") && hostLabelRe.MatchString(label) {
 			return scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1)`, "*."+parent))

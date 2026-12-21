@@ -415,7 +415,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		for _, e := range envs {
 			switch cs.Public {
 			case "domain":
-				if s.cfg.BaseDomain != "" {
+				if s.baseDomain() != "" {
 					if _, err := s.store.CreateDomain(ctx, sv.ID, e.ID, s.generatedHost(ctx, sv, p, e, e.Slug == "production"), "generated", nil); err != nil {
 						s.log.Warn("compose import: generated domain", "service", sv.Name, "err", err)
 					}

@@ -274,6 +274,7 @@ func (s *Server) desiredState(ctx context.Context, nodeID uuid.UUID) (protocol.D
 
 func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID, snap *clusterSnapshot) (protocol.DesiredState, error) {
 	ds := protocol.DesiredState{Revision: time.Now().UnixNano()}
+	names := s.names() // one snapshot for the whole plan (ADR 0095)
 	self, err := s.store.GetNode(ctx, nodeID)
 	if err != nil {
 		return ds, err
@@ -703,7 +704,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if len(ups) == 0 && !asleep && !unavailable {
 				continue
 			}
-			if dom.Hostname == s.cfg.PanelDomain || (s.storageEnabled() && dom.Hostname == s.storageHost()) {
+			if names.own(dom.Hostname) || (s.storageEnabled() && dom.Hostname == s.storageHost()) {
 				continue // Servera's own hosts never go to a service (the API refuses them too)
 			}
 			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.tlsMode(dom.Hostname),
@@ -716,12 +717,32 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 				}
 			}
 			ds.Routes = append(ds.Routes, route)
+			// After the apps domain moved, the old name answers too, until it is retired (ADR 0095).
+			if dom.PreviousHostname != "" && !names.own(dom.PreviousHostname) {
+				twin := route
+				twin.Host, twin.TLS = dom.PreviousHostname, s.tlsMode(dom.PreviousHostname)
+				ds.Routes = append(ds.Routes, twin)
+			}
 		}
 	}
-	if s.cfg.PanelDomain != "" && s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
-		ds.Routes = append(ds.Routes, protocol.Route{Host: s.cfg.PanelDomain, Upstreams: []string{s.cfg.PanelUpstream}, TLS: s.tlsMode(s.cfg.PanelDomain)})
+	// A server that connected through the dashboard's old name follows it to the new one (ADR 0095).
+	if names.PrevPanel != "" && self.ConnectHost == names.PrevPanel && !s.isControlPlaneNode(ctx, nodeID) &&
+		s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
+		ds.ControlPlane = &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.tlsMode), Fallback: agentURLOf(names.PrevPanel, s.tlsMode)}
+	}
+	if names.Panel != "" && s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
+		// The dashboard, and while a move is proven or its old names still served, those names too.
+		for _, h := range []string{names.Panel, names.StagedPanel, names.CheckHost, names.PrevPanel} {
+			if h != "" {
+				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: s.tlsMode(h)})
+			}
+		}
 		if s.storageEnabled() {
-			ds.Routes = append(ds.Routes, protocol.Route{Host: s.storageHost(), Upstreams: []string{s.cfg.StorageGatewayUpstream}, TLS: s.tlsMode(s.storageHost())})
+			for _, b := range []string{names.Base, names.PrevBase} {
+				if b != "" {
+					ds.Routes = append(ds.Routes, protocol.Route{Host: "s3." + b, Upstreams: []string{s.cfg.StorageGatewayUpstream}, TLS: s.tlsMode("s3." + b)})
+				}
+			}
 		}
 	}
 

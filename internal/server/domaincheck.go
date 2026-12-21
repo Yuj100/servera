@@ -360,7 +360,7 @@ func (s *Server) publicAddrs(ctx context.Context) []netip.Addr {
 func (s *Server) newDomainChecker(ctx context.Context) domainChecker {
 	return domainChecker{
 		lookup:     publicResolver(s.cfg.DNSResolvers),
-		baseDomain: s.cfg.BaseDomain,
+		baseDomain: s.baseDomain(),
 		ours:       s.publicAddrs(ctx),
 		probe:      tlsProbe,
 		through:    httpsThroughProxy,

@@ -505,7 +505,7 @@ func (s *Server) createPreview(ctx context.Context, p Project, base Environment,
 				return env.ID, err
 			}
 		}
-		if s.cfg.BaseDomain != "" {
+		if s.baseDomain() != "" {
 			if ds, _ := s.store.ListDomains(ctx, sv.ID, base.ID); len(ds) > 0 {
 				if _, err := s.store.CreateDomain(ctx, sv.ID, env.ID, s.importedHost(p, env, false, sv), "generated", nil); err != nil {
 					s.log.Warn("previews: generated domain", "service", sv.Name, "err", err)

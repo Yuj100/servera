@@ -805,7 +805,7 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 		if len(name) > 63 {
 			name = strings.Trim(name[:63], "-")
 		}
-		return name + "." + s.cfg.BaseDomain
+		return name + "." + s.baseDomain()
 	}
 	long := label(sv.Slug + "-" + p.Slug)
 	if sv.Slug != p.Slug {

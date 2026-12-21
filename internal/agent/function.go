@@ -282,9 +282,9 @@ func functionContainer(cfg *container.Config, host *container.HostConfig, vol, m
 
 // bundleDownloader fetches a function's files from the control plane with the node's token: it
 // answers only for files a deployment on this server runs.
-func bundleDownloader(serverHTTP, token string) func(ctx context.Context, hash string) ([]byte, error) {
+func bundleDownloader(serverHTTP func() string, token string) func(ctx context.Context, hash string) ([]byte, error) {
 	return func(ctx context.Context, hash string) ([]byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP+"/api/agent/bundles/"+hash, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverHTTP()+"/api/agent/bundles/"+hash, nil)
 		if err != nil {
 			return nil, err
 		}

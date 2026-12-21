@@ -122,7 +122,7 @@ func (s *Server) tcpProxyDomain() string {
 	if s.cfg.TCPProxyDomain != "" {
 		return s.cfg.TCPProxyDomain
 	}
-	return "tcp." + s.cfg.BaseDomain
+	return "tcp." + s.baseDomain()
 }
 
 // nodeTCPHost is the host name of TCP proxies on a node: the proxy domain on the control-plane

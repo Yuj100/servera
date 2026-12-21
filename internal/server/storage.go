@@ -265,7 +265,7 @@ func (s *Store) SetBucketKey(ctx context.Context, serviceID, envID uuid.UUID, ke
 func (s *Server) storageEnabled() bool { return s.cfg.StorageAdminToken != "" }
 
 // storageHost is the public S3 endpoint's host name.
-func (s *Server) storageHost() string { return "s3." + s.cfg.BaseDomain }
+func (s *Server) storageHost() string { return "s3." + s.baseDomain() }
 
 // storageEndpoint is the S3 endpoint apps use, through the edge.
 func (s *Server) storageEndpoint() string {

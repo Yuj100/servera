@@ -194,6 +194,7 @@ func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind
 func (s *Server) routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(securityHeaders)
+	r.Use(s.movedHost)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.db.Ping(r.Context()); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -206,6 +207,7 @@ func (s *Server) routes() http.Handler {
 	// Domains behind sign-in (ADR 0058): asked by the edges, and the way back from signing in.
 	r.Get("/api/edge/check", s.edgeCheck)
 	r.Get("/api/edge/signin", s.edgeSignin)
+	r.Get("/api/agent/whoami", s.agentWhoami)
 	r.Get("/api/agent/uploads/{uploadID}", s.agentDownloadUpload)
 	r.Get("/api/agent/bundles/{hash}", s.agentDownloadBundle)
 	r.Get("/install.sh", func(w http.ResponseWriter, r *http.Request) {
@@ -435,7 +437,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	if invs == nil {
 		invs = []MyInvitation{}
 	}
-	writeJSON(w, http.StatusOK, meResponse{BaseDomain: s.cfg.BaseDomain, User: *u, Workspaces: wss, Invitations: invs})
+	writeJSON(w, http.StatusOK, meResponse{BaseDomain: s.baseDomain(), User: *u, Workspaces: wss, Invitations: invs})
 }
 
 func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request) {
@@ -1963,18 +1965,18 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid hostname")
 		return
 	}
-	if host == s.cfg.PanelDomain {
+	if n := s.names(); host == n.Panel || (host != "" && (host == n.PrevPanel || host == n.StagedPanel || host == n.CheckHost)) {
 		writeError(w, http.StatusConflict, "this hostname is used by the Servera dashboard")
 		return
 	}
 	// Names under the installation's own domain are Servera's to hand out: a member of one workspace
 	// must not take the name another's service will be given, or one that looks official (ADR 0042).
 	// The administrator may still choose one.
-	if kind == "custom" && s.cfg.BaseDomain != "" && strings.HasSuffix(host, "."+s.cfg.BaseDomain) && !s.isInstanceAdmin(r) {
-		writeError(w, http.StatusUnprocessableEntity, "names under "+s.cfg.BaseDomain+" are generated: leave the hostname empty for one, or use a domain of your own")
+	if base := s.baseDomain(); kind == "custom" && base != "" && strings.HasSuffix(host, "."+base) && !s.isInstanceAdmin(r) {
+		writeError(w, http.StatusUnprocessableEntity, "names under "+s.baseDomain()+" are generated: leave the hostname empty for one, or use a domain of your own")
 		return
 	}
-	if s.cfg.BaseDomain != "" && host == s.storageHost() {
+	if s.baseDomain() != "" && host == s.storageHost() {
 		// The storage gateway's host: a service holding it would receive every bucket's traffic.
 		writeError(w, http.StatusConflict, "this hostname is used by Servera's storage gateway")
 		return

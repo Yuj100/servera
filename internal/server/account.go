@@ -431,7 +431,7 @@ func (s *Server) setupTwoStep(w http.ResponseWriter, r *http.Request) {
 	}
 	issuer := "Servera"
 	account := u.Email
-	if host := s.cfg.PanelDomain; host != "" {
+	if host := s.panelDomain(); host != "" {
 		account = u.Email + " (" + host + ")"
 	}
 	v := url.Values{"secret": {b32.EncodeToString(secret)}, "issuer": {issuer}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"}}

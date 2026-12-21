@@ -369,6 +369,9 @@ type Domain struct {
 	// Protected: only people who can see the project get through, after signing in to Servera
 	// (ADR 0058).
 	Protected bool `json:"protected"`
+	// PreviousHostname is the name it had under the apps domain before a move; it is served too
+	// until the old names are retired (ADR 0095).
+	PreviousHostname string `json:"previousHostname,omitempty"`
 	// RateLimit turns away a client address's requests beyond it with 429, at the edge (ADR 0063).
 	RateLimit *protocol.RateLimit `json:"rateLimit,omitempty"`
 }
@@ -389,6 +392,9 @@ type Node struct {
 	// Public: the other servers and the internet reach it. A server behind a router has no
 	// public address (ADR 0085): it dials out, takes no work on its own and does not vote.
 	Public bool `json:"public"`
+	// ConnectHost is the host its agent last connected through: after the dashboard moved, a
+	// server still on the old name has not followed yet (ADR 0095).
+	ConnectHost string `json:"connectHost,omitempty"`
 }
 
 type Backup struct {
@@ -1574,12 +1580,12 @@ func (s *Store) SetVolumeNode(ctx context.Context, id, nodeID uuid.UUID) error {
 // ---- domains ------------------------------------------------------------------------
 
 const domainCols = `id,service_id,environment_id,hostname,kind,target_port,status,status_detail,created_at,
-	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit`
+	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit,COALESCE(previous_hostname,'')`
 
 func scanDomain(r pgx.Row) (Domain, error) {
 	var d Domain
 	err := r.Scan(&d.ID, &d.ServiceID, &d.EnvironmentID, &d.Hostname, &d.Kind, &d.TargetPort, &d.Status, &d.StatusDetail, &d.CreatedAt,
-		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit)
+		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit, &d.PreviousHostname)
 	if d.DNS.Found == nil {
 		d.DNS.Found = []string{}
 	}
@@ -1658,13 +1664,15 @@ func (s *Store) CreateDomain(ctx context.Context, serviceID, envID uuid.UUID, ho
 // HostnameTakenByOther says whether another service has the hostname, in any environment.
 func (s *Store) HostnameTakenByOther(ctx context.Context, host string, serviceID uuid.UUID) bool {
 	var taken bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM domains WHERE hostname=lower($1) AND service_id<>$2)`, host, serviceID).Scan(&taken)
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM domains WHERE (hostname=lower($1) OR previous_hostname=lower($1)) AND service_id<>$2)`, host, serviceID).Scan(&taken)
 	return err != nil || taken // unsure: as taken, so the long name is used
 }
 
 // DomainHostnames are the hostnames of every domain of every service.
 func (s *Store) DomainHostnames(ctx context.Context) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT hostname FROM domains ORDER BY hostname`)
+	// The names still served after a move count too: the tunnel must keep their records (ADR 0095).
+	rows, err := s.db.Query(ctx, `SELECT hostname FROM domains UNION SELECT previous_hostname FROM domains
+		WHERE previous_hostname IS NOT NULL ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -2190,13 +2198,19 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 
 // ---- nodes ----------------------------------------------------------------------------
 
-const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public`
+const nodeCols = `id,name,status,address,version,capacity,last_seen_at,created_at,mesh_index,wg_public_key,mesh_endpoint,schedulable,public,connect_host`
 
 func scanNode(r pgx.Row) (Node, error) {
 	var n Node
 	err := r.Scan(&n.ID, &n.Name, &n.Status, &n.Address, &n.Version, &n.Capacity, &n.LastSeenAt, &n.CreatedAt,
-		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public)
+		&n.MeshIndex, &n.WGPublicKey, &n.MeshEndpoint, &n.Schedulable, &n.Public, &n.ConnectHost)
 	return n, mapErr(err)
+}
+
+// SetNodeConnectHost records the host a node's agent connected through.
+func (s *Store) SetNodeConnectHost(ctx context.Context, id uuid.UUID, host string) error {
+	_, err := s.db.Exec(ctx, `UPDATE nodes SET connect_host=$2, connect_host_at=now() WHERE id=$1 AND connect_host<>$2`, id, host)
+	return err
 }
 
 func (s *Store) GetNode(ctx context.Context, id uuid.UUID) (Node, error) {

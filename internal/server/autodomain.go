@@ -14,7 +14,7 @@ import (
 // live deployment gets one, so a domain someone removed stays removed. Previews keep their own
 // domains (ADR 0041).
 func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
-	if s.cfg.BaseDomain == "" || dep.NodeID == nil {
+	if s.baseDomain() == "" || dep.NodeID == nil {
 		return
 	}
 	sv, err := s.store.GetService(ctx, dep.ServiceID)

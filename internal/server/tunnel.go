@@ -114,9 +114,9 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	panelZone, ok := zoneFor(zones, s.cfg.PanelDomain)
+	panelZone, ok := zoneFor(zones, s.panelDomain())
 	if !ok {
-		return fmt.Errorf("the Cloudflare token cannot edit the zone of %s", s.cfg.PanelDomain)
+		return fmt.Errorf("the Cloudflare token cannot edit the zone of %s", s.panelDomain())
 	}
 	account := panelZone.Account.ID
 	comment, err := s.tunnelComment(ctx)
@@ -134,7 +134,13 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	hosts = append(hosts, s.cfg.PanelDomain)
+	// The dashboard's names: current, being proven, and still served after a move (ADR 0095).
+	n := s.names()
+	for _, h := range []string{n.Panel, n.StagedPanel, n.CheckHost, n.PrevPanel} {
+		if h != "" {
+			hosts = append(hosts, h)
+		}
+	}
 	status := map[string]tunnelHost{}
 	byZone := map[string][]string{}
 	zoneByID := map[string]cfZone{}

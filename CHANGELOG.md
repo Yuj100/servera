@@ -15,6 +15,10 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.41 (2026-12-21)
+
+The network between servers comes up on Ubuntu 26.04 with a new Docker.
+
 ### Fixed
 
 - **The network between servers on Ubuntu 26.04 with a new Docker.** From Docker 29.10.2 on, Ubuntu's

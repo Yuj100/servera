@@ -15,6 +15,10 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.38 (2026-12-21)
+
+The installation's domains can move, from the dashboard or the installer.
+
 ### Added
 
 - **Moving to another domain.** Settings → Domains changes the dashboard's address and the domain apps

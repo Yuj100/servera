@@ -3,7 +3,7 @@
 Servera is an open-source platform that deploys your apps, databases and domains on servers you control: push to deploy, previews for pull requests, databases with backups and point-in-time recovery, and a native Mac app.
 
 - License: Apache 2.0. Source: https://github.com/servera-build/servera
-- Current release: v0.1.0-rc.37
+- Current release: v0.1.0-rc.38
 - Install on a server (Ubuntu 24.04 or 26.04, 2 GB of RAM, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
 - Documentation: https://docs.servera.build
 

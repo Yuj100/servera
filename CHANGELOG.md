@@ -21,6 +21,9 @@ How to write an entry:
   not working for a moment, such as a laptop that had just woken or changed Wi-Fi, gave up at once
   with "no such host". It now tries again for about a minute and a half, and says plainly that it
   could not look up the registry and why that may be.
+- **"Not every server runs" staying after they all did.** When a server left behind by an upgrade
+  was upgraded afterwards (Upgrade Servers, or `upgrade.sh --agent-only`), Settings → Updates kept
+  the warning. It now goes once every server runs the version.
 
 ## v0.1.0-rc.37 (2026-12-21)
 

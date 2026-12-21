@@ -151,7 +151,8 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 	if n, err := s.store.DeploysInProgress(r.Context()); err == nil {
 		info.RunningDeploys = n
 	}
-	if nodes, err := s.store.ListNodes(r.Context()); err == nil {
+	nodes, nerr := s.store.ListNodes(r.Context())
+	if nerr == nil {
 		for _, n := range nodes {
 			info.Nodes = append(info.Nodes, UpgradeNode{Name: n.Name, Version: n.Version, Online: s.hub.Online(n.ID),
 				ControlPlane: s.isControlPlaneNode(r.Context(), n.ID), CanUpgrade: s.hub.hasFeature(n.ID, protocol.FeatureUpgrader)})
@@ -159,6 +160,9 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	var plan UpgradePlan
 	if s.store.GetSetting(r.Context(), upgradePlanKey, &plan) == nil && plan.Version != "" {
+		if nerr == nil {
+			plan = s.settlePlan(r.Context(), plan, nodes)
+		}
 		info.Plan = &plan
 	}
 	s.nodeUp.mu.Lock()
@@ -257,6 +261,23 @@ const (
 	planDone       = "done"
 	planFailed     = "failed"
 )
+
+// settlePlan closes a plan that failed on the other servers once they all run its version anyway
+// (Upgrade Servers, or upgrade.sh --agent-only, after the server that failed came back): the
+// warning that not every server runs it would otherwise stay after it stopped being true.
+func (s *Server) settlePlan(ctx context.Context, p UpgradePlan, nodes []Node) UpgradePlan {
+	if p.Phase != planFailed || canonicalVersion(p.Version) != canonicalVersion(s.cfg.Version) || len(nodes) == 0 {
+		return p
+	}
+	for _, n := range nodes {
+		if canonicalVersion(n.Version) != canonicalVersion(s.cfg.Version) {
+			return p
+		}
+	}
+	p.Phase, p.Detail = planDone, ""
+	s.savePlan(ctx, p)
+	return p
+}
 
 func (s *Server) savePlan(ctx context.Context, p UpgradePlan) {
 	if err := s.store.SetSetting(context.WithoutCancel(ctx), upgradePlanKey, p); err != nil {

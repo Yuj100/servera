@@ -80,3 +80,31 @@ func TestUpgradePlanThatDidNotHappen(t *testing.T) {
 		t.Error("a finished plan was followed again")
 	}
 }
+
+// A plan that failed on another server is closed once every server runs its version: the warning
+// "not every server runs" went on after the MacBook Pro left behind by rc.37 was upgraded.
+func TestFailedPlanSettlesOnceEveryServerCaughtUp(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	ctx := t.Context()
+	s := &Server{store: store, log: slog.New(slog.DiscardHandler), cfg: Config{Version: "v0.1.0-rc.37"}}
+	failed := UpgradePlan{Version: "v0.1.0-rc.37", From: "v0.1.0-rc.36", StartedAt: time.Now(), Phase: planFailed,
+		Detail: "tayfuns-macbook-pro: pull the upgrader: no such host"}
+	behind := []Node{{Name: "cp", Version: "v0.1.0-rc.37"}, {Name: "tayfuns-macbook-pro", Version: "v0.1.0-rc.36"}}
+	if got := s.settlePlan(ctx, failed, behind); got.Phase != planFailed {
+		t.Fatalf("a server still behind: %+v", got)
+	}
+	caughtUp := []Node{{Name: "cp", Version: "v0.1.0-rc.37"}, {Name: "tayfuns-macbook-pro", Version: "0.1.0-rc.37"}}
+	if got := s.settlePlan(ctx, failed, caughtUp); got.Phase != planDone || got.Detail != "" {
+		t.Fatalf("every server caught up: %+v", got)
+	}
+	var saved UpgradePlan
+	if err := store.GetSetting(ctx, upgradePlanKey, &saved); err != nil || saved.Phase != planDone {
+		t.Fatalf("saved %+v %v", saved, err)
+	}
+	// Servera itself did not move: that failure stays.
+	other := UpgradePlan{Version: "v0.1.0-rc.38", Phase: planFailed, Detail: "Servera did not move to v0.1.0-rc.38"}
+	if got := s.settlePlan(ctx, other, caughtUp); got.Phase != planFailed {
+		t.Fatalf("a plan for another version: %+v", got)
+	}
+}

@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.34 (2026-12-21)
+
+A move shows its steps: checking the target, backing up, stopping, and copying the data as it goes,
+in the dashboard and the apps.
+
 ### Changed
 
 - **A move shows its steps.** Moving a database or another service with a volume answers at once

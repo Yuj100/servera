@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
+  new `sudo` froze the installer after the first answer. It now goes on to the next one.
+
 ## v0.1.0-rc.41 (2026-12-21)
 
 The network between servers comes up on Ubuntu 26.04 with a new Docker.

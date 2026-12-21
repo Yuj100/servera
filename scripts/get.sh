@@ -34,11 +34,16 @@ command -v sha256sum >/dev/null || die "sha256sum is needed"
 version=${SERVERA_VERSION:-}
 if [ -z "$version" ]; then
   say "Finding the newest Servera release"
-  list=$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API/repos/$REPO/releases?per_page=30") ||
-    die "cannot read the releases of $REPO from GitHub"
   # One "tag prerelease" pair per line, in the list's order.
-  pairs=$(printf '%s' "$list" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/T \1/p; s/.*"prerelease": *\(true\|false\).*/P \1/p' |
-    awk '$1=="T"{t=$2} $1=="P"{print t, $2}')
+  if list=$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API/repos/$REPO/releases?per_page=30" 2>/dev/null); then
+    pairs=$(printf '%s' "$list" | tr ',' '\n' | sed -n 's/.*"tag_name": *"\([^"]*\)".*/T \1/p; s/.*"prerelease": *\(true\|false\).*/P \1/p' |
+      awk '$1=="T"{t=$2} $1=="P"{print t, $2}')
+  else
+    # GitHub's API answers 60 requests an hour per address, and homes behind one provider address
+    # share them. The releases' feed has no such limit; a version with a hyphen is a candidate.
+    list=$(curl -fsSL "$DOWNLOADS/$REPO/releases.atom") || die "cannot read the releases of $REPO from GitHub"
+    pairs=$(printf '%s' "$list" | sed -n 's|.*/releases/tag/\(v[0-9][0-9A-Za-z.+-]*\)".*|\1|p' | awk '{print $1, ($1 ~ /-/ ? "true" : "false")}')
+  fi
   version=$(printf '%s\n' "$pairs" | awk '$2=="false"{print $1; exit}')
   [ -n "$version" ] || version=$(printf '%s\n' "$pairs" | awk 'NF==2{print $1; exit}')
   [ -n "$version" ] || die "no release of $REPO was found"
@@ -63,7 +68,12 @@ got=$(sha256sum "$dir/install.sh" | awk '{print $1}')
 if [ -t 0 ]; then
   bash "$dir/install.sh" --version "$version" "$@"
 elif (exec </dev/tty) 2>/dev/null; then
-  bash "$dir/install.sh" --version "$version" "$@" </dev/tty
+  # In this process's place, not under it: in "curl | sudo bash", sudo hands the terminal to the
+  # program it started, and Ubuntu 26.04's (sudo-rs) leaves one below it stopped at its second
+  # question. The installer is read from an open file, so its folder can go first.
+  exec 9<"$dir/install.sh"
+  rm -rf "$dir"
+  exec bash /dev/fd/9 --version "$version" "$@" </dev/tty
 else
   bash "$dir/install.sh" --version "$version" "$@"
 fi

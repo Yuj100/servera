@@ -70,6 +70,34 @@ limactl copy "$WORK/servera-$V1.tar" "$VM:/tmp/servera-$V1.tar"
 limactl copy "$WORK/servera-$V2.tar" "$VM:/tmp/servera-$V2.tar"
 ok "VM up, files copied"
 
+step "The installer's questions through curl | sudo bash"
+# As a person runs it, on a terminal: every question gets its answer, and "no" changes nothing.
+limactl copy "$ROOT/scripts/get.sh" "$VM:/tmp/get.sh"
+cat > "$WORK/ask.py" <<'PY'
+import os, pty, select, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "--norc", "--noprofile", "-ic", "cat /tmp/get.sh | sudo bash"])
+buf = b""
+for question, answer in ((b"Dashboard hostname", b"\r"), (b"Email", b"\r"), (b"Continue?", b"n\r")):
+    end = time.time() + 90
+    while question not in buf:
+        if time.time() > end:
+            sys.exit("no question " + question.decode() + "; last: " + buf[-300:].decode(errors="replace"))
+        if select.select([fd], [], [], 0.5)[0]:
+            try:
+                buf += os.read(fd, 4096)
+            except OSError:
+                sys.exit("ended before " + question.decode() + ": " + buf[-300:].decode(errors="replace"))
+    buf = buf.split(question, 1)[1]
+    os.write(fd, answer)
+print("answered")
+PY
+limactl copy "$WORK/ask.py" "$VM:/tmp/ask.py"
+grep -q answered <<<"$(vm python3 /tmp/ask.py 2>&1 | tee /dev/stderr)" || fail "the installer stopped at a question"
+vmsh "test ! -e /opt/servera/.env" || fail "answering no installed something"
+ok "all questions answered, and no is no"
+
 step "Install $V1"
 vmsh "bash /tmp/install.sh --version $V1 --images /tmp/servera-$V1.tar --panel-domain servera.test --apps-domain apps.servera.test --tls internal --yes" 2>&1 | tail -15
 check "control plane healthy on $V1" "\"$V1\"" "curl -fsS http://127.0.0.1:8080/healthz"

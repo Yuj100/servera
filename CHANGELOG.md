@@ -15,6 +15,10 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.40 (2026-12-21)
+
+A server without a domain gets a free name.
+
 ### Added
 
 - **A free name for a server without a domain.** Press Enter at the installer's first question (or

@@ -15,6 +15,11 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.35 (2026-12-21)
+
+Services can be created on the server you choose, such as your Mac, and the CLI shows when it is
+behind and updates itself with `servera upgrade`.
+
 ### Added
 
 - **A server from the start.** A service or a template's services can be created on a server you

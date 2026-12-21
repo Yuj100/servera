@@ -135,6 +135,11 @@ new templates, and servers join pre-release installations again.
   Postgres and Valkey, with its files in a bucket, and its first profile's password generated, so
   no stranger can register or sign in first.
 
+- **Twenty template.** An open-source CRM with custom objects, workflows and an API, in one step:
+  Twenty and its worker on Postgres and Redis, with its files in a bucket. Its server admin and
+  workspace are created with a generated password before it serves, so no stranger can sign up
+  first.
+
 ### Fixed
 
 - **Adding a server to a pre-release installation.** The join command now names the installation's

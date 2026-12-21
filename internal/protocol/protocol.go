@@ -155,6 +155,10 @@ type DesiredState struct {
 	// its names: after a move the new one with the old as fallback. Sent only to agents with
 	// FeatureServerURL; nil otherwise.
 	ControlPlane *ControlPlaneURL `json:"controlPlane,omitempty"`
+	// Wildcard is a certificate for a name and every name one level under it, got through DNS
+	// challenges at an acme-dns server (ADR 0094): sent to the edge the name points at, the control
+	// plane's, by agents with FeatureWildcardCert; nil otherwise.
+	Wildcard *WildcardCert `json:"wildcard,omitempty"`
 }
 
 // ControlPlaneURL is where an agent connects after the dashboard moved: URL, checked first; Fallback
@@ -1292,6 +1296,24 @@ const FeaturePooler = "pooler"
 // FeatureServerURL: the agent follows DesiredState.ControlPlane to the dashboard's new address and
 // serves GET /api/agent/whoami checks (ADR 0095).
 const FeatureServerURL = "server-url"
+
+// FeatureWildcardCert: the agent's edge takes DesiredState.Wildcard (ADR 0094).
+const FeatureWildcardCert = "wildcard-cert"
+
+// WildcardCert is one certificate for Domain and *.Domain, its DNS challenge answered at an acme-dns
+// server: the free name's service (ADR 0094).
+type WildcardCert struct {
+	Domain  string  `json:"domain"`
+	ACMEDNS ACMEDNS `json:"acmeDns"`
+}
+
+// ACMEDNS is an account at an acme-dns server, as Caddy's acmedns module takes it.
+type ACMEDNS struct {
+	ServerURL string `json:"serverUrl"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	Subdomain string `json:"subdomain"`
+}
 
 // VolumeBackupRequest archives an app's volume into the node's backup directory (ADR 0035).
 type VolumeBackupRequest struct {

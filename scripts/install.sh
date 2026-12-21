@@ -30,6 +30,9 @@
 #                         laptop) that nothing on the internet reaches (ADR 0085). It opens no
 #                         ports, runs only what is moved to it, and reaches the other servers
 #                         through their public addresses
+#   --free-name           no domain of your own: a free name under servera.run, pointing at this
+#                         server, for the dashboard and its apps (ADR 0094). Move to your own
+#                         domain in Settings → Domains whenever you like
 #   --panel-domain HOST   dashboard hostname (DNS A/AAAA record must point to this server)
 #   --apps-domain DOMAIN  base domain for generated service domains (wildcard DNS *.DOMAIN)
 #   --email EMAIL         contact for Let's Encrypt (optional)
@@ -72,6 +75,8 @@ WITNESS=0
 NO_PUBLIC=0
 TUNNEL=0
 DEEP_CERTS=0
+FREE_NAME=0
+NAMES_URL=${SERVERA_NAMES_URL:-https://names.servera.build}
 NODE_TOKEN=""
 VERSION_TAG=latest
 REGISTRY=ghcr.io/servera-build/servera
@@ -271,6 +276,7 @@ while [ $# -gt 0 ]; do
     --witness)      WITNESS=1; shift ;;
     --no-public-address) NO_PUBLIC=1; shift ;;
     --tunnel)       TUNNEL=1; shift ;;
+    --free-name)    FREE_NAME=1; shift ;;
     --deep-certificates) DEEP_CERTS=1; shift ;;
     --yes|-y)       ASSUME_YES=1; shift ;;
     -h|--help)      sed -n '2,40p' "$0"; exit 0 ;;
@@ -339,8 +345,20 @@ elif [ "$WITNESS" -eq 1 ]; then
 elif [ "$NO_PUBLIC" -eq 1 ]; then
   die "--no-public-address joins an existing installation: use it with --join (a first server with no public address installs with --tunnel)"
 else
-  ask PANEL_DOMAIN "Dashboard hostname (e.g. servera.example.com)"
-  ask APPS_DOMAIN "Base domain for apps (e.g. apps.example.com, needs wildcard DNS)"
+  # No domain of one's own: a free name under servera.run (ADR 0094), offered when asked.
+  if [ "$FREE_NAME" -eq 0 ] && [ "$UPGRADE" -eq 0 ] && [ "$TUNNEL" -eq 0 ] && [ -z "$PANEL_DOMAIN$APPS_DOMAIN" ] && [ -t 0 ]; then
+    read -r -p "Dashboard hostname (e.g. servera.example.com), or Enter for a free name under servera.run: " PANEL_DOMAIN
+    [ -n "$PANEL_DOMAIN" ] || FREE_NAME=1
+  fi
+  if [ "$FREE_NAME" -eq 1 ]; then
+    [ "$UPGRADE" -eq 0 ] || die "this installation has its domains: change them in Settings → Domains"
+    [ "$TUNNEL" -eq 0 ] || die "a free name points at this server's address: it does not go with --tunnel"
+    [ -z "$PANEL_DOMAIN$APPS_DOMAIN" ] || die "--free-name is instead of --panel-domain and --apps-domain"
+    [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = acme ] || die "a free name gets its certificate from Let's Encrypt: leave out --tls"
+  else
+    ask PANEL_DOMAIN "Dashboard hostname (e.g. servera.example.com)"
+    ask APPS_DOMAIN "Base domain for apps (e.g. apps.example.com, needs wildcard DNS)"
+  fi
   case ${TLS_MODE:-${SERVERA_TLS_MODE:-acme}} in
     acme|internal|none) ;;
     *) die "--tls must be acme, internal or none" ;;
@@ -349,7 +367,7 @@ else
   if [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = acme ] && [ -z "$EMAIL" ] && [ -t 0 ]; then
     read -r -p "Email for Let's Encrypt (optional, Enter to skip): " EMAIL
   fi
-  for d in "$PANEL_DOMAIN" "$APPS_DOMAIN"; do
+  [ "$FREE_NAME" -eq 1 ] || for d in "$PANEL_DOMAIN" "$APPS_DOMAIN"; do
     [[ $d =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "invalid domain: $d"
   done
   [ -z "$EMAIL" ] || [[ $EMAIL =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "invalid email: $EMAIL"
@@ -423,7 +441,7 @@ if [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
     warn "$PUBLIC_IP is not on any of this machine's interfaces. If it is behind a router (at home, in an office) and UDP 51820 is not forwarded to it, run the installer again with --no-public-address"
   fi
 fi
-if [ -z "$JOIN_URL" ] && [ "$TUNNEL" -eq 0 ]; then
+if [ -z "$JOIN_URL" ] && [ "$TUNNEL" -eq 0 ] && [ "$FREE_NAME" -eq 0 ]; then
   check_dns "$PANEL_DOMAIN"
   check_dns "servera-dns-check.$APPS_DOMAIN"
 fi
@@ -438,10 +456,12 @@ if [ "$UI" -eq 1 ]; then
       "${D}runs        ${R} $( [ "$WITNESS" -eq 1 ] && echo "votes on automatic takeover only" || { [ "$NO_PUBLIC" -eq 1 ] && echo "only what is moved to it" || echo "services, as placement decides"; } )"
   else
     scheme=$( { [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = none ] && [ "$TUNNEL" -eq 0 ]; } && echo http || echo https )
+    shown_panel=$PANEL_DOMAIN shown_apps=$APPS_DOMAIN
+    [ "$FREE_NAME" -eq 0 ] || shown_panel="<free name>.servera.run" shown_apps="<free name>.servera.run"
     header "${B}Servera${R}" "${D}$images${R}" "" \
       "$( [ "$UPGRADE" -eq 1 ] && echo Upgrading || echo Installing ) on ${B}$(hostname -s)${R}  ${D}${PRETTY_NAME:-Ubuntu}, $ARCH, $((MEM_MB / 1024 + (MEM_MB % 1024 > 512))) GB${R}" \
-      "${D}dashboard ${R} $scheme://$PANEL_DOMAIN" \
-      "${D}apps      ${R} https://<service>-<project>.$APPS_DOMAIN" \
+      "${D}dashboard ${R} $scheme://$shown_panel$( [ "$FREE_NAME" -eq 1 ] && printf '  %s' "${D}(given when you continue)${R}" )" \
+      "${D}apps      ${R} https://<service>-<project>.$shown_apps" \
       "$( [ "$TUNNEL" -eq 1 ] && echo "${D}reached via${R} a Cloudflare Tunnel" || { [ -n "$EMAIL" ] && echo "${D}email     ${R} $EMAIL"; } )" \
       "${D}data      ${R} $SERVERA_DIR, $DATA_DIR"
   fi
@@ -458,8 +478,8 @@ else
   cat <<EOF
 
   Servera $( [ "$UPGRADE" -eq 1 ] && echo upgrade || echo installation )
-    dashboard     $( { [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = none ] && [ "$TUNNEL" -eq 0 ]; } && echo http || echo https )://$PANEL_DOMAIN
-    app domains   https://<service>-<project>.$APPS_DOMAIN$( [ "$TUNNEL" -eq 1 ] && printf '\n    reached via   a Cloudflare Tunnel (no public address; HTTP only, under Cloudflare'"'"'s terms)' )
+    dashboard     $( { [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = none ] && [ "$TUNNEL" -eq 0 ]; } && echo http || echo https )://${PANEL_DOMAIN:-<free name>.servera.run}
+    app domains   https://<service>-<project>.${APPS_DOMAIN:-<free name>.servera.run}$( [ "$TUNNEL" -eq 1 ] && printf '\n    reached via   a Cloudflare Tunnel (no public address; HTTP only, under Cloudflare'"'"'s terms)' )
     ACME email    $EMAIL
     images        $( [ "$BUILD" -eq 1 ] && echo "built from $REPO @ $REF" || echo "$REGISTRY-*:$VERSION_TAG" )
     directory     $SERVERA_DIR (config), $DATA_DIR (backups, builds)
@@ -632,6 +652,27 @@ fi
 
 # ---- 4. configuration --------------------------------------------------------------------
 
+# A free name (ADR 0094): claimed now that the person said yes. The names service points it at the
+# address this request comes from, IPv4 where the server has it.
+if [ "$FREE_NAME" -eq 1 ]; then
+  step "Claiming a free name" "Claimed a free name"
+  claim() { curl "$@" -sS --max-time 30 -X POST -o "$SERVERA_TMP_CLAIM" -w '%{http_code}' "$NAMES_URL/v1/claim" 2>/dev/null; }
+  SERVERA_TMP_CLAIM=$(mktemp) && chmod 600 "$SERVERA_TMP_CLAIM"
+  code=$(claim -4 || true)
+  [ "$code" = 201 ] || code=$(claim -6 || true)
+  field() { grep -o "\"$1\":\"[^\"]*\"" "$SERVERA_TMP_CLAIM" | head -1 | cut -d'"' -f4; }
+  if [ "$code" != 201 ]; then
+    reason=$(field error)
+    rm -f "$SERVERA_TMP_CLAIM"
+    die "could not get a free name from $NAMES_URL${reason:+: $reason}${code:+ (HTTP $code)}"
+  fi
+  FREE_FQDN=$(field fqdn) FREE_KEY=$(field key)
+  rm -f "$SERVERA_TMP_CLAIM"
+  [[ $FREE_FQDN =~ ^[a-z0-9]+\.[a-z0-9.-]+$ ]] && [ -n "$FREE_KEY" ] || die "the names service gave an answer this installer does not understand"
+  PANEL_DOMAIN=$FREE_FQDN APPS_DOMAIN=$FREE_FQDN
+  detail "$FREE_FQDN"
+fi
+
 step "Preparing $SERVERA_DIR" "Prepared $SERVERA_DIR"
 install -d -m 0750 "$SERVERA_DIR"
 install -d -m 0700 "$DATA_DIR" "$DATA_DIR/backups" "$DATA_DIR/builds"
@@ -675,6 +716,13 @@ elif [ "$UPGRADE" -eq 0 ]; then
     echo "SERVERA_BASE_DOMAIN=$APPS_DOMAIN"
     echo "SERVERA_ACME_EMAIL=$EMAIL"
     echo "SERVERA_TLS_MODE=${TLS_MODE:-acme}"
+    if [ "$FREE_NAME" -eq 1 ]; then
+      # The free name and its key (ADR 0094): the control plane renews it, and the edge gets its
+      # certificate with it. Another domain replaces it in Settings → Domains.
+      echo "SERVERA_FREE_NAME=$FREE_FQDN"
+      echo "SERVERA_FREE_NAME_KEY=$FREE_KEY"
+      echo "SERVERA_NAMES_URL=$NAMES_URL"
+    fi
     if [ "$TUNNEL" -eq 1 ]; then
       # Reached through a Cloudflare Tunnel (ADR 0086): no endpoint, the edge on this machine
       # only, and the token the control plane keeps the tunnel and its records with.

@@ -58,6 +58,20 @@ reason (`vercel.app`, `up.railway.app`, `netlify.app`, `github.io`).
    parties who do not trust each other. The page, mailboxes and `security.txt` it requires are in
    place from the start; the domain is registered for three years and renews itself.
 
+## Implementation notes
+
+- A name follows each address family apart: a renewal over IPv4 sets its A records, over IPv6 its
+  AAAA records; the control plane renews over both. A family not renewed for three days while the
+  other is goes.
+- Limits: three claims a day and five names held per address, twelve challenges an hour per name.
+  Challenge records go after an hour. A name is never handed out twice.
+- The edge image (`2.11.9-3`) has caddy-dns/acmedns. The control plane's edge gets the name's
+  certificate, for the name and `*.name`, with DNS challenges only; hosts it covers get no
+  certificate on demand. An edge without the module falls back to one certificate per host, and
+  says so.
+- The name is released once the installation has moved to its own domain and retired the old
+  names (ADR 0095).
+
 ## Alternatives considered
 
 - **sslip.io and the like:** see the context; the shared certificate limit alone breaks installs at

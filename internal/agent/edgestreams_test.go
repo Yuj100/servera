@@ -114,3 +114,76 @@ func TestEdgeWithoutStreamGuardModule(t *testing.T) {
 		t.Fatalf("err %v, loaded %d", err, len(loaded))
 	}
 }
+
+// The free name (ADR 0094): one certificate for the name and its apps, its challenge in DNS at the
+// names service; those hosts get none on demand. A custom domain, or a name two levels down, still
+// does.
+func TestEdgeWildcardCert(t *testing.T) {
+	e := &Edge{ACMEEmail: "ops@example.com", AskURL: "http://servera-agent:9090/ask", Wildcard: &protocol.WildcardCert{Domain: "k7f3q.servera.run",
+		ACMEDNS: protocol.ACMEDNS{ServerURL: "https://names.servera.build", Username: "k7f3q", Password: "secret", Subdomain: "k7f3q"}}}
+	routes := []protocol.Route{
+		{Host: "k7f3q.servera.run", Upstreams: []string{"servera-server:8080"}, TLS: "acme"},
+		{Host: "web-shop.k7f3q.servera.run", Upstreams: []string{"a:80"}, TLS: "acme", ServiceID: "s1"},
+		{Host: "deep.web.k7f3q.servera.run", Upstreams: []string{"a:80"}, TLS: "acme", ServiceID: "s1"},
+		{Host: "shop.example.com", Upstreams: []string{"a:80"}, TLS: "acme", ServiceID: "s1"},
+	}
+	raw, _ := json.Marshal(e.render(routes))
+	var cfg struct {
+		Apps struct {
+			TLS struct {
+				Certificates struct {
+					Automate []string `json:"automate"`
+				} `json:"certificates"`
+				Automation struct {
+					Policies []struct {
+						Subjects []string         `json:"subjects"`
+						Issuers  []map[string]any `json:"issuers"`
+						OnDemand bool             `json:"on_demand"`
+					} `json:"policies"`
+				} `json:"automation"`
+			} `json:"tls"`
+			HTTP struct {
+				Servers map[string]struct {
+					AutoHTTPS struct {
+						Skip []string `json:"skip_certificates"`
+					} `json:"automatic_https"`
+				} `json:"servers"`
+			} `json:"http"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	tls := cfg.Apps.TLS
+	if strings.Join(tls.Certificates.Automate, ",") != "k7f3q.servera.run,*.k7f3q.servera.run" {
+		t.Errorf("automate %v", tls.Certificates.Automate)
+	}
+	var wild, onDemand []string
+	for _, p := range tls.Automation.Policies {
+		if p.OnDemand {
+			onDemand = p.Subjects
+			continue
+		}
+		wild = p.Subjects
+		ch := p.Issuers[0]["challenges"].(map[string]any)
+		dns := ch["dns"].(map[string]any)["provider"].(map[string]any)
+		if dns["name"] != "acmedns" || dns["server_url"] != "https://names.servera.build" || dns["username"] != "k7f3q" ||
+			ch["http"].(map[string]any)["disabled"] != true || p.Issuers[0]["email"] != "ops@example.com" {
+			t.Errorf("issuer %v", p.Issuers[0])
+		}
+	}
+	if strings.Join(wild, ",") != "k7f3q.servera.run,*.k7f3q.servera.run" {
+		t.Errorf("wildcard policy %v", wild)
+	}
+	if strings.Join(onDemand, ",") != "deep.web.k7f3q.servera.run,shop.example.com" {
+		t.Errorf("on demand %v", onDemand)
+	}
+	if skip := cfg.Apps.HTTP.Servers["https"].AutoHTTPS.Skip; strings.Join(skip, ",") != "k7f3q.servera.run,web-shop.k7f3q.servera.run" {
+		t.Errorf("skip %v", skip)
+	}
+	// An edge without the acme-dns module: the hosts go back to a certificate each, and it says so.
+	plain, _ := json.Marshal(e.renderWith(routes, renderOpts{limits: true, guard: true}))
+	if strings.Contains(string(plain), "acmedns") || !strings.Contains(string(plain), `"web-shop.k7f3q.servera.run"`) {
+		t.Error("without the module the wildcard stays, or the hosts go")
+	}
+}

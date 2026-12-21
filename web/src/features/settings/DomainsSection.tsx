@@ -38,13 +38,15 @@ export function DomainsSection() {
   return (
     <div className="flex flex-col gap-10">
       <StatusLine
-        tone={d.move ? 'change' : d.previous ? 'warning' : 'success'}
+        tone={d.move ? 'change' : d.previous || d.freeNameError ? 'warning' : 'success'}
         line={<span className="truncate">{d.panel}</span>}
         detail={
           d.fixed
             ? 'Set by SERVERA_PUBLIC_URL on the server: change it there.'
-            : d.free
-              ? `A free name from Servera. Apps get theirs under *.${d.base}; use a domain of your own any time.`
+            : d.free && d.freeNameError
+              ? `The free name could not be renewed: ${d.freeNameError}. It stays for 30 days, and renewal is tried again on its own.`
+              : d.free
+                ? `A free name from Servera. Apps get theirs under *.${d.base}; use a domain of your own any time.`
               : `Apps get their names under *.${d.base}.`
         }
         action={

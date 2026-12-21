@@ -232,7 +232,7 @@ func (a *Agent) session(ctx context.Context) error {
 		MeshEndpoint:    a.meshEndpoint(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert},
 	}); err != nil {
 		return err
 	}
@@ -385,6 +385,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		if ds.BehindTunnel {
 			a.edge.TunnelSubnet = a.runtime.systemSubnet(actx)
 		}
+		a.edge.Wildcard = ds.Wildcard // the free name's certificate, on the edge it points at (ADR 0094)
 		a.access.SetRoutes(ds.Routes)
 		certs := tcpCertHosts(ds.Proxies)
 		if eerr := a.edge.Apply(actx, ds.Routes, certs...); eerr != nil {

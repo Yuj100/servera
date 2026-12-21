@@ -19,6 +19,8 @@ type domainsState struct {
 	PanelURL string `json:"panelUrl"`
 	// Free: the names are a free name under servera.run (ADR 0094).
 	Free bool `json:"free"`
+	// FreeNameError: why the free name's last renewal failed; it is kept 30 days without one.
+	FreeNameError string `json:"freeNameError,omitempty"`
 	// Fixed: SERVERA_PUBLIC_URL sets the dashboard's address; moves are off.
 	Fixed  bool `json:"fixed"`
 	Tunnel bool `json:"tunnel"`
@@ -122,6 +124,11 @@ func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsS
 	out := domainsState{Panel: st.Panel, Base: st.Base, PanelURL: panelURLOf(st.Panel, s.tlsMode),
 		Free: strings.HasSuffix("."+st.Base, freeNameSuffix), Fixed: s.cfg.PublicURL != "", Tunnel: s.tunnelEnabled(),
 		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx)}
+	if s.freeName() != "" {
+		s.freeNames.mu.Lock()
+		out.FreeNameError = s.freeNames.state.Error
+		s.freeNames.mu.Unlock()
+	}
 	if m := st.Move; m != nil {
 		ms := &domainMoveState{ID: m.ID, Origin: m.Origin, Panel: m.Panel, Base: m.Base, StartedAt: m.StartedAt,
 			Proven: m.freshlyProven(), ProvenAt: m.ProvenAt, Checks: []domainCheckOf{}, Error: m.Error}

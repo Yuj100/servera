@@ -14,10 +14,10 @@ trap cleanup EXIT
 cleanup
 
 MODULES=$(docker run --rm "$IMAGE" caddy list-modules)
-for m in http.handlers.rate_limit http.handlers.servera_stream_guard servera_streams; do
+for m in http.handlers.rate_limit dns.providers.acmedns http.handlers.servera_stream_guard servera_streams; do
   grep -qx "$m" <<<"$MODULES" || fail "no $m module"
 done
-ok "$(docker run --rm "$IMAGE" caddy version | cut -d' ' -f1) with rate_limit and Servera's stream guard"
+ok "$(docker run --rm "$IMAGE" caddy version | cut -d' ' -f1) with rate_limit, acmedns and Servera's stream guard"
 
 docker run -d --name "$NAME" "$IMAGE" caddy run >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME" wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 && break; sleep 1; done

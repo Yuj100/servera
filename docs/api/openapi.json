@@ -17966,6 +17966,9 @@
           "free": {
             "type": "boolean"
           },
+          "freeNameError": {
+            "type": "string"
+          },
           "move": {
             "$ref": "#/components/schemas/DomainMoveState"
           },

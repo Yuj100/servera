@@ -15,6 +15,19 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **A free name for a server without a domain.** Press Enter at the installer's first question (or
+  pass `--free-name`) and the server gets a name under `servera.run`, such as `k7f3q.servera.run`:
+  the dashboard there, apps at `<service>-<project>.k7f3q.servera.run`, one certificate for all of
+  them. It renews itself and follows the server's address; Settings → Domains moves to a domain of
+  your own whenever you like.
+
+### Upgrade notes
+
+- The edge image goes to `2.11.9-3` (the acme-dns module): upgrading restarts the edge on each
+  server once.
+
 ## v0.1.0-rc.39 (2026-12-21)
 
 WebSockets stay open through deploys, and the next release is always offered.

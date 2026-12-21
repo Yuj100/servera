@@ -874,6 +874,7 @@ func (s *Server) retireNames(ctx context.Context) error {
 		return err
 	}
 	s.domainsChanged(ctx, next)
+	s.kickFreeName() // a free name no longer used is released (ADR 0094)
 	return nil
 }
 

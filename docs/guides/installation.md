@@ -40,6 +40,17 @@ curl -fsSL https://get.servera.build | sudo bash -s -- \
 
 Both domains can change later, from Settings → Domains ([Moving to another domain](moving-domains.md)).
 
+### No domain yet: a free name
+
+Press Enter at the first question (or pass `--free-name`) and the installer gets a free name under
+`servera.run` for this server, such as `k7f3q.servera.run`: the dashboard answers there and apps at
+`<service>-<project>.k7f3q.servera.run`, with one certificate for them all. The name points at the
+address the server calls from, it renews itself every day and follows a changed address, and it is
+released 30 days after it last renewed. It needs ports 80 and 443 open to this server, like any
+domain. Settings → Domains moves the installation to a domain of its own whenever you like; the free
+name goes back once the old names are retired. Names are handed out by the project's names service
+([ADR 0094](../adr/0094-a-free-name-for-every-installation.md)); `SERVERA_NAMES_URL` points at another.
+
 To read the installer before it runs, download `install.sh` from a
 [release](https://github.com/servera-build/servera/releases), read it, then run it with the release
 to install:

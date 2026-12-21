@@ -104,6 +104,11 @@ type Config struct {
 	// CloudflareToken is the installer's token, stored as the installation's Cloudflare token on
 	// the first start when none is stored (ADR 0086).
 	CloudflareToken string
+	// FreeName is the free name under servera.run the installer claimed (k7f3q.servera.run), with
+	// its key; NamesURL is the names service that keeps it (ADR 0094).
+	FreeName    string
+	FreeNameKey string
+	NamesURL    string
 	// ControlPlaneDBContainer is the container running the control-plane Postgres, backed
 	// up daily by the agent on its node.
 	ControlPlaneDBContainer string
@@ -133,6 +138,7 @@ type Server struct {
 	// that proves a staged move (domains.go).
 	domainSnap     atomic.Pointer[domainNames]
 	domainMoveKick chan struct{}
+	freeNames      freeNameKeeper // the free name's renewals (ADR 0094)
 	github         *ghClient
 	cli            *cliLogins
 	monitors       *monitorTracker
@@ -181,6 +187,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	s.ciKick = make(chan struct{}, 1)
 	s.previewKick = make(chan struct{}, 1)
 	s.domainMoveKick = make(chan struct{}, 1)
+	s.freeNames.kick = make(chan struct{}, 1)
 	s.github = newGHClient(s)
 	s.cli = &cliLogins{byCode: map[string]*cliLogin{}}
 	s.monitors = newMonitorTracker()
@@ -236,6 +243,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runCIWaiter(ctx)
 	go s.runDomainChecks(ctx)
 	go s.runDomainMoves(ctx)
+	go s.runFreeName(ctx)
 	if s.tunnelEnabled() {
 		s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
 		go s.runTunnel(ctx)

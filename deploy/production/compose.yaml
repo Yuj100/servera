@@ -66,6 +66,9 @@ services:
       SERVERA_TUNNEL: ${SERVERA_TUNNEL:-}
       SERVERA_TUNNEL_IMAGE: ${SERVERA_TUNNEL_IMAGE:-cloudflare/cloudflared:2025.11.1}
       SERVERA_CLOUDFLARE_TOKEN: ${SERVERA_CLOUDFLARE_TOKEN:-}
+      SERVERA_FREE_NAME: ${SERVERA_FREE_NAME:-}
+      SERVERA_FREE_NAME_KEY: ${SERVERA_FREE_NAME_KEY:-}
+      SERVERA_NAMES_URL: ${SERVERA_NAMES_URL:-https://names.servera.build}
       SERVERA_BOOTSTRAP_NODE_NAME: ${SERVERA_NODE_NAME:-local}
       SERVERA_BOOTSTRAP_NODE_TOKEN: ${SERVERA_NODE_TOKEN:?}
     # Reachable only from this machine; public traffic goes through the edge.
@@ -99,7 +102,7 @@ services:
     <<: [*restart, *logging]
     # Servera's edge image (ADR 0063): Caddy with the rate limit module. Versioned on its own, so an
     # upgrade replaces the edge only when the edge changed.
-    image: ${SERVERA_EDGE_IMAGE:-ghcr.io/servera-build/servera-edge:2.11.9-2}
+    image: ${SERVERA_EDGE_IMAGE:-ghcr.io/servera-build/servera-edge:2.11.9-3}
     container_name: servera-edge
     command: ["caddy", "run", "--config", "/etc/servera/caddy.json", "--resume"]
     # Caddy stops by refusing new connections and waiting, without end, for open ones (WebSockets,

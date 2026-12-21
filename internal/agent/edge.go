@@ -38,6 +38,9 @@ type Edge struct {
 	// connector there (ADR 0086): its forwarded headers are believed, and a request that reached
 	// Cloudflare over HTTP is sent on to HTTPS. Empty otherwise.
 	TunnelSubnet string
+	// Wildcard is the free name's certificate (ADR 0094): one for the name and every app under it,
+	// got through DNS challenges. Nil on edges no free name points at.
+	Wildcard *protocol.WildcardCert
 
 	http        *http.Client
 	adminListen string
@@ -89,7 +92,7 @@ func (e *Edge) Apply(ctx context.Context, routes []protocol.Route, certs ...Cert
 	// without what the edge lacks, rather than not at all. Without the stream guard, streams are
 	// cut on reloads as Caddy does by default (ADR 0096); without rate limits, domains are served
 	// without them, and that is reported (ADR 0063).
-	opts := renderOpts{limits: true, guard: true}
+	opts := renderOpts{limits: true, guard: true, wildcard: true}
 	degraded := ""
 	for {
 		err = e.load(ctx, body)
@@ -102,6 +105,10 @@ func (e *Edge) Apply(ctx context.Context, routes []protocol.Route, certs ...Cert
 		case opts.limits && strings.Contains(msg, "rate_limit") && hasRateLimits(routes):
 			opts.limits = false
 			degraded = "edge has no rate limit module: domains are served without their rate limits until the edge runs Servera's edge image"
+		case opts.wildcard && e.Wildcard != nil && strings.Contains(msg, "acmedns"):
+			// Each app's name then gets a certificate of its own, as before (ADR 0094).
+			opts.wildcard = false
+			degraded = "edge has no acme-dns module: the free name's apps get a certificate each until the edge runs Servera's edge image"
 		default:
 			return err
 		}
@@ -181,14 +188,28 @@ func sortRoutes(routes []protocol.Route) {
 
 // render is Caddy's configuration for the routes.
 func (e *Edge) render(routes []protocol.Route, certs ...CertHost) obj {
-	return e.renderWith(routes, renderOpts{limits: true, guard: true}, certs...)
+	return e.renderWith(routes, renderOpts{limits: true, guard: true, wildcard: true}, certs...)
 }
 
 // renderOpts says which of Servera's edge modules the configuration uses: an edge image from
 // before one of them refuses a configuration naming it.
 type renderOpts struct {
-	limits bool // rate limits (ADR 0063)
-	guard  bool // streams that outlive reloads (ADR 0096)
+	limits   bool // rate limits (ADR 0063)
+	guard    bool // streams that outlive reloads (ADR 0096)
+	wildcard bool // the free name's certificate through acme-dns (ADR 0094)
+}
+
+// coveredBy says whether host is served with the certificate for domain and *.domain: the domain
+// itself, or a name one level under it (a wildcard certificate covers no deeper).
+func coveredBy(host, domain string) bool {
+	if domain == "" {
+		return false
+	}
+	if host == domain || host == "*."+domain {
+		return true
+	}
+	label, ok := strings.CutSuffix(host, "."+domain)
+	return ok && label != "" && !strings.Contains(label, ".")
 }
 
 // streamCloseDelay is how long a proxy's WebSockets outlive the configuration that opened them;
@@ -371,6 +392,34 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 	}
 
 	var policies []obj
+	var wildcardHosts []string
+	if w := e.Wildcard; opts.wildcard && w != nil && w.Domain != "" {
+		// The free name and its apps: one certificate, its challenge in DNS through the names
+		// service, so a new app costs no certificate of its own (ADR 0094). Its hosts get none on
+		// demand, which would spend the shared domain's Let's Encrypt limit.
+		onDemand := acmeHosts[:0:0]
+		for _, h := range acmeHosts {
+			if coveredBy(h, w.Domain) {
+				wildcardHosts = append(wildcardHosts, h)
+			} else {
+				onDemand = append(onDemand, h)
+			}
+		}
+		acmeHosts = onDemand
+		issuer := obj{"module": "acme", "challenges": obj{
+			"dns": obj{"provider": obj{"name": "acmedns", "server_url": w.ACMEDNS.ServerURL, "username": w.ACMEDNS.Username,
+				"password": w.ACMEDNS.Password, "subdomain": w.ACMEDNS.Subdomain}},
+			"http":      obj{"disabled": true},
+			"tls-alpn":  obj{"disabled": true},
+		}}
+		if e.ACMEEmail != "" {
+			issuer["email"] = e.ACMEEmail
+		}
+		policies = append(policies, obj{"subjects": []string{w.Domain, "*." + w.Domain}, "issuers": []obj{issuer}})
+		if srv, ok := servers["https"].(obj); ok && len(wildcardHosts) > 0 {
+			srv["automatic_https"] = obj{"skip_certificates": wildcardHosts}
+		}
+	}
 	if len(acmeHosts) > 0 {
 		issuer := obj{"module": "acme"}
 		if e.ACMEEmail != "" {
@@ -408,6 +457,9 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}
 		}
 		policies = append(policies, obj{"subjects": []string{c.Host}, "issuers": []obj{issuer}})
+	}
+	if e.Wildcard != nil && opts.wildcard && e.Wildcard.Domain != "" {
+		automate = append(automate, e.Wildcard.Domain, "*."+e.Wildcard.Domain)
 	}
 	if len(policies) > 0 {
 		tlsApp := obj{"automation": obj{"policies": policies}}

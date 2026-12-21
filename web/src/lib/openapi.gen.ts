@@ -5080,6 +5080,7 @@ export interface components {
             base: string;
             fixed: boolean;
             free: boolean;
+            freeNameError?: string;
             move?: components["schemas"]["DomainMoveState"];
             panel: string;
             panelUrl: string;

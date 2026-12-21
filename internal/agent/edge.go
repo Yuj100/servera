@@ -409,8 +409,8 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		issuer := obj{"module": "acme", "challenges": obj{
 			"dns": obj{"provider": obj{"name": "acmedns", "server_url": w.ACMEDNS.ServerURL, "username": w.ACMEDNS.Username,
 				"password": w.ACMEDNS.Password, "subdomain": w.ACMEDNS.Subdomain}},
-			"http":      obj{"disabled": true},
-			"tls-alpn":  obj{"disabled": true},
+			"http":     obj{"disabled": true},
+			"tls-alpn": obj{"disabled": true},
 		}}
 		if e.ACMEEmail != "" {
 			issuer["email"] = e.ACMEEmail

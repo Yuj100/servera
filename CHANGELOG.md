@@ -15,6 +15,13 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **AFFiNE template.** Docs, whiteboards and databases in one workspace, a Notion and Miro
+  alternative, in one step: AFFiNE on Postgres with pgvector, Redis and a bucket for its uploads,
+  with its admin created with a generated password before it serves, so its setup page is never
+  open to strangers.
+
 ## v0.1.0-rc.36 (2026-12-21)
 
 `servera upgrade` no longer installs an older CLI.

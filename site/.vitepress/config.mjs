@@ -12,7 +12,7 @@ const groups = [
   ['Getting started', ['installation', 'your-own-computer', 'hetzner', 'new-project', 'languages', 'import-from-railway', 'compose', 'local-development']],
   ['Deploying', ['builds', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'github', 'git-servers', 'images']],
   ['Data', ['databases', 'database-passwords', 'volumes', 'buckets', 'backups', 'high-availability', 'disaster-recovery']],
-  ['Operating', ['logs', 'http-logs', 'observability', 'alerts', 'multi-node', 'disks', 'upgrading']],
+  ['Operating', ['logs', 'http-logs', 'observability', 'alerts', 'multi-node', 'disks', 'moving-domains', 'upgrading']],
   ['Accounts and teams', ['workspaces', 'sign-in', 'account-security', 'api-tokens']],
   ['CLI and AI agents', ['cli', 'mcp', 'agents']],
 ]

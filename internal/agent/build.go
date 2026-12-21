@@ -19,7 +19,6 @@ import (
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 
 	"github.com/containerd/platforms"
 	bk "github.com/moby/buildkit/client"
@@ -44,22 +43,18 @@ type Builder struct {
 	BuildKitAddr string // e.g. unix:///run/buildkit/buildkitd.sock
 	WorkDir      string // scratch space for checkouts
 	Docker       *client.Client
-	// ServerHTTP and NodeToken let the builder download uploaded source archives. ServerHTTP
-	// follows the control plane when its address moves (ADR 0095).
+	// ServerHTTP and NodeToken let the builder download uploaded source archives. ServerURL, when
+	// set, gives the control plane's address at the moment of a download: the one the agent is
+	// connected through, which can move (ADR 0095).
 	ServerHTTP string
+	ServerURL  func() string
 	NodeToken  string
-	httpMu     sync.Mutex
-}
-
-func (b *Builder) setServerHTTP(u string) {
-	b.httpMu.Lock()
-	b.ServerHTTP = u
-	b.httpMu.Unlock()
 }
 
 func (b *Builder) serverBase() string {
-	b.httpMu.Lock()
-	defer b.httpMu.Unlock()
+	if b.ServerURL != nil {
+		return b.ServerURL()
+	}
 	return b.ServerHTTP
 }
 

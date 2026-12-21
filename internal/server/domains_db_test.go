@@ -1,10 +1,14 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
@@ -22,7 +26,7 @@ func newDomainsServer(t *testing.T, store *Store, panel, base string) *Server {
 // proven marks the staged move as answering, as a probe would.
 func proven(t *testing.T, s *Server) {
 	t.Helper()
-	if err := s.setDomains(t.Context(), nil, func(d *domainsSetting) error {
+	if err := s.setDomains(t.Context(), func(d *domainsSetting) error {
 		now := time.Now().UTC()
 		d.Move.ProvenAt = &now
 		return nil
@@ -122,7 +126,7 @@ func TestDomainMoveRenamesKeepsAndRetires(t *testing.T) {
 	if _, err := store.CreateDomain(ctx, api.ID, env.ID, "api-shop.new.test", "generated", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.moveBack(ctx); err != nil {
+	if err := s.moveBack(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
 	n = s.names()
@@ -267,10 +271,10 @@ func TestDomainMoveRoutesBothNames(t *testing.T) {
 			t.Errorf("the worker serves the dashboard: %v", r.Host)
 		}
 	}
-	// Once it reconnected through the new name, it is told nothing more.
+	// Once it reconnected through the new name, it is told the same: it keeps its fallback.
 	_ = store.SetNodeConnectHost(ctx, worker.ID, "panel.new.test")
-	if ds, _ := s.desiredState(ctx, worker.ID); ds.ControlPlane != nil {
-		t.Errorf("a follower is told again: %+v", ds.ControlPlane)
+	if ds, _ := s.desiredState(ctx, worker.ID); ds.ControlPlane == nil || ds.ControlPlane.URL != "wss://panel.new.test/api/agent/connect" || ds.ControlPlane.Only {
+		t.Errorf("a follower during grace: %+v", ds.ControlPlane)
 	}
 	s.hub.mu.Lock()
 	delete(s.hub.agents, worker.ID)
@@ -278,7 +282,202 @@ func TestDomainMoveRoutesBothNames(t *testing.T) {
 	if err := s.retireNames(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Retired: the new address alone, never the old name nor the .env's.
+	s.hub.mu.Lock()
+	s.hub.agents[worker.ID] = &agentConn{nodeID: worker.ID, features: []string{protocol.FeatureServerURL}}
+	s.hub.mu.Unlock()
+	if ds, _ := s.desiredState(ctx, worker.ID); ds.ControlPlane == nil || !ds.ControlPlane.Only || ds.ControlPlane.Fallback != "" {
+		t.Errorf("after retiring: %+v", ds.ControlPlane)
+	}
+	s.hub.mu.Lock()
+	delete(s.hub.agents, worker.ID)
+	s.hub.mu.Unlock()
 	if hs := hosts("cp"); slices.Contains(hs, "panel.old.test") || slices.Contains(hs, "web-shop.old.test") {
 		t.Errorf("retired names still served: %v", hs)
+	}
+}
+
+// Moving the apps domain up a level (apps.example.com to example.com) leaves the custom domains that
+// were already under example.com alone, then and on the way back; a rename onto one of them is
+// refused before anything moves (findings of the ADR 0095 review).
+func TestDomainMoveLeavesNamesThatWereThereAlone(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	_, ws, _ := store.CreateOwner(ctx, "owner@example.com", "Owner", "x")
+	p, env, _ := store.CreateProject(ctx, ws.ID, "Shop", "")
+	web, _ := store.CreateService(ctx, NewService{ProjectID: p.ID, Name: "web", Kind: "app"})
+	for _, h := range []struct{ host, kind string }{
+		{"web-shop.apps.example.com", "generated"}, {"www.example.com", "custom"}, {"shop.example.com", "custom"},
+	} {
+		if _, err := store.CreateDomain(ctx, web.ID, env.ID, h.host, h.kind, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := newDomainsServer(t, store, "panel.apps.example.com", "apps.example.com")
+	s.loadDomains(ctx)
+
+	// A name that would be renamed onto an existing one is refused up front.
+	if _, err := store.CreateDomain(ctx, web.ID, env.ID, "www.apps.example.com", "custom", nil); err != nil {
+		t.Fatal(err)
+	}
+	if problems, _ := s.checkPair(ctx, domainPair{Panel: "servera.example.com", Base: "example.com"}); len(problems) == 0 {
+		t.Fatal("a rename onto www.example.com was not refused")
+	}
+	if _, err := store.db.Exec(ctx, `DELETE FROM domains WHERE hostname='www.apps.example.com'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.stageMove(ctx, domainPair{Panel: "servera.example.com", Base: "example.com"}, "dashboard"); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.names(); n.CheckHost == "" || !strings.HasSuffix(n.CheckHost, ".example.com") {
+		t.Errorf("the apps wildcard is not proven on its own: %+v", n)
+	}
+	proven(t, s)
+	if err := s.commitMove(ctx, "", "dashboard"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.moveBack(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	ds, _ := store.ListDomains(ctx, web.ID, env.ID)
+	got := map[string]string{}
+	for _, d := range ds {
+		got[d.Hostname] = d.PreviousHostname
+	}
+	want := map[string]string{"web-shop.apps.example.com": "web-shop.example.com", "www.example.com": "", "shop.example.com": ""}
+	if len(got) != len(want) {
+		t.Fatalf("domains %v, want %v", got, want)
+	}
+	for h, prev := range want {
+		if p, ok := got[h]; !ok || p != prev {
+			t.Errorf("%s: previous %q (present %v), want %q; all %v", h, p, ok, prev, got)
+		}
+	}
+	// Two moves back at once: the second finds nothing to do, and the rows stay with the setting.
+	if err := s.moveBack(ctx, ""); err != nil {
+		t.Fatal(err) // back again: a legitimate second switch
+	}
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- s.retireNames(ctx) }()
+	}
+	e1, e2 := <-errs, <-errs
+	if (e1 == nil) == (e2 == nil) {
+		t.Errorf("two retires at once: %v, %v; want exactly one to run", e1, e2)
+	}
+	var stray int
+	_ = store.db.QueryRow(ctx, `SELECT count(*) FROM domains WHERE previous_hostname IS NOT NULL`).Scan(&stray)
+	if stray != 0 {
+		t.Errorf("%d previous names left", stray)
+	}
+}
+
+// A move the env asked for, once made, is what the env seeds: a later move back in the dashboard
+// stays across restarts. A cancelled env move stays cancelled after a dashboard move.
+func TestEnvMoveSeedsAndStays(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	s := newDomainsServer(t, store, "panel.old.test", "old.test")
+	s.loadDomains(ctx)
+	edited := newDomainsServer(t, store, "panel.new.test", "new.test")
+	edited.loadDomains(ctx)
+	proven(t, edited)
+	if err := edited.commitMove(ctx, "", "env"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := edited.domainsSetting(ctx); st.Seed != (domainPair{Panel: "panel.new.test", Base: "new.test"}) {
+		t.Fatalf("seed %+v", st.Seed)
+	}
+	if err := edited.moveBack(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	again := newDomainsServer(t, store, "panel.new.test", "new.test")
+	again.loadDomains(ctx)
+	if st, _ := again.domainsSetting(ctx); st.Move != nil || st.Panel != "panel.old.test" {
+		t.Errorf("a restart undid the move back: %+v", st)
+	}
+	// The env changing again while its move is staged replaces nothing: the stale move ends.
+	if err := again.retireNames(ctx); err != nil {
+		t.Fatal(err)
+	}
+	third := newDomainsServer(t, store, "panel.third.test", "third.test")
+	third.loadDomains(ctx)
+	fourth := newDomainsServer(t, store, "panel.fourth.test", "fourth.test")
+	fourth.loadDomains(ctx)
+	if st, _ := fourth.domainsSetting(ctx); st.Move == nil || st.Move.Panel != "panel.fourth.test" {
+		t.Errorf("the env's latest pair is not the one staged: %+v", st.Move)
+	}
+}
+
+// A name generated from the names read just before a switch committed lands under the old apps
+// domain: the sweep moves it on, and Move Back takes it back, without comparing clocks. Retire is
+// refused while a server still dials the old dashboard name, and a Move Back sent twice moves back
+// once. A switch that would hand a service the dashboard's name is refused.
+func TestDomainSwitchStragglersAndGuards(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	_, ws, _ := store.CreateOwner(ctx, "owner@example.com", "Owner", "x")
+	p, env, _ := store.CreateProject(ctx, ws.ID, "Shop", "")
+	web, _ := store.CreateService(ctx, NewService{ProjectID: p.ID, Name: "web", Kind: "app"})
+	if _, err := store.CreateDomain(ctx, web.ID, env.ID, "web-shop.old.test", "generated", nil); err != nil {
+		t.Fatal(err)
+	}
+	s := newDomainsServer(t, store, "panel.old.test", "old.test")
+	s.loadDomains(ctx)
+	if err := s.stageMove(ctx, domainPair{Panel: "panel.new.test", Base: "new.test"}, "dashboard"); err != nil {
+		t.Fatal(err)
+	}
+	proven(t, s)
+	if err := s.commitMove(ctx, "", "dashboard"); err != nil {
+		t.Fatal(err)
+	}
+	// Generated a moment before the switch, inserted after it.
+	late, err := store.CreateDomain(ctx, web.ID, env.ID, "late-shop.old.test", "generated", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sweepStragglers(ctx)
+	if d, _ := store.GetDomain(ctx, late.ID); d.Hostname != "late-shop.new.test" || d.PreviousHostname != "late-shop.old.test" {
+		t.Fatalf("straggler: %q (previous %q)", d.Hostname, d.PreviousHostname)
+	}
+
+	// A server still on the old dashboard name holds Retire back.
+	node, _ := store.CreateNode(ctx, "edge-1", hashToken("edge-1"), true)
+	_ = store.SetNodeConnectHost(ctx, node.ID, "panel.old.test")
+	var behind *serversBehindError
+	if err := s.retireNames(ctx); !errors.As(err, &behind) || !strings.Contains(err.Error(), "edge-1") {
+		t.Fatalf("retire with a server behind: %v", err)
+	}
+
+	// Move Back, sent twice: the second finds the dashboard already back.
+	if err := s.moveBack(ctx, "panel.old.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.moveBack(ctx, "panel.old.test"); err == nil || s.names().Panel != "panel.old.test" {
+		t.Fatalf("a repeated Move Back moved again: %v, panel %s", err, s.names().Panel)
+	}
+	for id, want := range map[uuid.UUID]string{late.ID: "late-shop.old.test"} {
+		if d, _ := store.GetDomain(ctx, id); d.Hostname != want {
+			t.Errorf("after moving back %s, want %s", d.Hostname, want)
+		}
+	}
+
+	// Forward again, then a name made under the new apps domain that would become the dashboard's
+	// on the way back: refused, nothing moves.
+	if err := s.moveBack(ctx, "panel.new.test"); err != nil {
+		t.Fatal(err)
+	}
+	// (Stored directly: the API refuses the dashboard's names, but not every writer goes through it.)
+	clash, err := store.CreateDomain(ctx, web.ID, env.ID, "panel.new.test", "generated", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.moveBack(ctx, "panel.old.test"); err == nil || !strings.Contains(err.Error(), "Servera itself uses") {
+		t.Errorf("a switch that hands a service the dashboard's name: %v", err)
+	}
+	_ = store.DeleteDomain(ctx, clash.ID)
+	if s.names().Panel != "panel.new.test" {
+		t.Errorf("a refused switch moved: %+v", s.names())
 	}
 }

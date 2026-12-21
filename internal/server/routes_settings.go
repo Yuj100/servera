@@ -51,7 +51,7 @@ var settingsRoutes = []route{
 		Request:     commitDomainsRequest{}, Response: domainsState{}, Handler: (*Server).commitDomainMove},
 	{Method: http.MethodPost, Path: "/settings/domains/move-back", Access: accessInstanceAdmin,
 		Description: "Requires a dashboard session or a paired app, the password and, when enabled, a two-step code. Returns to the previous names while they are still served.",
-		Request:     confirmedRequest{}, Response: domainsState{}, Handler: (*Server).moveDomainsBack},
+		Request:     domainsBackRequest{}, Response: domainsState{}, Handler: (*Server).moveDomainsBack},
 	{Method: http.MethodPost, Path: "/settings/domains/retire", Access: accessInstanceAdmin,
 		Description: "Requires a dashboard session or a paired app, the old dashboard name typed, the password and, when enabled, a two-step code. Stops serving the previous names; cannot be undone.",
 		Request:     retireRequest{}, Response: domainsState{}, Handler: (*Server).retireDomains},

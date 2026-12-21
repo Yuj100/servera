@@ -38,6 +38,8 @@ curl -fsSL https://get.servera.build | sudo bash -s -- \
 
 `SERVERA_VERSION=v0.4.0` (in `sudo SERVERA_VERSION=v0.4.0 bash`) installs that release instead.
 
+Both domains can change later, from Settings → Domains ([Moving to another domain](moving-domains.md)).
+
 To read the installer before it runs, download `install.sh` from a
 [release](https://github.com/servera-build/servera/releases), read it, then run it with the release
 to install:

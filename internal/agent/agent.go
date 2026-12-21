@@ -93,6 +93,17 @@ type Agent struct {
 	inputs                  map[string]chan protocol.Input
 	takeover                *takeoverSvc
 	urls                    *serverURLs // the control plane's address, which can move (ADR 0095)
+	sessionCancel           context.CancelFunc
+}
+
+// cancelSession ends the current session; the agent reconnects (at the address it now follows).
+func (a *Agent) cancelSession() {
+	a.connMu.Lock()
+	c := a.sessionCancel
+	a.connMu.Unlock()
+	if c != nil {
+		c()
+	}
 }
 
 func New(cfg Config, log *slog.Logger) (*Agent, error) {
@@ -126,7 +137,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		edge:        NewEdge(cfg.EdgeAdmin, cfg.ACMEEmail, cfg.AskURL),
 		access:      NewAccessLog("", log),
 		builder: &Builder{BuildKitAddr: cfg.BuildKitAddr, WorkDir: cfg.DataDir + "/builds", Docker: docker,
-			ServerHTTP: urls.http(), NodeToken: cfg.Token},
+			ServerURL: urls.http, NodeToken: cfg.Token},
 		kick:     make(chan struct{}, 1),
 		requests: map[string]context.CancelFunc{},
 		unsent:   map[string]unsentResult{},
@@ -167,8 +178,16 @@ func (a *Agent) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if time.Since(started) > time.Minute {
+		if time.Since(started) > time.Minute || cleanClose(err) {
+			// A session that ran a while, or one the other side closed on purpose (an edge reloading
+			// its routes closes every WebSocket through it): back at once, not after a backoff that
+			// a few reloads in a row would have grown to half a minute.
 			backoff = time.Second
+		}
+		if a.urls.takeRedial() {
+			// It left to follow the dashboard's new address: dial it now, whatever the backoff.
+			backoff = time.Second
+			continue
 		}
 		a.log.Warn("disconnected from control plane", "err", err, "retry_in", backoff)
 		select {
@@ -180,9 +199,19 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 }
 
+// cleanClose says whether a session ended with the peer's close frame saying it is going away, as
+// a proxy does on reload or a server on shutdown, rather than a failure to reach it.
+func cleanClose(err error) bool {
+	s := websocket.CloseStatus(err)
+	return s == websocket.StatusGoingAway || s == websocket.StatusServiceRestart
+}
+
 func (a *Agent) session(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	a.connMu.Lock()
+	a.sessionCancel = cancel
+	a.connMu.Unlock()
 	url := a.urls.dialTarget()
 	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + a.cfg.Token}},
@@ -257,7 +286,7 @@ func (a *Agent) session(ctx context.Context) error {
 			}
 			a.setDesired(&ds)
 			if ds.ControlPlane != nil {
-				go a.followControlPlane(ctx, ds.ControlPlane, cancel)
+				go a.followControlPlane(ctx, ds.ControlPlane, ds.Revision, a.cancelSession)
 			}
 		case protocol.TypeRequest:
 			var req protocol.Request
@@ -326,6 +355,11 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		a.desiredMu.Unlock()
 		if ds == nil {
 			continue
+		}
+		// The same desired state is not sent twice: a new address that did not answer is checked
+		// again from here (at most once a minute).
+		if ds.ControlPlane != nil {
+			go a.followControlPlane(ctx, ds.ControlPlane, ds.Revision, a.cancelSession)
 		}
 		actx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		err := a.runtime.Apply(actx, *ds)

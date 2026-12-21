@@ -216,7 +216,9 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 
 // Run serves the API and runs background loops until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
-	s.loadDomains(ctx)
+	if err := s.waitForDomains(ctx); err != nil {
+		return err
+	}
 	if err := s.initSetupToken(ctx); err != nil {
 		return err
 	}

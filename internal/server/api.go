@@ -1971,14 +1971,20 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	// Names under the installation's own domain are Servera's to hand out: a member of one workspace
 	// must not take the name another's service will be given, or one that looks official (ADR 0042).
-	// The administrator may still choose one.
-	if base := s.baseDomain(); kind == "custom" && base != "" && strings.HasSuffix(host, "."+base) && !s.isInstanceAdmin(r) {
-		writeError(w, http.StatusUnprocessableEntity, "names under "+s.baseDomain()+" are generated: leave the hostname empty for one, or use a domain of your own")
-		return
+	// The administrator may still choose one. During a move the old and the new apps domain count
+	// too (ADR 0095).
+	n := s.names()
+	if kind == "custom" && !s.isInstanceAdmin(r) {
+		for _, base := range n.appBases() {
+			if strings.HasSuffix(host, "."+base) {
+				writeError(w, http.StatusUnprocessableEntity, "names under "+base+" are generated: leave the hostname empty for one, or use a domain of your own")
+				return
+			}
+		}
 	}
-	if s.baseDomain() != "" && host == s.storageHost() {
-		// The storage gateway's host: a service holding it would receive every bucket's traffic.
-		writeError(w, http.StatusConflict, "this hostname is used by Servera's storage gateway")
+	if n.reserved(host) {
+		// The storage gateway's or the TCP proxies' host: a service holding it would receive their traffic.
+		writeError(w, http.StatusConflict, "this hostname is used by Servera itself")
 		return
 	}
 	if in.TargetPort != nil && (*in.TargetPort < 1 || *in.TargetPort > 65535) {

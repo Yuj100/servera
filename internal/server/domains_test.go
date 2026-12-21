@@ -70,7 +70,7 @@ func TestMovedHostSendsPagesOnAndServesTheAPI(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if c.redirect != "" {
-			if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != c.redirect || served {
+			if rec.Code != http.StatusTemporaryRedirect || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Location") != c.redirect || served {
 				t.Errorf("%s %s%s: %d %q served=%v", c.method, c.host, c.path, rec.Code, rec.Header().Get("Location"), served)
 			}
 		} else if !served {
@@ -118,5 +118,22 @@ func TestBaseAt(t *testing.T) {
 	}
 	if got := baseAt(domainsSetting{Base: "a.test"}, t0); got != "a.test" {
 		t.Errorf("no moves: %s", got)
+	}
+}
+
+// A snapshot never replaces a newer one, and Servera's own names under every apps domain in play are
+// reserved.
+func TestNamesSnapshotAndReservedNames(t *testing.T) {
+	s := &Server{}
+	s.storeNames(&domainNames{Panel: "b.test", Version: 5})
+	s.storeNames(&domainNames{Panel: "a.test", Version: 4})
+	if s.names().Panel != "b.test" {
+		t.Errorf("an older snapshot won: %+v", s.names())
+	}
+	n := domainNames{Base: "new.test", PrevBase: "old.test", StagedBase: ""}
+	for host, want := range map[string]bool{"s3.old.test": true, "tcp.old.test": false, "s3.new.test": true, "web.old.test": false, "s3.other.test": false} {
+		if n.reserved(host) != want {
+			t.Errorf("reserved(%s) = %v", host, !want)
+		}
 	}
 }

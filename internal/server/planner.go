@@ -704,7 +704,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if len(ups) == 0 && !asleep && !unavailable {
 				continue
 			}
-			if names.own(dom.Hostname) || (s.storageEnabled() && dom.Hostname == s.storageHost()) {
+			if names.own(dom.Hostname) || (s.storageEnabled() && names.reserved(dom.Hostname)) {
 				continue // Servera's own hosts never go to a service (the API refuses them too)
 			}
 			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.tlsMode(dom.Hostname),
@@ -718,17 +718,25 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 			ds.Routes = append(ds.Routes, route)
 			// After the apps domain moved, the old name answers too, until it is retired (ADR 0095).
-			if dom.PreviousHostname != "" && !names.own(dom.PreviousHostname) {
+			if dom.PreviousHostname != "" && !names.own(dom.PreviousHostname) && !(s.storageEnabled() && names.reserved(dom.PreviousHostname)) {
 				twin := route
 				twin.Host, twin.TLS = dom.PreviousHostname, s.tlsMode(dom.PreviousHostname)
 				ds.Routes = append(ds.Routes, twin)
 			}
 		}
 	}
-	// A server that connected through the dashboard's old name follows it to the new one (ADR 0095).
-	if names.PrevPanel != "" && self.ConnectHost == names.PrevPanel && !s.isControlPlaneNode(ctx, nodeID) &&
-		s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
-		ds.ControlPlane = &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.tlsMode), Fallback: agentURLOf(names.PrevPanel, s.tlsMode)}
+	// A server that connects through a dashboard name is told the dashboard's address: after a move
+	// the new one, the old as its fallback; once the old names are retired, the new one alone, so it
+	// stops dialling a name given up (ADR 0095).
+	if names.Moved && names.Panel != "" && self.ConnectHost != "" && (self.ConnectHost == names.Panel || self.ConnectHost == names.PrevPanel) &&
+		!s.isControlPlaneNode(ctx, nodeID) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
+		cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.tlsMode)}
+		if names.PrevPanel != "" {
+			cp.Fallback = agentURLOf(names.PrevPanel, s.tlsMode)
+		} else {
+			cp.Only = true
+		}
+		ds.ControlPlane = cp
 	}
 	if names.Panel != "" && s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) {
 		// The dashboard, and while a move is proven or its old names still served, those names too.

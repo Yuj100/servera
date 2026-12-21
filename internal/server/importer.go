@@ -808,10 +808,14 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 		return name + "." + s.baseDomain()
 	}
 	long := label(sv.Slug + "-" + p.Slug)
+	if s.names().own(long) {
+		// The dashboard's own name, or the one it is moving to: never a service's.
+		long = label(sv.Slug + "-" + p.Slug + "-app")
+	}
 	if sv.Slug != p.Slug {
 		return long
 	}
-	if short := label(p.Slug); s.store == nil || !s.store.HostnameTakenByOther(ctx, short, sv.ID) {
+	if short := label(p.Slug); !s.names().own(short) && (s.store == nil || !s.store.HostnameTakenByOther(ctx, short, sv.ID)) {
 		return short
 	}
 	return long

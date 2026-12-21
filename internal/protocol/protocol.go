@@ -151,8 +151,9 @@ type DesiredState struct {
 	// BehindTunnel: requests reach the edge through the tunnel's connector, on servera-system. The
 	// edge believes that network's forwarded headers and sends HTTP requests on to HTTPS.
 	BehindTunnel bool `json:"behindTunnel,omitempty"`
-	// ControlPlane is the dashboard's new address after it moved (ADR 0095), for an agent that
-	// connected through the old one; nil otherwise. Sent only to agents with FeatureServerURL.
+	// ControlPlane is the dashboard's address (ADR 0095), for an agent that connected through one of
+	// its names: after a move the new one with the old as fallback. Sent only to agents with
+	// FeatureServerURL; nil otherwise.
 	ControlPlane *ControlPlaneURL `json:"controlPlane,omitempty"`
 }
 
@@ -161,6 +162,9 @@ type DesiredState struct {
 type ControlPlaneURL struct {
 	URL      string `json:"url"`
 	Fallback string `json:"fallback,omitempty"`
+	// Only: no old name is served any more; the agent dials URL alone, never its .env's address,
+	// which may name a retired domain someone else now holds.
+	Only bool `json:"only,omitempty"`
 }
 
 // Tunnel is a Cloudflare Tunnel connector (ADR 0086).

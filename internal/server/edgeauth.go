@@ -311,7 +311,8 @@ func (s *Store) DomainByHost(ctx context.Context, host string) (Domain, error) {
 		ORDER BY previous_hostname=lower($1) LIMIT 1`, host))
 	if errors.Is(err, ErrNotFound) {
 		if label, parent, ok := strings.Cut(host, "."); ok && strings.Contains(parent, ".") && hostLabelRe.MatchString(label) {
-			return scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1)`, "*."+parent))
+			return scanDomain(s.db.QueryRow(ctx, `SELECT `+domainCols+` FROM domains WHERE hostname=lower($1) OR previous_hostname=lower($1)
+				ORDER BY previous_hostname=lower($1) LIMIT 1`, "*."+parent))
 		}
 	}
 	return d, err

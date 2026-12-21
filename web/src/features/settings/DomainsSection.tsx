@@ -26,8 +26,8 @@ export function DomainsSection() {
   const st = useQuery({
     queryKey: keys.domainsSettings,
     queryFn: api.domainsSettings,
-    // While a move is proven its checks change on their own.
-    refetchInterval: (q) => (q.state.data?.move ? 5000 : false),
+    // While a move is proven its checks change on their own; after it, the to-do list ticks itself.
+    refetchInterval: (q) => (q.state.data?.move ? 5000 : q.state.data?.previous ? 15000 : false),
   })
   const [changing, setChanging] = useState(false)
 
@@ -181,17 +181,27 @@ function Moving({ d }: { d: DomainsState }) {
   const cancel = useMutation({ mutationFn: api.cancelDomainMove, onSuccess: () => void qc.invalidateQueries({ queryKey: keys.domainsSettings }) })
   const recheck = useMutation({ mutationFn: api.checkDomainMove, onSuccess: set })
   const records = m.records ?? []
+  // The installer asked for it: it moves by itself once proven, unless identity providers need the
+  // new address first (then it waits for Move here).
+  const auto = m.origin === 'env' && (m.panel === d.panel || d.signInProviders === 0)
+  // A move that should have gone by itself and did not: the person can try it here and see why.
+  const stuck = auto && !!m.error
   return (
     <>
       <Section
         title={m.origin === 'env' ? `The installer asked to move to ${m.panel}` : `Moving to ${m.panel}`}
-        info="The new names are served next to the current ones and checked every few seconds. Nothing else changes until you confirm."
+        info={
+          auto
+            ? 'The new names are served next to the current ones and checked every few seconds. Once they all answer here, the installation moves to them by itself.'
+            : 'The new names are served next to the current ones and checked every few seconds. Nothing else changes until you confirm.'
+        }
         action={
           <Button size="sm" variant="ghost" className="text-fg-muted" loading={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel
           </Button>
         }
       >
+        {d.tunnel && <p className="text-body text-fg-muted">Servera creates their DNS records through the Cloudflare Tunnel.</p>}
         {records.length > 0 && (
           <div className="flex flex-col gap-2">
             <p className="text-body text-fg-muted">Create these DNS records where {m.base} is managed:</p>
@@ -225,13 +235,17 @@ function Moving({ d }: { d: DomainsState }) {
           ))}
         </Group>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={!m.proven} onClick={() => setConfirm(true)}>
-            Move
-          </Button>
+          {(!auto || stuck) && (
+            <Button variant="primary" disabled={!m.proven} onClick={() => setConfirm(true)}>
+              Move
+            </Button>
+          )}
           <Button variant="ghost" loading={recheck.isPending} onClick={() => recheck.mutate()}>
             Check Now
           </Button>
-          {!m.proven && <span className="text-caption text-fg-muted">Move is available once every name answers here.</span>}
+          <span className={cn('text-caption', stuck ? 'text-danger' : 'text-fg-muted')}>
+            {stuck ? m.error : auto ? 'It moves by itself once every name answers here.' : !m.proven ? 'Move is available once every name answers here.' : ''}
+          </span>
         </div>
       </Section>
       <CommitDialog open={confirm} onOpenChange={setConfirm} d={d} />
@@ -282,8 +296,9 @@ function CommitDialog({ open, onOpenChange, d }: { open: boolean; onOpenChange: 
                 <CheckboxMark checked={signIn} />
               </span>
               <span>
-                I added <span className="font-mono text-caption">{newURL}/api/v1/auth/sso/callback</span> (and the SAML addresses under {newURL}/api/v1/auth/saml/) at my identity
-                {d.signInProviders === 1 ? ' provider' : ' providers'}.
+                From the move on, sign-in through your identity {d.signInProviders === 1 ? 'provider uses' : 'providers use'} the new address. I added{' '}
+                <span className="font-mono text-caption">{newURL}/api/v1/auth/sso/callback</span> (for SAML, the entity ID and addresses under {newURL}/api/v1/auth/saml/) at
+                {d.signInProviders === 1 ? ' it' : ' each'}.
               </span>
             </button>
           )}
@@ -347,7 +362,7 @@ function Grace({ d }: { d: DomainsState }) {
         title={`Move back to ${prev.panel}?`}
         description="The same switch the other way: every name made since moves back too, and the names in use now keep answering until you retire them."
         label="Move Back"
-        run={(id) => api.moveDomainsBack(id.password, id.code)}
+        run={(id) => api.moveDomainsBack(id.password, id.code, prev.panel)}
         after={(st) => {
           if (st.panel !== d.panel) window.location.assign(st.panelUrl + '/settings#domains')
         }}

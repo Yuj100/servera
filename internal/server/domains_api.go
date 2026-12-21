@@ -40,6 +40,8 @@ type domainMoveState struct {
 	Checks    []domainCheckOf `json:"checks"`
 	Records   []DNSRecord     `json:"records"`
 	Renames   int             `json:"renames"`
+	// Error: why a move the installer asked for, which moves by itself, has not.
+	Error string `json:"error,omitempty"`
 }
 
 // domainCheckOf is what the last probe of one name found.
@@ -85,6 +87,13 @@ type confirmedRequest struct {
 	Code     string `json:"code,omitempty"`
 }
 
+type domainsBackRequest struct {
+	Password string `json:"password"`
+	Code     string `json:"code,omitempty"`
+	// To is the dashboard name being moved back to: a request sent twice moves back once.
+	To string `json:"to"`
+}
+
 type commitDomainsRequest struct {
 	Password string `json:"password"`
 	Code     string `json:"code,omitempty"`
@@ -115,7 +124,7 @@ func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsS
 		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx)}
 	if m := st.Move; m != nil {
 		ms := &domainMoveState{ID: m.ID, Origin: m.Origin, Panel: m.Panel, Base: m.Base, StartedAt: m.StartedAt,
-			Proven: m.freshlyProven(), ProvenAt: m.ProvenAt, Checks: []domainCheckOf{}}
+			Proven: m.freshlyProven(), ProvenAt: m.ProvenAt, Checks: []domainCheckOf{}, Error: m.Error}
 		hosts := []string{m.Panel}
 		if m.CheckHost != "" {
 			hosts = append(hosts, m.CheckHost)
@@ -127,6 +136,10 @@ func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsS
 				if c.OK {
 					c.Detail = "Answers as this installation"
 				}
+			}
+			// Through the tunnel Servera makes the record: what stops it says more than the lookup.
+			if th, ok := s.tunnelHostStatus(h); !c.OK && ok && th.Problem != "" && s.tunnelEnabled() {
+				c.Detail = th.Problem
 			}
 			ms.Checks = append(ms.Checks, c)
 		}
@@ -279,7 +292,7 @@ func (s *Server) moveDomainsBack(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOwner(w, r) {
 		return
 	}
-	var in confirmedRequest
+	var in domainsBackRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
 		return
@@ -287,7 +300,7 @@ func (s *Server) moveDomainsBack(w http.ResponseWriter, r *http.Request) {
 	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {
 		return
 	}
-	if err := s.moveBack(r.Context()); err != nil {
+	if err := s.moveBack(r.Context(), in.To); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -324,6 +337,11 @@ func (s *Server) retireDomains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.retireNames(r.Context()); err != nil {
+		var behind *serversBehindError
+		if errors.As(err, &behind) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		s.fail(w, err)
 		return
 	}
@@ -347,15 +365,24 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 				continue
 			}
 			total++
-			if prev.Panel != st.Panel && n.ConnectHost == prev.Panel {
-				why := "still connects through " + n.ConnectHost
-				if !s.hub.hasFeature(n.ID, "server-url") {
-					why += ": update Servera on it (Settings → Updates), or set SERVERA_SERVER_URL=" + agentURLOf(st.Panel, s.tlsMode) + " in its /opt/servera/.env and restart its agent"
-				} else if !s.hub.Online(n.ID) {
-					why += ": it is offline, and follows once it is back"
-				}
-				behind = append(behind, n.Name+" "+why)
+			if prev.Panel == st.Panel {
+				continue
 			}
+			var why string
+			switch {
+			case n.ConnectHost == "":
+				why = "has not connected since this version of Servera: check it follows before retiring"
+			case n.ConnectHost != prev.Panel:
+				continue // the new name, or an address of its own (a private network)
+			case !s.hub.Online(n.ID):
+				why = "is offline: it follows once it is back, if its Servera is this version or newer"
+			case !s.hub.hasFeature(n.ID, "server-url"):
+				why = "still connects through " + n.ConnectHost + ": update Servera on it (Settings → Updates), or set SERVERA_SERVER_URL=" +
+					agentURLOf(st.Panel, s.tlsMode) + " in its /opt/servera/.env and restart its agent"
+			default:
+				why = "still connects through " + n.ConnectHost + ": the new address does not answer from it yet"
+			}
+			behind = append(behind, n.Name+" "+why)
 		}
 		if total > 0 {
 			t := domainTodo{ID: "servers", State: "done", Title: "Servers follow the new address",
@@ -380,9 +407,14 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 					continue
 				}
 				for _, f := range found {
-					f = strings.TrimSuffix(strings.ToLower(f), ".")
-					if strings.HasSuffix(f, "."+prev.Base) {
-						items = append(items, host+" ("+svc+") points at "+f+": point it at "+strings.TrimSuffix(f, prev.Base)+st.Base)
+					// "CNAME target": only a CNAME can name an old generated address.
+					typ, target, ok := strings.Cut(f, " ")
+					if !ok || !strings.EqualFold(typ, "CNAME") {
+						continue
+					}
+					target = strings.TrimSuffix(strings.ToLower(target), ".")
+					if strings.HasSuffix(target, "."+prev.Base) {
+						items = append(items, host+" ("+svc+") is a CNAME of "+target+": change it to "+strings.TrimSuffix(target, prev.Base)+st.Base)
 						break
 					}
 				}
@@ -396,12 +428,12 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 			out = append(out, t)
 		}
 
-		// Services that read their addresses when they were deployed: those deployed while another
-		// apps domain was in use.
-		rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (sv.id, d.environment_id) sv.name, p.name, COALESCE(dep.live_at, dep.created_at)
-			FROM domains d JOIN services sv ON sv.id=d.service_id JOIN projects p ON p.id=sv.project_id
-			JOIN deployments dep ON dep.service_id=d.service_id AND dep.environment_id=d.environment_id AND dep.status='active'
-			WHERE d.previous_hostname IS NOT NULL ORDER BY sv.id, d.environment_id`)
+		// Services that read addresses when they were deployed: SERVERA_PUBLIC_DOMAIN, a bucket's
+		// ENDPOINT, TCP proxy names, other services' domains. Any deployed while another apps domain
+		// was in use may hold old ones.
+		rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (dep.service_id, dep.environment_id) sv.name, p.name, COALESCE(dep.live_at, dep.created_at)
+			FROM deployments dep JOIN services sv ON sv.id=dep.service_id JOIN projects p ON p.id=sv.project_id
+			WHERE dep.status='active' AND sv.deleted_at IS NULL ORDER BY dep.service_id, dep.environment_id, dep.created_at DESC`)
 		if err == nil {
 			var items []string
 			for rows.Next() {
@@ -413,10 +445,10 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 			}
 			rows.Close()
 			sort.Strings(items)
-			t := domainTodo{ID: "redeploy", State: "done", Title: "Services know their new addresses"}
+			t := domainTodo{ID: "redeploy", State: "done", Title: "Services know the new addresses"}
 			if len(items) > 0 {
 				t.State, t.Items = "pending", items
-				t.Detail = "They were deployed with other addresses in SERVERA_PUBLIC_DOMAIN and the like: redeploy them."
+				t.Detail = "Deployed before the move, they may hold old addresses (SERVERA_PUBLIC_DOMAIN, a bucket's ENDPOINT, TCP proxy names, other services' domains): redeploy them."
 			}
 			out = append(out, t)
 		}
@@ -426,7 +458,7 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 		url := panelURLOf(st.Panel, s.tlsMode)
 		if s.signInProviders(ctx) > 0 {
 			out = append(out, domainTodo{ID: "sign-in", State: "info", Title: "Sign-in providers",
-				Detail: "Add the new address at each identity provider; they keep working at the old one until it is retired.",
+				Detail: "Since the move, sign-in through them uses the new address: it must be registered at each identity provider (for SAML, its entity ID and audience too).",
 				Values: []domainTodoValue{{Label: "OpenID Connect redirect URI", Value: url + "/api/v1/auth/sso/callback"},
 					{Label: "SAML and SCIM", Value: "under " + url + "/api/v1/auth/saml/ and " + url + "/api/v1/scim/v2/ (Settings → Sign-in shows each provider's)"}}})
 		}
@@ -483,7 +515,9 @@ func (s *Server) movedHost(next http.Handler) http.Handler {
 			if r.URL.RawQuery != "" {
 				target += "?" + r.URL.RawQuery
 			}
-			http.Redirect(w, r, target, http.StatusPermanentRedirect)
+			// Not permanent: a move can be undone, and a browser must not remember it.
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect)
 			return
 		}
 		next.ServeHTTP(w, r)

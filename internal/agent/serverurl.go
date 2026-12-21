@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,33 +15,65 @@ import (
 )
 
 // The dashboard's address can move (ADR 0095). A server other than the control plane's dialled the
-// address in its .env; once the installation has moved, the control plane names the new one in
-// DesiredState.ControlPlane. The agent checks it answers as this installation (the node's own token
-// gives back its own id), remembers it in its data directory and reconnects there. It never
-// strands itself: when the new address fails for two minutes it tries the previous one, then its
-// .env's, and comes back.
+// address in its .env. The control plane names the dashboard's address in DesiredState.ControlPlane
+// for agents that connected through a dashboard name: after a move, the new one with the old as
+// fallback; once the old names are retired, the new one alone. An agent checks a new address
+// answers as this installation (the node's own token gives back its own id), remembers it in its
+// data directory and reconnects there. It never strands itself while the old names are served: when
+// the new address fails for two minutes it tries the fallback, then its .env's, and stays on
+// whichever works until the new one answers again. Once retired, the old names are never dialled:
+// a name given up can be someone else's, and the agent's token goes with every dial.
 
 // serverURLFile keeps the address followed, and the .env address it was followed from: an installer
 // re-run that changes the .env wins over it.
 const serverURLFile = "server-url.json"
 
 type followedURL struct {
-	URL        string    `json:"url"`
-	Fallback   string    `json:"fallback,omitempty"`
-	EnvAtWrite string    `json:"envAtWrite"`
-	At         time.Time `json:"at"`
+	URL        string `json:"url"`
+	Fallback   string `json:"fallback,omitempty"`
+	EnvAtWrite string `json:"envAtWrite"`
+	// EnvOff: the .env's address is no longer the installation's (its name was retired).
+	EnvOff bool      `json:"envOff,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 // serverURLs is the address the agent dials, and those it falls back on.
 type serverURLs struct {
-	mu        sync.Mutex
-	env       string // from SERVERA_SERVER_URL
-	current   string
-	fallback  string
+	mu       sync.Mutex
+	env      string // from SERVERA_SERVER_URL
+	envOff   bool
+	current  string
+	fallback string
+	// live is the address of the session that last connected.
+	live      string
 	failSince time.Time // when dialling current started to fail; zero while connected
+	// working is an address other than current that connected after current failed: dialled first
+	// from then on, so a dropped session (an edge reloading its routes) does not mean two more
+	// minutes on a dead address. Following the new address, once it answers, clears it.
+	working   string
 	attempts  int
 	following bool // a check of a new address is running
-	nodeID    string
+	// checkedBad is when a new address last failed its check: it is checked at most once a minute.
+	checkedBad time.Time
+	nodeID     string
+	// redial: the session was ended to follow a new address, and the next dial goes at once.
+	redial bool
+	// followedAt is when the agent last moved to a new address; lastRev the newest desired state
+	// acted on, so an older one read a moment before cannot undo it.
+	followedAt time.Time
+	lastRev    int64
+	fileMu     sync.Mutex // one write of the record at a time, always of the latest
+}
+
+// sameURL compares two dial addresses, the host without regard to case.
+func sameURL(a, b string) bool { return strings.EqualFold(a, b) }
+
+func (u *serverURLs) takeRedial() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	r := u.redial
+	u.redial = false
+	return r
 }
 
 func loadServerURLs(dataDir, env string) *serverURLs {
@@ -53,20 +86,27 @@ func loadServerURLs(dataDir, env string) *serverURLs {
 	if json.Unmarshal(b, &f) != nil || f.URL == "" || f.EnvAtWrite != env {
 		return u // none, unreadable, or the .env changed since: the .env's address
 	}
-	u.current, u.fallback = f.URL, f.Fallback
+	u.current, u.fallback, u.envOff = f.URL, f.Fallback, f.EnvOff
 	return u
 }
 
-// dialTarget is the address to dial now: the current one, then after two minutes of failures also
-// the fallback and the .env's, in turn.
+// dialTarget is the address to dial now: the one that works, else the current one, then after two
+// minutes of failures also the fallback and the .env's, in turn.
 func (u *serverURLs) dialTarget() string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.working != "" && u.failSince.IsZero() {
+		return u.working
+	}
 	if u.failSince.IsZero() || time.Since(u.failSince) < 2*time.Minute {
 		return u.current
 	}
 	cands := []string{u.current}
-	for _, c := range []string{u.fallback, u.env} {
+	others := []string{u.fallback}
+	if !u.envOff {
+		others = append(others, u.env)
+	}
+	for _, c := range others {
 		if c != "" && c != u.current {
 			cands = append(cands, c)
 		}
@@ -80,35 +120,78 @@ func (u *serverURLs) failed() {
 	if u.failSince.IsZero() {
 		u.failSince = time.Now()
 	}
+	u.working = "" // it failed too: back to the current address first, then the others in turn
 	u.mu.Unlock()
 }
 
 // connected records a session that reached the control plane through url.
 func (u *serverURLs) connected(url, nodeID string) {
 	u.mu.Lock()
-	u.failSince, u.attempts, u.nodeID = time.Time{}, 0, nodeID
+	u.failSince, u.attempts, u.nodeID, u.live = time.Time{}, 0, nodeID, url
+	if url != u.current {
+		u.working = url
+	} else {
+		u.working = ""
+	}
 	u.mu.Unlock()
-	_ = url
 }
 
-// http is the control plane's HTTP address for downloads (uploads, function bundles).
+// http is the control plane's HTTP address for downloads (uploads, function bundles): the one the
+// agent is connected through.
 func (u *serverURLs) http() string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if u.live != "" {
+		return serverHTTP(u.live)
+	}
 	return serverHTTP(u.current)
 }
 
-// followControlPlane checks a new dashboard address and moves to it; done tells the session to
-// reconnect there. Runs once at a time.
-func (a *Agent) followControlPlane(ctx context.Context, cp *protocol.ControlPlaneURL, done func()) {
+// followControlPlane acts on the address the control plane names: connected through it already, it
+// only keeps the record in step (a retired fallback dropped); else it checks it and moves there,
+// and reconnect starts a session at it. rev is the desired state's revision.
+func (a *Agent) followControlPlane(ctx context.Context, cp *protocol.ControlPlaneURL, rev int64, reconnect func()) {
+	if cp == nil || cp.URL == "" {
+		return
+	}
 	u := a.urls
 	u.mu.Lock()
-	if cp == nil || cp.URL == "" || cp.URL == u.current || u.following {
+	if rev < u.lastRev {
+		u.mu.Unlock()
+		return
+	}
+	u.lastRev = rev
+	envOff := cp.Only && cp.Fallback == ""
+	fallback := cp.Fallback
+	if fallback == "" && !cp.Only {
+		fallback = u.fallback
+	}
+	// Connected through it, or about to dial it (a reconnect to it is under way): only the record
+	// may need to change. A desired state arriving meanwhile must not start a second reconnect.
+	if sameURL(cp.URL, u.live) || (sameURL(cp.URL, u.current) && u.working == "") {
+		if u.current == cp.URL && u.fallback == fallback && u.envOff == envOff && u.working == "" {
+			u.mu.Unlock()
+			return
+		}
+		if !sameURL(cp.URL, u.live) || u.live == "" {
+			u.current = cp.URL
+		} else {
+			u.current = u.live // the address as this agent dials it
+		}
+		u.fallback, u.envOff, u.working = fallback, envOff, ""
+		u.mu.Unlock()
+		a.saveURLs()
+		return
+	}
+	// On a fallback because the address followed did not connect, though it answered the check (a
+	// proxy that passes HTTPS but not WebSockets): try it again now and then, not on every state.
+	if u.following || time.Since(u.checkedBad) < time.Minute ||
+		(sameURL(cp.URL, u.current) && time.Since(u.followedAt) < 10*time.Minute) {
 		u.mu.Unlock()
 		return
 	}
 	u.following = true
-	nodeID, from := u.nodeID, u.current
+	nodeID, from := u.nodeID, u.live
 	u.mu.Unlock()
 	defer func() {
 		u.mu.Lock()
@@ -117,23 +200,38 @@ func (a *Agent) followControlPlane(ctx context.Context, cp *protocol.ControlPlan
 	}()
 	if err := checkServerURL(ctx, cp.URL, a.cfg.Token, nodeID); err != nil {
 		a.log.Warn("the dashboard moved, but its new address does not answer from here yet", "url", cp.URL, "err", err)
+		u.mu.Lock()
+		u.checkedBad = time.Now()
+		u.mu.Unlock()
 		return
 	}
-	fallback := cp.Fallback
-	if fallback == "" {
+	if cp.Fallback == "" && !cp.Only {
 		fallback = from
 	}
-	f := followedURL{URL: cp.URL, Fallback: fallback, EnvAtWrite: u.env, At: time.Now().UTC()}
-	if err := writeJSONSynced(filepath.Join(a.cfg.DataDir, serverURLFile), f); err != nil {
-		a.log.Warn("remember the dashboard's new address", "err", err)
-		// It is followed anyway: after a restart the agent dials its .env and is told again.
-	}
 	u.mu.Lock()
-	u.current, u.fallback = cp.URL, fallback
+	if u.lastRev > rev {
+		u.mu.Unlock()
+		return // a newer desired state arrived during the check: it decides
+	}
+	u.current, u.fallback, u.envOff, u.working, u.redial, u.followedAt = cp.URL, fallback, envOff, "", true, time.Now()
 	u.mu.Unlock()
-	a.builder.setServerHTTP(serverHTTP(cp.URL))
+	a.saveURLs()
 	a.log.Info("the dashboard moved: reconnecting at its new address", "url", cp.URL)
-	done()
+	reconnect()
+}
+
+// saveURLs writes the record as it stands now. A failed write is logged: the agent follows anyway,
+// and after a restart dials its .env and is told again.
+func (a *Agent) saveURLs() {
+	u := a.urls
+	u.fileMu.Lock()
+	defer u.fileMu.Unlock()
+	u.mu.Lock()
+	f := followedURL{URL: u.current, Fallback: u.fallback, EnvAtWrite: u.env, EnvOff: u.envOff, At: time.Now().UTC()}
+	u.mu.Unlock()
+	if err := writeJSONSynced(filepath.Join(a.cfg.DataDir, serverURLFile), f); err != nil {
+		a.log.Warn("remember the dashboard's address", "err", err)
+	}
 }
 
 // checkServerURL asks the control plane at url who this node is: the answer proves the address

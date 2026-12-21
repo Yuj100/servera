@@ -38,8 +38,13 @@ type domainNames struct {
 	// While a move is proven: the new dashboard name, and a name under the new apps domain routed
 	// to the dashboard for its proof (when the dashboard is not under it).
 	StagedPanel, CheckHost string
+	StagedBase             string
 	// After a move, until retired: the old names, still served.
 	PrevPanel, PrevBase string
+	// Moved: the installation has moved at least once, so its servers are told its address.
+	Moved bool
+	// Version is the stored setting's: a snapshot never replaces a newer one.
+	Version int64
 }
 
 // domainsSetting is what is stored under domainsKey.
@@ -63,6 +68,12 @@ type domainsPrev struct {
 	Panel   string    `json:"panel"`
 	Base    string    `json:"base"`
 	MovedAt time.Time `json:"movedAt"`
+	// KeptHere are the domains that were under the current apps domain before the switch and kept
+	// their names; KeptThere, those left under the previous one. Move Back and the sweep for names
+	// made while the switch ran leave them alone. Ids, not times: the database's clock and the
+	// server's need not agree.
+	KeptHere  []string `json:"keptHere,omitempty"`
+	KeptThere []string `json:"keptThere,omitempty"`
 }
 
 // domainMoved is one finished move, for the record.
@@ -105,8 +116,51 @@ func (n domainNames) own(host string) bool {
 }
 func (s *Server) baseDomain() string { return s.names().Base }
 
+// appBases are the apps domains names are generated under: the current one, the previous one still
+// served, and one being proven.
+func (n domainNames) appBases() []string {
+	var out []string
+	for _, b := range []string{n.Base, n.PrevBase, n.StagedBase} {
+		if b != "" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// reserved says whether host is the storage gateway's name under an apps domain in play: no service
+// may hold it.
+func (n domainNames) reserved(host string) bool {
+	for _, b := range n.appBases() {
+		if host == "s3."+b {
+			return true
+		}
+	}
+	return false
+}
+
+// storeNames installs a snapshot unless a newer one is already there: two commits finishing in the
+// other order must not leave the older names served.
+func (s *Server) storeNames(n *domainNames) {
+	for {
+		old := s.domainSnap.Load()
+		if old != nil && old.Version > n.Version {
+			return
+		}
+		if s.domainSnap.CompareAndSwap(old, n) {
+			return
+		}
+	}
+}
+
+// served is what the edges see of a snapshot: its version aside.
+func (n domainNames) served() domainNames {
+	n.Version = 0
+	return n
+}
+
 func namesOf(st domainsSetting) *domainNames {
-	n := &domainNames{Panel: st.Panel, Base: st.Base}
+	n := &domainNames{Panel: st.Panel, Base: st.Base, Version: st.Version, Moved: len(st.Moved) > 0 || st.Previous != nil}
 	if st.Previous != nil {
 		n.PrevPanel, n.PrevBase = st.Previous.Panel, st.Previous.Base
 		if n.PrevPanel == n.Panel {
@@ -120,14 +174,18 @@ func namesOf(st domainsSetting) *domainNames {
 		if m.Panel != st.Panel {
 			n.StagedPanel = m.Panel
 		}
+		if m.Base != st.Base {
+			n.StagedBase = m.Base
+		}
 		n.CheckHost = m.CheckHost
 	}
 	return n
 }
 
 // loadDomains reads the stored pair, seeding it from the env the first time, and stages a move when
-// the env asks for another pair. It never fails a start.
-func (s *Server) loadDomains(ctx context.Context) {
+// the env asks for another pair. It never fails a start; false says the setting could not be read,
+// and the caller tries again.
+func (s *Server) loadDomains(ctx context.Context) bool {
 	env := domainPair{Panel: s.cfg.PanelDomain, Base: s.cfg.BaseDomain}
 	var st domainsSetting
 	err := s.store.GetSetting(ctx, domainsKey, &st)
@@ -136,74 +194,114 @@ func (s *Server) loadDomains(ctx context.Context) {
 		st = domainsSetting{Version: 1, Panel: env.Panel, Base: env.Base, Seed: env}
 		if err := s.store.SetSetting(ctx, domainsKey, st); err != nil {
 			s.log.Warn("domains: keep the configured pair", "err", err)
+			return false
 		}
 	case err != nil:
-		s.log.Warn("domains: read the stored pair; serving the configured one", "err", err)
-		return
+		s.log.Warn("domains: read the stored pair; trying again", "err", err)
+		return false
 	}
-	s.domainSnap.Store(namesOf(st))
-	if env == st.Seed || env == (domainPair{Panel: st.Panel, Base: st.Base}) || (st.Dismiss != nil && *st.Dismiss == env) {
-		if env != st.Seed { // the env caught up with a move made in the dashboard
-			_ = s.setDomains(ctx, nil, func(d *domainsSetting) error { d.Seed = env; return nil })
+	s.storeNames(namesOf(st))
+	// A move the env asked for, which the env no longer asks for, ends here.
+	if m := st.Move; m != nil && m.Origin == "env" && (domainPair{Panel: m.Panel, Base: m.Base}) != env {
+		if err := s.setDomains(ctx, func(d *domainsSetting) error {
+			if d.Move != nil && d.Move.ID == m.ID {
+				d.Move = nil
+			}
+			return nil
+		}); err == nil {
+			st.Move = nil
 		}
-		return
 	}
-	if st.Move != nil || env.Panel == "" {
-		return // one move at a time; an env without a dashboard name is a development setup
+	current := domainPair{Panel: st.Panel, Base: st.Base}
+	switch {
+	case env == st.Seed, st.Dismiss != nil && *st.Dismiss == env:
+		return true
+	case env == current: // the env caught up with a move made in the dashboard
+		_ = s.setDomains(ctx, func(d *domainsSetting) error { d.Seed = env; return nil })
+		return true
+	case st.Move != nil || st.Previous != nil || env.Panel == "":
+		// One move at a time, none while old names are served; an env without a dashboard name is
+		// a development setup.
+		return true
 	}
 	// The installer or an edit asks for another pair: prove it first, then it moves on its own.
 	s.log.Info("domains: the environment names other domains; staging a move", "panel", env.Panel, "base", env.Base)
 	if err := s.stageMove(ctx, env, "env"); err != nil {
 		s.log.Warn("domains: the environment's domains cannot be staged", "err", err)
 	}
+	return true
 }
 
-// setDomains changes the stored setting: inside tx when given, else on its own. It compares the
-// version, so two writers cannot both win, then swaps the snapshot and tells the edges.
-func (s *Server) setDomains(ctx context.Context, tx pgx.Tx, fn func(*domainsSetting) error) error {
-	var next domainsSetting
-	apply := func(tx pgx.Tx) error {
-		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1 FOR UPDATE`, domainsKey).Scan(&raw); err != nil {
-			return mapErr(err)
+// waitForDomains reads the stored pair before anything is served: serving the configured pair
+// meanwhile would, after a move, route the old names and generate addresses under them.
+func (s *Server) waitForDomains(ctx context.Context) error {
+	for !s.loadDomains(ctx) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
 		}
-		var cur domainsSetting
-		if err := json.Unmarshal(raw, &cur); err != nil {
+	}
+	return nil
+}
+
+// lockDomains reads the setting inside tx and holds it until the transaction ends: whoever changes
+// domain rows with it locks it first, so two changes run one after the other.
+func lockDomains(ctx context.Context, tx pgx.Tx) (domainsSetting, error) {
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1 FOR UPDATE`, domainsKey).Scan(&raw); err != nil {
+		return domainsSetting{}, mapErr(err)
+	}
+	var cur domainsSetting
+	return cur, json.Unmarshal(raw, &cur)
+}
+
+func writeDomains(ctx context.Context, tx pgx.Tx, next *domainsSetting, from int64) error {
+	next.Version = from + 1
+	b, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE settings SET value=$2, updated_at=now() WHERE key=$1`, domainsKey, b)
+	return err
+}
+
+// setDomains changes the stored setting on its own, under its lock, then swaps the snapshot and
+// tells the edges when what they serve changed.
+func (s *Server) setDomains(ctx context.Context, fn func(*domainsSetting) error) error {
+	var next domainsSetting
+	err := s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
 			return err
 		}
 		next = cur
 		if err := fn(&next); err != nil {
 			return err
 		}
-		next.Version = cur.Version + 1
-		b, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE settings SET value=$2, updated_at=now() WHERE key=$1`, domainsKey, b)
-		return err
-	}
-	var err error
-	if tx != nil {
-		err = apply(tx)
-	} else {
-		err = s.store.tx(ctx, apply)
-	}
+		return writeDomains(ctx, tx, &next, cur.Version)
+	})
 	if err != nil {
 		return err
 	}
-	if tx == nil {
-		s.domainsChanged(ctx, next)
-	}
+	s.domainsChanged(ctx, next)
 	return nil
 }
 
-// domainsChanged swaps the snapshot after a commit and tells everything that derives from it.
+// domainsChanged swaps the snapshot after a commit and tells everything that derives from it, when
+// the names served changed: a proof recorded changes nothing the edges see.
 func (s *Server) domainsChanged(ctx context.Context, st domainsSetting) {
-	s.domainSnap.Store(namesOf(st))
+	before := s.names().served()
+	n := namesOf(st)
+	s.storeNames(n)
+	if n.served() == before {
+		return
+	}
 	s.hub.PushAll(context.WithoutCancel(ctx))
 	s.kickTunnel()
-	s.kickDomainMove()
+	if st.Move != nil && (n.StagedPanel != before.StagedPanel || n.CheckHost != before.CheckHost) {
+		s.kickDomainMove() // a new move: prove it as soon as the edges route it
+	}
 }
 
 func (s *Server) domainsSetting(ctx context.Context) (domainsSetting, error) {
@@ -287,12 +385,10 @@ func (s *Server) checkPair(ctx context.Context, target domainPair) ([]domainProb
 		}
 		rows.Close()
 	}
-	moving := map[string]bool{}
 	for _, rn := range renames {
-		moving[rn.From] = true
-	}
-	for _, rn := range renames {
-		if sv, ok := taken[rn.To]; ok && !moving[rn.To] {
+		// A name another row holds now cannot be this row's new one, even if that row moves too: a
+		// name is current or previous, never both (the database refuses it as well).
+		if sv, ok := taken[rn.To]; ok {
 			bad("base", fmt.Sprintf("%s (%s) would become %s, which %s already uses", rn.From, rn.Service, rn.To, sv))
 		}
 		if len(rn.To) > 253 {
@@ -337,6 +433,7 @@ func (s *Server) plannedRenames(ctx context.Context, from, to string) ([]nameRen
 // ---- the move -----------------------------------------------------------------------------------
 
 var (
+	errNoChange  = errors.New("no change")
 	errMoveOpen  = errors.New("a move is already being proven: finish or cancel it first")
 	errGraceOpen = errors.New("the previous names are still served: retire them, or move back, before another move")
 )
@@ -352,10 +449,12 @@ func (s *Server) stageMove(ctx context.Context, target domainPair, origin string
 	}
 	cur := s.names()
 	check := ""
-	if target.Base != cur.Base && target.Panel != target.Base && !strings.HasSuffix(target.Panel, "."+target.Base) {
+	if target.Base != cur.Base {
+		// A random name only the wildcard record answers: it proves the apps domain, whatever
+		// record the dashboard's own name has.
 		check = "servera-check-" + hex.EncodeToString(randomBytes(3)) + "." + target.Base
 	}
-	return s.setDomains(ctx, nil, func(d *domainsSetting) error {
+	return s.setDomains(ctx, func(d *domainsSetting) error {
 		if d.Move != nil {
 			return errMoveOpen
 		}
@@ -364,7 +463,6 @@ func (s *Server) stageMove(ctx context.Context, target domainPair, origin string
 		}
 		d.Move = &domainMove{ID: ids.New().String(), Origin: origin, Panel: target.Panel, Base: target.Base,
 			ProbeKey: hex.EncodeToString(randomBytes(32)), CheckHost: check, StartedAt: time.Now().UTC()}
-		d.Dismiss = nil
 		return nil
 	})
 }
@@ -373,7 +471,7 @@ func (s *Server) stageMove(ctx context.Context, target domainPair, origin string
 // stage it again.
 func (s *Server) cancelMove(ctx context.Context) error {
 	env := domainPair{Panel: s.cfg.PanelDomain, Base: s.cfg.BaseDomain}
-	return s.setDomains(ctx, nil, func(d *domainsSetting) error {
+	return s.setDomains(ctx, func(d *domainsSetting) error {
 		if d.Move == nil {
 			return ErrNotFound
 		}
@@ -500,7 +598,7 @@ func (s *Server) proveMove(ctx context.Context) (*domainMove, error) {
 		now := time.Now().UTC()
 		proven = &now
 	}
-	err = s.setDomains(ctx, nil, func(d *domainsSetting) error {
+	err = s.setDomains(ctx, func(d *domainsSetting) error {
 		if d.Move == nil || d.Move.ID != m.ID {
 			return ErrNotFound
 		}
@@ -515,6 +613,43 @@ func (m *domainMove) freshlyProven() bool {
 	return m.ProvenAt != nil && time.Since(*m.ProvenAt) < 10*time.Minute
 }
 
+// underBase is the SQL condition for a hostname under the apps domain in parameter $n.
+func underBase(n int) string {
+	return fmt.Sprintf(`right(lower(hostname), length($%d)+1) = '.' || lower($%d)`, n, n)
+}
+
+// keptUnder lists the domains under base that no switch renamed (no previous name).
+func keptUnder(ctx context.Context, tx pgx.Tx, base string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT id::text FROM domains WHERE previous_hostname IS NULL AND `+underBase(1), base)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ownNamesFree refuses a switch that left a domain holding one of Servera's own names: the
+// dashboard's, current or previous, or storage's.
+func ownNamesFree(ctx context.Context, tx pgx.Tx, names ...string) error {
+	var host string
+	err := tx.QueryRow(ctx, `SELECT hostname FROM domains WHERE lower(hostname) = ANY($1) OR lower(previous_hostname) = ANY($1) LIMIT 1`, names).Scan(&host)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("an app address would become %s, a name Servera itself uses: rename that domain first", host)
+}
+
 // commitMove switches to the staged names in one transaction: the setting, and every app name under
 // the apps domain renamed with its old name kept. From here the old names are served next to the
 // new ones until they are retired.
@@ -523,33 +658,54 @@ func (s *Server) commitMove(ctx context.Context, moveID, how string) error {
 	if err != nil {
 		return err
 	}
-	if st.Move == nil || (moveID != "" && st.Move.ID != moveID) {
+	if st.Move == nil {
 		return ErrNotFound
 	}
-	if !st.Move.freshlyProven() {
-		return errors.New("the new names are not proven: they must answer as this installation first")
+	// The app names may have changed since the move was staged.
+	if problems, _ := s.checkPair(ctx, domainPair{Panel: st.Move.Panel, Base: st.Move.Base}); len(problems) > 0 {
+		return errors.New(problems[0].Message)
 	}
-	m := *st.Move
-	from := domainPair{Panel: st.Panel, Base: st.Base}
+	env := domainPair{Panel: s.cfg.PanelDomain, Base: s.cfg.BaseDomain}
 	var next domainsSetting
 	err = s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
+			return err
+		}
+		m := cur.Move
+		if m == nil || (moveID != "" && m.ID != moveID) {
+			return ErrNotFound
+		}
+		if !m.freshlyProven() {
+			return errors.New("the new names are not proven: they must answer as this installation first")
+		}
+		from := domainPair{Panel: cur.Panel, Base: cur.Base}
+		prev := &domainsPrev{Panel: from.Panel, Base: from.Base, MovedAt: time.Now().UTC()}
 		if m.Base != from.Base {
 			if _, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
 				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
-				WHERE right(lower(hostname), length($1)+1) = '.' || lower($1)`, from.Base, m.Base); err != nil {
-				return mapErr(err)
+				WHERE previous_hostname IS NULL AND `+underBase(1), from.Base, m.Base); err != nil {
+				return nameClash(err)
+			}
+			if prev.KeptHere, err = keptUnder(ctx, tx, m.Base); err != nil {
+				return err
+			}
+			if prev.KeptThere, err = keptUnder(ctx, tx, from.Base); err != nil {
+				return err
 			}
 		}
-		return s.setDomains(ctx, tx, func(d *domainsSetting) error {
-			if d.Move == nil || d.Move.ID != m.ID {
-				return ErrNotFound
-			}
-			d.Previous = &domainsPrev{Panel: from.Panel, Base: from.Base, MovedAt: time.Now().UTC()}
-			d.Panel, d.Base, d.Move = m.Panel, m.Base, nil
-			d.Moved = append(d.Moved, domainMoved{From: from, To: domainPair{Panel: m.Panel, Base: m.Base}, At: time.Now().UTC(), How: how})
-			next = *d
-			return nil
-		})
+		if err := ownNamesFree(ctx, tx, m.Panel, from.Panel, "s3."+m.Base, "s3."+from.Base); err != nil {
+			return err
+		}
+		now := prev.MovedAt
+		next = cur
+		next.Previous = prev
+		next.Panel, next.Base, next.Move = m.Panel, m.Base, nil
+		if m.Origin == "env" {
+			next.Seed = env // the env got what it asked for: a later move in the dashboard stays
+		}
+		next.Moved = append(next.Moved, domainMoved{From: from, To: domainPair{Panel: m.Panel, Base: m.Base}, At: now, How: how})
+		return writeDomains(ctx, tx, &next, cur.Version)
 	})
 	if err != nil {
 		return err
@@ -558,72 +714,178 @@ func (s *Server) commitMove(ctx context.Context, moveID, how string) error {
 	return nil
 }
 
+// nameClash says which name a rename would have taken twice.
+func nameClash(err error) error {
+	if err == nil {
+		return nil
+	}
+	if strings.Contains(err.Error(), "is in use") || errors.Is(mapErr(err), ErrConflict) {
+		return fmt.Errorf("a renamed address would take a name already in use: %v", err)
+	}
+	return mapErr(err)
+}
+
 // moveBack returns to the previous names while they are still served: the same switch the other way.
-// Names made under the new apps domain meanwhile move back too, keeping theirs as previous.
-func (s *Server) moveBack(ctx context.Context) error {
-	st, err := s.domainsSetting(ctx)
-	if err != nil {
-		return err
-	}
-	if st.Previous == nil {
-		return errors.New("there are no previous names to move back to")
-	}
-	if st.Move != nil {
-		return errMoveOpen
-	}
-	cur := domainPair{Panel: st.Panel, Base: st.Base}
-	back := domainPair{Panel: st.Previous.Panel, Base: st.Previous.Base}
+// Names made under the new apps domain since the move go back too, keeping theirs as previous;
+// names that were under it before the move stay as they are.
+func (s *Server) moveBack(ctx context.Context, to string) error {
 	var next domainsSetting
-	err = s.store.tx(ctx, func(tx pgx.Tx) error {
-		if back.Base != cur.Base {
+	err := s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if cur.Previous == nil {
+			return errors.New("there are no previous names to move back to")
+		}
+		if cur.Move != nil {
+			return errMoveOpen
+		}
+		if to != "" && !strings.EqualFold(to, cur.Previous.Panel) {
+			return fmt.Errorf("the dashboard already moved back to %s", cur.Panel)
+		}
+		now := domainPair{Panel: cur.Panel, Base: cur.Base}
+		back := domainPair{Panel: cur.Previous.Panel, Base: cur.Previous.Base}
+		prev := &domainsPrev{Panel: now.Panel, Base: now.Base, MovedAt: time.Now().UTC()}
+		if back.Base != now.Base {
+			// Renamed by the move: swapped back.
 			if _, err := tx.Exec(ctx, `UPDATE domains SET hostname=previous_hostname, previous_hostname=hostname, dns_checked_at=NULL
 				WHERE previous_hostname IS NOT NULL`); err != nil {
-				return mapErr(err)
+				return nameClash(err)
 			}
+			// Made since the move (generated or not): under the new apps domain with no previous
+			// name, and not one that was there before.
 			if _, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
 				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
-				WHERE previous_hostname IS NULL AND right(lower(hostname), length($1)+1) = '.' || lower($1)`, cur.Base, back.Base); err != nil {
-				return mapErr(err)
+				WHERE previous_hostname IS NULL AND `+underBase(1)+` AND NOT (id::text = ANY(COALESCE($3::text[], '{}')))`,
+				now.Base, back.Base, cur.Previous.KeptHere); err != nil {
+				return nameClash(err)
+			}
+			if prev.KeptHere, err = keptUnder(ctx, tx, back.Base); err != nil {
+				return err
+			}
+			if prev.KeptThere, err = keptUnder(ctx, tx, now.Base); err != nil {
+				return err
 			}
 		}
-		return s.setDomains(ctx, tx, func(d *domainsSetting) error {
-			d.Previous = &domainsPrev{Panel: cur.Panel, Base: cur.Base, MovedAt: time.Now().UTC()}
-			d.Panel, d.Base = back.Panel, back.Base
-			d.Moved = append(d.Moved, domainMoved{From: cur, To: back, At: time.Now().UTC(), How: "back"})
-			next = *d
-			return nil
-		})
+		if err := ownNamesFree(ctx, tx, back.Panel, now.Panel, "s3."+back.Base, "s3."+now.Base); err != nil {
+			return err
+		}
+		next = cur
+		next.Previous = prev
+		next.Panel, next.Base = back.Panel, back.Base
+		next.Moved = append(next.Moved, domainMoved{From: now, To: back, At: prev.MovedAt, How: "back"})
+		return writeDomains(ctx, tx, &next, cur.Version)
 	})
 	if err != nil {
 		return err
 	}
 	s.domainsChanged(ctx, next)
 	return nil
+}
+
+// sweepStragglers moves names made under the previous apps domain since the switch: one generated
+// from the names read just before it committed. Under the lock, like every change of domain rows.
+func (s *Server) sweepStragglers(ctx context.Context) {
+	var moved int64
+	err := s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
+			return err
+		}
+		moved, err = sweepIn(ctx, tx, cur)
+		return err
+	})
+	if err != nil {
+		s.log.Warn("domains: move names made during the switch", "err", err)
+		return
+	}
+	if moved > 0 {
+		s.log.Info("domains: moved names made during the switch", "count", moved)
+		s.hub.PushAll(context.WithoutCancel(ctx))
+		s.kickTunnel()
+	}
+}
+
+func sweepIn(ctx context.Context, tx pgx.Tx, cur domainsSetting) (int64, error) {
+	p := cur.Previous
+	if p == nil || p.Base == cur.Base {
+		return 0, nil
+	}
+	tag, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
+		hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
+		WHERE previous_hostname IS NULL AND `+underBase(1)+` AND NOT (id::text = ANY(COALESCE($3::text[], '{}')))`,
+		p.Base, cur.Base, p.KeptThere)
+	if err != nil {
+		return 0, nameClash(err)
+	}
+	if tag.RowsAffected() > 0 {
+		if err := ownNamesFree(ctx, tx, cur.Panel, p.Panel, "s3."+cur.Base, "s3."+p.Base); err != nil {
+			return 0, err
+		}
+	}
+	return tag.RowsAffected(), nil
 }
 
 // retireNames stops serving the previous names.
 func (s *Server) retireNames(ctx context.Context) error {
 	var next domainsSetting
 	err := s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if cur.Previous == nil {
+			return ErrNotFound
+		}
+		// A server still dialling the old dashboard name would keep sending its token there, to
+		// whoever holds the name next.
+		if cur.Previous.Panel != cur.Panel {
+			var names []string
+			rows, err := tx.Query(ctx, `SELECT name FROM nodes WHERE status <> 'removed' AND lower(connect_host) = lower($1) ORDER BY name`, cur.Previous.Panel)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var n string
+				if err := rows.Scan(&n); err == nil {
+					names = append(names, n)
+				}
+			}
+			rows.Close()
+			if len(names) > 0 {
+				return &serversBehindError{panel: cur.Previous.Panel, names: names}
+			}
+		}
+		// A name made during the switch under the old apps domain goes along first.
+		if _, err := sweepIn(ctx, tx, cur); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=NULL WHERE previous_hostname IS NOT NULL`); err != nil {
 			return err
 		}
-		return s.setDomains(ctx, tx, func(d *domainsSetting) error {
-			if d.Previous == nil {
-				return ErrNotFound
-			}
-			d.Moved = append(d.Moved, domainMoved{From: domainPair{Panel: d.Previous.Panel, Base: d.Previous.Base},
-				To: domainPair{Panel: d.Panel, Base: d.Base}, At: time.Now().UTC(), How: "retire"})
-			d.Previous = nil
-			next = *d
-			return nil
-		})
+		next = cur
+		next.Moved = append(next.Moved, domainMoved{From: domainPair{Panel: cur.Previous.Panel, Base: cur.Previous.Base},
+			To: domainPair{Panel: cur.Panel, Base: cur.Base}, At: time.Now().UTC(), How: "retire"})
+		next.Previous = nil
+		return writeDomains(ctx, tx, &next, cur.Version)
 	})
 	if err != nil {
 		return err
 	}
 	s.domainsChanged(ctx, next)
 	return nil
+}
+
+// serversBehindError: Retire refused while servers still connect through the old dashboard name.
+type serversBehindError struct {
+	panel string
+	names []string
+}
+
+func (e *serversBehindError) Error() string {
+	return strings.Join(e.names, ", ") + " still connect through " + e.panel +
+		": retire once they follow the new address (Settings → Domains lists why not), or remove them"
 }
 
 // kickDomainMove wakes the loop that proves a staged move.
@@ -653,16 +915,31 @@ func (s *Server) runDomainMoves(ctx context.Context) {
 			}
 		}
 		st, err := s.domainsSetting(ctx)
-		if err != nil || st.Move == nil {
+		if err != nil {
+			continue
+		}
+		if st.Previous != nil {
+			s.sweepStragglers(ctx)
+		}
+		if st.Move == nil {
 			continue
 		}
 		m, err := s.proveMove(ctx)
 		if err != nil || m == nil {
 			continue
 		}
-		if m.Origin == "env" && m.freshlyProven() {
+		if m.Origin == "env" && m.freshlyProven() && (m.Panel == st.Panel || s.signInProviders(ctx) == 0) {
 			if err := s.commitMove(ctx, m.ID, "env"); err != nil {
 				s.log.Warn("domains: commit the move the environment asked for", "err", err)
+				// Shown on the page, which has no Move button for a move that commits by itself.
+				msg := err.Error()
+				_ = s.setDomains(ctx, func(d *domainsSetting) error {
+					if d.Move == nil || d.Move.ID != m.ID || d.Move.Error == msg {
+						return errNoChange
+					}
+					d.Move.Error = msg
+					return nil
+				})
 			} else {
 				s.log.Info("domains: moved to the environment's domains", "panel", m.Panel, "base", m.Base)
 			}

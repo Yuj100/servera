@@ -73,6 +73,9 @@ from the same environment on other nodes.
 
 ## Domains
 
+When the dashboard moves to another name, the other servers check it and reconnect there on their own
+([Moving to another domain](moving-domains.md)).
+
 Every node's edge proxy serves every domain and forwards to the nodes running the service's replicas.
 Point DNS at any node, or at several for redundancy: a domain whose records all point at one node is
 down while that node is, wherever its service runs.

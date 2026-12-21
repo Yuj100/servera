@@ -11186,7 +11186,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConfirmedRequest"
+                "$ref": "#/components/schemas/DomainsBackRequest"
               }
             }
           },
@@ -15661,20 +15661,6 @@
         ],
         "type": "object"
       },
-      "ConfirmedRequest": {
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "password": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "password"
-        ],
-        "type": "object"
-      },
       "Connection": {
         "properties": {
           "from": {
@@ -17766,6 +17752,9 @@
               "null"
             ]
           },
+          "error": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -17916,10 +17905,40 @@
         ],
         "type": "object"
       },
+      "DomainsBackRequest": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "to"
+        ],
+        "type": "object"
+      },
       "DomainsPrev": {
         "properties": {
           "base": {
             "type": "string"
+          },
+          "keptHere": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "keptThere": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "movedAt": {
             "format": "date-time",

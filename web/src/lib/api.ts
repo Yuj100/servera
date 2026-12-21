@@ -491,8 +491,8 @@ export const api = {
     request<DomainsState>('POST', '/settings/domains/move/commit', {
       body: { password, code, signInReady } satisfies Schemas['CommitDomainsRequest'],
     }),
-  moveDomainsBack: (password: string, code: string) =>
-    request<DomainsState>('POST', '/settings/domains/move-back', { body: { password, code } satisfies Schemas['ConfirmedRequest'] }),
+  moveDomainsBack: (password: string, code: string, to: string) =>
+    request<DomainsState>('POST', '/settings/domains/move-back', { body: { password, code, to } satisfies Schemas['DomainsBackRequest'] }),
   retireDomains: (password: string, code: string, name: string) =>
     request<DomainsState>('POST', '/settings/domains/retire', { body: { password, code, name } satisfies Schemas['RetireRequest'] }),
   saveCloudflare: (token: string) =>

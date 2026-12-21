@@ -4414,10 +4414,6 @@ export interface components {
              */
             until: string;
         };
-        ConfirmedRequest: {
-            code?: string;
-            password: string;
-        };
         Connection: {
             /** Format: uuid */
             from: string;
@@ -5029,6 +5025,7 @@ export interface components {
         DomainMoveState: {
             base: string;
             checks: components["schemas"]["DomainCheckOf"][] | null;
+            error?: string;
             id: string;
             /** @enum {string} */
             origin: "dashboard" | "env";
@@ -5066,8 +5063,15 @@ export interface components {
             label: string;
             value: string;
         };
+        DomainsBackRequest: {
+            code?: string;
+            password: string;
+            to: string;
+        };
         DomainsPrev: {
             base: string;
+            keptHere?: string[];
+            keptThere?: string[];
             /** Format: date-time */
             movedAt: string;
             panel: string;
@@ -15271,7 +15275,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConfirmedRequest"];
+                "application/json": components["schemas"]["DomainsBackRequest"];
             };
         };
         responses: {

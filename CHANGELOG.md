@@ -15,8 +15,19 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Moving to another domain.** Settings → Domains changes the dashboard's address and the domain apps
+  get their names under. The new names are checked until they answer here, then one step switches:
+  every app address follows, the old names keep answering until you retire them, other servers
+  reconnect at the new address on their own, and a list says what still names the old addresses.
+  Move Back undoes it until then. Running the installer with other domains starts the same move.
+
 ### Fixed
 
+- **Other servers reconnecting slowly after a deploy.** A deploy reloads the edge's routes, which
+  closes every WebSocket through it; a server's agent then waited longer after each one, up to half
+  a minute. It now comes back at once when the other side closed the connection on purpose.
 - **A server's upgrade failing on a passing network hiccup.** A server whose network or DNS was
   not working for a moment, such as a laptop that had just woken or changed Wi-Fi, gave up at once
   with "no such host". It now tries again for about a minute and a half, and says plainly that it

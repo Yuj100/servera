@@ -384,6 +384,11 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	if err != nil {
 		return err
 	}
+	// What the service runs must run on the target before anything stops (ADR 0089).
+	update, err := s.moveImage(ctx, sv, envID, inst, target)
+	if err != nil {
+		return err
+	}
 	if len(vols) == 0 {
 		return s.moveStateless(ctx, sv.ID, envID, target.ID, by)
 	}
@@ -408,6 +413,17 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	}
 	if target.MeshIndex == nil {
 		return errors.New("the target node has not joined the mesh yet")
+	}
+	// Back to the server it just came from, having run nowhere since (a move that did not start,
+	// ADR 0089): that server's copy is current, so nothing is backed up or copied.
+	if vol.MovedFromNode != nil && *vol.MovedFromNode == target.ID {
+		if ok, err := s.store.MoveBackable(ctx, vol.ID, target.ID); err == nil && ok {
+			from, err := s.store.GetNode(ctx, source)
+			if err != nil {
+				return err
+			}
+			return s.returnVolume(ctx, sv, envID, vol, target, from, by, "Moved back from "+from.Name+", where it had not run since it moved")
+		}
 	}
 
 	// A final backup before anything stops.
@@ -462,9 +478,24 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	if err := s.store.SetInstanceNode(ctx, sv.ID, envID, target.ID); err != nil {
 		return err
 	}
-	_ = inst
-	_, err = s.enqueueDeployment(ctx, sv.ID, envID, "move", by)
-	return err
+	if update != "" {
+		if err := s.takeUpdatedImage(ctx, sv, envID, inst, update, by); err != nil {
+			return err
+		}
+	}
+	dep, err := s.enqueueDeployment(ctx, sv.ID, envID, "move", by)
+	if err != nil {
+		return err
+	}
+	if update != "" {
+		s.deployer.logf(dep.ID, "build", "%s cannot run %s, so the database moves onto this release's build of it, %s",
+			target.Name, imageName(inst.Config.Source.Image), update)
+	}
+	// Should it fail to start there, it goes back to its data on the source (ADR 0089).
+	if src, err := s.store.GetNode(ctx, source); err == nil {
+		go s.watchMove(sv, envID, vol, src, target, dep.ID, by)
+	}
+	return nil
 }
 
 // takesWork reports whether a server is picked for work on its own: new services, replicas,

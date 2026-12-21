@@ -15,6 +15,25 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **Moving a database to a server that cannot run its image.** A move now asks the target for the
+  image before it stops anything, and refuses with the reason when the target cannot run it. A
+  database created while an installation was built from source runs an image only its first server
+  has; moved to another server, or to a Mac, it now moves onto this release's image of the same
+  PostgreSQL major, as Settings → Database → Update does. Before, it stopped, copied its data and
+  then could not start, and stayed down.
+- **A move that does not start goes back by itself.** If a service fails to start on its new server
+  after its data was copied, it runs again on its old server with the data it had there, and
+  moving it back by hand no longer needs it to be running.
+- **Images on servers of different processors.** An image Servera built is copied only to servers
+  of the same processor (a Mac is `arm64`, most VPSs `amd64`); elsewhere the same code is built
+  again. An image with no build for a server's processor says so before it starts.
+
+### Upgrade notes
+
+- Nothing to do. The servers' agents report an image's processor once they are upgraded too.
+
 ## v0.1.0-rc.32 (2026-12-21)
 
 Your own Mac can be a server in one click, previews can start their databases from a backup, six

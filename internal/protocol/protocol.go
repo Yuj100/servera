@@ -1100,6 +1100,9 @@ type InspectImageResult struct {
 	// Digest is the registry digest of the image ("sha256:…"), when the node knows it: the
 	// deployment then runs exactly that image everywhere. Older agents leave it empty.
 	Digest string `json:"digest,omitempty"`
+	// Architecture is the processor the image was built for ("amd64", "arm64"). Older agents
+	// leave it empty.
+	Architecture string `json:"architecture,omitempty"`
 }
 
 // VolumeReceiveRequest starts a receiver that writes an incoming tar stream into an empty

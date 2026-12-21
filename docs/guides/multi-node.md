@@ -99,6 +99,13 @@ loads a copy only after its SHA-256 matches the sender's. The deploy log says wh
 a copy that fails is a warning and does not affect the deployment. Images from registries are not
 copied: each node pulls them by digest. Design: [ADR 0031](../adr/0031-surviving-a-node-loss.md).
 
+Servers of different processors can share an installation (a Mac, which is `arm64`, beside an
+`amd64` VPS). A built image is copied only to servers of the processor it was built for; elsewhere
+the same commit or upload is built again. An image from a registry runs where it has a build for
+the server's processor: Servera's own images (Postgres, the edge, the agent) have `amd64` and
+`arm64` builds, and an image with only one says so before anything starts
+([ADR 0089](../adr/0089-moves-that-cannot-fail-halfway.md)).
+
 ## Disk: old images
 
 Every deploy of a service Servera builds leaves an image, and with several servers a copy on a
@@ -119,9 +126,18 @@ Service → Settings → **Node → Move to…**
   upload is built again on the target.
 - **With a volume:** a backup is taken (databases), the service stops, the volume is streamed directly to
   the target node over the mesh, checked with SHA-256, and the service starts there. If anything fails,
-  the service restarts on its old node with its untouched volume. The old copy stays on the previous
-  node for a day, so moving back within it overwrites that copy, and is then removed
-  ([ADR 0039](../adr/0039-removing-deleted-volumes.md)).
+  the service restarts on its old node with its untouched volume, also when it fails to start on the
+  target after the copy. The old copy stays on the previous node for a day, so moving back within it
+  overwrites that copy, and is then removed
+  ([ADR 0039](../adr/0039-removing-deleted-volumes.md)). Moving back to it a service that has not
+  run since it moved takes no backup and no copy: that copy is current.
+
+Before anything stops, the target is asked for the service's image and must be able to run it;
+otherwise the move is refused with the reason, and nothing changes. A database on an older image
+of Servera's own (one built on a server of an installation once built from source, which only that
+server has) moves onto this release's build of the same PostgreSQL major, as Settings → Database →
+Update would, when the target can run that
+([ADR 0089](../adr/0089-moves-that-cannot-fail-halfway.md)).
 
 Downtime for a database move is the time to copy its volume.
 

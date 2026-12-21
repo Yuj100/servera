@@ -103,6 +103,11 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	if !ok {
 		return res, errors.New("the target node is offline or cannot copy images")
 	}
+	// An image runs on the processor it was built for: a server of another is given a build of its
+	// own instead (ADR 0089).
+	if !sameArch(src, dst) {
+		return res, fmt.Errorf("the image was built on %s for %s processors, and %s's is %s", src.Name, nodeArch(src), dst.Name, nodeArch(dst))
+	}
 	token := hex.EncodeToString(randomBytes(24))
 	listen := fmt.Sprintf("10.127.0.%d:%d", *dst.MeshIndex, 52000+int(randomBytes(1)[0]))
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
@@ -181,7 +186,8 @@ func (s *Server) keepSpareImage(dep Deployment) {
 		return // none recorded (nothing to copy from) or already two
 	}
 	from := holders[0]
-	if _, ok := s.copyableNode(ctx, from); !ok {
+	src, ok := s.copyableNode(ctx, from)
+	if !ok {
 		return
 	}
 	var candidates []uuid.UUID
@@ -189,7 +195,8 @@ func (s *Server) keepSpareImage(dep Deployment) {
 		if id == from {
 			continue
 		}
-		if n, ok := s.copyableNode(ctx, id); ok && n.takesWork() {
+		// A spare runs only on a server of the processor it was built for (ADR 0089).
+		if n, ok := s.copyableNode(ctx, id); ok && n.takesWork() && sameArch(src, n) {
 			candidates = append(candidates, id)
 		}
 	}

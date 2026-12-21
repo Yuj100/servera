@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -788,7 +789,14 @@ func (r *Runtime) InspectImage(ctx context.Context, ref string, pull bool, auth 
 	if err != nil {
 		return nil, err
 	}
-	res := &protocol.InspectImageResult{ExposedPorts: []int{}, Digest: repoDigest(ref, insp.RepoDigests)}
+	// An image of one processor only runs on a server of another as far as its first instruction:
+	// a server of each kind joins one installation (a Mac beside a VPS, ADR 0088). Say so before
+	// anything starts.
+	if a := insp.Architecture; a != "" && a != goruntime.GOARCH {
+		return nil, fmt.Errorf("%s is built for %s processors, and this server's is %s: run it on an %s server, "+
+			"or pick a tag or image built for %s", ref, a, goruntime.GOARCH, a, goruntime.GOARCH)
+	}
+	res := &protocol.InspectImageResult{ExposedPorts: []int{}, Digest: repoDigest(ref, insp.RepoDigests), Architecture: insp.Architecture}
 	if insp.Config != nil {
 		for p := range insp.Config.ExposedPorts {
 			port, proto, _ := strings.Cut(string(p), "/")

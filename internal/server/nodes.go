@@ -101,6 +101,10 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "an installation reached through a Cloudflare tunnel runs on one server for now")
 		return
 	}
+	if s.private() {
+		writeError(w, http.StatusConflict, errPrivate("servers can join it"))
+		return
+	}
 	var in createNodeRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)

@@ -99,6 +99,9 @@ type Config struct {
 	// Tunnel is "cloudflare" for an installation with no public server (ADR 0086): the control
 	// plane keeps a Cloudflare Tunnel and a record for every hostname it serves.
 	Tunnel string
+	// Door is "none" for an installation that starts private (ADR 0099): stored on the first start,
+	// ignored after that.
+	Door string
 	// TunnelImage is the cloudflared image the control plane's server runs the connector with.
 	TunnelImage string
 	// CloudflareToken is the installer's token, stored as the installation's Cloudflare token on
@@ -139,6 +142,7 @@ type Server struct {
 	domainSnap     atomic.Pointer[domainNames]
 	domainMoveKick chan struct{}
 	freeNames      freeNameKeeper // the free name's renewals (ADR 0094)
+	doorKind       atomic.Pointer[string]
 	github         *ghClient
 	cli            *cliLogins
 	monitors       *monitorTracker
@@ -223,7 +227,12 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 
 // Run serves the API and runs background loops until ctx is cancelled.
 func (s *Server) Run(ctx context.Context) error {
-	if err := s.waitForDomains(ctx); err != nil {
+	// Both are read before anything is served or planned: an edge told of a public installation
+	// orders certificates at once.
+	if err := s.waitFor(ctx, s.loadDomains); err != nil {
+		return err
+	}
+	if err := s.waitFor(ctx, s.loadDoor); err != nil {
 		return err
 	}
 	if err := s.initSetupToken(ctx); err != nil {

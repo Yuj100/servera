@@ -1,6 +1,6 @@
 # 0097. The public door: publishing from a computer at home
 
-- **Status:** Accepted; the Cloudflare path proven by experiment, not built yet
+- **Status:** Accepted; the door `none` is built ([ADR 0099](0099-a-private-installation-on-your-mac.md)); the Cloudflare path is proven by experiment, not built yet
 - **Date:** 2026-12-21
 - **Refines:** [0085 Servers without a public address](0085-servers-without-a-public-address.md), [0086 An installation with no public server](0086-an-installation-with-no-public-server.md), [0094 A free name for every installation](0094-a-free-name-for-every-installation.md)
 

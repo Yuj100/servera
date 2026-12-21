@@ -93,7 +93,7 @@ func TestEdgeForwardAuth(t *testing.T) {
 		`"Host":["panel.example.com"]`,
 		`"dial":"servera-server:8080"`,
 		`"uri":"/api/edge/check"`,
-		`"X-Servera-Host":["{http.request.host}"]`,
+		`"X-Servera-Host":["{http.request.hostport}"]`,
 		`"handle_response":[{"match":{"status_code":[2]},"routes":[]}]`,
 	} {
 		if !strings.Contains(s, want) {

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -130,12 +131,12 @@ func safePath(p string) string {
 
 // edgeCheck answers the edge: 204 lets the request through; anything else goes to the visitor.
 func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
-	host := strings.ToLower(r.Header.Get("X-Servera-Host"))
+	host, port := strings.ToLower(r.Header.Get("X-Servera-Host")), ""
 	if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.Contains(host[i:], "]") {
-		host = host[:i]
+		host, port = host[:i], host[i:]
 	}
 	uri := safePath(r.Header.Get("X-Servera-Uri"))
-	d, err := s.store.DomainByHost(r.Context(), host)
+	d, err := s.domainServed(r.Context(), host)
 	if err != nil {
 		// Not a domain of ours: never let it through on a guess.
 		http.Error(w, "Not found.\n", http.StatusNotFound)
@@ -170,7 +171,11 @@ func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	// Not signed in for this host: to the dashboard, which sends the visitor back. A request that
 	// is not a page (an API call, a POST) is refused instead: a redirect would only confuse it.
-	signin := s.publicURL() + "/api/edge/signin?" + url.Values{"host": {host}, "path": {uri}}.Encode()
+	dashboard := s.publicURL()
+	if s.private() { // the dashboard's local name, at the same edge
+		dashboard = "http://" + s.names().localHost(s.panelDomain()) + port
+	}
+	signin := dashboard + "/api/edge/signin?" + url.Values{"host": {host}, "path": {uri}}.Encode()
 	method := r.Header.Get("X-Servera-Method")
 	if (method == "" || method == http.MethodGet || method == http.MethodHead) && !strings.Contains(r.Header.Get("Accept"), "application/json") {
 		http.Redirect(w, r, signin, http.StatusFound)
@@ -185,7 +190,7 @@ func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
 func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 	host := strings.ToLower(r.URL.Query().Get("host"))
 	path := safePath(r.URL.Query().Get("path"))
-	d, err := s.store.DomainByHost(r.Context(), host)
+	d, err := s.domainServed(r.Context(), host)
 	if err != nil || !d.Protected {
 		http.Error(w, "This address is not protected by Servera.\n", http.StatusNotFound)
 		return
@@ -202,13 +207,18 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(host + " is open only to people who can see its project in Servera. Ask an admin of the project to invite you.\n"))
 		return
 	}
-	scheme := "https://"
-	if s.tlsMode(host) == "none" {
+	scheme, port := "https://", ""
+	if s.routeTLS(host) == "none" {
 		scheme = "http://"
+	}
+	if s.private() { // the computer's edge is on a port of its own, which this request came through
+		if _, p, err := net.SplitHostPort(r.Host); err == nil {
+			port = ":" + p
+		}
 	}
 	grant := s.sealEdgeToken(edgeToken{Kind: "grant", Host: host, User: p.UserID, Expiry: time.Now().Add(edgeGrantTTL).Unix(), Path: path})
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, scheme+host+edgeAuthPath+"?"+url.Values{"token": {grant}}.Encode(), http.StatusFound)
+	http.Redirect(w, r, scheme+host+port+edgeAuthPath+"?"+url.Values{"token": {grant}}.Encode(), http.StatusFound)
 }
 
 var domainRoutes = []route{
@@ -282,7 +292,7 @@ func (s *Server) patchDomain(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, &sv.ProjectID, "domain.rate_limit", "domain", &d.ID, map[string]any{"hostname": d.Hostname, "rateLimit": rl})
 	}
 	s.hub.PushAll(r.Context()) // the edges change at once
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, s.withLocalHost(d))
 }
 
 // edgeAuthURL is where a node's edge asks about protected requests: the dashboard's upstream on

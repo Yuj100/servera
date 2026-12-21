@@ -12,7 +12,7 @@ import { useDeployChanges } from '@/lib/queries'
 import { serviceKindLabel } from '@/lib/serviceKind'
 import type { CanvasService, Environment } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
-import { primaryDomain } from '@/lib/domainState'
+import { domainHref, openHost, primaryDomain } from '@/lib/domainState'
 import { DatabaseTab } from '../database/DatabaseTab'
 import { CodeTab } from '../functions/CodeTab'
 import { BackupsTab } from './BackupsTab'
@@ -184,12 +184,12 @@ export function ServicePanel({
               <>
                 <span aria-hidden>·</span>
                 <a
-                  href={`${domain.hostname.endsWith('.localhost') ? 'http' : 'https'}://${domain.hostname}`}
+                  href={domainHref(domain)}
                   target="_blank"
                   rel="noreferrer noopener"
                   className="inline-flex min-w-0 items-center gap-1 text-fg hover:underline"
                 >
-                  <span className="truncate">{domain.hostname}</span>
+                  <span className="truncate">{openHost(domain)}</span>
                   <ExternalLink className="size-3 shrink-0 text-fg-muted" />
                 </a>
               </>

@@ -321,7 +321,8 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 				// so a request can be found in the HTTP logs (servera logs --http --request-id).
 				"headers": obj{
 					"request": obj{"set": obj{
-						"X-Forwarded-Host": []string{"{http.request.host}"},
+						// With its port: the address in the visitor's browser, which apps compare its Origin with.
+						"X-Forwarded-Host": []string{"{http.request.hostport}"},
 						"X-Request-Id":     []string{"{http.request.uuid}"},
 					}},
 					"response": obj{"set": obj{"X-Request-Id": []string{"{http.request.uuid}"}}},
@@ -543,7 +544,7 @@ func forwardAuth(authURL, scheme string) (obj, bool) {
 		"headers": obj{"request": obj{"set": obj{
 			// The control plane is reached by its own name, not the protected host's.
 			"Host":             []string{u.Host},
-			"X-Servera-Host":   []string{"{http.request.host}"},
+			"X-Servera-Host":   []string{"{http.request.hostport}"},
 			"X-Servera-Uri":    []string{"{http.request.uri}"},
 			"X-Servera-Proto":  []string{scheme},
 			"X-Servera-Method": []string{"{http.request.method}"},

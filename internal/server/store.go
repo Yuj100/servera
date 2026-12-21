@@ -372,6 +372,9 @@ type Domain struct {
 	// PreviousHostname is the name it had under the apps domain before a move; it is served too
 	// until the old names are retired (ADR 0095).
 	PreviousHostname string `json:"previousHostname,omitempty"`
+	// LocalHostname is where it opens on the installation's own computer while nothing is published
+	// (ADR 0099), as plain HTTP on the port the edge has there. Filled in by the API.
+	LocalHostname string `json:"localHostname,omitempty"`
 	// RateLimit turns away a client address's requests beyond it with 429, at the edge (ADR 0063).
 	RateLimit *protocol.RateLimit `json:"rateLimit,omitempty"`
 }

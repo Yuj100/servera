@@ -232,10 +232,10 @@ func (s *Server) loadDomains(ctx context.Context) bool {
 	return true
 }
 
-// waitForDomains reads the stored pair before anything is served: serving the configured pair
-// meanwhile would, after a move, route the old names and generate addresses under them.
-func (s *Server) waitForDomains(ctx context.Context) error {
-	for !s.loadDomains(ctx) {
+// waitFor reads a stored setting before anything is served: serving the configured domains
+// meanwhile, say, would after a move route the old names and generate addresses under them.
+func (s *Server) waitFor(ctx context.Context, load func(context.Context) bool) error {
+	for !load(ctx) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -443,6 +443,9 @@ var (
 func (s *Server) stageMove(ctx context.Context, target domainPair, origin string) error {
 	if s.cfg.PublicURL != "" {
 		return errors.New("the dashboard address is fixed by SERVERA_PUBLIC_URL")
+	}
+	if s.private() {
+		return errors.New(errPrivate("its domains can move")) // a move is proven from outside
 	}
 	if problems, _ := s.checkPair(ctx, target); len(problems) > 0 {
 		return fmt.Errorf("%s", problems[0].Message)

@@ -60,7 +60,7 @@ func (s *Store) deleteGitHook(ctx context.Context, connID uuid.UUID, repo string
 // gitHookTarget is where a connection's server delivers push events, when it can reach the
 // installation: from the internet, or from the same private network.
 func (s *Server) gitHookTarget(c GitConnection) (string, bool) {
-	if !s.reachableFromInternet() && !privateConn(c) {
+	if s.private() || !s.reachableFromInternet() && !privateConn(c) {
 		return "", false
 	}
 	return s.publicURL() + "/api/v1/git/" + c.ID.String() + "/push", true

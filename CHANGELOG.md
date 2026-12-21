@@ -15,6 +15,14 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
+  under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
+  publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
+  ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
+- `install.sh --node-name` names the server.
+
 ### Fixed
 
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's

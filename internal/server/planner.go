@@ -707,7 +707,10 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if names.own(dom.Hostname) || (s.storageEnabled() && names.reserved(dom.Hostname)) {
 				continue // Servera's own hosts never go to a service (the API refuses them too)
 			}
-			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.tlsMode(dom.Hostname),
+			if s.private() && strings.HasSuffix(dom.Hostname, ".localhost") {
+				continue // an imported one: those names are the twins of the others (withLocalRoutes)
+			}
+			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.routeTLS(dom.Hostname),
 				ServiceID: dom.ServiceID.String(), EnvironmentID: dom.EnvironmentID.String(), RateLimit: dom.RateLimit, Asleep: asleep, Unavailable: unavailable}
 			if dom.Protected {
 				// An edge that cannot ask would serve it to anyone: it gets no route at all (ADR 0058).
@@ -720,7 +723,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			// After the apps domain moved, the old name answers too, until it is retired (ADR 0095).
 			if dom.PreviousHostname != "" && !names.own(dom.PreviousHostname) && !(s.storageEnabled() && names.reserved(dom.PreviousHostname)) {
 				twin := route
-				twin.Host, twin.TLS = dom.PreviousHostname, s.tlsMode(dom.PreviousHostname)
+				twin.Host, twin.TLS = dom.PreviousHostname, s.routeTLS(dom.PreviousHostname)
 				ds.Routes = append(ds.Routes, twin)
 			}
 		}
@@ -742,15 +745,23 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 		// The dashboard, and while a move is proven or its old names still served, those names too.
 		for _, h := range []string{names.Panel, names.StagedPanel, names.CheckHost, names.PrevPanel} {
 			if h != "" {
-				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: s.tlsMode(h)})
+				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: s.routeTLS(h)})
 			}
 		}
 		if s.storageEnabled() {
 			for _, b := range []string{names.Base, names.PrevBase} {
 				if b != "" {
-					ds.Routes = append(ds.Routes, protocol.Route{Host: "s3." + b, Upstreams: []string{s.cfg.StorageGatewayUpstream}, TLS: s.tlsMode("s3." + b)})
+					ds.Routes = append(ds.Routes, protocol.Route{Host: "s3." + b, Upstreams: []string{s.cfg.StorageGatewayUpstream}, TLS: s.routeTLS("s3." + b)})
 				}
 			}
+		}
+	}
+	if s.private() {
+		ds.Routes = withLocalRoutes(ds.Routes, names)
+		if s.storageEnabled() {
+			// No name of the installation resolves anywhere yet: apps reach their buckets at the edge
+			// inside their own networks.
+			ds.EdgeAliases = []string{s.storageHost()}
 		}
 	}
 

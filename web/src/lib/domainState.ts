@@ -31,6 +31,27 @@ export function dnsState(state: DomainDNSState | undefined, provider?: string): 
   }
 }
 
+/** The name a domain opens under: on a private installation (ADR 0099), its name on that computer. */
+export function openHost(d: Pick<Domain, 'hostname' | 'localHostname'>): string {
+  return d.localHostname ?? d.hostname
+}
+
+/**
+ * Where a domain opens. A private installation's local names are on the port its edge has on that
+ * computer, which is the dashboard's own when it is opened under .localhost too.
+ */
+export function domainHref(d: Pick<Domain, 'hostname' | 'localHostname'>): string {
+  const host = openHost(d)
+  if (!host.endsWith('.localhost')) return `https://${host}`
+  const { hostname, port } = window.location
+  return `http://${host}${d.localHostname && port && hostname.endsWith('.localhost') ? `:${port}` : ''}`
+}
+
+/** What is copied for a domain: its name, or the whole address while only this computer knows it. */
+export function domainCopy(d: Pick<Domain, 'hostname' | 'localHostname'>): string {
+  return d.localHostname ? domainHref(d) : d.hostname
+}
+
 /** Whether requests to the domain reach the service: its DNS points here (or it is a local address). */
 function serves(d: Pick<Domain, 'dns'>): boolean {
   const s = d.dns?.state

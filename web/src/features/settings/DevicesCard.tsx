@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { relativeTime } from '@/lib/format'
@@ -29,13 +30,29 @@ export function DevicesCard() {
       void qc.invalidateQueries({ queryKey: keys.devices })
     },
   })
+  // A private installation (ADR 0099) answers on its own computer only: a phone would not find it.
+  const isPrivate = useQuery({ queryKey: keys.me, queryFn: api.me }).data?.door === 'none'
   const list = devices.data ?? []
   return (
     <Section
       title="Apps"
       count={list.length || undefined}
       info="The Servera app on your iPhone or Mac. Each signs in on its own, and stops the moment you unpair it."
-      action={<Button size="sm" onClick={() => setConnecting(true)}>Connect an App</Button>}
+      action={
+        isPrivate ? (
+          <Tooltip content="An app can connect once this installation is published.">
+            <span>
+              <Button size="sm" disabled>
+                Connect an App
+              </Button>
+            </span>
+          </Tooltip>
+        ) : (
+          <Button size="sm" onClick={() => setConnecting(true)}>
+            Connect an App
+          </Button>
+        )
+      }
     >
       {devices.isPending ? (
         <SkeletonRows rows={1} />

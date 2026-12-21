@@ -258,7 +258,9 @@ func (h *connHost) commitChecks(ctx context.Context, commit string) ([]ciCheck, 
 	return checks, err
 }
 
-func (h *connHost) linksOpen() bool { return h.s.reachableFromInternet() || privateConn(h.c) }
+func (h *connHost) linksOpen() bool {
+	return !h.s.private() && (h.s.reachableFromInternet() || privateConn(h.c))
+}
 
 func (h *connHost) changeName() string {
 	if h.c.Kind == gitKindGitLab {

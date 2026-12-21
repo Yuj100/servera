@@ -1,0 +1,157 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+
+	"github.com/servera-build/servera/internal/protocol"
+)
+
+// The public door (ADR 0097) is how visitors reach the installation. None is a private
+// installation (ADR 0099): a computer at home before anything is published. It has its names, held
+// at the names service without records, and asks for no certificate. Its edge listens on the
+// computer only, where every address also opens under .localhost as plain HTTP.
+
+const settingDoor = "door"
+
+const (
+	doorNone       = "none"
+	doorAddress    = "address"    // the server's own public address
+	doorCloudflare = "cloudflare" // a tunnel in the owner's account (ADR 0086)
+)
+
+type doorSetting struct {
+	Kind string `json:"kind"`
+}
+
+// loadDoor reads the stored door, seeding it from SERVERA_DOOR the first time. False says it could
+// not be read and the caller tries again: guessing "public" would have the edge order a certificate
+// for a private installation.
+func (s *Server) loadDoor(ctx context.Context) bool {
+	var d doorSetting
+	switch err := s.store.GetSetting(ctx, settingDoor, &d); {
+	case errors.Is(err, ErrNotFound):
+		if s.cfg.Door != doorNone {
+			d.Kind = doorAddress // every installation from before there was a choice
+			break
+		}
+		d.Kind = doorNone
+		if err := s.store.SetSetting(ctx, settingDoor, d); err != nil {
+			s.log.Warn("door: keep the installer's choice; trying again", "err", err)
+			return false
+		}
+	case err != nil:
+		s.log.Warn("door: read the setting; trying again", "err", err)
+		return false
+	}
+	s.doorKind.Store(&d.Kind)
+	return true
+}
+
+// door is how visitors reach the installation.
+func (s *Server) door() string {
+	if s.tunnelEnabled() {
+		return doorCloudflare
+	}
+	if k := s.doorKind.Load(); k != nil {
+		return *k
+	}
+	return doorAddress
+}
+
+// private: nothing is published, every address opens on the server itself only.
+func (s *Server) private() bool { return s.door() == doorNone }
+
+// errPrivate is why something that needs visitors from outside is refused, what being its subject.
+func errPrivate(what string) string {
+	return "this installation is private, on this computer only: " + what + " once it is published"
+}
+
+// routeTLS is how a route is served: as plain HTTP while the installation is private, so its edge
+// asks for no certificate. Addresses shown and stored keep their public form (tlsMode).
+func (s *Server) routeTLS(host string) string {
+	if s.private() {
+		return "none"
+	}
+	return s.tlsMode(host)
+}
+
+// localHost is the name a host also answers to on the computer of a private installation: a name
+// under the apps domain by its own label (shop.k7f3q.servera.run → shop.localhost), any other in
+// full (shop.example → shop.example.localhost). hostOfLocal is the way back.
+func (n domainNames) localHost(host string) string {
+	if strings.HasSuffix(host, ".localhost") {
+		return host
+	}
+	if label, ok := strings.CutSuffix(host, "."+n.Base); ok && n.Base != "" && label != "*" && !strings.Contains(label, ".") {
+		return label + ".localhost"
+	}
+	return host + ".localhost"
+}
+
+func (n domainNames) hostOfLocal(local string) string {
+	host, ok := strings.CutSuffix(local, ".localhost")
+	if !ok {
+		return local
+	}
+	if !strings.Contains(host, ".") {
+		return host + "." + n.Base
+	}
+	return host
+}
+
+// domainServed is the domain a request's host is served by, under its own name or, while private,
+// its local one.
+func (s *Server) domainServed(ctx context.Context, host string) (Domain, error) {
+	d, err := s.store.DomainByHost(ctx, host)
+	if errors.Is(err, ErrNotFound) && s.private() {
+		return s.store.DomainByHost(ctx, s.names().hostOfLocal(host))
+	}
+	return d, err
+}
+
+// withLocalRoutes adds each route's twin under .localhost: the same route, so sign-in, limits, sleep
+// and logs are the same through either name.
+func withLocalRoutes(routes []protocol.Route, names domainNames) []protocol.Route {
+	taken := map[string]bool{}
+	for _, r := range routes {
+		taken[r.Host] = true
+	}
+	for _, r := range routes[:len(routes):len(routes)] {
+		r.Host = names.localHost(r.Host)
+		if !taken[r.Host] {
+			taken[r.Host] = true
+			routes = append(routes, r)
+		}
+	}
+	return routes
+}
+
+// requestURL is this installation's address as the caller reached it, for links that must come back
+// to the same browser. While private, the public address leads nowhere, so the computer's own is
+// used; a Host that is not the computer's own is never believed.
+func (s *Server) requestURL(r *http.Request) string {
+	if s.private() && localRequestHost(r.Host) {
+		return "http://" + r.Host
+	}
+	return s.publicURL()
+}
+
+func localRequestHost(hostport string) bool {
+	if !requestHostRe.MatchString(hostport) { // it also goes into /cli/install.sh
+		return false
+	}
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}

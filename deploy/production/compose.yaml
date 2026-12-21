@@ -66,6 +66,8 @@ services:
       SERVERA_TUNNEL: ${SERVERA_TUNNEL:-}
       SERVERA_TUNNEL_IMAGE: ${SERVERA_TUNNEL_IMAGE:-cloudflare/cloudflared:2025.11.1}
       SERVERA_CLOUDFLARE_TOKEN: ${SERVERA_CLOUDFLARE_TOKEN:-}
+      # "none" starts the installation private (ADR 0099); read once, on the first start.
+      SERVERA_DOOR: ${SERVERA_DOOR:-}
       SERVERA_FREE_NAME: ${SERVERA_FREE_NAME:-}
       SERVERA_FREE_NAME_KEY: ${SERVERA_FREE_NAME_KEY:-}
       SERVERA_NAMES_URL: ${SERVERA_NAMES_URL:-https://names.servera.build}

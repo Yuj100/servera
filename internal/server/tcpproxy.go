@@ -205,6 +205,9 @@ func tcpProxyName(slug string, p TCPProxy) string {
 // planTCPProxies returns the public proxies for deployments that run on this node. Only
 // the node running a service's containers publishes its ports.
 func (s *Server) planTCPProxies(ctx context.Context, plan []planDeployment, nodeID uuid.UUID) ([]protocol.Proxy, error) {
+	if s.private() {
+		return nil, nil
+	}
 	all, err := s.store.AllTCPProxies(ctx)
 	if err != nil || len(all) == 0 {
 		return nil, err
@@ -304,6 +307,10 @@ func (s *Server) createTCPProxy(w http.ResponseWriter, r *http.Request) {
 	// A Cloudflare tunnel carries HTTP only (ADR 0086).
 	if s.tunnelEnabled() {
 		writeError(w, http.StatusConflict, "this installation is reached through a Cloudflare tunnel, which carries HTTP only: TCP proxies need a server with a public address")
+		return
+	}
+	if s.private() {
+		writeError(w, http.StatusConflict, errPrivate("a TCP proxy can be added"))
 		return
 	}
 	// A TCP proxy is published on the server its service runs on; one behind a router has no

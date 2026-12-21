@@ -4979,6 +4979,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "generated" | "custom";
+            localHostname?: string;
             previousHostname?: string;
             protected: boolean;
             rateLimit?: components["schemas"]["RateLimit"];
@@ -5715,6 +5716,8 @@ export interface components {
         };
         MeResponse: {
             baseDomain: string;
+            /** @enum {string} */
+            door: "none" | "address" | "cloudflare";
             invitations: components["schemas"]["MyInvitation"][];
             user: components["schemas"]["User"];
             workspaces: components["schemas"]["Workspace"][];

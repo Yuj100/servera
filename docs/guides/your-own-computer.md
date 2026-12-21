@@ -6,13 +6,47 @@ distribution is Ubuntu 24.04 or 26.04, and in a virtual machine otherwise.
 
 | Your computer | How | Checked |
 | --- | --- | --- |
+| Mac, without any server | **Use This Mac** in Servera for Mac, see below | Apple Silicon |
 | Mac, as a server of an installation | One click in Servera for Mac, see below | Apple Silicon, against a development installation |
 | Mac (Apple Silicon or Intel) | An Ubuntu VM with [Lima](https://lima-vm.io) or [Multipass](https://canonical.com/multipass) | Lima on Apple Silicon, see below |
 | Windows 10/11 | An Ubuntu VM with Multipass or Hyper-V | Not yet |
 | Linux, Ubuntu 24.04 or 26.04 | Directly, as on a server ([installation](installation.md)) | Yes (it is the server platform) |
 | Other Linux distributions | An Ubuntu VM (Multipass, or your distribution's virtualization) | Not yet |
 
-## A Mac, in one click
+## Servera on a Mac, without a server
+
+Servera for Mac can make the Mac a whole Servera of its own: your projects run on it, and nobody
+else can reach them until you publish them.
+
+1. Open Servera for Mac and click **Use This Mac**.
+2. Type the email and password of your account. It is made on this Mac and is nowhere else.
+3. Wait a few minutes while Linux is downloaded and Servera is installed. You can close the window;
+   it goes on, also after a restart of the Mac. The first time, macOS may ask you to allow **Servera**
+   under Login Items.
+4. Drop a project folder on the window, or add a repository or a database.
+
+Your installation has a name from the start, such as `k7f3q.servera.run`, but the name leads nowhere
+yet. On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app goes there.
+
+**This Mac**, at the foot of the sidebar, has **Stop** and **Start**, **Keep awake**, and
+**Remove…**, which deletes every project on it.
+
+What to know:
+
+- **This Mac has the only copy** of your projects and their data. Set up off-site backups (Settings →
+  Backups) before you keep anything on it that you would miss. The keys that open those backups are
+  also in the Mac's keychain, as "Servera on this Mac: recovery keys".
+- It runs while you are logged in and the Mac is awake. A closed laptop sleeps, whatever Keep awake
+  says.
+- It takes half of the Mac's CPUs and a quarter of its memory, 16 GB at most. The disk grows as it is
+  used.
+- An app that sends visitors to its own `https://` address, and links to files in a bucket, do not
+  open while it is private.
+- A Mac is either a Servera of its own or a server of another installation, not both.
+
+How it works, and why: [ADR 0099](../adr/0099-a-private-installation-on-your-mac.md).
+
+## A Mac as a server, in one click
 
 Servera for Mac makes the Mac you use it on a server of an installation you administer: its CPUs,
 memory and disk run services, and they answer on the installation's domains through its public
@@ -48,7 +82,7 @@ How it works, and why: [ADR 0088](../adr/0088-a-mac-as-a-server-in-one-click.md)
 
 ## A Mac, with Lima
 
-To run a whole installation on a Mac, or without the app:
+To run it without the app:
 
 Lima installs without an administrator password (`brew install lima`) and runs Ubuntu with Apple's
 own virtualization. Multipass works the same way once installed, but its installer asks for one.

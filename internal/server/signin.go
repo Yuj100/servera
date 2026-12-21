@@ -750,6 +750,10 @@ func (s *Server) createSignInProvider(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSession(w, r) {
 		return
 	}
+	if s.private() { // a provider sends people back to the public address
+		writeError(w, http.StatusConflict, errPrivate("a sign-in provider can be added"))
+		return
+	}
 	var in saveSignInProviderRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)

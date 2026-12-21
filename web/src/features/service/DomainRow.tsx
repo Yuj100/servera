@@ -8,7 +8,7 @@ import { DrawnCheck } from '@/components/ui/DoneButton'
 import { IconButton } from '@/components/ui/IconButton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { domainState } from '@/lib/domainState'
+import { domainCopy, domainHref, domainState, openHost } from '@/lib/domainState'
 import { absoluteDate, relativeTime } from '@/lib/format'
 import { rateLimitLabel } from '@/lib/rateLimit'
 import { useFlash } from '@/lib/motion'
@@ -61,7 +61,7 @@ export function DomainRow({ d, serviceId, envId, onRemove }: { d: Domain; servic
       toast.success(fresh.protected ? `${d.hostname} is open only to this project's team` : `${d.hostname} is open to everyone`)
     },
   })
-  const href = `${d.hostname.endsWith('.localhost') ? 'http' : 'https'}://${d.hostname}`
+  const href = domainHref(d)
   const meta = [d.kind === 'generated' ? 'Generated' : 'Custom', d.targetPort ? `port ${d.targetPort}` : ''].filter(Boolean).join(' · ')
 
   return (
@@ -74,7 +74,7 @@ export function DomainRow({ d, serviceId, envId, onRemove }: { d: Domain; servic
             <span className="block truncate text-lead">{d.hostname}</span>
           ) : (
             <a href={href} target="_blank" rel="noreferrer noopener" className="block truncate text-lead hover:underline">
-              {d.hostname}
+              {openHost(d)}
             </a>
           )}
           <span className="text-caption text-fg-muted">
@@ -109,7 +109,7 @@ export function DomainRow({ d, serviceId, envId, onRemove }: { d: Domain; servic
           </button>
         )}
         <span className="flex items-center opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-          <CopyButton value={d.hostname} label={`Copy ${d.hostname}`} />
+          <CopyButton value={domainCopy(d)} label={`Copy ${d.hostname}`} />
           <IconButton
             size="sm"
             label={d.protected ? 'Open to Everyone' : 'Only This Project’s Team'}

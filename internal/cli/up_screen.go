@@ -203,7 +203,7 @@ func upForPeople(ctx context.Context, tg *target, dir, message string, honourIgn
 	}
 	url := ""
 	if len(tg.service.Domains) > 0 {
-		url = "https://" + tg.service.Domains[0].Hostname
+		url = tg.client.address(tg.service.Domains[0])
 	}
 	p.done("  "+tui.Done(tg.service.Service.Name+" is live", url), "  "+tui.Note("Its logs follow; Ctrl-C stops watching, the service keeps running.", ""), "")
 	_ = tg.client.Stream(ctx, "/services/"+tg.service.Service.ID+"/logs"+q("environment", tg.env.ID, "tail", "50"), func(ev string, data []byte) bool {

@@ -104,6 +104,7 @@ record supersedes an earlier one.
 | [0096](0096-streams-that-outlive-edge-reloads.md) | Streams that outlive edge reloads | Accepted |
 | [0097](0097-the-public-door.md) | The public door: publishing from a computer at home | Accepted |
 | [0098](0098-from-your-computer-to-a-server.md) | From your own computer to a server | Accepted |
+| [0099](0099-a-private-installation-on-your-mac.md) | A private installation on your Mac | Accepted |
 
 ## Template
 

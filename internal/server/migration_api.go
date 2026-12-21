@@ -92,6 +92,10 @@ func (s *Server) postCutover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if s.private() {
+		writeError(w, http.StatusConflict, errPrivate("domains can switch to it"))
+		return
+	}
 	m, err = s.startCutover(r.Context(), principal(r.Context()).UserID, m, envID, in)
 	if err != nil {
 		s.fail(w, err)

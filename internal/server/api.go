@@ -217,6 +217,9 @@ func (s *Server) routes() http.Handler {
 	r.Get("/cli/install.sh", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 		base := s.cfg.PublicURL
+		if s.private() {
+			base = s.requestURL(r) // the public address leads nowhere yet
+		}
 		if base == "" { // the address it was asked at: what the person's browser uses
 			scheme := "https"
 			if r.TLS == nil && r.Header.Get("X-Forwarded-Proto") != "https" {
@@ -409,7 +412,10 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 type meResponse struct {
-	BaseDomain string      `json:"baseDomain"`
+	BaseDomain string `json:"baseDomain"`
+	// Door is how visitors reach the installation: none while it is private, on its own computer
+	// only (ADR 0099).
+	Door       string      `json:"door" enum:"none,address,cloudflare"`
 	User       User        `json:"user"`
 	Workspaces []Workspace `json:"workspaces" nullable:"false"`
 	// Invitations are the open invitations for the account's own address, to join from the
@@ -437,7 +443,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	if invs == nil {
 		invs = []MyInvitation{}
 	}
-	writeJSON(w, http.StatusOK, meResponse{BaseDomain: s.baseDomain(), User: *u, Workspaces: wss, Invitations: invs})
+	writeJSON(w, http.StatusOK, meResponse{BaseDomain: s.baseDomain(), Door: s.door(), User: *u, Workspaces: wss, Invitations: invs})
 }
 
 func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request) {
@@ -938,6 +944,7 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.withCloudflareZones(r.Context(), domains)
+	s.withLocalHosts(domains)
 	cf, _ := s.cloudflare(r.Context())
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
@@ -1952,7 +1959,7 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		if ds, err := s.store.ListDomains(r.Context(), sv.ID, env.ID); err == nil {
 			for _, d := range ds {
 				if d.Kind == "generated" && strings.EqualFold(d.Hostname, host) {
-					writeJSON(w, http.StatusOK, d)
+					writeJSON(w, http.StatusOK, s.withLocalHost(d))
 					return
 				}
 			}
@@ -1967,6 +1974,12 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	if name := strings.TrimPrefix(host, "*."); !hostnameRe.MatchString(name) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid hostname")
+		return
+	}
+	// While private every domain has a name of its own under .localhost, the dashboard and the storage
+	// gateway too: one chosen here could take theirs, and with it a session or an upload (ADR 0099).
+	if s.private() && strings.HasSuffix(host, ".localhost") {
+		writeError(w, http.StatusUnprocessableEntity, "names under .localhost are given by Servera while this installation is private")
 		return
 	}
 	if n := s.names(); host == n.Panel || (host != "" && (host == n.PrevPanel || host == n.StagedPanel || host == n.CheckHost)) {
@@ -2008,7 +2021,7 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_, _ = s.checkDomain(ctx, d)
 	}(d)
-	writeJSON(w, http.StatusCreated, d)
+	writeJSON(w, http.StatusCreated, s.withLocalHost(d))
 }
 
 func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {

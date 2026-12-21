@@ -303,7 +303,7 @@ func tlsProbe(ctx context.Context, host string) (time.Time, error) {
 // domain for a subdomain, A/AAAA records to the server for the zone apex (a CNAME is not
 // allowed there; providers that flatten CNAMEs may take one anyway).
 func (s *Server) records(d Domain, generated string, ours []netip.Addr) []DNSRecord {
-	if d.Kind == "generated" || s.tlsMode(d.Hostname) != "acme" {
+	if s.private() || d.Kind == "generated" || s.tlsMode(d.Hostname) != "acme" {
 		return nil
 	}
 	zone, err := publicsuffix.EffectiveTLDPlusOne(d.Hostname)
@@ -371,7 +371,10 @@ func (s *Server) newDomainChecker(ctx context.Context) domainChecker {
 
 // checkDomain runs one check and stores it.
 func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
-	if s.tunnelEnabled() {
+	if s.private() {
+		now := time.Now()
+		d.DNS = DomainDNS{State: DNSLocal, Detail: "Opens on this computer only, until it is published.", Found: []string{}, CheckedAt: &now}
+	} else if s.tunnelEnabled() {
 		d.DNS = s.checkTunnelDomain(ctx, d.Hostname, httpsThroughProxy)
 	} else {
 		c := s.newDomainChecker(ctx)
@@ -423,7 +426,25 @@ func (s *Server) withRecords(ctx context.Context, ds []Domain) []Domain {
 	for i := range ds {
 		ds[i].Records = s.records(ds[i], generated[ds[i].ServiceID], ours)
 	}
+	s.withLocalHosts(ds)
 	return ds
+}
+
+// withLocalHosts fills in where each domain opens while the installation is private (ADR 0099).
+func (s *Server) withLocalHosts(ds []Domain) {
+	if !s.private() {
+		return
+	}
+	names := s.names()
+	for i := range ds {
+		ds[i].LocalHostname = names.localHost(ds[i].Hostname)
+	}
+}
+
+func (s *Server) withLocalHost(d Domain) Domain {
+	one := []Domain{d}
+	s.withLocalHosts(one)
+	return one[0]
 }
 
 // POST /domains/{domainID}/check runs a check now.
@@ -457,7 +478,7 @@ func (s *Server) recheckDomain(w http.ResponseWriter, r *http.Request) {
 	s.withCloudflareZones(r.Context(), all)
 	for _, x := range all {
 		if x.ID == d.ID {
-			d.Records, d.CloudflareZone = x.Records, x.CloudflareZone
+			d.Records, d.CloudflareZone, d.LocalHostname = x.Records, x.CloudflareZone, x.LocalHostname
 		}
 	}
 	writeJSON(w, http.StatusOK, d)

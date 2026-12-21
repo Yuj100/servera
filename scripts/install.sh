@@ -33,6 +33,10 @@
 #   --free-name           no domain of your own: a free name under servera.run, pointing at this
 #                         server, for the dashboard and its apps (ADR 0094). Move to your own
 #                         domain in Settings → Domains whenever you like
+#   --private             with a free name, nothing published yet: the name leads nowhere, no
+#                         certificate is asked for, and the dashboard and apps open on this machine
+#                         only (ADR 0099). How the Mac app installs Servera
+#   --node-name NAME      this server's name in Servera (default: its hostname)
 #   --panel-domain HOST   dashboard hostname (DNS A/AAAA record must point to this server)
 #   --apps-domain DOMAIN  base domain for generated service domains (wildcard DNS *.DOMAIN)
 #   --email EMAIL         contact for Let's Encrypt (optional)
@@ -76,6 +80,8 @@ NO_PUBLIC=0
 TUNNEL=0
 DEEP_CERTS=0
 FREE_NAME=0
+PRIVATE=0
+NODE_NAME=""
 NAMES_URL=${SERVERA_NAMES_URL:-https://names.servera.build}
 NODE_TOKEN=""
 VERSION_TAG=latest
@@ -277,9 +283,11 @@ while [ $# -gt 0 ]; do
     --no-public-address) NO_PUBLIC=1; shift ;;
     --tunnel)       TUNNEL=1; shift ;;
     --free-name)    FREE_NAME=1; shift ;;
+    --private)      PRIVATE=1; shift ;;
+    --node-name)    NODE_NAME=$2; shift 2 ;;
     --deep-certificates) DEEP_CERTS=1; shift ;;
     --yes|-y)       ASSUME_YES=1; shift ;;
-    -h|--help)      sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help)      sed -n '2,64p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -319,6 +327,11 @@ if [ -f "$SERVERA_DIR/.env" ]; then
   APPS_DOMAIN=${APPS_DOMAIN:-${SERVERA_BASE_DOMAIN:-}}
   EMAIL=${EMAIL:-${SERVERA_ACME_EMAIL:-}}
   UPGRADE=1
+  # An installation that stopped halfway goes on with the name it already has.
+  [ -z "${SERVERA_FREE_NAME:-}" ] || [ -n "$JOIN_URL" ] || FREE_NAME=0
+  # It stays private to the installer: publishing is the dashboard's to do.
+  [ "$PRIVATE" -eq 0 ] || [ "${SERVERA_DOOR:-}" = none ] || die "this server already runs a Servera installation that is not private"
+  [ "${SERVERA_DOOR:-}" != none ] || PRIVATE=1
 else
   UPGRADE=0
 fi
@@ -332,6 +345,13 @@ ask() { # var prompt
     printf -v "$1" '%s' "$v"
   fi
 }
+[ -z "$NODE_NAME" ] || [[ $NODE_NAME =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || die "--node-name takes small letters, digits and hyphens"
+[ -z "$NODE_NAME" ] || [ -z "$JOIN_URL" ] || die "--node-name names a first server; one that joins was named in the dashboard"
+if [ "$PRIVATE" -eq 1 ]; then
+  [ -z "$JOIN_URL" ] || die "--private installs a first server; a server joins with --join"
+  [ "$TUNNEL" -eq 0 ] || die "--private publishes nothing: it does not go with --tunnel"
+  [ "$UPGRADE" -eq 1 ] || FREE_NAME=1
+fi
 if [ -n "$JOIN_URL" ]; then
   [[ $JOIN_URL =~ ^https?:// ]] || die "--join must be the dashboard URL, e.g. https://servera.example.com"
   [ -n "$NODE_TOKEN" ] || die "--node-token is required with --join"
@@ -433,7 +453,7 @@ check_dns() {
     warn "$host resolves to $resolved, but this server's public IP is $PUBLIC_IP"
   fi
 }
-if [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
+if [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ] && [ "$PRIVATE" -eq 0 ]; then
   [ -n "$PUBLIC_IP" ] || die "could not determine this server's public IPv4 address (needed for the node mesh)"
   # Not proof (a cloud server's public address is often not on its interface either), but the
   # usual sign of a machine behind a router, which the other servers cannot reach.
@@ -445,7 +465,7 @@ if [ "$NO_PUBLIC" -eq 0 ] && [ "$TUNNEL" -eq 0 ]; then
     warn "$PUBLIC_IP is not on any of this machine's interfaces. If it is behind a router (at home, in an office), the free name opens from outside only once the router forwards TCP 80 and 443 to it"
   fi
 fi
-if [ -z "$JOIN_URL" ] && [ "$TUNNEL" -eq 0 ] && [ "$FREE_NAME" -eq 0 ]; then
+if [ -z "$JOIN_URL" ] && [ "$TUNNEL" -eq 0 ] && [ "$FREE_NAME" -eq 0 ] && [ "$PRIVATE" -eq 0 ]; then
   check_dns "$PANEL_DOMAIN"
   check_dns "servera-dns-check.$APPS_DOMAIN"
 fi
@@ -462,11 +482,15 @@ if [ "$UI" -eq 1 ]; then
     scheme=$( { [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = none ] && [ "$TUNNEL" -eq 0 ]; } && echo http || echo https )
     shown_panel=$PANEL_DOMAIN shown_apps=$APPS_DOMAIN
     [ "$FREE_NAME" -eq 0 ] || shown_panel="<free name>.servera.run" shown_apps="<free name>.servera.run"
+    how=""
+    if [ "$PRIVATE" -eq 1 ]; then how="${D}opens     ${R} on this machine only, until it is published"
+    elif [ "$TUNNEL" -eq 1 ]; then how="${D}reached via${R} a Cloudflare Tunnel"
+    elif [ -n "$EMAIL" ]; then how="${D}email     ${R} $EMAIL"; fi
     header "${B}Servera${R}" "${D}$images${R}" "" \
       "$( [ "$UPGRADE" -eq 1 ] && echo Upgrading || echo Installing ) on ${B}$(hostname -s)${R}  ${D}${PRETTY_NAME:-Ubuntu}, $ARCH, $((MEM_MB / 1024 + (MEM_MB % 1024 > 512))) GB${R}" \
       "${D}dashboard ${R} $scheme://$shown_panel$( [ "$FREE_NAME" -eq 1 ] && printf '  %s' "${D}(given when you continue)${R}" )" \
       "${D}apps      ${R} https://<service>-<project>.$shown_apps" \
-      "$( [ "$TUNNEL" -eq 1 ] && echo "${D}reached via${R} a Cloudflare Tunnel" || { [ -n "$EMAIL" ] && echo "${D}email     ${R} $EMAIL"; } )" \
+      "$how" \
       "${D}data      ${R} $SERVERA_DIR, $DATA_DIR"
   fi
 else
@@ -483,7 +507,7 @@ else
 
   Servera $( [ "$UPGRADE" -eq 1 ] && echo upgrade || echo installation )
     dashboard     $( { [ "${TLS_MODE:-${SERVERA_TLS_MODE:-acme}}" = none ] && [ "$TUNNEL" -eq 0 ]; } && echo http || echo https )://${PANEL_DOMAIN:-<free name>.servera.run}
-    app domains   https://<service>-<project>.${APPS_DOMAIN:-<free name>.servera.run}$( [ "$TUNNEL" -eq 1 ] && printf '\n    reached via   a Cloudflare Tunnel (no public address; HTTP only, under Cloudflare'"'"'s terms)' )
+    app domains   https://<service>-<project>.${APPS_DOMAIN:-<free name>.servera.run}$( [ "$TUNNEL" -eq 1 ] && printf '\n    reached via   a Cloudflare Tunnel (no public address; HTTP only, under Cloudflare'"'"'s terms)' )$( [ "$PRIVATE" -eq 1 ] && printf '\n    opens         on this machine only, until it is published' )
     ACME email    $EMAIL
     images        $( [ "$BUILD" -eq 1 ] && echo "built from $REPO @ $REF" || echo "$REGISTRY-*:$VERSION_TAG" )
     directory     $SERVERA_DIR (config), $DATA_DIR (backups, builds)
@@ -511,6 +535,9 @@ apt_get() {
         # In a terminal the spinner keeps turning; the step's own detail stays.
         [ "$i" -eq 1 ] && [ "$UI" -eq 0 ] && log "Waiting for another package manager (unattended upgrades) to finish"
         sleep 10 ;;
+      # An earlier run was cut off in the middle of a package: finish that one first.
+      *"dpkg was interrupted"*)
+        dpkg --configure -a --force-confold </dev/null >/dev/null 2>&1 || sleep 10 ;;
       *) printf '%s\n' "$out" >&2; return "$rc" ;;
     esac
   done
@@ -520,7 +547,8 @@ apt_get() {
 
 # ---- 2. Docker ---------------------------------------------------------------------------
 
-if ! command -v docker >/dev/null 2>&1; then
+# Asked for what is used below: a run that was cut off may have left the client without the rest.
+if ! docker compose version >/dev/null 2>&1 || ! systemctl cat docker.service >/dev/null 2>&1; then
   step "Installing Docker" "Installed Docker"
   detail "Docker Engine from Docker's apt repository"
   apt_get update -qq
@@ -630,7 +658,7 @@ if [ "$SSH_KEYS_ONLY" -eq 1 ]; then
   fi
 fi
 
-if [ "$FIREWALL" -eq 1 ] && { [ "$NO_PUBLIC" -eq 1 ] || [ "$TUNNEL" -eq 1 ]; }; then
+if [ "$FIREWALL" -eq 1 ] && { [ "$NO_PUBLIC" -eq 1 ] || [ "$TUNNEL" -eq 1 ] || [ "$PRIVATE" -eq 1 ]; }; then
   # Nothing reaches it from outside: SSH stays open for its owner, the mesh is outgoing.
   step "Setting up the firewall" "Set up the firewall"
   detail "SSH"
@@ -656,29 +684,38 @@ fi
 
 # ---- 4. configuration --------------------------------------------------------------------
 
+install -d -m 0750 "$SERVERA_DIR"
 # A free name (ADR 0094): claimed now that the person said yes. The names service points it at the
-# address this request comes from, IPv4 where the server has it.
+# address this request comes from, IPv4 where the server has it, or holds it without an address for
+# a private installation. The answer is kept until .env has it: the key is given once, and a run
+# that stops in between goes on with the same name.
+CLAIM_FILE="$SERVERA_DIR/.free-name"
 if [ "$FREE_NAME" -eq 1 ]; then
+  CLAIM_PATH=/v1/claim
+  [ "$PRIVATE" -eq 0 ] || CLAIM_PATH=/v1/hold
+  field() { grep -o "\"$1\":\"[^\"]*\"" "$2" | head -1 | cut -d'"' -f4 || true; }
   step "Claiming a free name" "Claimed a free name"
-  claim() { curl "$@" -sS --max-time 30 -X POST -o "$SERVERA_TMP_CLAIM" -w '%{http_code}' "$NAMES_URL/v1/claim" 2>/dev/null; }
-  SERVERA_TMP_CLAIM=$(mktemp) && chmod 600 "$SERVERA_TMP_CLAIM"
-  code=$(claim -4 || true)
-  [ "$code" = 201 ] || code=$(claim -6 || true)
-  field() { grep -o "\"$1\":\"[^\"]*\"" "$SERVERA_TMP_CLAIM" | head -1 | cut -d'"' -f4; }
-  if [ "$code" != 201 ]; then
-    reason=$(field error)
-    rm -f "$SERVERA_TMP_CLAIM"
-    die "could not get a free name from $NAMES_URL${reason:+: $reason}${code:+ (HTTP $code)}"
+  if [ ! -s "$CLAIM_FILE$CLAIM_PATH" ]; then
+    install -d -m 0700 "$(dirname "$CLAIM_FILE$CLAIM_PATH")"
+    answer="$CLAIM_FILE$CLAIM_PATH.new"
+    (umask 077 && : > "$answer")
+    claim() { curl "$@" -sS --max-time 30 -X POST -o "$answer" -w '%{http_code}' "$NAMES_URL$CLAIM_PATH" 2>/dev/null; }
+    code=$(claim -4 || true)
+    [ "$code" = 201 ] || code=$(claim -6 || true)
+    if [ "$code" != 201 ]; then
+      reason=$(field error "$answer")
+      rm -rf "$CLAIM_FILE"
+      die "could not get a free name from $NAMES_URL${reason:+: $reason}${code:+ (HTTP $code)}"
+    fi
+    mv "$answer" "$CLAIM_FILE$CLAIM_PATH"
   fi
-  FREE_FQDN=$(field fqdn) FREE_KEY=$(field key)
-  rm -f "$SERVERA_TMP_CLAIM"
-  [[ $FREE_FQDN =~ ^[a-z0-9]+\.[a-z0-9.-]+$ ]] && [ -n "$FREE_KEY" ] || die "the names service gave an answer this installer does not understand"
+  FREE_FQDN=$(field fqdn "$CLAIM_FILE$CLAIM_PATH") FREE_KEY=$(field key "$CLAIM_FILE$CLAIM_PATH")
+  [[ $FREE_FQDN =~ ^[a-z0-9]+\.[a-z0-9.-]+$ ]] && [ -n "$FREE_KEY" ] || { rm -rf "$CLAIM_FILE"; die "the names service gave an answer this installer does not understand"; }
   PANEL_DOMAIN=$FREE_FQDN APPS_DOMAIN=$FREE_FQDN
   detail "$FREE_FQDN"
 fi
 
 step "Preparing $SERVERA_DIR" "Prepared $SERVERA_DIR"
-install -d -m 0750 "$SERVERA_DIR"
 install -d -m 0700 "$DATA_DIR" "$DATA_DIR/backups" "$DATA_DIR/builds"
 rand_hex() { openssl rand -hex "$1"; }
 if [ -n "$JOIN_URL" ]; then
@@ -715,7 +752,7 @@ elif [ "$UPGRADE" -eq 0 ]; then
     echo "SERVERA_SETUP_TOKEN=$(rand_hex 16)"
     echo "SERVERA_STORAGE_RPC_SECRET=$(rand_hex 32)"
     echo "SERVERA_STORAGE_ADMIN_TOKEN=$(rand_hex 32)"
-    echo "SERVERA_NODE_NAME=$(hostname -s)"
+    echo "SERVERA_NODE_NAME=${NODE_NAME:-$(hostname -s)}"
     echo "SERVERA_PANEL_DOMAIN=$PANEL_DOMAIN"
     echo "SERVERA_BASE_DOMAIN=$APPS_DOMAIN"
     echo "SERVERA_ACME_EMAIL=$EMAIL"
@@ -735,13 +772,25 @@ elif [ "$UPGRADE" -eq 0 ]; then
       echo "SERVERA_MESH_ENDPOINT="
       echo "SERVERA_EDGE_HTTP=127.0.0.1:"
       echo "SERVERA_EDGE_HTTPS=127.0.0.1:"
+    elif [ "$PRIVATE" -eq 1 ]; then
+      # Private until it is published (ADR 0099): no endpoint, and an edge on this machine only,
+      # on its usual ports, which the Mac app forwards to.
+      echo "SERVERA_DOOR=none"
+      echo "SERVERA_MESH_ENDPOINT="
+      echo "SERVERA_EDGE_HTTP=127.0.0.1:80"
+      echo "SERVERA_EDGE_HTTPS=127.0.0.1:443"
     else
       echo "SERVERA_MESH_ENDPOINT=$PUBLIC_IP:51820"
     fi
     echo "SERVERA_GITHUB_TOKEN="
     echo "SERVERA_SERVER_IMAGE="
     echo "SERVERA_AGENT_IMAGE="
-  } > "$SERVERA_DIR/.env"
+  } > "$SERVERA_DIR/.env.new"
+  # Whole or not at all: a half-written .env would be taken for an installation the next time.
+  # On the disk first: after a power cut the new name could otherwise stand for an empty file.
+  sync "$SERVERA_DIR/.env.new"
+  mv "$SERVERA_DIR/.env.new" "$SERVERA_DIR/.env"
+  rm -rf "$CLAIM_FILE"
   umask 022
 else
   sed -i "s|^SERVERA_PANEL_DOMAIN=.*|SERVERA_PANEL_DOMAIN=$PANEL_DOMAIN|; s|^SERVERA_BASE_DOMAIN=.*|SERVERA_BASE_DOMAIN=$APPS_DOMAIN|; s|^SERVERA_ACME_EMAIL=.*|SERVERA_ACME_EMAIL=$EMAIL|" "$SERVERA_DIR/.env"
@@ -863,7 +912,9 @@ sed -i '/^SERVERA_FUNCTION_IMAGE=/d' "$SERVERA_DIR/.env"
 [ -z "$FUNCTION_IMAGE" ] || [ -n "$JOIN_URL" ] || echo "SERVERA_FUNCTION_IMAGE='$FUNCTION_IMAGE'" >> "$SERVERA_DIR/.env"
 sed -i '/^SERVERA_EDGE_IMAGE=/d' "$SERVERA_DIR/.env"
 [ -z "$EDGE_IMAGE" ] || echo "SERVERA_EDGE_IMAGE=$EDGE_IMAGE" >> "$SERVERA_DIR/.env"
-if [ "$UPGRADE" -eq 1 ] && [ -z "$JOIN_URL" ] && docker inspect servera-server >/dev/null 2>&1; then
+# A stack whose database never ran is not one to upgrade: a first start was cut off, and goes on below.
+if [ "$UPGRADE" -eq 1 ] && [ -z "$JOIN_URL" ] && docker inspect servera-server >/dev/null 2>&1 &&
+  [[ $(docker inspect -f '{{.State.StartedAt}}' servera-db 2>/dev/null || true) != 0001-* ]]; then
   step "Upgrading to $VERSION" "Upgraded to $VERSION"
   detail "with a database backup first"
   SERVERA_UPGRADE_HANDOFF=1 SERVERA_UPGRADE_STACK="$SHARE" bash "$SHARE/upgrade.sh" \
@@ -922,6 +973,19 @@ if [ "$TUNNEL" -eq 1 ]; then
   done
   panel_up ||
     warn "https://$PANEL_DOMAIN does not answer through Cloudflare yet; see: docker logs servera-server | grep -i tunnel"
+fi
+
+if [ "$PRIVATE" -eq 1 ]; then
+  # Its caller may keep this output (the Mac app does), so the token stays in .env.
+  first="Open http://127.0.0.1:8080 on this machine."
+  [[ $(curl -fsS http://127.0.0.1:8080/api/v1/setup 2>/dev/null || true) != *'"needsSetup":true'* ]] ||
+    first="Create the owner account at http://127.0.0.1:8080/setup, with SERVERA_SETUP_TOKEN from $SERVERA_DIR/.env."
+  if [ "$UI" -eq 1 ]; then
+    finish "Servera $VERSION is ready" "    $first" "  \033[2m›\033[0m The log: $LOG"
+  else
+    printf '\n  Servera %s is running.\n\n  %s\n\n' "$VERSION" "$first"
+  fi
+  exit 0
 fi
 
 # The owner account needs the setup token: from .env, or generated by the server (older .env).

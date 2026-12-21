@@ -27,7 +27,7 @@ import { bytes, pluralize } from '@/lib/format'
 import { keys, useNodes, useUpdateService } from '@/lib/queries'
 import { pendingChanges } from '@/lib/pending'
 import { serviceStatusInfo } from '@/lib/status'
-import { primaryDomain } from '@/lib/domainState'
+import { openHost, primaryDomain } from '@/lib/domainState'
 import type { CanvasService, Connection } from '@/lib/types'
 import { layoutPositions, NODE_WIDTH } from './canvasLayout'
 import { ConnectionEdge, type ConnectionEdgeType, type ConnectionState } from './ConnectionEdge'
@@ -386,7 +386,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
   const pending = pendingChanges(item)
   const changed = pending.any && !busy
   const elapsed = useElapsed(current?.buildStartedAt ?? current?.createdAt, busy)
-  const subtitle = domain?.hostname ?? (service.kind === 'app' && !config.source.type ? 'No source yet' : '')
+  const subtitle = (domain && openHost(domain)) ?? (service.kind === 'app' && !config.source.type ? 'No source yet' : '')
   const tone = changed ? 'text-change' : failed ? 'text-danger' : busy ? 'text-warning' : status.tone === 'success' ? 'text-success' : 'text-fg-muted'
   // Amber, still: works, but something needs a person (a domain not pointing here, a variable
   // that does not resolve). In-progress amber pulses; this does not.

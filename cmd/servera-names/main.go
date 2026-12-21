@@ -93,6 +93,8 @@ func run() error {
 				state = "released"
 			} else if e.Suspended {
 				state = "suspended"
+			} else if e.Held {
+				state = "held"
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", e.Name, state, e.Addresses, e.ClaimedFrom,
 				e.ClaimedAt.Format(time.DateOnly), e.RenewedAt.Format(time.DateOnly), e.Note)

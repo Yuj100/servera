@@ -14,7 +14,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { deploymentNodeNames, replicasWithNodes } from '@/lib/replicas'
 import { describeSchedule } from '@/lib/cron'
-import { domainState, orderDomains, primaryDomain } from '@/lib/domainState'
+import { domainCopy, domainHref, domainState, openHost, orderDomains, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, bytes, clockTime, dayTime, megabytes, percent, relativeTime } from '@/lib/format'
 import { keys, useDeploy, useDeployments, useNodes, useRedeploy, useTCPProxies } from '@/lib/queries'
 import { deploymentReason, deploymentStatusInfo, isInProgress, serviceStatusInfo } from '@/lib/status'
@@ -213,7 +213,7 @@ function StatusHero({ ctx, onShowLogs }: { ctx: ServicePanelContext; onShowLogs:
         )}
         {domain && d?.status === 'active' && (
           <a
-            href={`${domain.hostname.endsWith('.localhost') ? 'http' : 'https'}://${domain.hostname}`}
+            href={domainHref(domain)}
             target="_blank"
             rel="noreferrer noopener"
             className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-body font-medium transition-colors hover:bg-surface-3"
@@ -282,14 +282,14 @@ function Facts({ ctx }: { ctx: ServicePanelContext }) {
       )}
       {shown.map((dm, i) => {
         const live = dm.dns?.state === 'live' || dm.dns?.state === 'local'
-        const href = `${dm.hostname.endsWith('.localhost') ? 'http' : 'https'}://${dm.hostname}`
+        const href = domainHref(dm)
         return (
-          <Row key={dm.id} label={i === 0 ? 'Public' : ''} copy={dm.hostname}>
+          <Row key={dm.id} label={i > 0 ? '' : dm.localHostname ? 'This computer' : 'Public'} copy={domainCopy(dm)}>
             {dm.hostname.startsWith('*.') ? (
               <span className="truncate">{dm.hostname}</span>
             ) : (
               <a href={href} target="_blank" rel="noreferrer noopener" className="truncate hover:underline">
-                {dm.hostname}
+                {openHost(dm)}
               </a>
             )}
             {!live && dm.dns?.state !== 'unchecked' && <span className="ml-2 text-warning">{domainState(dm).label}</span>}

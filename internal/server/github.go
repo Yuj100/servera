@@ -344,7 +344,7 @@ func panelURLOf(panel string, tlsMode func(string) string) string {
 // reachableFromInternet reports whether GitHub can deliver webhooks to publicURL.
 func (s *Server) reachableFromInternet() bool {
 	u, err := url.Parse(s.publicURL())
-	if err != nil {
+	if err != nil || s.private() {
 		return false
 	}
 	h := u.Hostname()
@@ -370,7 +370,8 @@ func (s *Server) reportStatus(dep Deployment, state, description string) {
 		}
 		// Local installs (http://servera.localhost) would publish links nobody else can open; a Git
 		// server on a private network shares the installation's network, so its links open there.
-		if !s.reachableFromInternet() && (cred.conn == nil || !privateConn(*cred.conn)) {
+		// A private installation (ADR 0099) opens on its own computer only.
+		if s.private() || !s.reachableFromInternet() && (cred.conn == nil || !privateConn(*cred.conn)) {
 			return
 		}
 		sv, err := s.store.GetService(ctx, dep.ServiceID)
@@ -537,7 +538,8 @@ func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	state := s.github.newFlow(in.ReturnTo)
 
-	base := s.publicURL()
+	// The browser comes back to where it is: a private installation's own address opens nowhere yet.
+	base, here := s.publicURL(), s.requestURL(r)
 	host := strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://")
 	name := "Servera " + host
 	if len(name) > 28 {
@@ -548,8 +550,8 @@ func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 	manifest := githubAppManifest{
 		Name:          name,
 		URL:           base,
-		RedirectURL:   base + "/api/v1/github/manifest/callback",
-		SetupURL:      base + "/api/v1/github/setup",
+		RedirectURL:   here + "/api/v1/github/manifest/callback",
+		SetupURL:      here + "/api/v1/github/setup",
 		SetupOnUpdate: true,
 		// Private unless asked: then only the owner's account can install it (ADR 0042).
 		Public: in.Public,
@@ -562,6 +564,9 @@ func (s *Server) githubManifest(w http.ResponseWriter, r *http.Request) {
 			"email_addresses": "read",
 		},
 		CallbackURLs: []string{base + "/api/v1/auth/sso/callback"},
+	}
+	if here != base {
+		manifest.CallbackURLs = append(manifest.CallbackURLs, here+"/api/v1/auth/sso/callback")
 	}
 	// GitHub rejects webhook URLs it cannot reach, even inactive ones, so local installs
 	// create the app without webhooks and rely on polling.

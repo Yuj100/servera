@@ -25,7 +25,8 @@ from `main` when its files change). Built from the repository root with
 | `SERVERA_NAMES_ZONE` | `servera.run` |
 | `SERVERA_NAMES_TRUSTED_PROXIES` | The edge's networks (the private ranges by default) |
 
-Its API: `POST /v1/claim` (a name for the caller's address), `POST /v1/renew` and
+Its API: `POST /v1/claim` (a name for the caller's address), `POST /v1/hold` (a name without any
+record, for a private installation, [ADR 0099](../docs/adr/0099-a-private-installation-on-your-mac.md)), `POST /v1/renew` and
 `POST /v1/release` with the name and key in `X-Api-User` and `X-Api-Key`, and `POST /update`, the
 acme-dns call Caddy's module makes for the certificate challenge. After an abuse report:
 

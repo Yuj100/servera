@@ -69,6 +69,19 @@ New PostgreSQL databases run Servera's own image (`servera-postgres:<major>-<ver
 [ADR 0027](../adr/0027-database-images.md)), pulled from the same registry as Servera; the installer
 sets `SERVERA_POSTGRES_IMAGE` accordingly, and a mirror can be named there.
 
+### A private installation
+
+`--private` installs Servera for the computer it runs on and nobody else: it gets a free name that is
+held for it but leads nowhere, asks for no certificates, and its edge listens on the loopback address
+only. Apps open on that computer at `http://<app>.localhost`, and the dashboard at
+`http://<name>.servera.run.localhost`. This is what Servera for Mac installs
+([your own computer](your-own-computer.md#servera-on-a-mac-without-a-server),
+[ADR 0099](../adr/0099-a-private-installation-on-your-mac.md)). It is for a first server, and is not
+combined with `--join` or `--tunnel`. `--node-name` names the server; without it, it has the
+computer's name.
+
+The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.env`.
+
 ### Servers without internet access or a public address
 
 - **Offline install:** on a machine with access, `docker save -o servera.tar
@@ -189,6 +202,7 @@ done, Projects shows them as a short checklist.
 virtual machine exactly as on a server: firewall, Docker, secrets, the stack with `--tls internal`,
 then deploys an app and fetches it over HTTPS, runs the installer again, upgrades with `upgrade.sh`
 and reboots the machine to check that everything comes back on its own.
+`scripts/vm-private-install-test.sh` does the same for a private installation.
 
 ## Upgrading
 

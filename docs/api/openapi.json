@@ -17528,6 +17528,9 @@
             ],
             "type": "string"
           },
+          "localHostname": {
+            "type": "string"
+          },
           "previousHostname": {
             "type": "string"
           },
@@ -20285,6 +20288,14 @@
           "baseDomain": {
             "type": "string"
           },
+          "door": {
+            "enum": [
+              "none",
+              "address",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
           "invitations": {
             "items": {
               "$ref": "#/components/schemas/MyInvitation"
@@ -20303,6 +20314,7 @@
         },
         "required": [
           "baseDomain",
+          "door",
           "user",
           "workspaces",
           "invitations"

@@ -65,8 +65,12 @@ func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 		return
 	}
 	s.store.Audit(ctx, &p.WorkspaceID, nil, "system", "domain.create", "domain", &d.ID, map[string]string{"hostname": host, "automatic": "true"})
+	where := "https://" + host
+	if s.private() {
+		where = s.names().localHost(host) + ", on this computer"
+	}
 	_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy",
-		Line: "It answers HTTP, so it has a domain: https://" + host + " (remove it in Networking to keep it private)"}})
+		Line: "It answers HTTP, so it has a domain: " + where + " (remove it in Networking to keep it private)"}})
 	s.hub.PushAll(ctx)
 	cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer ccancel()

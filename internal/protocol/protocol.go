@@ -164,6 +164,9 @@ type DesiredState struct {
 	// challenges at an acme-dns server (ADR 0094): sent to the edge the name points at, the control
 	// plane's, by agents with FeatureWildcardCert; nil otherwise.
 	Wildcard *WildcardCert `json:"wildcard,omitempty"`
+	// EdgeAliases are names the edge also answers to inside every environment network: a private
+	// installation's storage host, which no DNS knows (ADR 0099).
+	EdgeAliases []string `json:"edgeAliases,omitempty"`
 }
 
 // ControlPlaneURL is where an agent connects after the dashboard moved: URL, checked first; Fallback

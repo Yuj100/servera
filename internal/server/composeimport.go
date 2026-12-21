@@ -428,8 +428,8 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 					}
 				}
 				// A Cloudflare tunnel carries HTTP only (ADR 0086), and a server behind a router takes no
-				// connection from outside (ADR 0085).
-				if port > 0 && !s.tunnelEnabled() && (o.Node == nil || o.Node.Public) {
+				// connection from outside (ADR 0085), nor does a private installation (ADR 0099).
+				if port > 0 && !s.tunnelEnabled() && !s.private() && (o.Node == nil || o.Node.Public) {
 					if _, err := s.store.CreateTCPProxy(ctx, sv.ID, e.ID, port, lo, hi); err != nil {
 						s.log.Warn("compose import: tcp proxy", "service", sv.Name, "err", err)
 					} else if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {

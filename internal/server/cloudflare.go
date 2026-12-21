@@ -231,8 +231,8 @@ func (s *Server) cloudflareZones(ctx context.Context, c *cfClient) ([]cfZone, er
 
 // withCloudflareZones marks the custom domains the configured token can set up.
 func (s *Server) withCloudflareZones(ctx context.Context, ds []Domain) {
-	if s.tunnelEnabled() {
-		return // the tunnel keeps every domain's record itself (ADR 0086)
+	if s.tunnelEnabled() || s.private() {
+		return // the tunnel keeps every domain's record itself (ADR 0086); a private installation has none
 	}
 	c, err := s.cloudflare(ctx)
 	if err != nil || c == nil {

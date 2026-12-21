@@ -45,7 +45,7 @@ func (a *Agent) watchSystemRestarts(ctx context.Context) {
 					continue
 				}
 				jctx, jcancel := context.WithTimeout(ctx, time.Minute)
-				if err := a.runtime.joinSystem(jctx, ds.Networks, []string{name}); err != nil {
+				if err := a.runtime.joinSystem(jctx, *ds, []string{name}); err != nil {
 					a.log.Warn("join a restarted system container to its networks", "container", name, "err", err)
 				} else {
 					a.log.Info("joined a restarted system container to its networks", "container", name, "networks", len(ds.Networks))

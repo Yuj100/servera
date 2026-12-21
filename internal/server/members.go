@@ -265,6 +265,10 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if s.private() {
+		writeError(w, http.StatusConflict, errPrivate("people can be invited"))
+		return
+	}
 	in.Email = strings.TrimSpace(in.Email)
 	if !emailRe.MatchString(in.Email) || len(in.Email) > 254 {
 		writeError(w, http.StatusUnprocessableEntity, "enter a valid email address")

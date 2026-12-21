@@ -189,6 +189,9 @@ func (s *Server) cloudflareDomain(r *http.Request, min string) (cfDomainCtx, err
 	if s.tunnelEnabled() {
 		return cfDomainCtx{}, badRequest("on this installation the Cloudflare tunnel keeps every domain's record itself")
 	}
+	if s.private() {
+		return cfDomainCtx{}, badRequest(errPrivate("a domain can be set up"))
+	}
 	var x cfDomainCtx
 	if !s.isInstanceAdmin(r) {
 		return x, errForbidden

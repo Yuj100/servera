@@ -4,7 +4,8 @@
 // A name is five letters and digits; its records, the name and its wildcard, point at the address
 // the installation called from, never one it names, so nobody can point a name at a server that is
 // not theirs. The installation renews it daily with its key and follows its own address changes; a
-// name not renewed for 30 days is released. Certificates come through the acme-dns protocol
+// name not renewed for 30 days is released. An installation that is not public yet holds its name
+// without records (ADR 0099): nothing leads to it until it opens a door. Certificates come through the acme-dns protocol
 // (POST /update), which sets the name's _acme-challenge TXT record: one wildcard certificate per
 // installation. Names are never handed out twice.
 package names
@@ -37,6 +38,11 @@ const (
 	LiveNamesPerAddress    = 5
 	UpdatesPerNamePerHour  = 12
 	ReleaseAfter           = 30 * 24 * time.Hour
+	// A held name has no records, so it costs the zone nothing: homes behind one provider address
+	// share these limits, and a computer left off for months keeps its name.
+	HoldsPerAddressPerDay = 20
+	HeldNamesPerAddress   = 100
+	ReleaseHeldAfter      = 365 * 24 * time.Hour
 	// A family (IPv4 or IPv6) not renewed for this long, while the other is, is dropped: the
 	// server lost that address.
 	FamilyStaleAfter = 3 * 24 * time.Hour
@@ -80,6 +86,7 @@ CREATE TABLE IF NOT EXISTS names (
 	suspended_note  text NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS names_claimed_from ON names (claimed_from, claimed_at);
+ALTER TABLE names ADD COLUMN IF NOT EXISTS held boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS name_addresses (
 	name      text NOT NULL REFERENCES names ON DELETE CASCADE,
 	family    smallint NOT NULL,
@@ -116,6 +123,7 @@ func (s *Service) now() time.Time {
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/claim", s.claim)
+	mux.HandleFunc("POST /v1/hold", s.hold)
 	mux.HandleFunc("POST /v1/renew", s.renew)
 	mux.HandleFunc("POST /v1/release", s.release)
 	mux.HandleFunc("POST /update", s.update) // acme-dns
@@ -128,14 +136,15 @@ type Claimed struct {
 	Name    string `json:"name"`
 	FQDN    string `json:"fqdn"`
 	Key     string `json:"key"`
-	Address string `json:"address"`
+	Address string `json:"address,omitempty"`
 }
 
-// Renewed is a name renewed from an address.
+// Renewed is a name renewed from an address: the address it points at, none for a held name.
 type Renewed struct {
 	Name    string `json:"name"`
 	FQDN    string `json:"fqdn"`
-	Address string `json:"address"`
+	Address string `json:"address,omitempty"`
+	Held    bool   `json:"held,omitempty"`
 }
 
 type apiError struct {
@@ -267,12 +276,19 @@ func (s *Service) fqdn(name string) string { return name + "." + s.Zone }
 // ---- claim ------------------------------------------------------------------------------------
 
 func (s *Service) claim(w http.ResponseWriter, r *http.Request) {
-	out, err := s.Claim(r.Context(), r)
+	out, err := s.Claim(r.Context(), r, false)
 	s.write(w, http.StatusCreated, out, err)
 }
 
-// Claim hands out a new name pointing at the caller's address.
-func (s *Service) Claim(ctx context.Context, r *http.Request) (Claimed, error) {
+// hold is a path of its own rather than an option of claim: a service that does not know it says
+// so, instead of pointing the name at a home that asked for it not to be.
+func (s *Service) hold(w http.ResponseWriter, r *http.Request) {
+	out, err := s.Claim(r.Context(), r, true)
+	s.write(w, http.StatusCreated, out, err)
+}
+
+// Claim hands out a new name pointing at the caller's address, or held: without records.
+func (s *Service) Claim(ctx context.Context, r *http.Request, held bool) (Claimed, error) {
 	addr, err := s.ClientAddress(r)
 	if err != nil {
 		return Claimed{}, err
@@ -285,13 +301,17 @@ func (s *Service) Claim(ctx context.Context, r *http.Request) (Claimed, error) {
 	now := s.now()
 	var recent, live int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE claimed_at > $2), count(*) FILTER (WHERE released_at IS NULL)
-		FROM names WHERE claimed_from = $1`, addr.String(), now.Add(-24*time.Hour)).Scan(&recent, &live); err != nil {
+		FROM names WHERE claimed_from = $1 AND held = $3`, addr.String(), now.Add(-24*time.Hour), held).Scan(&recent, &live); err != nil {
 		return Claimed{}, err
 	}
-	if recent >= ClaimsPerAddressPerDay {
+	perDay, most := ClaimsPerAddressPerDay, LiveNamesPerAddress
+	if held {
+		perDay, most = HoldsPerAddressPerDay, HeldNamesPerAddress
+	}
+	if recent >= perDay {
 		return Claimed{}, fail(http.StatusTooManyRequests, "%s claimed %d names today: try again tomorrow, or renew the one you have", addr, recent)
 	}
-	if live >= LiveNamesPerAddress {
+	if live >= most {
 		return Claimed{}, fail(http.StatusTooManyRequests, "%s holds %d names already: release one first", addr, live)
 	}
 	key := newKey()
@@ -301,8 +321,8 @@ func (s *Service) Claim(ctx context.Context, r *http.Request) (Claimed, error) {
 		if reserved[n] {
 			continue
 		}
-		tag, err := s.DB.Exec(ctx, `INSERT INTO names (name, key_hash, claimed_from, claimed_at, renewed_at) VALUES ($1, $2, $3, $4, $4)
-			ON CONFLICT (name) DO NOTHING`, n, hashKey(key), addr.String(), now)
+		tag, err := s.DB.Exec(ctx, `INSERT INTO names (name, key_hash, claimed_from, claimed_at, renewed_at, held) VALUES ($1, $2, $3, $4, $4, $5)
+			ON CONFLICT (name) DO NOTHING`, n, hashKey(key), addr.String(), now, held)
 		if err != nil {
 			return Claimed{}, err
 		}
@@ -313,6 +333,10 @@ func (s *Service) Claim(ctx context.Context, r *http.Request) (Claimed, error) {
 	}
 	if name == "" {
 		return Claimed{}, errors.New("no free name found")
+	}
+	if held {
+		s.log().Info("names: held", "name", name)
+		return Claimed{Name: name, FQDN: s.fqdn(name), Key: key}, nil
 	}
 	if err := s.point(ctx, name, addr, now); err != nil {
 		// Nothing half made: the name is kept (never handed out twice) but released.
@@ -396,7 +420,8 @@ func (s *Service) renew(w http.ResponseWriter, r *http.Request) {
 	s.write(w, http.StatusOK, out, err)
 }
 
-// Renew keeps the name, and points it at the caller's address for the caller's family.
+// Renew keeps the name, and points it at the caller's address for the caller's family. A held name
+// stays held: only its holder's explicit wish gives it records, never a renewal.
 func (s *Service) Renew(ctx context.Context, r *http.Request) (Renewed, error) {
 	name, err := s.authorize(ctx, r)
 	if err != nil {
@@ -406,19 +431,27 @@ func (s *Service) Renew(ctx context.Context, r *http.Request) (Renewed, error) {
 	if err != nil {
 		return Renewed{}, err
 	}
-	if err := s.usable(addr); err != nil {
-		return Renewed{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	if err := s.point(ctx, name, addr, now); err != nil {
+	var held bool
+	if err := s.DB.QueryRow(ctx, `SELECT held FROM names WHERE name = $1`, name).Scan(&held); err != nil {
 		return Renewed{}, err
+	}
+	out := Renewed{Name: name, FQDN: s.fqdn(name), Held: held}
+	if !held {
+		if err := s.usable(addr); err != nil {
+			return Renewed{}, err
+		}
+		if err := s.point(ctx, name, addr, now); err != nil {
+			return Renewed{}, err
+		}
+		out.Address = addr.String()
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE names SET renewed_at = $2 WHERE name = $1`, name, now); err != nil {
 		return Renewed{}, err
 	}
-	return Renewed{Name: name, FQDN: s.fqdn(name), Address: addr.String()}, nil
+	return out, nil
 }
 
 // ---- release ----------------------------------------------------------------------------------
@@ -541,6 +574,13 @@ func (s *Service) Challenge(ctx context.Context, name string, in updateRequest) 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var held bool
+	if err := s.DB.QueryRow(ctx, `SELECT held FROM names WHERE name = $1`, name).Scan(&held); err != nil {
+		return err
+	}
+	if held {
+		return fail(http.StatusConflict, "%s is held without records: it gets a certificate once it has an address", s.fqdn(name))
+	}
 	now := s.now()
 	var recent int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM name_challenges WHERE name = $1 AND created_at > $2`, name, now.Add(-time.Hour)).Scan(&recent); err != nil {
@@ -562,14 +602,15 @@ func (s *Service) Challenge(ctx context.Context, name string, in updateRequest) 
 
 // ---- upkeep -----------------------------------------------------------------------------------
 
-// Sweep releases names not renewed for 30 days, drops an address family the server no longer
+// Sweep releases names not renewed for 30 days (held ones for a year), drops an address family the server no longer
 // renews while it renews the other, and removes challenge records Let's Encrypt has checked.
 func (s *Service) Sweep(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	var expired []string
-	rows, err := s.DB.Query(ctx, `SELECT name FROM names WHERE released_at IS NULL AND renewed_at < $1`, now.Add(-ReleaseAfter))
+	rows, err := s.DB.Query(ctx, `SELECT name FROM names WHERE released_at IS NULL
+		AND renewed_at < CASE WHEN held THEN $2::timestamptz ELSE $1::timestamptz END`, now.Add(-ReleaseAfter), now.Add(-ReleaseHeldAfter))
 	if err != nil {
 		return err
 	}
@@ -649,13 +690,13 @@ func (s *Service) Unsuspend(ctx context.Context, name string) error {
 type Entry struct {
 	Name, ClaimedFrom, Addresses, Note string
 	ClaimedAt, RenewedAt               time.Time
-	Released, Suspended                bool
+	Released, Suspended, Held          bool
 }
 
 // List is every name, newest first.
 func (s *Service) List(ctx context.Context) ([]Entry, error) {
 	rows, err := s.DB.Query(ctx, `SELECT n.name, n.claimed_from, n.claimed_at, n.renewed_at, n.released_at IS NOT NULL, n.suspended_at IS NOT NULL,
-		n.suspended_note, COALESCE((SELECT string_agg(address, ' ' ORDER BY family) FROM name_addresses a WHERE a.name = n.name), '')
+		n.held, n.suspended_note, COALESCE((SELECT string_agg(address, ' ' ORDER BY family) FROM name_addresses a WHERE a.name = n.name), '')
 		FROM names n ORDER BY n.claimed_at DESC`)
 	if err != nil {
 		return nil, err
@@ -664,7 +705,7 @@ func (s *Service) List(ctx context.Context) ([]Entry, error) {
 	var out []Entry
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.Name, &e.ClaimedFrom, &e.ClaimedAt, &e.RenewedAt, &e.Released, &e.Suspended, &e.Note, &e.Addresses); err != nil {
+		if err := rows.Scan(&e.Name, &e.ClaimedFrom, &e.ClaimedAt, &e.RenewedAt, &e.Released, &e.Suspended, &e.Held, &e.Note, &e.Addresses); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

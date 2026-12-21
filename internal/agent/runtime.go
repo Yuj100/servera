@@ -261,7 +261,7 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 	}
 
 	// Make sure system containers can reach every environment network.
-	if err := r.joinSystem(ctx, ds.Networks, r.systemContainers); err != nil {
+	if err := r.joinSystem(ctx, ds, r.systemContainers); err != nil {
 		errs = append(errs, err)
 	}
 
@@ -365,12 +365,17 @@ func (r *Runtime) ensureVolume(ctx context.Context, name string) error {
 	return err
 }
 
-// joinSystem joins system containers (the edge, the agent) to every environment network.
-func (r *Runtime) joinSystem(ctx context.Context, networks []protocol.Network, containers []string) error {
+// joinSystem joins system containers (the edge, the agent) to every environment network, the edge
+// under the names it also answers to there.
+func (r *Runtime) joinSystem(ctx context.Context, ds protocol.DesiredState, containers []string) error {
 	var errs []error
-	for _, n := range networks {
+	for _, n := range ds.Networks {
 		for _, sc := range containers {
-			if err := r.connect(ctx, n.Name, sc, nil); err != nil {
+			var aliases []string
+			if sc == edgeContainer {
+				aliases = ds.EdgeAliases
+			}
+			if err := r.connect(ctx, n.Name, sc, aliases); err != nil {
 				errs = append(errs, fmt.Errorf("connect %s to %s: %w", sc, n.Name, err))
 			}
 		}

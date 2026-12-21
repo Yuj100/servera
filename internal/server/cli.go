@@ -106,7 +106,7 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		DeviceCode: l.deviceCode, UserCode: l.userCode,
 		// No code in the link: the person types the code shown in their terminal, so a link
 		// sent by someone else cannot get their own CLI approved.
-		VerifyURL: s.publicURL() + "/cli-login",
+		VerifyURL: s.requestURL(r) + "/cli-login",
 		Interval:  2, ExpiresIn: int(cliLoginTTL.Seconds()),
 	})
 }

@@ -63,10 +63,11 @@ func (s *Server) freeName() string {
 }
 
 // wildcardDesired is the free name's certificate for the control plane's edge, where the name
-// points; nil elsewhere and when there is none.
+// points; nil elsewhere, when there is none, and while the installation is private: the names
+// service would answer the challenge, and the certificate counts against the domain's weekly limit.
 func (s *Server) wildcardDesired(ctx context.Context, nodeID uuid.UUID) *protocol.WildcardCert {
 	fqdn := s.freeName()
-	if fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
+	if s.private() || fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
 		return nil
 	}
 	label, _, _ := strings.Cut(fqdn, ".")
@@ -131,6 +132,7 @@ func (s *Server) freeNameStep(ctx context.Context) bool {
 		return true
 	}
 	var addrs, errs []string
+	renewed := false
 	for _, network := range []string{"tcp4", "tcp6"} {
 		var out struct {
 			Address string `json:"address"`
@@ -139,17 +141,19 @@ func (s *Server) freeNameStep(ctx context.Context) bool {
 			errs = append(errs, err.Error())
 			continue
 		}
-		addrs = append(addrs, out.Address)
+		renewed = true
+		if out.Address != "" { // none for a held name, which leads nowhere (ADR 0099)
+			addrs = append(addrs, out.Address)
+		}
 	}
-	ok := len(addrs) > 0
-	if ok {
+	if renewed {
 		st.RenewedAt, st.Addresses, st.Error = time.Now().UTC(), addrs, ""
 	} else {
 		st.Error = errs[0]
 		s.log.Warn("free name: renew", "name", st.Name, "err", st.Error)
 	}
 	s.saveFreeName(ctx, st)
-	return ok
+	return renewed
 }
 
 func (s *Server) saveFreeName(ctx context.Context, st freeNameState) {

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -286,6 +287,35 @@ type Deployment struct {
 type Domain struct {
 	Hostname string `json:"hostname"`
 	Kind     string `json:"kind"`
+	// LocalHostname is where it opens while the installation is private, on its own computer only.
+	LocalHostname string `json:"localHostname"`
+}
+
+// address is where a domain opens. A private installation serves it at the port it is itself reached at.
+func (c *Client) address(d Domain) string {
+	if d.LocalHostname == "" {
+		return "https://" + d.Hostname
+	}
+	if u, err := url.Parse(c.URL); err == nil && strings.HasSuffix(u.Hostname(), ".localhost") && u.Port() != "" {
+		return "http://" + d.LocalHostname + ":" + u.Port()
+	}
+	return "http://" + d.LocalHostname
+}
+
+// Names under .localhost are this computer (RFC 6761). Not every system's resolver says so, and a
+// private installation is reached by such a name (ADR 0099).
+func init() {
+	t, ok := http.DefaultTransport.(*http.Transport)
+	if !ok || t.DialContext == nil {
+		return
+	}
+	dial := t.DialContext
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, port, err := net.SplitHostPort(addr); err == nil && strings.HasSuffix(strings.ToLower(host), ".localhost") {
+			addr = net.JoinHostPort("localhost", port)
+		}
+		return dial(ctx, network, addr)
+	}
 }
 
 type CanvasService struct {

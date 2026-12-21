@@ -79,6 +79,7 @@ func run(log *slog.Logger) error {
 		ReleasesURL:              env.String("SERVERA_RELEASES_URL", "https://api.github.com/repos/servera-build/servera/releases?per_page=30"),
 		CloudflareAPI:            env.String("SERVERA_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4"),
 		Tunnel:                   env.String("SERVERA_TUNNEL", ""),
+		Door:                     env.String("SERVERA_DOOR", ""),
 		TunnelImage:              env.String("SERVERA_TUNNEL_IMAGE", "cloudflare/cloudflared:2025.11.1"),
 		CloudflareToken:          env.String("SERVERA_CLOUDFLARE_TOKEN", ""),
 		FreeName:                 env.String("SERVERA_FREE_NAME", ""),

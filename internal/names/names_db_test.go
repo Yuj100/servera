@@ -287,3 +287,53 @@ func TestClaimLimits(t *testing.T) {
 		t.Errorf("records left by a failed claim: %v", dns.zone())
 	}
 }
+
+// A held name (ADR 0099) leads nowhere, however often it is renewed, and outlives a computer that
+// was off for months.
+func TestHeldName(t *testing.T) {
+	s, dns, now := newTestService(t)
+	ctx := t.Context()
+	code, c := call(t, s, "/v1/hold", "203.0.113.7", [2]string{}, nil)
+	if code != http.StatusCreated || !nameRE.MatchString(c["name"]) || len(c["key"]) != 43 || c["address"] != "" {
+		t.Fatalf("hold %d %v", code, c)
+	}
+	auth := [2]string{c["name"], c["key"]}
+	for range 2 {
+		code, out := call(t, s, "/v1/renew", "203.0.113.7", auth, nil)
+		if code != http.StatusOK || out["address"] != "" || out["name"] != c["name"] {
+			t.Fatalf("renew %d %v", code, out)
+		}
+	}
+	if code, out := call(t, s, "/update", "203.0.113.7", auth, map[string]string{"subdomain": c["name"], "txt": strings.Repeat("a", 43)}); code != http.StatusConflict {
+		t.Errorf("a held name's certificate challenge: %d %v", code, out)
+	}
+	if z := dns.zone(); len(z) != 0 {
+		t.Errorf("a held name has records: %v", z)
+	}
+	*now = now.Add(200 * 24 * time.Hour)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := call(t, s, "/v1/renew", "203.0.113.7", auth, nil); code != http.StatusOK {
+		t.Errorf("renew after 200 days off: %d %v", code, out)
+	}
+	*now = now.Add(366 * 24 * time.Hour)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(t, s, "/v1/renew", "203.0.113.7", auth, nil); code != http.StatusGone {
+		t.Errorf("renew after more than a year off: %d, want gone", code)
+	}
+	// Held names do not use up the claims of an address many homes share, nor the other way round.
+	for i := range 10 {
+		if code, out := call(t, s, "/v1/hold", "203.0.113.8", [2]string{}, nil); code != http.StatusCreated {
+			t.Fatalf("hold %d: %d %v", i, code, out)
+		}
+	}
+	if code, out := call(t, s, "/v1/claim", "203.0.113.8", [2]string{}, nil); code != http.StatusCreated || out["address"] != "203.0.113.8" {
+		t.Errorf("claim beside held names: %d %v", code, out)
+	}
+	if z := dns.zone(); len(z) != 2 {
+		t.Errorf("records of one claimed name: %v", z)
+	}
+}

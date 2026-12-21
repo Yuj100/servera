@@ -1,0 +1,80 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/wire"
+)
+
+// A job that finishes while the line is already cut writes its result into a connection nobody
+// reads, and the write succeeds. The next connection hears it again: a move had copied all its data
+// and waited, with the service stopped, for a result that was gone.
+func TestResultsAreToldAgainOnTheNextConnection(t *testing.T) {
+	got := make(chan protocol.Envelope, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		if r.URL.Path == "/cut" { // takes the bytes, never reads them
+			time.Sleep(300 * time.Millisecond)
+			_ = ws.CloseNow()
+			return
+		}
+		c := wire.New(ws)
+		for {
+			env, err := c.Recv(r.Context())
+			if err != nil {
+				return
+			}
+			got <- env
+		}
+	}))
+	defer srv.Close()
+	dial := func(path string) *wire.Conn {
+		ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wire.New(ws)
+	}
+	a := &Agent{log: slog.New(slog.DiscardHandler), finished: map[string]keptResult{}}
+	a.setConn(dial("/cut"))
+	a.sendResult("copy", protocol.Result{OK: true})
+	a.finished["old"] = keptResult{at: time.Now().Add(-keepResults - time.Second)}
+	if !a.finished["copy"].sent {
+		t.Fatal("the write into the cut line failed; the test needs one that succeeds")
+	}
+	next := dial("/")
+	a.setConn(next)
+	a.reportFinished(context.Background(), next)
+	select {
+	case env := <-got:
+		var res protocol.Result
+		if env.ID != "copy" || json.Unmarshal(env.Data, &res) != nil || !res.OK {
+			t.Fatalf("got %+v", env)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the result was not told again")
+	}
+	select {
+	case env := <-got:
+		t.Fatalf("a result past its time was sent: %s", env.ID)
+	case <-time.After(200 * time.Millisecond):
+	}
+	big := protocol.Result{OK: true, Data: json.RawMessage(`"` + strings.Repeat("x", keptResultSize) + `"`)}
+	a.sendResult("big", big)
+	if _, kept := a.finished["big"]; kept {
+		t.Error("a large result that was sent is kept in memory")
+	}
+}

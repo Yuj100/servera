@@ -85,3 +85,57 @@ func TestOrphanAfterNewConnectionHandsJobsOver(t *testing.T) {
 		t.Fatal("the build was orphaned although the node is connected")
 	}
 }
+
+// A copy between servers goes on through a dropped connection, but a job of an agent that restarted
+// is over: it fails when the new process connects, and a service stopped for it runs again at once.
+// An agent from before v0.1.0-rc.42 ends its copies with the connection.
+func TestJobsOfARestartedAgentFail(t *testing.T) {
+	h := newHub(nil)
+	node := uuid.New()
+	job := func(kind string) *pendingRequest {
+		return &pendingRequest{kind: kind, done: make(chan protocol.Result, 1)}
+	}
+	failed := func(p *pendingRequest) bool {
+		select {
+		case r := <-p.done:
+			return r.Error != ""
+		default:
+			return false
+		}
+	}
+	cp, build := job(protocol.RequestVolumeSend), job(protocol.RequestBuild)
+	h.orphan(node, &agentConn{nodeID: node, boot: "one", pending: map[string]*pendingRequest{"c": cp, "b": build}})
+	same := &agentConn{nodeID: node, boot: "one", pending: map[string]*pendingRequest{}}
+	h.mu.Lock()
+	h.adoptLocked(node, same)
+	h.mu.Unlock()
+	if failed(cp) || failed(build) || len(same.pending) != 2 {
+		t.Fatal("the same agent came back and lost its jobs")
+	}
+	h.orphan(node, same)
+	restarted := &agentConn{nodeID: node, boot: "two", pending: map[string]*pendingRequest{}}
+	h.mu.Lock()
+	h.adoptLocked(node, restarted)
+	h.mu.Unlock()
+	if !failed(cp) || !failed(build) || len(restarted.pending) != 0 {
+		t.Fatal("a restarted agent is still waited for")
+	}
+	cp, build = job(protocol.RequestVolumeSend), job(protocol.RequestBuild)
+	h.orphan(node, &agentConn{nodeID: node, pending: map[string]*pendingRequest{"c": cp, "b": build}})
+	if !failed(cp) || failed(build) {
+		t.Fatal("an older agent's copy ends with its connection, its build does not")
+	}
+}
+
+// A connection that replaces another has its jobs before the agent is heard on it: the first thing
+// the agent says there may be the result of one of them.
+func TestReplacingConnectionTakesTheJobs(t *testing.T) {
+	send := &pendingRequest{kind: protocol.RequestVolumeSend, done: make(chan protocol.Result, 1)}
+	logs := &pendingRequest{kind: protocol.RequestLogs, done: make(chan protocol.Result, 1)}
+	old := &agentConn{boot: "one", pending: map[string]*pendingRequest{"s": send, "l": logs}}
+	ac := &agentConn{boot: "one", pending: map[string]*pendingRequest{}}
+	ac.takeOver(old)
+	if ac.take("s") != send || old.take("s") != nil || old.take("l") != logs || ac.take("l") != nil {
+		t.Fatal("the copy goes to the new connection, the log stream ends with the old one")
+	}
+}

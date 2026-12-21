@@ -60,6 +60,11 @@ type Hello struct {
 	// Features the agent supports beyond the protocol version, so a control plane newer than a
 	// node's agent plans what that agent can run (nodes of a cluster upgrade one at a time).
 	Features []string `json:"features,omitempty"`
+	// Boot is new each time the agent starts. A connection with another Boot is another process, so
+	// the finite jobs (Durable) of the one before are lost and fail at once instead of being waited
+	// for. Empty from agents before v0.1.0-rc.42, whose copies between servers end with the
+	// connection.
+	Boot string `json:"boot,omitempty"`
 	// Witness: the server was installed to vote only (ADR 0033): it takes no work.
 	Witness bool `json:"witness,omitempty"`
 	// NoPublicAddress: the server is behind a router (ADR 0085). It reports no mesh endpoint;
@@ -686,6 +691,17 @@ func Durable(kind string) bool {
 	switch kind {
 	case RequestBuild, RequestInspectImage, RequestBackup, RequestRestore, RequestExec, RequestImportDB, RequestOffsiteUpload, RequestPrepareFunction, RequestFetchFiles,
 		RequestDeleteBackup, RequestShipWAL, RequestPITR, RequestRestart, RequestRestoreDrill:
+		return true
+	}
+	return Transfer(kind)
+}
+
+// Transfer reports whether a request is one end of a copy between two servers. The bytes go over
+// the mesh, not over the agents' connections, so a connection that drops and comes back does not
+// end it. Each end runs in a container named after what it copies, which the next copy replaces.
+func Transfer(kind string) bool {
+	switch kind {
+	case RequestVolumeReceive, RequestVolumeSend, RequestImageReceive, RequestImageSend:
 		return true
 	}
 	return false

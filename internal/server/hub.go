@@ -93,7 +93,10 @@ func (h *Hub) Routable(nodeID uuid.UUID) bool {
 
 // orphanEntry is one request waiting for its node to come back; the pointer tells one drop from
 // the next, so the timer of an earlier drop never fails a request a later drop orphaned again.
-type orphanEntry struct{ p *pendingRequest }
+type orphanEntry struct {
+	p    *pendingRequest
+	boot string // the agent process that runs it
+}
 
 // orphanGrace is how long requests of a disconnected node wait for it to come back.
 var orphanGrace = 2 * time.Minute
@@ -120,6 +123,7 @@ type agentConn struct {
 	nodeID    uuid.UUID
 	connected time.Time
 	features  []string
+	boot      string // the agent process (protocol.Hello.Boot)
 	conn      *wire.Conn
 	mu        sync.Mutex
 	pending   map[string]*pendingRequest
@@ -161,10 +165,63 @@ func (h *Hub) Disconnect(nodeID uuid.UUID, reason string) {
 func (h *Hub) adoptLocked(nodeID uuid.UUID, ac *agentConn) {
 	ac.mu.Lock()
 	for id, o := range h.orphans[nodeID] {
-		ac.pending[id] = o.p
+		ac.adopt(id, o.p, o.boot)
 	}
 	ac.mu.Unlock()
 	delete(h.orphans, nodeID)
+}
+
+// adopt takes over a request that an earlier connection carried, or fails it when the agent
+// restarted since: its jobs ended with it, and nobody would ever answer. ac.mu must be held.
+func (ac *agentConn) adopt(id string, p *pendingRequest, boot string) {
+	if boot != ac.boot {
+		select {
+		case p.done <- protocol.Result{Error: "the agent restarted"}:
+		default:
+		}
+		return
+	}
+	ac.pending[id] = p
+}
+
+// takeOver moves the jobs that outlive a connection from the one it replaces.
+func (ac *agentConn) takeOver(old *agentConn) {
+	jobs := map[string]*pendingRequest{}
+	old.mu.Lock()
+	for id, p := range old.pending {
+		if old.outlives(p.kind) {
+			jobs[id] = p
+			delete(old.pending, id)
+		}
+	}
+	old.mu.Unlock()
+	ac.mu.Lock()
+	for id, p := range jobs {
+		ac.adopt(id, p, old.boot)
+	}
+	ac.mu.Unlock()
+}
+
+// outlives reports whether a request goes on when its connection drops: a finite job, except a copy
+// between servers on an agent from before v0.1.0-rc.42, which ends it with the connection.
+func (ac *agentConn) outlives(kind string) bool {
+	return protocol.Durable(kind) && (ac.boot != "" || !protocol.Transfer(kind))
+}
+
+// abandon forgets a request nobody waits for any more and tells the agent to stop it, on the
+// connection it has now, which may not be the one the request was sent on.
+func (h *Hub) abandon(nodeID uuid.UUID, sent *agentConn, id string) {
+	h.mu.Lock()
+	delete(h.orphans[nodeID], id)
+	cur := h.agents[nodeID]
+	h.mu.Unlock()
+	sent.take(id)
+	if cur != nil && cur != sent {
+		cur.take(id)
+	} else {
+		cur = sent
+	}
+	_ = cur.conn.Send(context.Background(), protocol.TypeCancel, id, nil)
 }
 
 // orphan keeps the requests of a dropped connection for orphanGrace, so a quick reconnect picks
@@ -173,7 +230,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 	ac.mu.Lock()
 	pending := map[string]*pendingRequest{}
 	for id, p := range ac.pending {
-		if protocol.Durable(p.kind) {
+		if ac.outlives(p.kind) {
 			pending[id] = p
 			delete(ac.pending, id)
 		}
@@ -189,7 +246,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 	if cur, ok := h.agents[nodeID]; ok && cur != ac {
 		cur.mu.Lock()
 		for id, p := range pending {
-			cur.pending[id] = p
+			cur.adopt(id, p, ac.boot)
 		}
 		cur.mu.Unlock()
 		h.mu.Unlock()
@@ -200,7 +257,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 	}
 	mine := map[string]*orphanEntry{}
 	for id, p := range pending {
-		o := &orphanEntry{p: p}
+		o := &orphanEntry{p: p, boot: ac.boot}
 		h.orphans[nodeID][id] = o
 		mine[id] = o
 	}
@@ -308,9 +365,12 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, conn: conn, pending: map[string]*pendingRequest{}}
+	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
 	h.mu.Lock()
 	if old, ok := h.agents[node.ID]; ok {
+		// Its jobs come along before the agent is heard on the new connection: the first thing it
+		// says there may be the result of one of them.
+		ac.takeOver(old)
 		_ = old.conn.Close("replaced by a new connection")
 	}
 	h.agents[node.ID] = ac
@@ -558,8 +618,7 @@ func (h *Hub) Request(ctx context.Context, nodeID uuid.UUID, kind string, payloa
 	case res := <-p.done:
 		return res, nil
 	case <-ctx.Done():
-		ac.take(id)
-		_ = ac.conn.Send(context.Background(), protocol.TypeCancel, id, nil)
+		h.abandon(nodeID, ac, id)
 		return protocol.Result{}, ctx.Err()
 	}
 }

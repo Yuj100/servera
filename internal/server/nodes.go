@@ -390,6 +390,9 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	if _, err := s.store.ActiveTakeover(ctx, db, envID); err == nil {
 		return nil, errors.New("this database has automatic takeover: turn it off (Settings → Database → High availability) to move it or its standby, then on again")
 	}
+	if sv.Kind == "bucket" {
+		return nil, errors.New("a bucket's files stay on the server that runs Servera, wherever the apps that use it run")
+	}
 	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
 	if err != nil {
 		return nil, err
@@ -439,14 +442,48 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 			return nil, s.returnVolume(ctx, sv, envID, vol, target, src, by, "Moved back from "+src.Name+", where it had not run since it moved")
 		}
 	}
-	dep := Deployment{ServiceID: sv.ID, EnvironmentID: envID, Trigger: "move", TriggeredBy: by, Config: inst.Config,
-		NodeID: &target.ID, Status: StatusMoving, StatusDetail: "Checking that " + target.Name + " can run it"}
+	if st, ok := s.hub.NodeStatus(target.ID); ok {
+		if free := int64(st.Capacity.DiskFree); free > 0 && free < vol.UsedBytes+vol.UsedBytes/10+moveSpare {
+			return nil, fmt.Errorf("%s has %s free, and the data to move is %s: make room there first", target.Name, humanBytes(free), humanBytes(vol.UsedBytes))
+		}
+	}
+	dep, settings, err := s.moveDeployment(ctx, sv, envID, inst)
+	if err != nil {
+		return nil, err
+	}
+	dep.TriggeredBy, dep.NodeID = by, &target.ID
+	dep.StatusDetail = "Checking that " + target.Name + " can run it"
 	if err := s.store.CreateDeployment(ctx, &dep); err != nil {
 		return nil, err
 	}
+	if err := s.store.SetDeploymentSettings(ctx, dep.ID, settings); err != nil {
+		return nil, err
+	}
+	dep.Settings = settings
 	s.publishChange(ctx, &sv.ProjectID, nil, "deployment", "moving", &dep.ID)
 	go s.runMove(sv, envID, inst, vol, src, target, dep, by)
 	return &dep, nil
+}
+
+// moveSpare is the room a move leaves free on the target beside the data it brings.
+const moveSpare = 1 << 30
+
+// moveDeployment is the deployment a service with a volume starts from on its new server, and the
+// settings it was made from. What runs keeps running as it is: the same image and configuration,
+// pending changes still pending, as for a service without a volume (runElsewhere). A service that
+// is stopped starts from its settings, as any deployment does.
+func (s *Server) moveDeployment(ctx context.Context, sv Service, envID uuid.UUID, inst ServiceInstance) (Deployment, model.ServiceConfig, error) {
+	d := Deployment{ServiceID: sv.ID, EnvironmentID: envID, Trigger: "move", Status: StatusMoving}
+	if prev, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil && prev.Image != "" {
+		d.Config, d.Source = prev.Config, sameImageSource(prev)
+		return d, prev.Settings, nil
+	}
+	src, err := s.sourceToDeploy(ctx, sv.ID, envID, inst.Config)
+	if err != nil {
+		return d, inst.Config, err
+	}
+	d.Config, d.Source = effectiveConfig(sv, inst.Config), src
+	return d, inst.Config, nil
 }
 
 // runMove carries a move out, step by step, on its deployment (doMoveService). Each step is that
@@ -489,7 +526,22 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 			return
 		}
 	}
-	// 3. Stop the service on its server.
+	// 3. Its image goes ahead of it, while it still runs. When it cannot (the servers have different
+	// processors), it is built there from the same source once the data has moved.
+	if dep.Source.ReuseOf != "" {
+		if !step("Copying its image to " + target.Name) {
+			return
+		}
+		ahead := dep
+		s.deployer.reuseImage(ctx, &ahead, target.ID)
+	}
+	// The target may hold a copy of this data that is not current: one the volume left there when it
+	// moved away, or what an interrupted move had copied.
+	stale := vol.MovedFromNode != nil && *vol.MovedFromNode == target.ID
+	if !stale {
+		stale, _ = s.store.LeftByFailedMove(ctx, vol.ID, target.ID, dep.ID)
+	}
+	// 4. Stop the service on its server.
 	if !step("Stopping on " + src.Name) {
 		return
 	}
@@ -506,7 +558,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 			time.Sleep(time.Second)
 		}
 	}
-	// 4. Copy the volume directly between the servers, over the mesh.
+	// 5. Copy the volume directly between the servers, over the mesh.
 	total := vol.UsedBytes // until the sender says how much there is
 	copying := func(sent int64) string {
 		switch {
@@ -529,9 +581,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 	defer cancel()
 	go func() {
 		recvDone <- s.hub.RequestOK(cctx, target.ID, protocol.RequestVolumeReceive,
-			protocol.VolumeReceiveRequest{Volume: vol.DockerName(), Listen: listen, Token: token,
-				// The target may still hold the copy this volume left there when it moved away.
-				Replace: vol.MovedFromNode != nil && *vol.MovedFromNode == target.ID}, nil, &recvRes)
+			protocol.VolumeReceiveRequest{Volume: vol.DockerName(), Listen: listen, Token: token, Replace: stale}, nil, &recvRes)
 	}()
 	// The sender says how far it got every two seconds (agents from v0.1.0-rc.34); the step shows it
 	// at most once a second.
@@ -573,7 +623,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 	}
 	s.log.Info("volume moved", "service", sv.Name, "bytes", sendRes.Bytes, "sha256", sendRes.SHA256)
 
-	// 5. Point the volume and the service at the target, and start it there.
+	// 6. Point the volume and the service at the target, and start it there.
 	if _, err := s.store.db.Exec(ctx, `UPDATE volumes SET node_id=$2, moved_from_node=$3, moved_at=now() WHERE id=$1`, vol.ID, target.ID, src.ID); err != nil {
 		restart("Recording the move failed: " + err.Error())
 		return
@@ -598,16 +648,21 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 	go s.watchMove(sv, envID, vol, src, target, dep.ID, by)
 }
 
-// queueMoved hands a move whose data is on the target to the deployer, with the target's settings
-// (an image it took on the way, ADR 0089).
+// queueMoved hands a move whose data is on the target to the deployer. A database takes its settings
+// as they are now: an image it took on the way (ADR 0089).
 func (s *Server) queueMoved(ctx context.Context, sv Service, envID uuid.UUID, dep Deployment) bool {
-	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
-	if err != nil {
-		return false
+	run, settings := dep.Config, dep.Settings
+	if sv.Kind == "database" {
+		inst, err := s.store.GetInstance(ctx, sv.ID, envID)
+		if err != nil {
+			return false
+		}
+		run, settings = effectiveConfig(sv, inst.Config), inst.Config
 	}
-	cfg, _ := json.Marshal(inst.Config)
-	tag, err := s.store.db.Exec(ctx, `UPDATE deployments SET status='queued', status_detail='', config=$2, updated_at=now()
-		WHERE id=$1 AND status='moving'`, dep.ID, cfg)
+	cfg, _ := json.Marshal(run)
+	set, _ := json.Marshal(settings)
+	tag, err := s.store.db.Exec(ctx, `UPDATE deployments SET status='queued', status_detail='', config=$2, settings_config=$3, updated_at=now()
+		WHERE id=$1 AND status='moving'`, dep.ID, cfg, set)
 	if err != nil || tag.RowsAffected() != 1 {
 		return false
 	}

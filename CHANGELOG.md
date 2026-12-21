@@ -19,6 +19,17 @@ How to write an entry:
 
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
+- **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,
+  and it then failed because the move had no source to start from. It now runs the same image on the
+  new server, copied there while it still runs, and settings you changed but did not deploy stay
+  pending.
+- **A move, build or backup waiting for hours after a line dropped.** When the connection was cut as
+  the job finished, its result was lost. It is now told again when the server is back, and a copy
+  between servers goes on while the connection is away. If the agent restarted, the job fails at
+  once and the service runs again.
+- **Trying a failed move again** no longer stops at "target volume is not empty".
+- A moved Postgres keeps the start options its extensions and point-in-time recovery need.
+- A move is refused before anything stops when the target has no room for the data.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

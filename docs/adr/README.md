@@ -102,6 +102,8 @@ record supersedes an earlier one.
 | [0094](0094-a-free-name-for-every-installation.md) | A free name for every installation | Accepted |
 | [0095](0095-moving-the-installations-domains.md) | Moving the installation's domains | Accepted |
 | [0096](0096-streams-that-outlive-edge-reloads.md) | Streams that outlive edge reloads | Accepted |
+| [0097](0097-the-public-door.md) | The public door: publishing from a computer at home | Accepted |
+| [0098](0098-from-your-computer-to-a-server.md) | From your own computer to a server | Accepted |
 
 ## Template
 

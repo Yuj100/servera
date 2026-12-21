@@ -135,6 +135,10 @@ lists what is done (✅) and what remains.
   choices, `up` and `service move` steps, readable logs across services; plain text for scripts
   ([ADR 0092](adr/0092-the-cli-looks-like-the-dashboard.md)), and installers that open with the mark
   ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)); ○ `servera logs -i`, a full-screen log viewer
+- 🚧 From your own computer to a server ([ADR 0097](adr/0097-the-public-door.md), [ADR 0098](adr/0098-from-your-computer-to-a-server.md)):
+  ✅ moves with data that survive a dropped home line; ⏳ a whole installation on a Mac from the app;
+  ○ Publish with one button (directly, or through the owner's own Cloudflare account); ○ connect a
+  real server and make it the home; ○ move everything there and switch the computer off
 - ✅ A free name under `servera.run` for installations without a domain, until they move to their own
   ([ADR 0094](adr/0094-a-free-name-for-every-installation.md)); ✅ the page, terms and abuse contacts ([names/](../names/README.md)),
   the names service at `names.servera.build`, the installer's `--free-name`, renewal and release, the

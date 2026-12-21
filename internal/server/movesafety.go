@@ -131,6 +131,22 @@ func (s *Store) MoveBackable(ctx context.Context, volumeID, back uuid.UUID) (boo
 	return ok, err
 }
 
+// LeftByFailedMove reports whether a server may hold a partial copy of a volume that an earlier move
+// there left: that move began and never went live, and the volume has not lived there since. The
+// copy a move brings then replaces it; anything else found there is refused, not deleted.
+func (s *Store) LeftByFailedMove(ctx context.Context, volumeID, target, move uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `
+		SELECT v.node_id <> $2
+		   AND EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = v.service_id AND d.environment_id = v.environment_id
+		                 AND d.node_id = $2 AND d.trigger = 'move' AND d.live_at IS NULL AND d.id <> $3
+		                 AND d.created_at > COALESCE(v.moved_at, '-infinity'))
+		   AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = v.service_id AND d.environment_id = v.environment_id
+		                 AND d.node_id = $2 AND d.live_at IS NOT NULL)
+		FROM volumes v WHERE v.id = $1`, volumeID, target, move).Scan(&ok)
+	return ok, err
+}
+
 // PointVolumeBack puts a volume and its service back on the server it moved from, whose copy is
 // current (MoveBackable); the copy on the server it leaves is the one the volume cleaner removes.
 // False when the volume moved meanwhile.

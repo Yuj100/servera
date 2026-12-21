@@ -1615,34 +1615,8 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 	if cs != nil {
 		d.ChangeSetID, d.ChangeMessage = &cs.ID, cs.Message
 	}
-	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
-	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
-	if inst.Config.Source.Type == model.SourceRepo && isChangeRef(inst.Config.Source.Branch) {
-		sha, err := s.store.ApprovedCommit(ctx, envID)
-		if err != nil || sha == "" {
-			return Deployment{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
-		}
-		d.Source = DeploymentSource{Repo: inst.Config.Source.Repo, Branch: inst.Config.Source.Branch, Commit: sha}
-	}
-	isBucket := false
-	if inst.Config.Source.Type == "" {
-		if sv, err := s.store.GetService(ctx, serviceID); err == nil && sv.Kind == "bucket" {
-			isBucket = true // nothing to build: deploying creates the environment's bucket
-		}
-	}
-	if inst.Config.Source.Type == "" && !isBucket {
-		// A service deployed with `servera up` has no configured source: deploy its latest
-		// upload again with the current configuration.
-		deps, _ := s.store.ListDeployments(ctx, serviceID, envID, 20)
-		for _, old := range deps {
-			if old.Source.Upload != "" {
-				d.Source = DeploymentSource{Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Message: old.Source.Message}
-				break
-			}
-		}
-		if d.Source.Upload == "" {
-			return Deployment{}, validationError{errors.New("connect a repository or an image, or upload code with `servera up`, before deploying")}
-		}
+	if d.Source, err = s.sourceToDeploy(ctx, serviceID, envID, inst.Config); err != nil {
+		return Deployment{}, err
 	}
 	if err := s.store.CreateDeployment(ctx, &d); err != nil {
 		return d, err
@@ -1659,6 +1633,36 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 	}
 	s.deployer.kick()
 	return d, nil
+}
+
+// sourceToDeploy is what a new deployment of a service's settings builds from, where the settings
+// alone do not say it: a fork's approved commit, or the last upload of a service without a
+// connected source. Empty when they do.
+func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig) (DeploymentSource, error) {
+	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
+	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
+	if cfg.Source.Type == model.SourceRepo && isChangeRef(cfg.Source.Branch) {
+		sha, err := s.store.ApprovedCommit(ctx, envID)
+		if err != nil || sha == "" {
+			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
+		}
+		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
+	}
+	if cfg.Source.Type != "" {
+		return DeploymentSource{}, nil
+	}
+	if sv, err := s.store.GetService(ctx, serviceID); err == nil && sv.Kind == "bucket" {
+		return DeploymentSource{}, nil // nothing to build: deploying creates the environment's bucket
+	}
+	// A service deployed with `servera up` has no configured source: deploy its latest upload again
+	// with the current configuration.
+	deps, _ := s.store.ListDeployments(ctx, serviceID, envID, 20)
+	for _, old := range deps {
+		if old.Source.Upload != "" {
+			return DeploymentSource{Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Message: old.Source.Message}, nil
+		}
+	}
+	return DeploymentSource{}, validationError{errors.New("connect a repository or an image, or upload code with `servera up`, before deploying")}
 }
 
 type deployRequest struct {

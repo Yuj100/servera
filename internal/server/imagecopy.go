@@ -270,16 +270,23 @@ func (s *Server) moveStateless(ctx context.Context, serviceID, envID uuid.UUID, 
 	return err
 }
 
+// sameImageSource is the source of a deployment that runs prev's own image on another server: copied
+// there, or built again from the same source when no server can give it.
+func sameImageSource(prev Deployment) DeploymentSource {
+	src := repeatSource(prev)
+	if builtImage(prev.Image) {
+		src.ReuseOf = prev.ID.String()
+		src.Repo, src.Branch = prev.Source.Repo, prev.Source.Branch
+	}
+	return src
+}
+
 // runElsewhere creates a deployment that runs prev again, unchanged, with target as its node: the
 // same image (copied there; built again from the same source when no node can give it), the same
 // settings. Its replicas are placed afresh. Used by moves, drains and recovery from a lost node.
 func (s *Server) runElsewhere(ctx context.Context, prev Deployment, target uuid.UUID, by *uuid.UUID, trigger string) (Deployment, error) {
 	d := Deployment{ServiceID: prev.ServiceID, EnvironmentID: prev.EnvironmentID, Trigger: trigger, TriggeredBy: by, Config: prev.Config,
-		Source: repeatSource(prev), NodeID: &target}
-	if builtImage(prev.Image) {
-		d.Source.ReuseOf = prev.ID.String()
-		d.Source.Repo, d.Source.Branch = prev.Source.Repo, prev.Source.Branch
-	}
+		Source: sameImageSource(prev), NodeID: &target}
 	if err := s.store.CreateDeployment(ctx, &d); err != nil {
 		return d, err
 	}

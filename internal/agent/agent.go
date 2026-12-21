@@ -5,10 +5,12 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -80,13 +82,13 @@ type Agent struct {
 	requests map[string]context.CancelFunc
 
 	// The control-plane connection of the current session, if any. Finite jobs (builds, backups,
-	// one-off commands) outlive a dropped connection: they report progress and their result over
-	// whichever connection is current, and a result that cannot be sent waits in unsent until the
-	// next session delivers it.
-	connMu sync.Mutex
-	conn   *wire.Conn
-	unsent map[string]unsentResult
-	runCtx context.Context
+	// one-off commands, copies) outlive a dropped connection: they report progress and their result
+	// over whichever connection is current, and the result is kept in finished for the next session
+	// to hear it again.
+	connMu   sync.Mutex
+	conn     *wire.Conn
+	finished map[string]keptResult
+	runCtx   context.Context
 
 	hostUsage               hostUsage
 	meshPrivate, meshPublic string
@@ -105,6 +107,9 @@ func (a *Agent) cancelSession() {
 		c()
 	}
 }
+
+// bootID tells this process from the one before it (protocol.Hello.Boot).
+var bootID = rand.Text()
 
 func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	docker, err := client.New(client.FromEnv)
@@ -140,7 +145,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 			ServerURL: urls.http, NodeToken: cfg.Token},
 		kick:     make(chan struct{}, 1),
 		requests: map[string]context.CancelFunc{},
-		unsent:   map[string]unsentResult{},
+		finished: map[string]keptResult{},
 		urls:     urls,
 	}
 	tk, err := newTakeoverSvc(a)
@@ -230,6 +235,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Capacity:        a.capacity(ctx),
 		WGPublicKey:     a.meshPublic,
 		MeshEndpoint:    a.meshEndpoint(),
+		Boot:            bootID,
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
 		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert},
@@ -250,7 +256,7 @@ func (a *Agent) session(ctx context.Context) error {
 	a.log.Info("connected to control plane", "url", url)
 	a.setConn(conn)
 	defer a.dropConn(conn)
-	a.flushUnsent(ctx, conn)
+	a.reportFinished(ctx, conn)
 
 	go a.statusLoop(ctx, conn)
 	go a.shipper.Send(ctx, func(lines []protocol.ShippedLog) error {
@@ -809,10 +815,19 @@ type batcher struct {
 	current func() *wire.Conn
 }
 
-type unsentResult struct {
-	res protocol.Result
-	at  time.Time
+// keptResult is the result of a finite job, kept for a while after it was sent.
+type keptResult struct {
+	res  protocol.Result
+	at   time.Time
+	sent bool
 }
+
+const (
+	// keepResults is how long the control plane may still ask, by reconnecting, for a job's result.
+	keepResults = 10 * time.Minute
+	// keptResultSize bounds what is kept of a result that was sent; an unsent one is always kept.
+	keptResultSize = 1 << 20
+)
 
 func (a *Agent) setConn(c *wire.Conn) {
 	a.connMu.Lock()
@@ -834,35 +849,45 @@ func (a *Agent) currentConn() *wire.Conn {
 	return a.conn
 }
 
-// sendResult delivers a finite job's result, now or after the next reconnect.
+// sendResult reports a finite job's result on the current connection and keeps it: a write to a
+// connection whose line is already cut succeeds and reaches nobody, so the next connection hears it
+// again (reportFinished). The control plane ignores a result it already has.
 func (a *Agent) sendResult(id string, res protocol.Result) {
+	sent := false
 	if c := a.currentConn(); c != nil {
-		if err := c.Send(context.Background(), protocol.TypeResult, id, res); err == nil {
-			return
-		}
+		sent = c.Send(context.Background(), protocol.TypeResult, id, res) == nil
 	}
 	a.connMu.Lock()
-	a.unsent[id] = unsentResult{res: res, at: time.Now()}
+	for old, f := range a.finished {
+		if time.Since(f.at) > keepResults {
+			delete(a.finished, old)
+		}
+	}
+	if !sent || len(res.Data) <= keptResultSize {
+		a.finished[id] = keptResult{res: res, at: time.Now(), sent: sent}
+	}
 	a.connMu.Unlock()
-	a.log.Warn("result held until the control plane is back", "request", id)
+	if !sent {
+		a.log.Warn("result held until the control plane is back", "request", id)
+	}
 }
 
-// flushUnsent sends the results held while the control plane was unreachable. The control plane
-// waits a few minutes for them; older ones are dropped.
-func (a *Agent) flushUnsent(ctx context.Context, c *wire.Conn) {
+// reportFinished tells a new connection the results of the jobs that finished lately, whether or
+// not an earlier connection took them.
+func (a *Agent) reportFinished(ctx context.Context, c *wire.Conn) {
 	a.connMu.Lock()
-	held := a.unsent
-	a.unsent = map[string]unsentResult{}
+	held := maps.Clone(a.finished)
 	a.connMu.Unlock()
-	for id, u := range held {
-		if time.Since(u.at) > 10*time.Minute {
+	for id, f := range held {
+		if time.Since(f.at) > keepResults || c.Send(ctx, protocol.TypeResult, id, f.res) != nil {
 			continue
 		}
-		if err := c.Send(ctx, protocol.TypeResult, id, u.res); err != nil {
-			a.connMu.Lock()
-			a.unsent[id] = u
-			a.connMu.Unlock()
+		a.connMu.Lock()
+		if cur, ok := a.finished[id]; ok {
+			cur.sent = true
+			a.finished[id] = cur
 		}
+		a.connMu.Unlock()
 	}
 }
 

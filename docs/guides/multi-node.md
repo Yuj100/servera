@@ -131,7 +131,7 @@ Service → Settings → **Node → Move to…**
 - **With a volume:** the move runs in the background, on a deployment of its own whose status is
   **Moving** and whose detail says each step, with the copy's progress as a bar in the dashboard and
   the apps ([ADR 0090](../adr/0090-a-move-shows-its-steps.md)). A backup is taken (databases), the
-  service stops, the volume is streamed directly to
+  image is copied ahead, the service stops, the volume is streamed directly to
   the target node over the mesh, checked with SHA-256, and the service starts there. If anything fails,
   the service restarts on its old node with its untouched volume, also when it fails to start on the
   target after the copy. The old copy stays on the previous node for a day, so moving back within it
@@ -139,14 +139,20 @@ Service → Settings → **Node → Move to…**
   ([ADR 0039](../adr/0039-removing-deleted-volumes.md)). Moving back to it a service that has not
   run since it moved takes no backup and no copy: that copy is current.
 
-Before anything stops, the target is asked for the service's image and must be able to run it;
-otherwise the move is refused with the reason, and nothing changes. A database on an older image
+Before anything stops, the target is asked for the service's image and must be able to run it, and
+must have room for the data; otherwise the move is refused with the reason, and nothing changes. An
+app starts there with what it ran; settings you have not deployed yet stay pending. A database on an older image
 of Servera's own (one built on a server of an installation once built from source, which only that
 server has) moves onto this release's build of the same PostgreSQL major, as Settings → Database →
 Update would, when the target can run that
 ([ADR 0089](../adr/0089-moves-that-cannot-fail-halfway.md)).
 
-Downtime for a database move is the time to copy its volume.
+A server at home may lose its connection during the copy: the copy goes on between the servers, and
+the move with it once the server is back. A move that failed halfway can be tried again.
+
+Downtime is the time to copy the volume. Between servers with different processors (an Apple
+computer and an x86 server) an app's image is built again on the target, and that time adds to it.
+A bucket's files stay on the server that runs Servera.
 
 ## When a server is lost
 

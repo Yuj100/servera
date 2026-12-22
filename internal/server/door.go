@@ -92,6 +92,18 @@ func (n domainNames) localHost(host string) string {
 	return host + ".localhost"
 }
 
+// openURL is a host's address as a browser opens it now: over plain HTTP where nothing else is
+// served, and by its name on this computer while the installation is private.
+func (s *Server) openURL(host string) string {
+	switch {
+	case s.private():
+		return "http://" + s.names().localHost(host)
+	case s.tlsMode(host) == "none":
+		return "http://" + host
+	}
+	return "https://" + host
+}
+
 func (n domainNames) hostOfLocal(local string) string {
 	host, ok := strings.CutSuffix(local, ".localhost")
 	if !ok {

@@ -66,7 +66,7 @@ func TestStoreMigrations(t *testing.T) {
 	t.Parallel()
 	store := newTestStore(t)
 	// A second startup on the migrated database has no more work to do.
-	if err := db.Migrate(t.Context(), store.db); err != nil {
+	if err := db.Migrate(t.Context(), store.db.Pool); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.ListNodes(t.Context()); err != nil {

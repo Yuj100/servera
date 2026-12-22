@@ -330,6 +330,10 @@ type plannedOptions struct {
 	// Node is the server the services run on from their first deployment (ADR 0091); nil lets
 	// placement pick. Buckets live on the installation's storage either way.
 	Node *Node
+	// Whole makes everything or nothing (ADR 0106): inside the transaction the context carries, with
+	// the services that are built deployed too, and without a word to the servers before it is
+	// committed.
+	Whole *planMaker
 }
 
 // createPlanned creates a plan's services in a project, beside what it has, with their domains and
@@ -366,9 +370,15 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 		}
 		names[strings.ToLower(ns.Name)] = true
 		ns.CanvasX, ns.CanvasY, ns.Placed = offsetX+pos[0], pos[1], true
+		if o.Whole != nil {
+			o.Whole.built(&ns, cs)
+		}
 		sv, err := s.store.CreateService(ctx, ns)
 		if err != nil {
 			return nil, err
+		}
+		if o.Whole != nil && sv.Slug != cs.Slug {
+			return nil, ErrConflict // the name was taken in this moment: the others name the planned one
 		}
 		if sv.Slug != cs.Slug {
 			s.log.Warn("compose import: slug differs from the plan", "service", cs.Name, "planned", cs.Slug, "got", sv.Slug)
@@ -383,11 +393,24 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 	// Every service of the stack exists: each node where the environment has a network gets their
 	// addresses now, before any is queued to deploy (see announceService). An app and its database
 	// placed on different nodes then find each other by name at their first start.
-	s.announceService(ctx)
+	if o.Whole == nil {
+		s.announceService(ctx)
+	}
 
 	envs, err := s.store.ListEnvironments(ctx, p.ID)
 	if err != nil {
 		return nil, err
+	}
+	// soft keeps going after what a person can mend later, unless all of it is to be made.
+	soft := func(what, service string, err error) error {
+		if err == nil || o.Whole != nil {
+			return err
+		}
+		s.log.Warn("compose import: "+what, "service", service, "err", err)
+		return nil
+	}
+	if o.Whole != nil {
+		envs = []Environment{o.Whole.env}
 	}
 	// A bucket exists before the apps that use it deploy: their references read its endpoint, key
 	// and name, which only a created bucket has.
@@ -397,15 +420,18 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 			continue
 		}
 		for _, e := range envs {
-			b, _, err := s.ensureBucket(ctx, sv, e.ID)
+			b, made, err := s.ensureBucket(ctx, sv, e.ID)
+			if made && o.Whole != nil {
+				o.Whole.buckets = append(o.Whole.buckets, b)
+			}
 			if err == nil {
 				var inst ServiceInstance
 				if inst, err = s.store.GetInstance(ctx, sv.ID, e.ID); err == nil {
 					err = s.applyBucketCORS(ctx, b, inst.Config)
 				}
 			}
-			if err != nil {
-				s.log.Warn("compose import: bucket", "service", sv.Name, "err", err)
+			if err := soft("bucket", sv.Name, err); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -416,8 +442,9 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 			switch cs.Public {
 			case "domain":
 				if s.baseDomain() != "" {
-					if _, err := s.store.CreateDomain(ctx, sv.ID, e.ID, s.generatedHost(ctx, sv, p, e, e.Slug == "production"), "generated", nil); err != nil {
-						s.log.Warn("compose import: generated domain", "service", sv.Name, "err", err)
+					_, err := s.store.CreateDomain(ctx, sv.ID, e.ID, s.generatedHost(ctx, sv, p, e, e.Slug == "production"), "generated", nil)
+					if err := soft("generated domain", sv.Name, err); err != nil {
+						return nil, err
 					}
 				}
 			case "tcp":
@@ -431,11 +458,19 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 				// connection from outside (ADR 0085), nor does a private installation (ADR 0099).
 				if port > 0 && !s.tunnelEnabled() && !s.private() && (o.Node == nil || o.Node.Public) {
 					if _, err := s.store.CreateTCPProxy(ctx, sv.ID, e.ID, port, lo, hi); err != nil {
-						s.log.Warn("compose import: tcp proxy", "service", sv.Name, "err", err)
+						if err := soft("tcp proxy", sv.Name, err); err != nil {
+							return nil, err
+						}
 					} else if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {
 						_ = s.store.UpsertVariables(ctx, p.ID, e.ID, &sv.ID, map[string]string{key: val}, nil)
 					}
 				}
+			}
+			if o.Whole != nil {
+				if err := o.Whole.deployPlanned(ctx, sv, cs); err != nil {
+					return nil, err
+				}
+				continue
 			}
 			if cs.Build != nil {
 				continue // no source yet: it is deployed once its repository is connected
@@ -445,8 +480,10 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 			}
 		}
 	}
-	s.hub.PushAll(ctx)
-	s.hub.PushAll(ctx)
+	if o.Whole == nil {
+		s.hub.PushAll(ctx)
+		s.hub.PushAll(ctx)
+	}
 	out := []Service{}
 	for _, cs := range plan.Services {
 		out = append(out, created[cs.Name])

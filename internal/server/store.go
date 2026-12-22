@@ -28,7 +28,7 @@ var ErrConflict = errors.New("already exists")
 
 // Store is the control plane's data access layer. All SQL lives in this package.
 type Store struct {
-	db       *pgxpool.Pool
+	db       pool
 	box      *secretbox.Box
 	envCache *envCache
 	// subnetReuseAfter is how long a deleted environment keeps its subnets (10 minutes if unset).
@@ -36,7 +36,7 @@ type Store struct {
 }
 
 func NewStore(db *pgxpool.Pool, box *secretbox.Box) *Store {
-	return &Store{db: db, box: box, envCache: newEnvCache(deploymentEnvCacheMax)}
+	return &Store{db: pool{db}, box: box, envCache: newEnvCache(deploymentEnvCacheMax)}
 }
 
 func mapErr(err error) error {

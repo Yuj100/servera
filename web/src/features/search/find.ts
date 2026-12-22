@@ -178,7 +178,8 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
 
 /** What none of these has, in the nearest service that has it: "dockerfile" where nothing is built. */
 function otherParts(these: ServiceHost[], all: ServiceHost[]): Line[] {
-  const what = (l: Line) => l.id.split(':').slice(2).join(':')
+  // The Overview of a bucket is another one than that of an app: its words tell them apart.
+  const what = (l: Line) => `${l.id.split(':').slice(2).join(':')} ${l.words}`
   const has = new Set(these.flatMap((s) => serviceParts(s, true).map(what)))
   const kinds = new Map<string, ServiceHost>()
   for (const s of [...all].sort((a, b) => b.near - a.near)) {

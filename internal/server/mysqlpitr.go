@@ -175,7 +175,7 @@ func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRec
 
 // mysqlPointInTimeRestore creates a new database whose data is the source's as it was at target.
 // The source is never modified.
-func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, by *uuid.UUID) (Service, error) {
+func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
 	if target.After(time.Now()) {
 		return Service{}, validationError{errors.New("the target time is in the future")}
 	}
@@ -249,11 +249,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if err != nil {
 		return Service{}, err
 	}
-	name := fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
-	if len(name) > 64 {
-		name = name[:64]
-	}
-	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: name, Kind: "database", Template: src.Template,
+	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
 		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath})
 	if err != nil {
 		return Service{}, err

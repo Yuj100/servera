@@ -601,7 +601,7 @@ func (s *Server) pruneStandbyArchive(ctx context.Context, d Deployment, sv Servi
 
 // pointInTimeRestore creates a new Postgres service in the same environment whose data is
 // the source database as it was at target. The source is never modified.
-func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, by *uuid.UUID) (Service, error) {
+func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
 	if src.StandbyOf != nil {
 		return Service{}, validationError{errors.New("this is a standby, a copy of its database: restore the database")}
 	}
@@ -609,7 +609,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 		return Service{}, validationError{errors.New("point-in-time recovery is available for Postgres, MySQL and MariaDB")}
 	}
 	if src.Database.Engine == dbengine.MySQL {
-		return s.mysqlPointInTimeRestore(ctx, src, envID, target, by)
+		return s.mysqlPointInTimeRestore(ctx, src, envID, target, name, by)
 	}
 	if target.After(time.Now()) {
 		return Service{}, validationError{errors.New("the target time is in the future")}
@@ -648,10 +648,6 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 			sealed = append(sealed, v.Key)
 		}
 	}
-	name := fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04"))
-	if len(name) > 64 {
-		name = name[:64]
-	}
 	inst, err := s.store.GetInstance(ctx, src.ID, envID)
 	if err != nil {
 		return Service{}, err
@@ -684,7 +680,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if !strings.Contains(cfg.Deploy.StartCommand, "archive_mode=on") {
 		cfg.Deploy.StartCommand = tpl.command
 	}
-	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: name, Kind: "database", Template: "postgres",
+	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: "postgres",
 		Icon: tpl.Icon, Config: cfg, Variables: nil, VolumeMount: tpl.MountPath, CanvasX: 0, CanvasY: 0}) // next free grid slot
 	if err != nil {
 		return Service{}, err
@@ -970,6 +966,18 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 type pitrRequest struct {
 	serviceEnvParams
 	TargetTime time.Time `json:"targetTime"`
+	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the source's, with the target time in UTC."`
+}
+
+// restoredName is what the new database of a restore is called.
+func restoredName(name string, src Service, target time.Time) string {
+	if name = strings.TrimSpace(name); name == "" {
+		name = fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
+	}
+	if r := []rune(name); len(r) > 64 {
+		name = string(r[:64])
+	}
+	return name
 }
 
 func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
@@ -987,7 +995,7 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, &sv.ProjectID, "database.pitr", "service", &sv.ID, map[string]string{"targetTime": in.TargetTime.UTC().Format(time.RFC3339)})
 	var nsv Service
 	err = s.restores.run(r.Context(), sv.ID, env.ID, "moment", &in.TargetTime, func(ctx context.Context) (err error) {
-		nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, &uid)
+		nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, in.Name, &uid)
 		return err
 	})
 	if err != nil {

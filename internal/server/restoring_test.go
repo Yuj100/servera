@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -50,5 +52,18 @@ func TestRestoresRunToTheirEnd(t *testing.T) {
 	}
 	if st := rs.of(svc, env); st.Kind != "import" || st.Error != "" || st.FinishedAt == nil {
 		t.Fatalf("the next one: %+v", st)
+	}
+}
+
+func TestRestoredName(t *testing.T) {
+	at := time.Date(2026, 12, 22, 5, 20, 11, 0, time.UTC)
+	for given, want := range map[string]string{
+		"":                          "orders (restored 2026-12-22 05:20:11)",
+		"  orders (22 Dec, 08:20) ": "orders (22 Dec, 08:20)",
+		strings.Repeat("ş", 70):     strings.Repeat("ş", 64),
+	} {
+		if got := restoredName(given, Service{Name: "orders"}, at); got != want {
+			t.Errorf("%q became %q, want %q", given, got, want)
+		}
 	}
 }

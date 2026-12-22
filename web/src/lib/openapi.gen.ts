@@ -6492,6 +6492,8 @@ export interface components {
             projects: string[] | null;
         };
         PitrRequest: {
+            /** @description Name of the new database. By default the source's, with the target time in UTC. */
+            name?: string;
             /** Format: date-time */
             targetTime: string;
         };

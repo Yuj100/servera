@@ -113,7 +113,7 @@ function Extension({ ctx, e }: { ctx: ServiceContext; e: DBExtension }) {
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-body font-medium wrap-anywhere">{e.name}</span>
-          <span className="text-caption text-fg-subtle">{[e.installed ?? e.version, e.preload && 'loads at start'].filter(Boolean).join(' · ')}</span>
+          <span className="text-caption text-fg-subtle">{[e.installed && e.installed !== e.version && `${e.installed} → ${e.version}`, e.preload && 'loads at start'].filter(Boolean).join(' · ')}</span>
         </span>
         {mine && !e.installed ? (
           <span className="mt-0.5 block text-caption text-change">Waiting for a deploy</span>

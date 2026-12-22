@@ -26,15 +26,19 @@ differs.
 
 ## Again, or back
 
-| In the ⋯ menu | Code or image | Settings |
+What the ⋯ menu offers depends on the deployment:
+
+| In the ⋯ menu | Code or image | Settings and variables |
 | --- | --- | --- |
-| **Deploy Latest Commit** (or **Image**) | the newest of the branch or tag | today's |
-| **Redeploy** | this deployment's | today's |
-| **Put This One Back** | this deployment's | as they were |
-| **Redeploy as It Was**, for one that never went live | this deployment's | as they were |
+| **Redeploy**, for the live one and one that failed | this deployment's | today's |
+| **Put This One Back**, for one that was live before | this deployment's | as they were |
+| **Deploy Latest Commit**, where a push does not deploy by itself | the newest of the branch | today's |
 
-Variables are always today's. Where the settings have not changed since, two of these would do the
-same, and only one is there.
+**Put This One Back** takes the service back whole: its settings and its own variables are the saved
+ones again, so the next deploy does not undo it. Changes that wait for a deploy are lost, so it asks
+first when there are any. Shared variables and those of other services stay as they are. The new
+deployment is called **Put back:** and the name of the one it brings back. A newer image is under
+the service's Settings → Source ([images](images.md)).
 
-**Cancel** stops one that is on its way; the one that is live stays. **Stop…** takes the live one
-offline until the service is started again.
+**Cancel** stops one that is on its way; the one that is live stays. **Stop…**, in the menu of the
+service's Overview, takes the live one offline until the service is started again.

@@ -5,6 +5,7 @@ import type { Attention } from '@/lib/types'
 /** Where an item is fixed, in words: the button that takes you there. */
 export function attentionPlace(a: Attention): string {
   if (a.tab === 'variables') return 'Variables'
+  if (a.kind === 'port') return 'Port'
   if (a.section === 'networking') return 'Domains'
   if (a.section === 'source') return 'Source'
   return 'Settings'

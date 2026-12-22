@@ -1,9 +1,9 @@
-import { settingLabel, settingValue } from '@/lib/changes'
+import { settingLabel, settingValue, unsetValue } from '@/lib/changes'
 import { capital, cores, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
 import { deploymentStatusInfo, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
-import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
+import type { CanvasService, Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
 import { serviceWords, type Word } from '@/lib/words'
 
 /*
@@ -53,15 +53,38 @@ function changesOf(changes: NonNullable<Deployment['changes']>): string {
 /**
  * What tells a deployment from the one before it: the note of the changes it brought, else its commit or
  * its image where that is another one, else what else it changed. One that changed nothing, or of which
- * nobody knows, is told by how it came about.
+ * nobody knows, is told by how it came about. One that puts an older one back is called after that one,
+ * which is looked for among `known`.
  */
-export function titleOf(d: Deployment, person: string | undefined): string {
+export function titleOf(d: Deployment, person: string | undefined, known: Deployment[] = []): string {
+  if (d.source.putBack) {
+    const of = putBackBy(d, known)
+    return `Put back: ${of ? titleOf(of, undefined) : titleOf({ ...d, source: { ...d.source, putBack: undefined } }, undefined)}`
+  }
   if (d.changeMessage) return d.changeMessage
   const { changes } = d
-  if (changes && !changes.code && d.trigger !== 'push' && !changes.settings.some((s) => s.path === 'source.image')) return changesOf(changes) || whoOf(d, person)
+  if (changes && !changes.code && d.trigger !== 'push' && !changes.settings.some((s) => s.path === 'source.image')) return changesOf(changes) || actOf(d, person)
   const subject = d.source.message?.split('\n')[0].trim()
   const image = imageOf(d)
-  return (subject !== UNNAMED && subject) || (d.source.commit ? `Commit ${shortSha(d.source.commit)}` : image ? imageName(image) : d.config.source.type === 'code' && changes?.code ? 'Code changed' : whoOf(d, person))
+  return (subject !== UNNAMED && subject) || (d.source.commit ? `Commit ${shortSha(d.source.commit)}` : image ? imageName(image) : d.config.source.type === 'code' && changes?.code ? 'Code changed' : actOf(d, person))
+}
+
+/** The deployment this one puts back, however often it was put back already, as far as it is known. */
+function putBackBy(d: Deployment, known: Deployment[]): Deployment | undefined {
+  let of: Deployment | undefined
+  for (let id = d.source.putBack; id; id = of?.source.putBack) {
+    const found = known.find((x) => x.id === id)
+    if (!found || found === of) break
+    of = found
+  }
+  return of
+}
+
+/** What tells a deployment that brought nothing new: "Redeploy by Ada Lovelace". It is the same from the start to the end. */
+const acts: Record<string, string> = { redeploy: 'Redeploy', manual: 'Deployment', cli: 'Deployment' }
+function actOf(d: Deployment, person: string | undefined): string {
+  const act = acts[d.trigger]
+  return !act ? whoOf(d, person) : person && person !== 'you' ? `${act} by ${person}` : act
 }
 
 const did: Record<string, string> = {
@@ -82,6 +105,12 @@ const did: Record<string, string> = {
 /** These say more without a person than their verb alone does. */
 const ofItself = new Set(['config', 'move', 'move-rollback', 'image-update'])
 
+/** Who it was, where that says more than its title and its time: somebody else, or Servera itself. */
+export const byWhom = (d: Deployment, person: string | undefined): string => {
+  const who = whoOf(d, person)
+  return who.includes(' by ') || ofItself.has(d.trigger) ? who : ''
+}
+
 /** "Pushed by Ada Lovelace", or what started it when nobody did. `person` is who asked for it, if known; nobody needs to be told what they did themselves. */
 export function whoOf(d: Deployment, person: string | undefined): string {
   const name = d.trigger === 'push' ? d.source.authorName : person === 'you' ? undefined : person
@@ -98,6 +127,8 @@ export type Fix =
   | { label: string; pane: SettingsPane }
   | { label: string; servers: true }
   | { label: string; latest: true }
+  /** The port it listens on: a press sets it and deploys. */
+  | { label: string; port: number }
   | { label: string; checks: true }
 
 export interface Problem {
@@ -114,8 +145,11 @@ const settings = (label: string, section: string, target?: string): Fix => ({ la
 const BUILD = settings('Build Settings', 'build')
 const SOURCE = settings('Source Settings', 'source')
 const START = settings('Change Start Command', 'deploy', 'deploy.startCommand')
+const COMMAND = settings('Set Start Command', 'deploy', 'deploy.startCommand')
 const PREPARE = settings('Change Pre-Deploy Command', 'deploy', 'deploy.preDeployCommand')
 const PORT = settings('Change Port', 'networking')
+/** The one press that sends requests where the service listens. */
+export const portFix = (port: number) => ({ label: `Use Port ${port}`, port })
 const CHECK = settings('Change Health Check', 'deploy', 'deploy.healthcheckPath')
 const MEMORY = settings('Raise Memory', 'scale')
 const VARIABLES: Fix = { label: 'Edit Variables', tab: 'variables' }
@@ -161,6 +195,7 @@ const rules: Rule[] = [
   [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (.+?) limits how often images can be pulled/, ([, host]) => ({ title: `${host} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
+  [/^pre-deploy command [\s\S]*exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i, () => ({ title: 'This image has no shell, so it cannot run a pre-deploy command', fix: PREPARE })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? PREPARE })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
@@ -171,12 +206,14 @@ const rules: Rule[] = [
   [/^server offline: the (?:server|node) holding this service's volume is offline/, () => ({ title: 'The server its volume is on does not answer', fix: { label: 'Servers', servers: true } })],
   [/^server offline: ([\s\S]*)$/, ([, why]) => ({ title: 'No server could take it', detail: sentence(why), fix: { label: 'Servers', servers: true } })],
   [/^(?:deployment failed: )?(?:container was killed: )?out of memory/, () => ({ title: 'It ran out of memory', fix: MEMORY })],
+  [/^deployment failed: [\s\S]*exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i, () => ({ title: 'This image has no shell, so it cannot run a start command', fix: START })],
+  [/^deployment failed: container exited with code 0\b/, () => ({ title: 'It finished at once', detail: 'Nothing in it keeps running.', fix: COMMAND })],
   [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? START : undefined) })],
   [/^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?/, ([, n, line]) => ({ title: 'It keeps stopping while it starts', detail: line ? undefined : `${n} times in a row.`, line, fix: fixOfLine(line) })],
   [/^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?/, ([, path, code, line]) => ({ title: 'It never passed its health check', detail: `${path} answered ${code}.`, line, fix: CHECK })],
   [/^deployment failed: not healthy before timeout: health check \S+ Get [^;]*?:(\d+): connect: connection refused(?:; it last printed: ([\s\S]+))?/, ([, port, line]) => ({ title: `Nothing answers on port ${port}`, line, fix: PORT })],
   [/^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$/, ([, path, why, line]) => ({ title: `Nothing answered at ${path}`, detail: /refused/.test(why) ? 'Nothing listens on its port.' : /timeout|deadline/i.test(why) ? 'It took too long.' : sentence(why), line, fix: /refused/.test(why) ? PORT : CHECK })],
-  [/^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it last printed: ([\s\S]+))?/, ([, port, line]) => ({ title: `Nothing answers on port ${port}`, line, fix: PORT })],
+  [/^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it listens on ([\d, ]+))?(?:; it last printed: ([\s\S]+))?/, ([, port, there, line]) => ({ title: `Nothing answers on port ${port}`, detail: there && `It listens on ${there}.`, line, fix: there ? portFix(Number.parseInt(there)) : PORT })],
   [/^deployment failed: not healthy before timeout: health command exited with code (\d+)(?:: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It never passed its health check', detail: line ? undefined : exit(code), line, fix: CHECK })],
   [/^deployment failed: not healthy before timeout: ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$/, ([, why, line]) => ({ title: 'It was not ready in time', detail: sentence(why), line, fix: CHECK })],
   [/^deployment did not become healthy in time/, () => ({ title: 'It was not ready in time', fix: CHECK })],
@@ -202,8 +239,13 @@ export function problemOf(d: Deployment): Problem | null {
   return { title: d.status === 'crashed' ? 'It stopped by itself' : 'The deployment failed', detail: why ? sentence(why) : undefined }
 }
 
-/** A function is mended in its code, and an image has no build. */
+/** A function is mended in its code, and an image has no build. One that ends at once has an image that does, or a command. */
 function inItsPlace(p: Problem, config: ServiceConfig): Problem {
+  if (p.fix === COMMAND) {
+    if (config.source.type === 'code') return { ...p, fix: { label: 'Edit Code', tab: 'code' } }
+    if (config.deploy.startCommand) return { ...p, fix: START }
+    return config.source.type === 'image' ? { ...p, detail: 'Nothing in this image keeps running.' } : p
+  }
   if (!p.fix || !('section' in p.fix) || p.fix.section !== 'build' || config.source.type === 'repo') return p
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
@@ -339,19 +381,15 @@ export function reachOf(steps: Step[]): number {
 
 // ---- its settings -------------------------------------------------------------------------------
 
-/** Whether it ran with the settings the service has now, so that putting it back and redeploying it are the same. */
-export function sameSettings(d: Deployment, now: ServiceConfig): boolean {
-  const rest = ({ source: _source, ...c }: ServiceConfig) => JSON.stringify(c)
-  return rest(d.config) === rest(now)
-}
+/** The settings a service runs with; before its first deployment, those it will. A schedule that is only saved starts nothing yet. */
+export const runsWith = ({ config, deployment: d }: Pick<CanvasService, 'config' | 'deployment'>): ServiceConfig => (d && d.status !== 'removed' ? d.config : config)
 
 /** Whether it served once: only such a one can be put back. */
 export const wasLive = (d: Deployment) => !!d.liveAt || (d.status === 'removed' && !!d.startedAt)
 
 const builders: Record<string, string> = { railpack: 'Railpack', dockerfile: 'Dockerfile', static: 'Static files' }
 const restarts: Record<string, string> = { always: 'Always', never: 'Never' }
-/** What it means that a setting was left alone, where that has a word. */
-const alone: Record<string, string> = { 'deploy.replicas': '1', 'deploy.restartPolicy': 'on failure', 'build.builder': 'automatic' }
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 export interface Setting {
   name: string
@@ -366,8 +404,7 @@ export function settingsOf(then: ServiceConfig, now: ServiceConfig): Setting[] {
   return Object.entries(named(then)).flatMap(([path, value]) => {
     const [name, other] = [settingLabel(path), today[path]]
     if (value === other) return value ? [{ name, value }] : []
-    const unset = alone[path] ?? 'not set'
-    return [{ name, value: value || capital(unset), now: other || unset }]
+    return [{ name, value: value || unsetValue(path), now: other || lower(unsetValue(path)) }]
   })
 }
 

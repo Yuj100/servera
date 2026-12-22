@@ -1,15 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, Copy, Square, Undo2 } from 'lucide-react'
+import { Ban, Copy, Undo2 } from 'lucide-react'
 import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import { MenuItem } from '@/components/ui/Menu'
 import { copyText } from '@/lib/clipboard'
+import { pendingChanges } from '@/lib/pending'
 import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries'
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useCanDeploy } from '@/lib/workspace'
-import { imageOf, sameSettings, wasLive, wasStopped } from './deployment'
+import { imageOf, wasLive, wasStopped } from './deployment'
 import type { ServiceContext } from './ServicePage'
 
 /**
@@ -24,25 +25,36 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
   const redeploy = useRedeploy(ctx.projectId, envId)
   const cancel = useCancelDeployment(ctx.projectId, envId)
   const canDeploy = useCanDeploy(ctx.projectId)
-  const [stopping, setStopping] = useState<Deployment | null>(null)
+  const [asking, setAsking] = useState<Deployment | null>(null)
 
   // In the list at once: what a press began is on the screen before the list is read again.
   const began = (d: Deployment) => {
     qc.setQueryData<Deployment[]>(keys.deployments(service.id, envId), (l) => l && (l.some((x) => x.id === d.id) ? l : [d, ...l]))
     onStarted(d)
   }
+  const back = (d: Deployment) =>
+    redeploy.mutate(
+      { id: d.id, rollback: true, serviceId: service.id },
+      {
+        onSuccess: (started) => {
+          setAsking(null)
+          began(started)
+        },
+      },
+    )
   const run = {
-    /** The newest commit of the branch, or the newest image of the tag: what a push would deploy. */
+    /** The newest commit of the branch: what a push would deploy. */
     latest: () => deploy.mutate(service.id, { onSuccess: began }),
     /** Its code, with the settings the service has now. */
     redeploy: (d: Deployment) => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: began }),
-    /** Its code and its settings, as they were. */
-    putBack: (d: Deployment) => redeploy.mutate({ id: d.id, rollback: true, serviceId: service.id }, { onSuccess: began }),
+    /** Its code, its settings and its variables, as they were. What was changed since goes, also what was never deployed: that is asked first. */
+    putBack: (d: Deployment) => (pendingChanges(ctx.node).any ? setAsking(d) : back(d)),
     cancel: (d: Deployment) => cancel.mutate({ id: d.id, serviceId: service.id }),
   }
 
-  const latest = config.source.type === 'image' ? 'Deploy Latest Image' : 'Deploy Latest Commit'
   const again = (d: Deployment) => (wasStopped(d) ? 'Start' : 'Redeploy')
+  // Where a push deploys by itself, the newest commit is the live one.
+  const byHand = config.source.type === 'repo' && !config.source.autoDeploy
 
   /**
    * `newest` says whether it is the one to deploy the latest from: the live one, or the newest when none
@@ -50,35 +62,19 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
    */
   const items = (d: Deployment, newest: boolean, beside?: 'redeploy' | 'putBack' | 'cancel'): ReactNode => {
     const busy = isInProgress(d.status)
-    const live = d.status === 'active' || d.status === 'crashed'
-    const past = !live && !busy && wasLive(d) && !wasStopped(d)
-    const same = sameSettings(d, config)
+    const past = !busy && d.status !== 'active' && d.status !== 'crashed' && wasLive(d) && !wasStopped(d)
+    const does = busy ? 'cancel' : past ? 'putBack' : 'redeploy'
     const image = imageOf(d)
     return (
       <>
-        {canDeploy && busy && beside !== 'cancel' && (
-          <MenuItem icon={<Ban />} onSelect={() => run.cancel(d)}>
-            Cancel
+        {canDeploy && does !== beside && (
+          <MenuItem icon={{ cancel: <Ban />, putBack: <Undo2 />, redeploy: <RedeployIcon /> }[does]} onSelect={() => run[does](d)}>
+            {does === 'cancel' ? 'Cancel' : does === 'putBack' ? 'Put This One Back' : again(d)}
           </MenuItem>
         )}
-        {canDeploy && past && beside !== 'putBack' && (
-          <MenuItem icon={<Undo2 />} hint={same ? undefined : 'With the settings it had'} onSelect={() => run.putBack(d)}>
-            Put This One Back
-          </MenuItem>
-        )}
-        {canDeploy && !busy && !(past && same) && beside !== 'redeploy' && (
-          <MenuItem icon={<RedeployIcon />} hint={same ? undefined : 'With the settings of today'} onSelect={() => run.redeploy(d)}>
-            {again(d)}
-          </MenuItem>
-        )}
-        {canDeploy && !busy && !past && !same && (
-          <MenuItem icon={<Undo2 />} hint="With the settings it had" onSelect={() => run.putBack(d)}>
-            {again(d)} as It Was
-          </MenuItem>
-        )}
-        {canDeploy && newest && !busy && config.source.type && config.source.type !== 'code' && (
+        {canDeploy && newest && !busy && byHand && (
           <MenuItem icon={<DeployIcon />} onSelect={run.latest}>
-            {latest}
+            Deploy Latest Commit
           </MenuItem>
         )}
         {(d.source.commit || image) && (
@@ -86,35 +82,27 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
             {d.source.commit ? 'Copy Commit' : 'Copy Image'}
           </MenuItem>
         )}
-        {canDeploy && live && (
-          <>
-            <MenuSeparator />
-            <MenuItem icon={<Square />} onSelect={() => setStopping(d)}>
-              Stop…
-            </MenuItem>
-          </>
-        )}
       </>
     )
   }
 
   return {
     ...run,
+    began,
     items,
     canDeploy,
-    latestLabel: latest,
     againLabel: again,
     pending: { latest: deploy.isPending, again: redeploy.isPending, cancel: cancel.isPending },
     dialogs: (
       <ConfirmDialog
-        open={!!stopping}
-        onOpenChange={(o) => !o && setStopping(null)}
-        title={`Stop ${service.name}?`}
-        description={service.kind === 'database' ? 'Apps that use it lose their connection until it is started again. Its data stays.' : 'It goes offline until it is started again.'}
-        confirmLabel="Stop"
+        open={!!asking}
+        onOpenChange={(o) => !o && setAsking(null)}
+        title="Put This One Back?"
+        description="Changes that are not deployed yet are lost."
+        confirmLabel="Put Back"
         danger
-        loading={cancel.isPending}
-        onConfirm={() => stopping && cancel.mutate({ id: stopping.id, serviceId: service.id }, { onSuccess: () => setStopping(null) })}
+        loading={redeploy.isPending}
+        onConfirm={() => asking && back(asking)}
       />
     ),
   }

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { api, errorMessage } from '@/lib/api'
 import { settingValue } from '@/lib/changes'
 import { keys } from '@/lib/queries'
+import { saving } from '@/lib/saving'
 import type { Canvas, CanvasService, ServiceConfig } from '@/lib/types'
 import { normalize } from '../normalize'
 import type { ServiceContext } from '../ServicePage'
@@ -72,7 +73,7 @@ export function useSave() {
       here.current = false
     }
   }, [])
-  return useMutation({
+  const save = useMutation({
     mutationKey: keys.config(id, env),
     scope: { id: `settings/${id}/${env}` },
     meta: { silent: true },
@@ -91,6 +92,10 @@ export function useSave() {
       if (!here.current) toast.error(`${name}: ${errorMessage(err)}`)
     },
   })
+  // A deploy waits for it from here on, also while it only stands in line behind another one.
+  type Then = Parameters<typeof save.mutateAsync>[1]
+  const mutateAsync = (edit: Edit, then?: Then) => saving(save.mutateAsync(edit, then))
+  return { ...save, mutateAsync, mutate: (edit: Edit, then?: Then) => void mutateAsync(edit, then).catch(() => {}) }
 }
 
 /** For a setting that is saved and not deployed yet, what the mark beside it says. */

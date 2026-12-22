@@ -345,9 +345,9 @@ function goOn(pressed: HTMLElement) {
 }
 
 /** "1 → 3": what runs now, then what will, each on a line of its own where they are long. */
-function Values({ now, next, code }: NonNullable<ReviewRow['values']>) {
+function Values({ now, next, unset, code }: NonNullable<ReviewRow['values']>) {
   const say = (value: string | null, className: string) =>
-    value === null ? 'Not set' : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>
+    value === null ? unset : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>
   return (
     <span className="max-w-full text-fg-muted wrap-anywhere">
       <span className="inline-block max-w-full">

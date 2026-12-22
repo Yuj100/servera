@@ -31,7 +31,7 @@ describe('what waits for a deploy', () => {
   })
 
   it('says what runs now and what will', () => {
-    expect(review.services[0].rows[0].values).toEqual({ now: '1', next: '3', code: false })
+    expect(review.services[0].rows[0].values).toEqual({ now: '1', next: '3', unset: '1', code: false })
   })
 
   it('does not show the fingerprint of a function’s code', () => {

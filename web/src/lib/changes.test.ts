@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeCount, settingLabel, settingValue } from './changes'
+import { changeCount, settingLabel, settingValue, unsetValue } from './changes'
 
 describe('settings in words', () => {
   it('names a setting, and falls back to its path', () => {
@@ -37,4 +37,8 @@ describe('settings in words', () => {
   it('counts each change once', () => {
     expect(changeCount({ fields: [1, 2], settings: ['deploy', 'database'], variables: [1], shared: [] })).toBe(4)
   })
+})
+
+it('says what a setting that is left alone comes to', () => {
+  expect(['deploy.replicas', 'deploy.resources.memoryMB', 'networking.port', 'deploy.user', 'something.new'].map(unsetValue)).toEqual(['1', 'No limit', 'Automatic', 'Automatic', 'Not set'])
 })

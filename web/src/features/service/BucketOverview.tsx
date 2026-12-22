@@ -84,12 +84,12 @@ function State({ ctx, tone, busy, children, aside, action }: { ctx: ServiceConte
         <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[tone], busy && 'animate-pulse-dot')} />
         <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
           {children}
-          {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
+          {aside && <span className="text-lead max-sm:mt-0.5 max-sm:block sm:ml-3 font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {action}
-        <ActionsMenu actions={actions} />
+        <ActionsMenu actions={actions.filter((a) => a.id !== 'delete')} />
       </div>
       {dialogs}
     </header>

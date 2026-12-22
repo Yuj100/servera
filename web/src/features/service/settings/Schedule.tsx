@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { ScheduleField } from '@/components/ScheduleField'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
-import { CRON_PRESETS, isSchedule, nextRuns } from '@/lib/cron'
+import { CRON_PRESETS, describeSchedule, isSchedule, nextRuns } from '@/lib/cron'
+import { capital } from '@/lib/format'
 import { withValue } from './config'
 import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
@@ -18,13 +19,17 @@ export function ScheduleRow() {
   const [open, setOpen] = useState(false)
   const expr = config.deploy.cronSchedule ?? ''
   const preset = presetOf(expr)
+  const words = preset ? named(preset[0]) : capital(describeSchedule(expr))
+  // One that has no short words is told as it is written.
+  const said = !expr || !!preset || !words.startsWith(expr.trim())
   return (
     <>
       <SettingRow
         id="deploy.cronSchedule"
         title="Cron schedule"
         waiting={useWaiting(['deploy.cronSchedule'])}
-        value={!expr ? 'None' : preset ? named(preset[0]) : <span className="font-mono text-caption">{expr}</span>}
+        value={!expr ? 'None' : said ? words : <span className="font-mono text-caption">{expr}</span>}
+        note={said && !!expr && !preset && <span className="font-mono">{expr}</span>}
         onPress={canEdit ? () => setOpen(true) : undefined}
       />
       <DialogRoot open={open} onOpenChange={setOpen}>

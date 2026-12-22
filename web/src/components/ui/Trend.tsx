@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { clockTime, dayTime, px } from '@/lib/format'
 import { Skeleton } from './Skeleton'
-import { nearest, stretches, type Reading } from './trendLine'
+import { hasShape, nearest, stretches, type Reading } from './trendLine'
 
 const W = 300
 const H = 56
@@ -11,7 +11,7 @@ const FLOOR = 10
 /**
  * A figure and its line (experience.md, "A service"): what it is, how much now, and how it went. The
  * line is drawn in the text's colour, without axes: its shape is the point. Its points stand at their
- * time, and a span nobody measured stays empty. Pointing at it puts the value and the time under the
+ * time, and a span nobody measured stays empty; until there is a line to see, the figure stands alone. Pointing at it puts the value and the time under the
  * pointer in the figure's place.
  */
 export function Trend({
@@ -40,7 +40,8 @@ export function Trend({
   format: (v: number) => string
 }) {
   const [at, setAt] = useState<Reading>()
-  const lines = stretches(times, values, from, to)
+  const measured = stretches(times, values, from, to)
+  const lines = hasShape(measured, from, to) ? measured : []
   const all = lines.flat()
   const peak = Math.max(...all.map((r) => r.value), 0)
   const top = Math.max(limit ?? 0, peak) || 1

@@ -69,8 +69,8 @@ How to write an entry:
 - **Much less on every page.** What is well is quiet, a row says one thing and keeps the rest in its menu,
   and nothing is said twice. Nothing you could do is gone: Search (⌘K) finds every setting and does
   what can be done to a service.
-- **Settings has seven panes**, and a service's and a project's settings have the same form. A field saves
-  when you leave it. Old links lead to where things are now.
+- **Settings has seven panes**, a project's settings have the same form, and a service's are one page. A
+  field saves when you leave it. Old links lead to where things are now.
 - **One + starts everything** (⇧⌘K). It takes a repository's link, an image's name, a `docker run` line, a
   Compose file or a word such as "wordpress".
 - A service that runs well says "Online" everywhere, as servers and projects do.
@@ -133,6 +133,13 @@ How to write an entry:
 
 ### Fixed
 
+- **An app that listens on another port** than its address leads to says so on its Overview, with the port it
+  does listen on, and **Use Port 3000** mends it.
+- **Put This One Back** takes back the variables and the saved settings too, so the next deploy does not
+  undo it. It asks first when changes wait.
+- **A cron schedule** applies with a deploy, as every other setting does.
+- **Two people in one function's code** no longer overwrite each other: whoever saves second sees both.
+- **Deploy** waits for a field that is still being saved.
 - **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
   listed as failed with "context canceled", and sends no failure alert.
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling

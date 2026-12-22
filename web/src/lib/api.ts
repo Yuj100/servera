@@ -92,7 +92,7 @@ import type {
   GitHubStatus,
   BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
-import { saved } from './saving'
+import { saved, saving } from './saving'
 
 type Schemas = components['schemas']
 
@@ -340,7 +340,7 @@ export const api = {
   sharedVariables: (projectId: UUID, environmentId: UUID) =>
     request<SharedVariables>('GET', `/projects/${projectId}/shared-variables`, { query: env(environmentId) }),
   patchSharedVariables: (projectId: UUID, environmentId: UUID, patch: Schemas['PatchSharedVariablesRequest']) =>
-    request<void>('PATCH', `/projects/${projectId}/shared-variables`, { query: env(environmentId), body: patch }),
+    saving(request<void>('PATCH', `/projects/${projectId}/shared-variables`, { query: env(environmentId), body: patch })),
 
   // services
   references: (projectId: UUID, environmentId: UUID) =>
@@ -456,32 +456,18 @@ export const api = {
    * Changes a service's settings. They are saved whole, so when somebody changed another one in the
    * meantime (412), they are read and changed again: nothing of theirs is undone.
    */
-  changeConfig: async (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => {
-    const path = `/services/${id}/config`
-    const query = env(environmentId)
-    for (;;) {
-      let state: string | null = null
-      const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
-      try {
-        return await request<ServiceConfig>('PUT', path, {
-          query,
-          body: change(now) satisfies Schemas['PutConfigRequest'],
-          headers: state ? { [SETTINGS_HEADER]: state } : undefined,
-        })
-      } catch (err) {
-        if (!isApiError(err) || err.status !== 412) throw err
-      }
-    }
-  },
+  changeConfig: (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => saving(changeConfig(id, environmentId, change)),
   variables: (id: UUID, environmentId: UUID) =>
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>
-    request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch }),
+    saving(request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch })),
   /** Newest first; `before` a deployment, those that came before it. */
   deployments: (id: UUID, environmentId: UUID, limit = 30, before?: UUID) =>
     request<Deployment[]>('GET', `/services/${id}/deployments`, { query: { ...env(environmentId), limit, before } }),
-  deploy: (id: UUID, environmentId: UUID) =>
-    request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) }),
+  deploy: async (id: UUID, environmentId: UUID) => {
+    await saved()
+    return request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) })
+  },
   domains: (id: UUID, environmentId: UUID) =>
     request<Domain[]>('GET', `/services/${id}/domains`, { query: env(environmentId) }),
   createDomain: (id: UUID, environmentId: UUID, input: Schemas['CreateDomainRequest']) =>
@@ -629,10 +615,12 @@ export const api = {
   updateTCPProxy: (proxyId: UUID, body: Schemas['UpdateTCPProxyRequest']) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
   createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
-    request<Volume>('POST', `/services/${id}/volumes`, {
-      query: env(environmentId),
-      body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
-    }),
+    saving(
+      request<Volume>('POST', `/services/${id}/volumes`, {
+        query: env(environmentId),
+        body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
+      }),
+    ),
   deleteVolume: (id: UUID, environmentId: UUID, volumeId: UUID) =>
     request<void>('DELETE', `/services/${id}/volumes/${volumeId}`, { query: env(environmentId) }),
   backups: (id: UUID, environmentId: UUID) =>
@@ -818,9 +806,30 @@ export const api = {
 
   // deployments
   deployment: (id: UUID) => request<DeploymentDetail>('GET', `/deployments/${id}`),
-  redeploy: (id: UUID, rollback = false) =>
-    request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: rollback ? { rollback: true } : undefined }),
+  redeploy: async (id: UUID, rollback = false) => {
+    await saved()
+    return request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: rollback ? { rollback: true } : undefined })
+  },
   cancelDeployment: (id: UUID) => request<void>('POST', `/deployments/${id}/cancel`),
+}
+
+/** Reads the settings, changes them and writes them back; again on the newest, when somebody else wrote meanwhile. */
+async function changeConfig(id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> {
+  const path = `/services/${id}/config`
+  const query = env(environmentId)
+  for (;;) {
+    let state: string | null = null
+    const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
+    try {
+      return await request<ServiceConfig>('PUT', path, {
+        query,
+        body: change(now) satisfies Schemas['PutConfigRequest'],
+        headers: state ? { [SETTINGS_HEADER]: state } : undefined,
+      })
+    } catch (err) {
+      if (!isApiError(err) || err.status !== 412) throw err
+    }
+  }
 }
 
 /** URLs for server-sent event streams (consumed with EventSource, see sse.ts). */

@@ -105,6 +105,8 @@ describe('a reason', () => {
     ['deployment failed: not healthy before timeout: health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused', 'Nothing answers on port 3000'],
     ['pull image: there is no image nginx:nope-1 (Error response from daemon: failed to resolve reference "docker.io/library/nginx:nope-1": docker.io/library/nginx:nope-1: not found)', 'There is no nginx:nope-1'],
     ['deployment failed: not healthy before timeout: health check /health: connection refused', 'Nothing answered at /health'],
+    ['deployment failed: container exited with code 0', 'It finished at once'],
+    ['deployment failed: container exited with code 127; it last printed: [FATAL tini (7)] exec /bin/sh failed: No such file or directory', 'This image has no shell, so it cannot run a start command'],
     ['the disk is full. Free some of it', 'The disk is full'],
   ])('says %j as a person would', (statusDetail, says) => {
     expect(reasonOf({ statusDetail })).toBe(says)

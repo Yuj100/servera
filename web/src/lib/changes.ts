@@ -114,6 +114,34 @@ export function settingValue(path: string, value: unknown): string | null {
   return JSON.stringify(value)
 }
 
+// What Servera does with a setting that is left alone, in the words its empty field has.
+const leftAlone: Record<string, string> = {
+  'source.branch': 'Default branch',
+  'source.rootDir': '/',
+  'build.builder': 'Automatic',
+  'build.dockerfilePath': 'Dockerfile',
+  'build.buildCommand': 'Automatic',
+  'build.staticDir': 'Automatic',
+  'deploy.startCommand': 'Automatic',
+  'deploy.user': 'Automatic',
+  'deploy.workingDir': 'Automatic',
+  'deploy.shmSizeMB': '64 MB',
+  'deploy.preDeployCommand': 'None',
+  'deploy.healthcheckPath': 'None',
+  'deploy.healthcheckCommand': 'None',
+  'deploy.restartPolicy': 'On failure',
+  'deploy.maxRestarts': '10',
+  'deploy.replicas': '1',
+  'deploy.cronSchedule': 'None',
+  'deploy.resources.cpus': 'No limit',
+  'deploy.resources.memoryMB': 'No limit',
+  'deploy.drainSeconds': '10 s',
+  'networking.port': 'Automatic',
+}
+
+/** What a setting without a value comes to: "No limit", "1", or "Not set" where that is all there is to say. */
+export const unsetValue = (path: string): string => leftAlone[path] ?? 'Not set'
+
 /** How many changes, counting each setting and variable once. */
 export function changeCount(c: { fields: unknown[]; settings: string[]; variables: unknown[]; shared: unknown[] }): number {
   // Sections without field detail (the database's start libraries, point-in-time recovery) count once.

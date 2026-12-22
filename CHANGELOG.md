@@ -30,6 +30,8 @@ How to write an entry:
 - **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
+- **Watch a deploy on the map.** A light travels around the card of a service that builds, and the time
+  runs beside it. When it is live the edge closes in green; when it fails, the card says why.
 - **One answer to "is everything fine?"** Servera keeps one list of what needs a person: a service that is
   down, a domain that does not open, a disk that will be full on Thursday, a backup that failed. Each
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
@@ -68,6 +70,12 @@ How to write an entry:
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
+  Deploy. Review shows what runs now beside what will, and puts back a single change.
+  ([guide](docs/guides/changes.md))
+- **The map answers a mouse, a finger and the keyboard.** A right-click, or a finger held down, opens what
+  can be done to a service; on the ground it opens Arrange and Show Everything. The arrow keys go from
+  card to card, and Enter comes closer.
 - Domains are checked every ten minutes instead of every six hours.
 - Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`

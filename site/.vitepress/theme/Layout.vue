@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { Content, onContentUpdated, useData, useRouter } from 'vitepress'
 import ink from '../../public/mark.svg?raw'
 
-const mark = ink.replace(/fill="#\w+"/, 'fill="currentColor"')
+const mark = ink.replace(/fill="#\w+"/, 'fill="currentColor"').replace(/viewBox="[^"]+"/, 'viewBox="3 3 26 26"')
 
 const { page, frontmatter, theme } = useData()
 const router = useRouter()
@@ -110,9 +110,9 @@ const main = ref()
   <a class="skip" href="#content" @click="main.focus()">Skip to the text</a>
 
   <header class="bar">
-    <a class="brand" href="https://servera.build">
+    <a class="brand" href="https://servera.build" aria-label="Servera home">
       <span class="mark" aria-hidden="true" v-html="mark" />
-      Servera
+      <span class="word">Servera</span>
     </a>
     <a class="docs" href="/" :aria-current="is === 'home' ? 'page' : undefined">Docs</a>
     <a class="github" :href="theme.github">GitHub</a>
@@ -120,14 +120,22 @@ const main = ref()
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6" /><path d="m10.5 10.5 3.2 3.2" /></svg>
       <span>Search</span>
     </button>
+    <a class="install" href="/guides/installation">Install</a>
   </header>
 
   <main id="content" ref="main" tabindex="-1" :class="is">
     <template v-if="is === 'nowhere'">
-      <h1>Nothing here but a way back.</h1>
-      <p><a href="/">Servera documentation</a></p>
+      <h1>Nothing here but <a href="/">a way back.</a></h1>
     </template>
     <Content v-else :class="{ text: is === 'page' }" />
+    <nav v-if="is === 'home'" class="all" aria-label="All guides">
+      <section v-for="group in groups" :key="group.name">
+        <h2>{{ group.name }}</h2>
+        <ul>
+          <li v-for="item in group.items" :key="item.link"><a :href="item.link">{{ item.name }}</a></li>
+        </ul>
+      </section>
+    </nav>
     <footer v-if="is === 'page'">
       <a class="edit" :href="edit">Edit on GitHub</a>
       <a v-if="next" class="next" :href="next.link" rel="next">

@@ -44,29 +44,39 @@ main:focus-visible { outline: none; }
 .skip { position: fixed; z-index: 30; top: 10px; left: 50%; translate: -50% -80px; padding: 0 17px; border-radius: 99px; background: var(--fg); color: var(--bg); font: 500 14px/36px var(--sans); }
 .skip:focus { translate: -50% 0; }
 
-/* The bar: the mark, where this is, and Search. What passes under it fades into the ground. */
-.bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; height: 56px; padding-inline: 28px; font-size: 14px; }
+/* The bar, as servera.build has it: the mark, where this is, two links, Search and one button. What
+   passes under it fades into the ground. */
+.bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 26px; height: 56px; padding-inline: 28px; font-size: 14px; }
 .bar::before { content: ""; position: absolute; inset: 0 0 -14px; z-index: -1; background: linear-gradient(var(--bg) 56px, transparent); pointer-events: none; }
-.bar a:not(.brand) { color: var(--muted); transition: color .2s; }
-.bar a:not(.brand):hover, .bar [aria-current] { color: var(--fg) !important; }
+.bar :is(.docs, .github) { color: var(--muted); transition: color .2s; }
+.bar :is(.docs, .github):hover { color: var(--fg); }
 .brand { display: flex; align-items: center; gap: 9px; font: 600 17px var(--display); letter-spacing: -.03em; }
 .mark, .mark svg { display: block; width: 26px; height: 26px; }
-.docs { margin-right: auto; }
-.find { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 17px 0 13px; border: 0; border-radius: 99px; background: var(--surface-3); font-weight: 500; cursor: pointer; transition: scale .16s var(--ease), opacity .2s; }
+.docs { margin: 0 auto 0 -16px; }
+.docs::before { content: "/"; margin-right: 10px; color: var(--subtle); opacity: .6; }
+.find, .install { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 17px; border: 0; border-radius: 99px; font-weight: 500; cursor: pointer; transition: scale .16s var(--ease), opacity .2s; }
+.find { padding-left: 13px; background: var(--surface-3); }
+.install { margin-left: -14px; background: var(--fg); color: var(--bg); }
+.install:hover { opacity: .86; }
+.install:active { scale: .97; }
 .find:hover { opacity: .86; }
 .find:active { scale: .97; }
 .find svg { width: 16px; height: 16px; }
 @media (scripting: none) { .find { display: none; } }
 
-/* The first page: six lines, and the one that is meant. */
-.home { display: grid; align-content: center; min-height: calc(100svh - 56px); padding: 0 28px min(56px, 5svh); }
+/* The first page: six lines, the one that is meant, and under them every guide. */
+.home { padding: 0 28px 96px; }
 .home h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .home ul { list-style: none; padding: 0; }
-.home li { display: flex; }
-.home li a { font: 600 min(7.6vw, 11.2svh, 160px)/clamp(1.24em, 12svh, 2.1em) var(--display); white-space: nowrap; letter-spacing: -.045em; transition: color .22s; }
-.home ul:has(a:focus-visible) a:not(:focus-visible) { color: var(--subtle); }
-.home li a:focus-visible { border-radius: 16px; }
-@media (hover: hover) { .home ul:has(a:hover) a:not(:hover) { color: var(--subtle); } }
+.home > div { padding: min(9svh, 104px) 0 min(13svh, 144px); text-align: center; }
+.home > div a { display: inline-block; font: 600 clamp(33px, min(5.2vw, 8.4svh), 112px)/1.24 var(--display); white-space: nowrap; letter-spacing: -.035em; transition: color .22s; }
+.home > div ul:has(a:focus-visible) a:not(:focus-visible) { color: var(--subtle); }
+@media (hover: hover) { .home > div ul:has(a:hover) a:not(:hover) { color: var(--subtle); } }
+.all { max-width: 1120px; margin: 0 auto; columns: 4 200px; column-gap: 40px; font-size: 14px; line-height: 1.4; }
+.all section { break-inside: avoid; padding-bottom: 32px; }
+.all h2 { padding: 5px 0; font: 500 14px/1.4 var(--sans); }
+.all a { display: block; padding: 5px 0; color: var(--muted); transition: color .2s; }
+.all a:hover { color: var(--fg); }
 
 /* A page: one column in the middle of the window, its lists beside it. */
 .page { max-width: var(--column); margin: 0 auto; padding: 56px 0 96px; }
@@ -125,8 +135,9 @@ h1 .header-anchor { display: none; }
 .next svg { flex: none; width: 18px; height: 18px; transition: translate .3s var(--ease); }
 .next:hover svg { translate: 4px 0; }
 
-.nowhere { display: grid; align-content: center; gap: 20px; min-height: calc(100svh - 56px); padding: 0 28px 56px; }
-.nowhere h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.05; letter-spacing: -.035em; }
+.nowhere { display: grid; place-items: center; min-height: calc(100svh - 56px); padding: 0 20px 108px; text-align: center; }
+.nowhere h1 { font-size: min(9.2vw, 17svh); line-height: 1.12; letter-spacing: -.03em; }
+.nowhere a { text-decoration-thickness: .045em; text-underline-offset: .13em; }
 
 /* The lists: words, the one that is open darker than the others. */
 .list { font-size: 14px; line-height: 1.4; }
@@ -159,7 +170,6 @@ h1 .header-anchor { display: none; }
   .contents a { padding: 4px 0; color: var(--subtle); text-wrap: balance; }
 }
 @media (max-width: 959px) {
-  .home li a { font-size: min(9.7vw, 11.2svh); }
   .page { padding-inline: 28px; padding-bottom: 128px; }
   .list { position: fixed; inset: auto 0 calc(max(16px, env(safe-area-inset-bottom)) + 56px); width: min(400px, 100vw - 24px); max-height: calc(100svh - 160px); margin: 0 auto; padding: 14px 24px; border: 0; border-radius: 28px; background: var(--surface); color: inherit; box-shadow: 0 0 0 1px var(--border), 0 24px 64px -16px var(--shade); overflow-y: auto; overscroll-behavior: contain; font-size: 16px; transition: opacity .22s var(--ease), translate .22s var(--ease), display .22s allow-discrete, overlay .22s allow-discrete; opacity: 0; translate: 0 8px; }
   .list:popover-open { opacity: 1; translate: 0 0; }
@@ -169,11 +179,17 @@ h1 .header-anchor { display: none; }
 }
 @media (max-width: 600px) {
   .bar { gap: 16px; padding-inline: 20px; }
+  .word { display: none; }
+  .docs { margin-left: -6px; }
+  .install { margin-left: -6px; }
   .find { width: 36px; padding: 0; justify-content: center; }
   .find span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .home { padding-inline: 20px; }
+  .home > div a { font-size: min(8.7vw, 40px); }
+  .all { columns: 2; column-gap: 20px; font-size: 15px; }
+  .all h2 { font-size: 15px; }
+  .all a { padding: 7px 0; }
   .page { padding: 32px 20px 128px; }
-  .nowhere { padding-inline: 20px; }
   .text h1 { font-size: 34px; }
   .text h1 + p { font-size: 18px; }
   .text h2 { font-size: 24px; margin-top: 48px; }
@@ -200,6 +216,7 @@ h1 .header-anchor { display: none; }
 ::view-transition-group(title) { animation-duration: .42s; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
 
+@media (max-width: 380px) { .github { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::backdrop, ::details-content { transition-duration: 0s !important; animation-duration: 0s !important; }
 }

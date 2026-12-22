@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	goruntime "runtime"
 	"slices"
 	"strconv"
@@ -405,11 +406,23 @@ func (r *Runtime) ensureVolume(ctx context.Context, name string) error {
 // under the names it also answers to there.
 func (r *Runtime) joinSystem(ctx context.Context, ds protocol.DesiredState, containers []string) error {
 	var errs []error
-	for _, n := range ds.Networks {
-		for _, sc := range containers {
-			var aliases []string
-			if sc == edgeContainer {
-				aliases = ds.EdgeAliases
+	for _, sc := range containers {
+		var aliases []string
+		var joined map[string]*network.EndpointSettings
+		if sc == edgeContainer {
+			aliases = ds.EdgeAliases
+			if res, err := r.docker.ContainerInspect(ctx, sc, client.ContainerInspectOptions{}); err == nil && res.Container.NetworkSettings != nil {
+				joined = res.Container.NetworkSettings.Networks
+			}
+		}
+		for _, n := range ds.Networks {
+			// Docker keeps the names a container joined with, so the edge joins again when they are others:
+			// a private installation's buckets are at it, a published one's at Cloudflare (ADR 0113).
+			if ep := joined[n.Name]; ep != nil && !sameNames(ep.Aliases, aliases) {
+				if _, err := r.docker.NetworkDisconnect(ctx, n.Name, client.NetworkDisconnectOptions{Container: sc}); err != nil {
+					errs = append(errs, fmt.Errorf("give %s its names in %s: %w", sc, n.Name, err))
+					continue
+				}
 			}
 			if err := r.connect(ctx, n.Name, sc, aliases); err != nil {
 				errs = append(errs, fmt.Errorf("connect %s to %s: %w", sc, n.Name, err))
@@ -418,6 +431,16 @@ func (r *Runtime) joinSystem(ctx context.Context, ds protocol.DesiredState, cont
 	}
 	return errors.Join(errs...)
 }
+
+// sameNames says whether a container joined a network with the names wanted. Older Dockers list its short
+// id among them.
+func sameNames(have, want []string) bool {
+	have = slices.DeleteFunc(slices.Clone(have), func(n string) bool { return shortID.MatchString(n) })
+	have, want = slices.Sorted(slices.Values(have)), slices.Sorted(slices.Values(want))
+	return slices.Equal(have, want)
+}
+
+var shortID = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 func (r *Runtime) connect(ctx context.Context, networkName, containerName string, aliases []string) error {
 	ep := &network.EndpointSettings{Aliases: aliases}

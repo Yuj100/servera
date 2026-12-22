@@ -447,6 +447,9 @@ func (s *Server) stageMove(ctx context.Context, target domainPair, origin string
 	if s.private() {
 		return errors.New(errPrivate("its domains can move")) // a move is proven from outside
 	}
+	if s.freeDoor() {
+		return errors.New("this installation is published at its free name: stop publishing, then publish it at your domain")
+	}
 	if problems, _ := s.checkPair(ctx, target); len(problems) > 0 {
 		return fmt.Errorf("%s", problems[0].Message)
 	}

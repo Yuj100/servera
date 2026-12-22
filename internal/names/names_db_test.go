@@ -26,13 +26,25 @@ type fakeDNS struct {
 	n       int
 	records map[string]Record
 	fail    bool
+	lost    string // a record of this name is made, and the answer does not arrive
+	stuck   string // one of this name is not deleted
 }
 
-func (f *fakeDNS) Create(_ context.Context, r Record) (string, error) {
+func (f *fakeDNS) Create(ctx context.Context, r Record) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.fail {
+	if f.fail || ctx.Err() != nil {
 		return "", fmt.Errorf("cloudflare is down")
+	}
+	for _, x := range f.records {
+		if x.Name == r.Name && (x.Type == "CNAME" || r.Type == "CNAME") {
+			return "", fmt.Errorf("81053: a record of that name exists")
+		}
+	}
+	if r.Name == f.lost {
+		f.n++
+		f.records[fmt.Sprintf("rec%d", f.n)] = r
+		return "", fmt.Errorf("no answer")
 	}
 	f.n++
 	id := fmt.Sprintf("rec%d", f.n)
@@ -44,7 +56,7 @@ func (f *fakeDNS) Update(_ context.Context, id string, r Record) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.records[id]; !ok {
-		return fmt.Errorf("no record %s", id)
+		return errNotFound
 	}
 	f.records[id] = r
 	return nil
@@ -53,8 +65,22 @@ func (f *fakeDNS) Update(_ context.Context, id string, r Record) error {
 func (f *fakeDNS) Delete(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r, ok := f.records[id]; ok && r.Name == f.stuck {
+		return fmt.Errorf("cloudflare is down")
+	}
 	delete(f.records, id)
 	return nil
+}
+
+func (f *fakeDNS) Find(_ context.Context, typ, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, r := range f.records {
+		if r.Type == typ && r.Name == name {
+			return id, nil
+		}
+	}
+	return "", nil
 }
 
 // zone lists the records as "TYPE name content", sorted.
@@ -357,6 +383,73 @@ func TestEnsureRest(t *testing.T) {
 	}
 }
 
+// What a call that was cut off leaves is known: the next one finishes it, or the sweep takes it away.
+func TestPublishCutOff(t *testing.T) {
+	s, dns, now := newTestService(t)
+	ctx := t.Context()
+	_, c := call(t, s, "/v1/hold", "203.0.113.7", [2]string{}, nil)
+	auth, fqdn, to := [2]string{c["name"], c["key"]}, c["fqdn"], map[string]string{"target": "servera-one.pages.dev"}
+	whole := "CNAME *." + fqdn + " servera-one.pages.dev|CNAME " + fqdn + " servera-one.pages.dev"
+	publish := func(when string, want int) {
+		t.Helper()
+		if code, _ := call(t, s, "/v1/publish", "203.0.113.7", auth, to); code != want {
+			t.Errorf("%s: %d, want %d", when, code, want)
+		}
+	}
+	zone := func(when, want string) {
+		t.Helper()
+		if got := strings.Join(dns.zone(), "|"); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	for _, lost := range []string{fqdn, "*." + fqdn} {
+		dns.lost = lost
+		publish("no answer for "+lost, http.StatusInternalServerError)
+		dns.lost = ""
+		publish("again", http.StatusOK)
+		zone("again", whole)
+
+		dns.stuck = "*." + fqdn
+		if code, _ := call(t, s, "/v1/unpublish", "203.0.113.7", auth, nil); code != http.StatusInternalServerError {
+			t.Errorf("unpublish half way: %d", code)
+		}
+		dns.stuck = ""
+		publish("after half a removal", http.StatusOK)
+		zone("after half a removal", whole)
+
+		dns.stuck = fqdn
+		call(t, s, "/v1/unpublish", "203.0.113.7", auth, nil)
+		dns.stuck = ""
+		if err := s.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		zone("swept", "")
+
+		dns.lost = lost
+		publish("no answer", http.StatusInternalServerError)
+		dns.lost = ""
+		if err := s.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		zone("swept after no answer", "")
+	}
+
+	// Back after a month and more, publishing before it renews: it is there, and stays.
+	*now = now.Add(40 * 24 * time.Hour)
+	publish("back", http.StatusOK)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	zone("back", whole)
+
+	// A caller that hangs up does not stop it half way.
+	gone, hangUp := context.WithCancel(ctx)
+	hangUp()
+	if err := s.Publish(gone, c["name"], "servera-two.pages.dev"); err != nil {
+		t.Errorf("hung up: %v", err)
+	}
+}
+
 // A held name its owner publishes leads to their Pages project, never to an address, and nowhere once
 // it is private again (ADR 0113).
 func TestPublishedName(t *testing.T) {
@@ -423,6 +516,12 @@ func TestPublishedName(t *testing.T) {
 		t.Fatal(err)
 	}
 	is("suspended", "")
+	if code, _ := call(t, s, "/v1/publish", "203.0.113.7", auth, to("servera-two.pages.dev")); code != http.StatusForbidden {
+		t.Errorf("publish a suspended name: %d", code)
+	}
+	if code, _ := call(t, s, "/v1/unpublish", "203.0.113.7", auth, nil); code != http.StatusOK {
+		t.Errorf("the holder of a suspended name cannot give up what it led to: %d", code)
+	}
 
 	// A server's own name has an address, and both cannot be.
 	_, c = call(t, s, "/v1/claim", "203.0.113.8", [2]string{}, nil)

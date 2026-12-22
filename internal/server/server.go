@@ -151,7 +151,9 @@ type Server struct {
 	// through asks a name through Cloudflare, unless a test, which has none, says how.
 	through func(context.Context, string) error
 	// lookupEdge says where the edge is on the network, as through does (freedoor.go).
-	lookupEdge   func(context.Context) (string, error)
+	lookupEdge func(context.Context) (string, error)
+	// lookupDNS is asked instead of the public resolvers in tests.
+	lookupDNS    resolver
 	github       *ghClient
 	cli          *cliLogins
 	monitors     *monitorTracker

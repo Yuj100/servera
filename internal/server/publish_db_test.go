@@ -339,6 +339,29 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	n := x.names(t)
 	s, f, ctx := x.s, x.f, t.Context()
 	f.zones = nil // an account of somebody who has no domain
+	quiet, err := x.store.GetService(ctx, x.quiet.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.store.UpsertVariables(ctx, quiet.ProjectID, x.env, &quiet.ID, map[string]string{"S3": "${{files.S3_ENDPOINT}}"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Where apps reach their buckets: at the edge inside, or at Cloudflare like everybody.
+	buckets := func(when string, inside bool) {
+		t.Helper()
+		ds, err := s.desiredState(ctx, x.cp.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		aliases, endpoint := []string(nil), "https://s3.k7f3q.servera.run"
+		if inside {
+			aliases, endpoint = []string{"s3.k7f3q.servera.run"}, "http://s3.k7f3q.servera.run"
+		}
+		if !slices.Equal(ds.EdgeAliases, aliases) || s.storageEndpoint() != endpoint {
+			t.Errorf("%s: buckets at %s, aliases %v", when, s.storageEndpoint(), ds.EdgeAliases)
+		}
+	}
+	buckets("private", true)
 	const name, target = "k7f3q.servera.run", "servera-k7f3q.pages.dev"
 
 	st, err := s.publishStateOf(ctx)
@@ -396,6 +419,11 @@ func TestPublishAtTheFreeName(t *testing.T) {
 			t.Errorf("%s: %q", h, f.domains[h])
 		}
 	}
+	// The buckets' address is not open yet, so apps go on inside and none is deployed again.
+	buckets("opening", true)
+	if again := x.again(t); again != "" {
+		t.Errorf("deployed again before the buckets open: %s", again)
+	}
 	// On its way is no problem, and says what it waits for.
 	if st, err = s.publishStateOf(ctx); err != nil || st.Problem != "" || st.CanPublish || !st.CanStop || st.Free != nil {
 		t.Errorf("opening: %+v %v", st, err)
@@ -403,8 +431,21 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	if d := s.checkTunnelDomain(ctx, "web-shop."+name, s.through); d.State != DNSReady || !strings.Contains(d.Detail, "certificate") {
 		t.Errorf("an address on its way: %+v", d)
 	}
-	if d := s.checkTunnelDomain(ctx, "www.example.com", s.through); d.State != DNSReady || !strings.Contains(d.Detail, target) {
+	s.lookupDNS = fakeDNS{}
+	if d := s.checkTunnelDomain(ctx, "www.example.com", s.through); d.State != DNSMissing {
 		t.Errorf("a domain of their own: %+v", d)
+	}
+	for _, c := range []struct {
+		dns   fakeDNS
+		state string
+	}{
+		{fakeDNS{cname: map[string]string{"www.example.com": target + "."}}, DNSReady},
+		{fakeDNS{ips: map[string][]string{"www.example.com": {"203.0.113.50"}}}, DNSElsewhere},
+	} {
+		s.lookupDNS = c.dns
+		if d := s.checkTunnelDomain(ctx, "www.example.com", s.through); d.State != c.state {
+			t.Errorf("a domain of their own with %+v: %+v", c.dns, d)
+		}
 	}
 	if r := s.records(Domain{Hostname: "www.example.com", Kind: "custom"}, "", nil); len(r) != 1 || r[0] != (DNSRecord{Type: "CNAME", Name: "www", Value: target}) {
 		t.Errorf("the record it needs: %+v", r)
@@ -430,10 +471,35 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	if st, err = s.publishStateOf(ctx); err != nil || !st.Open {
 		t.Errorf("not open: %+v %v", st, err)
 	}
-	// No address changed, so nothing is deployed again.
-	if again := x.again(t); again != "" {
+	// No address changed, so only what uses a bucket is deployed again: that opens over https now.
+	buckets("open", false)
+	if again := x.again(t); again != "quiet" {
 		t.Errorf("deployed again: %s", again)
 	}
+	if err := s.stageMove(ctx, domainPair{Panel: "servera.example.com", Base: "apps.example.com"}, "dashboard"); err == nil || !strings.Contains(err.Error(), "stop publishing") {
+		t.Errorf("a move while published at the free name: %v", err)
+	}
+	// A token that could not keep it open does not take the place of the one that does.
+	c, err := s.cloudflare(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := s.publishedTrouble(ctx, c, nil); why != "" {
+		t.Errorf("the token there is: %s", why)
+	}
+	f.lacks = "pages/"
+	if why := s.publishedTrouble(ctx, c, nil); !strings.Contains(why, "Pages") {
+		t.Errorf("a token without Pages: %q", why)
+	}
+	f.lacks = ""
+	// A restart while the names service is away: the name leads there already, and visitors come.
+	kept := s.tunnel
+	s.tunnel, n.down = &tunnelKeeper{kick: make(chan struct{}, 1)}, true
+	turn()
+	if h, _ := s.tunnelHostStatus("web-shop." + name); !h.Routed {
+		t.Errorf("after a restart without the names service: %+v", h)
+	}
+	s.tunnel, n.down = kept, false
 
 	// Nothing is written while nothing changed; an edge at another address is told, and only that.
 	f.log = nil
@@ -481,7 +547,7 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	if err := s.settleDoor(ctx); err == nil || len(f.things) == 0 {
 		t.Errorf("taken away while the name still leads there: %v %v", err, f.things)
 	}
-	notPublished(t, s.publishFree(ctx, ""), "still being closed")
+	notPublished(t, s.publishFree(ctx, ""), "taken away yet")
 	n.down = false
 	if err := s.settleDoor(ctx); err != nil {
 		t.Fatal(err)
@@ -492,6 +558,7 @@ func TestPublishAtTheFreeName(t *testing.T) {
 	if !s.private() || x.hosts(t) != "web-shop."+name {
 		t.Errorf("stopped: %s %s", s.door(), x.hosts(t))
 	}
+	buckets("stopped", true)
 	if err := s.publishFree(ctx, "acc1"); err != nil || n.target != target {
 		t.Errorf("once more: %v %q", err, n.target)
 	}
@@ -517,6 +584,18 @@ func TestPublishAtTheFreeNameRefuses(t *testing.T) {
 	// What was made before the names service failed could not be taken away then; the next try uses it.
 	if !s.private() || s.names().Panel != "k7f3q.servera.run" {
 		t.Errorf("something changed: %s", s.door())
+	}
+	if !s.doorNow.Load().Closing {
+		t.Error("what is left is not taken away later")
+	}
+	// With a token of another account since, that stays there, and publishing goes on.
+	other := newDomainsServer(t, x.store, "k7f3q.servera.run", "k7f3q.servera.run")
+	other.cfg.Door = doorNone
+	if _, err := x.store.db.Exec(ctx, `DELETE FROM settings WHERE key=$1`, settingDoor); err != nil {
+		t.Fatal(err)
+	}
+	if !other.loadDoor(ctx) || !other.doorNow.Load().Closing {
+		t.Error("a restart in the middle of publishing forgets what stands at Cloudflare")
 	}
 	if err := s.publishFree(ctx, ""); err != nil {
 		t.Fatal(err)

@@ -545,6 +545,24 @@ func (s *Server) recheckDomain(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// ownRecord is how far the CNAME record is that a domain's owner makes to target.
+func ownRecord(ctx context.Context, lookup resolver, host, target string) (state, detail string) {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	cname, _ := lookup.LookupCNAME(ctx, host)
+	if strings.EqualFold(strings.TrimSuffix(cname, "."), target) {
+		return DNSReady, "Its CNAME record is there. Cloudflare is making its certificate, which takes a few minutes."
+	}
+	var dnsErr *net.DNSError
+	switch addrs, err := lookup.LookupIPAddr(ctx, host); {
+	case err != nil && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound):
+		return DNSError, "The DNS lookup failed: " + shortErr(err)
+	case len(addrs) == 0:
+		return DNSMissing, "There is no DNS record for this name yet."
+	}
+	return DNSElsewhere, "Its record does not point to " + target + "."
+}
+
 // checkTunnelDomain is a domain's check on an installation with no public server (ADR 0086): its
 // record is the tunnel's to keep, and Cloudflare answers for it, so the check is whether the record
 // is in place and a request through Cloudflare reaches this server.
@@ -558,6 +576,14 @@ func (s *Server) checkTunnelDomain(ctx context.Context, host string, through fun
 		return res
 	case h.Pending != "":
 		res.State, res.Detail = DNSReady, h.Pending
+		return res
+	case h.Record != "":
+		lookup := s.lookupDNS
+		if lookup == nil {
+			lookup = publicResolver(s.cfg.DNSResolvers)
+		}
+		res.Provider = ""
+		res.State, res.Detail = ownRecord(ctx, lookup, host, h.Record)
 		return res
 	case !h.Routed:
 		res.State, res.Detail = DNSError, "Not routed through the Cloudflare tunnel: "+h.Problem+"."

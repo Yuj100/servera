@@ -138,7 +138,7 @@ func (s *Server) publishStateOf(ctx context.Context) (publishState, error) {
 	if s.tunnelEnabled() {
 		switch h, ok := s.tunnelHostStatus(n.Panel); {
 		case !ok:
-		case !h.Routed && h.Pending == "":
+		case !h.coming():
 			out.Problem = h.Problem
 		default:
 			check, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -156,7 +156,7 @@ func (s *Server) addressesOpen(ctx context.Context, addresses []publishAddress) 
 	var wg sync.WaitGroup
 	var waiting atomic.Bool
 	for _, a := range addresses {
-		if h, ok := s.tunnelHostStatus(a.Hostname); a.Moves && ok && (h.Routed || h.Pending != "") && !strings.HasPrefix(a.Hostname, "*.") {
+		if h, ok := s.tunnelHostStatus(a.Hostname); a.Moves && ok && h.coming() && !strings.HasPrefix(a.Hostname, "*.") {
 			wg.Go(func() {
 				if s.askThroughCloudflare(ctx, a.Hostname) != nil {
 					waiting.Store(true)
@@ -373,14 +373,29 @@ func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
 	if !s.private() {
 		return nil, errPublish{"this installation is published already"}
 	}
-	if d := s.doorNow.Load(); d != nil && d.Closing {
-		return nil, errPublish{"this installation is still being closed at Cloudflare: try again in a minute"}
-	}
 	c, err := s.cloudflare(ctx)
-	if err == nil && c == nil {
-		err = errPublish{"Cloudflare is not connected: add an API token first"}
+	if err != nil {
+		return nil, err
 	}
-	return c, err
+	if c == nil {
+		return nil, errPublish{"Cloudflare is not connected: add an API token first"}
+	}
+	// What an earlier time left is taken away first.
+	if err := s.closeDoor(ctx); err != nil {
+		var e cfAPIError
+		if !errors.As(err, &e) || e.status != http.StatusUnauthorized && e.status != http.StatusForbidden {
+			return nil, errPublish{"not all that was published before is taken away yet: " + err.Error()}
+		}
+		// The names lead nowhere by now, and the token that is there now does not reach that account.
+		s.log.Warn("what was published before stays at Cloudflare, in an account the token does not reach", "err", err)
+		if err := s.forgetTunnel(ctx); err != nil {
+			return nil, err
+		}
+		if err := s.doorClosed(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 // publishFree opens the installation at the names it has, through the owner's account at Cloudflare
@@ -413,8 +428,13 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 	}
 	defer func() {
 		if err != nil {
-			if cerr := s.closeTunnel(context.WithoutCancel(ctx)); cerr != nil {
-				s.log.Warn("publishing failed, and something is left at Cloudflare", "err", cerr)
+			cctx := context.WithoutCancel(ctx)
+			if cerr := s.closeTunnel(cctx); cerr != nil {
+				s.log.Warn("publishing failed, and something is left at Cloudflare; it is taken away later", "err", cerr)
+				d := doorSetting{Kind: doorNone, Closing: true}
+				if s.store.SetSetting(cctx, settingDoor, d) == nil {
+					s.doorNow.Store(&d)
+				}
 			}
 		}
 	}()
@@ -426,7 +446,7 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 	if err := s.ensureFreeDoor(ctx, c, &st, comment, fqdn); err != nil {
 		return errPublish{err.Error()}
 	}
-	if err := s.pointFreeName(ctx, st.Free.Subdomain); err != nil {
+	if err := s.pointFreeName(ctx, &st); err != nil {
 		return errPublish{err.Error()}
 	}
 	here := domainPair{Panel: n.Panel, Base: n.Base}
@@ -578,6 +598,12 @@ func (s *Server) settleDoor(ctx context.Context) error {
 	}
 	d := *cur
 	if d.Redeploy {
+		if s.freeDoor() && s.storageEnabled() {
+			if s.storageInside() {
+				return nil // not open yet: the apps stay with what works
+			}
+			s.hub.PushAll(ctx) // from here on the buckets' name leads to Cloudflare inside too
+		}
 		if err := s.redeployForAddresses(ctx); err != nil {
 			return err
 		}
@@ -590,10 +616,23 @@ func (s *Server) settleDoor(ctx context.Context) error {
 	if !d.Closing {
 		return nil
 	}
+	return s.closeDoor(ctx)
+}
+
+// closeDoor takes away what is left at Cloudflare of a door that was closed. The caller holds publishing.
+func (s *Server) closeDoor(ctx context.Context) error {
 	if err := s.closeTunnel(ctx); err != nil {
 		return err
 	}
-	done := d
+	return s.doorClosed(ctx)
+}
+
+func (s *Server) doorClosed(ctx context.Context) error {
+	d := s.doorNow.Load()
+	if d == nil || !d.Closing {
+		return nil
+	}
+	done := *d
 	done.Closing = false
 	if err := s.store.SetSetting(ctx, settingDoor, done); err != nil {
 		return err
@@ -619,14 +658,15 @@ func (s *Server) redeployForAddresses(ctx context.Context) error {
 		return nil
 	}
 	last, refs := names.Moved[len(names.Moved)-1], addressRefRe
+	before := last.At
 	same := last.From.Base == last.To.Base // at the free name every address stays what it is
 	if same {
-		refs = endpointRefRe
+		refs, before = endpointRefRe, time.Now() // a bucket's changes later than the door (storageInside)
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT dep.service_id, dep.environment_id,
 			EXISTS (SELECT 1 FROM domains d WHERE d.service_id=dep.service_id AND d.environment_id=dep.environment_id AND `+underBase(1)+`)
 		FROM deployments dep JOIN services sv ON sv.id=dep.service_id AND sv.deleted_at IS NULL
-		WHERE dep.status='active' AND dep.created_at < $2`, names.Base, last.At)
+		WHERE dep.status='active' AND dep.created_at < $2`, names.Base, before)
 	if err != nil {
 		return err
 	}
@@ -692,11 +732,10 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 		}
 	}
 	if c != nil {
-		var zones []cfZone
-		if st.Free == nil { // the free name has no records in a zone of theirs
-			if zones, err = s.cloudflareZones(ctx, c); err != nil {
-				return err
-			}
+		zones, err := c.zones(ctx)
+		var e cfAPIError
+		if err != nil && !(st.Free != nil && errors.As(err, &e) && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)) {
+			return err // a token for the free name need not see any
 		}
 		for _, z := range zones {
 			if z.Account.ID != st.AccountID {
@@ -717,6 +756,10 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 		}
 		s.log.Info("cloudflare tunnel removed", "tunnel", st.TunnelID)
 	}
+	return s.forgetTunnel(ctx)
+}
+
+func (s *Server) forgetTunnel(ctx context.Context) error {
 	if _, err := s.store.db.Exec(ctx, `DELETE FROM settings WHERE key=$1`, settingTunnel); err != nil {
 		return err
 	}

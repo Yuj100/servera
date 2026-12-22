@@ -60,6 +60,13 @@ func (s *Server) loadDoor(ctx context.Context) bool {
 		s.log.Warn("door: read the setting; trying again", "err", err)
 		return false
 	}
+	if d.Kind == doorNone && !d.Closing && s.cfg.Tunnel == "" {
+		// Stopped in the middle of publishing: what stands at Cloudflare already is taken away.
+		var left tunnelState
+		if ok, err := s.loadSealed(ctx, settingTunnel, &left); err == nil && ok {
+			d.Closing = true
+		}
+	}
 	s.doorNow.Store(&d)
 	return true
 }

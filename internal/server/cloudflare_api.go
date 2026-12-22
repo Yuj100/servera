@@ -148,6 +148,10 @@ func (s *Server) putCloudflare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the token works but cannot see any domain: give it Zone → Zone → Read and Zone → DNS → Edit for your domains")
 		return
 	}
+	if why := s.publishedTrouble(r.Context(), c, zs); why != "" {
+		writeError(w, http.StatusBadRequest, why)
+		return
+	}
 	if err := s.saveSealed(r.Context(), settingCloudflare, in); err != nil {
 		s.fail(w, err)
 		return
@@ -162,6 +166,21 @@ func (s *Server) putCloudflare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// publishedTrouble says why a token could not keep this installation published as it is now.
+func (s *Server) publishedTrouble(ctx context.Context, c *cfClient, zones []cfZone) string {
+	if s.privateNames() == nil {
+		return ""
+	}
+	if s.freeDoor() {
+		return freeDoorTrouble(ctx, c, s.doorNow.Load().Account)
+	}
+	z, ok := zoneFor(zones, s.panelDomain())
+	if !ok {
+		return "the token cannot edit the zone of " + s.panelDomain() + ", where this installation is published"
+	}
+	return tunnelTrouble(ctx, c, z.Account.ID)
 }
 
 // DELETE /settings/cloudflare. Records already set up stay in Cloudflare; Move Back needs the token.

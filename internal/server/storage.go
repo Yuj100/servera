@@ -303,13 +303,27 @@ func (s *Server) storageEnabled() bool { return s.cfg.StorageAdminToken != "" }
 // storageHost is the public S3 endpoint's host name.
 func (s *Server) storageHost() string { return "s3." + s.baseDomain() }
 
+// storageInside: apps reach their buckets at the edge inside their own networks (EdgeAliases), over
+// plain HTTP. While the installation is private the name leads nowhere else; published at the free name
+// it is the same name, so that goes on until it opens at Cloudflare and the apps are deployed again.
+func (s *Server) storageInside() bool {
+	if s.private() {
+		return true
+	}
+	if d := s.doorNow.Load(); !s.freeDoor() || !d.Redeploy {
+		return false
+	}
+	h, ok := s.tunnelHostStatus(s.storageHost())
+	return !ok || !h.Routed
+}
+
 // storageEndpoint is the S3 endpoint apps use, through the edge.
 func (s *Server) storageEndpoint() string {
 	if s.cfg.StoragePublicURL != "" {
 		return strings.TrimSuffix(s.cfg.StoragePublicURL, "/")
 	}
 	scheme := "https"
-	if s.private() || s.outsideTLS(s.storageHost()) == "none" {
+	if s.storageInside() || s.outsideTLS(s.storageHost()) == "none" {
 		scheme = "http"
 	}
 	return scheme + "://" + s.storageHost()

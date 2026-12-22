@@ -37,7 +37,12 @@ type tunnelHost struct {
 	Problem string
 	// Pending says what it waits for: nothing is wrong, it is not there yet.
 	Pending string
+	// Record is what a CNAME record that its owner makes has to point to, until Cloudflare has seen it.
+	Record string
 }
+
+// coming: nothing is wrong with it, and it opens by itself.
+func (h tunnelHost) coming() bool { return h.Routed || h.Pending != "" }
 
 // tunnelKeeper is the reconciler's memory between runs.
 type tunnelKeeper struct {

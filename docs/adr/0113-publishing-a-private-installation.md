@@ -49,20 +49,28 @@ found a way and left one thing to prove, that it works with an account that is n
    to for ten minutes, and an edge that was updated can have another address on the network: everything
    would be away that long. The control plane looks every 15 seconds and tells the service when it changed,
    which takes effect in about five.
-8. **The visitor's address is what the Worker says.** It overwrites `CF-Connecting-IP` and
+8. **A bucket opens before the apps are told.** Private, apps reach their buckets at the edge inside their
+   own networks, over HTTP. That stays until the bucket's address is open at Cloudflare; then the edge gives
+   the name up there and the services that refer to an endpoint are deployed again, with HTTPS.
+9. **The names service is needed to open and to close, not to stay open.** What it was asked and what it
+   answered is kept. While it is away, an installation that is published starts and goes on without it.
+10. **From the free name to a domain of one's own is stop, then publish.** Moving the dashboard
+   (ADR 0095) is refused while published at the free name: two doors at once would need two sets of
+   everything.
+11. **The visitor's address is what the Worker says.** It overwrites `CF-Connecting-IP` and
    `X-Forwarded-For` with what Cloudflare told it, whatever the request claimed. The edge believes them from
    the connector's network only (ADR 0086), and only the Worker can reach the edge through the tunnel, so
    the secret between them that ADR 0097 planned is not needed.
-9. **What was told the old addresses is told the new ones.** Once they are routed, running services with a
+12. **What was told the old addresses is told the new ones.** Once they are routed, running services with a
    generated address, or whose variables refer to one, are deployed again as they are.
-10. **The way back is kept.** The private names stay held and stored with the door. Stopping puts them
+13. **The way back is kept.** The private names stay held and stored with the door. Stopping puts them
     back, deploys the same services again, and removes what was made at Cloudflare; it is tried until it is
     done. The free name leads nowhere before its project goes, so that nobody can take the project's address
     while the name still points there.
-11. **While it is private, its free name is not shown as an address.** It leads nowhere yet, and showing it
+14. **While it is private, its free name is not shown as an address.** It leads nowhere yet, and showing it
     was taken for a promise. The apps show the address that opens on the computer, and say which one opens
     when it is published.
-12. **The computer's own addresses go on.** Published, everything still opens under `.localhost` there: the
+15. **The computer's own addresses go on.** Published, everything still opens under `.localhost` there: the
     page **Publish** was pressed in stays, and the apps work without internet.
 
 ## Alternatives considered

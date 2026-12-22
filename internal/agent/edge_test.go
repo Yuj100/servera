@@ -158,6 +158,16 @@ func TestEdgeBehindTunnel(t *testing.T) {
 		{Host: "web-shop.example.com", Upstreams: []string{"srv-web:80"}, TLS: "none", AuthURL: "http://servera-server:8080/api/v1/edge/auth"},
 		{Host: "sleepy.example.com", TLS: "none", Asleep: true, ServiceID: "s", EnvironmentID: "e"},
 	}))
+	// The computer's own names do not come through it: they are what they are.
+	local, _ := json.Marshal(e.render([]protocol.Route{
+		{Host: "web-shop.localhost", Upstreams: []string{"srv-web:80"}, TLS: "none", AuthURL: "http://servera-server:8080/api/v1/edge/auth"},
+		{Host: "sleepy.localhost", TLS: "none", Asleep: true, ServiceID: "s", EnvironmentID: "e"},
+	}))
+	for _, want := range []string{`"X-Servera-Proto":["{http.request.scheme}"]`, `"X-Forwarded-Proto":["{http.request.scheme}"]`} {
+		if !strings.Contains(string(local), want) {
+			t.Errorf("local names: missing %s", want)
+		}
+	}
 	s := string(raw)
 	for _, want := range []string{
 		`"10.200.0.0/24"`, `"173.245.48.0/20"`, // believed: the connector and Cloudflare

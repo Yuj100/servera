@@ -36,6 +36,10 @@ type freeDoorState struct {
 	Project   string `json:"project"`
 	Subdomain string `json:"subdomain"` // servera-k7f3q.pages.dev
 	Code      string `json:"code"`      // the hash of what was deployed
+	// Asked: the names service was asked to have the name lead to the project, so it is asked to end
+	// that too. Pointed: it said yes, and the name does so without it from then on.
+	Asked   bool `json:"asked,omitempty"`
+	Pointed bool `json:"pointed,omitempty"`
 }
 
 // freeDoorKeeper is the reconciler's memory of it between runs, under tunnelKeeper.mu.
@@ -180,6 +184,12 @@ type cfService struct {
 	Name string `json:"name"`
 }
 
+func (c *cfClient) services(ctx context.Context, account string) ([]cfService, error) {
+	var out []cfService
+	err := c.do(ctx, http.MethodGet, account+"/connectivity/directory/services?per_page=1000", nil, &out)
+	return out, err
+}
+
 type cfPagesProject struct {
 	Name      string `json:"name"`
 	Subdomain string `json:"subdomain"`
@@ -209,9 +219,12 @@ func (d cfPagesDomain) trouble() string {
 // tunnel's account, and keeps st in step. What stands already is used again: everything has a name of
 // its own for this installation.
 func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelState, comment, fqdn string) error {
-	free := freeDoorState{Name: fqdn}
+	label, _, _ := strings.Cut(fqdn, ".")
+	free := freeDoorState{Name: fqdn, Project: "servera-" + label}
 	if st.Free != nil && st.Free.Name == fqdn {
 		free = *st.Free
+	} else if err := s.keepFreeDoor(ctx, st, free); err != nil { // known before the first of it is made
+		return err
 	}
 	edge, host := s.edgeHost(ctx, st.TunnelID)
 	s.tunnel.mu.Lock()
@@ -225,8 +238,8 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 	name := "servera-" + strings.TrimPrefix(comment, "servera:")
 
 	service := map[string]any{"name": name, "type": "http", "http_port": 80, "host": host}
-	var services []cfService
-	if err := c.do(ctx, http.MethodGet, at+"/connectivity/directory/services?per_page=1000", nil, &services); err != nil {
+	services, err := c.services(ctx, at)
+	if err != nil {
 		return err
 	}
 	var out cfService
@@ -243,7 +256,7 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 	}
 	free.Service, free.Edge = out.ID, edge
 	if whole {
-		return s.saveFreeDoor(ctx, st, free, looked)
+		return s.keepFreeDoor(ctx, st, free)
 	}
 
 	sum := sha256.Sum256([]byte(strings.Join([]string{freeDoorWorker, freeDoorPages, workersDate, free.Service, name}, "\x00")))
@@ -263,8 +276,6 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 		}
 	}
 
-	label, _, _ := strings.Cut(fqdn, ".")
-	free.Project = "servera-" + label
 	project := at + "/pages/projects/" + free.Project
 	// Past the day's requests it says so, not "not found". Cloudflare takes fail_open for both or not at all.
 	config := map[string]any{"deployment_configs": map[string]any{
@@ -297,36 +308,54 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 		}
 	}
 	free.Code = code
-	return s.saveFreeDoor(ctx, st, free, time.Now())
-}
-
-func (s *Server) saveFreeDoor(ctx context.Context, st *tunnelState, free freeDoorState, looked time.Time) error {
-	if st.Free == nil || *st.Free != free {
-		st.Free = &free
-		if err := s.saveSealed(ctx, settingTunnel, *st); err != nil {
-			return err
-		}
+	if err := s.keepFreeDoor(ctx, st, free); err != nil {
+		return err
 	}
 	s.tunnel.mu.Lock()
-	s.tunnel.free.looked = looked
+	s.tunnel.free.looked = time.Now()
 	s.tunnel.mu.Unlock()
 	return nil
 }
 
+func (s *Server) keepFreeDoor(ctx context.Context, st *tunnelState, free freeDoorState) error {
+	if st.Free != nil && *st.Free == free {
+		return nil
+	}
+	st.Free = &free
+	return s.saveSealed(ctx, settingTunnel, *st)
+}
+
 // pointFreeName has the names service answer the free name with the project; again every day, so that
 // it comes back after a long time off.
-func (s *Server) pointFreeName(ctx context.Context, target string) error {
+func (s *Server) pointFreeName(ctx context.Context, st *tunnelState) error {
+	target := st.Free.Subdomain
 	s.tunnel.mu.Lock()
 	recent := s.tunnel.target == target && time.Since(s.tunnel.free.pointed) < 24*time.Hour
 	s.tunnel.mu.Unlock()
 	if recent {
 		return nil
 	}
+	free := *st.Free
+	free.Asked = true
+	if err := s.keepFreeDoor(ctx, st, free); err != nil {
+		return err
+	}
+	told := time.Now()
 	if err := s.namesSend(ctx, "tcp", "/v1/publish", map[string]string{"target": target}, nil); err != nil {
+		if !free.Pointed {
+			return err
+		}
+		// It leads there already, and visitors need nothing of the names service: the door stays open
+		// while that is away. It is told again in ten minutes.
+		s.log.Warn("the names service could not be told that this installation is there", "err", err)
+		told = told.Add(10*time.Minute - 24*time.Hour)
+	}
+	free.Pointed = true
+	if err := s.keepFreeDoor(ctx, st, free); err != nil {
 		return err
 	}
 	s.tunnel.mu.Lock()
-	s.tunnel.target, s.tunnel.free.pointed = target, time.Now()
+	s.tunnel.target, s.tunnel.free.pointed = target, told
 	s.tunnel.mu.Unlock()
 	return nil
 }
@@ -356,7 +385,7 @@ func (s *Server) reconcileFree(ctx context.Context) error {
 	if err := s.ensureFreeDoor(ctx, c, &st, comment, fqdn); err != nil {
 		return err
 	}
-	if err := s.pointFreeName(ctx, st.Free.Subdomain); err != nil {
+	if err := s.pointFreeName(ctx, &st); err != nil {
 		return err
 	}
 	hosts, err := s.servedHosts(ctx)
@@ -410,7 +439,7 @@ func (s *Server) projectDomains(ctx context.Context, c *cfClient, st tunnelState
 		}
 		switch own := h == st.Free.Name || strings.HasSuffix(h, "."+st.Free.Name); {
 		case !own:
-			status[h] = tunnelHost{Pending: "Waiting for its CNAME record to point to " + st.Free.Subdomain + "."}
+			status[h] = tunnelHost{Record: st.Free.Subdomain}
 		case d.Status == "error" && d.trouble() != "":
 			status[h] = tunnelHost{Problem: "Cloudflare: " + d.trouble()}
 		default:
@@ -448,8 +477,11 @@ func (s *Server) askAgain(host string) bool {
 // closeFreeDoor takes away what the free name's door left: the name leads nowhere first, so that nobody
 // can take the project's address while it still does.
 func (s *Server) closeFreeDoor(ctx context.Context, c *cfClient, st tunnelState, comment string) error {
-	if err := s.namesSend(ctx, "tcp", "/v1/unpublish", nil, nil); err != nil && !errors.Is(err, errNameGone) {
-		return fmt.Errorf("%s still leads to Cloudflare: %w", st.Free.Name, err)
+	if st.Free.Asked {
+		var old errNamesOld
+		if err := s.namesSend(ctx, "tcp", "/v1/unpublish", nil, nil); err != nil && !errors.Is(err, errNameGone) && !errors.As(err, &old) {
+			return fmt.Errorf("%s still leads to Cloudflare: %w", st.Free.Name, err)
+		}
 	}
 	if c == nil {
 		return nil
@@ -470,11 +502,20 @@ func (s *Server) closeFreeDoor(ctx context.Context, c *cfClient, st tunnelState,
 			return err
 		}
 	}
-	if err := c.drop(ctx, at+"/workers/scripts/servera-"+strings.TrimPrefix(comment, "servera:")+"?force=true"); err != nil {
+	name := "servera-" + strings.TrimPrefix(comment, "servera:")
+	if err := c.drop(ctx, at+"/workers/scripts/"+name+"?force=true"); err != nil {
 		return err
 	}
-	if st.Free.Service != "" {
-		return c.drop(ctx, at+"/connectivity/directory/services/"+st.Free.Service)
+	services, err := c.services(ctx, at) // by its name: it may have been made without an answer
+	if err != nil {
+		return err
+	}
+	for _, v := range services {
+		if v.Name == name {
+			if err := c.drop(ctx, at+"/connectivity/directory/services/"+v.ID); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

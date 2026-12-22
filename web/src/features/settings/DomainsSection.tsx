@@ -44,6 +44,8 @@ export function DomainsSection() {
   if (failure) return <PageError error={failure} onRetry={() => void st.refetch()} />
   if (!st.data) return <SkeletonRows rows={3} />
   const d = st.data
+  // Published at its free name, the names are what they are: a domain of one's own is published instead.
+  const fixed = d.fixed || (d.free && d.tunnel)
 
   return (
     <>
@@ -52,8 +54,8 @@ export function DomainsSection() {
         {/* A private installation has names too, but they lead nowhere: they are no addresses yet. */}
         {!isPrivate && (
           <>
-            <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel')} onPress={d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
-            <AddressRow title="New services" address={`*.${d.base}`} {...rowOf(d, 'base')} onPress={d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
+            <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel')} onPress={fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
+            <AddressRow title="New services" address={`*.${d.base}`} {...rowOf(d, 'base')} onPress={fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
           </>
         )}
         {d.previous && <OldRow d={d} onPress={() => openDialog('old')} />}

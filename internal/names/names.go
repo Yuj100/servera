@@ -409,27 +409,33 @@ func (s *Service) point(ctx context.Context, name string, addr netip.Addr, now t
 
 // authorize checks the name and key in X-Api-User and X-Api-Key (as acme-dns has them).
 func (s *Service) authorize(ctx context.Context, r *http.Request) (string, error) {
+	name, suspended, err := s.holder(ctx, r)
+	if err == nil && suspended {
+		return "", fail(http.StatusForbidden, "%s is suspended; write to abuse@%s", s.fqdn(name), s.Zone)
+	}
+	return name, err
+}
+
+// holder is the name whose key the request carries, and whether it is suspended.
+func (s *Service) holder(ctx context.Context, r *http.Request) (string, bool, error) {
 	name := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Api-User")))
 	key := r.Header.Get("X-Api-Key")
 	if !nameRE.MatchString(name) || key == "" {
-		return "", fail(http.StatusUnauthorized, "the name and its key are required (X-Api-User, X-Api-Key)")
+		return "", false, fail(http.StatusUnauthorized, "the name and its key are required (X-Api-User, X-Api-Key)")
 	}
 	var hash []byte
 	var released, suspended *time.Time
 	err := s.DB.QueryRow(ctx, `SELECT key_hash, released_at, suspended_at FROM names WHERE name = $1`, name).Scan(&hash, &released, &suspended)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && subtle.ConstantTimeCompare(hash, hashKey(key)) != 1) {
-		return "", fail(http.StatusUnauthorized, "no such name, or not this key")
+		return "", false, fail(http.StatusUnauthorized, "no such name, or not this key")
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if released != nil {
-		return "", fail(http.StatusGone, "%s was released: claim a new name", s.fqdn(name))
+		return "", false, fail(http.StatusGone, "%s was released: claim a new name", s.fqdn(name))
 	}
-	if suspended != nil {
-		return "", fail(http.StatusForbidden, "%s is suspended; write to abuse@%s", s.fqdn(name), s.Zone)
-	}
-	return name, nil
+	return name, suspended != nil, nil
 }
 
 // ---- renew ------------------------------------------------------------------------------------
@@ -497,6 +503,8 @@ func (s *Service) Publish(ctx context.Context, name, target string) error {
 	if !targetRE.MatchString(target) {
 		return fail(http.StatusBadRequest, "target must be a Cloudflare Pages project, like my-project.pages.dev")
 	}
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var held bool
@@ -510,50 +518,74 @@ func (s *Service) Publish(ctx context.Context, name, target string) error {
 	}
 	var cur, apexID, wildID string
 	err := s.DB.QueryRow(ctx, `SELECT target, apex_id, wild_id FROM name_targets WHERE name = $1`, name).Scan(&cur, &apexID, &wildID)
-	apex, wild := Record{Type: "CNAME", Name: s.fqdn(name), Content: target}, Record{Type: "CNAME", Name: "*." + s.fqdn(name), Content: target}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if others >= PublishedNamesPerAddress {
 			return fail(http.StatusTooManyRequests, "%d names were published from the same address already", others)
 		}
-		if apexID, err = s.DNS.Create(ctx, apex); err != nil {
-			return err
-		}
-		if wildID, err = s.DNS.Create(ctx, wild); err == nil {
-			_, err = s.DB.Exec(ctx, `INSERT INTO name_targets (name, target, apex_id, wild_id) VALUES ($1, $2, $3, $4)`, name, target, apexID, wildID)
-		}
-		if err != nil { // nothing half made
-			_ = s.DNS.Delete(ctx, apexID)
-			if wildID != "" {
-				_ = s.DNS.Delete(ctx, wildID)
-			}
-			return err
-		}
 	case err != nil:
 		return err
-	case cur == target:
-		return nil
-	default:
-		if err := s.DNS.Update(ctx, apexID, apex); err != nil {
-			return err
-		}
-		if err := s.DNS.Update(ctx, wildID, wild); err != nil {
-			return err
-		}
-		if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET target = $2 WHERE name = $1`, name, target); err != nil {
-			return err
-		}
 	}
-	s.log().Info("names: published", "name", name, "target", target)
-	return nil
+	if cur != target {
+		// Known here before it is at Cloudflare, without a target until all of it is: what a call that
+		// was cut off leaves is finished by the next one, or taken away by the sweep.
+		if _, err := s.DB.Exec(ctx, `INSERT INTO name_targets (name, target, apex_id, wild_id) VALUES ($1, '', '', '')
+			ON CONFLICT (name) DO UPDATE SET target = ''`, name); err != nil {
+			return err
+		}
+		if apexID, err = s.put(ctx, apexID, Record{Type: "CNAME", Name: s.fqdn(name), Content: target}); err != nil {
+			return err
+		}
+		if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET apex_id = $2 WHERE name = $1`, name, apexID); err != nil {
+			return err
+		}
+		if wildID, err = s.put(ctx, wildID, Record{Type: "CNAME", Name: "*." + s.fqdn(name), Content: target}); err != nil {
+			return err
+		}
+		if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET wild_id = $2, target = $3 WHERE name = $1`, name, wildID, target); err != nil {
+			return err
+		}
+		s.log().Info("names: published", "name", name, "target", target)
+	}
+	// An installation that asks for this is there: the sweep does not take it for one long gone.
+	_, err = s.DB.Exec(ctx, `UPDATE names SET renewed_at = $2 WHERE name = $1`, name, s.now())
+	return err
 }
 
+// put makes a record what it should be: the one known by id, one of ours that a lost answer left
+// behind, or a new one.
+func (s *Service) put(ctx context.Context, id string, rec Record) (string, error) {
+	if id == "" {
+		var err error
+		if id, err = s.DNS.Find(ctx, rec.Type, rec.Name); err != nil {
+			return "", err
+		}
+	}
+	if id != "" {
+		if err := s.DNS.Update(ctx, id, rec); !errors.Is(err, errNotFound) {
+			return id, err
+		}
+	}
+	return s.DNS.Create(ctx, rec)
+}
+
+// finish is a context for work at Cloudflare that is not left half done when the caller hangs up.
+func finish(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+}
+
+// unpublish is for a suspended name too: it only takes away.
 func (s *Service) unpublish(w http.ResponseWriter, r *http.Request) {
-	name, err := s.authorize(r.Context(), r)
+	name, suspended, err := s.holder(r.Context(), r)
 	if err == nil {
+		ctx, cancel := finish(r.Context())
+		defer cancel()
 		s.mu.Lock()
-		err = s.dropTarget(r.Context(), name)
+		err = s.dropTarget(ctx, name)
 		s.mu.Unlock()
+	}
+	if err == nil && suspended {
+		s.log().Info("names: a suspended name was unpublished by its holder", "name", name)
 	}
 	s.write(w, http.StatusOK, map[string]string{"fqdn": s.fqdn(name)}, err)
 }
@@ -569,11 +601,22 @@ func (s *Service) dropTarget(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.DNS.Delete(ctx, apexID); err != nil {
+	// Without a target from here on: stopped half way, it is not taken for published.
+	if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET target = '' WHERE name = $1`, name); err != nil {
 		return err
 	}
-	if err := s.DNS.Delete(ctx, wildID); err != nil {
-		return err
+	for host, id := range map[string]string{s.fqdn(name): apexID, "*." + s.fqdn(name): wildID} {
+		if id == "" {
+			if id, err = s.DNS.Find(ctx, "CNAME", host); err != nil {
+				return err
+			}
+		}
+		if id == "" {
+			continue
+		}
+		if err := s.DNS.Delete(ctx, id); err != nil {
+			return err
+		}
 	}
 	_, err = s.DB.Exec(ctx, `DELETE FROM name_targets WHERE name = $1`, name)
 	return err
@@ -743,7 +786,7 @@ func (s *Service) EnsureRest(ctx context.Context) error {
 	if err == nil || !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if id, err = s.DNS.Create(ctx, Record{Type: "A", Name: name, Content: "127.0.0.1"}); err != nil {
+	if id, err = s.put(ctx, "", Record{Type: "A", Name: name, Content: "127.0.0.1"}); err != nil {
 		return err
 	}
 	_, err = s.DB.Exec(ctx, `INSERT INTO zone_records (name, record_id) VALUES ($1, $2)`, name, id)
@@ -775,7 +818,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 			return err
 		}
 	}
-	rows, err = s.DB.Query(ctx, `SELECT t.name FROM name_targets t JOIN names n ON n.name = t.name WHERE n.renewed_at < $1`, now.Add(-ReleaseAfter))
+	rows, err = s.DB.Query(ctx, `SELECT t.name FROM name_targets t JOIN names n ON n.name = t.name WHERE n.renewed_at < $1 OR t.target = ''`, now.Add(-ReleaseAfter))
 	if err != nil {
 		return err
 	}

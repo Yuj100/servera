@@ -414,7 +414,7 @@ func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			snap.addresses = append(snap.addresses, seen)
 		}
 		rank, title, detail, label := addressTrouble(d, sc.now)
-		if label == "Set Up" && s.tlsMode(d.Hostname) != "acme" { // its settings show no record to create: this network's DNS is somebody's own
+		if label == "Set Up" && s.outsideTLS(d.Hostname) != "acme" { // its settings show no record to create: this network's DNS is somebody's own
 			label = "Open Domain"
 			if rank == needWaiting {
 				detail = d.DNS.Detail

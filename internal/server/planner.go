@@ -772,15 +772,16 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	}
 	if s.localToo() {
 		ds.Routes = withLocalRoutes(ds.Routes, names)
+		if p := s.privateNames(); p != nil {
+			ds.Routes = withLocalRoutes(ds.Routes, domainNames{Panel: p.Panel, Base: p.Base})
+		}
 		for _, h := range s.localPanels() {
 			if s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) && !slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool { return r.Host == h }) {
 				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: "none"})
 			}
 		}
 	}
-	if s.private() && s.storageEnabled() {
-		// No name of the installation resolves anywhere yet: apps reach their buckets at the edge
-		// inside their own networks.
+	if s.storageEnabled() && s.storageInside() {
 		ds.EdgeAliases = []string{s.storageHost()}
 	}
 

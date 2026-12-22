@@ -184,6 +184,13 @@ func (s *Server) kickFreeName() {
 
 var errNameGone = errors.New("the name is no longer held")
 
+// errNamesOld: this names service does not know the call, so it never did what the call would undo.
+type errNamesOld struct{ url string }
+
+func (e errNamesOld) Error() string {
+	return "the names service at " + e.url + " is older than this Servera and cannot do this yet"
+}
+
 func (s *Server) namesCall(ctx context.Context, network, path string, out any) error {
 	return s.namesSend(ctx, network, path, nil, out)
 }
@@ -223,7 +230,7 @@ func (s *Server) namesSend(ctx context.Context, network, path string, in, out an
 		return errNameGone
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("the names service at %s is older than this Servera and cannot do this yet", s.cfg.NamesURL)
+		return errNamesOld{s.cfg.NamesURL}
 	}
 	if resp.StatusCode != http.StatusOK {
 		var e struct {

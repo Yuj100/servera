@@ -257,7 +257,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			handlers = append(handlers, rateLimit(r.Host, *r.RateLimit))
 		}
 		if r.AuthURL != "" {
-			auth, ok := forwardAuth(r.AuthURL, e.scheme())
+			auth, ok := forwardAuth(r.AuthURL, e.scheme(r.Host))
 			if !ok {
 				continue // never serve a protected host unprotected
 			}
@@ -291,7 +291,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 			}
 			proxy["headers"] = obj{"request": obj{"set": obj{
 				wakeHeader:          []string{r.ServiceID + "/" + r.EnvironmentID},
-				"X-Forwarded-Proto": []string{e.scheme()},
+				"X-Forwarded-Proto": []string{e.scheme(r.Host)},
 			}}}
 			handlers = append(handlers, proxy)
 			route := obj{"match": []obj{{"host": []string{r.Host}}}, "handle": handlers, "terminal": true}
@@ -612,9 +612,9 @@ var cloudflareRanges = []string{
 
 // scheme is how the visitor reached the edge, as passed on to the agent and the control plane:
 // behind a tunnel always HTTPS (Cloudflare served it; HTTP is redirected first), otherwise the
-// request's own.
-func (e *Edge) scheme() string {
-	if e.TunnelSubnet != "" {
+// request's own. The computer's own names never come through the tunnel.
+func (e *Edge) scheme(host string) string {
+	if e.TunnelSubnet != "" && !strings.HasSuffix(host, ".localhost") {
 		return "https"
 	}
 	return "{http.request.scheme}"

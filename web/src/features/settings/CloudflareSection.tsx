@@ -12,8 +12,9 @@ import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
-import { cloudflareQuery, keys } from '@/lib/queries'
+import { cloudflareQuery, keys, meQuery } from '@/lib/queries'
 import type { CloudflareStatus, CloudflareZoneDomain } from '@/lib/types'
+import { publishToken } from './domains/publish'
 import { NameLine } from './NameLine'
 
 /** Every service's domain list (keys.domains): the zones decide which domains Servera offers to set up. */
@@ -103,6 +104,7 @@ const FIRST = 6
 
 /** The domains of services that are on Cloudflare, each leading to its service, and the zones still free. */
 function Zones({ st }: { st: CloudflareStatus }) {
+  const publishes = usePublishes()
   const [all, setAll] = useState(false)
   // One that does not arrive here comes first.
   const domains = [...(st.domains ?? [])].sort((a, b) => Number(isLive(a)) - Number(isLive(b)))
@@ -131,7 +133,9 @@ function Zones({ st }: { st: CloudflareStatus }) {
           {free.length > 12 && ` and ${free.length - 12} more`}
         </p>
       )}
-      {st.zones.length === 0 && !st.error && <p className="text-body text-fg-muted">The token reaches no domains. Add them to it in Cloudflare, or replace it.</p>}
+      {st.zones.length === 0 && !st.error && (
+        <p className="text-body text-fg-muted">{publishes ? 'It reaches no domains, and the free name needs none.' : 'The token reaches no domains. Add them to it in Cloudflare, or replace it.'}</p>
+      )}
     </div>
   )
 }
@@ -171,8 +175,15 @@ const newToken = `https://dash.cloudflare.com/profile/api-tokens?permissionGroup
   ]),
 )}&accountId=*&zoneId=all&name=Servera`
 
+/** Visitors come, or will come, through the account at Cloudflare: the token has to carry that too. */
+function usePublishes() {
+  const door = useQuery(meQuery).data?.door
+  return door === 'none' || door === 'cloudflare'
+}
+
 function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCancel: () => void; onSaved: () => void }) {
   const qc = useQueryClient()
+  const publishes = usePublishes()
   const [token, setToken] = useState('')
   const save = useMutation({
     mutationFn: () => api.saveCloudflare(token.trim()),
@@ -193,9 +204,15 @@ function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCan
         htmlFor="cf-token"
         wants={!token.trim() && 'Paste the token'}
         hint={
-          <>
-            <Ext href={newToken}>Create one in Cloudflare</Ext> with Zone Read and DNS Edit, for the domains you use here.
-          </>
+          publishes ? (
+            <>
+              <Ext href={publishToken}>Create one in Cloudflare</Ext>: what it needs is chosen there.
+            </>
+          ) : (
+            <>
+              <Ext href={newToken}>Create one in Cloudflare</Ext> with Zone Read and DNS Edit, for the domains you use here.
+            </>
+          )
         }
       >
         <Input id="cf-token" type="password" autoComplete="off" spellCheck={false} value={token} aria-invalid={!!save.error} onChange={(e) => setToken(e.target.value)} />

@@ -19,6 +19,8 @@ type DNS interface {
 	Create(ctx context.Context, rec Record) (id string, err error)
 	Update(ctx context.Context, id string, rec Record) error
 	Delete(ctx context.Context, id string) error
+	// Find is the id of a record this service made, by what it is; "" when there is none.
+	Find(ctx context.Context, typ, name string) (id string, err error)
 }
 
 // Record is one DNS record: A, AAAA or CNAME for a name and its wildcard, TXT for a certificate challenge.
@@ -73,8 +75,11 @@ type cfRecord struct {
 	Comment string `json:"comment,omitempty"`
 }
 
+// recordComment marks the records this service made.
+const recordComment = "servera-names"
+
 func toCF(rec Record) cfRecord {
-	r := cfRecord{Type: rec.Type, Name: rec.Name, Content: rec.Content, TTL: 60, Comment: "servera-names"}
+	r := cfRecord{Type: rec.Type, Name: rec.Name, Content: rec.Content, TTL: 60, Comment: recordComment}
 	if rec.Type != "TXT" {
 		no := false
 		r.Proxied = &no
@@ -88,6 +93,24 @@ func (cf *Cloudflare) Create(ctx context.Context, rec Record) (string, error) {
 	}
 	err := cf.do(ctx, http.MethodPost, "/zones/"+cf.ZoneID+"/dns_records", toCF(rec), &out)
 	return out.ID, err
+}
+
+// Find looks among the records this service made only: they carry its comment.
+func (cf *Cloudflare) Find(ctx context.Context, typ, name string) (string, error) {
+	var out []struct {
+		ID string `json:"id"`
+		cfRecord
+	}
+	q := url.Values{"type": {typ}, "name": {name}}
+	if err := cf.do(ctx, http.MethodGet, "/zones/"+cf.ZoneID+"/dns_records?"+q.Encode(), nil, &out); err != nil {
+		return "", err
+	}
+	for _, r := range out {
+		if r.Type == typ && strings.EqualFold(r.Name, name) && r.Comment == recordComment {
+			return r.ID, nil
+		}
+	}
+	return "", nil
 }
 
 func (cf *Cloudflare) Update(ctx context.Context, id string, rec Record) error {

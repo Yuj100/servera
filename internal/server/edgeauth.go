@@ -173,7 +173,9 @@ func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
 	// is not a page (an API call, a POST) is refused instead: a redirect would only confuse it.
 	dashboard := s.publicURL()
 	if local := s.private() || s.localToo() && strings.HasSuffix(host, ".localhost"); local { // the dashboard's local name, at the same edge
-		dashboard = "http://" + s.names().localHost(s.panelDomain()) + port
+		if hs := s.localPanels(); len(hs) > 0 { // the one it has when it is private, which never goes
+			dashboard = "http://" + hs[len(hs)-1] + port
+		}
 	}
 	signin := dashboard + "/api/edge/signin?" + url.Values{"host": {host}, "path": {uri}}.Encode()
 	method := r.Header.Get("X-Servera-Method")

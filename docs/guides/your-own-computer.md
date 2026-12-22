@@ -78,6 +78,8 @@ An app you add later opens by itself, at its own address.
 - Published at the free name, an app can have a domain of yours besides: add it to the app and create the
   CNAME record it shows. The DNS can be anywhere; a domain without anything before it
   (`example.com`) has to be at Cloudflare, in the same account.
+- To go from the free name to your own domain for everything: **Stop Publishing…**, then **Publish…** at
+  the domain.
 - The limits of a [tunnel installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)
   hold: HTTP only (no TCP proxies), one server, 100 MB per upload on Cloudflare's free plan.
 - The Mac has to be awake to serve. While it is not, visitors see "Not connected right now".

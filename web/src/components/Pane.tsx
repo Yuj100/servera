@@ -193,7 +193,7 @@ export function SettingsFrame({
         <nav
           ref={list}
           aria-label={label}
-          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
+          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 max-md:fade-more [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
         >
           {items.map((i) => (
             <Link

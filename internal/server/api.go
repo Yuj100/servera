@@ -480,18 +480,11 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
 		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
 		if len(st.Workloads) > 0 {
-			ids := make([]uuid.UUID, 0, len(st.Workloads))
-			for _, wl := range st.Workloads {
-				if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-					ids = append(ids, id)
-				}
-			}
-			deps, err := s.deploymentServices(ctx, ids)
+			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
 			if err != nil {
 				s.fail(w, err)
 				return
 			}
-			services, _ := groupWorkloads(st.Workloads, deps)
 			o.Services = len(services)
 		}
 		out = append(out, o)

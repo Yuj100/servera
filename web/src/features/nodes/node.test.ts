@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ClusterNode, Need, UpgradeInfo } from '@/lib/types'
-import { inOrder, nextName, publicAddress, standing, troubles, updatingNow, usage, whereabouts } from './node'
+import type { ClusterNode, Need, NodeContents, UpgradeInfo } from '@/lib/types'
+import { diskFacts, inOrder, meanwhile, nextName, publicAddress, standing, takesWork, troubles, updatingNow, usage, whereabouts } from './node'
 
 const GB = 2 ** 30
 const now = Date.parse('2026-12-22T12:00:00Z')
@@ -101,4 +101,62 @@ it('says where a server is that has no public address', () => {
 it('suggests a name nobody has', () => {
   expect(nextName([])).toBe('server-1')
   expect(nextName(['fsn1-a', 'server-3'])).toBe('server-4')
+})
+
+it('counts on a server only when it would be picked', () => {
+  expect(takesWork(server('a'))).toBe(true)
+  expect(takesWork(server('a', { online: false }))).toBe(false)
+  expect(takesWork(server('a', { schedulable: false }))).toBe(false)
+  expect(takesWork(server('a', { public: false }))).toBe(false)
+})
+
+describe('what becomes of the services of a server that is away', () => {
+  const away = server('a', { online: false })
+  const on = (services: string[], kept: string[] = []) =>
+    ({ services: services.map((serviceId) => ({ serviceId, environmentId: 'e' })), volumes: kept.map((serviceId) => ({ serviceId, environmentId: 'e' })), others: [] }) as unknown as NodeContents
+  it('says where they go, and which wait', () => {
+    expect(meanwhile(away, on(['web']), true)).toBe('Its services start on your other servers.')
+    expect(meanwhile(away, on(['web', 'db'], ['db']), true)).toBe('Its services with a volume wait for it. The others start on your other servers.')
+    expect(meanwhile(away, on(['db'], ['db']), true)).toBe('Its services wait for it: their data is there.')
+  })
+  it('lets nothing move off one behind a router, or where nothing can take it', () => {
+    expect(meanwhile(server('a', { online: false, public: false }), on(['web']), true)).toBe('Its services start again when it is back.')
+    expect(meanwhile(away, on(['web']), false)).toBe('Its services start again when it is back.')
+  })
+  it('says nothing where nothing runs', () => {
+    expect(meanwhile(away, on([]), true)).toBeUndefined()
+    expect(meanwhile(away, undefined, true)).toBeUndefined()
+  })
+})
+
+describe('the disks of a server', () => {
+  const array = (name: string, over = {}) => ({ name, level: 'raid1', active: 2, devices: 2, ...over })
+  const disk = (device: string, over = {}) => ({ device, model: 'Samsung', passed: true, wearPercent: 3, ...over })
+  it('takes one line for what is well', () => {
+    const facts = diskFacts({ arrays: [array('md0'), array('md1'), array('md2')], disks: [disk('nvme0'), disk('nvme1')], smartCheckedAt: before(30) }, now)
+    expect(facts.map((f) => [f.name, f.says])).toEqual([
+      ['RAID 1', 'Healthy'],
+      ['Disks', '2 healthy · 3%\u00a0worn'],
+    ])
+    expect(facts[1].title).toBe('nvme0 · Samsung\nnvme1 · Samsung')
+  })
+  it('gives what is not well a line of its own', () => {
+    const facts = diskFacts(
+      { arrays: [array('md0'), array('md2', { active: 1, sync: 'recovery 37%' })], disks: [disk('nvme0', { wearPercent: 8 }), disk('nvme1', { problem: '12 pending sectors' }), disk('nvme2')], smartCheckedAt: before(30) },
+      now,
+    )
+    expect(facts.map((f) => [f.name, f.says, !!f.wrong])).toEqual([
+      ['md2', '1 of 2 disks · RAID 1 · recovery 37%', true],
+      ['RAID 1', 'Healthy', false],
+      ['nvme1', '12 pending sectors · 3%\u00a0worn', true],
+      ['Other disks', '2 healthy · up to 8%\u00a0worn', false],
+    ])
+  })
+  it('says when they were checked only once that stopped', () => {
+    expect(diskFacts({ arrays: [], disks: [disk('sda', { wearPercent: undefined })], smartCheckedAt: before(60 * 30) }, now).map((f) => [f.name, f.says])).toEqual([
+      ['Disks', '1 healthy'],
+      ['Disks last checked', 'yesterday'],
+    ])
+    expect(diskFacts(undefined, now)).toEqual([])
+  })
 })

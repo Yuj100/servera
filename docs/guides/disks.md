@@ -12,9 +12,9 @@ quickly. Servera watches two things on every node and alerts on both
   reallocated or pending sectors, NVMe media errors or critical warnings, or 90% of an SSD's rated
   wear raise `node.disk_failing`.
 
-A server's page says what is wrong ("A mirrored disk is missing"). **Details** in its menu lists every
-array and disk, with its wear ("Healthy · 3% worn"). On a cloud VM there is usually neither RAID nor
-SMART, and nothing is shown.
+A server's page says what is wrong ("A mirrored disk is missing"). **Details** in its menu has its RAID
+("Healthy") and its disks ("2 healthy · up to 4% worn"); one that is not well has a line of its own. On
+a cloud VM there is usually neither RAID nor SMART, and nothing is shown.
 
 Run the check by hand with `sudo systemctl start servera-disk-health` and look at the raw state with
 `cat /proc/mdstat` and `sudo smartctl -a /dev/nvme0`.

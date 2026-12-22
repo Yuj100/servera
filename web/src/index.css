@@ -870,6 +870,30 @@
   to { stroke-dashoffset: -6; }
 }
 
+/* A row of words that is wider than its place fades out on the side it goes on to. */
+@property --more-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --more-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fade-more {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--more-left), #000 calc(100% - var(--more-right)), transparent);
+    animation: more linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+@keyframes more {
+  from { --more-right: 48px; }
+  15%, 85% { --more-left: 48px; --more-right: 48px; }
+  to { --more-left: 48px; }
+}
+
 /* Technology logos (ServiceIcon) drawn in dark ink: lifted on the dark appearance. */
 .logo-lift {
   filter: brightness(2.4) saturate(1.1);

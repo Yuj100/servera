@@ -1,4 +1,4 @@
-import { dayTime, plainError, pluralize } from '@/lib/format'
+import { dayTime, plainError, pluralize, relativeTime } from '@/lib/format'
 import { GIT_PROVIDER_NAMES, repoLabel, repoProvider } from '@/lib/github'
 import type { GitHubStatus, ProjectPreviews, PullRequestPreview, SeedState } from '@/lib/types'
 
@@ -75,8 +75,12 @@ export function seedProblem(seeds: SeedState[] | undefined): string | undefined 
   return `${list(failed.map((s) => s.serviceName))} started without ${failed.length > 1 ? 'their backups' : 'its backup'}.${why ? ` ${plainError(why)}` : ''}`
 }
 
-/** The data it started with, a line for each database. */
-export const dataFacts = (seeds: SeedState[] | undefined): string[] => (seeds ?? []).filter((s) => s.state === 'done').map((s) => `Data in ${s.serviceName}: ${dayTime(s.backupCreatedAt)}`)
+/** What one looks up about it: its branches, whose it is and when it last changed, and the data it started with. */
+export const factsOf = (p: PullRequestPreview, now = Date.now()): string[] => [
+  `${p.headRef} → ${p.baseRef}`,
+  [p.author, relativeTime(p.updatedAt, now)].filter(Boolean).join(' · '),
+  ...(p.seeds ?? []).filter((s) => s.state === 'done').map((s) => `Data in ${s.serviceName}: ${dayTime(s.backupCreatedAt)}`),
+]
 
 /** Where a pull request is read: "View on GitHub". */
 export function viewLabel(repo: string): string {

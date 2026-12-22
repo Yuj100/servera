@@ -1,4 +1,4 @@
-import { ChevronDown, KeyRound, Plus, Trash2, X } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -53,7 +53,6 @@ export function AccessSection({ projectId }: { projectId: string }) {
           {shown.map((t) => (
             <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
               <Row
-                lead={<KeyRound aria-hidden className="size-5 text-fg-muted" />}
                 title={t.name}
                 note={t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`}
                 tone="warning"
@@ -61,7 +60,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
                   t.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
                   ) : t.lastUsedAt ? (
-                    <span title={`Last used ${absoluteTime(t.lastUsedAt)}`}>{relativeTime(t.lastUsedAt)}</span>
+                    <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span>
                   ) : (
                     'Not used yet'
                   )
@@ -85,9 +84,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
             </div>
           ))}
           {hidden > 0 && (
-            <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>
-              {first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}
-            </ActionRow>
+            <ActionRow onPress={() => setAll(true)}>{first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}</ActionRow>
           )}
           <ActionRow icon={<Plus />} onPress={() => making.show()}>
             Create Token

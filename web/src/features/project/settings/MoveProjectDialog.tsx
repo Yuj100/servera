@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Select } from '@/components/ui/Input'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { Project, Workspace } from '@/lib/types'
 import { setCurrentWorkspace } from '@/lib/workspace'
@@ -20,6 +21,8 @@ export function MoveProjectDialog({ project, from, to, open, onClose }: { projec
       setCurrentWorkspace(id)
       await Promise.all([qc.invalidateQueries({ queryKey: keys.project(project.id) }), qc.invalidateQueries({ queryKey: keys.projects })])
     },
+    // The dialog shows a failure itself.
+    meta: { silent: true },
     onSuccess: onClose,
   })
   return (
@@ -43,6 +46,7 @@ export function MoveProjectDialog({ project, from, to, open, onClose }: { projec
           </Select>
         </Field>
       )}
+      {move.error && <ErrorState message={errorMessage(move.error)} />}
     </ConfirmDialog>
   )
 }

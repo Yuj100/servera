@@ -130,7 +130,16 @@ function AddServer({ close }: { close: () => void }) {
 }
 
 /** The command that makes a machine this server, shown once; then that it has arrived. */
-export function JoinDialog({ join, close }: { join: NodeJoin; close: () => void }) {
+export function JoinDialog({
+  join,
+  close,
+  here = false,
+}: {
+  join: NodeJoin
+  close: () => void
+  /** It is shown over its own page: there is nothing to open. */
+  here?: boolean
+}) {
   const navigate = useNavigate()
   const { id, name } = join.node
   const joined = useNodes(3000).data?.some((n) => n.id === id && n.online)
@@ -159,15 +168,11 @@ export function JoinDialog({ join, close }: { join: NodeJoin; close: () => void 
           </>
         )}
         <DialogFooter>
-          {joined ? (
-            <>
-              <Button onClick={close}>Close</Button>
-              <Button variant="primary" onClick={() => void navigate({ to: '/servers/$serverId', params: { serverId: id } })}>
-                Open
-              </Button>
-            </>
-          ) : (
-            <Button onClick={close}>Done</Button>
+          <Button onClick={close}>{joined ? 'Close' : 'Done'}</Button>
+          {joined && !here && (
+            <Button variant="primary" onClick={() => void navigate({ to: '/servers/$serverId', params: { serverId: id } })}>
+              Open
+            </Button>
           )}
         </DialogFooter>
       </DialogStep>

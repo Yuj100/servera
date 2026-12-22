@@ -30,5 +30,6 @@ export function useSyncPreviews(projectId: UUID) {
 /** Lets a fork's pull request run at the commit that was shown, never "whatever is newest" (ADR 0059). */
 export function useApprovePreview(projectId: UUID) {
   const taken = useTaken(projectId)
-  return useMutation({ mutationFn: (p: PullRequestPreview) => api.approvePreview(projectId, p.id, p.headSha), onSuccess: taken })
+  // The dialog shows a failure itself.
+  return useMutation({ mutationFn: (p: PullRequestPreview) => api.approvePreview(projectId, p.id, p.headSha), meta: { silent: true }, onSuccess: taken })
 }

@@ -7,6 +7,7 @@ import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { MenuFacts } from '@/features/settings/MenuFacts'
@@ -19,7 +20,7 @@ import { useIsAdmin } from '@/lib/queries'
 import type { Environment, GitHubStatus, ProjectPreviews, PullRequestPreview, UUID } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { PreviewSettingsDialog } from './PreviewSettingsDialog'
-import { askLine, dataFacts, everyMinutes, inOrder, list, missingFor, missingLine, seedProblem, stateWord, viewLabel, withoutApp, type Missing } from './previews'
+import { askLine, everyMinutes, factsOf, inOrder, list, missingFor, missingLine, seedProblem, stateWord, viewLabel, withoutApp, type Missing } from './previews'
 import { useApprovePreview, useSetPreviews, useSyncPreviews } from './usePreviews'
 
 const FIRST = 8
@@ -218,7 +219,6 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
       {shown.map((p) => {
         const problem = seedProblem(p.seeds)
         const asks = askLine(p)
-        const facts = dataFacts(p.seeds)
         return (
           <div key={p.id} style={{ viewTransitionName: `preview-${p.id}` }}>
             <Row
@@ -234,7 +234,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
               menuLabel={`More for #${p.number}`}
               menu={
                 <>
-                  {facts.length > 0 && <MenuFacts>{facts}</MenuFacts>}
+                  <MenuFacts>{factsOf(p)}</MenuFacts>
                   <MenuItem icon={<ExternalLink />} onSelect={() => window.open(p.url, '_blank', 'noopener,noreferrer')}>
                     {viewLabel(p.repo)}
                   </MenuItem>
@@ -247,7 +247,13 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
               }
             >
               {asks && admin && (
-                <Button size="sm" onClick={() => approving.show(p)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    approve.reset()
+                    approving.show(p)
+                  }}
+                >
                   Run…
                 </Button>
               )}
@@ -256,9 +262,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
         )
       })}
       {shown.length < rows.length && (
-        <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>
-          Show {rows.length - shown.length} More
-        </ActionRow>
+        <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>
       )}
       <ConfirmDialog
         open={approving.open}
@@ -269,6 +273,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
         loading={approve.isPending}
         onConfirm={() => p && approve.mutate(p, { onSuccess: approving.close })}
       >
+        {approve.error && <ErrorState message={errorMessage(approve.error)} />}
         {p && (
           <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-body font-medium hover:underline">
             Read the Changes

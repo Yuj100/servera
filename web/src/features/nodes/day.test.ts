@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MetricPoint } from '@/lib/types'
-import { clockMarks, moments, pieces, scaleTop, usualStep } from './day'
+import { clockMarks, drawn, moments, pieces, scaleTop, usualStep } from './day'
 
 const MINUTE = 60_000
 const start = new Date(2026, 11, 22, 3, 10).getTime()
@@ -22,6 +22,13 @@ describe('a measure over time', () => {
     expect(usualStep(list)).toBe(MINUTE)
     expect(pieces(list, usualStep(list)).map((p) => p.length)).toEqual([3, 2])
     expect(pieces([], 0)).toEqual([])
+  })
+  it('reaches both edges when it was measured all along, and only then', () => {
+    const at = (...minutes: number[]) => minutes.map((m) => ({ at: m, value: 0.5 }))
+    expect(drawn(at(6, 11, 16, 21), 5, 5, 23)).toEqual([6, 21])
+    expect(drawn(at(40, 45, 50), 5, 5, 90)).toEqual([5, 90])
+    expect(drawn([], 0, 5, 23)).toEqual([5, 23])
+    expect(drawn(at(6), 0, 5, 23)).toEqual([5, 23])
   })
   it('takes a round scale that leaves its peak some room', () => {
     const top = (value: number) => scaleTop([{ at: 0, value }])

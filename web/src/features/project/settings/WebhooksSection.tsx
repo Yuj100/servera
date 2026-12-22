@@ -4,7 +4,7 @@ import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
-import { PageError } from '@/components/ui/EmptyState'
+import { ErrorState, PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { MenuFacts } from '@/features/settings/MenuFacts'
@@ -34,6 +34,8 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
   const deleting = useDialog<Webhook>()
   const del = useMutation({
     mutationFn: api.deleteWebhook,
+    // The dialog shows a failure itself.
+    meta: { silent: true },
     onSuccess: (_r, id) => {
       deleting.close()
       // The row leaves in place before the list is fetched again.
@@ -59,7 +61,10 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
           onChanged={refresh}
           onLook={() => looking.show(w)}
           onEdit={() => editing.show(w)}
-          onDelete={() => deleting.show(w)}
+          onDelete={() => {
+            del.reset()
+            deleting.show(w)
+          }}
         />
       ))}
       {webhooks.length === 0 ? (
@@ -104,7 +109,9 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
         danger
         loading={del.isPending}
         onConfirm={() => deleting.item && del.mutate(deleting.item.id)}
-      />
+      >
+        {del.error && <ErrorState message={errorMessage(del.error)} />}
+      </ConfirmDialog>
     </Group>
   )
 }

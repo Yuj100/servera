@@ -42,6 +42,16 @@ export function usualStep(list: Moment[]): number {
   return gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? 0
 }
 
+/**
+ * From when to when it is drawn: the range that was asked for. A measurement stands for the time
+ * around it, so a line that has something of its first and last moments reaches both edges.
+ */
+export function drawn(list: Moment[], step: number, from: number, to: number): [number, number] {
+  if (list.length < 2) return [from, to]
+  const [first, last] = [list[0].at, list[list.length - 1].at]
+  return [first - from < step * 2 ? first : from, to - last < step * 2.5 ? last : to]
+}
+
 /** The top of the scale: the smallest round share of the whole that leaves the peak some room. */
 export const scaleTop = (list: Moment[]): number => {
   const peak = list.reduce((m, p) => Math.max(m, p.value), 0) * 1.25

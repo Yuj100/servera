@@ -1,6 +1,6 @@
 import type { Tone } from '@/components/Pane'
 import { bytes, percent, relativeTime } from '@/lib/format'
-import type { ClusterNode, Need, StorageHealth, UpgradeInfo } from '@/lib/types'
+import type { ClusterNode, Need, NodeContents, StorageHealth, UpgradeInfo } from '@/lib/types'
 
 const GB = 2 ** 30
 
@@ -97,8 +97,45 @@ export function troubles(n: ClusterNode, told: Told = {}): Trouble[] {
 
 type DiskHealth = NonNullable<StorageHealth['disks']>[number]
 type RaidArray = NonNullable<StorageHealth['arrays']>[number]
-export const failing = (d: DiskHealth) => !d.passed || !!d.problem
-export const degraded = (a: RaidArray) => a.active < a.devices
+const failing = (d: DiskHealth) => !d.passed || !!d.problem
+const degraded = (a: RaidArray) => a.active < a.devices
+
+export interface DiskFact {
+  name: string
+  says: string
+  /** The disks it is about, for whoever points at it. */
+  title?: string
+  wrong?: boolean
+}
+
+const line = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' · ')
+const worn = (percent: number) => `${percent}%\u00a0worn`
+
+/** A server's disks in as few lines as they need: what is well together, the rest one by one. */
+export function diskFacts(s: StorageHealth | undefined, now = Date.now()): DiskFact[] {
+  const arrays = s?.arrays ?? []
+  const disks = s?.disks ?? []
+  const level = (a: RaidArray) => a.level.toUpperCase().replace('RAID', 'RAID ')
+  const model = (d: DiskHealth) => line(d.device, d.model)
+  const out: DiskFact[] = []
+  for (const a of arrays)
+    if (degraded(a) || a.sync) out.push({ name: a.name, says: line(degraded(a) ? `${a.active} of ${a.devices} disks` : 'Healthy', level(a), a.sync), wrong: degraded(a) })
+  const whole = arrays.filter((a) => !degraded(a) && !a.sync)
+  if (whole.length) out.push({ name: [...new Set(whole.map(level))].join(', '), says: 'Healthy', title: whole.map((a) => a.name).join(', ') })
+  for (const d of disks) if (failing(d)) out.push({ name: d.device, says: line(d.problem || 'Failing', d.wearPercent != null && worn(d.wearPercent)), title: d.model, wrong: true })
+  const well = disks.filter((d) => !failing(d))
+  const wear = well.flatMap((d) => (d.wearPercent == null ? [] : [d.wearPercent]))
+  const most = Math.max(...wear)
+  if (well.length)
+    out.push({
+      name: well.length < disks.length ? 'Other disks' : 'Disks',
+      says: line(`${well.length} healthy`, wear.length > 0 && `${wear.some((w) => w < most) ? 'up to ' : ''}${worn(most)}`),
+      title: well.map(model).join('\n'),
+    })
+  // They are checked every hour (docs/guides/disks.md): said only once that stopped.
+  if (disks.length && s?.smartCheckedAt && now - new Date(s.smartCheckedAt).getTime() > 24 * 3_600_000) out.push({ name: 'Disks last checked', says: relativeTime(s.smartCheckedAt, now) })
+  return out
+}
 
 // ---- how it is --------------------------------------------------------------------------------
 
@@ -133,6 +170,22 @@ function offlineSince(at: string | null, now: number): string {
   const ago = relativeTime(at, now)
   if (!at) return 'Offline'
   return ago.endsWith(' ago') ? `Offline for ${ago.slice(0, -4)}` : `Offline since ${ago}`
+}
+
+/** Whether services can be put on it now: what the server asks before it picks one (nodes.go, takesWork). */
+export const takesWork = (n: ClusterNode) => n.online && n.schedulable && !behindRouter(n)
+
+/**
+ * What becomes of what runs on a server that is away (docs/guides/multi-node.md, "When a server is
+ * lost"): what keeps no data starts on the others, except off a server behind a router.
+ */
+export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean): string | undefined {
+  if (!contents?.services.length) return undefined
+  if (behindRouter(n) || !canMove) return 'Its services start again when it is back.'
+  const keep = contents.services.filter((s) => contents.volumes.some((v) => v.serviceId === s.serviceId && v.environmentId === s.environmentId)).length
+  if (keep === 0) return 'Its services start on your other servers.'
+  if (keep === contents.services.length) return 'Its services wait for it: their data is there.'
+  return 'Its services with a volume wait for it. The others start on your other servers.'
 }
 
 export const updatingNow = (u: UpgradeInfo | undefined) => (u?.nodesRunning ? u.nodesCurrent : undefined)

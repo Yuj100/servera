@@ -23,7 +23,7 @@ import { JoinCommand } from './AddServerDialog'
 import { takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
-import { HIGH, MEASURES, publicAddress, share, standing, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
+import { behindRouter, HIGH, meanwhile, MEASURES, publicAddress, share, standing, takesWork, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
 import { ServerMenu } from './ServerMenu'
 import type { useTold } from './servers'
 
@@ -41,6 +41,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const [by, setBy] = useState<Measure | null>(null)
   const move = useDialog()
   const others = servers.filter((s) => s.id !== n.id)
+  const canMove = others.some(takesWork)
   const joining = n.status === 'pending'
   const now = standing(n, told)
   const contents = useQuery({ queryKey: keys.nodeContents(n.id), queryFn: () => api.nodeContents(n.id), refetchInterval: 10_000, enabled: !joining })
@@ -84,7 +85,8 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           </div>
           <ServerMenu
             node={n}
-            others={others.filter((s) => s.status !== 'pending')}
+            several={many}
+            canMove={canMove}
             contents={contents.data}
             behind={behind}
             move={move}
@@ -97,7 +99,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           <Joining node={n} />
         ) : (
           <>
-            <Wrong node={n} now={now} found={wrong} canMove={others.some((s) => s.online && s.schedulable)} space={space} onFree={free} onMove={move.show} />
+            <Wrong node={n} now={now} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
             <Meters node={n} answers={now.answers} chosen={chosen} choose={choose} />
             <Takes
               node={n}
@@ -134,6 +136,7 @@ function Wrong({
   node: n,
   now,
   found,
+  contents,
   canMove,
   space,
   onFree,
@@ -142,6 +145,7 @@ function Wrong({
   node: ClusterNode
   now: Standing
   found: Trouble[]
+  contents: NodeContents | undefined
   /** There is a server that can take its services. */
   canMove: boolean
   space: FreeSpace
@@ -164,7 +168,7 @@ function Wrong({
     if (t.id === 'version')
       return (
         <Button size="sm" onClick={() => void navigate({ to: '/settings/$pane', params: { pane: 'updates' } })}>
-          Update
+          Update…
         </Button>
       )
     if ((t.id === 'failing-disk' || t.id === 'raid') && canMove)
@@ -178,8 +182,9 @@ function Wrong({
   return (
     <Group>
       {away && (
-        <Row lead={<Dot tone="danger" />} title={now.word} note="What runs on it starts again when it is back.">
-          {canMove && (
+        <Row lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove)}>
+          {/* What can move leaves a server with a public address by itself. */}
+          {canMove && behindRouter(n) && !!contents?.services.length && (
             <Button size="sm" onClick={onMove}>
               Move Services…
             </Button>

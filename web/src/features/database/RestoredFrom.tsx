@@ -54,7 +54,8 @@ function Users({ ctx }: { ctx: ServiceContext }) {
     onSuccess: () => qc.invalidateQueries(),
   })
   const deploy = useDeployChanges(projectId, environment.id)
-  if (!canvas || !restoredFrom) return null
+  // What it is for is not known without them; LostTables says when they cannot be read.
+  if (!canvas || !restoredFrom || (postgres && !losses)) return null
   const { other, using, waiting } = usersOf(canvas, id, restoredFrom, mayWait ? changes.data?.services : undefined)
   const names = (of: typeof using) => `${who(of.map((s) => s.name))} ${of.length === 1 ? 'uses' : 'use'}`
   // Until the deployment started here is live they still use the other.

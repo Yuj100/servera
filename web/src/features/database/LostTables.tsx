@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { Dot, Group, Row } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
@@ -12,6 +13,7 @@ import { api, errorMessage } from '@/lib/api'
 import { keys, useCanvas, useLosses } from '@/lib/queries'
 import { sentence } from '@/lib/sentence'
 import type { DataLoss } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { restoredName } from '../backups/moments'
@@ -26,6 +28,7 @@ import { useLossNews } from './useLossNews'
 export function LostTables({ ctx }: { ctx: ServiceContext }) {
   const { projectId, environment, node } = ctx
   const losses = useLosses(projectId, environment.id, true)
+  const failure = useFailure(losses)
   const admin = useIsProjectAdmin(projectId)
   const services = useCanvas(projectId, environment.id).data?.services
   const [done, setDone] = useState<string>()
@@ -39,8 +42,9 @@ export function LostTables({ ctx }: { ctx: ServiceContext }) {
   const copy = services?.find((s) => s.service.id === done)?.service
   return (
     <>
-      {open.length > 0 && (
+      {(failure || open.length > 0) && (
         <Group>
+          {failure && <Unread title="Whether tables are missing" error={failure} onRetry={losses.refetch} />}
           {open.map((l) => (
             <Loss key={l.id} loss={l} ctx={ctx} />
           ))}

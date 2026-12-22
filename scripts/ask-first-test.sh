@@ -273,6 +273,7 @@ expect "every row is there" "$(sql "$SUM")" "$ROWS"
 psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
 
 step "3. A yes is for one call, from a person who may"
+sleep 3 # the edge takes in the domain made above, and may drop a connection of that moment
 DEL="{\"confirmName\":\"cache\"}"
 expect "it asks" "$(agent DELETE "/services/$CACHE" "$DEL")" 409; Q1=$(json 'd["approval"]["id"]' <"$WORK/out")
 expect "its own token cannot say yes" "$(agent POST "/approvals/$Q1/allow")" 403

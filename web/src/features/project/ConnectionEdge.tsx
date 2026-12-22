@@ -40,7 +40,10 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
   const s = useInternalNode(source)
   const t = useInternalNode(target)
   if (!s || !t || !data) return null
-  const a = anchors(box(s), box(t))
+  const [from, to] = [box(s), box(t)]
+  const a = anchors(from, to)
+  // It bends midway between the cards, so that lines from both sides run as one.
+  const sides = anchors(from, to, 0)
   // The line stops at the arrow's base; the arrow covers the rest up to the card. It is drawn from
   // there, so the dashes of lines that come in together lie on one another.
   const [ex, ey] = { [Position.Top]: [0, -ARROW], [Position.Bottom]: [0, ARROW], [Position.Left]: [-ARROW, 0], [Position.Right]: [ARROW, 0] }[a.tp as Position]
@@ -51,6 +54,8 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
     targetX: a.sx,
     targetY: a.sy,
     targetPosition: a.sp as Position,
+    centerX: (sides.sx + sides.tx) / 2,
+    centerY: (sides.sy + sides.ty) / 2,
     borderRadius: 12,
     offset: 20,
   })

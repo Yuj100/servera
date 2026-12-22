@@ -15,4 +15,5 @@ export function fitting() {
 export const AWAY = 0.3
 
 /** How much a card says (index.css, "The map"). */
-export const distanceOf = (zoom: number) => (zoom >= 0.8 ? 'near' : zoom >= 0.55 ? 'middle' : zoom >= AWAY ? 'far' : zoom >= 0.22 ? 'names' : 'away')
+export const distanceOf = (zoom: number) =>
+  zoom >= 0.8 ? 'near' : zoom >= 0.55 ? 'middle' : zoom >= 0.42 ? 'far' : zoom >= AWAY ? 'further' : zoom >= 0.22 ? 'names' : 'away'

@@ -66,5 +66,7 @@ describe('round times', () => {
   it('name the day where one begins', () => {
     expect(names(at(21, 15), at(22, 15), 5)).toEqual(['18:00', '22 Dec', '06:00', '12:00'])
     expect(names(at(15, 15), at(22, 15), 8)).toEqual(['16 Dec', '17 Dec', '18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec'])
+    expect(names(at(15, 15), at(22, 15), 3)).toEqual(['17 Dec', '19 Dec', '21 Dec'])
+    expect(names(at(8, 15), at(22, 15), 3)).toEqual(['12 Dec', '16 Dec', '20 Dec'])
   })
 })

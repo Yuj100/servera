@@ -14,13 +14,15 @@ describe('axisOf', () => {
 
   it('gives every label the decimals of its step', () => {
     expect(labels(9.1, 'percent')).toEqual(['0', '2', '4', '6', '8', '10%'])
-    expect(labels(12.4, 'percent')).toEqual(['0', '2.5', '5.0', '7.5', '10.0', '12.5%'])
-    expect(labels(1.02 * 1024 * MB, 'bytes')).toEqual(['0', '0.25', '0.50', '0.75', '1.00', '1.25 GB'])
+    expect(labels(12.4, 'percent')).toEqual(['0', '5', '10', '15%'])
+    expect(labels(118, 'percent')).toEqual(['0', '25', '50', '75', '100', '125%'])
+    expect(labels(1.02 * 1024 * MB, 'bytes')).toEqual(['0', '0.5', '1.0', '1.5 GB'])
   })
 
   it('goes on in the next unit instead of in thousands of the last', () => {
     expect(labels(980, 'ms')).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1.0 s'])
     expect(labels(4200, 'ms')).toEqual(['0', '1', '2', '3', '4', '5 s'])
+    expect(labels(900 * MB, 'bytes')).toEqual(['0', '200', '400', '600', '800', '1,000 MB'])
     expect(labels(1010 * MB, 'bytes')).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1.0 GB'])
     expect(labels(4_100, 'count')).toEqual(['0', '1,000', '2,000', '3,000', '4,000', '5,000'])
     expect(labels(9_400, 'count')).toEqual(['0', '2k', '4k', '6k', '8k', '10k'])

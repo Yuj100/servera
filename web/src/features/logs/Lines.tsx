@@ -1,9 +1,9 @@
 import { ArrowDown } from 'lucide-react'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
 import { Dot } from '@/components/Pane'
 import { cn } from '@/lib/cn'
 import { clockTime, dayLabel } from '@/lib/format'
-import { type Chunk, chunked, type Column, FAILS, GOES_ON, type Line, type Mark, pieces, SAME_PLACE, SAME_TIME } from './line'
+import { type Chunk, chunked, type Column, FAILS, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_TIME } from './line'
 
 /** How near the first or the last line someone comes before more is read, in pixels. */
 const NEAR = 1500
@@ -79,6 +79,11 @@ export function Lines({
     setDrawn(lines)
     setChunks(chunked(lines, chunks))
   }
+  /** The first and the last line of the open message: a stack trace is one, not twenty. */
+  const [first, last] = useMemo(() => {
+    const at = selected ? lines.findIndex((l) => l.key === selected) : -1
+    return at < 0 ? [-1, -1] : messageAt(lines, at)
+  }, [lines, selected])
   const [away, setAway] = useState(false)
   const follows = useRef(true)
   /** The line whose place is kept while it does not follow, and how far below the top it stands. */
@@ -166,16 +171,21 @@ export function Lines({
       resume.current = false
       return
     }
-    const row = rowOf(el, selected)
-    if (!row) return
+    const rows = el.querySelectorAll<HTMLElement>('[data-open]')
+    if (!rows.length) return
     if (!before) resume.current = follows.current
     follows.current = false
-    const y = row.getBoundingClientRect().top - el.getBoundingClientRect().top
-    if (y < 40 || y + row.offsetHeight > el.clientHeight - 24) {
-      row.scrollIntoView({ block: before ? 'nearest' : 'center' })
-      own.current = true
+    // All of it in sight; of what is longer than the list, its beginning.
+    const above = rows[0].getBoundingClientRect().top - el.getBoundingClientRect().top - 40
+    const below = rows[rows.length - 1].getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + 24
+    if (above < 0 || below > 0) {
+      if (before) scrollBy(el, above < 0 ? above : Math.min(above, below))
+      else {
+        rows[0].scrollIntoView({ block: 'center' })
+        own.current = true
+      }
     }
-    hold(row)
+    hold(rows[0])
   }, [selected, hold])
 
   const onScroll = () => {
@@ -194,25 +204,31 @@ export function Lines({
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-line]')
     // Who marks a part of a line to copy it does not want it opened.
     if (!row || !onSelect || window.getSelection()?.toString()) return
-    const key = row.dataset.line!
-    onSelect(key === selected ? null : key)
+    const at = lines.findIndex((l) => l.key === row.dataset.line)
+    if (at >= 0) onSelect(at >= first && at <= last ? null : beginning(at))
   }
+
+  const beginning = (at: number) => lines[messageAt(lines, at)[0]].key
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]
     if (!onSelect || !step || e.metaKey || e.ctrlKey || e.altKey || !lines.length) return
     e.preventDefault()
-    const at = lines.findIndex((l) => l.key === selected)
     // Without an open line the arrows begin at the last one in sight.
-    const next = at < 0 ? lastInSight(box.current!) : lines[at + step]?.key
-    if (next) onSelect(next)
+    const next = first < 0 ? lines.findIndex((l) => l.key === lastInSight(box.current!)) : step < 0 ? first - 1 : last + 1
+    if (lines[next]) onSelect(beginning(next))
   }
 
-  const days: Array<{ day: string; chunks: Chunk[] }> = []
-  for (const c of chunks) {
+  const days: Array<{ day: string; chunks: Array<{ chunk: Chunk; from: number; to: number }> }> = []
+  let before = 0
+  for (const chunk of chunks) {
+    const n = chunk.lines.length
+    const open = first < before + n && last >= before
+    const part = { chunk, from: open ? Math.max(0, first - before) : -1, to: open ? Math.min(n - 1, last - before) : -1 }
     const d = days.at(-1)
-    if (d?.day === c.day) d.chunks.push(c)
-    else days.push({ day: c.day, chunks: [c] })
+    if (d?.day === chunk.day) d.chunks.push(part)
+    else days.push({ day: chunk.day, chunks: [part] })
+    before += n
   }
   const today = new Date().toDateString()
   const template = ['8ch', ...columns.map((c) => c.width), 'minmax(0,1fr)'].join(' ')
@@ -224,7 +240,7 @@ export function Lines({
         role={onSelect ? 'listbox' : 'log'}
         aria-label={label}
         aria-live="off"
-        aria-activedescendant={selected ? `line-${selected}` : undefined}
+        aria-activedescendant={first < 0 ? undefined : `line-${lines[first].key}`}
         tabIndex={0}
         onScroll={onScroll}
         onClick={onClick}
@@ -234,7 +250,7 @@ export function Lines({
       >
         <div ref={content} className="mb-auto w-full shrink-0 pb-(--foot)">
           {days.map((d) => (
-            <div key={d.day} role={onSelect ? 'group' : undefined} aria-label={onSelect ? dayLabel(d.chunks[0].lines[0].ts) : undefined}>
+            <div key={d.day} role={onSelect ? 'group' : undefined} aria-label={onSelect ? dayLabel(d.chunks[0].chunk.lines[0].ts) : undefined}>
               {(days.length > 1 || d.day !== today) && (
                 <p
                   aria-hidden
@@ -243,21 +259,11 @@ export function Lines({
                     d.day !== today && 'sticky top-0',
                   )}
                 >
-                  {dayLabel(d.chunks[0].lines[0].ts)}
+                  {dayLabel(d.chunks[0].chunk.lines[0].ts)}
                 </p>
               )}
               {d.chunks.map((c) => (
-                <Lot
-                  key={c.key}
-                  chunk={c}
-                  columns={columns}
-                  wrap={wrap}
-                  brief={brief}
-                  fields={fields}
-                  words={words}
-                  pressable={!!onSelect}
-                  selected={selected && c.lines.some((l) => l.key === selected) ? selected : null}
-                />
+                <Lot key={c.chunk.key} {...c} columns={columns} wrap={wrap} brief={brief} fields={fields} words={words} pressable={!!onSelect} />
               ))}
             </div>
           ))}
@@ -312,13 +318,26 @@ function lastInSight(el: HTMLElement): string | undefined {
   }
 }
 
-/** A chunk of lines. It is drawn again only when it, or the open line in it, changes. */
-const Lot = memo(function Lot({ chunk, selected, pressable, ...look }: Look & { chunk: Chunk; selected: string | null; pressable: boolean }) {
+/** A chunk of lines, `from` … `to` of them open. It is drawn again only when one of these changes. */
+const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { chunk: Chunk; from: number; to: number; pressable: boolean }) {
+  // The lines of one message answer to the pointer together.
+  const messages: ReactElement[][] = []
+  chunk.lines.forEach((l, i) => {
+    const row = <LineRow key={l.key} line={l} mark={chunk.marks[i]} selected={i >= from && i <= to} pressable={pressable} {...look} />
+    if (i > 0 && chunk.marks[i] & GOES_ON) messages.at(-1)!.push(row)
+    else messages.push([row])
+  })
   return (
     <div role="presentation" className="[content-visibility:auto]" style={{ containIntrinsicBlockSize: `auto ${chunk.lines.length * 24}px` }}>
-      {chunk.lines.map((l, i) => (
-        <LineRow key={l.key} line={l} mark={chunk.marks[i]} selected={l.key === selected} pressable={pressable} {...look} />
-      ))}
+      {messages.map((rows) =>
+        rows.length === 1 ? (
+          rows[0]
+        ) : (
+          <div key={rows[0].key} role="presentation" className="group/message">
+            {rows}
+          </div>
+        ),
+      )}
     </div>
   )
 })
@@ -331,24 +350,25 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
   const shown = fields || !l.text ? l.fields : undefined
   return (
     <div
-      id={`line-${l.key}`}
+      id={pressable ? `line-${l.key}` : undefined}
       data-line={l.key}
       data-fails={mark & FAILS ? '' : undefined}
+      data-open={selected ? '' : undefined}
       role={pressable ? 'option' : undefined}
-      aria-selected={pressable ? selected : undefined}
+      aria-selected={pressable ? selected && !goesOn : undefined}
       className={cn(
         'group/line relative grid gap-x-4 px-(--side) py-0.5 [grid-template-columns:var(--cols)]',
         // On a phone the message goes under the words before it, as wide as the screen.
         columns.length > 0 && 'max-sm:block max-sm:py-1',
         columns.length > 0 && told && 'max-sm:pt-0',
-        pressable && 'cursor-default hover:bg-surface-2',
+        pressable && 'cursor-default group-hover/message:bg-surface-2 hover:bg-surface-2',
         selected && 'bg-surface-2',
         'data-fails:before:absolute data-fails:before:inset-y-0 data-fails:before:left-[calc(var(--side)-14px)] data-fails:before:w-[3px] data-fails:before:bg-danger',
       )}
     >
       <span className={cn('contents', columns.length > 0 && (told ? 'max-sm:hidden' : 'max-sm:flex max-sm:gap-3'))}>
         {/* Several lines of one second say it once; pointing at one says it again. */}
-        <span className={cn('text-fg-subtle tabular-nums select-none', (sameTime || goesOn) && !selected && 'opacity-0 group-hover/line:opacity-100 max-sm:opacity-100')}>{clockTime(l.ts)}</span>
+        <span className={cn('text-fg-subtle tabular-nums select-none', (goesOn || (sameTime && !selected)) && 'opacity-0 group-hover/line:opacity-100 max-sm:opacity-100')}>{clockTime(l.ts)}</span>
         {columns.map((c) => (
           <span key={c.id} className={cn('min-w-0 truncate text-fg-muted tabular-nums select-none', c.end && 'sm:text-right')}>
             {!goesOn && l.cells?.[c.id]}

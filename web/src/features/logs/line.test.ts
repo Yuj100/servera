@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LogRecord } from '@/lib/types'
-import { chunked, factsOf, FAILS, GOES_ON, type Line, lineOf, markOf, pieces, SAME_PLACE, SAME_TIME, withoutStamp } from './line'
+import { chunked, factsOf, FAILS, firstLines, GOES_ON, type Line, lineOf, markOf, messageAt, messageOf, pieces, SAME_PLACE, SAME_TIME, withoutStamp } from './line'
 
 const record = (o: Partial<LogRecord>): LogRecord => ({
   id: 1,
@@ -100,6 +100,36 @@ describe('how a line stands to the one before', () => {
 
   it('has a time of its own in a new second, even a moment later', () => {
     expect(markOf(line(2, 'later', at('worker')), line(1.99, 'before', at('worker')), 0)).toBe(SAME_PLACE)
+  })
+})
+
+describe('a message of several lines', () => {
+  const written = (text: string) => text.split('\n').map((t, i) => line(i / 100, t))
+  const firsts = (text: string) => firstLines(written(text)).map((l) => l.text)
+
+  it('holds a stack trace, whatever wrote it', () => {
+    expect(firsts('Error: refused\n    at a (b.js:1:2)\n    at c (d.js:3:4) {\n  code: 1,\n}\nretrying')).toEqual(['Error: refused', 'retrying'])
+    expect(firsts('java.io.IOException: gone\n\tat a.B.c(B.java:1)\nCaused by: x\n\t... 3 more\nready')).toEqual(['java.io.IOException: gone', 'ready'])
+    expect(firsts('Traceback (most recent call last):\n  File "a.py", line 1, in <module>\n    a()\n    ~^^\nValueError: no\nready')).toEqual(['Traceback (most recent call last):', 'ready'])
+    expect(firsts('Traceback (most recent call last):\n  File "a.py", line 1, in <module>\n    a()\nrequests.exceptions.ReadTimeout: no\nready')).toEqual(['Traceback (most recent call last):', 'ready'])
+    expect(firsts('panic: nil map\n\ngoroutine 1 [running]:\nmain.(*S).do(0x1, {0x2, 0x3})\n\t/a/main.go:1 +0x1\nmain.main()\n\t/a/main.go:9 +0x2\ncreated by main.run in goroutine 1\n\t/a/main.go:4 +0x3\nready')).toEqual(['panic: nil map', 'ready'])
+    expect(firsts('PHP Fatal error:  Uncaught Exception: x in /a.php:3\nStack trace:\n#0 /a.php(7): b()\n#1 {main}\n  thrown in /a.php on line 3\nready')).toEqual(['PHP Fatal error:  Uncaught Exception: x in /a.php:3', 'ready'])
+  })
+
+  it('leaves lines alone that only look like a part of one', () => {
+    expect(firsts('listening\nmain.main()\nTimeoutError: took too long')).toHaveLength(3)
+    expect(firsts('TimeoutError: one\n    at a (b.js:1:2)\nTimeoutError: two\n    at a (b.js:1:2)')).toEqual(['TimeoutError: one', 'TimeoutError: two'])
+    expect(firsts('#12 is on its way\n#13 is on its way')).toHaveLength(2)
+  })
+
+  it('is found from any of its lines', () => {
+    const lines = written('ready\nError: refused\n    at a (b.js:1:2)\n    at c (d.js:3:4)\nready')
+    for (const at of [1, 2, 3]) expect(messageAt(lines, at)).toEqual([1, 3])
+    expect(messageAt(lines, 0)).toEqual([0, 0])
+    expect(messageAt(lines, 4)).toEqual([4, 4])
+    const records = lines.map((l, i) => record({ id: i, ts: l.ts, message: l.text }))
+    expect(messageOf(records, 3).map((r) => r.id)).toEqual([1, 2, 3])
+    expect(messageOf(records, 9)).toEqual([])
   })
 })
 

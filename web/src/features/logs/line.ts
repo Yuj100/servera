@@ -151,18 +151,50 @@ export const SAME_TIME = 4
 /** It was written at the same place. */
 export const SAME_PLACE = 8
 
-const FRAME = /^(\s{2}|\t|at |Caused by\b|\.{3} \d+ more|[}\])]+[;,]?$)/
+/** How a line begins that goes on from any before it: blank, set in, closing what was opened, or a step of a stack trace. */
+const GOES = /^(\s*$|\s{2}|\t|[}\])]+[;,]?$|at |Caused by\b|\.{3} \d+ more|goroutine \d+ \[|created by |Stack trace:$|#\d+ (\S+\(\d+\)|\{main\})|During handling of the above |The above exception )/
+/** And one that does so only after a certain other: a call in Go after the place of the one before it, what Python raised after where. */
+const AFTER: Array<[line: RegExp, before: RegExp]> = [
+  [/^[\w./-]+\.\S+\(.*\)$/, /^(goroutine \d+ \[|\t)/],
+  [/^([a-z_]\w*(\.\w+)+|\w*(Error|Exception|Exit|Interrupt|Timeout|Warning))(: |:?$)/, /^ {2,}(?! |at )/],
+]
+
+/** Whether a line goes on from the one before it: a program wrote both in one breath. */
+function goesOn(l: Line, prev: Line | undefined): boolean {
+  if (l.place === undefined || l.place !== prev?.place || Math.abs(Date.parse(l.ts) - Date.parse(prev.ts)) >= 1000) return false
+  return GOES.test(l.text) || AFTER.some(([line, before]) => line.test(l.text) && before.test(prev.text))
+}
 
 /**
  * What a program writes in one breath over several lines arrives as lines of their own: the ones that
  * go on from the first share its red.
  */
 export function markOf(l: Line, prev: Line | undefined, prevMark: Mark): Mark {
-  const same = l.place !== undefined && l.place === prev?.place
-  const [at, before] = [Date.parse(l.ts), prev ? Date.parse(prev.ts) : NaN]
-  const goesOn = same && FRAME.test(l.text) && Math.abs(at - before) < 1000
-  const fails = l.error || (goesOn && !!(prevMark & FAILS))
-  return (goesOn ? GOES_ON : 0) | (fails ? FAILS : 0) | (Math.floor(at / 1000) === Math.floor(before / 1000) ? SAME_TIME : 0) | (same ? SAME_PLACE : 0)
+  const on = goesOn(l, prev)
+  const fails = l.error || (on && !!(prevMark & FAILS))
+  const second = (x: Line | undefined) => (x ? Math.floor(Date.parse(x.ts) / 1000) : NaN)
+  return (on ? GOES_ON : 0) | (fails ? FAILS : 0) | (second(l) === second(prev) ? SAME_TIME : 0) | (l.place !== undefined && l.place === prev?.place ? SAME_PLACE : 0)
+}
+
+/** The first and the last line of the message that the line at a place is part of. */
+export function messageAt(lines: Line[], at: number): [first: number, last: number] {
+  let [first, last] = [at, at]
+  while (first > 0 && goesOn(lines[first], lines[first - 1])) first--
+  while (last + 1 < lines.length && goesOn(lines[last + 1], lines[last])) last++
+  return [first, last]
+}
+
+/** The records of the message that a line is part of. */
+export function messageOf(records: LogRecord[], id: number): LogRecord[] {
+  const at = records.findIndex((r) => r.id === id)
+  if (at < 0) return []
+  const [first, last] = messageAt(records.map(lineOf), at)
+  return records.slice(first, last + 1)
+}
+
+/** The lines that messages begin with: one stands for all of its message. */
+export function firstLines(lines: Line[]): Line[] {
+  return lines.filter((l, i) => !goesOn(l, lines[i - 1]))
 }
 
 /** Lines that are drawn together. One that has not changed is the same object as before. */

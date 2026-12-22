@@ -71,16 +71,16 @@ export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; env
   )
 }
 
-const press = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2'
+const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body'
+const press = `${row} transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2`
 
 /** One thing that happened. A deployment leads to its page; changes deployed together open in their place. */
 function Line({ h, now, at }: { h: Happening; now: number; at: (service: UUID, deployment: UUID) => LinkProps }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const told = h.changes?.filter((c) => c.settings.length + c.variables.length + c.shared.length > 0) ?? []
-  // A set with one service and nothing to tell about it is that deployment.
-  const [only] = h.changes ?? []
-  const one = h.deployment ?? (h.changes?.length === 1 && told.length === 0 && only.deployment ? { id: only.deployment, serviceId: only.serviceId } : undefined)
+  // Changes the title tells whole are that deployment.
+  const only = h.whole ? h.changes?.[0] : undefined
+  const one = h.deployment ?? (only?.deployment ? { id: only.deployment, serviceId: only.serviceId } : undefined)
   const when = h.doing ?? relativeTime(h.at, now)
   const tone = h.doing ? 'text-warning' : 'text-fg-muted'
   const body = (
@@ -110,6 +110,7 @@ function Line({ h, now, at }: { h: Happening; now: number; at: (service: UUID, d
       </Link>
     )
   }
+  if (only) return <div className={cn(row, 'pr-12')}>{body}</div>
   return (
     <div>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className={press}>

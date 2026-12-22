@@ -145,14 +145,16 @@ function UsageBody({ view }: { view: View }) {
     ['Data sent', u && bytes(u.egressBytes)],
   ]
   return (
-    <dl className={cn('grid flex-1 grid-cols-2 content-evenly gap-x-4 px-5 pb-4 transition-opacity sm:grid-cols-3', q.isPlaceholderData && 'opacity-40 delay-200')} style={{ minHeight: HEIGHT }}>
-      {figures.map(([name, value]) => (
-        <div key={name} className="min-w-0">
-          <dt className="truncate text-caption text-fg-muted">{name}</dt>
-          <dd className="truncate text-heading font-semibold tabular-nums">{value ?? <Skeleton className="my-3 h-3.5 w-16 animate-appear" />}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="@container flex flex-1 flex-col" style={{ minHeight: HEIGHT }}>
+      <dl className={cn('grid flex-1 grid-cols-2 content-evenly gap-x-4 px-5 pb-4 transition-opacity @md:grid-cols-3', q.isPlaceholderData && 'opacity-40 delay-200')}>
+        {figures.map(([name, value]) => (
+          <div key={name} className="min-w-0">
+            <dt className="truncate text-caption text-fg-muted">{name}</dt>
+            <dd className="truncate text-heading font-semibold tabular-nums">{value ?? <Skeleton className="my-3 h-3.5 w-16 animate-appear" />}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

@@ -44,8 +44,8 @@ const LEAST: Record<Unit, number> = { count: 4, percent: 5, bytes: 1024, ms: 10 
 function stepOf(max: number, whole: boolean): number {
   const raw = Math.max(max / MOST, whole ? 1 : 0)
   const mag = 10 ** Math.floor(Math.log10(raw))
-  // A hair of tolerance: 0.6 / 3 is a little more than 0.2.
-  return NICE.map((n) => n * mag).find((s) => s >= raw * (1 - 1e-9) && (!whole || Number.isInteger(s)))!
+  // A hair of tolerance: 0.6 / 3 is a little more than 0.2. And 25 is round, 2.5 is not.
+  return NICE.map((n) => n * mag).find((s) => s >= raw * (1 - 1e-9) && (Number.isInteger(s) || (!whole && s !== 2.5 * mag)))!
 }
 
 /** How many decimals tell the steps of an axis apart. */
@@ -81,7 +81,7 @@ export function axisOf(max: number, unit: Unit): Axis {
   }
   const steps = Math.max(1, Math.ceil(reach / size / step - 1e-9))
   const decimals = decimalsOf(step)
-  const word = (v: number) => (v === 0 ? '0' : unit === 'count' ? (step * steps < 10_000 ? count(v) : short(v)) : fixed(v, decimals))
+  const word = (v: number) => (decimals && v ? fixed(v, decimals) : unit === 'count' && step * steps >= 10_000 ? short(v) : count(v))
   return {
     top: steps * step * size,
     ticks: Array.from({ length: steps + 1 }, (_, i) => ({ at: i * step * size, label: word(i * step) + (i === steps ? name : '') })),

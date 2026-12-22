@@ -11,7 +11,7 @@ import { useMediaQuery } from '@/lib/mediaQuery'
 import { keys } from '@/lib/queries'
 import { DownloadDialog } from './DownloadDialog'
 import { Histogram } from './Histogram'
-import { type Column, lineOf } from './line'
+import { type Column, lineOf, messageOf } from './line'
 import { LineDetail } from './LineDetail'
 import { LineFeed, type FeedSource } from './lineFeed'
 import { Lines } from './Lines'
@@ -142,6 +142,7 @@ export function LogStream({
   )
 
   const open = place.log
+  const message = useMemo(() => (open === undefined ? [] : messageOf(records, open)), [records, open])
   const link = (id: number) => {
     const at = service ? `/projects/${projectId}?env=${envId}&service=${service.id}&tab=logs` : `/projects/${projectId}/logs?env=${envId}`
     return `${window.location.origin}${at}&log=${id}`
@@ -221,7 +222,7 @@ export function LogStream({
             projectId={projectId}
             envId={envId}
             id={open}
-            record={records.find((r) => r.id === open)}
+            message={message}
             service={service?.id}
             replicas={replicas}
             link={link(open)}

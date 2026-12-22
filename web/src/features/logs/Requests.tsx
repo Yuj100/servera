@@ -11,7 +11,7 @@ import { pluralize } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import { Around, Detail, FactRow, Facts, Message } from './Detail'
 import { saveFile } from './exportLines'
-import { exactTime, lineOf } from './line'
+import { exactTime, firstLines, lineOf } from './line'
 import { Lines } from './Lines'
 import { Failed, LineShapes } from './LogStream'
 import { useLook } from './look'
@@ -143,12 +143,12 @@ function RequestDetail({
   const [began, ended] = [Date.parse(r.ts) - r.durationMs - 1000, Date.parse(r.ts) + 1000]
   const output = useQuery({
     queryKey: keys.logsAround(serviceId, envId, r.ts),
-    queryFn: () => api.logs(projectId, envId, { from: new Date(began).toISOString(), until: new Date(ended).toISOString(), limit: 12, services: [serviceId] }),
+    queryFn: () => api.logs(projectId, envId, { from: new Date(began).toISOString(), until: new Date(ended).toISOString(), limit: 50, services: [serviceId] }),
     staleTime: 10_000,
     meta: { silent: true },
   })
   const { copied, copy } = useCopy(`${r.method} https://${r.host}${r.path}`)
-  const lines = (output.data?.entries ?? []).map(lineOf)
+  const lines = firstLines((output.data?.entries ?? []).map(lineOf)).slice(-12)
   return (
     <Detail
       label="Request"

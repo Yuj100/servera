@@ -199,7 +199,7 @@ function EditBar({ full, onAdd, onDone }: { full: boolean; onAdd: (kind: Dashboa
 /** The charts on their way, in the places they will stand. */
 function Waiting() {
   return (
-    <div role="status" aria-label="Loading" className="grid gap-3 animate-appear lg:grid-cols-2">
+    <div role="status" aria-label="Loading" className="grid gap-3 animate-appear md:grid-cols-2">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="pane">
           <div className="flex h-[50px] items-center px-5 pt-1">

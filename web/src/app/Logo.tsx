@@ -1,10 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type SVGProps } from 'react'
 import { cn } from '@/lib/cn'
 import { MARK_CENTRE, MARK_HALVES, MARK_ROAD } from './mark'
-
-// Whether the opening has played since the page loaded: the bar's mark opens once, not on every
-// page change.
-let openedOnce = false
+import { opening } from './opening'
 
 /**
  * The Servera mark: a circle split by an S-shaped road (docs/brand.md). It takes the text colour.
@@ -16,15 +13,15 @@ let openedOnce = false
  *
  * Reduced Motion shows the mark open, still.
  */
-export function Mark({ className, animated }: { className?: string; animated?: 'open' | 'once' | 'loop' }) {
+export function Mark({ className, animated, ...rest }: SVGProps<SVGSVGElement> & { animated?: 'open' | 'once' | 'loop' }) {
   const id = useId()
-  const [play] = useState(() => (animated === 'once' ? !openedOnce : Boolean(animated)))
+  const [play] = useState(() => (animated === 'once' ? !opening.seen : Boolean(animated)))
   useEffect(() => {
-    if (animated === 'once') openedOnce = true
+    if (animated === 'once') opening.seen = true
   }, [animated])
   return (
     // Cropped to the circle with a little air, so it sits in a square the way an icon does.
-    <svg viewBox="3 3 26 26" className={cn('fill-current', className)} aria-hidden>
+    <svg viewBox="3 3 26 26" className={cn('fill-current', className)} aria-hidden {...rest}>
       {MARK_HALVES.map((d) => (
         <path key={d} d={d} />
       ))}
@@ -59,7 +56,7 @@ export function Mark({ className, animated }: { className?: string; animated?: '
 export function Logo({ withText = true }: { withText?: boolean }) {
   return (
     <span className="flex items-center gap-2">
-      <Mark className="size-6" animated="once" />
+      <Mark className="size-6" animated="once" data-logo />
       {withText && <span className="text-lead font-semibold tracking-tight">Servera</span>}
     </span>
   )

@@ -1,43 +1,94 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Mark } from '@/app/Logo'
-import { MarkBackdrop } from '@/components/MarkField'
+import { usePageTitle } from '@/app/usePageTitle'
+import { cn } from '@/lib/cn'
+import { useDoor } from './door'
 
-const SLOGAN = 'Your apps, on your servers.'
+/** Whether the page before had the mark too: then it stays where it is, and only the words under it change. */
+let markStands = false
 
 /**
- * The entrance (signing in, two-step sign-in, the first setup, an invitation, the CLI's sign-in),
- * in two halves: on the left the Servera mark rises as a field of dots, as on a new project, with
- * the name and one line; on the right the form has the page to itself. On a narrow screen the left
- * half goes and the dots rise behind the form. subtitle says what this step asks for; signing in
- * needs none, the line on the left says it. The small mark opens its road once (docs/brand.md).
+ * A page of the entrance: a few words and what they ask for, in the middle of the picture (door.ts).
+ * Without a title there is only the picture: something is still being read.
  */
-export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function AuthLayout({ title, line, children }: { title?: string; line?: ReactNode; children?: ReactNode }) {
+  const content = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [stays] = useState(() => markStands)
+  useDoor(content)
+  usePageTitle(title)
+  useEffect(() => {
+    markStands = !!title
+    return () => {
+      markStands = false
+    }
+  }, [title])
+  useEffect(() => {
+    // Where nothing asks for the keyboard, a screen reader starts at the title of the new page.
+    if (title && !content.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true })
+  }, [title])
   return (
-    <main className="grid min-h-full bg-bg lg:grid-cols-[1.1fr_1fr]">
-      <section aria-hidden className="relative hidden overflow-hidden border-r border-border lg:block">
-        <MarkBackdrop />
-        <div className="absolute top-8 left-9 flex items-center gap-2.5">
-          <Mark className="size-7 text-fg" />
-          <span className="text-subtitle font-semibold tracking-[-0.01em]">Servera</span>
-        </div>
-        <p className="absolute top-[28%] left-9 max-w-[420px] text-hero leading-[1.05] font-semibold tracking-[-0.03em]">
-          Your apps,
-          <br />
-          <span className="text-fg-muted">on your servers.</span>
-        </p>
-      </section>
-      <section className="relative flex items-center justify-center overflow-hidden px-6 py-16">
-        <div className="lg:hidden">
-          <MarkBackdrop />
-        </div>
-        <div className="relative w-full max-w-[340px] animate-rise [&_input]:bg-[color-mix(in_srgb,var(--field)_55%,transparent)] [&_input]:backdrop-blur-md">
-          <Mark animated="open" className="size-9 text-fg lg:hidden" />
-          <h1 className="mt-6 text-heading leading-tight font-semibold tracking-[-0.02em] lg:mt-0">{title}</h1>
-          {subtitle && <p className="mt-1.5 text-lead text-fg-muted">{subtitle}</p>}
-          <div className="mt-8">{children}</div>
-          {!subtitle && <p className="mt-10 text-center text-body text-fg-muted lg:hidden">{SLOGAN}</p>}
-        </div>
-      </section>
+    // Hung by its top, not by its middle: the mark and the title stand at the same place on every page,
+    // and an error that adds a line moves only what is under it.
+    <main className="flex flex-col items-center px-6 pt-[max(1.5rem,calc(50dvh-190px))] pb-12">
+      <div ref={content} className="w-full max-w-[340px]">
+        {title ? (
+          <>
+            <Mark className={cn('mx-auto size-9 text-fg', !stays && 'animate-rise')} />
+            <div key={title} className="mt-6 animate-rise">
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className={cn(
+                  'text-center text-heading leading-[1.12] font-semibold tracking-[-0.025em] text-balance outline-none [overflow-wrap:anywhere] sm:-mx-12',
+                  title.length <= 24 && 'sm:text-display',
+                )}
+              >
+                {title}
+              </h1>
+              {line && <p className="mt-3 text-center text-lead leading-relaxed text-balance text-fg-muted [overflow-wrap:anywhere]">{line}</p>}
+              {children && <div className="mt-8">{children}</div>}
+            </div>
+          </>
+        ) : (
+          <Waiting />
+        )}
+      </div>
     </main>
+  )
+}
+
+/** The picture alone for a moment; then the mark opens and closes its road, as wherever something is waited for. */
+function Waiting() {
+  const [long, setLong] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setLong(true), 900)
+    return () => clearTimeout(t)
+  }, [])
+  return long ? (
+    <div role="status" aria-label="Loading" className="animate-fade-in">
+      <Mark animated="loop" className="mx-auto size-10 text-fg-subtle" />
+    </div>
+  ) : null
+}
+
+/** An email address: whole on its line, and broken at its @ only where it is longer than one. */
+export function EmailAddress({ children }: { children: string }) {
+  const at = children.lastIndexOf('@') + 1
+  return (
+    <span className="inline-block max-w-full">
+      {children.slice(0, at)}
+      <wbr />
+      {children.slice(at)}
+    </span>
+  )
+}
+
+/** What else can be done here, in words under the form. */
+export function QuietButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="rounded-xs px-1.5 py-1 text-body text-fg-muted transition-colors hover:text-fg">
+      {children}
+    </button>
   )
 }

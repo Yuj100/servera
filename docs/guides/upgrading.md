@@ -44,6 +44,8 @@ rollback included.
 - The button starts the **upgrader** on the control plane's server: a one-off container of the new
   release's agent image (`servera-upgrader`) that runs that release's `upgrade.sh`. It is neither
   the control plane nor the agent, so it keeps going while both restart.
+- While they do (a few seconds), a page your browser has not loaded yet says **Cannot Reach Servera**,
+  and opens by itself when it is back.
 - The images are the release's own, by digest: its `images.txt`, published with the release by the
   workflow that verified their signatures. The API takes only the newest release's version, never
   an image name, and only from an owner's dashboard session or paired app, with the password.

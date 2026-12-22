@@ -11,9 +11,9 @@ import { router } from './router'
 // page asks who is signed in and expects a 401 from someone who is not (ADR 0043).
 onUnauthorized(() => {
   queryClient.removeQueries({ queryKey: keys.me })
-  const path = router.state.location.pathname
-  if (path !== '/login' && !path.startsWith('/invite/')) {
-    void router.navigate({ to: '/login', search: { redirect: router.state.location.href } })
+  const { pathname, href } = router.state.location
+  if (pathname !== '/login' && !pathname.startsWith('/invite/')) {
+    void router.navigate({ to: '/login', search: { redirect: href === '/' ? undefined : href } })
   }
 })
 

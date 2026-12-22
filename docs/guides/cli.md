@@ -57,9 +57,10 @@ servera login https://servera.example.com
 
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
-CLI), check the client name, address and time shown, and click **Authorize**; the CLI receives an API token named "CLI on <hostname>" and stores
-it in `~/.config/servera/config.json` (mode 0600). `--browserless` prints the URL instead of
-opening a browser (SSH sessions, containers). A paired phone approves it too: in the Servera app,
+CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
+an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+**Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
+sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
 
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,

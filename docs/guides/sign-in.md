@@ -164,8 +164,8 @@ HTTP header authentication; Entra: Provisioning → Automatic, Tenant URL and Se
 
 Settings → Sign-in → **Only through identity providers** turns passwords off for everyone except the
 installation's administrators, who keep theirs so a provider that is down or misconfigured never
-locks the installation. The sign-in page then shows the providers, with **Sign in with a password**
-folded away below them. Removing the last provider turns passwords back on.
+locks the installation. The sign-in page then shows the providers, with **Use a Password** folded
+away below them. Removing the last provider turns passwords back on.
 
 ## GitHub
 

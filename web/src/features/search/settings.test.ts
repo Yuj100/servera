@@ -86,7 +86,7 @@ test('calls everything what its own page calls it', () => {
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n')
   // A row that has a person's, a project's or a workspace's own name in it is called by what it is.
-  const itsOwn = ['Name and picture', 'Email', 'Where you are signed in', 'Git servers', 'Members', 'SCIM', 'Project name', 'Project picture', 'Move to workspace', 'Connection']
+  const itsOwn = ['Name and picture', 'Email', 'Where you are signed in', 'Git servers', 'Members', 'SCIM', 'Project name', 'Project icon', 'Move to workspace', 'Connection']
   const all = [...Object.values(INSTALLATION).flat(), ...Object.values(PROJECT).flat(), ...SERVICE, ...VOLUME, ...VOLUME_BACKUPS].map((e) => e.name)
   // Written as a word of the code, or as what stands on its own line between two tags.
   const written = (name: string) => [`'${name}`, `"${name}`, `>${name}<`].some((text) => pages.includes(text)) || pages.split('\n').some((line) => line.trim() === name)

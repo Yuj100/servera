@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RepoList } from '@/components/RepoPicker'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
+import { readImage } from '@/features/add/understand'
 import { errorMessage } from '@/lib/api'
 import { checkImage } from './checks'
 import { DialogForm, TextField } from './DialogForm'
@@ -67,7 +68,7 @@ export function ImageForm({ now = '', submit, onSave, onDone }: { now?: string; 
   const [text, setText] = useState(now)
   const image = text.trim()
   return (
-    <DialogForm submit={submit} disabled={!image} wrong={!!checkImage(image)} onDone={onDone} onSubmit={() => onSave(image)}>
+    <DialogForm submit={submit} disabled={!image} wrong={!!checkImage(image)} onDone={onDone} onSubmit={() => onSave(readImage(image) ?? image)}>
       <TextField label="Image" mono placeholder="ghcr.io/owner/app:latest" value={text} onChange={setText} check={checkImage} />
     </DialogForm>
   )

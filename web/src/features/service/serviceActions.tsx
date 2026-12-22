@@ -11,6 +11,7 @@ import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries
 import { isInProgress, serves } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { runsWith } from './deployment'
 
 export interface ServiceAction {
   id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'cancel' | 'terminal' | 'stop' | 'delete'
@@ -29,7 +30,8 @@ export interface ServiceAction {
  * `shown`: the service is in view and shows what became of it, so no message has to.
  */
 export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { shown = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
-  const { service, config, deployment: d, state } = node
+  const { service, config, deployment: d, state, failed } = node
+  const cron = !!runsWith(node).deploy.cronSchedule
   const navigate = useNavigate()
   const qc = useQueryClient()
   const admin = useIsProjectAdmin(projectId)
@@ -71,10 +73,19 @@ export function useServiceActions(projectId: string, environmentId: string, node
       actions.push({ id: 'cancel', label: 'Cancel Deployment', icon: <Ban />, pending: cancel.isPending, run: () => cancel.mutate({ id: going.id, serviceId: service.id }) })
     } else {
       if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, button: 'side', pending: wake.isPending, run: () => wake.mutate() })
-      if (config.deploy.cronSchedule && up) {
+      if (cron && up) {
         actions.push({ id: 'run', label: running ? 'Stop Run' : 'Run Now', icon: running ? <CircleStop /> : <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
       }
-      if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
+      // What its first deployment failed of is mended before it, so another try is not the first thing to do.
+      if (!d && failed) {
+        actions.push({
+          id: 'redeploy',
+          label: 'Redeploy',
+          icon: <RedeployIcon />,
+          pending: redeploy.isPending,
+          run: () => redeploy.mutate({ id: failed.id, serviceId: service.id }, { onSuccess: () => say(`Redeploying ${service.name}`) }),
+        })
+      } else if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
       if (d) {
         actions.push({
           id: 'redeploy',
@@ -96,7 +107,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
         run: () => void navigate({ to: '/projects/$projectId', params: { projectId }, search: (prev) => ({ ...prev, service: service.id, terminal: true }) }),
       })
     }
-    if (d?.status === 'active') actions.push({ id: 'stop', label: 'Stop…', icon: <Square />, run: () => setAsk('stop') })
+    if (d?.status === 'active' || d?.status === 'crashed') actions.push({ id: 'stop', label: 'Stop…', icon: <Square />, run: () => setAsk('stop') })
   }
   if (admin) actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
 
@@ -108,7 +119,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
           open={ask === 'stop'}
           onOpenChange={(o) => !o && setAsk(null)}
           title={`Stop ${service.name}?`}
-          description={service.kind === 'database' ? 'Apps that use it lose their connection until it is started again. Its data stays.' : 'It goes offline until it is started again.'}
+          description={service.kind === 'database' ? 'Apps that use it lose their connection until it is started again. Its data stays.' : cron ? 'It does not run again until you start it.' : 'It goes offline until it is started again.'}
           confirmLabel="Stop"
           danger
           loading={cancel.isPending}

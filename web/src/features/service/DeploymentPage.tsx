@@ -27,7 +27,7 @@ import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
-import { asideOf, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
+import { asideOf, byWhom, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
 import { FixButton } from './FixButton'
@@ -57,10 +57,13 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
-  const known = newer(streamed, list.data?.find((x) => x.id === deploymentId))
-  // A stream that is refused does not say why.
-  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: !known && (state === 'error' || state === 'ended'), retry: false })
-  const d = known ?? alone.data?.deployment
+  const listed = list.data?.find((x) => x.id === deploymentId)
+  const known = newer(streamed, listed)
+  // What it changed is what it is called, and the stream does not tell that; nor why it is refused.
+  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: known ? !!list.data && !listed : state === 'error' || state === 'ended', retry: false })
+  const other = alone.data?.deployment
+  const d = known ? { ...known, changes: known.changes ?? listed?.changes ?? other?.changes } : other
+  const told = !!d && (!!d.changes || !!d.changeMessage || !!listed || !!other || alone.isError || list.isError)
   // Which of them are meant to be public is said with the variables.
   const variables = useVariables(service.id, ctx.environment.id, d?.status === 'active' && !!d.check?.leaks)
   const person = usePeople(ctx.projectId, d ? [d] : [])
@@ -138,15 +141,15 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
     </MenuRoot>
   )
 
-  const title = titleOf(d, person(d))
-  const who = whoOf(d, person(d))
-  const facts = <Facts d={d} who={who === title ? '' : who} />
+  const title = told ? titleOf(d, person(d), list.data) : ''
+  // While it runs its clock says when, and its title what: the rest is there once it is over.
+  const facts = busy ? null : <Facts d={d} who={byWhom(d, person(d))} />
   return (
     <Closer
       title={
         <span className="block leading-tight" title={imageOf(d) || undefined}>
           <span className="block truncate max-sm:line-clamp-2 max-sm:whitespace-normal">{title}</span>
-          <span className="mt-0.5 block truncate text-caption font-normal text-fg-muted max-sm:hidden">{facts}</span>
+          {facts && <span className="mt-0.5 block truncate text-caption font-normal text-fg-muted max-sm:hidden">{facts}</span>}
         </span>
       }
       aside={
@@ -275,7 +278,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
         </div>
         {children}
         {waits && <p className="mt-1 text-lead text-fg-muted">{waits}</p>}
-        <p className="mt-2 text-body text-fg-muted sm:hidden">{facts}</p>
+        {facts && <p className="mt-2 text-body text-fg-muted sm:hidden">{facts}</p>}
       </div>
     </header>
   )
@@ -285,7 +288,6 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
 function Facts({ d, who }: { d: Deployment; who: string }) {
   const src = sourceOf(d)
   const now = useNow(30_000)
-  const busy = isInProgress(d.status)
   const author = d.source.authorName && d.trigger !== 'push' ? `${src.repo}, by ${d.source.authorName}` : src.repo
   const parts: Array<[string, ReactNode]> = [
     ['who', who],
@@ -302,12 +304,9 @@ function Facts({ d, who }: { d: Deployment; who: string }) {
     ],
     [
       'when',
-      // While it runs its clock says it, unless the line would be empty until then.
-      (!busy || !who) && (
-        <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
-          {relativeTime(d.createdAt, now)}
-        </time>
-      ),
+      <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
+        {relativeTime(d.createdAt, now)}
+      </time>,
     ],
   ]
   return parts

@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/protocol"
 	"github.com/servera-build/servera/internal/words"
 )
 
@@ -20,7 +22,7 @@ import (
 // are failures (red) and edits waiting for a deploy are changes (blue); these are amber
 // (experience.md, "Attention"). Each says where it is fixed, so the dashboard can take you there.
 type Attention struct {
-	Kind   string `json:"kind"` // domain | variables | source | database
+	Kind   string `json:"kind"` // domain | port | variables | source | database
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
 	// Tab is the inspector tab where it is fixed, Section the part of Settings (networking,
@@ -28,6 +30,8 @@ type Attention struct {
 	Tab     string `json:"tab"`
 	Section string `json:"section,omitempty"`
 	Target  string `json:"target,omitempty"`
+	// Ports are the ports the service listens on, for one that is asked on another.
+	Ports []int `json:"ports,omitempty" description:"kind port: the ports the service listens on, where Servera could look."`
 	// Deleted is the service a variable leads to, while it can still be put back (ADR 0100).
 	Deleted *GoneService `json:"deleted,omitempty" description:"A deleted service whose return mends it: POST /deleted/{id}/restore."`
 	// Idea: nothing is wrong and nothing waits; it is worth doing. Such a one is only in the one list.
@@ -41,6 +45,8 @@ type attentionInput struct {
 	domains  []Domain
 	warnings []string          // from resolving its variables
 	resolved map[string]string // its resolved environment
+	// replicas are its running containers, as their servers last told.
+	replicas []protocol.WorkloadStatus
 	// cloudflareConnected: a Cloudflare token is configured, so a domain in one of its zones can
 	// be set up from the dashboard.
 	cloudflareConnected bool
@@ -98,6 +104,14 @@ func serviceAttention(in attentionInput) []Attention {
 		out = append(out, Attention{Kind: "domain", Title: title, Detail: domainNextStep(d, in),
 			Tab: "settings", Section: "networking", Target: d.Hostname})
 	}
+	for _, r := range in.replicas {
+		// Only a visitor finds nobody there: a worker without an address may listen where it likes.
+		if r.SilentPort > 0 && slices.ContainsFunc(in.domains, func(d Domain) bool { return d.TargetPort == nil || *d.TargetPort == r.SilentPort }) {
+			out = append(out, Attention{Kind: "port", Title: fmt.Sprintf("Nothing answers on port %d", r.SilentPort),
+				Detail: listensOn(r.Listening), Tab: "settings", Section: "networking", Target: "networking.port", Ports: r.Listening})
+			break
+		}
+	}
 	seen := map[string]bool{}
 	for _, w := range in.warnings {
 		if seen[w] {
@@ -140,6 +154,18 @@ func serviceAttention(in attentionInput) []Attention {
 		out[i].Idea = a.Kind == "source" || a.Kind == "database" && !strings.HasSuffix(a.Title, "no longer supported")
 	}
 	return out
+}
+
+// listensOn says where a service listens instead: "It listens on 9000."
+func listensOn(ports []int) string {
+	if len(ports) == 0 {
+		return ""
+	}
+	names := make([]string, len(ports))
+	for i, p := range ports {
+		names[i] = strconv.Itoa(p)
+	}
+	return "It listens on " + strings.Join(names, ", ") + "."
 }
 
 // domainNextStep says what to do about a custom domain that is not served here yet.

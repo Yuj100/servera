@@ -1,15 +1,15 @@
-import { Navigate, useNavigate, type LinkProps } from '@tanstack/react-router'
-import { useCallback, useMemo } from 'react'
+import { Navigate, useNavigate } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { projectRoute } from '@/app/router'
 import { Page } from '@/components/Page'
-import { SettingsFrame } from '@/components/Pane'
+import { Group, Groups } from '@/components/Pane'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from './ServicePage'
 import { Alerts } from './settings/Alerts'
 import { deployedConfig } from './settings/config'
 import { DatabasePane } from './settings/DatabasePane'
 import { Deploy } from './settings/Deploy'
-import { General } from './settings/General'
+import { DeleteGroup, IconRow, NameRow } from './settings/General'
 import { Networking } from './settings/Networking'
 import { settingPanes, settingPlace, type SettingPane } from './settings/panes'
 import { Scale } from './settings/Scale'
@@ -19,7 +19,7 @@ import { SettingsContext, useShownConfig } from './settings/useSettings'
 type Search = Record<string, unknown>
 
 /**
- * A service's settings (experience.md, "Settings"): the words of its panes, and the one that is open. A database's are one page.
+ * A service's settings, on one page (experience.md, "Settings"): what it is called, then its parts under their names.
  * What is saved here waits for a deploy; what applies at once is a domain, a volume, an alert or a name.
  */
 export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
@@ -31,8 +31,15 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
   const { pane, row: named } = settingPlace(service.kind, section, target)
   // While a push deploys nothing, the switch that brings this one back is shown in its place.
   const row = named === 'source.waitForCI' && !config.source.autoDeploy ? 'source.autoDeploy' : named
-  // The address is shorter then, and the page stays where the row was shown.
-  const onShown = useCallback(() => void navigate({ to: '.', search: (prev: Search) => ({ ...prev, ...opens(pane) }), replace: true, resetScroll: false }), [navigate, pane])
+  // The address is shorter then, and the page stays where it was led.
+  const onShown = useCallback(() => void navigate({ to: '.', search: (prev: Search) => ({ ...prev, section: undefined, target: undefined }), replace: true, resetScroll: false }), [navigate])
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const part = section && !row ? page.current?.querySelector(`[data-part="${pane}"]`) : undefined
+    if (!part) return
+    part.scrollIntoView({ block: 'start' })
+    onShown()
+  }, [section, row, pane, onShown])
   const settings = useMemo(
     () => ({ ctx, config, deployed: deployedConfig(ctx.node), canEdit, target: row, onShown }),
     [ctx, config, canEdit, row, onShown],
@@ -51,28 +58,41 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
       </SettingsContext>
     )
   }
-  const panes = settingPanes(service.kind)
   return (
     <SettingsContext value={settings}>
-      <SettingsFrame
-        label={`${service.name} settings`}
-        items={panes.map((p) => ({ id: p.id, label: p.label, to: { to: '.', search: (prev: Search) => ({ ...prev, ...opens(p.id) }) } as LinkProps, current: p.id === pane }))}
-        pane={`${service.id}/${pane}`}
-      >
-        <h1 className="sr-only">{panes.find((p) => p.id === pane)?.label}</h1>
-        {body(pane, onDeleted)}
-      </SettingsFrame>
+      <Page>
+        <h1 className="sr-only">Settings</h1>
+        <div ref={page}>
+          <Groups>
+            <Group>
+              <NameRow />
+              <IconRow />
+            </Group>
+            {settingPanes(service.kind).map(({ id, label }) => (
+              <Part key={id} id={id} title={label}>
+                {body(id)}
+              </Part>
+            ))}
+            <DeleteGroup onDeleted={onDeleted} />
+          </Groups>
+        </div>
+      </Page>
     </SettingsContext>
   )
 }
 
-/** The address of a pane: the first one has none of its own. */
-const opens = (pane: SettingPane) => ({ section: pane === 'general' ? undefined : pane, target: undefined })
+/** One part of the page under its name, where an address can lead (?section=networking). */
+function Part({ id, title, children }: { id: string; title: ReactNode; children: ReactNode }) {
+  return (
+    <section data-part={id} aria-label={typeof title === 'string' ? title : undefined} className="scroll-mt-4">
+      <h2 className="mb-2.5 flex min-h-8 items-center px-1 text-subtitle font-semibold tracking-[-0.01em]">{title}</h2>
+      {children}
+    </section>
+  )
+}
 
-function body(pane: SettingPane, onDeleted: () => void) {
+function body(pane: SettingPane) {
   switch (pane) {
-    case 'general':
-      return <General onDeleted={onDeleted} />
     case 'source':
       return <Source />
     case 'networking':

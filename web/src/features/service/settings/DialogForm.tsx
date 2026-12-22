@@ -55,6 +55,10 @@ export function DialogForm({
   return (
     <form
       className="flex flex-col gap-5"
+      // What was refused is not what is typed now.
+      onInput={() => {
+        if (send.isError) send.reset()
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         // React carries the event to a form around the dialog's trigger.

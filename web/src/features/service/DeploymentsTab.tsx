@@ -60,8 +60,8 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   const told = useMemo(() => {
     const by = (d: Deployment) => d.triggeredBy ?? undefined // whose name may still be on its way
     const ways = new Map<string, Set<string>>()
-    for (const d of rows) ways.set(titleOf(d, by(d)), (ways.get(titleOf(d, by(d))) ?? new Set()).add(whoOf(d, by(d))))
-    return (d: Deployment) => ways.get(titleOf(d, by(d)))!.size > 1
+    for (const d of rows) ways.set(titleOf(d, by(d), rows), (ways.get(titleOf(d, by(d), rows)) ?? new Set()).add(whoOf(d, by(d))))
+    return (d: Deployment) => ways.get(titleOf(d, by(d), rows))!.size > 1
   }, [rows])
   // Of several from one day long past only the clock tells which was which.
   const crowded = useMemo(() => {
@@ -124,7 +124,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
           <DeploymentRow
             key={d.id}
             d={d}
-            title={titleOf(d, person(d))}
+            title={titleOf(d, person(d), rows)}
             who={told(d) ? whoOf(d, person(d)) : undefined}
             broken={d === broken}
             when={crowded(d) ? dayTime(d.createdAt) : relativeTime(d.createdAt, now)}

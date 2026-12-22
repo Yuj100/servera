@@ -47,6 +47,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^the previous deployment did not stop\b.*/, 'The previous deployment did not stop'],
   [/^server offline: the (?:server|node) holding this service's volume .*/, 'The server its volume is on does not answer'],
   [/^server offline: .*/, 'No server could take it'],
+  [/^container exited with code 0$/, 'It finished at once'],
   [/^container exited .*/, 'It stopped while starting'],
   [/^the container could not start\b.*/, 'The container could not start'],
   [/^the container crashed .*/, 'It keeps stopping while it starts'],
@@ -59,13 +60,18 @@ const meanings: Array<[RegExp, string]> = [
   [/^not responding\b.*/, 'It stopped answering its health check'],
 ]
 
+/** Every command is given to a shell, and an image may have none. */
+const noShell = /exec:? "?(?:\/bin\/)?sh"?(?: failed)?: .*(?:no such file|not found)/i
+
 /** Why a deployment failed, short enough for a card: the app's own last words, else what happened, or '' when nobody said. */
 export function reasonOf(d: Partial<Pick<Deployment, 'statusDetail'>> | null | undefined): string {
   const held = heldFor(d?.statusDetail)
   if (held) return `Held back: ${held.replace(' on the new version', '')}`
   const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
   // One that kept running and was never ready did not say why: its last line may be "Listening on :80".
-  if (printed && !what.startsWith('not healthy')) return firstSentence(printed)
+  if (printed && noShell.test(printed)) return `This image has no shell, so it cannot run a ${what.startsWith('pre-deploy') ? 'pre-deploy' : 'start'} command`
+  if (printed && !what.startsWith('not healthy') && !what.endsWith(' code 0')) return firstSentence(printed)
+  if (noShell.test(what)) return 'This image has no shell, so it cannot run a start command'
   const said = firstSentence(what)
   const meaning = meanings.find(([words]) => words.test(said))
   return meaning ? said.replace(...meaning) : said.charAt(0).toUpperCase() + said.slice(1)

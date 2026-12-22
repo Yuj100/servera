@@ -381,17 +381,13 @@ func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
+	dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID)
 	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if inst.Config.Deploy.CronSchedule == "" {
-		writeError(w, http.StatusConflict, "the service has no cron schedule")
-		return
-	}
-	if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
 		writeError(w, http.StatusConflict, "deploy the service before running it")
+		return
+	}
+	if dep.Config.Deploy.CronSchedule == "" {
+		writeError(w, http.StatusConflict, "the service runs without a cron schedule: deploy it with one first")
 		return
 	}
 	if _, busy := s.cronRunning.Load(cronKey(sv.ID, env.ID)); busy {
@@ -400,6 +396,6 @@ func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &sv.ProjectID, "cron.run", "service", &sv.ID, nil)
 	uid := principal(r.Context()).UserID
-	go s.runCron(context.Background(), inst, cronByHand, &uid)
+	go s.runCron(context.Background(), sv.ID, env.ID, cronByHand, &uid)
 	writeJSON(w, http.StatusAccepted, runCronResponse{Status: "started"})
 }

@@ -820,7 +820,11 @@ func askDiscard(s *Server, r *http.Request) (*question, error) {
 			return nil, err
 		}
 	}
-	if engineOf(sv.Template) != "postgres" || len(in.Keys)+len(in.Paths) > 0 || in.Settings != nil && !*in.Settings {
+	wanted := in.Settings == nil || *in.Settings
+	if len(in.Keys)+len(in.Paths) > 0 {
+		wanted = slices.Contains(in.Paths, string(changeBackup))
+	}
+	if engineOf(sv.Template) != "postgres" || !wanted {
 		return nil, nil
 	}
 	dep, err := s.pendingDeployment(ctx, sv.ID, env.ID)
@@ -878,7 +882,7 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 	var asks []*question
 	var seen []any // the call names what to copy, not what that is
 	for _, x := range writes {
-		seen = append(seen, x.serviceID, x.config, x.set, x.remove)
+		seen = append(seen, x.serviceID, x.set, x.remove)
 		i := slices.IndexFunc(services, func(sv Service) bool { return x.serviceID != nil && sv.ID == *x.serviceID })
 		if i < 0 {
 			continue // shared variables: none that runs something reaches a database
@@ -897,8 +901,12 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 		if err != nil {
 			return nil, err
 		}
-		seen = append(seen, cur.Config)
-		if q, err = s.changesDatabase(ctx, services[i], env, cur.Config, *x.config); err != nil {
+		next := cur.Config
+		if err := x.config(&next); err != nil {
+			return nil, err
+		}
+		seen = append(seen, cur.Config, next)
+		if q, err = s.changesDatabase(ctx, services[i], env, cur.Config, next); err != nil {
 			return nil, err
 		}
 		if q != nil {
@@ -978,13 +986,20 @@ func askRedeploy(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := inst.Config
-	next.Source = old.Config.Source
-	if r.URL.Query().Get("rollback") == "true" { // with the settings it had; the schedule stays
-		next.Build, next.Deploy = old.Config.Build, old.Config.Deploy
-		next.Backup.PITR = old.Config.Backup.PITR
+	if r.URL.Query().Get("rollback") != "true" {
+		next := inst.Config
+		next.Source = old.Config.Source
+		return s.changesDatabase(ctx, sv, env, inst.Config, next)
 	}
-	return s.changesDatabase(ctx, sv, env, inst.Config, next)
+	// With what it ran, which becomes what is saved. The two differ where a file in the source said more.
+	for _, was := range []model.ServiceConfig{old.Config, old.Settings} {
+		next := inst.Config
+		putBackSettings(&next, was, wholeSections)
+		if q, err := s.changesDatabase(ctx, sv, env, inst.Config, next); err != nil || q != nil {
+			return q, err
+		}
+	}
+	return nil, nil
 }
 
 // showsSecrets asks before a version goes live that was held back because everybody could read a secret

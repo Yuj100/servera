@@ -81,7 +81,8 @@ function's variables.
 What you change waits at the foot of the window until **Deploy** (**⌘S**, Ctrl+S on Windows and
 Linux) saves it and makes it live; **Discard** takes it back. Until then it is only in this window,
 also while you look at other pages. The same place then says how the deployment goes, with its log a
-press away.
+press away. When somebody else saved the same file in the meantime, nothing is overwritten: it says
+**Changed meanwhile**, and **Compare** shows their lines and yours, to keep one or the other.
 
 **Test** sends the function a request without a domain, and shows the answer and what the function
 printed for it. In a stack trace, a line of your own files leads to that line. **⌘↵** sends the
@@ -111,6 +112,9 @@ servera functions list
 ```
 
 A folder's dot files, `node_modules`, `__pycache__`, `.venv` and `dist` are left out.
+
+Through the API, `base` in `PUT /api/v1/services/{id}/code` is the `bundle` the code was read with; where
+it has changed since, the answer is 412 and nothing is saved.
 
 ## Limits
 

@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // DeploymentChanges is what a deployment brought that the one before it did not have: what tells it
@@ -20,7 +23,12 @@ func (d Deployment) codeOf() [4]string {
 }
 
 func deploymentChanges(d, before Deployment) *DeploymentChanges {
-	return &DeploymentChanges{Code: d.codeOf() != before.codeOf(), Settings: settingChanges(before.Settings, d.Settings)}
+	out := &DeploymentChanges{Code: d.codeOf() != before.codeOf(), Settings: settingChanges(before.Settings, d.Settings)}
+	// An image has its digest once it is pulled. Until then, and where that failed, its name tells.
+	if d.Config.Source.Type == model.SourceImage && d.codeOf() == [4]string{} {
+		out.Code = d.Config.Source.Image != before.Config.Source.Image
+	}
+	return out
 }
 
 // tellChanges says of each deployment what it changed. deps are one service's in one environment, newest
@@ -52,6 +60,15 @@ func (s *Server) tellChanges(ctx context.Context, deps []Deployment, variables b
 		}
 		snaps[id] = snap
 		return snap, true
+	}
+	// One that has only been asked for goes out with the variables of now.
+	if len(deps) > 0 && deps[0].Changes != nil && hashes[deps[0].ID] == "" && slices.Contains(inProgressStatuses(), deps[0].Status) {
+		vars, err := s.store.ListVariables(ctx, deps[0].EnvironmentID, nil, true)
+		if err != nil {
+			return err
+		}
+		snaps[deps[0].ID] = snapshotOf(vars, deps[0].ServiceID)
+		hashes[deps[0].ID] = variablesFingerprint(vars, deps[0].ServiceID)
 	}
 	for i := range deps {
 		if deps[i].Changes == nil || hashes[deps[i].ID] == "" {

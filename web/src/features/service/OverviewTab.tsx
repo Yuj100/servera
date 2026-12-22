@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
@@ -15,6 +15,7 @@ import { usePutBack } from '@/lib/deleted'
 import { domainCopy, domainHref, domainState, openHost, orderDomains } from '@/lib/domainState'
 import { absoluteTime, bytes, megabytes, percent, perMinute, relativeTime, span, stopwatch } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
+import { pendingChanges } from '@/lib/pending'
 import { keys, useNodes, useTCPProxies, useVariables } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
@@ -27,12 +28,13 @@ import { FunctionRequests } from '../functions/FunctionActivity'
 import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
-import { problemOf, runningSince, silentPort, waitsFor, type Problem } from './deployment'
+import { problemOf, runningSince, runsWith, silentPort, waitsFor, type Problem } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { FixButton } from './FixButton'
 import { requestRate } from './requestRate'
 import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
+import { useUsePort } from './usePort'
 
 /**
  * What a service shows first (experience.md, "A service"): how it is, what happened when something
@@ -41,7 +43,9 @@ import type { ServiceContext } from './ServicePage'
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
   const { service, config, state } = ctx.node
   // What is only worth doing is in the one list; but without a source this row is the only way on.
-  const attention = ctx.node.attention?.filter((a) => !a.idea || a.kind === 'source')
+  // A domain that does not lead here says so in its own row.
+  const attention = ctx.node.attention?.filter((a) => (!a.idea || a.kind === 'source') && a.kind !== 'domain')
+  const cron = !!runsWith(ctx.node).deploy.cronSchedule
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   const admin = useIsProjectAdmin(ctx.projectId)
@@ -58,6 +62,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
               const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
               // A viewer has no variables to be taken to.
               if (a.tab === 'variables' && !member) return <Row key={a.kind + a.title} {...needs} />
+              if (a.kind === 'port' && member && a.ports?.length && ctx.node.domains.some((d) => !d.targetPort)) return <SilentPort key={a.kind} ctx={ctx} port={a.ports[0]} {...needs} note={a.ports.length > 1 && a.detail} />
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>
@@ -74,12 +79,24 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         {service.restoredFrom && <RestoredFrom ctx={ctx} />}
         {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
-        {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
-        {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
+        {serves(state) && !cron && <Usage ctx={ctx} />}
+        {cron && <CronRuns ctx={ctx} />}
         {serverless && serves(state) && <FunctionRequests ctx={ctx} />}
         <Replicas ctx={ctx} />
       </Groups>
     </Page>
+  )
+}
+
+/** Nothing takes the requests it gets, and it listens somewhere else: one press sends them there. Its button says where; of several, all are told. */
+function SilentPort({ ctx, port, ...needs }: { ctx: ServiceContext; port: number } & Pick<ComponentProps<typeof Row>, 'lead' | 'title' | 'note'>) {
+  const it = useUsePort(ctx, { onlySave: pendingChanges(ctx.node).any })
+  return (
+    <Row {...needs}>
+      <Button size="sm" loading={it.isPending} onClick={() => it.use(port)}>
+        Use Port {port}
+      </Button>
+    </Row>
   )
 }
 
@@ -121,9 +138,10 @@ function Head({ ctx }: { ctx: ServiceContext }) {
   const running = useFunctionActivity(service.id, ctx.environment.id, serverless).data?.running ?? 0
   const word = serviceWord(state)
   const going = next ?? (d && isInProgress(d.status) ? d : undefined)
-  const schedule = config.deploy.cronSchedule
+  const schedule = runsWith(ctx.node).deploy.cronSchedule
   const button = actions.find((a) => a.button)
-  const more = actions.filter((a) => a !== button)
+  // Deleting it is in its settings: nothing here can be mistaken for it.
+  const more = actions.filter((a) => a !== button && a.id !== 'delete')
   const aside = () => {
     if (word.busy) return going && <Under d={going} />
     if (state?.is === 'unknown') return <LastAnswer nodeId={d?.nodeId} />
@@ -221,7 +239,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
   const port = config.networking.port
   const privateHost = `${service.slug}.servera.internal${port ? `:${port}` : ''}`
   // A cron job answers nobody.
-  if (config.deploy.cronSchedule && !open) return null
+  if (runsWith(ctx.node).deploy.cronSchedule && !open) return null
   if (state?.is === 'none' && !open) return null
   return (
     <Group>
@@ -241,7 +259,13 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
                 </a>
               )
             }
-            value={live ? undefined : <span className={word.tone === 'danger' ? 'text-danger' : 'text-warning'}>{word.label}</span>}
+            value={
+              live ? undefined : (
+                <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'networking', target: dm.hostname })} className={cn('hover:underline', word.tone === 'danger' ? 'text-danger' : 'text-warning')}>
+                  {word.label}
+                </Link>
+              )
+            }
           >
             <Copy value={domainCopy(dm)} />
           </Row>

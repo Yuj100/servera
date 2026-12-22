@@ -666,8 +666,8 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	}
 
 	rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (r.service_id, r.environment_id) r.service_id, r.environment_id, r.status, r.detail, coalesce(r.finished_at, r.started_at)
-		FROM cron_runs r JOIN service_instances i ON i.service_id = r.service_id AND i.environment_id = r.environment_id
-			AND coalesce(i.config->'deploy'->>'cronSchedule', '') <> ''
+		FROM cron_runs r JOIN deployments d ON d.service_id = r.service_id AND d.environment_id = r.environment_id
+			AND d.status = 'active' AND coalesce(d.config->'deploy'->>'cronSchedule', '') <> ''
 		JOIN services sv ON sv.id = r.service_id AND sv.deleted_at IS NULL
 		WHERE r.status IN ('succeeded', 'failed') ORDER BY r.service_id, r.environment_id, r.started_at DESC`)
 	if err != nil {
@@ -817,6 +817,8 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 		switch a.Kind {
 		case "domain":
 			continue // addressNeeds
+		case "port":
+			title += " of " + n.Service.Name
 		case "variables":
 			label = "Open Variables"
 			title += " in " + n.Service.Name

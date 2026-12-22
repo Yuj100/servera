@@ -4320,6 +4320,8 @@ export interface components {
             /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
             idea?: boolean;
             kind: string;
+            /** @description kind port: the ports the service listens on, where Servera could look. */
+            ports?: number[];
             section?: string;
             tab: string;
             target?: string;
@@ -5527,6 +5529,8 @@ export interface components {
             digest?: string;
             image?: string;
             message?: string;
+            /** @description The older deployment this one puts back. */
+            putBack?: string;
             repo?: string;
             reuseOf?: string;
             runtime?: string;
@@ -7234,6 +7238,8 @@ export interface components {
             blocks?: components["schemas"]["Block"][] | null;
         };
         PutFunctionCodeRequest: {
+            /** @description The bundle the files were made from. With it, the write is refused (412) when somebody saved other code since. */
+            base?: string;
             /** @description Every file of the function: a file left out is removed. */
             files: components["schemas"]["File"][] | null;
             /** @enum {string} */
@@ -7902,6 +7908,8 @@ export interface components {
             serviceId: string;
         };
         ServiceVariables: {
+            /** @description The port the running deployment is asked on, where none is set. */
+            port?: number;
             /** @description Names of the variables Servera provides. */
             provided: string[];
             /** @description Names somebody said are meant to be public (public-variables). */
@@ -8521,12 +8529,14 @@ export interface components {
             detail?: string;
             exitCode?: number;
             ip?: string;
+            listening?: number[];
             memoryBytes: number;
             name: string;
             netRxBytes?: number;
             netTxBytes?: number;
             oomKilled?: boolean;
             restarts: number;
+            silentPort?: number;
             /** Format: date-time */
             startedAt: string;
             state: string;
@@ -9423,7 +9433,7 @@ export interface operations {
     redeploy: {
         parameters: {
             query?: {
-                /** @description Restore the old deployment's settings too, instead of applying the current ones. */
+                /** @description Put the old deployment back whole: its settings, and an app's own variables, become the saved ones again. Without it the current ones apply. */
                 rollback?: boolean;
                 /** @description Deploy anyway: this deployment's own image and settings, without opening its pages first. */
                 unchecked?: boolean;

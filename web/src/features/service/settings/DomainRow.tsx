@@ -20,12 +20,15 @@ import type { Domain } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { CloudflareSetUp, MoveBackDialog, ProxyDialog } from './CloudflareDomain'
 import { DNSRecords } from './DNSRecords'
-import { advice, foundText } from './domainAdvice'
+import { addressUnknown, advice, foundText } from './domainAdvice'
 import { Anchor } from './fields'
 import { Host } from './Host'
 import { RateLimitDialog } from './RateLimitDialog'
 import { useDomainChange } from './useDomain'
 import { useSettings } from './useSettings'
+
+/** Where it is told: the installation's own setting, which no page of the dashboard has. */
+const ADDRESS_GUIDE = 'https://github.com/servera-build/servera/blob/main/docs/guides/domains.md#the-record-to-create'
 
 /** Its records are not there, or lead somewhere else. */
 const TO_MAKE = ['missing', 'elsewhere', 'proxied']
@@ -167,7 +170,9 @@ function Details({ d }: { d: Domain }) {
   const byServera = make && !!d.cloudflare
   const byCloudflare = make && !d.cloudflare && !!d.cloudflareZone && admin
   // Its DNS is there, and nobody has connected it: that is an installation admin's to do.
-  const couldBe = useIsAdmin() && make && dnsHost === 'Cloudflare' && !d.cloudflareZone
+  const installationAdmin = useIsAdmin()
+  const unknown = make && !byServera && addressUnknown(d)
+  const couldBe = installationAdmin && make && dnsHost === 'Cloudflare' && !d.cloudflareZone
   const cloudflare = useQuery({ ...cloudflareQuery, enabled: couldBe, staleTime: 5 * 60_000 })
   const [checked, flashChecked] = useFlash()
   // Said beside its button.
@@ -176,7 +181,15 @@ function Details({ d }: { d: Domain }) {
   return (
     <>
       <p className="max-w-xl text-body text-pretty text-fg-muted">
-        {byServera ? 'Its record is in Cloudflare. Public DNS shows it within a few minutes, and Servera looks for it by itself.' : advice(d)}
+        {byServera ? 'Its record is in Cloudflare. Public DNS shows it within a few minutes, and Servera looks for it by itself.' : unknown ? 'Servera does not know this server’s public address.' : advice(d)}
+        {unknown && installationAdmin && (
+          <>
+            {' '}
+            <a href={ADDRESS_GUIDE} target="_blank" rel="noreferrer noopener" className="font-medium text-fg underline underline-offset-2">
+              Tell It
+            </a>
+          </>
+        )}
         {state === 'live' && certExpiresAt && ` It renews by itself before ${absoluteDate(certExpiresAt)}.`}
         {!make && d.cloudflare && ` Its record was set up through Cloudflare ${relativeTime(d.cloudflare.appliedAt)}${proxied ? ', proxied' : ''}.`}
         {couldBe && cloudflare.data?.connected === false && (

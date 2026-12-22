@@ -224,7 +224,7 @@ export function FieldRow({
   const commit = (typed: string | null) => {
     if (typed === null) return
     // The word for an empty field can be typed too: "Automatic", "No limit".
-    const next = typed.trim().toLowerCase() === placeholder?.toLowerCase() ? '' : typed.trim()
+    const next = [placeholder, placeholder?.split(', ')[0]].some((word) => word?.toLowerCase() === typed.trim().toLowerCase()) ? '' : typed.trim()
     if (next === saving) return
     if (next === value) {
       setDraft(null)
@@ -382,7 +382,7 @@ type NumberPath = { [P in SettingPath]: SettingValue<P> extends number | undefin
 type SwitchPath = { [P in SettingPath]: SettingValue<P> extends boolean | undefined ? P : never }[SettingPath]
 
 /** A setting that is text, by its path. */
-export function TextRow({ path, title, hint, ...field }: FieldProps & { path: TextPath; title?: string; hint?: string }) {
+export function TextRow({ path, title, hint, read = (text) => text, ...field }: FieldProps & { path: TextPath; title?: string; hint?: string; /** What is saved of what was typed. */ read?: (text: string) => string }) {
   const { config } = useSettings()
   const save = useSave()
   return (
@@ -392,7 +392,7 @@ export function TextRow({ path, title, hint, ...field }: FieldProps & { path: Te
       hint={hint}
       waiting={useWaiting([path])}
       value={(valueAt(config, path) as string | undefined) ?? ''}
-      onSave={(text) => save.mutateAsync((c) => withValue(c, path, (text || undefined) as never))}
+      onSave={(text) => save.mutateAsync((c) => withValue(c, path, (read(text) || undefined) as never))}
       {...field}
     />
   )

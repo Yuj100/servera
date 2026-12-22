@@ -12,9 +12,9 @@ import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh, withViewTransition } from '@/lib/motion'
-import { keys, useDomains, useTCPProxies } from '@/lib/queries'
+import { keys, useDomains, useTCPProxies, useVariables } from '@/lib/queries'
 import type { Domain, TCPProxy } from '@/lib/types'
-import { asDomain, checkDomain, wholeNumber } from './checks'
+import { checkDomain, readAddress, wholeNumber } from './checks'
 import { DialogForm, NumberField, TextField } from './DialogForm'
 import { DomainRow } from './DomainRow'
 import { AddressRow, Anchor, NumberRow } from './fields'
@@ -41,14 +41,21 @@ export function PrivateAddress() {
 /** Where an app is reached: from the internet, and by the other services of its environment. */
 export function Networking() {
   return (
-    <Groups>
+    <Groups className="gap-3!">
       <Addresses />
       <Group>
         <PrivateAddress />
-        <NumberRow path="networking.port" hint="The port the app listens on. Automatic gives it a PORT variable to use." placeholder="Automatic" min={1} max={65535} />
+        <PortRow />
       </Group>
     </Groups>
   )
+}
+
+/** Left empty, the field says which port Servera asks it on. */
+function PortRow() {
+  const { ctx, canEdit } = useSettings()
+  const port = useVariables(ctx.node.service.id, ctx.environment.id, canEdit).data?.port
+  return <NumberRow path="networking.port" hint="The port the app listens on. Automatic gives it a PORT variable to use." placeholder={port ? `Automatic, ${port}` : 'Automatic'} min={1} max={65535} />
 }
 
 /** So many of those that are well show at first; those that need a hand always do. */
@@ -224,8 +231,15 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
   const { ctx } = useSettings()
   const [text, setText] = useState('')
   const [port, setPort] = useState('')
-  const hostname = asDomain(text)
+  const { hostname } = readAddress(text)
   const wrong = checkDomain(hostname) ?? (has.includes(hostname) ? 'This service has it already.' : undefined)
+  // A port at its end belongs in the field for it.
+  const type = (typed: string) => {
+    const { port: end } = readAddress(typed)
+    if (!end || /^[a-z]+:\/\//i.test(typed.trim())) return setText(typed)
+    setText(typed.replace(`:${end}`, ''))
+    setPort(end)
+  }
   const add = () =>
     api.createDomain(ctx.node.service.id, ctx.environment.id, { hostname, targetPort: port ? Number(port) : undefined }).catch((e: unknown) => {
       throw isApiError(e) && e.message === 'already exists' ? new Error('It is in use already, by another service or in another environment. Remove it there first.') : e
@@ -238,7 +252,7 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
       onDone={onDone}
       onSubmit={async () => onAdded(await add())}
     >
-      <TextField label="Domain" inputMode="url" placeholder="app.example.com" value={text} onChange={setText} check={() => wrong} />
+      <TextField label="Domain" inputMode="url" placeholder="app.example.com" value={text} onChange={type} check={() => wrong} />
       <NumberField label="Port" value={port} onChange={setPort} check={checkPort} placeholder="The one the service listens on" />
     </DialogForm>
   )

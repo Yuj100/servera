@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearest, stretches } from './trendLine'
+import { hasShape, nearest, stretches } from './trendLine'
 
 const at = (min: number) => new Date(min * 60_000).toISOString()
 const minutes = (all: ReturnType<typeof stretches>) => all.map((s) => s.map((r) => r.at / 60_000))
@@ -23,4 +23,10 @@ it('finds the reading nearest to the pointer', () => {
   const all = stretches([0, 10, 20].map(at), [1, 2, 3], 0, 1e9).flat()
   expect(nearest(all, 14 * 60_000)?.value).toBe(2)
   expect(nearest([], 0)).toBeUndefined()
+})
+
+it('has a shape once it is wide enough to see', () => {
+  const day = 1440
+  const from = (minutes: number[]) => hasShape(stretches(minutes.map(at), minutes, 0, day * 60_000), 0, day * 60_000)
+  expect([[], [day], [day - 10, day - 5, day], [day - 120, day - 60, day], [0, 5, 900]].map(from)).toEqual([false, false, false, true, true])
 })

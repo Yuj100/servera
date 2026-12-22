@@ -124,12 +124,13 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
 		coalesce(settled.status, ''), coalesce(settled.held, false), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(doing.image, false),
-		coalesce(i.config->'deploy'->>'cronSchedule', '') <> '', i.asleep_at IS NOT NULL,
+		coalesce(live.cron, false), i.asleep_at IS NOT NULL,
 		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at), settled.node_id
 		FROM service_instances i
 		JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
 		JOIN environments e ON e.id = i.environment_id AND e.deleted_at IS NULL
-		LEFT JOIN LATERAL (SELECT id, node_id FROM deployments d
+		-- On a schedule once one is deployed, not when it is only saved.
+		LEFT JOIN LATERAL (SELECT id, node_id, coalesce(config->'deploy'->>'cronSchedule', '') <> '' AS cron FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
 			ORDER BY created_at DESC LIMIT 1) live ON true
 		LEFT JOIN LATERAL (SELECT id, node_id, status, coalesce(page_check->>'result', '') = 'held' AS held, status_detail, trigger, created_at, updated_at, finished_at

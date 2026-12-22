@@ -3,7 +3,7 @@ import { Command } from 'cmdk'
 import { Check } from 'lucide-react'
 import { useId, useState } from 'react'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
-import { ActionRow, Group, Groups } from '@/components/Pane'
+import { ActionRow, Group } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { FieldButton } from '@/components/ui/FieldButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
@@ -15,19 +15,6 @@ import { stackMarksQuery, useUpdateService } from '@/lib/queries'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { Anchor, Column, FieldRow, SettingRow } from './fields'
 import { useSettings } from './useSettings'
-
-/** What an app is called and how it looks, and its end. */
-export function General({ onDeleted }: { onDeleted: () => void }) {
-  return (
-    <Groups>
-      <Group>
-        <NameRow />
-        <IconRow />
-      </Group>
-      <DeleteGroup onDeleted={onDeleted} />
-    </Groups>
-  )
-}
 
 export function NameRow() {
   const { ctx } = useSettings()
@@ -72,7 +59,7 @@ const LOGOS = [
 ]
 
 /** The logo a service shows: that of what it runs, unless another is chosen. */
-function IconRow() {
+export function IconRow() {
   const { ctx, canEdit } = useSettings()
   const { service, config } = ctx.node
   const { data: stacks } = useQuery(stackMarksQuery)

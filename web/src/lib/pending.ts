@@ -33,7 +33,7 @@ export function pendingChanges(item: CanvasService): PendingChanges {
 export function withStarted(item: CanvasService, d: Deployment): CanvasService {
   const runs = item.deployment && item.deployment.status !== 'removed'
   const started = { ...item, ...(runs ? { next: d } : { deployment: d }), state: { ...item.state, doing: d.status as ServiceState['doing'] } }
-  // An older one deployed again takes only some of the changes; which, the server says.
-  if (d.trigger === 'redeploy' || d.trigger === 'rollback') return started
+  // An older one deployed again takes only some of the changes; which, the server says. One that is put back takes all of them away.
+  if (d.trigger === 'redeploy') return started
   return { ...started, variablesChanged: false, settingsChanged: false, changes: 0 }
 }

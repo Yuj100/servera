@@ -67,7 +67,8 @@ more room, free space on that server or move the service to a server with more (
 
 A volume stays on the server it was created on. With more than one server, moving its service
 (Settings → Scale → Server) copies the volume to the new server over the encrypted mesh, checked
-before the service starts there ([Several servers](servers.md)).
+before the service starts there ([Several servers](servers.md)). A service with more than one volume
+stays where it is. Before the first deploy there is nothing to copy, and the server is only chosen.
 
 ## Deleting a volume
 

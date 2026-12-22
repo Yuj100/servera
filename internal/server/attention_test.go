@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 func TestServiceAttention(t *testing.T) {
@@ -40,6 +41,7 @@ func TestServiceAttention(t *testing.T) {
 			dom("api.example.com", DNSProxied, "Cloudflare", "", "Cloudflare"),
 			dom("new.example.com", DNSMissing, "", "", ""),
 		},
+		replicas: []protocol.WorkloadStatus{{}, {SilentPort: 8080, Listening: []int{9000}}},
 		warnings: []string{`reference to unknown service "PostgreSQL"`, `reference to unknown service "api"`, `reference to unknown service "api"`},
 		deleted:  map[string]GoneService{"postgresql": {ID: gone, Name: "PostgreSQL"}},
 		resolved: map[string]string{"VITE_API_URL": "https://api-production-1a2b.up.railway.app", "OK": "x"},
@@ -49,6 +51,7 @@ func TestServiceAttention(t *testing.T) {
 		"domain|shop.example.com still points at Railway|settings|networking|shop.example.com",
 		"domain|api.example.com is behind Cloudflare's proxy|settings|networking|api.example.com",
 		"domain|new.example.com has no DNS record|settings|networking|new.example.com",
+		"port|Nothing answers on port 8080|settings|networking|networking.port",
 		"variables|PostgreSQL was deleted|variables||",
 		"variables|No service is called api|variables||",
 		"variables|A variable still points at Railway|variables||",
@@ -72,11 +75,11 @@ func TestServiceAttention(t *testing.T) {
 	if !strings.Contains(got[3].Detail, "Create the DNS record") {
 		t.Errorf("a domain elsewhere: %q", got[3].Detail)
 	}
-	if got[4].Deleted == nil || got[4].Deleted.ID != gone || got[5].Deleted != nil {
-		t.Errorf("only the deleted service can be put back: %v, %v", got[4].Deleted, got[5].Deleted)
+	if got[5].Deleted == nil || got[5].Deleted.ID != gone || got[6].Deleted != nil {
+		t.Errorf("only the deleted service can be put back: %v, %v", got[5].Deleted, got[6].Deleted)
 	}
-	if got[6].Detail != "VITE_API_URL names a Railway address, which stops working when the Railway project is removed." {
-		t.Errorf("the Railway item names the variable: %q", got[6].Detail)
+	if got[7].Detail != "VITE_API_URL names a Railway address, which stops working when the Railway project is removed." {
+		t.Errorf("the Railway item names the variable: %q", got[7].Detail)
 	}
 	two := serviceAttention(attentionInput{service: Service{Kind: "database"}, resolved: map[string]string{
 		"B_URL": "https://b.up.railway.app", "A_URL": "https://a.up.railway.app",
@@ -208,6 +211,33 @@ func TestWarningTitle(t *testing.T) {
 	} {
 		if got := warningTitle(w); got != want {
 			t.Errorf("%q: %q, want %q", w, got, want)
+		}
+	}
+}
+
+// A port nothing listens on is worth a word only where visits are sent to it.
+func TestSilentPortNeedsAVisitor(t *testing.T) {
+	port := func(p int) *int { return &p }
+	in := attentionInput{service: Service{Name: "web", Kind: "app"}, config: model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceImage, Image: "nginx"}}, replicas: []protocol.WorkloadStatus{{SilentPort: 8080, Listening: []int{9000}}}}
+	for _, c := range []struct {
+		what    string
+		targets []*int
+		says    bool
+	}{
+		{"no domain", nil, false},
+		{"a domain on the service's port", []*int{port(9000), nil}, true},
+		{"a domain sent to it", []*int{port(8080)}, true},
+		{"every domain sent elsewhere", []*int{port(9000)}, false},
+	} {
+		in.domains = nil
+		for _, p := range c.targets {
+			in.domains = append(in.domains, Domain{Hostname: "a.example.com", Kind: "custom", TargetPort: p, DNS: DomainDNS{State: DNSLive}})
+		}
+		got := serviceAttention(in)
+		if (len(got) == 1) != c.says {
+			t.Errorf("%s: %+v", c.what, got)
+		} else if c.says && got[0].Detail != "It listens on 9000." {
+			t.Errorf("%s: %q", c.what, got[0].Detail)
 		}
 	}
 }

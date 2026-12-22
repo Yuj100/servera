@@ -1139,7 +1139,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 			}
 		}
 		n.countAddedVolumes()
-		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
+		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, replicas: n.Replicas, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
 		if rb, ok := rebuilds[sv.ID]; ok {
@@ -1536,7 +1536,7 @@ func stale(r *http.Request, cfg model.ServiceConfig) bool {
 }
 
 // errStale is a change made from settings that are not the current ones any more (412).
-var errStale = errors.New("somebody changed these settings in the meantime: read them again")
+var errStale = errors.New("somebody changed this in the meantime: read it again")
 
 type putConfigRequest struct {
 	serviceEnvParams
@@ -1640,6 +1640,8 @@ type serviceVariables struct {
 	Warnings []string `json:"warnings" nullable:"false"`
 	Provided []string `json:"provided" nullable:"false" description:"Names of the variables Servera provides."`
 	Public   []string `json:"public" nullable:"false" description:"Names somebody said are meant to be public (public-variables)."`
+	// Port is what "Automatic" came to: the image's own port, PORT, or 8080.
+	Port int `json:"port,omitempty" description:"The port the running deployment is asked on, where none is set."`
 }
 
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
@@ -1691,7 +1693,13 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public})
+	port := 0
+	if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil && sv.Kind == "app" && dep.Config.Networking.Port == 0 {
+		if ran, err := s.store.DeploymentEnv(r.Context(), dep.ID); err == nil {
+			port = servicePort(0, ran)
+		}
+	}
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public, Port: port})
 }
 
 type patchVariablesRequest struct {
@@ -2017,7 +2025,7 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 
 type redeployRequest struct {
 	deploymentParams
-	Rollback  bool `query:"rollback" json:"-" description:"Restore the old deployment's settings too, instead of applying the current ones."`
+	Rollback  bool `query:"rollback" json:"-" description:"Put the old deployment back whole: its settings, and an app's own variables, become the saved ones again. Without it the current ones apply."`
 	Unchecked bool `query:"unchecked" json:"-" description:"Deploy anyway: this deployment's own image and settings, without opening its pages first."`
 }
 
@@ -2035,8 +2043,13 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	d := Deployment{ServiceID: old.ServiceID, EnvironmentID: old.EnvironmentID, Trigger: "redeploy", TriggeredBy: &uid,
 		Config: old.Config, Source: repeatSource(old)}
 	if r.URL.Query().Get("rollback") == "true" {
-		// A rollback restores the old deployment exactly, configuration included.
-		d.Trigger = "rollback"
+		// A rollback restores the old deployment exactly. What it takes back is taken back in the
+		// settings too: left there, the next deploy would bring it again.
+		if err := s.putBackDeployment(r, sv, old); err != nil {
+			s.fail(w, err)
+			return
+		}
+		d.Trigger, d.Source.PutBack = "rollback", old.ID.String()
 		if old.LiveAt != nil {
 			d.Check = withoutVisit(old, putBackWhy)
 		}
@@ -2070,7 +2083,7 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if unchecked {
+	if unchecked || d.Trigger == "rollback" {
 		if err := s.store.SetDeploymentSettings(r.Context(), d.ID, old.Settings); err != nil {
 			s.fail(w, err)
 			return

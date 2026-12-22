@@ -13,6 +13,7 @@ template.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import math
@@ -32,8 +33,8 @@ SITE = "https://servera.build"
 DOCS = "https://docs.servera.build"
 GITHUB_URL = "https://github.com/servera-build/servera"
 TITLE = "Servera · Your apps, on your servers, with a way back"
-DESCRIPTION = ("Servera runs your apps and databases on your own servers, with a way back from a bad deploy, "
-               "a deleted database, a careless agent or a lost server. Free and open source.")
+DESCRIPTION = ("An open-source alternative to Railway: your apps and databases on your own servers, with a way back "
+               "from a bad deploy, a deleted database, a careless agent or a lost server.")
 INSTALL = "curl -fsSL https://get.servera.build | sudo bash"
 MAC = "https://github.com/servera-build/ios/releases/latest/download/Servera.dmg"
 
@@ -62,7 +63,7 @@ MARK_TS = (REPO / "web/src/app/mark.ts").read_text()
 HALVES = re.findall(r"'([^']+)'", re.search(r"export const MARK_HALVES =(.*?)(?:\n\n|\nexport|\Z)", MARK_TS, re.S).group(1))
 MARK = '<svg viewBox="3 3 26 26" fill="currentColor" aria-hidden="true">' + "".join(f'<path d="{d}"/>' for d in HALVES) + "</svg>"
 LOGOS = REPO / "web/src/assets/logos"
-PG = (LOGOS / "postgresql.svg").read_text().strip()
+PG = (LOGOS / "postgresql.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)
 REDIS = (LOGOS / "redis.svg").read_text().strip()
 GITHUB = ('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57v-2.02c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .3"/></svg>')
 
@@ -137,7 +138,9 @@ def frame(path: str, title: str, description: str, body: str, *, script: bool = 
     url = f"{SITE}/{path}" if path else f"{SITE}/"
     graph = json.dumps({"@context": "https://schema.org", "@graph": [ORG, *(ld or [])]}, separators=(",", ":"))
     alt = f'\n<link rel="alternate" type="text/markdown" href="{markdown}">' if markdown else ""
-    scripts = "".join(f'\n<script src="/{name}" defer></script>' for name in ["site.js"] * script + [js] * bool(js))
+    # The script's address changes with it, so that a page never runs with the script of another day.
+    scripts = "".join(f'\n<script src="/{name}?{hashlib.sha256((SRC / name).read_bytes()).hexdigest()[:8]}" defer></script>'
+                      for name in ["site.js"] * script + [js] * bool(js))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -295,10 +298,9 @@ not in a public issue.</li>
 """)
 
 
-doc("404", "Not found", "This page does not exist.", """
-<p class="lead">There is nothing here. Try the <a href="https://docs.servera.build">documentation</a>
-or <a href="https://github.com/servera-build/servera">the project on GitHub</a>.</p>
-""")
+write("404/index.html", frame("404", "Not found · Servera", "This page does not exist.", """
+<main class="nowhere"><h1>Nothing here but <a href="/">a way back.</a></h1></main>
+"""))
 (PUBLIC / "404" / "index.html").replace(PUBLIC / "404.html")
 (PUBLIC / "404").rmdir()
 
@@ -313,7 +315,7 @@ def tile(t: dict) -> str:
             f'<span class="tpl-name">{html.escape(t["name"])}</span></a></li>')
 
 
-# The two scenes of the page stand still in the HTML, one picture for each shape of the window, so
+# The two maps of the page stand still in the HTML, one picture for each shape of the window, so
 # that they are whole before and without the script. home.js moves the same cables: where they rest
 # is worked out in both the same way (lie, even, slopes and thread there), from the numbers in
 # home.css.
@@ -334,12 +336,14 @@ def shapes() -> dict[str, tuple[dict, dict]]:
     def numbers(selector: str) -> list[dict]:
         return [{k: float(v) for k, v in re.findall(r"--(\w+):(-?[\d.]+);", block + ";")}
                 for block in re.findall(rf"(?m)^\s*{re.escape(selector)}\{{(.*?)\}}", HOME_CSS, re.S)]
-    wide, tall, phone, long = numbers(".stage")
-    last, last_phone = numbers("#yard")
+    wide, tall, phone, long, flat = numbers(".stage")
+    last, last_phone, last_short, last_flat = numbers("#yard")
     tall = wide | tall
     phone = tall | phone
     return {"wide": (wide, wide | last), "tall": (tall, tall | last),
-            "phone": (phone, phone | last | last_phone), "long": (phone | long, phone | last | last_phone)}
+            "phone": (phone, phone | last | last_phone), "long": (phone | long, phone | last | last_phone),
+            "short": (phone, phone | last | last_phone | last_short),
+            "flat": (wide | flat, wide | flat | last | last_flat)}
 
 
 def lie(h: tuple, r: tuple, side: int, size: float, flip: int, under: float) -> list[tuple]:
@@ -402,15 +406,16 @@ def still(name: str, g: dict) -> str:
     card = lambda k: (g[k + "x"] + g["pad"], g[k + "y"] + g["top"], g[k + "w"] - 2 * g["pad"], g["card"])
     s, t = card("s"), card("p")
     if t[1] < s[1] + s[3] + 60 and t[0] + t[2] < s[0]:
-        x, y, ex, ty, r = s[0] - 4, s[1] + s[3] / 2, t[0] + t[2], t[1] + t[3] / 2, 14
+        x, y, ex, ty = s[0] - 4, s[1] + s[3] / 2, t[0] + t[2], t[1] + t[3] / 2
         m = (x + ex) / 2
+        r = min(14, x - m, (ty - y) / 2)
         uses = (f"M{x:g} {y:g}H{m + r:g}Q{m:g} {y:g} {m:g} {y + r:g}V{ty - r:g}Q{m:g} {ty:g} {m - r:g} {ty:g}H{ex + 7:g}",
                 f"M{ex:g} {ty:g}L{ex + 7:g} {ty - 4.5:g}V{ty + 4.5:g}Z")
     else:
         x, y, ty = (max(s[0], t[0]) + min(s[0] + s[2], t[0] + t[2])) / 2, s[1] + s[3] + 4, t[1]
         uses = f"M{x:g} {y:g}V{ty - 7:g}", f"M{x:g} {ty:g}L{x - 4.5:g} {ty - 7:g}H{x + 4.5:g}Z"
     disk = g["py"] + g["top"] + g["card"] + g["drop"] / 2
-    pair = f'<path class="l" d="M{g["px"] + g["pw"] + 5:g} {disk:g}H{g["bx"] - 5:g}"/>' if name in ("wide", "tall") else ""
+    pair = f'<path class="l" d="M{g["px"] + g["pw"] + 5:g} {disk:g}H{g["bx"] - 5:g}"/>' if name in ("wide", "tall", "flat") else ""
     cables = plugs = ""
     upright = g["py"] > g["sy"] + g["sh"]
     for k in "psb":
@@ -435,13 +440,20 @@ def loose(names: str, g: dict) -> str:
 
 SHAPES = shapes()
 STILL = (f'<svg width="0" height="0" class="still" aria-hidden="true"><defs><path id="plug" d="{PLUG_PATH}"/><path id="pins" d="{PINS}"/></defs></svg>'
-         + "".join(still(name, g) for name, (g, _) in SHAPES.items()))
-LAST = "".join(loose(names, SHAPES[names.split()[0]][1]) for names in ("wide", "tall", "phone long"))
+         + "".join(still(name, g) for name, (g, _) in SHAPES.items() if name != "short"))
+LAST = "".join(loose(names, SHAPES[names.split()[0]][1]) for names in ("wide", "tall", "phone long", "short", "flat"))
 curl, _, shell = INSTALL.partition(" | ")
 LINE = (f'<div class="line"><code><span>{curl}</span> <span>| {shell}</span></code>'
         f'<button type="button" data-copy="{INSTALL}" aria-label="Copy the install line"><span><i>Copy</i><i>Copied</i></span></button></div>')
 
-home = (SRC / "home.html").read_text()
+home = re.sub(r"\s*<!--.*?-->", "", (SRC / "home.html").read_text(), flags=re.S)
+# The ways to break the map: what the pill says, and the answers in words.
+WAYS = {key: rest for key, *rest in (re.split(r"\s*\|\s*", row.strip()) for row in
+                                     re.search(r"\{\{WAYS\n(.*?)\n\s*\}\}", home, re.S)[1].splitlines())}
+home = re.sub(r"\{\{WAYS.*?\}\}", lambda _: '<div class="ways" role="group" aria-label="Ways to break it">' + "".join(
+    f'<button type="button" data-way="{key}"><span>{name}</span><span>{short}</span></button>' for key, (name, short, _) in WAYS.items()) + "</div>", home, count=1, flags=re.S)
+home = re.sub(r"\{\{WITH (\w+)\}\}(.*?)\{\{/WITH\}\}", lambda m: m[2] if m[1] in WAYS else "", home, flags=re.S)
+home = home.replace("{{ANSWERS}}", "\n    ".join(f"<div><dt>{name}.</dt><dd>{answer}</dd></div>" for name, _, answer in WAYS.values()))
 for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": scope_svg(PG, "a"), "PG2": scope_svg(PG, "b"), "DOCS": DOCS, "MAC": MAC,
                    "COUNT": str(len(TEMPLATES)), "STILL": STILL, "LAST": LAST, "LINE": LINE,
                    "LOOSE": " ".join(f"{x:g},{y:g}" for x, y in LOOSE)}.items():
@@ -465,15 +477,18 @@ for name in ("site.js", "home.js"):
 # sentences, with the links.
 
 
+def plain(text: str) -> str:
+    text = re.sub(r'<a href="([^"]+)">(.*?)</a>', lambda m: f"[{m[2]}]({SITE + m[1] if m[1].startswith('/') else m[1]})", text)
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).replace("\u00a0", " ")
+
+
 def sections(page: str) -> str:
-    def plain(text: str) -> str:
-        text = re.sub(r'<a href="([^"]+)">(.*?)</a>', lambda m: f"[{m[2]}]({SITE + m[1] if m[1].startswith('/') else m[1]})", text)
-        return html.unescape(re.sub(r"<[^>]+>", "", text))
-    out = ""
-    for title, body in re.findall(r'<section class="days">\s*<h2>(.*?)</h2>(.*?)</section>', page, re.S):
-        out += f"## {plain(title).rstrip('.')}\n\n"
-        out += "\n".join(f"- **{plain(t)}** {plain(d)}" for t, d in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", body, re.S)) + "\n\n"
-    return out
+    title, back = re.search(r'<section class="screen time".*?<h2>(.*?)</h2>\s*<p>(.*?)</p>', page, re.S).groups()
+    facts = re.findall(r"<p>(.*?)</p>", re.search(r'<section class="facts">(.*?)</section>', page, re.S)[1], re.S)
+    out = "## What breaks, and what happens\n\n"
+    out += "\n".join(f"- **{plain(name)}.** {plain(answer)}" for name, _, answer in WAYS.values())
+    out += f"\n- **{plain(title)}** {plain(back)}\n\n"
+    return out + "\n\n".join(plain(p) for p in facts) + "\n\n"
 
 
 categories: dict[str, list[str]] = {}
@@ -743,7 +758,7 @@ if RENDER_OG:
             picture(f"""<!doctype html><html><head><meta charset="utf-8"><style>{CSS}
 body{{width:1200px;height:630px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 96px}}
 .icon svg{{width:104px;height:104px}}
-h1{{font-size:84px;line-height:1;font-weight:700;letter-spacing:-.045em;margin:44px 0 0}}
+h1{{font-size:84px;line-height:1;font-weight:600;letter-spacing:-.035em;margin:44px 0 0}}
 p{{margin-top:22px;font-size:28px;color:var(--muted);max-width:40ch;line-height:1.35}}
 .u{{position:absolute;top:84px;right:96px;display:flex;align-items:center;gap:12px;font:600 26px var(--display);letter-spacing:-.03em}}
 .u svg{{width:38px;height:38px}}</style></head>

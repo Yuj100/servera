@@ -1,6 +1,6 @@
 # Servera
 
-> Servera runs your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server. Free and open source.
+> An open-source alternative to Railway: your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server.
 
 Servera is installed on your own Linux servers with one command and is free and open source
 (Apache 2.0). It runs apps from a Git repository, a folder, a Docker image or a Compose file,

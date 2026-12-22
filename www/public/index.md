@@ -1,6 +1,6 @@
 # Servera
 
-Servera runs your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server. Free and open source.
+An open-source alternative to Railway: your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server.
 
 - License: Apache 2.0, without a paid tier. Source: https://github.com/servera-build/servera
 - Current release: v0.1.0-rc.41
@@ -12,17 +12,13 @@ Servera runs your apps and databases on your own servers, with a way back from a
 
 - **Ship a broken version.** Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
 - **Delete the database.** What you delete is kept for seven days, with its data. Put Back, and every row is there.
-- **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on your phone.
-- **Pull the plug.** The two servers left agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. In beta.
+- **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
+- **Pull the plug.** The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.
+- **You forgot the WHERE. Go back one second.** Postgres, MySQL and MariaDB: [any second of the past seven days](https://docs.servera.build/guides/backups#point-in-time-recovery-postgres), beside the live database.
 
-## On quiet days
+Deploy from Git, an image, a Compose file or one of [79 templates](https://servera.build/templates/). Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). A whole project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its data.
 
-- **It deploys.** Any Git repository, image, folder or Compose file, or one of [79 templates](https://servera.build/templates/).
-- **It tries your backups.** A weekly test restores your database backups, and counts what came back.
-- **It goes back in time.** Postgres, MySQL and MariaDB, to any second of the past few days.
-- **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its databases and a way back.
-- **It is where you are.** Browser, Mac, iPhone, terminal. And MCP for [your agents](https://docs.servera.build/guides/agents).
-- **It costs nothing.** No meter, no paid tier. Even single sign-on is free.
+Pay for your servers. No meter, no paid tier.
 
 ## Templates (79)
 

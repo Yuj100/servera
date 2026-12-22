@@ -26,7 +26,7 @@
   --border:rgb(0 0 0/.08);--border-strong:rgb(0 0 0/.14);
   --fg:#1d1d1f;--muted:#58585d;--subtle:#6e6e73;--accent:#000;--on-accent:#fff;
   --success:#248a3d;--warning:#a65f00;--danger:#d70015;--glow:#ff9f0a;
-  --grain:rgb(0 0 0/.1);--edge:rgb(0 0 0/.3);--shade:rgb(0 0 0/.2);
+  --grain:rgb(0 0 0/.1);--edge:rgb(0 0 0/.3);--shade:rgb(0 0 0/.2);--later:rgb(0 0 0/.12);--unlit:transparent;
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",system-ui,sans-serif;
   --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Variable",system-ui,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,monospace;
@@ -39,7 +39,7 @@
   --border:rgb(255 255 255/.09);--border-strong:rgb(255 255 255/.16);
   --fg:#f5f5f7;--muted:#aeaeb2;--subtle:#8e8e93;--accent:#fff;--on-accent:#000;
   --success:#30d158;--warning:#ff9f0a;--danger:#ff453a;
-  --grain:rgb(255 255 255/.1);--edge:rgb(255 255 255/.32);--shade:rgb(0 0 0/.8);
+  --grain:rgb(255 255 255/.1);--edge:rgb(255 255 255/.32);--shade:rgb(0 0 0/.8);--later:rgb(255 255 255/.2);--unlit:rgb(255 255 255/.16);
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:56px}
@@ -59,7 +59,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 
 /* the bar: the mark, two links, one button. What passes under it fades into the ground. */
 #nav{position:sticky;top:0;z-index:20}
-#nav::before{content:"";position:absolute;inset:0 0 -20px;z-index:-1;background:linear-gradient(var(--bg) 60%,transparent);pointer-events:none}
+#nav::before{content:"";position:absolute;inset:0 0 -14px;z-index:-1;background:linear-gradient(var(--bg) 56px,transparent);pointer-events:none}
 #nav .wrap{display:flex;align-items:center;gap:26px;height:56px;max-width:none}
 .brand{display:flex;align-items:center;gap:9px;margin-right:auto;font:600 17px var(--display);letter-spacing:-.03em}
 .brand svg{width:26px;height:26px}
@@ -87,6 +87,12 @@ footer{padding:40px 0 48px;font-size:14px;color:var(--subtle)}
 footer .wrap{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;max-width:none}
 footer a{transition:color .2s}footer a:hover{color:var(--fg)}
 footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
+
+/* an address that leads nowhere */
+.nowhere{min-height:calc(100svh - 56px - 108px);display:grid;place-items:center;padding:24px 20px;text-align:center}
+.nowhere h1{font:600 clamp(40px,7.4vw,132px)/1.04 var(--display);letter-spacing:-.03em;text-wrap:balance}
+.nowhere a{text-decoration:underline;text-decoration-color:var(--border-strong);text-decoration-thickness:.045em;text-underline-offset:.13em;transition:text-decoration-color .2s}
+.nowhere a:hover{text-decoration-color:var(--fg)}
 
 /* the templates */
 .search{display:flex;align-items:center;gap:10px;height:44px;width:320px;padding:0 18px;border-radius:99px;background:var(--pane);color:var(--subtle)}
@@ -193,7 +199,7 @@ footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
 }
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://servera.build/#org","name":"Servera","url":"https://servera.build","logo":"https://servera.build/icon-512.png","sameAs":["https://github.com/servera-build","https://github.com/servera-build/servera"]},{"@type":"WebSite","@id":"https://servera.build/#website","url":"https://servera.build","name":"Servera","publisher":{"@id":"https://servera.build/#org"}},{"@type":"WebPage","@id":"https://servera.build/templates/ghostfolio","url":"https://servera.build/templates/ghostfolio","name":"Ghostfolio on Servera","dateModified":"2026-12-12","about":{"@type":"SoftwareApplication","name":"Ghostfolio","applicationCategory":"Finance","url":"https://ghostfol.io","license":"AGPL-3.0"},"isPartOf":{"@id":"https://servera.build/#website"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Templates","item":"https://servera.build/templates/"},{"@type":"ListItem","position":2,"name":"Finance","item":"https://servera.build/templates/#finance"},{"@type":"ListItem","position":3,"name":"Ghostfolio","item":"https://servera.build/templates/ghostfolio"}]}]}</script>
-<script src="/site.js" defer></script>
+<script src="/site.js?fe0934d4" defer></script>
 <script defer src="https://stats.servera.build/script.js" data-website-id="b889ff53-2dc8-44b9-80c3-c29e756568b6" data-domains="servera.build" data-do-not-track="true"></script>
 </head>
 <body>

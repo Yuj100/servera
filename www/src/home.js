@@ -1,7 +1,7 @@
-// The living map on the home page: a shop, its database and a standby on three servers, and four
-// ways to break it. Every answer is what Servera does. The picture stands in home.html and
-// home.css with all its sizes; this file moves it. At the foot of the page the same parts wait for
-// a server of the reader's own.
+// The home page. A living map: a shop, its database and a standby on three servers, and the ways to
+// break it that home.html lists. Then a line of seconds to go back on, and at the foot the same
+// parts, waiting for a server of the reader's own. Every answer is what Servera does. The pictures
+// stand in home.html and home.css with all their sizes; this file moves them.
 (() => {
   const stage = document.getElementById('stage'), yard = document.getElementById('yard');
   if (!stage.animate) return;
@@ -12,6 +12,7 @@
   const KEYS = ['p', 's', 'b'];
   const svg = (tag, attrs, into) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (tag === 'svg') el.setAttribute('aria-hidden', 'true');
     for (const k in attrs) el.setAttribute(k, attrs[k]);
     return into ? into.appendChild(el) : el;
   };
@@ -147,7 +148,7 @@
     constructor(scene, k, ropes, { low = () => 0, under = () => 0, power }) {
       Object.assign(this, { scene, k, low, under, power, in: true, awake: true, quiet: 0, hand: null, pull: { x: 0, y: 0 }, peek: spring(0, 300, 22) });
       this.plug = $(`.plug.${k}`, scene.el);
-      this.plug.innerHTML = '<svg viewBox="-28 -12 56 60"><use class="pins" href="#pins"/><use href="#plug"/></svg>';
+      this.plug.innerHTML = '<svg aria-hidden="true" viewBox="-28 -12 56 60"><use class="pins" href="#pins"/><use href="#plug"/></svg>';
       this.pins = $('.pins', this.plug);
       this.path = svg('path', {}, ropes);
       this.p = Array.from({ length: N }, () => ({ x: 0, y: 0, vx: 0, vy: 0 }));
@@ -372,12 +373,13 @@
     const a = G.pane.p, b = G.pane.b, y = a.y + G.top + G.card + G.drop / 2 + pane.p.dy.v;
     pair.setAttribute('d', `M${a.x + a.w + 5} ${y}H${b.x - 5}`);
     for (const c of cables) if (c.awake) c.draw();
+    slide();
   }
 
   // --- what is true now ------------------------------------------------------------------------
 
   const on = { p: true, s: true, b: true };
-  const now = { db: 'p', copy: 'b', old: null, synced: true, deleted: false, answers: true, shop: true, waits: false, held: 0, orders: 48231 };
+  const now = { db: 'p', copy: 'b', copying: null, old: null, synced: true, deleted: false, answers: true, shop: true, waits: false, held: 0, orders: 48231 };
   const databaseUp = () => !now.deleted && now.answers && on[now.db];
   const shopUp = () => now.shop && on[shop.pane];
 
@@ -389,13 +391,13 @@
   const line = (t, text = '', bad = false) => {
     const em = $('em', t.card) ?? $('p', t.card).appendChild(document.createElement('em'));
     em.textContent = text;
-    em.className = bad ? 'bad' : t.card.classList.contains('busy') ? 'busy' : '';
+    em.className = bad ? 'bad' : t.card.matches('.busy,.waits') ? 'busy' : '';
   };
   // The shop's address, where there is room for it: not in one of the two narrow panes of a phone.
   const address = () => (G.W < 600 && shop.pane !== 's' ? '' : 'shop.example.com');
   // The ring: amber runs while it works, green closes when it is live, red stands when it failed.
   const ring = (t, how) => {
-    t.card.classList.remove('busy', 'live', 'bad');
+    t.card.classList.remove('busy', 'live', 'bad', 'waits');
     if (!how) return;
     void t.card.offsetWidth;
     t.card.classList.add(how);
@@ -409,22 +411,41 @@
   };
   const place = (k, text, button, act) => {
     const el = pane[k].place, b = $('button', el);
-    if (!button && el.contains(document.activeElement)) ways.delete.focus({ preventScroll: true });
+    if (!button && el.contains(document.activeElement)) (pressed ?? Object.values(ways)[0]).focus({ preventScroll: true });
     el.classList.toggle('on', !!button);
     if (!button) return;
     $('span', el).textContent = text;
     b.textContent = button;
+    b.className = text ? '' : 'quiet';
     b.onclick = act;
   };
-  const lines = () => {
-    front.classList.toggle('off', now.deleted);
-    back.classList.toggle('off', now.deleted || !now.copy || !now.synced);
+  // A card that runs and cannot do its work says what it waits for.
+  const waiting = (t, for_, else_) => {
+    if (t.card.classList.contains('busy')) return;
+    t.card.classList.toggle('waits', !!for_);
+    line(t, for_ || else_);
+  };
+  // The rest of the map follows from what is true: the lines, what the cards say, and the room for a
+  // standby where there is none. A standby is a service of its own: it goes with its database, and a
+  // person adds it again.
+  const tell = () => {
+    const alone = KEYS.filter((k) => on[k]).length === 1, free = now.db === 'p' ? 'b' : 'p';
+    const small = (t) => G.W < 600 && t.pane !== 's';
+    front.classList.toggle('off', now.deleted || !on[now.db] || !on[shop.pane]);
+    back.classList.toggle('off', now.deleted || !now.copy || !now.synced || !on[now.db] || !on[now.copy]);
+    if (now.shop) waiting(shop, on[shop.pane] && (now.waits || !databaseUp()) ? (small(shop) ? 'Waiting' : 'Waiting for postgres') : '', address());
+    for (const k of now.deleted ? [] : [now.db, now.copy]) if (k) waiting(unit[k], on[k] && alone ? (small(unit[k]) ? 'Waiting' : 'Needs one more server') : '', '');
+    if (now.deleted) return;
+    place(now.db);
+    if (!now.copy && !now.copying && databaseUp() && on[free]) place(free, '', 'Add Standby', () => run((t) => addStandby(t, free)));
+    else place(free);
   };
 
   // --- the voice: the headline and the sentence under it ----------------------------------------
 
   const head = document.getElementById('say'), why = document.getElementById('why'), told = document.getElementById('told');
-  let word = 0, placed = 0, figure = null;
+  let pressed = null; // the way pressed last: where the keyboard goes back to
+  let word = 0, placed = 0, figure = null, touched = false;
   // A headline comes in two halves, which stand on two lines in an upright window. Only what is new
   // moves: a sentence that stays under the next headline stands still.
   const say = (a, b, text, aloud = `${a} ${b} ${text}`) => {
@@ -435,7 +456,7 @@
       placed = id;
     };
     figure = null;
-    told.textContent = aloud;
+    if (touched) told.textContent = aloud;
     for (const el of [head, why]) el.getAnimations().forEach((x) => x.cancel());
     if (calm.matches || !parts.length) return put();
     const gone = parts.map((el) => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-.1em)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }));
@@ -446,11 +467,11 @@
       parts.forEach((el) => el.animate([{ opacity: 0, transform: 'translateY(.16em)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: el === why ? 60 : 0, easing: OUT, fill: 'backwards' }));
     };
   };
-  // Counts the seconds in the headline, from two on: one would be a second and no seconds.
+  // Counts the seconds in the headline, from ten on: with one digit the line would stand off its middle.
   const tick = async (t, to, ms, mid, then) => {
     await t(calm.matches ? 500 : 130);
-    for (let i = calm.matches ? to : 2; i <= to; i++) {
-      figure = i < 10 ? `\u2007${i}` : `${i}`;
+    for (let i = calm.matches ? to : 10; i <= to; i++) {
+      figure = `${i}`;
       if (placed === word) head.firstChild.textContent = figure;
       if (mid === i) then();
       if (!calm.matches) await t(ms);
@@ -480,6 +501,8 @@
   };
   // An order is written to the database, then to its standby; only then it counts.
   const order = async () => {
+    // Not while the line swings over to the other database.
+    while (Math.abs(aim.to - aim.v) > 0.01) await new Promise((ok) => setTimeout(ok, 120));
     await send(along(uses), 760);
     if (!databaseUp()) return;
     if (now.copy && now.synced && on[now.copy] && getComputedStyle(back).display !== 'none') {
@@ -490,17 +513,17 @@
     now.orders++;
     count();
   };
+  // Visitors come from above, one after the other on one way in.
   const visitor = async () => {
-    const r = rect(shop), end = [r.x + r.w * (0.3 + Math.random() * 0.4), r.y + 5];
-    const from = [r.x + r.w / 2 + (Math.random() - 0.5) * Math.min(r.w * 1.4, G.W - 40), Math.min(G.pane[shop.pane].y, 90) - G.sky * (0.8 + Math.random() * 0.3)];
-    await send(curve(from, [from[0], from[1] + (end[1] - from[1]) * 0.6], [end[0], from[1] + (end[1] - from[1]) * 0.4], end), 900);
+    const r = rect(shop), x = r.x + r.w / 2, end = [x, r.y + 5], top = G.pane[shop.pane].y - G.sky;
+    await send(Array.from({ length: 9 }, (_, i) => [x, top + (end[1] - top) * ease(i / 8), Math.min(1, i / 2)]), 760);
     if (!shopUp() || !(databaseUp() || now.waits)) return bounce(end);
     if (now.waits) return void now.held++;
     return order();
   };
   let seen = true;
   const flow = () => {
-    setTimeout(flow, 360 + Math.random() * 460);
+    setTimeout(flow, 620 + Math.random() * 620);
     if (seen && !document.hidden && !calm.matches && KEYS.some((k) => on[k])) visitor();
   };
 
@@ -523,8 +546,6 @@
     for (const k of KEYS) pane[k].grow.go(k !== 's' && k === shop.pane ? 1 : 0);
     for (const k of ['p', 'b']) {
       pane[k].dy.go(0);
-      if (k === now.db && now.deleted) continue;
-      place(k);
       // A standby that was still being copied is none yet.
       if (k !== now.db && !now.copy && !unit[k].fall) hide(unit[k]);
     }
@@ -532,12 +553,13 @@
       if (t.card.classList.contains('busy')) { ring(t); line(t, t === shop ? address() : ''); }
       lean(t);
     }
-    Object.assign(now, { waits: false, held: 0 });
+    Object.assign(now, { waits: false, held: 0, copying: null });
+    tell();
   };
   const lean = (t, r = 0, y = 0) => { if (!t.fall && t.o.to) { t.r.go(r); t.y.go(y); } };
 
   const ways = Object.fromEntries([...stage.querySelectorAll('[data-way]')].map((b) => [b.dataset.way, b]));
-  const done = (way) => ways[way].classList.add('done');
+  const done = (way) => ways[way]?.classList.add('done');
   // The keyboard goes to the question, and back to where it came from.
   let keys = false;
   addEventListener('keydown', () => { keys = true; }, true);
@@ -555,7 +577,7 @@
     if (shop.pane !== 's') { hide(shop); for (const k of ['p', 'b']) pane[k].grow.go(0); await t(180); stand(shop, 's', 0); line(shop, address()); show(shop, 0); }
     Object.assign(now, { copy: other, old: null, synced: true, deleted: false, answers: true, shop: true });
     for (const k of ['p', 'b']) { place(k); ring(unit[k]); line(unit[k]); }
-    lines();
+    tell();
     count();
     if (broken) await t(calm.matches ? 0 : 260);
   };
@@ -572,12 +594,12 @@
     line(next, 'Building · 0:01');
     show(next, -30);
     for (let s = 3; s <= 41; s += 2) { await t(58); line(next, `Building · 0:${String(s).padStart(2, '0')}`); }
-    const r = rect(next), top = rect(shop).y, wait = [r.x + r.w + 12, r.y + r.h / 2], inside = [r.x + r.w - 60, r.y + r.h / 2];
+    const r = rect(next), top = rect(shop).y, wait = [Math.min(r.x + r.w + 12, G.W - 11), r.y + r.h / 2], inside = [r.x + r.w - 60, r.y + r.h / 2];
     const at = ([x, y], o = 1) => ({ transform: `translate(${x * G.u}px,${y * G.u}px)`, opacity: o });
     const move = (frames, ms, easing = OUT) => { us.getAnimations().forEach((a) => a.cancel()); return us.animate(frames, { duration: calm.matches ? 1 : ms, easing, fill: 'forwards' }); };
     line(next, 'Its first visitor is Servera');
     const x = r.x + r.w * 0.74;
-    move(curve([x, top - G.top - G.sky], [x, top - G.top], [wait[0] + 26, r.y - 60], wait).map(([a, b, o]) => at([a, b], o)), 900, 'cubic-bezier(.4,0,.3,1)');
+    move(curve([x, top - G.top - G.sky], [x, top - G.top], [wait[0] + Math.min(26, G.W - wait[0] - 11), r.y - 60], wait).map(([a, b, o]) => at([a, b], o)), 900, 'cubic-bezier(.4,0,.3,1)');
     await t(980);
     for (const page of ['/', '/cart', '/checkout']) {
       move([at(wait), at(inside)], 220, 'ease-in');
@@ -590,7 +612,7 @@
     }
     ring(next, 'bad');
     line(next, '/checkout answers 500', true);
-    move([at(inside), at([wait[0] + 26, wait[1] - 10]), at(wait)], 420);
+    move([at(inside), at([Math.min(wait[0] + 26, G.W - 11), wait[1] - 10]), at(wait)], 420);
     say('Nobody', 'saw it.', 'Not switched: /checkout answers 500 on the new version. Visitors still have the version before.');
     await t(2600);
     move([at(wait), at([wait[0] + 40, wait[1] - 120], 0)], 500, 'ease-in');
@@ -608,7 +630,7 @@
     const { db, copy } = now;
     now.deleted = true;
     now.copy = null;
-    lines();
+    tell();
     drop(unit[db], db === 'p' ? -1 : 1);
     place(db, 'postgres deleted', 'Put Back', () => run((t2) => putBack(t2, way)));
     offer($('button', pane[db].place));
@@ -623,45 +645,43 @@
     show(unit[db], 40);
     ring(unit[db], 'live');
     now.deleted = false;
-    now.answers = true;
-    lines();
-    say('Every row', 'is back.', `It was stopped, not restored from a backup: ${num(now.orders)} orders before, ${num(now.orders)} now.`);
+    now.answers = KEYS.filter((k) => on[k]).length > 1;
+    tell();
+    say('Every row', 'is back.', `It was stopped, not restored from a backup. All ${num(now.orders)} orders are where they were.`);
     done(way);
     await t(2600);
-    if (!on[shop.pane] && KEYS.filter((k) => on[k]).length > 1) return again(t);
-    await addStandby(t);
+    if (!on[shop.pane] && now.answers) return again(t);
     await finale(t);
   };
-  // A database's standby is a service of its own: it goes with the database and is added again.
-  const addStandby = async (t) => {
-    const k = now.db === 'p' ? 'b' : 'p', b = $('button', pane[k].place);
-    if (!on[k] || now.copy) return;
-    place(k, '', 'Add Standby', () => {});
-    await t(1100);
-    b.classList.add('press');
-    await t(180);
-    b.classList.remove('press');
-    place(k);
+  const addStandby = async (t, k) => {
+    now.copying = k;
+    tell();
     rename(k, true);
     ring(unit[k], 'busy');
     line(unit[k], 'Copying');
     show(unit[k], 0);
+    const disk = $('.disk span', unit[k].el);
+    glide(calm.matches ? 0 : 1600, (q) => { if (now.copying === k) disk.textContent = num(Math.round(now.orders * q)); });
     await t(1700);
     line(unit[k]);
     ring(unit[k], 'live');
-    Object.assign(now, { copy: k, old: null, synced: true });
-    lines();
+    Object.assign(now, { copy: k, copying: null, old: null, synced: true });
+    tell();
     count();
+    await finale(t);
   };
 
   // --- let an agent loose -----------------------------------------------------------------------
 
-  const ask = $('.ask'), no = $('.no', ask), yes = $('.yes', ask);
+  const ask = $('.ask');
+  const open = (is) => { ask.classList.toggle('open', is); stage.classList.toggle('asks', is); };
   const close = () => {
-    if (ask.contains(document.activeElement)) ways.agent.focus({ preventScroll: true });
-    ask.classList.remove('open');
+    if (!ask) return;
+    const held = ask.contains(document.activeElement);
+    open(false);
+    if (held) ways.agent.focus({ preventScroll: true });
   };
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && ask.classList.contains('open')) no.click(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && ask?.classList.contains('open')) $('.no', ask).click(); });
   // What it says stays on the map, also near its right edge.
   const speak = (text) => {
     agent.tag.textContent = text;
@@ -689,18 +709,22 @@
     ring(unit[now.db], 'busy');
     line(unit[now.db], G.W < 600 ? 'Waiting' : 'Waiting for your yes');
     speak('Agent');
-    ask.classList.add('open');
-    offer(no);
+    open(true);
+    offer($('.no', ask));
     say('It has to', 'ask you.', 'Deleting a database waits for a person’s yes.');
-    const answer = await new Promise((ok) => { no.onclick = () => ok(false); yes.onclick = () => ok(true); });
+    const answer = await Promise.race([
+      new Promise((ok) => { for (const way of ['no', 'yes']) $(`.${way}`, ask).onclick = () => ok(way); }),
+      t(600000).then(() => 'none'),
+    ]);
     close();
     ring(unit[now.db]);
     line(unit[now.db]);
-    if (answer) {
+    if (answer === 'yes') {
       agent.o.go(0);
       return remove(t, 'You said', 'yes.', 'Even so, postgres is kept for seven days, with its data.', 'agent');
     }
-    say('You said', 'no.', 'The agent is told not to try another way.');
+    if (answer === 'no') say('You said', 'no.', 'postgres stays. The agent is told not to try another way.');
+    else say('Nobody', 'answered.', 'So it was refused, and nothing was changed.');
     agent.x.go(p.x + p.w / 2 + inner * p.w * 0.3);
     agent.y.go(p.y + p.h + 44);
     speak('OK. I’ll fix the migration.');
@@ -720,44 +744,46 @@
     for (const t of [unit.p, unit.b, shop]) if (t.pane === k) t.el.classList.toggle('off', !is);
     cable[k].plug.setAttribute('aria-label', `${is ? 'Pull the plug of' : 'Plug in'} ${NAME[k]}`);
     document.documentElement.classList.toggle('out', KEYS.every((x) => !on[x]));
+    tell();
     if (who !== play) run((t) => settle(t, k, is));
   };
   const settle = async (t, k, is) => {
     const left = KEYS.filter((x) => on[x]);
     if (now.copy && !on[now.copy]) now.synced = false;
     await t(calm.matches ? 0 : 160);
-    if (!left.length) { now.answers = false; return say('That one', 'is on you.', 'Plug one back in.'); }
-    if (left.length === 1) { now.answers = false; return say('It takes', 'two.', 'One server alone never decides that the others are gone. Plug one back in.'); }
+    now.answers = left.length > 1;
+    tell();
+    if (!left.length) return say('That one', 'is on you.', 'Plug one back in.');
+    if (left.length === 1) return say('It takes', 'two.', 'One server alone never decides that the others are gone. Plug one back in.');
     if (!now.deleted && !on[now.db]) {
       if (now.copy && on[now.copy] && now.synced) return takeover(t);
       return say('It waits', 'for you.', `postgres has its newest rows on ${NAME[now.db]}. Plug that one back in.`);
     }
-    now.answers = true;
     if (!on[shop.pane]) return again(t);
-    if (now.deleted && is) return say(NAME[k], 'is back.', k === shop.pane ? 'shop starts again, too.' : 'What you delete is kept for seven days, with its data.');
-    lines();
-    if (!is) return now.copy === k ? without(t) : say('Nobody', 'noticed.', `${NAME[k]} held nothing that runs.`);
-    say(NAME[k], 'is back.',
-      k === now.old ? 'Its old database does not start: two must never take orders at once. It takes a standby.'
+    if (now.deleted && is) return say('It is', 'back.', k === shop.pane ? 'shop starts again, too.' : 'What you delete is kept for seven days, with its data.');
+    if (!is) return now.copy === k ? without(t) : say('Nobody', 'noticed.', 'Nothing ran on that one.');
+    say('It is', 'back.',
+      k === now.old ? 'Its old database stays off: two must never take orders at once.'
       : k === now.copy ? 'Its copy catches up, and every order waits for it again.'
       : k === now.db ? 'postgres starts again where it stopped.'
       : k === shop.pane ? 'shop starts again, too.'
       : 'Nothing moves back by itself.');
-    if (!now.copy) return addStandby(t);
-    if (!on[now.copy] || now.synced) return;
+    if (!now.copy || !on[now.copy] || now.synced) return;
     ring(unit[now.copy], 'busy');
     line(unit[now.copy], 'Catching up');
     await t(1500);
     line(unit[now.copy]);
     ring(unit[now.copy], 'live');
     now.synced = true;
-    lines();
+    tell();
     count();
   };
   const takeover = async (t) => {
     const from = now.db, to = now.copy;
     now.answers = false;
-    say('\u20070', 'seconds.', `${NAME[from]} is gone. The two servers left agree on it, and the standby takes over.`, `${NAME[from]} is gone. The two servers left agree on it, and the standby takes over.`);
+    const text = 'One server is gone. The other two agree, and the standby takes over.';
+    tell();
+    say('10', 'seconds.', text, text);
     await tick(t, 37, 92, 15, () => { ring(unit[to], 'busy'); line(unit[to], 'Taking over'); });
     Object.assign(now, { db: to, copy: null, old: from, answers: true });
     hide(unit[from]);
@@ -765,19 +791,20 @@
     line(unit[to]);
     ring(unit[to], 'live');
     aim.go(to === 'b' ? 1 : 0);
-    lines();
-    say('37', 'seconds.', 'The median of 189 takeovers in a 72-hour test. No confirmed write was lost. In beta.');
+    tell();
+    say('37', 'seconds.', 'The median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.');
     done('plug');
     if (!on[shop.pane]) { await t(3000); return again(t); }
     await finale(t);
   };
   const without = async (t) => {
-    const k = now.copy, text = `${NAME[k]} held only the copy. postgres goes on without it, and brings it up to date when it is back.`;
+    const text = 'That one held only the copy. postgres goes on without it, and brings it up to date when it is back.';
     now.waits = true;
-    lines();
+    tell();
     say('One', 'moment.', text);
     await t(1700);
     now.waits = false;
+    tell();
     say('Orders', 'go on.', text, 'Orders go on.');
     for (; now.held > 0; now.held--) { order(); await t(70); }
     done('plug');
@@ -787,7 +814,7 @@
     const k = [now.copy, now.db, 'p', 'b'].find((x) => x && on[x]), from = shop.pane;
     const text = `shop keeps nothing on its disk, so it starts again on ${NAME[k]}, from a copy of its image.`;
     now.shop = false;
-    lines();
+    tell();
     say('A few', 'minutes.', text);
     await t(2400);
     hide(shop);
@@ -803,9 +830,9 @@
     ring(shop, 'live');
     line(shop, address());
     now.shop = true;
+    tell();
     say('Open', 'again.', text, 'Open again.');
     done('plug');
-    if (!now.deleted) await addStandby(t);
     await finale(t);
   };
 
@@ -822,7 +849,7 @@
 
   // --- hands -----------------------------------------------------------------------------------
 
-  let touched = false, peeps = false;
+  let peeps = false;
   const start = {
     ship,
     delete: async (t) => { await heal(t); await remove(t, 'Gone.', 'For now.', 'What you delete is kept for seven days, with its data.', 'delete'); },
@@ -844,7 +871,7 @@
     plug: (is) => cable[now.db].peek.go(is ? 9 : 0),
   };
   for (const [way, b] of Object.entries(ways)) {
-    b.addEventListener('click', () => { touched = true; peeps = false; run(start[way]); });
+    b.addEventListener('click', () => { touched = true; peeps = false; pressed = b; run(start[way]); });
     for (const is of [true, false]) b.addEventListener(is ? 'pointerenter' : 'pointerleave', (e) => { if (e.pointerType === 'mouse' && !calm.matches) nudge[way](is); });
   }
 
@@ -907,6 +934,108 @@
   };
   for (const k of KEYS) grip(cable[k]);
 
+  // --- a second to go back to -------------------------------------------------------------------
+  // The line of seconds follows the hand and comes to rest on one of them. Second 0 is the mistake:
+  // there is nothing after it to go to, and before it every order is there.
+
+  const time = document.getElementById('second'), track = $('.seconds', time), dots = $('div', track), mistake = $('p', track);
+  const clock = $('.clock', time), sum = $('.count b', time);
+  const at = spring(-2, 210, 27), HOUR = 3600;
+  let second = -1, gap = 1, counted = 48231, counting = 0, film = true;
+  // The shop sells about one a second, not evenly.
+  const orders = (n) => {
+    let left = n < 0 ? 48231 : 0;
+    for (let i = 1; i < -n; i++) left -= [1, 0, 2, 1, 1, 0, 3, 1, 0, 1][i % 10];
+    return left;
+  };
+  const write = (n) => { counted = n; sum.textContent = num(n); };
+  const choose = (n) => {
+    if (n === second) return;
+    const turns = !n !== !second, from = counted;
+    second = n;
+    clock.textContent = new Date(Date.UTC(2000, 0, 1, 14, 2, 7 + n)).toISOString().slice(11, 19);
+    time.classList.toggle('lost', !n);
+    track.setAttribute('aria-valuenow', n);
+    track.setAttribute('aria-valuetext', `${clock.textContent}, ${n ? num(orders(n)) : 'no'} orders`);
+    if (calm.matches || !turns) { if (calm.matches || !counting) write(orders(n)); return; }
+    // All of them go, or come back, and that is seen: it ends at the second that is chosen by then.
+    const id = ++counting;
+    glide(520, (q) => {
+      if (id !== counting) return;
+      write(Math.round(from + (orders(second) - from) * (1 - (1 - q) ** 3)));
+      if (q === 1) counting = 0;
+    });
+  };
+  const slide = () => {
+    const x = -at.v * gap;
+    dots.style.transform = `translateX(${(x % gap).toFixed(2)}px)`;
+    mistake.style.transform = `translateX(${x.toFixed(2)}px)`;
+    choose(Math.max(-HOUR, Math.min(0, Math.round(at.v))) || 0);
+  };
+  const reach = (n) => { film = false; at.go(Math.max(-HOUR, Math.min(0, Math.round(n)))); };
+  const go = $('.go', time), press = document.createElement('button');
+  press.type = 'button';
+  press.textContent = go.textContent;
+  go.replaceChildren(press);
+  // Pressed before the mistake was made: the second before it.
+  press.addEventListener('click', () => reach(film ? -1 : at.to - 1));
+  for (const [name, value] of Object.entries({ role: 'slider', tabindex: 0, 'aria-label': 'The second to go back to', 'aria-valuemin': -HOUR, 'aria-valuemax': 0 })) track.setAttribute(name, value);
+  track.removeAttribute('aria-hidden');
+  track.addEventListener('keydown', (e) => {
+    const to = { ArrowLeft: at.to - 1, ArrowDown: at.to - 1, ArrowRight: at.to + 1, ArrowUp: at.to + 1, PageDown: at.to - 10, PageUp: at.to + 10, Home: -HOUR, End: 0 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    reach(to);
+  });
+  let drag = null;
+  track.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    track.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, v: at.v, far: 0, trail: [] };
+  });
+  track.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    drag.far = Math.max(drag.far, Math.abs(dx));
+    if (drag.far < 4) return;
+    film = false;
+    track.classList.add('held');
+    drag.trail = [...drag.trail.filter((q) => e.timeStamp - q.t < 90), { t: e.timeStamp, x: e.clientX }];
+    const to = drag.v - dx / gap;
+    at.set(Math.max(-HOUR, to > 0 ? to * 0.18 : to));
+  });
+  const leave = (e) => {
+    if (!drag) return;
+    const { far, trail } = drag, a = trail[0], b = trail.at(-1);
+    drag = null;
+    track.classList.remove('held');
+    // A tap goes to the second it touches; a throw goes on a little.
+    if (far < 4) { if (e.type === 'pointerup') reach(at.v + Math.round((e.clientX - innerWidth / 2) / gap)); return; }
+    reach(at.v - (b.t > a.t ? ((b.x - a.x) / (b.t - a.t)) * 170 / gap : 0));
+  };
+  track.addEventListener('pointerup', leave);
+  track.addEventListener('pointercancel', leave);
+  // Two fingers sideways on a trackpad are a hand, too.
+  let rests = 0;
+  track.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    film = false;
+    at.set(Math.max(-HOUR, Math.min(0, at.v + e.deltaX / gap)));
+    clearTimeout(rests);
+    rests = setTimeout(() => reach(at.v), 120);
+  }, { passive: false });
+  // When it is first seen, the mistake is made.
+  new IntersectionObserver(async ([e], watch) => {
+    if (!e.isIntersecting) return;
+    watch.disconnect();
+    for (const n of calm.matches ? [0] : [-1, 0]) {
+      if (!calm.matches) await new Promise((ok) => { setTimeout(ok, 950); });
+      if (film) at.go(n);
+    }
+    film = false;
+  }, { threshold: 0.6 }).observe(time);
+
   // --- the last scene: plugging in is copying the line, and copying is plugging in ----------------
 
   const copy = $('.line button', yard), wait = { el: $('.unit', yard), o: null };
@@ -933,6 +1062,7 @@
       s.measure();
       s.el.querySelectorAll('.lines,.cables').forEach((el) => el.setAttribute('viewBox', `0 0 ${s.W} ${s.H}`));
     }
+    gap = parseFloat(getComputedStyle(dots).backgroundSize) || gap;
     for (const c of cables) { if (c.in) c.place(); else if (c === mine) loosen(); c.stir(); }
     draw();
   };
@@ -946,7 +1076,8 @@
     s.classList.add('live');
   }
   flow();
-  // Untouched, the first plug slips a little, twice. Then it falls, as things do.
+  // Untouched, the first plug slips a little, twice. Then it falls, as things do. Nobody asked for it,
+  // so nothing is said aloud.
   let idle = 0;
   for (const e of ['pointermove', 'pointerdown', 'keydown', 'scroll']) addEventListener(e, () => { idle = 0; }, { passive: true, capture: true });
   const slip = (second) => {
@@ -957,7 +1088,7 @@
         cable.p.peek.go(11);
         setTimeout(() => { if (!touched) cable.p.peek.go(0); }, 260);
       }
-      if (idle >= 18 && scrollY < 60) { touched = true; return run(start.plug); }
+      if (idle >= 18 && scrollY < 60) return run(start.plug);
     }
     setTimeout(slip, 1000, second + 1);
   };

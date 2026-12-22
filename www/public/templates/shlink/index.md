@@ -17,7 +17,7 @@ Generated for it: INITIAL_API_KEY, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-No accounts: it is an API. Open app.getshlink.org (Shlink's web client, which runs in your browser), add a server with this service's URL and the API key, INITIAL_API_KEY in its Variables tab. Shlink saves the key on its first start only, so changing the variable later does not rotate it; make new keys with servera ssh -s Shlink -- shlink api-key:generate. Set GEOLITE_LICENSE_KEY (a free MaxMind key) to see where visits come from.
+No accounts: it is an API. Open app.getshlink.org (Shlink's web client, which runs in your browser), add a server with this service's URL and the API key, INITIAL_API_KEY in its Variables. Shlink saves the key on its first start only, so changing the variable later does not rotate it; make new keys with servera ssh -s Shlink -- shlink api-key:generate. Set GEOLITE_LICENSE_KEY (a free MaxMind key) to see where visits come from.
 
 ## Start it
 

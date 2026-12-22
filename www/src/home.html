@@ -2,12 +2,12 @@
 <section class="screen first">
   <div class="voice">
     <h1 id="say"><span>Go ahead.</span> <span>Break it.</span></h1>
-    <p id="why">Servera runs your apps and databases on your own servers, with a way back.</p>
+    <p id="why">An open-source alternative to Railway, on your own servers, with a way back.</p>
   </div>
   <p class="sr" id="told" role="status"></p>
   <div class="room">
     <div class="stage" id="stage">
-      <p class="sr">A small company on three servers of its own: a shop on frankfurt, its Postgres database on paris, and a standby of the database on helsinki.</p>
+      <p class="sr">An example: a small company on three servers of its own. A shop runs on frankfurt, its Postgres database on paris, and a standby of the database on helsinki.</p>
       {{STILL}}
       <div class="pane p"><i></i><b>paris</b><em>Cannot reach</em></div>
       <div class="pane s"><i></i><b>frankfurt</b><em>Cannot reach</em></div>
@@ -24,12 +24,15 @@
       <div class="agent" aria-hidden="true"><svg viewBox="0 0 20 22"><path d="M2 1.6 17.6 12.2l-7.4 1.2-4.6 6.2z"/></svg><span></span></div>
 
       <div class="pill">
-        <div class="ways" role="group" aria-label="Ways to break it">
-          <button type="button" data-way="ship"><span>Ship a broken version</span><span>Bad deploy</span></button>
-          <button type="button" data-way="delete"><span>Delete the database</span><span>Delete</span></button>
-          <button type="button" data-way="agent"><span>Let an agent loose</span><span>Agent</span></button>
-          <button type="button" data-way="plug"><span>Pull the plug</span><span>Unplug</span></button>
-        </div>
+        <!-- The ways to break it, a line each: its key in home.js, its name, its name on a phone, and
+             the answer in words, for a page without the script and for index.md. A line taken out
+             takes that way off the page, and home.js needs no change. -->
+        {{WAYS
+        ship   | Ship a broken version | Ship a bug   | Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
+        delete | Delete the database   | Delete DB    | What you delete is kept for seven days, with its data. Put Back, and every row is there.
+        agent  | Let an agent loose    | Run an agent | It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
+        plug   | Pull the plug         | Unplug       | The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.
+        }}
         {{LINE}}
       </div>
 
@@ -40,38 +43,44 @@
       <div class="place p"><span></span><button type="button"></button></div>
       <div class="place b"><span></span><button type="button"></button></div>
 
-      <div class="ask" role="dialog" aria-label="On your phone">
+      {{WITH agent}}
+      <div class="ask" role="dialog" aria-labelledby="asked">
         <div>
           {{MARK}}
-          <p><b>Your agent wants to delete postgres</b>2.1 GB, 12 tables. shop uses it. <span>Last tested backup: 2 days ago.</span></p>
+          <h2 id="asked">Your agent wants to delete postgres</h2>
+          <p><span>2.1 GB, 12 tables</span> <span>shop uses it</span> <span>Last tested backup: 2 days ago</span></p>
           <button type="button" class="no">Don’t Allow</button>
           <button type="button" class="yes">Allow Once</button>
+          <small>Without an answer it is refused after ten minutes</small>
         </div>
       </div>
+      {{/WITH}}
     </div>
   </div>
 </section>
 <noscript>
-<section class="days">
+<section class="words">
   <h2>What breaks, and what happens.</h2>
   <dl>
-    <div><dt>Ship a broken version.</dt><dd>Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.</dd></div>
-    <div><dt>Delete the database.</dt><dd>What you delete is kept for seven days, with its data. Put Back, and every row is there.</dd></div>
-    <div><dt>Let an agent loose.</dt><dd>It has to ask you. Deleting a database waits for a person’s yes, on your phone.</dd></div>
-    <div><dt>Pull the plug.</dt><dd>The two servers left agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. In beta.</dd></div>
+    {{ANSWERS}}
   </dl>
 </section>
 </noscript>
-<section class="days">
-  <h2>On quiet days.</h2>
-  <dl>
-    <div><dt>It deploys.</dt><dd>Any Git repository, image, folder or Compose file, or one of <a href="/templates/">{{COUNT}} templates</a>.</dd></div>
-    <div><dt>It tries your backups.</dt><dd>A weekly test restores your database backups, and counts what came back.</dd></div>
-    <div><dt>It goes back in time.</dt><dd>Postgres, MySQL and MariaDB, to any second of the past few days.</dd></div>
-    <div><dt>It moves you in.</dt><dd>A whole project <a href="{{DOCS}}/guides/import-from-railway">from Railway</a>, with its databases and a way back.</dd></div>
-    <div><dt>It is where you are.</dt><dd>Browser, Mac, iPhone, terminal. And MCP for <a href="{{DOCS}}/guides/agents">your agents</a>.</dd></div>
-    <div><dt>It costs nothing.</dt><dd>No meter, no paid tier. Even single sign-on is free.</dd></div>
-  </dl>
+<section class="screen time" id="second">
+  <div class="voice">
+    <h2><span>You forgot the WHERE.</span> <span class="go">Go back one second.</span></h2>
+    <p>Postgres, MySQL and MariaDB: <a href="{{DOCS}}/guides/backups#point-in-time-recovery-postgres">any second of the past seven days</a>, beside the live database.</p>
+  </div>
+  <div class="moment">
+    <p class="sr">An example: at 14:02:06 there were 48,231 orders. One second later, after DELETE FROM orders without a WHERE, there were none.</p>
+    <p class="clock" aria-hidden="true">14:02:06</p>
+    <div class="seconds" aria-hidden="true"><div></div><p><i></i><code>DELETE FROM orders;</code></p></div>
+    <p class="count" aria-hidden="true"><b>48,231</b> orders</p>
+  </div>
+</section>
+<section class="facts">
+  <p>Deploy from Git, an image, a Compose file or one of <a href="/templates/">{{COUNT}}&nbsp;templates</a>. Every week a test <a href="{{DOCS}}/guides/backups#test-restores">restores your database backups</a>. A&nbsp;whole project <a href="{{DOCS}}/guides/import-from-railway">moves in from Railway</a>, with its data.</p>
+  <p>Pay for your servers. <span>No meter, no paid tier.</span></p>
 </section>
 <section class="screen last" id="start">
   <div class="voice">

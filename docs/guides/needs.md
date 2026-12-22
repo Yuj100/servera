@@ -36,7 +36,7 @@ the installation.
 | Services, servers, disks, memory, RAID and disk health | as it happens, at most 30 seconds later |
 | Requests that fail (5xx), per service | every 30 seconds: ten or more, and a tenth of all, in the last 10 minutes |
 | Your domains: the DNS record, the certificate and a connection | every 10 minutes |
-| Backups: each schedule, the off-site copy, the weekly test restore | when they run |
+| Backups: each schedule, the copy elsewhere, the weekly test restore | when they run |
 | Disk space | a forecast from the last days, shown when a disk fills up within 14 days |
 | Alerts you set, cron jobs, webhooks and channels that do not deliver | as it happens |
 | Variables, image updates and old database versions | when a project changes, and every 10 minutes |

@@ -76,10 +76,10 @@ revokes the old one immediately and redeploys the services that reference the bu
 
 ## Off-site copies and restore
 
-When a backup target is configured (Settings → Backups), every bucket is copied there **every
-hour**: new and changed objects only, each encrypted with the installation's recovery key, plus an
-encrypted manifest of the bucket's objects. Objects deleted from the bucket stay in the copy for 30
-days. **Copy now** in the Bucket tab runs it immediately.
+With [copies elsewhere](backups.md#copies-elsewhere) set up (Settings → Backups), every bucket is
+copied there **every hour**: new and changed objects only, each encrypted with the installation's
+recovery key, plus an encrypted manifest of the bucket's objects. Objects deleted from the bucket stay
+in the copy for 30 days. **Copy now** in the Bucket tab runs it immediately.
 
 **Restore from copy** writes every object of the copy back into the bucket (replacing objects with
 the same name, keeping the others). After losing a server, restore the control plane first

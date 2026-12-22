@@ -26,7 +26,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
   deploys, automatic rollback of a database deploy that does not start, cron services, TCP proxies.
 - **Databases that are safe to depend on**: PostgreSQL 16–18 with about 95 extensions (pgvector,
   PostGIS, TimescaleDB, pg_cron…), MySQL and MariaDB LTS releases, Redis on Valkey with JSON, search
-  and Bloom filters (or Redis itself, with time series and vector sets), MongoDB. Daily backups with off-site copies, weekly restore drills,
+  and Bloom filters (or Redis itself, with time series and vector sets), MongoDB. Daily backups with off-site copies, weekly test restores,
   point-in-time recovery for Postgres, verified rebuilds and upgrades, and a check that refuses an
   image that cannot open your data.
 - **Private networking that does not break clients**: every service keeps one stable private name

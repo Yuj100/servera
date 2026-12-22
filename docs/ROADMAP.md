@@ -180,7 +180,7 @@ lists what is done (✅) and what remains.
   them out ([variables guide](guides/variables.md#sealed-variables), [ADR 0051](adr/0051-sealed-variables.md))
 - ✅ Private container registries per workspace or namespace, used for every pull and the update check
   ([images guide](guides/images.md#private-registries), [ADR 0050](adr/0050-private-registries.md))
-- ✅ Automated restore drills (weekly, off-site copy first, alert on failure) ([backups](guides/backups.md#restore-drills))
+- ✅ Automatic test restores (weekly, from the copy elsewhere first, alert on failure) ([backups](guides/backups.md#test-restores))
 - ✅ Stored metrics history (7 days) for nodes and services
 - ✅ Notification channels (Slack, Discord, Telegram, email, webhook) and platform alerts
 - ✅ Signed multi-arch release images, CLI release binaries, upgrades with database backup and automatic

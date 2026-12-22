@@ -78,7 +78,7 @@ from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087
 
 - Each database is chosen on its own: Postgres from a backup, Redis empty, for example. Any
   successful logical backup of that database in the base environment can be chosen; take one first
-  from the database's Backups tab if there is none. Redis and Valkey are not offered: Servera
+  in the database's Backups if there is none. Redis and Valkey are not offered: Servera
   cannot restore their backups yet, so their previews start empty.
 - **The backup's data reaches the code of every pull request that gets a preview.** Prefer a backup
   of an environment whose data is anonymized, such as a staging environment kept for it. Pull
@@ -96,8 +96,8 @@ from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087
   what became of each seed.
 - A seeded database starts on the server that holds its backup's file, so the restore reads it
   there. When that server is offline or takes no new services (one behind a router), the
-  database starts elsewhere and the restore uses the backup's off-site copy
-  ([off-site storage](backups.md#off-site-storage)); without one, that database starts empty and
+  database starts on another one and the restore uses the backup's copy elsewhere
+  ([copies elsewhere](backups.md#copies-elsewhere)); without one, that database starts empty and
   the pull request's comment says why.
 
 ## Sleeping

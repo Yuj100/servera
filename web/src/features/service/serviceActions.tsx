@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Play, RotateCcw, Square, SquareTerminal, Sunrise, Trash2, Upload } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -34,6 +34,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
+  const stopping = useRef(false) // known before the button is busy, so a double click stops it once
   const say = (what: string) => {
     if (!shown) toast.success(what)
   }
@@ -95,8 +96,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
           confirmLabel="Stop"
           danger
           loading={cancel.isPending}
-          onConfirm={() =>
-            d &&
+          onConfirm={() => {
+            if (!d || stopping.current) return
+            stopping.current = true
             cancel.mutate(
               { id: d.id, serviceId: service.id },
               {
@@ -104,9 +106,10 @@ export function useServiceActions(projectId: string, environmentId: string, node
                   setAsk(null)
                   say(`${service.name} stopped`)
                 },
+                onSettled: () => (stopping.current = false),
               },
             )
-          }
+          }}
         />
         <DeleteServiceDialog
           service={service}

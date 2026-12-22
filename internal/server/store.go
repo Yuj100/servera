@@ -1798,10 +1798,13 @@ func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[u
 	return out, err
 }
 
-// LatestDeployments returns the newest deployment per service in an environment.
+// LatestDeployments returns one deployment per service in an environment: the one that serves, else the
+// one on its way, else the one that ended last.
 func (s *Store) LatestDeployments(ctx context.Context, envID uuid.UUID) ([]Deployment, error) {
+	// That one is not always the newest: a service can be stopped after its newest deployment failed.
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
-		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, created_at DESC`, envID)
+		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, (status = ANY($2)) DESC,
+			coalesce(finished_at, created_at) DESC, created_at DESC`, envID, shownAsDeployingStatuses())
 	if err != nil {
 		return nil, err
 	}

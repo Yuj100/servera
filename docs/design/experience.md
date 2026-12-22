@@ -353,13 +353,12 @@ Redeploy.
 
 ### Change
 
-A change is applied by **Deploy**. **Save for Later** keeps it: the service turns blue everywhere it
-appears until it is deployed. Review lists every change by service, with its running and its saved
-value, who made it and when, and **Put Back** for each. A value edited and put back is no change.
-Deploy makes them one change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with
-its note. **Discard** restores the running deployment's variables and settings and redeploys
-nothing; shared variables are not discarded from one service, since every service uses them ([ADR
-0018](../adr/0018-deployment-variable-snapshots.md)).
+A change is saved at once and applied by **Deploy**; until then the service is blue everywhere it
+appears. **Review** lists every change by service, with its running and its saved value, who made it
+and when, and **Put Back** for each. A value edited and put back is no change. Deploy makes them one
+change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with its note. **Discard All…**
+restores the running deployment's variables and settings and redeploys nothing; shared variables stay,
+since every service uses them ([ADR 0018](../adr/0018-deployment-variable-snapshots.md)).
 
 ### Domains
 

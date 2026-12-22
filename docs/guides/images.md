@@ -33,8 +33,8 @@ registry). A tag that moved shows up:
 
 - in the service's **Settings → Source** (a database's **Settings → Database**), under its image:
   **Newer image**, 9.7.4 → 9.7.5, with **Update**;
-- for a **database**, also as an amber "needs attention" item on its card, as it usually carries
-  security fixes.
+- for a **database**, also in amber on its card and its Overview (**A newer image is available**), as it
+  usually carries security fixes.
 
 **Update** deploys the newest image. A database restarts on it after the checks of the
 [databases guide](databases.md) (an image that cannot open the data is refused with the database left

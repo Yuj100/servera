@@ -143,7 +143,7 @@ again with every `servera up`: files with secrets stay here, tracked or not, and
 for. The link of the directory you name counts before that of the one you are in.
 
 To move a service, and its data, to another server: `servera service move --server
-tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
+mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
 ([Several servers](servers.md)).
 
@@ -155,7 +155,7 @@ servera add -r owner/repo --branch main  # from GitHub (private repos need the G
 servera add -i nginx:1.27 -s proxy       # from an image
 servera add -t n8n                       # a template: the app with its databases (-t list lists them)
 servera add -s web                       # empty; deploy it with `servera up`
-servera add -d postgres --server tayfuns-mac-studio   # on that server from the start (servera server list)
+servera add -d postgres --server mac-studio   # on that server from the start (servera server list)
 servera service source connect --repo owner/repo   # (re)connect a source
 servera templates                        # what -t and -d can add
 servera templates search redis

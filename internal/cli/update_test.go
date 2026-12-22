@@ -85,16 +85,16 @@ func TestUpdateNoticeQuiet(t *testing.T) {
 // A server is found by its ID or its name, in any case; an unknown one lists the servers there are.
 func TestResolveServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`[{"id":"a1","name":"ubuntu-16gb-fsn1-1"},{"id":"b2","name":"tayfuns-mac-studio"}]`))
+		_, _ = w.Write([]byte(`[{"id":"a1","name":"ubuntu-16gb-fsn1-1"},{"id":"b2","name":"mac-studio"}]`))
 	}))
 	defer srv.Close()
 	cl := &Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
-	for ref, want := range map[string]string{"b2": "b2", "tayfuns-mac-studio": "b2", "Tayfuns-Mac-Studio": "b2", "ubuntu-16gb-fsn1-1": "a1"} {
+	for ref, want := range map[string]string{"b2": "b2", "mac-studio": "b2", "Mac-Studio": "b2", "ubuntu-16gb-fsn1-1": "a1"} {
 		if got, err := resolveServer(t.Context(), cl, ref); err != nil || got != want {
 			t.Errorf("resolveServer(%q) = %q, %v; want %q", ref, got, err, want)
 		}
 	}
-	if _, err := resolveServer(t.Context(), cl, "mars"); err == nil || !strings.Contains(err.Error(), "tayfuns-mac-studio") {
+	if _, err := resolveServer(t.Context(), cl, "mars"); err == nil || !strings.Contains(err.Error(), "mac-studio") {
 		t.Errorf("an unknown server: %v", err)
 	}
 	body := map[string]any{}

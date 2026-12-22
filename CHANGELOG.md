@@ -189,6 +189,12 @@ you, and a way back for a week from every delete.
 - **A large backup made from the command line** was broken off after ten minutes, or when a proxy gave up
   waiting, and one that failed was said to be "Backed up". Backups, restores and test restores now go on
   by themselves, and the command says how they ended.
+- **A restore could run more than once.** The dashboard kept its request open until the data was back, and a
+  browser sends a request again by itself when its connection breaks: the backup was put back a second time,
+  over what had been written since. It is now asked for once and followed to its end, an import too.
+- **A deployment was called Live a moment before its address led to it,** so Open could still show the
+  version before.
+- **A build that finds the disk full says so,** and leads to the servers, instead of "closed pipe".
 - **Two services of a project with one name.** The command line and agents took the first. A name that is
   taken is refused, and between two that share one already you are asked which.
 - **A container that Docker could not start** made its deployment wait for minutes and then blamed the

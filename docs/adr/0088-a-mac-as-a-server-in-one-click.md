@@ -61,7 +61,7 @@ the installer brings Docker.
 ### 3. Joining
 
 1. The app asks the installation for a join command for a server **behind a router**, named after
-   the Mac (`tayfuns-mac-studio`), with the person's session (installation administrators only).
+   the Mac (`mac-studio`), with the person's session (installation administrators only).
 2. The helper creates and starts the VM with the CPUs, memory and disk the person chose (defaults:
    half the cores, a quarter of the memory up to 16 GB, 100 GB of disk, which grows only as used).
 3. It runs the join command in the VM and reports each step: downloading Ubuntu, starting,

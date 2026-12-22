@@ -18,7 +18,7 @@ Servera runs your apps and databases on your own servers, with a way back from a
 ## On quiet days
 
 - **It deploys.** Any Git repository, image, folder or Compose file, or one of [79 templates](https://servera.build/templates/).
-- **It tries your backups.** Every week it restores your database backups in a test, and counts what came back.
+- **It tries your backups.** A weekly test restores your database backups, and counts what came back.
 - **It goes back in time.** Postgres, MySQL and MariaDB, to any second of the past few days.
 - **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its databases and a way back.
 - **It is where you are.** Browser, Mac, iPhone, terminal. And MCP for [your agents](https://docs.servera.build/guides/agents).

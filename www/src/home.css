@@ -178,7 +178,7 @@ body{transition:background-color .1s}
 .days :is(h2,dt){font:700 clamp(38px,4.1vw,104px)/1.1 var(--display);letter-spacing:-.05em}
 .days h2{color:var(--muted)}
 .days dl{margin:0}
-.days dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:4px 40px;align-items:baseline;margin-top:clamp(18px,1.7vw,44px)}
+.days dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:4px 40px;align-items:baseline;margin-top:clamp(18px,1.7vw,44px)}
 .days dd{margin:0 0 -1.45em;font-size:clamp(17px,1.2vw,30px);line-height:1.45;letter-spacing:-.011em;color:var(--muted);text-wrap:balance}
 
 /* An upright window: the shop above, its two databases side by side below. */

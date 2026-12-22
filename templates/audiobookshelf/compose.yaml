@@ -11,6 +11,7 @@ x-servera:
   category: Media
   website: https://www.audiobookshelf.org
   license: GPL-3.0
+  signIn: { user: root, passwordVariable: AUDIOBOOKSHELF_ROOT_PASSWORD }
   icon: { color: "#82612c" }
 
 services:
@@ -20,6 +21,8 @@ services:
     ports: ["80:80"]
     environment:
       TZ: ${TIMEZONE:-UTC}
+      # Audiobookshelf does not read this: its Overview shows who to sign in as.
+      AUDIOBOOKSHELF_ROOT_PASSWORD: ${AUDIOBOOKSHELF_ROOT_PASSWORD}
     volumes:
       - config:/config
       - metadata:/metadata

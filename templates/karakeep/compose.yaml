@@ -9,6 +9,7 @@ x-servera:
   category: Productivity
   website: https://karakeep.app
   license: AGPL-3.0
+  signIn: { userVariable: KARAKEEP_ADMIN_EMAIL, passwordVariable: KARAKEEP_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

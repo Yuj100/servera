@@ -15262,6 +15262,10 @@
             "description": "Whether settings differ from those deployed, including libraries loaded at startup and a volume added since.",
             "type": "boolean"
           },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn",
+            "description": "The first account of an app made from a template, while its variables still hold it."
+          },
           "state": {
             "$ref": "#/components/schemas/ServiceState"
           },
@@ -26884,6 +26888,9 @@
             },
             "type": "array"
           },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn"
+          },
           "website": {
             "type": "string"
           }
@@ -26939,6 +26946,26 @@
         "required": [
           "ref",
           "name"
+        ],
+        "type": "object"
+      },
+      "StackSignIn": {
+        "properties": {
+          "passwordVariable": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "userVariable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwordVariable"
         ],
         "type": "object"
       },

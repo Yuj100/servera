@@ -8,6 +8,7 @@ x-servera:
   category: Developer tools
   website: https://www.redmine.org
   license: GPL-2.0-or-later
+  signIn: { user: admin, passwordVariable: REDMINE_ADMIN_PASSWORD }
   icon: { color: "#b32024" }
 
 services:

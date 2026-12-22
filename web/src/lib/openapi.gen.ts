@@ -4363,6 +4363,8 @@ export interface components {
             service: components["schemas"]["Service"];
             /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
+            /** @description The first account of an app made from a template, while its variables still hold it. */
+            signIn?: components["schemas"]["StackSignIn"];
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
             variablesChanged: boolean;
@@ -7675,6 +7677,7 @@ export interface components {
             name: string;
             retired?: string;
             services: components["schemas"]["StackService"][];
+            signIn?: components["schemas"]["StackSignIn"];
             website: string;
         };
         StackMark: {
@@ -7689,6 +7692,12 @@ export interface components {
             port?: number;
             ref: string;
             version?: string;
+        };
+        StackSignIn: {
+            passwordVariable: string;
+            path?: string;
+            user?: string;
+            userVariable?: string;
         };
         StandbyStatus: {
             canAdd: boolean;

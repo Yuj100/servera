@@ -64,9 +64,17 @@ x-servera:
   category: Monitoring              # Automation, Analytics, Content, Developer tools, Monitoring, Publishing…
   website: https://uptime.kuma.pet
   license: MIT                      # the app's licence, as its project states it
+  signIn: { user: admin, passwordVariable: ADMIN_PASSWORD }   # the account it makes, if it makes one
   icon: { color: "#5cdd8b" }        # a one-colour mark in this colour ("var(--fg)" for a black mark)
   # icon: { full: true }            # or a full-colour logo, drawn as it is
 ```
+
+`signIn` is what the app's Overview shows under its address: who to sign in as the first time, with
+the password to copy. `user` is the name as it is typed, or `userVariable` the variable that holds
+it; `path` is where one signs in, unless that is the front page (`/admin`). Leave the user out where
+a password or a key is enough. The variables are the ones of the app people open: when another
+service makes the account, give the app the same variables too. A template that makes an account and
+does not say so fails its test; one where the first visitor makes it has no `signIn`.
 
 A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the dashboard, the
 CLI and the agents' tools and cannot be created again, while services made from it keep running

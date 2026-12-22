@@ -9,6 +9,7 @@ x-servera:
   category: Business
   website: https://www.odoo.com
   license: LGPL-3.0
+  signIn: { userVariable: ADMIN_EMAIL, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "#714b67" }
 
 services:

@@ -912,6 +912,8 @@ type canvasService struct {
 	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
 	JustFailed       bool                      `json:"justFailed,omitempty" description:"The changes that wait are those the newest deployment failed with: deploying them as they are would fail again."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
+	// SignIn names variables and not what they hold: who may read those reads them (a viewer may not).
+	SignIn *StackSignIn `json:"signIn,omitempty" description:"The first account of an app made from a template, while its variables still hold it."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
 	// Idle: a serverless function with no instance running; its next request starts one (ADR 0067).
@@ -999,17 +1001,17 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, st := range states {
 		if st.EnvironmentID == envID {
 			stateOf[st.ServiceID] = st
-		}
-	}
 			if st.State.LastFailed && st.DeploymentID != nil {
 				depIDs = append(depIDs, *st.DeploymentID)
 			}
-	out := make([]canvasService, 0, len(svcs))
-	present := make([]Service, 0, len(svcs))
+		}
+	}
 	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	out := make([]canvasService, 0, len(svcs))
+	present := make([]Service, 0, len(svcs))
 	rebuilds := s.store.SwitchedRebuilds(ctx, envID)
 	updates := map[uuid.UUID]ImageUpdate{}
 	if ups, err := s.store.ImageUpdates(ctx, p.ID, envID); err == nil {
@@ -1061,11 +1063,11 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
-					}
-				}
 						if f := n.Failed; f != nil {
 							n.JustFailed = !variablesChangedSince(vars, sv.ID, hashes[f.ID], f.CreatedAt) && len(changedSections(sv, inst.Config, f.Settings)) == 0
 						}
+					}
+				}
 				for _, ws := range s.hub.WorkloadStatuses(d.ID) {
 					n.CPU += ws.CPUPercent
 					n.MemoryMB += float64(ws.MemoryBytes) / (1 << 20)
@@ -1104,6 +1106,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 		}
 		if sv.Kind != "bucket" {
 			in.resolved, in.warnings = resolve(sv.ID, nil)
+			if len(n.Domains) > 0 {
+				n.SignIn = firstSignIn(sv.Icon, in.resolved)
+			}
 		}
 		if len(in.warnings) > 0 {
 			if deleted == nil {

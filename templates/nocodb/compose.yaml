@@ -7,6 +7,7 @@ x-servera:
   category: Developer tools
   website: https://nocodb.com
   license: Sustainable Use License
+  signIn: { userVariable: NC_ADMIN_EMAIL, passwordVariable: NC_ADMIN_PASSWORD }
   icon: { color: "#4351e8" }
 
 services:

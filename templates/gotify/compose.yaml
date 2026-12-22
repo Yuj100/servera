@@ -5,6 +5,7 @@ x-servera:
   category: Communication
   website: https://gotify.net
   license: MIT
+  signIn: { user: admin, passwordVariable: GOTIFY_DEFAULTUSER_PASS }
   icon: { full: true }
 
 services:

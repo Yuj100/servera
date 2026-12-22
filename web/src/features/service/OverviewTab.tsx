@@ -17,7 +17,7 @@ import { usePutBack } from '@/lib/deleted'
 import { domainCopy, domainHref, domainState, openHost, orderDomains } from '@/lib/domainState'
 import { absoluteTime, bytes, megabytes, percent, perMinute, relativeTime, span, stopwatch } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
-import { keys, useNodes, useTCPProxies } from '@/lib/queries'
+import { keys, useNodes, useTCPProxies, useVariables } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
@@ -251,6 +251,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
         )
       })}
       {ordered.length > 3 && !all && <ActionRow onPress={() => setAll(true)}>Show {ordered.length - 3} More</ActionRow>}
+      <SignIn ctx={ctx} />
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}
@@ -279,9 +280,39 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
   )
 }
 
-const Copy = ({ value }: { value: string }) => (
+/** Who to sign in as the first time, where the template made an account: nobody else would say. */
+function SignIn({ ctx }: { ctx: ServiceContext }) {
+  const { service, domains, signIn } = ctx.node
+  const mayRead = useCanDeploy(ctx.projectId)
+  const variables = useVariables(service.id, ctx.environment.id, !!signIn && mayRead)
+  if (!signIn || !mayRead) return null
+  const { resolved, sealed } = variables.data ?? {}
+  const password = resolved?.[signIn.passwordVariable]
+  // One that is sealed is shown to nobody.
+  if (sealed?.includes(signIn.passwordVariable)) return null
+  const user = signIn.userVariable ? resolved?.[signIn.userVariable] : signIn.user
+  const at = orderDomains(domains).find((d) => !d.hostname.startsWith('*.'))
+  return (
+    <Row
+      title={
+        signIn.path && at ? (
+          <a href={domainHref(at) + signIn.path} target="_blank" rel="noreferrer noopener" className="hover:underline">
+            First sign-in at {signIn.path}
+          </a>
+        ) : (
+          'First sign-in'
+        )
+      }
+      value={password && [user, '••••••••'].filter(Boolean).join('  ')}
+    >
+      {password && <Copy value={password} label="Copy Password" />}
+    </Row>
+  )
+}
+
+const Copy = ({ value, label = `Copy ${value}` }: { value: string; label?: string }) => (
   <span className="-mr-2">
-    <CopyButton value={value} label={`Copy ${value}`} />
+    <CopyButton value={value} label={label} />
   </span>
 )
 

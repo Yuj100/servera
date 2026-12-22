@@ -8,6 +8,7 @@ x-servera:
   category: Monitoring
   website: https://healthchecks.io
   license: BSD-3-Clause
+  signIn: { userVariable: HC_ADMIN_EMAIL, passwordVariable: HC_ADMIN_PASSWORD }
   icon: { color: "#22bc66" }
 
 services:

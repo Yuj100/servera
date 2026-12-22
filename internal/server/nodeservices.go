@@ -96,23 +96,58 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
-		ids := make([]uuid.UUID, 0, len(st.Workloads))
-		for _, wl := range st.Workloads {
-			if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-				ids = append(ids, id)
-			}
-		}
-		deps, err := s.deploymentServices(ctx, ids)
+		services, others, err := s.servicesOn(ctx, nodeID, st.Workloads)
 		if err != nil {
 			return out, err
 		}
-		out.Services, out.Others = groupWorkloads(st.Workloads, deps)
+		out.Services, out.Others = services, others
 	}
 	vols, err := s.nodeVolumes(ctx, nodeID)
 	if err != nil {
 		return out, err
 	}
 	out.Volumes = vols
+	return out, nil
+}
+
+// servicesOn sorts what a server reported by service. One that is away goes on having what it said
+// last: what was started on another server since is no longer on it.
+func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, ws []protocol.WorkloadStatus) ([]NodeService, []NodeContainer, error) {
+	ids := make([]uuid.UUID, 0, len(ws))
+	for _, w := range ws {
+		if id, err := uuid.Parse(w.DeploymentID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if !s.hub.Online(nodeID) && len(ids) > 0 {
+		ended, err := s.store.endedDeployments(ctx, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		ws = slices.DeleteFunc(slices.Clone(ws), func(w protocol.WorkloadStatus) bool { return ended[w.DeploymentID] })
+	}
+	deps, err := s.deploymentServices(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, others := groupWorkloads(ws, deps)
+	return services, others, nil
+}
+
+// endedDeployments are those of the given that have ended: replaced, moved, stopped or failed.
+func (s *Store) endedDeployments(ctx context.Context, ids []uuid.UUID) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM deployments WHERE id = ANY($1) AND NOT status = ANY($2)`, ids, inUseStatuses())
+	if err != nil {
+		return nil, err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ended))
+	for _, id := range ended {
+		out[id.String()] = true
+	}
 	return out, nil
 }
 

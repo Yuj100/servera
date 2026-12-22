@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -41,6 +41,15 @@ function useAccounts(asked: boolean) {
   return { accounts: githubAccounts(github.data, connections.data), known: late || !(github.isLoading || connections.isLoading) }
 }
 
+/** The same accounts for Create, which waits for those still on their way: with none, the workspace could deploy from nowhere. */
+async function readAccounts(qc: QueryClient) {
+  const [github, connections] = await Promise.all([
+    qc.ensureQueryData(githubQuery).catch(() => undefined),
+    qc.ensureQueryData(gitConnectionsQuery).catch(() => undefined),
+  ])
+  return githubAccounts(github, connections)
+}
+
 /** A name, and the git accounts it may use (ADR 0042): all of them, unless one is unticked. */
 function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone: () => void }) {
   const qc = useQueryClient()
@@ -48,7 +57,10 @@ function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone:
   const [name, setName] = useState('')
   const [off, setOff] = useState<string[]>([])
   const create = useMutation({
-    mutationFn: () => api.createWorkspace(name.trim(), accounts.map((a) => a.id).filter((a) => !off.includes(a))),
+    mutationFn: async () => {
+      const all = await readAccounts(qc)
+      return api.createWorkspace(name.trim(), all.map((a) => a.id).filter((a) => !off.includes(a)))
+    },
     onSuccess: async (ws) => {
       await qc.invalidateQueries({ queryKey: keys.me })
       setCurrentWorkspace(ws.id)

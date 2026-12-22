@@ -1,7 +1,19 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import vectors from '../../../internal/plan/vectors.json'
 import { dropped, given, PackError, type Entry } from './dropped'
 import { besideLeft, fileLeft, folderLeft, holdsKey, Ignore, MOST, namesOnly, pack, readEnv, startsAsKey } from './pack'
+
+// Read, not imported: the image's build has web/ alone, and checks the types of the tests as well.
+const vectors = JSON.parse(readFileSync(new URL('../../../internal/plan/vectors.json', import.meta.url), 'utf8')) as {
+  files: Record<string, string>
+  folders: Record<string, string>
+  beside: { folder: string; files: string[]; why: string }[]
+  keys: Record<string, boolean>
+  starts: Record<string, boolean>
+  env: Record<string, string>
+  values: { env: string; is: Record<string, string> }[]
+  ignore: { files: Record<string, string>; paths: Record<string, boolean> }[]
+}
 
 type Folder = { [name: string]: string | Folder }
 

@@ -158,6 +158,13 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 	for _, c := range existing {
 		r.keepAddr(c) // also after the agent restarted, before anything is removed
 	}
+	// System containers reach every environment network, the agent itself among them. An agent that
+	// has just started then answers for its functions, before anything that can take minutes: an image
+	// pulled for another service would leave them without an answer.
+	if err := r.joinSystem(ctx, ds, r.systemContainers); err != nil {
+		errs = append(errs, err)
+	}
+	r.gw.resume(ctx, ds, existing)
 	want := map[string]protocol.Workload{}
 	for _, w := range ds.Workloads {
 		want[w.Name] = w
@@ -211,7 +218,8 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 			if err := r.syncRestartPolicy(ctx, cur.ID, w); err != nil {
 				errs = append(errs, fmt.Errorf("restart policy of %s: %w", w.Name, err))
 			}
-			if cur.State != container.StateRunning && cur.State != container.StateRestarting && (w.Restart == "always" || w.Restart == "supervised") {
+			// (A paused one is a function's idle instance, which its gateway wakes, or is being backed up.)
+			if cur.State != container.StateRunning && cur.State != container.StateRestarting && cur.State != container.StatePaused && (w.Restart == "always" || w.Restart == "supervised") {
 				if err := r.startStopped(ctx, cur.ID, w); err != nil {
 					errs = append(errs, fmt.Errorf("start %s: %w", w.Name, err))
 				}
@@ -269,16 +277,11 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 		errs = append(errs, err)
 	}
 
-	// Make sure system containers can reach every environment network.
-	if err := r.joinSystem(ctx, ds, r.systemContainers); err != nil {
-		errs = append(errs, err)
-	}
-
 	// Start health checks for workloads that need one.
 	for _, w := range ds.Workloads {
 		r.ensureHealthCheck(ctx, w)
 	}
-	// Serverless functions' gateways, now that the agent is on every network (ADR 0067).
+	// Serverless functions' gateways go over to the deployments that have just been created (ADR 0067).
 	r.gw.sync(ctx, ds)
 	return errors.Join(errs...)
 }

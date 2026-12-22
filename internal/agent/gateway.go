@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/protocol"
@@ -136,18 +137,7 @@ func (f *gwFunc) notify() {
 // sync makes the gateway match the desired state's serverless functions: new ones get a listener,
 // a new deployment's template replaces the old one, and functions no longer here are closed.
 func (g *gateway) sync(ctx context.Context, ds protocol.DesiredState) {
-	want := map[string]protocol.Workload{}
-	for _, w := range ds.Workloads {
-		if w.Function == nil || w.Function.Serverless == nil || w.Replica != 0 {
-			continue
-		}
-		// While a deploy overlaps, the old deployment's workload is desired too: the gateway runs
-		// the newest one (deployment ids sort by time).
-		key := w.ServiceID + "/" + w.EnvironmentID
-		if cur, ok := want[key]; !ok || w.DeploymentID > cur.DeploymentID {
-			want[key] = w
-		}
-	}
+	want := newestFunctions(ds, func(protocol.Workload) bool { return true })
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for key, f := range g.fns {
@@ -162,14 +152,54 @@ func (g *gateway) sync(ctx context.Context, ds protocol.DesiredState) {
 			f = &gwFunc{key: key, gw: g, changed: make(chan struct{})}
 			g.fns[key] = f
 		}
-		f.update(ctx, w)
+		f.update(ctx, w, nil)
 	}
+}
+
+// resume takes up the functions that ran before this agent started, with the instances they have. A
+// deployment without one yet is left to sync: until it has, the one before it answers.
+func (g *gateway) resume(ctx context.Context, ds protocol.DesiredState, existing map[string]container.Summary) {
+	runs := newestFunctions(ds, func(w protocol.Workload) bool {
+		for n := range max(w.Function.Serverless.MaxInstances, 1) {
+			if _, ok := existing[replicaName(w.Name, n)]; ok {
+				return true
+			}
+		}
+		return false
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for key, w := range runs {
+		if g.fns[key] == nil {
+			f := &gwFunc{key: key, gw: g, changed: make(chan struct{})}
+			g.fns[key] = f
+			f.update(ctx, w, existing)
+		}
+	}
+}
+
+// newestFunctions are the serverless functions among the workloads that take() accepts, by their key.
+func newestFunctions(ds protocol.DesiredState, take func(protocol.Workload) bool) map[string]protocol.Workload {
+	want := map[string]protocol.Workload{}
+	for _, w := range ds.Workloads {
+		if w.Function == nil || w.Function.Serverless == nil || w.Replica != 0 || !take(w) {
+			continue
+		}
+		// While a deploy overlaps, the old deployment's workload is desired too: the gateway runs
+		// the newest one (deployment ids sort by time).
+		key := w.ServiceID + "/" + w.EnvironmentID
+		if cur, ok := want[key]; !ok || w.DeploymentID > cur.DeploymentID {
+			want[key] = w
+		}
+	}
+	return want
 }
 
 // update takes the function's current workload as its template. A new deployment starts over: its
 // first instance is the one the reconcile loop creates for the deployment; the old deployment's
-// instances go with their deployment.
-func (f *gwFunc) update(ctx context.Context, w protocol.Workload) {
+// instances go with their deployment. existing are the containers an agent that has just started finds:
+// the function's other instances among them are its own too.
+func (f *gwFunc) update(ctx context.Context, w protocol.Workload, existing map[string]container.Summary) {
 	f.mu.Lock()
 	spec := *w.Function.Serverless
 	newDeployment := f.tmpl.DeploymentID != w.DeploymentID || f.tmpl.ConfigHash != w.ConfigHash
@@ -183,10 +213,15 @@ func (f *gwFunc) update(ctx context.Context, w protocol.Workload) {
 		n := len(f.insts)
 		f.insts = append(f.insts, &gwInstance{replica: n, name: replicaName(w.Name, n), state: instanceStopped})
 	}
+	var adopted []*gwInstance
 	if newDeployment {
 		// The deployment starts its first instance; it counts as running once it answers.
-		f.insts[0].state = instanceStarting
-		f.insts[0].lastUsed = time.Now()
+		for _, in := range f.insts {
+			if _, ok := existing[in.name]; ok || in.replica == 0 {
+				in.state, in.lastUsed = instanceStarting, time.Now()
+				adopted = append(adopted, in)
+			}
+		}
 	}
 	addr := ""
 	if ip := f.gw.rt.selfIP(ctx, w.Network); ip != "" {
@@ -195,28 +230,36 @@ func (f *gwFunc) update(ctx context.Context, w protocol.Workload) {
 	listening := f.srv != nil && f.addr == addr
 	f.notify()
 	f.mu.Unlock()
-	if newDeployment {
-		go f.adoptFirst(w)
+	for _, in := range adopted {
+		go f.adopt(w, in)
 	}
 	if !listening && addr != "" {
 		f.listen(addr)
 	}
 }
 
-// adoptFirst waits for the deployment's own first instance and marks it running when it answers.
-func (f *gwFunc) adoptFirst(w protocol.Workload) {
+// adopt waits for an instance the gateway did not start itself, the deployment's first one or one from
+// before the agent restarted, and marks it running when it answers. A paused one stays paused: it takes
+// connections, which is the kernel's doing, and answers none of them.
+func (f *gwFunc) adopt(w protocol.Workload, in *gwInstance) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	ip, err := f.gw.rt.waitAnswering(ctx, w.Name, w.Network, f.spec.AppPort)
+	state := instancePaused
+	ip := f.gw.rt.pausedIP(ctx, in.name, w.Network)
+	var err error
+	if ip == "" {
+		state = instanceRunning
+		ip, err = f.gw.rt.waitAnswering(ctx, in.name, w.Network, w.Function.Serverless.AppPort)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.tmpl.DeploymentID != w.DeploymentID || len(f.insts) == 0 || f.insts[0].state != instanceStarting {
+	if in.state != instanceStarting {
 		return
 	}
 	if err != nil {
-		f.insts[0].state = instanceStopped
+		in.state = instanceStopped
 	} else {
-		f.insts[0].state, f.insts[0].ip, f.insts[0].lastUsed, f.insts[0].since = instanceRunning, ip, time.Now(), time.Now()
+		in.state, in.ip, in.lastUsed, in.since = state, ip, time.Now(), time.Now()
 	}
 	f.notify()
 }
@@ -671,6 +714,10 @@ func (r *Runtime) startInstance(ctx context.Context, tmpl protocol.Workload, n, 
 		if err := r.createWorkload(ctx, w); err != nil {
 			return "", err
 		}
+	} else if r.pausedIP(ctx, w.Name, w.Network) != "" {
+		if err := r.unpause(ctx, w.Name); err != nil {
+			return "", err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, gwStartTimeout)
 	defer cancel()
@@ -701,6 +748,15 @@ func (r *Runtime) waitAnswering(ctx context.Context, name, network string, port 
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// pausedIP is a paused container's address on a network, else "".
+func (r *Runtime) pausedIP(ctx context.Context, name, network string) string {
+	insp, err := r.docker.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	if err != nil || insp.Container.State == nil || !insp.Container.State.Paused {
+		return ""
+	}
+	return r.runningIP(ctx, name, network)
 }
 
 func (r *Runtime) pause(ctx context.Context, name string) error {

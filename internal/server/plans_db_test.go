@@ -594,6 +594,11 @@ func TestAVersionIsCalledByWhatChanged(t *testing.T) {
 	if got := send(true, "Fix the price"); got != "Fix the price" {
 		t.Errorf("in one's own words: %q", got)
 	}
+	// The older way in (POST /services/…/uploads) names its version once it is built, by the one before it.
+	last := made.Deployments[0]
+	if got := f.s.deployer.uploadName(context.Background(), last); got != "a.js changed" {
+		t.Errorf("by the one before it: %q", got)
+	}
 	// Without the folder before it nobody can say, and it is no reason to refuse the new one.
 	if err := os.RemoveAll(f.s.uploadDir()); err != nil {
 		t.Fatal(err)

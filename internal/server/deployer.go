@@ -220,6 +220,17 @@ func envIDsOfNetworks(names []string) []uuid.UUID {
 	return out
 }
 
+// uploadName says what a version that was sent without a word brings.
+func (d *deployer) uploadName(ctx context.Context, dep Deployment) string {
+	ctx, cancel := context.WithTimeout(ctx, nameLimit)
+	defer cancel()
+	last, err := d.srv.store.UploadBefore(ctx, dep.ServiceID, dep.EnvironmentID, &dep.CreatedAt)
+	if err != nil {
+		return ""
+	}
+	return d.srv.uploadChange(ctx, last, filepath.Join(d.srv.uploadDir(), dep.Source.Upload+".tar.gz"))
+}
+
 // applyCodeConfig merges the deploy settings of the source's railway.json/railway.toml into
 // the deployment (they win over the service settings, as on Railway) and stores them, so
 // the planner runs the containers with them.
@@ -575,8 +586,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		}
 		dep.Image = res.Image
 		if dep.Source.Message == "" {
-			file := filepath.Join(d.srv.uploadDir(), dep.Source.Upload+".tar.gz")
-			dep.Source.Message = firstNonEmpty(d.srv.uploadChange(ctx, dep.ServiceID, dep.EnvironmentID, &dep.CreatedAt, file), "Uploaded with servera up")
+			dep.Source.Message = firstNonEmpty(d.uploadName(ctx, dep), "Uploaded with servera up")
 		}
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return

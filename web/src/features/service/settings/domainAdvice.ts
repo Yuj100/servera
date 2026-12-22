@@ -12,8 +12,8 @@ export function advice(d: Pick<Domain, 'hostname' | 'records' | 'dns'>): string 
   // The resolver's own words, without the addresses of its sockets.
   if (detail.startsWith('The DNS lookup failed')) return `${detail.replace(/\.$/, '').replace(/: .*: /, ': ')}. Servera asks again by itself.`
   const many = (d.records?.length ?? 0) > 1
-  // The row says already that there is none.
-  if (state === 'missing' && !d.records?.length) return 'Make a DNS record for it that leads to this server.'
+  // The row says already that there is none. On a network of its own nobody told Servera the address.
+  if (state === 'missing' && !d.records?.length) return `Make an A record for ${d.hostname} with this server’s address.`
   if (!d.records?.length || !['missing', 'elsewhere', 'unchecked'].includes(state)) return detail
   const inCloudflare = dnsHost === 'Cloudflare'
   const where = inCloudflare ? 'in Cloudflare' : `where ${zoneOf(d)} is managed`

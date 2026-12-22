@@ -30,8 +30,8 @@ the storage gateway, which every bucket's traffic goes through.
 
 Requests go to the port in Settings → Networking → **Port**; left empty it is the one Servera gives the
 app as `PORT`, and the field names it (`Automatic, 8080`). An app that listens somewhere else gets no
-requests: the Overview then says **Nothing answers on port 8080** and what it does listen on, and
-**Use Port 3000** sets that port and deploys it.
+requests: the Overview then says **Nothing answers on port 8080**, and **Use Port 3000**, the one it does
+listen on, sets that port and deploys it.
 
 ## What the states mean
 

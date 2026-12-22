@@ -62,7 +62,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
               const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
               // A viewer has no variables to be taken to.
               if (a.tab === 'variables' && !member) return <Row key={a.kind + a.title} {...needs} />
-              if (a.kind === 'port' && member && a.ports?.length && ctx.node.domains.some((d) => !d.targetPort)) return <SilentPort key={a.kind} ctx={ctx} port={a.ports[0]} {...needs} />
+              if (a.kind === 'port' && member && a.ports?.length && ctx.node.domains.some((d) => !d.targetPort)) return <SilentPort key={a.kind} ctx={ctx} port={a.ports[0]} {...needs} note={a.ports.length > 1 && a.detail} />
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>
@@ -88,7 +88,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
   )
 }
 
-/** Nothing takes the requests it gets, and it listens somewhere else: one press sends them there. */
+/** Nothing takes the requests it gets, and it listens somewhere else: one press sends them there. Its button says where; of several, all are told. */
 function SilentPort({ ctx, port, ...needs }: { ctx: ServiceContext; port: number } & Pick<ComponentProps<typeof Row>, 'lead' | 'title' | 'note'>) {
   const it = useUsePort(ctx, { onlySave: pendingChanges(ctx.node).any })
   return (

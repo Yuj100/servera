@@ -36,7 +36,7 @@ describe('advice', () => {
     expect(advice(domain('www.acme.dev', ['www'], 'live'))).toBe('As the server says it.')
   })
   it('does not say twice that there is no record', () => {
-    expect(advice(domain('shop.acme.dev', [], 'missing'))).toBe('Make a DNS record for it that leads to this server.')
+    expect(advice(domain('shop.acme.dev', [], 'missing'))).toBe('Make an A record for shop.acme.dev with this server’s address.')
   })
   it('knows when it cannot say where the record leads', () => {
     expect(addressUnknown(domain('acme.dev', ['@'], 'missing'))).toBe(false)

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/cn'
+import { otpCode } from './otpCode'
 
 /**
  * A short code as slots in two halves. One real input lies over them, so typing, pasting the whole
@@ -24,7 +25,7 @@ export function OtpInput({
   value: string
   onChange: (code: string) => void
   onComplete?: (code: string) => void
-  /** The last code was refused: the slots are drawn in red until it changes. */
+  /** The last code was refused: the slots are drawn in red until it changes, and it can be typed over. */
   invalid?: boolean
   /** The code is on its way: it stays, and cannot be changed. */
   busy?: boolean
@@ -38,8 +39,7 @@ export function OtpInput({
   describedBy?: string
 }) {
   const [focused, setFocused] = useState(false)
-  const clean = (v: string) => (letters ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v.replace(/\D/g, '')).slice(0, length)
-  const code = clean(value)
+  const code = otpCode(value, { length, letters })
   const active = Math.min(code.length, length - 1)
   const half = Math.ceil(length / 2)
 
@@ -86,7 +86,7 @@ export function OtpInput({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(e) => {
-          const next = clean(e.target.value)
+          const next = otpCode(e.target.value, { length, letters, refused: invalid })
           onChange(next)
           if (next.length === length && next !== code) onComplete?.(next)
         }}

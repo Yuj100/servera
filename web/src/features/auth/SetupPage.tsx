@@ -102,16 +102,20 @@ function Welcome({ onEnd }: { onEnd: () => void }) {
     )
     if (!shown) return
     shown.onfinish = onEnd
-    window.addEventListener('keydown', onEnd)
-    window.addEventListener('pointerdown', onEnd)
+    const skip = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      // The name has the focus at once, and the key would be its first letter.
+      e.preventDefault()
+      onEnd()
+    }
+    window.addEventListener('keydown', skip)
     return () => {
       shown.onfinish = null
-      window.removeEventListener('keydown', onEnd)
-      window.removeEventListener('pointerdown', onEnd)
+      window.removeEventListener('keydown', skip)
     }
   }, [onEnd])
   return (
-    <main className="flex min-h-full items-center justify-center px-6">
+    <main className="flex min-h-full items-center justify-center px-6" onClick={onEnd}>
       <h1 ref={words} className="text-center text-display leading-[1.1] font-semibold tracking-[-0.03em] text-balance sm:text-hero">
         Welcome to Servera
       </h1>

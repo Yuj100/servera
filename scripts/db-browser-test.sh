@@ -172,6 +172,11 @@ expect "a document is inserted" "$(api GET "$MOB/documents?$E&table=shop.orders"
 api POST "$MOB/documents?$E" "{\"table\":\"shop.orders\",\"op\":\"delete\",\"id\":$(python3 -c "import json,sys; print(json.dumps(sys.argv[1]))" "$ID")}" >/dev/null
 expect "and one deleted" "$(api GET "$MOB/documents?$E&table=shop.orders" | json 'd["total"]')" "3"
 expect "a document that is gone is not deleted twice" "$(status POST "$MOB/documents?$E" "{\"table\":\"shop.orders\",\"op\":\"delete\",\"id\":$(python3 -c "import json,sys; print(json.dumps(sys.argv[1]))" "$ID")}")" "409"
+api POST "$MOB/query?$E" "$(mq 'db.big.insertOne({ _id: 1, n: NumberLong("9007199254740993") })' w)" >/dev/null
+BIG=$(api GET "$MOB/document?$E&table=shop.big&id=1")
+api POST "$MOB/documents?$E" "$(python3 -c "import json,sys; print(json.dumps({'table':'shop.big','op':'replace','id':'1','document':sys.argv[1]}))" "$BIG")" >/dev/null
+expect "a whole number of 64 bits is read and saved with every digit" "$(api POST "$MOB/query?$E" "$(mq 'db.big.countDocuments({ n: NumberLong("9007199254740993") })')" | json 'd["result"]')" "1"
+api POST "$MOB/query?$E" "$(mq 'db.big.drop()' w)" >/dev/null
 expect "health lists the collections" "$(api GET "$MOB/health?$E" | json '(bool(d["version"]), sorted(o["schema"] + "." + o["name"] for o in d["objects"]))')" "(True, ['app.users', 'shop.orders'])"
 
 printf '\n\033[1;32mDatabase browser test passed.\033[0m\n'

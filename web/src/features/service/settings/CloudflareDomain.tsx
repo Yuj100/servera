@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { api, errorMessage } from '@/lib/api'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { CloudflarePlan, CloudflareRecord, Domain } from '@/lib/types'
 import { DialogForm } from './DialogForm'
@@ -19,9 +19,23 @@ import { useDomainChange } from './useDomain'
 /** Reads what would change, then shows it to be confirmed. */
 export function CloudflareSetUp({ d }: { d: Domain }) {
   const [open, setOpen] = useState(false)
-  const plan = useMutation({ mutationFn: () => api.domainCloudflarePlan(d.id), meta: { silent: true }, onSuccess: (p) => setOpen(!p.done) })
+  // What is shown stays while it is read again.
+  const [p, setPlan] = useState<CloudflarePlan>()
+  const plan = useMutation({
+    mutationFn: () => api.domainCloudflarePlan(d.id),
+    meta: { silent: true },
+    onSuccess: (fresh) => {
+      setPlan(fresh)
+      setOpen(!fresh.done)
+    },
+  })
   const apply = useDomainChange((hash: string) => api.applyDomainCloudflare(d.id, hash), { silent: true })
-  const p = plan.data
+  // The records can have changed since they were shown: then the ones there are now are.
+  const submit = (hash: string) => () =>
+    apply.mutateAsync(hash).catch((e: unknown) => {
+      if (isApiError(e) && e.status === 409) plan.mutate()
+      throw e
+    })
   const replaces = p?.changes?.some((c) => c.before && c.action !== 'keep')
   return (
     <>
@@ -40,7 +54,7 @@ export function CloudflareSetUp({ d }: { d: Domain }) {
             title="Set Up with Cloudflare"
             description={replaces ? `Only these records of ${d.hostname} change. Move Back puts them back as they were.` : `Servera makes this record in ${p.zone}.`}
           >
-            <DialogForm submit="Apply" onSubmit={() => apply.mutateAsync(p.hash)} onDone={() => setOpen(false)}>
+            <DialogForm submit="Apply" onSubmit={submit(p.hash)} onDone={() => setOpen(false)}>
               <Changes changes={p.changes ?? []} />
             </DialogForm>
           </DialogContent>

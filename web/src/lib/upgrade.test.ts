@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Release, UpgradeInfo, VersionInfo } from './types'
-import { autoRow, justUpgraded, laggingWhy, lastUpgrade, phaseOf, reasonOf, series, standing, unreachableWhy } from './upgrade'
+import { autoRow, justUpgraded, laggingWhy, lastUpgrade, phaseOf, reasonOf, series, serversOf, standing, unreachableWhy } from './upgrade'
 
 const now = Date.parse('2026-12-16T10:05:00Z')
 const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
@@ -79,6 +79,14 @@ test('says in words what stopped an upgrade', () => {
   expect(reasonOf('cannot pull ghcr.io/x/servera-server@sha256:ab (for a private registry: docker login ghcr.io)')).toMatch(/^The new version could not be downloaded/)
   expect(reasonOf('Went back to v0.1.0: upgrade failed and was rolled back')).toBe('The new version did not start, so it went back.')
   expect(reasonOf('')).toBe('')
+})
+
+test('an upgrade of the servers alone is about the ones it was at and the ones to come', () => {
+  const on = v({ current: 'v0.2.0' })
+  const nodes = [node('cp', 'v0.2.0', { controlPlane: true }), node('a', 'v0.2.0'), node('b', 'v0.1.0'), node('c', 'v0.2.0')]
+  expect(serversOf(on, u({ nodes, nodesRunning: true }))).toEqual(['b'])
+  expect(serversOf(on, u({ nodes, nodesRunning: true, nodesDone: [{ node: 'a', ok: true }] }))).toEqual(['a', 'b'])
+  expect(serversOf(on, u({ nodes, nodesRunning: true, nodesDone: [{ node: 'b', ok: false }] }))).toEqual(['b'])
 })
 
 test('names the reason a server stayed behind, from this run or the last', () => {

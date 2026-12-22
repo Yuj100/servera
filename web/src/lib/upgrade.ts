@@ -68,6 +68,11 @@ export function lagging(v: VersionInfo, u: UpgradeInfo): UpgradeNode[] {
   return isRelease(v.current) ? u.nodes.filter((n) => !n.controlPlane && n.version && !same(n.version, v.current)) : []
 }
 
+/** The servers that an upgrade of theirs alone is about: the ones it has been to and the ones still to come. */
+export function serversOf(v: VersionInfo, u: UpgradeInfo): string[] {
+  return [...new Set([...u.nodesDone.map((n) => n.node), ...lagging(v, u).map((n) => n.name)])]
+}
+
 /** Whether an upgrade is under way: Servera's own, or the other servers' after it (ADR 0070). */
 export function underWay(u: UpgradeInfo | undefined): boolean {
   if (!u) return false

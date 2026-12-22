@@ -8,7 +8,7 @@ import { api, errorMessage } from '@/lib/api'
 import { pluralize, stopwatch } from '@/lib/format'
 import { newsOf } from '@/lib/releaseNotes'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
-import { autoRow, isRelease, laggingWhy, phaseOf, plain, standing, unreachableWhy, type AutoRow, type Standing } from '@/lib/upgrade'
+import { autoRow, isRelease, laggingWhy, phaseOf, plain, serversOf, standing, unreachableWhy, type AutoRow, type Standing } from '@/lib/upgrade'
 import { useNow } from '@/lib/useNow'
 import { AutoUpdateDialog, Commands, LastUpgradeDialog, NewsDialog, TerminalDialog, UpgradeQuestion } from './updates/dialogs'
 import { Head, Waiting, type Says } from './updates/Head'
@@ -92,9 +92,10 @@ export function UpdatesSection() {
         menu={menu.length > 0 && at.is !== 'upgrading' ? menu : undefined}
       />
 
-      {at.is === 'upgrading' && (at.serversOnly ? <ServerSteps v={v} u={u} /> : <UpgradeSteps u={u} phase={phaseOf(u, away, at.to)} others={others} />)}
+      {/* A server alone is in the head already. */}
+      {at.is === 'upgrading' && (at.serversOnly ? serversOf(v, u).length > 1 && <ServerSteps v={v} u={u} /> : <UpgradeSteps u={u} phase={phaseOf(u, away, at.to)} others={others} />)}
       {(at.is === 'failed' || (at.is === 'upgrading' && !at.serversOnly)) && <LogGroup text={at.is === 'failed' ? at.log : u.status?.log} />}
-      {at.is === 'behind' && (
+      {at.is === 'behind' && at.servers.length > 1 && (
         <Group>
           {at.servers.map((n) => {
             const why = laggingWhy(u, n.name)
@@ -155,20 +156,28 @@ const AutoUpdates = ({ value, hours, note, tone, onPress }: AutoRow & { onPress:
 function saysOf(at: Standing, v: VersionInfo, u: UpgradeInfo, { away, greets }: { away: boolean; greets?: boolean }): Says {
   const version = plain(v.current)
   switch (at.is) {
-    case 'upgrading':
+    case 'upgrading': {
+      const servers = at.serversOnly ? serversOf(v, u) : []
       return {
         mark: 'warning',
         busy: true,
-        title: at.serversOnly ? 'Upgrading the servers' : `Upgrading to ${plain(at.to)}`,
+        title: at.serversOnly ? `Upgrading ${servers.length === 1 ? servers[0] : 'the servers'}` : `Upgrading to ${plain(at.to)}`,
         aside: at.serversOnly ? undefined : <Running since={u.plan?.startedAt ?? u.status?.startedAt} />,
         why: away ? 'Servera is restarting. This page comes back by itself.' : 'Apps keep running, and you can leave this page.',
       }
+    }
     case 'failed':
       return { mark: 'danger', title: `The upgrade to ${plain(at.to)} failed`, aside: `still on ${version}`, why: at.why }
     case 'new':
       return { mark: v.mustUpdate ? 'warning' : 'success', title: `${plain(at.release.version)} is available`, aside: `you run ${version}`, why: u.available ? (v.mustUpdate ? urgency(v) : undefined) : u.reason }
-    case 'behind':
-      return { mark: 'warning', title: at.servers.length === 1 ? `${at.servers[0].name} runs an older Servera` : `${at.servers.length} servers run an older Servera` }
+    case 'behind': {
+      const [n] = at.servers
+      const why = at.servers.map((x) => (x.online ? laggingWhy(u, x.name) : '')).find(Boolean)
+      const mark = why ? 'danger' : 'warning'
+      return at.servers.length > 1
+        ? { mark, title: `${at.servers.length} servers run an older Servera` }
+        : { mark, title: `${n.name} runs an older Servera`, aside: `${plain(n.version)} → ${version}`, why: n.online ? why : 'It is offline. Upgrade it once it is back.' }
+    }
     case 'source':
       return { mark: 'neutral', title: 'Development build', aside: version === 'dev' ? undefined : version }
     case 'off':

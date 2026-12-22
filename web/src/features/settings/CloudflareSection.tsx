@@ -149,11 +149,11 @@ function Domain({ d }: { d: CloudflareZoneDomain }) {
       className="flex min-h-[52px] items-center gap-4 rounded-control px-3 py-2.5 transition-colors hover:bg-surface-2"
     >
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{d.hostname}</span>
-        <span className="block truncate text-caption text-fg-muted sm:hidden">{place}</span>
+        <span className="block text-body font-medium break-words">{d.hostname}</span>
+        <span className="block text-caption break-words text-fg-muted sm:hidden">{place}</span>
         {state && <span className="mt-0.5 block text-caption text-warning">{state}</span>}
       </span>
-      <span className="max-w-[45%] shrink-0 truncate text-body text-fg-muted max-sm:hidden">{place}</span>
+      <span className="max-w-[45%] shrink-0 text-right text-body break-words text-fg-muted max-sm:hidden">{place}</span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-subtle" />
     </Link>
   )

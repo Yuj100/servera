@@ -1,5 +1,4 @@
 import type { LinkProps } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
 import { projectSettingsRoute } from '@/app/router'
 import { SettingsFrame } from '@/components/Pane'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'

@@ -1,6 +1,6 @@
 // Presentation of deployment and backup states.
-import type { Deployment, DeploymentStatus, ServiceState } from './types'
-import { deploymentWords, lastFailedWord, serviceWords, type Tone, type Word } from './words'
+import type { DeploymentStatus, ServiceState } from './types'
+import { deploymentWords, serviceWords, type Tone, type Word } from './words'
 
 export type { Tone }
 export type StatusInfo = Word

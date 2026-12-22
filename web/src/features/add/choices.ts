@@ -8,7 +8,7 @@ export const CHOICES = [
   { key: 'template', name: 'Template', words: 'apps catalogue ready made one click self hosted stack' },
   { key: 'image', name: 'Container Image', words: 'docker registry hub ghcr' },
   { key: 'function', name: 'Function', words: 'serverless lambda edge worker webhook endpoint api code script' },
-  { key: 'cron', name: 'Cron Job', words: 'schedule scheduled task timer periodic nightly hourly' },
+  { key: 'cron', name: 'Cron Job', words: 'schedule scheduled task timer periodic every each minute hour hourly day daily night nightly midnight week weekly weekdays month monthly' },
   { key: 'bucket', name: 'Bucket', words: 's3 storage object files uploads images minio r2' },
   { key: 'compose', name: 'Compose File', words: 'docker yaml yml stack import' },
   { key: 'railway', name: 'Move from Railway', words: 'import migrate migration' },

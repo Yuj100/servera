@@ -7,6 +7,7 @@ import { Glyph, RepoMark } from '../marks'
 import type { GitServer, Item, Step, Use, View } from '../steps'
 import { understand } from '../understand'
 import type { World } from '../world'
+import { nothing } from './catalogue'
 
 type At<T extends Step['at']> = Extract<Step, { at: T }>
 
@@ -18,18 +19,19 @@ export function gitView(text: string, { use }: At<'git'>, w: World): View {
   if (pending) return { ask, items: [], waiting: true }
   if (error) return { ask, items: [{ id: 'again', name: 'Try Again', act: w.readRepos }], note: { text: error, bad: true } }
 
-  const ways = text.trim() ? [] : connectItems(w)
+  const ways = connectItems(w)
   const trip = w.trip ? { text: w.trip, bad: true } : undefined
-  if (!repos.length) {
-    if (text.trim()) return { ask, items: [], note: { text: 'This is no link to a repository' } }
+  if (!repos.length && !text.trim()) {
     if (w.github.pending) return { ask, items: [], waiting: true }
     return { ask, items: ways, note: ways.length ? trip : { text: 'No Git account is connected yet. An administrator connects one in Settings.' } }
   }
   const found = findRepos(repos, text)
+  // What is not here may be in an account that is not connected yet.
+  const another = { id: 'connect', mark: <Glyph of={Link2} />, name: repos.length ? 'Connect Another Account…' : 'Connect an Account…', act: () => w.go({ at: 'connect' }) }
   return {
     ask,
-    items: [...found.map((r) => repoItem(r, use, w)), ...(ways.length ? [{ id: 'connect', mark: <Glyph of={Link2} />, name: 'Connect Another Account…', act: () => w.go({ at: 'connect' }) }] : [])],
-    note: found.length ? trip : { text: `None of your repositories is called “${text.trim()}”` },
+    items: [...found.map((r) => repoItem(r, use, w)), ...(ways.length && (!text.trim() || !found.length) ? [another] : [])],
+    note: found.length ? trip : { text: repos.length ? `None of your repositories is called “${text.trim()}”` : 'This is not a link to a repository' },
   }
 }
 
@@ -57,7 +59,7 @@ export function repoLinks(text: string, use: Use, w: World): Item[] {
       mark: <RepoMark provider={repoProvider(m.repo)} />,
       verb: use.for === 'app' ? 'Deploy' : undefined,
       name: repoLabel(m.repo),
-      hint: [m.rootDir, m.branch].filter(Boolean).join(', ') || undefined,
+      about: [m.rootDir, m.branch].filter(Boolean).join(', ') || undefined,
       act: () => w.pick({ ...m, known: knownRepo(known, m.repo) }, use),
       ahead: () => w.peek({ ...m, known: knownRepo(known, m.repo) }),
     }))
@@ -69,7 +71,7 @@ export function appsView(text: string, { repo, apps, use }: At<'apps'>, w: World
   const shown = apps.filter((a) => (a || label).toLowerCase().includes(typed.toLowerCase()))
   const one = (rootDir: string): Item => ({ id: `app:${rootDir}`, name: rootDir || 'The Whole Repository', act: () => w.begin({ ...code(repo), rootDir: rootDir || undefined }, use) })
   return {
-    ask: `Which app of ${label}?`,
+    ask: `Which app of ${label.split('/').at(-1)}?`,
     items: [
       ...(!typed && use.for === 'app' ? [{ id: 'all', name: `All ${apps.length} Apps`, act: () => w.create.apps(code(repo), apps) }] : []),
       ...shown.map(one),
@@ -109,7 +111,12 @@ export function unreadView(text: string, { repo, use }: At<'unread'>, w: World):
 
 // ---- connecting an account -----------------------------------------------------------------------
 
-export const connectView = (w: World): View => ({ ask: 'Which account?', items: w.github.pending ? [] : connectItems(w), waiting: w.github.pending })
+export function connectView(text: string, w: World): View {
+  const ask = 'Which account?'
+  if (w.github.pending) return { ask, items: [], waiting: true }
+  const items = connectItems(w).filter((i) => i.name.toLowerCase().includes(text.trim().toLowerCase()))
+  return { ask, items, note: items.length ? undefined : nothing(text) }
+}
 
 /** The ways to a repository that is not public, for who may connect them: accounts are the installation's. */
 export function connectItems(w: World): Item[] {
@@ -136,7 +143,7 @@ function githubItems({ github: { data: github }, workspace, workspaceId, connect
   // GitHub installs a private app only on the account that owns it.
   return github.app.public
     ? [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', act: installGitHub }]
-    : [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', hint: 'Make the app public on GitHub first', href: github.app.advancedUrl }]
+    : [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', about: 'Make the app public on GitHub first', href: github.app.advancedUrl }]
 }
 
 export function organizationView(text: string, w: World): View {
@@ -145,7 +152,7 @@ export function organizationView(text: string, w: World): View {
   return {
     ask: 'The organization’s name on GitHub',
     items: fits ? [{ id: 'connect', mark: <RepoMark provider="github" />, verb: 'Connect', name, act: () => w.connectGitHub(name) }] : [],
-    note: name && !fits ? { text: 'This is no name GitHub gives' } : undefined,
+    note: name && !fits ? { text: 'A name on GitHub has only letters, digits and dashes' } : undefined,
   }
 }
 
@@ -162,7 +169,7 @@ export function serverView(text: string, { kind }: At<'server'>, w: World): View
   return {
     ask,
     items: fits ? [{ id: address, mark: <RepoMark provider={typed ? repoProvider(`${address}/a/b`) : provider} />, name: address.replace(/^https:\/\//, ''), act: () => w.go({ at: 'token', kind, address }) }] : [],
-    note: fits ? undefined : { text: 'This is no address' },
+    note: fits ? undefined : { text: 'This is not an address' },
   }
 }
 
@@ -177,11 +184,11 @@ export function tokenView(text: string, { kind, address }: At<'token'>, w: World
   const { page, rights } = TOKENS[kind]
   const mark = <RepoMark provider={kind === 'gitlab' ? 'gitlab' : repoProvider(`${address}/a/b`)} />
   return {
-    ask: `An access token of ${host}`,
+    ask: `Paste a token from ${host}`,
     secret: true,
     note: address.startsWith('http:') ? { text: 'Without HTTPS the token travels unprotected: only for a server on your own network' } : undefined,
     items: text.trim()
       ? [{ id: 'connect', mark, verb: 'Connect', name: host, act: () => w.connectServer(kind, address, text.trim()) }]
-      : [{ id: 'token', mark, name: `Make One on ${host}`, hint: rights, href: page(address) }],
+      : [{ id: 'token', mark, name: `Make One on ${host}`, about: rights, href: page(address) }],
   }
 }

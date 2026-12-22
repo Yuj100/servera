@@ -1,6 +1,7 @@
 import { repoName, repoSource } from '@/lib/github'
 import type { FunctionRuntime, GitHubRepo, Stack, Template } from '@/lib/types'
 import { CHOICES, choiceName, type Choice } from './choices'
+import { readSchedule } from './schedule'
 import { understand, type Meaning } from './understand'
 
 /** Everything there is to add by name. */
@@ -47,8 +48,8 @@ const fold = (text: string) =>
 /** Words that say nothing about what is wanted. */
 const SAYS_NOTHING = new Set(
   (
-    'a add alternative an and any app application best build can create deploy for free from get good have host hosted hosting i in install into is it launch lets like make me my need ' +
-    'new of on open or our place put run self server service set simple site software some something source start system that the this to tool up us use want we where which with your'
+    'a add alternative an and any app application at best build can create deploy each every for free from get good have host hosted hosting i in install into is it launch lets like make ' +
+    'me my need new of on open or our place put run self server service set simple site software some something source start system that the this to tool up us use want we where which with your'
   ).split(' '),
 )
 
@@ -143,9 +144,9 @@ const LANGUAGES: Record<string, string> = {
 /** What is said beside a language when a function in it is meant: "python webhook". */
 const FUNCTION_WORDS = 'function serverless lambda webhook endpoint api cron script handler code'
 
-/** Images people run by one word. */
-export const KNOWN_IMAGES =
-  'nginx caddy httpd traefik haproxy rabbitmq memcached nats eclipse-mosquitto influxdb elasticsearch neo4j couchdb cassandra clickhouse adminer phpmyadmin drupal joomla mediawiki tomcat registry sonarqube vault consul busybox alpine ubuntu debian'.split(' ')
+/** Images people run by one word; without a tag it has to be one that has a "latest". */
+const KNOWN_IMAGES =
+  'nginx caddy httpd traefik haproxy rabbitmq memcached nats eclipse-mosquitto influxdb neo4j couchdb cassandra clickhouse adminer phpmyadmin drupal joomla mediawiki tomcat registry sonarqube busybox alpine ubuntu debian'.split(' ')
 
 interface Entry {
   /** What it is called, any of them. */
@@ -235,40 +236,55 @@ const repoEntry = (r: GitHubRepo) =>
     return { names: [fold(name.join('/')), fold(r.fullName)], words: fold(`${owner} ${r.connection ?? ''}`) }
   })
 
-/** The versions of a database that answer what was typed: all of them, unless one was named. */
-function versionsFor(database: Template, text: string): Array<string | undefined> {
-  const all = database.versions ?? []
-  if (!all.length) return [undefined]
-  const typed = /(?:^|[\s:@v])(\d+(?:\.\d+)*)/i.exec(text)?.[1]
-  const named = typed ? all.filter((v) => v === typed || v.startsWith(`${typed}.`) || typed.startsWith(`${v}.`)) : []
-  return named.length ? named : all
-}
-
 export type FoundDatabase = Extract<Found, { is: 'database' }>
+
+/** The version a database runs: the one asked for, or the one its image has where there is no choice. */
+export const versionOf = ({ database, version }: Omit<FoundDatabase, 'is'>) => version ?? /:(\d[\d.]*)/.exec(database.image)?.[1]
+const choicesOf = ({ versions }: Template): Array<string | undefined> => (versions?.length ? versions : [undefined])
+
+/** What is named, without its version: "postgres:16-alpine", "16 postgres". */
+const unversioned = (text: string) => fold(text.replace(/^\s*v?\d[\d.]*\s+/i, '').replace(/[\s:@]+v?\d.*$/i, ''))
+
+/** The versions of a database that a text asks for: "16", "v8", "9.7.4". */
+function versionsNamed(database: Template, text: string) {
+  const typed = /(?:^|[\s:@v])(\d+(?:\.\d+)*)/i.exec(text)?.[1]
+  const fits = (v = '') => v === typed || v.startsWith(`${typed}.`) || !!typed?.startsWith(`${v}.`)
+  return typed ? choicesOf(database).filter((version) => fits(versionOf({ database, version }))) : []
+}
 
 /** The databases a text names, each in the versions it can have; the newest of each when nothing is typed. */
 export function findDatabases(databases: Template[], text: string): FoundDatabase[] {
-  if (!text.trim()) return databases.map((database) => ({ is: 'database', database, version: database.versions?.[0] }))
-  const name = fold(text.replace(/(^|[\s:@])v?\d.*$/i, ''))
-  const scored = databases.map((d) => (name ? fit(d, name, name.split(' '), databaseEntry(d)) : { found: d, score: 1 }))
+  const inVersions = (database: Template, versions: Array<string | undefined>) => versions.map((version) => ({ is: 'database' as const, database, version }))
+  const newest = (list: Template[]) => list.flatMap((d) => inVersions(d, choicesOf(d).slice(0, 1)))
+  if (!text.trim()) return newest(databases)
+  // "16" is a version of whatever has it.
+  if (/^\s*v?\d[\d.]*\s*$/i.test(text)) return databases.flatMap((d) => inVersions(d, versionsNamed(d, text)))
+  const name = unversioned(text)
+  if (!name) return []
+  const scored = databases.map((d) => fit(d, name, name.split(' '), databaseEntry(d)))
   // "mysql" is MySQL; MariaDB, which only speaks like it, is for "sql". Which version is asked of the one named.
   const named = scored.filter((d) => d.score >= STARTS)
-  if (!named.length) return best(scored).map((database) => ({ is: 'database', database, version: database.versions?.[0] }))
-  return best(named).flatMap((database) => versionsFor(database, text).map((version) => ({ is: 'database' as const, database, version })))
+  if (!named.length) return newest(best(scored))
+  return best(named).flatMap((d) => {
+    const asked = versionsNamed(d, text)
+    return inVersions(d, asked.length ? asked : choicesOf(d))
+  })
 }
 
 const byPush = (repos: GitHubRepo[]) => [...repos].sort((a, b) => b.pushedAt.localeCompare(a.pushedAt))
 
 /** The repositories whose name, or owner and name, has all that was typed; of equals the one pushed to last. */
 export function findRepos(repos: GitHubRepo[], text: string): GitHubRepo[] {
+  if (!text.trim()) return byPush(repos)
   const words = fold(text).split(' ').filter(Boolean)
-  return words.length ? best(byPush(repos).map((r) => fit(r, text, words, repoEntry(r)))) : byPush(repos)
+  return best(byPush(repos).map((r) => fit(r, text, words, repoEntry(r))))
 }
 
 /** The templates that answer a name or a need; all of them when nothing is typed. */
 export function findTemplates(templates: Stack[], text: string): Stack[] {
+  if (!text.trim()) return templates
   const words = wanted(text)
-  return words.length ? best(templates.map((t) => fit(t, text, words, templateEntry(t), true))) : templates
+  return best(templates.map((t) => fit(t, text, words, templateEntry(t), true)))
 }
 
 const bare = (repo: string) => repoName(repo).replace(/\.git$/, '').toLowerCase()
@@ -299,9 +315,13 @@ export function find(text: string, all: Catalogue, home: boolean): Found[] {
   const meant = understand(text)
   if (meant.length) return byShape(meant, text, all)
 
+  // Signs and pictures name nothing.
+  if (!fold(text)) return [{ is: 'prompt' }]
   const databases = findDatabases(all.databases, text)
   // A database and nothing else: "postgres", "redis 8".
-  if (databases.length && databaseEntry(databases[0].database).names.includes(fold(text.replace(/[\s@]+v?\d.*$/i, '')))) return databases
+  if (databases.length && databaseEntry(databases[0].database).names.includes(unversioned(text))) return databases
+  // "every ni", "weekdays at 8", "30 2 * * *": what is said is when.
+  if (/^\s*every(?:\s+\S*){1,3}$/i.test(text) || (/\s/.test(text.trim()) && readSchedule(text))) return [{ is: 'choice', choice: 'cron' }]
 
   const words = wanted(text)
   const typed = fold(text).split(' ')
@@ -333,7 +353,7 @@ export function isCertain(text: string, first: Found | undefined): boolean {
   if (!first) return false
   const typed = fold(text)
   if (first.is === 'template') return [first.template.name, first.template.key].some((n) => fold(n).startsWith(typed))
-  if (first.is === 'choice') return CHOICES.some((c) => c.key === first.choice && fold(c.name).startsWith(typed))
+  if (first.is === 'choice') return CHOICES.some((c) => c.key === first.choice && fold(c.name).startsWith(typed)) || !!readSchedule(text)
   return first.is !== 'prompt' || typed.split(' ').length > 3
 }
 
@@ -352,7 +372,7 @@ function guesses(words: string[], all: Catalogue): Found[] {
   const near = (names: string[]) =>
     words.every((w) => w.length > 3 && names.some((n) => [w.length - 1, w.length, w.length + 1].some((l) => l <= n.length && oneSlip(w, n.slice(0, l)))))
   return [
-    ...all.databases.filter((d) => near(databaseEntry(d).names)).map((database) => ({ is: 'database' as const, database, version: database.versions?.[0] })),
+    ...all.databases.filter((d) => near(databaseEntry(d).names)).map((database) => ({ is: 'database' as const, database, version: choicesOf(database)[0] })),
     ...all.templates.filter((t) => near(templateEntry(t).names)).map((template) => ({ is: 'template' as const, template })),
     ...CHOICES.filter((c) => near(fold(c.name).split(' '))).map((c) => ({ is: 'choice' as const, choice: c.key })),
   ]

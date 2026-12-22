@@ -1,6 +1,5 @@
 import { ChevronLeft, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
-import { ImportRailwayDialog } from '@/features/projects/ImportRailwayDialog'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
@@ -64,7 +63,6 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
 
   const [busy, setBusy] = useState<string>()
   const [failed, setFailed] = useState<{ id: string; text: string }>()
-  const [railway, setRailway] = useState(false)
 
   // Changes with every step and letter: what was asked before has nothing to say any more.
   const moment = useRef(0)
@@ -98,6 +96,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
   const world = useWorld({
     step: frame.step,
     text: said,
+    begun: trail[0].text,
     place,
     trip: tripProblem(trip),
     go,
@@ -107,11 +106,11 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
       return () => then === moment.current
     },
     chooseFile: () => chooser.current?.click(),
-    railway: () => setRailway(true),
     done: onDone,
   })
   const view = viewOf(frame.step, said, world)
   const items = view.items
+  const card = touch ? undefined : view.card
   const at = Math.max(0, items.findIndex((i) => i.id === picked))
   const item: Item | undefined = items[at]
   useEffect(() => {
@@ -257,9 +256,10 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
               followRef={follow}
               onPoint={pick}
               onChoose={(i) => void choose(i)}
-              className={cn('min-w-0 flex-1', view.beside && 'sm:max-w-[46%]')}
+              carded={!!card}
+              className={cn('min-w-0 flex-1', card && 'sm:max-w-[46%]')}
             />
-            {view.beside && <div className="min-w-0 flex-1 overflow-y-auto max-sm:hidden">{item && view.beside(item.id)}</div>}
+            {card && <div className="min-w-0 flex-1 overflow-y-auto max-sm:hidden">{item && card(item.id)}</div>}
           </div>
         </div>
       </div>
@@ -273,7 +273,6 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
           e.target.value = ''
         }}
       />
-      <ImportRailwayDialog open={railway} onOpenChange={setRailway} />
     </div>
   )
 }
@@ -291,7 +290,7 @@ function viewOf(step: Step, text: string, w: World): View {
     case 'unread':
       return unreadView(text, step, w)
     case 'connect':
-      return connectView(w)
+      return connectView(text, w)
     case 'organization':
       return organizationView(text, w)
     case 'server':

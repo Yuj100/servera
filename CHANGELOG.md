@@ -171,6 +171,9 @@ you, and a way back for a week from every delete.
 - **A service that stayed down after a move broke off.** When its server was away for more than five minutes,
   nothing started it again, and the move said that it ran. It starts now as soon as that server is back. The
   same goes for what was stopped for a deployment that failed.
+- **A service that did not start on the server it was moved to stayed down** when Servera had restarted
+  meanwhile. It goes back to the server it came from, as it does without a restart.
+  ([guide](docs/guides/servers.md))
 - **Finish could delete the data a rebuilt PostgreSQL database was about to start on,** when Put Back had been
   tried and had failed. It is refused then, until the old data is put back.
   ([guide](docs/guides/databases.md#rebuilds-another-image-major-or-sorting))

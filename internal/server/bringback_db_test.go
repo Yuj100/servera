@@ -127,6 +127,33 @@ func TestWaitingForServerHoldsNothingUp(t *testing.T) {
 	}
 }
 
+// A move that was starting on its target when Servera restarted goes back too when it does not start there.
+func TestMoveGoesBackAfterRestart(t *testing.T) {
+	f := newKeptFixture(t)
+	runsItsImage(t, f)
+	a := newCutAgent(t, f)
+	a.connect()
+	ctx := t.Context()
+	target, err := f.store.CreateNode(ctx, "target", []byte("another-token-hash"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, f.deployment.ID)
+	f.exec(t, `UPDATE volumes SET node_id=$2, moved_from_node=$3, moved_at=now() WHERE id=$1`, f.volume.ID, target.ID, *f.deployment.NodeID)
+	move := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, NodeID: &target.ID, Trigger: "move", Status: StatusDeploying}
+	if err := f.store.CreateDeployment(ctx, &move); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET node_id=$2, status='deploying' WHERE id=$1`, move.ID, target.ID)
+	f.s.recoverMoves(ctx)
+	f.exec(t, `UPDATE deployments SET status='failed', status_detail='it did not start' WHERE id=$1`, move.ID)
+	a.until("it starts on its server again", func() bool {
+		found, err := f.store.InFlightDeployments(ctx, f.env.ID)
+		vols, _ := f.store.ServiceVolumes(ctx, f.service.ID, f.env.ID)
+		return err == nil && found[f.service.ID].Trigger == "move-rollback" && len(vols) == 1 && *vols[0].NodeID == *f.deployment.NodeID
+	})
+}
+
 type noStorage func(*http.Request)
 
 func (f noStorage) RoundTrip(r *http.Request) (*http.Response, error) {

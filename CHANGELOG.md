@@ -146,6 +146,10 @@ you, and a way back for a week from every delete.
 
 ### Fixed
 
+- **With seven tabs open, nothing loaded any more.** Every tab kept a connection for its live updates, and
+  a browser has six for one address. Now only the tab you look at keeps one.
+- **An open page showed everything as fine** while Servera did not answer. It says so within a second or
+  two, and catches up when Servera is back.
 - **No visitor's request is lost to a deploy.** Each time the edge loaded its routes, with every deploy
   and every domain, a busy server dropped a few requests that had just arrived. The edge image goes to
   `2.11.9-4`: updating restarts the edge on each server once.

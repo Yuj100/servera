@@ -76,7 +76,6 @@ function InstancesForm({ scale, onDone }: { scale: ScaleConfig | undefined; onDo
   const number = (key: keyof ScaleConfig) => (text[key] === '' ? undefined : /^never$/i.test(text[key]) ? -1 : Number(text[key]))
   return (
     <DialogForm
-      wrong={FIELDS.some((f) => (checks[f.key] ?? f.check)(text[f.key]))}
       onDone={onDone}
       onSubmit={() =>
         save.mutateAsync((c) =>

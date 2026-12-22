@@ -11,7 +11,7 @@ export function Identity({ value, onChange }: { value: typeof noIdentity; onChan
   const me = useQuery(meQuery)
   return (
     <div className="flex flex-col gap-5 text-left">
-      <Field label="Password" htmlFor="identity-password">
+      <Field label="Password" htmlFor="identity-password" wants={!value.password && 'Enter your password'}>
         <Input
           id="identity-password"
           type="password"
@@ -21,7 +21,7 @@ export function Identity({ value, onChange }: { value: typeof noIdentity; onChan
         />
       </Field>
       {me.data?.user.twoStep && (
-        <Field label="Code from your app, or a recovery code" htmlFor="identity-code">
+        <Field label="Code from your app, or a recovery code" htmlFor="identity-code" wants={!value.code.trim() && 'Enter a code'}>
           <Input
             id="identity-code"
             autoComplete="one-time-code"

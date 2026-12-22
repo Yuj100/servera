@@ -149,7 +149,7 @@ function Addresses() {
               <Row
                 lead={
                   <span className="flex w-5 justify-center">
-                    <Dot tone={running ? 'success' : 'neutral'} label={running ? 'Open' : 'Open, and nothing answers until the service runs'} />
+                    <Dot tone={running ? 'success' : 'neutral'} label={running ? 'Open' : 'Open, and nothing answers until the service runs'} className="is-now" />
                   </span>
                 }
                 title={<Host>{portOf(p)}</Host>}
@@ -247,12 +247,10 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
   return (
     <DialogForm
       submit="Add"
-      disabled={!hostname}
-      wrong={!!wrong || !!checkPort(port)}
       onDone={onDone}
       onSubmit={async () => onAdded(await add())}
     >
-      <TextField label="Domain" inputMode="url" placeholder="app.example.com" value={text} onChange={type} check={() => wrong} />
+      <TextField label="Domain" inputMode="url" placeholder="app.example.com" value={text} onChange={type} check={() => wrong} wants="Enter a domain" />
       <NumberField label="Port" value={port} onChange={setPort} check={checkPort} placeholder="The one the service listens on" />
     </DialogForm>
   )
@@ -262,8 +260,8 @@ function PortForm({ onAdded, onDone }: { onAdded: (p: TCPProxy) => void; onDone:
   const { ctx } = useSettings()
   const [port, setPort] = useState('')
   return (
-    <DialogForm submit="Add" disabled={!port} wrong={!!checkPort(port)} onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
-      <NumberField label="Port of the service" value={port} onChange={setPort} check={checkPort} placeholder="5432" />
+    <DialogForm submit="Add" onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
+      <NumberField label="Port of the service" value={port} onChange={setPort} check={checkPort} wants="Enter a port" placeholder="5432" />
     </DialogForm>
   )
 }

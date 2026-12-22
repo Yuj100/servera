@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { pluralize } from '@/lib/format'
 import { keys } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { Around, Detail, FactRow, Facts, Message } from './Detail'
 import { saveFile } from './exportLines'
 import { exactTime, firstLines, lineOf } from './line'
@@ -64,6 +65,7 @@ export function Requests({
     refetchInterval: 3000,
     meta: { silent: true },
   })
+  const failure = useFailure(requests)
   const [look, setLook] = useLook()
   const all = requests.data?.list
   const lines = useMemo(() => (all ?? []).filter(matcher(q)).reverse().map(requestLine), [all, q])
@@ -89,10 +91,10 @@ export function Requests({
         </More>
       </Toolbar>
       <div className="mt-5 flex min-h-0 flex-1">
-        {requests.isPending ? (
+        {failure ? (
+          <Failed error={failure} onRetry={() => requests.refetch()} />
+        ) : requests.isPending ? (
           <LineShapes stacked />
-        ) : requests.isError && !all ? (
-          <Failed error={requests.error} onRetry={() => void requests.refetch()} />
         ) : lines.length === 0 && !requests.data?.more ? (
           <EmptyState className="flex-1 pb-48" title={q ? 'Nothing matches' : 'No requests yet'} action={q && <Button onClick={() => onSearch('')}>Clear Search</Button>} />
         ) : (

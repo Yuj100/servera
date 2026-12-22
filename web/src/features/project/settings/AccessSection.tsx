@@ -10,6 +10,7 @@ import { useDialog } from '@/lib/dialog'
 import { absoluteTime, relativeTime } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
 import { useRevokeToken, useTokens } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { GroupWaits } from './GroupWaits'
 import { TokenDialog } from './TokenDialog'
 import { doesNotAsk, factsOf, noteOf, tokensOf, type TokenRow } from './tokens'
@@ -19,6 +20,7 @@ const FIRST = 8
 /** Your tokens that reach this project and no other: for CI, scripts and agents. */
 export function AccessSection({ projectId }: { projectId: string }) {
   const { data, error, refetch } = useTokens()
+  const failure = useFailure({ data, error })
   // How near each end is, measured once rather than on every render.
   const [now] = useState(() => Date.now())
   const [all, setAll] = useState(false)
@@ -27,7 +29,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const revoking = useDialog<TokenRow>()
   const revoke = useRevokeToken()
   const askFirst = useAskFirst()
-  if (!data) return <GroupWaits title="Tokens" error={error} onRetry={() => void refetch()} />
+  if (!data) return <GroupWaits title="Tokens" error={failure} onRetry={() => void refetch()} />
 
   const rows = tokensOf(data, projectId, now)
   const live = rows.filter((t) => t.state !== 'expired')

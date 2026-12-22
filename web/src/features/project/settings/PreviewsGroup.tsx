@@ -17,6 +17,7 @@ import { shortSha } from '@/lib/format'
 import { repoLabel } from '@/lib/github'
 import { useIsAdmin } from '@/lib/queries'
 import type { Environment, GitHubStatus, ProjectPreviews, PullRequestPreview, UUID } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { PreviewSettingsDialog } from './PreviewSettingsDialog'
 import { askLine, factsOf, inOrder, list, missingFor, missingLine, seedProblem, stateWord, viewLabel, withoutApp, type Missing } from './previews'
@@ -52,11 +53,12 @@ export function PreviewsGroup({
   const turningOff = useDialog()
   const changing = useDialog()
 
-  const { data: d, error, refetch } = previews
-  if (error && !d)
+  const { data: d, refetch } = previews
+  const failure = useFailure(previews)
+  if (failure)
     return (
       <Group>
-        <Row title={TITLE} note={errorMessage(error)} tone="danger">
+        <Row title={TITLE} note={errorMessage(failure)} tone="danger">
           <Button size="sm" onClick={() => void refetch()}>
             Try Again
           </Button>

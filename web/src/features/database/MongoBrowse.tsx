@@ -14,8 +14,9 @@ import { count } from '@/lib/format'
 import { useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { DBTable, MongoDocument, MongoPage } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { Token } from './ColumnMenu'
-import { BackLine, Over, Reload, Split, TopLine } from './DataFrame'
+import { BackLine, Over, overLine, Reload, Split, TopLine } from './DataFrame'
 import { DocumentPage } from './DocumentPage'
 import { DocumentGrid, DocumentItems, DocumentTree } from './DocumentViews'
 import type { GridHandle } from './grid'
@@ -46,10 +47,11 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
   const { serviceId, envId } = of
   const narrow = useNarrow()
   const tables = useQuery({ queryKey: keys.dbTables(serviceId, envId), queryFn: () => api.dbTables(serviceId, envId) })
+  const failure = useFailure(tables)
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? firstTable(tables.data)))
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
+  if (failure) return <PageError page className={overLine} error={failure} message={refusal(failure)} onRetry={() => tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState

@@ -32,7 +32,7 @@ export function UpgradeQuestion({ title, description, label, run, open, onOpenCh
     go.reset()
   }
   return (
-    <ConfirmDialog open={open} onOpenChange={change} title={title} description={description} confirmLabel={label} loading={go.isPending} disabled={!id.password} onConfirm={() => go.mutate()}>
+    <ConfirmDialog open={open} onOpenChange={change} title={title} description={description} confirmLabel={label} loading={go.isPending} onConfirm={() => go.mutate()}>
       <Identity value={id} onChange={setId} />
       {go.error && <ErrorState message={errorMessage(go.error)} />}
     </ConfirmDialog>

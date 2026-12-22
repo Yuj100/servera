@@ -1,5 +1,4 @@
 import { useId, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -53,7 +52,6 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
           { op: 'create', key: textHex(name), value, ttl: inMs(expiry.amount, expiry.unit) },
           {
             onSuccess: () => {
-              toast.success(`${name} added`)
               onClose()
               onAdded(name)
             },

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CopyButton } from '@/components/ui/CopyButton'
+import { Done } from '@/components/ui/DoneButton'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
@@ -12,6 +13,7 @@ import { api, ApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { absoluteTime } from '@/lib/format'
 import { useKept } from '@/lib/kept'
+import { useFlash } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { RedisKeyDetail } from '@/lib/types'
 import { NONE } from './edits'
@@ -48,6 +50,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
   const part = d && shapeOf(d.type)?.part
   const goes = d && goesAt(d.ttl, detail.dataUpdatedAt)
   const write = useWriteKey(serviceId, envId)
+  const [saved, flashSaved] = useFlash()
   const editing = draft !== undefined && text !== undefined
   // Of JSON only the space may have changed: that is no change.
   const changed = editing && draft !== written && !(written !== text && compactJSON(draft) === compactJSON(text))
@@ -58,7 +61,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
       { op: 'set', key: hex, value: rewriteJSON(text, draft) },
       {
         onSuccess: () => {
-          toast.success('Value saved')
+          flashSaved()
           setDraft(undefined)
         },
       },
@@ -100,6 +103,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
             </>
           ) : (
             <>
+              {saved && <Done>Saved</Done>}
               {text !== undefined && !d.partial && <CopyButton value={text} label="Copy Value" />}
               {canEdit && text !== undefined && !d.partial && (
                 <Button size="sm" onClick={() => setDraft(written)}>
@@ -145,7 +149,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           </div>
         ) : editing ? (
           <Suspense>
-            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px]" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
+            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px] [&_.cm-content]:pt-2!" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
           </Suspense>
         ) : d.type === 'string' ? (
           <StringValue d={d} />
@@ -218,7 +222,7 @@ function StringValue({ d }: { d: RedisKeyDetail }) {
       ) : text === '' ? (
         <span className="text-micro text-fg-subtle italic">empty</span>
       ) : (
-        <pre className="font-mono text-caption leading-relaxed break-words whitespace-pre-wrap">{text}</pre>
+        <pre className="font-mono text-body leading-[1.6] break-words whitespace-pre-wrap">{text}</pre>
       )}
     </div>
   )

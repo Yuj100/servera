@@ -109,7 +109,7 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
               }}
             >
               <div className="shrink-0 pr-3 pb-2 pl-5">
-                <FindField label="Find a key" placeholder="Find a key, or user:*" value={typed} onChange={setTyped} />
+                <FindField label="Find a key" placeholder="Find a key or a pattern" value={typed} onChange={setTyped} />
               </div>
               {!data ? (
                 <div role="status" aria-label="Loading" className="pr-3 pl-5 animate-appear">

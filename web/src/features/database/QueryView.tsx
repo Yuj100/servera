@@ -1,18 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Copy, Download, History, Maximize2 } from 'lucide-react'
+import { ChevronDown, Copy, Download, History, Maximize2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
+import { DoneButton, DrawnCheck } from '@/components/ui/DoneButton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuChoice, MenuChoices, MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { copyText } from '@/lib/clipboard'
 import { latency, pluralize } from '@/lib/format'
 import { useKept } from '@/lib/kept'
+import { useFlash } from '@/lib/motion'
 import { overlayOpen } from '@/lib/platform'
 import { keys, useCreateBackup } from '@/lib/queries'
 import type { DatabaseEngine, DBResultSet, DBTable, MongoDocument } from '@/lib/types'
@@ -55,6 +57,7 @@ const MANY = 12
 type Answer = Awaited<ReturnType<typeof api.dbQuery>>
 interface Shown {
   answer: Answer
+  asked: string
   took: number
   /** Which run it came from: another one starts at the top again. */
   run: number
@@ -105,7 +108,7 @@ export function QueryView({
     },
     onSuccess: (done, asked) => {
       setProblem(undefined)
-      setShown((s) => ({ ...done, run: (s?.run ?? 0) + 1 }))
+      setShown((s) => ({ ...done, asked: asked.query, run: (s?.run ?? 0) + 1 }))
       remember(historyKey, asked.query)
       setHistory(queryHistory(historyKey))
       if (asked.write) void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
@@ -148,6 +151,8 @@ export function QueryView({
   const set = useMemo(() => (!answer ? undefined : 'columns' in answer ? answer : 'reply' in answer ? replyTable(answer.reply) : undefined), [answer])
   // How a statement would run is a text of many lines, not rows.
   const plan = set?.columns.length === 1 && /^(QUERY PLAN|EXPLAIN)$/.test(set.columns[0]) ? set.rows.map((r) => r[0]).join('\n') : undefined
+  // What a statement without rows to show did: "3 rows changed".
+  const did = set?.columns.length === 0 ? statusWords(set.status, shown?.asked) : undefined
   const documents = answer && 'result' in answer ? documentsIn(answer.result) : undefined
 
   return (
@@ -195,11 +200,13 @@ export function QueryView({
                 </Button>
               </MenuTrigger>
               <MenuContent align="start">
-                {databases.map((d) => (
-                  <MenuItem key={d} icon={d === database ? <Check /> : <span />} onSelect={() => setDatabase(d)}>
-                    {d}
-                  </MenuItem>
-                ))}
+                <MenuChoices value={database ?? ''} onChange={setDatabase}>
+                  {databases.map((d) => (
+                    <MenuChoice key={d} value={d}>
+                      {d}
+                    </MenuChoice>
+                  ))}
+                </MenuChoices>
               </MenuContent>
             </MenuRoot>
           )}
@@ -207,8 +214,9 @@ export function QueryView({
           {/* What came back; on a phone in a line of its own. */}
           <span className="flex min-w-0 flex-1 items-center justify-end gap-1 max-md:order-1 max-md:basis-full max-md:justify-between max-md:empty:hidden">
             {shown && !isPending && (
-              <span className="truncate px-2 text-caption text-fg-muted tabular-nums animate-fade-in max-md:px-0">
-                {[set && set.columns.length > 0 && plan === undefined && `${set.truncated ? 'first ' : ''}${pluralize(set.rows.length, 'row')}`, documents && `${answer && 'more' in answer && answer.more ? 'first ' : ''}${pluralize(documents.length, 'document')}`, latency(shown.took)].filter(Boolean).join(' · ')}
+              <span role="status" className="truncate px-2 text-caption text-fg-muted tabular-nums animate-fade-in max-md:px-0">
+                {did && <DrawnCheck key={shown.run} className="mr-1.5 inline-block align-[-2px] text-success" />}
+                {[did, set && set.columns.length > 0 && plan === undefined && `${set.truncated ? 'first ' : ''}${pluralize(set.rows.length, 'row')}`, documents && `${answer && 'more' in answer && answer.more ? 'first ' : ''}${pluralize(documents.length, 'document')}`, latency(shown.took)].filter(Boolean).join(' · ')}
               </span>
             )}
             {documents && <ShapeButton shape={shape} onShape={setShape} />}
@@ -253,10 +261,8 @@ export function QueryView({
           {set ? (
             plan !== undefined ? (
               <Reply value={plan} />
-            ) : set.columns.length > 0 ? (
-              <Rows key={shown.run} set={set} />
             ) : (
-              <EmptyState className="h-full" title={statusWords(set.status)} />
+              set.columns.length > 0 && <Rows key={shown.run} set={set} />
             )
           ) : documents ? (
             <Found key={shown.run} docs={documents} shape={shape} />
@@ -296,10 +302,11 @@ function useMongoDatabase({ serviceId, envId }: { serviceId: string; envId: stri
 
 function BackUpFirst({ serviceId, envId }: { serviceId: string; envId: string }) {
   const backup = useCreateBackup(serviceId, envId)
+  const [started, flash] = useFlash()
   return (
-    <Button variant="ghost" loading={backup.isPending} onClick={() => backup.mutate('logical', { onSuccess: () => toast.success('Backup started') })}>
+    <DoneButton variant="ghost" done={started} doneLabel="Backup Started" loading={backup.isPending} onClick={() => backup.mutate('logical', { onSuccess: flash })}>
       Back Up First
-    </Button>
+    </DoneButton>
   )
 }
 

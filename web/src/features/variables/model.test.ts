@@ -245,9 +245,12 @@ describe('what is wrong', () => {
   })
 
   test('what is broken further on belongs to none of the rows', () => {
-    const { rows, rest } = of([variable('A', '${{Postgres.DATABASE_URL}}')], ['reference to unknown service "gone"', 'variable references nested too deeply', 'something new'])
+    const said = ['variable references nested too deeply', 'reference to unknown service "gone"', 'something new']
+    const { rows, rest } = of([variable('A', '${{Postgres.DATABASE_URL}}')], said)
     expect(rows).toEqual({})
-    expect(rest).toEqual(['A value leads to a service called gone, which does not exist', 'A value leads on through more than ten references', 'something new'])
+    expect(rest).toEqual(['A value leads to a service called gone, which does not exist', 'something new', 'A value leads on through more than ten references'])
+    // The server has them in another order each time; the lines stay where they are.
+    expect(of([variable('A', '${{Postgres.DATABASE_URL}}')], [...said].reverse()).rest).toEqual(rest)
   })
 })
 

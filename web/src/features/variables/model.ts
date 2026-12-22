@@ -260,7 +260,8 @@ function brokenText(refs: References, r: Reference, what: 'service' | 'variable'
 export function problems(list: VariableList, refs: References, selfId?: string): { rows: Record<string, Problem>; rest: string[] } {
   const rows: Record<string, Problem> = {}
   const self = refs.services.find((s) => s.id === selfId)
-  const warnings = list.warnings?.map((w) => ({ w, read: readWarning(w) }))
+  // The server has them in no order, another one each time.
+  const warnings = list.warnings && [...list.warnings].sort().map((w) => ({ w, read: readWarning(w) }))
   const told = new Set<string>()
   /** Whether the server says so too: names here may be a moment older than its answer. */
   const confirmed = (r: Reference, what: 'service' | 'variable') => {

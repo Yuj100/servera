@@ -1,3 +1,4 @@
+import { sentence } from '@/lib/sentence'
 import type { ChannelProblem, NotificationChannel, NotificationSettings } from '@/lib/types'
 
 export type ChannelKind = NotificationChannel['kind']
@@ -67,4 +68,4 @@ function hostOf(url = ''): string {
 }
 
 /** What went wrong and what to do, in one line. */
-export const inOneLine = (p: ChannelProblem) => (p.fix ? `${p.summary}. ${p.fix}` : p.summary)
+export const inOneLine = (p: ChannelProblem) => sentence(p.fix ? `${p.summary}. ${p.fix}` : p.summary)

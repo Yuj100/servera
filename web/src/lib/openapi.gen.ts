@@ -3068,7 +3068,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Stops exposing the volume to the service. 409 while the service is running. */
+        /** @description Stops exposing the volume to the service. 409 while the service runs with it. */
         delete: operations["deleteVolume"];
         options?: never;
         head?: never;
@@ -5197,11 +5197,14 @@ export interface components {
             id: unknown;
         };
         DbWriteKeyRequest: {
+            changes?: components["schemas"]["RedisChange"][];
             key: string;
             /** @enum {string} */
-            op: "set" | "create" | "delete" | "expire";
+            op: "set" | "create" | "delete" | "expire" | "edit";
             /** Format: int64 */
             ttl?: number;
+            /** @enum {string} */
+            type?: "hash" | "list" | "set" | "zset";
             value?: string;
         };
         DeleteEnvironmentRequest: {
@@ -7178,6 +7181,13 @@ export interface components {
         RecoveryKitSavedResponse: {
             /** Format: date-time */
             kitSavedAt: string;
+        };
+        RedisChange: {
+            name?: string;
+            /** @enum {string} */
+            op: "set" | "add" | "remove";
+            value?: string;
+            was?: string;
         };
         RedisHealth: {
             findings: components["schemas"]["Finding"][];
@@ -13990,6 +14000,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceChanges"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {

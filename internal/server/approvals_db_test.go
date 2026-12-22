@@ -192,7 +192,7 @@ func TestAskingRoutesHold(t *testing.T) {
 	preview := uuid.New()
 	f.exec(t, `INSERT INTO previews (id,project_id,repo,number,author,head_ref,base_ref,state) VALUES ($1,$2,'a/b',7,'stranger','x','main','fork')`, preview, f.project.ID)
 	var volume uuid.UUID
-	if err := f.store.db.QueryRow(ctx, `SELECT id FROM volumes WHERE service_id=$1`, f.old.ID).Scan(&volume); err != nil {
+	if err := f.store.db.QueryRow(ctx, `UPDATE volumes SET node_id=$2 WHERE service_id=$1 RETURNING id`, f.old.ID, f.deployment.NodeID).Scan(&volume); err != nil {
 		t.Fatal(err)
 	}
 	// Something was deleted on this server and in this workspace, and is still kept.
@@ -221,6 +221,12 @@ func TestAskingRoutesHold(t *testing.T) {
 	}
 	inst.Config.Backup.RetentionDays = 60
 	if err := f.store.UpdateInstanceConfig(ctx, f.service.ID, f.env.ID, inst.Config); err != nil {
+		t.Fatal(err)
+	}
+	// On staging it cannot go back to any moment; that was turned on since.
+	off, first := false, Deployment{ServiceID: f.service.ID, EnvironmentID: f.staging.ID, NodeID: f.deployment.NodeID, Trigger: "manual"}
+	first.Config.Backup.PITR = &off
+	if err := f.store.CreateDeployment(ctx, &first); err != nil {
 		t.Fatal(err)
 	}
 	var domain uuid.UUID
@@ -277,6 +283,7 @@ func TestAskingRoutesHold(t *testing.T) {
 			{db + "/config" + env, cfg(func(c *model.ServiceConfig) { c.Deploy.HealthcheckCommand = "rm -rf /data" }), "change what runs on the data of postgres in shop / production"},
 			{db + "/config" + env, cfg(func(c *model.ServiceConfig) { c.Backup.RetentionDays = 1 }), "keep less of the backups of postgres in shop / production"},
 		},
+		"POST /services/{serviceID}/changes/discard":              {{db + "/changes/discard?environment=" + f.staging.ID.String(), "", "keep less of the backups of postgres in shop / staging"}},
 		"PATCH /services/{serviceID}/variables":                   {{db + "/variables" + env, `{"set":{"BASH_ENV":"$(rm -rf /data)"}}`, "change what runs on the data of postgres in shop / production"}},
 		"PATCH /projects/{projectID}/shared-variables":            {{project + "/shared-variables" + env, `{"set":{"LD_PRELOAD":"/x"}}`, "change what runs on the data of postgres, old in shop / production"}},
 		"POST /projects/{projectID}/environments/sync":            {{project + "/environments/sync", fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]}]}`, f.staging.ID, f.env.ID, f.service.ID), "change what runs on the data of postgres in shop / production"}},
@@ -629,7 +636,12 @@ func TestNothingToAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE backups SET status='failed' WHERE id=$1`, failed.ID)
+	added, err := f.store.CreateVolume(ctx, f.project.ID, f.env.ID, f.web.ID, "cache", "/cache")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, a := range map[string]answer{
+		"a volume nothing used":  f.call(t, f.asking, http.MethodDelete, "/services/"+f.web.ID.String()+"/volumes/"+added.ID.String()+env, ""),
 		"a failed backup":        f.call(t, f.asking, http.MethodDelete, "/backups/"+failed.ID.String(), ""),
 		"a bucket's copy":        f.call(t, f.asking, http.MethodPost, "/services/"+f.bucket.ID.String()+"/bucket/mirror"+env, ""),
 		"changes taken back":     f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/changes/discard"+env, ""),

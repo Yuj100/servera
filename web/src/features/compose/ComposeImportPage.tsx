@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
@@ -26,6 +26,7 @@ import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
+const IMPORT = ['compose-import']
 
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
@@ -38,13 +39,17 @@ export function ComposeImportPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const narrow = useMediaQuery('(max-width: 47.99rem)')
-  const [view, setView] = useState<'file' | 'map'>('file')
   const editor = useRef<HTMLTextAreaElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
 
-  const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? '')
+  const { history } = useRouter()
+  const [visit] = useState(() => history.location.state.__TSR_key)
+  const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? drafted(visit))
+  /** What a phone shows: of a file that came whole its map, unless it has to be mended. */
+  const [view, setView] = useState<'file' | 'map'>(content.trim() ? 'map' : 'file')
   // Taken only once the page stands: React may begin to draw it more than once.
   useEffect(() => sessionStorage.removeItem(COMPOSE_HANDOFF), [])
+  useEffect(() => draft(visit, content), [visit, content])
   /** Where the file came from, for the project's name. */
   const [origin, setOrigin] = useState<string>()
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -97,7 +102,9 @@ export function ComposeImportPage() {
 
   // The last plan that could be read stays on the map while the file is being changed.
   const [plan, setPlan] = useState<ComposePreview>()
-  if (preview.data && preview.data !== plan && content.trim()) setPlan(preview.data)
+  // While it is imported its services already have their names in the project, and it stays as it was.
+  const importing = useIsMutating({ mutationKey: IMPORT }) > 0
+  if (preview.data && preview.data !== plan && content.trim() && !importing) setPlan(preview.data)
   if (!content.trim() && plan) setPlan(undefined)
 
   const replace = (text: string, from?: string) => {
@@ -125,7 +132,6 @@ export function ComposeImportPage() {
   const elsewhere = failure && !isGone(failure) && (link || !isApiError(failure) || failure.status < 400 || failure.status >= 500)
   const again = elsewhere ? () => (link ? fetchFile.mutate(link) : void preview.refetch()) : undefined
   const reading = link ? fetchFile.isPending : preview.isFetching
-  // On a phone the map comes first, unless the file has to be mended.
   const trouble = !!problem
   const [wasTrouble, setWasTrouble] = useState(trouble)
   if (trouble !== wasTrouble) {
@@ -133,11 +139,23 @@ export function ComposeImportPage() {
     if (trouble) setView('file')
   }
 
+  // The file is all the page asks for, and stays so while it only has a problem; it makes room for
+  // the map once there is one, or one is long in coming.
+  const [begun, setBegun] = useState(!!content.trim())
+  if (!content.trim() ? begun : !begun && plan) setBegun(!begun)
+  const awaited = !begun && preview.isFetching
+  useEffect(() => {
+    if (!awaited) return
+    const t = setTimeout(() => setBegun(true), 500)
+    return () => clearTimeout(t)
+  }, [awaited])
+
   const toLine = (line: number) => {
     setView('file')
     requestAnimationFrame(() => showLine(editor.current, line))
   }
-  const remarks = useMemo(() => (problem || !plan || plan !== preview.data ? [] : leftOut(content, plan.plan)), [problem, plan, preview.data, content])
+  const current = !problem && (importing || plan === preview.data) ? plan : undefined
+  const remarks = useMemo(() => (current ? leftOut(content, current.plan) : []), [current, content])
 
   const services = plan?.plan.services ?? []
   const variables = useMemo(() => {
@@ -155,10 +173,11 @@ export function ComposeImportPage() {
 
   // ---- importing --------------------------------------------------------------------------------
 
-  const called = plan ? projectName(content, origin, plan.plan) : ''
+  const called = useMemo(() => (plan ? projectName(plan.content, origin, plan.plan) : ''), [plan, origin])
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
+    mutationKey: IMPORT,
     mutationFn: async () => {
       // The file as it is now, planned again: what is wrong with it is said before anything exists.
       const fresh = await qc.fetchQuery(read(now)).catch(() => undefined)
@@ -186,9 +205,11 @@ export function ComposeImportPage() {
     },
     onSuccess: (id) => {
       if (!id) return
+      sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
-      void navigate({ to: '/projects/$projectId', params: { projectId: id } })
+      // Under way until the project is there, so that nothing is pressed again.
+      return navigate({ to: '/projects/$projectId', params: { projectId: id } })
     },
   })
   // That a given project is gone is said with the file already.
@@ -212,7 +233,7 @@ export function ComposeImportPage() {
   }, [])
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Not with a file in hand: it is kept nowhere else.
-    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || isTypingTarget(e.target) || overlayOpen()) return
+    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
     void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
   })
   // Pasted anywhere, it is the file.
@@ -248,7 +269,7 @@ export function ComposeImportPage() {
                 placeholder={called}
                 autoComplete="off"
                 spellCheck={false}
-                className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 font-medium text-fg outline-none transition-colors placeholder:text-fg-subtle hover:bg-surface-2 focus:bg-surface-2"
+                className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 pb-0.5 font-medium text-ellipsis text-fg outline-none transition-[background-color,box-shadow] placeholder:text-fg-subtle hover:bg-surface-2 focus:shadow-[inset_0_0_0_1.5px_var(--fg)]"
               />
             </label>
           )
@@ -263,7 +284,7 @@ export function ComposeImportPage() {
 
   return (
     <div
-      className="relative flex h-full"
+      className="relative flex h-full [--file:clamp(340px,38%,560px)]"
       onDrop={(e) => {
         const f = e.dataTransfer.files[0]
         if (!f) return
@@ -271,28 +292,33 @@ export function ComposeImportPage() {
         take(f)
       }}
     >
+      <h1 className="sr-only">Compose File</h1>
       {/* Under the bar, and like it: what scrolls fades as it comes near. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 *:pointer-events-auto md:hidden">
-        <Segmented
-          label="Show"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'file', label: 'File' },
-            { value: 'map', label: 'Map' },
-          ]}
-        />
-      </div>
+      {begun && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 animate-fade-in *:pointer-events-auto md:hidden">
+          <Segmented
+            label="Show"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'file', label: 'File' },
+              { value: 'map', label: 'Map' },
+            ]}
+          />
+        </div>
+      )}
 
       <div
         className={cn(
-          'flex flex-col gap-3 md:w-[clamp(340px,38vw,560px)] md:shrink-0 md:pt-6 md:pb-4 md:pl-4',
-          'max-md:min-w-0 max-md:flex-1 max-md:overflow-y-auto max-md:px-4 max-md:pt-16 max-md:pb-[calc(var(--foot)+44px)]',
-          view === 'map' && 'max-md:hidden',
+          'flex flex-col gap-3 md:absolute md:z-1 md:transition-[left,top,width,height] md:duration-[440ms]',
+          begun ? 'md:top-6 md:left-4 md:h-[calc(100%-40px)] md:w-(--file)' : 'md:top-[calc(40px+4vh)] md:left-[calc(50%-320px)] md:h-[min(60%,400px)] md:w-[640px]',
+          'max-md:min-w-0 max-md:flex-1 max-md:overflow-y-auto max-md:px-4 max-md:pb-(--foot)',
+          begun ? 'max-md:pt-16' : 'max-md:pt-2',
+          begun && view === 'map' && 'max-md:hidden',
         )}
       >
         <section className="pane flex flex-1 flex-col divide-y divide-border overflow-clip max-md:min-h-[50dvh] max-md:flex-[1_0_auto] md:min-h-0">
-          <div className="flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
+          <div className="relative flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
             <FileEditor
               ref={editor}
               value={content}
@@ -315,6 +341,7 @@ export function ComposeImportPage() {
                 </div>
               )}
             </FileEditor>
+            {!begun && link && reading && <MarkLoader label="Reading the file" className="pointer-events-none absolute inset-0 animate-appear" />}
           </div>
           {[...(problem && !narrow ? [problem] : []), ...remarks].map((p) => (
             <Remark key={p.text} on={p} onShow={toLine} onAgain={p === problem ? again : undefined} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />
@@ -324,8 +351,9 @@ export function ComposeImportPage() {
           variables={variables}
           typed={typed}
           onType={(k, v) => setTyped((prev) => ({ ...prev, [k]: v }))}
+          onSubmit={press}
           asked={asked}
-          className="shrink-0 max-md:order-first md:max-h-[45%] md:overflow-y-auto"
+          className="shrink-0 max-md:order-first md:max-h-[60%] md:overflow-y-auto"
         />
         <input
           ref={chooser}
@@ -339,8 +367,8 @@ export function ComposeImportPage() {
         />
       </div>
 
-      {(!narrow || view === 'map') && (
-        <section id="plan" aria-label="What the file becomes" tabIndex={-1} className="min-h-0 min-w-0 flex-1 outline-none md:relative">
+      {begun && (!narrow || view === 'map') && (
+        <section id="plan" aria-label="What the file becomes" tabIndex={-1} className="min-h-0 min-w-0 flex-1 animate-fade-in outline-none md:absolute md:inset-y-0 md:right-0 md:left-[calc(var(--file)+16px)]">
           <div className={cn('h-full transition-opacity duration-surface', trouble && 'pointer-events-none opacity-40')} inert={trouble}>
             <PlanMap preview={plan} onOpen={setOpen} />
           </div>
@@ -352,6 +380,7 @@ export function ComposeImportPage() {
 
       <PlannedServiceDialog
         service={shown}
+        services={services}
         variables={variables}
         typed={typed}
         onChoose={(c) => {
@@ -387,4 +416,17 @@ function Remark({ on, onShow, onAgain, className }: { on: Problem; onShow: (line
       {said}
     </button>
   )
+}
+
+const DRAFT = 'servera.compose.draft'
+
+/** The file as it was left, when the page is loaded again or come back to; a new visit begins empty. */
+function drafted(visit: string | undefined): string {
+  const [of, content] = JSON.parse(sessionStorage.getItem(DRAFT) ?? '[]') as string[]
+  return of && of === visit ? content : ''
+}
+
+function draft(visit: string | undefined, content: string) {
+  if (content && content.length <= MAX) sessionStorage.setItem(DRAFT, JSON.stringify([visit, content]))
+  else sessionStorage.removeItem(DRAFT)
 }

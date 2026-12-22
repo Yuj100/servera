@@ -300,8 +300,8 @@ type deleteVolumeRequest struct {
 	VolumeID uuid.UUID `path:"volumeID" json:"-"`
 }
 
-// deleteVolume deletes a volume of a stopped service. Until its data is removed it can be put back
-// (ADR 0100).
+// deleteVolume deletes a volume nothing runs with: its service is stopped, or no deploy has mounted it
+// yet. Until its data is removed it can be put back (ADR 0100).
 func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -314,8 +314,15 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil {
-		writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
-		return
+		waits, err := s.volumeWaits(r.Context(), volID, sv.ID, env.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !waits {
+			writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
+			return
+		}
 	}
 	if err := s.store.SoftDeleteVolume(r.Context(), volID, sv.ID, env.ID, s.newDeletion(r, deletedVolume, volID, sv.Name+" volume", sv.ProjectID)); err != nil {
 		s.fail(w, err)

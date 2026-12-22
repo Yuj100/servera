@@ -79,7 +79,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
   const aside = word.busy
     ? ''
     : schedule && serves(state)
-      ? `${describeSchedule(schedule)} (UTC)`
+      ? describeSchedule(schedule)
       : state?.is === 'none' && !config.source.type
         ? 'Connect a repository or an image in Settings'
         : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.

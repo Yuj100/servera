@@ -93,7 +93,7 @@ A project                Services · Logs · Health · Settings
   an app                 Overview · Deployments · Logs · Variables · Settings
   a function             Overview · Code · Deployments · Logs · Variables · Settings
   a database             Overview · Data · Backups · Logs · Settings
-  a bucket               Overview · Files · Settings
+  a bucket               Overview · Settings
   a volume               Usage · Backups · Settings
 ```
 
@@ -203,7 +203,8 @@ whom. A deploy is the one thing that comes alive on it.
 - **Arranging, showing everything and adding** are in the map's own menu (a right-click) and in
   Search. The zoom is a small pill at the bottom left, there only while the pointer is over the map.
 - **From further away** a card says less, in letters that can still be read: its logo and name, then
-  the name alone, then the logo. One with trouble keeps an edge in its colour.
+  the name alone, then the logo. One with trouble keeps an edge in its colour, and the name of one with
+  changes that wait is blue. Pointing at a card says what it leaves out.
 - **A finger** moves the map, wherever it starts. Held on a card or on the ground it opens the menu,
   and going on from there takes the card along.
 

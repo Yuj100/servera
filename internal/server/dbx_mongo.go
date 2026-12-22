@@ -258,7 +258,7 @@ const mongoTablesJS = `const out = [];
 for (const d of db.adminCommand({ listDatabases: 1, nameOnly: true }).databases) {
   if (["admin", "config", "local"].includes(d.name)) continue;
   const sdb = db.getSiblingDB(d.name);
-  for (const c of sdb.getCollectionInfos()) {
+  for (const c of sdb.getCollectionInfos().sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (c.name.startsWith("system.")) continue;
     const row = { schema: d.name, name: c.name, kind: c.type === "collection" ? "table" : "view", estimate: -1, bytes: 0, hasPk: c.type === "collection" };
     if (c.type === "collection" || c.type === "timeseries") {

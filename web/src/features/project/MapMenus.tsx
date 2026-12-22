@@ -3,6 +3,7 @@ import { Fragment, useRef, type ReactNode } from 'react'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { useServiceActions } from '@/features/service/serviceActions'
 import type { CanvasService } from '@/lib/types'
+import { useIsProjectAdmin } from '@/lib/workspace'
 
 /** Where a menu was asked for: the pointer's place, and the card under it, or none for the ground. */
 export interface Asked {
@@ -50,22 +51,27 @@ function MenuAtPointer({ asked, open, onClose, children }: MenuAt & { children: 
 
 /** A right-click on a card: what can be done to its service now, as its page's ⋯ has it. */
 export function CardMenu({ projectId, environmentId, node, ...at }: MenuAt & { projectId: string; environmentId: string; node: CanvasService }) {
-  const { actions, dialogs } = useServiceActions(projectId, environmentId, node, { shown: true })
+  const admin = useIsProjectAdmin(projectId)
+  const { actions: all, dialogs } = useServiceActions(projectId, environmentId, node, { shown: true })
+  // The server lets only a project admin delete one (routes.go).
+  const actions = all.filter((a) => admin || a.id !== 'delete')
   const danger = actions.findIndex((a) => a.danger)
   return (
     <>
-      <MenuAtPointer {...at}>
-        {(does) =>
-          actions.map((a, i) => (
-            <Fragment key={a.id}>
-              {i === danger && i > 0 && <MenuSeparator />}
-              <MenuItem icon={a.icon} danger={a.danger} disabled={a.pending} onSelect={does(a.run)}>
-                {a.label}
-              </MenuItem>
-            </Fragment>
-          ))
-        }
-      </MenuAtPointer>
+      {actions.length > 0 && (
+        <MenuAtPointer {...at}>
+          {(does) =>
+            actions.map((a, i) => (
+              <Fragment key={a.id}>
+                {i === danger && i > 0 && <MenuSeparator />}
+                <MenuItem icon={a.icon} danger={a.danger} disabled={a.pending} onSelect={does(a.run)}>
+                  {a.label}
+                </MenuItem>
+              </Fragment>
+            ))
+          }
+        </MenuAtPointer>
+      )}
       {dialogs}
     </>
   )

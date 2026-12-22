@@ -29,6 +29,7 @@ Everything else is done at once.**
 2. **What waits.**
    - Deleting a database, a backup, a bucket, a volume, an environment, a project or a workspace; removing a
      server that still keeps deleted things. Deleting an app without data does not wait: Put Back covers it.
+     Nor does a volume that no deploy has mounted yet: it holds nothing.
    - Writing over data that is there: a restore, an import, a copy from Railway, a rebuild and its
      rollback, filling a bucket's gaps from its backup as it is. Into an empty database they do not wait.
    - A shell in a database's container, and SQL that writes; also what would run a command there by itself:
@@ -36,7 +37,8 @@ Everything else is done at once.**
      project's shared ones too.
    - Opening a database to the internet, or an address that only the team could open, also by giving the
      service a second address.
-   - Keeping less of a database's backups, or a longer time between them.
+   - Keeping less of a database's backups, or a longer time between them; also by discarding the change that
+     turned point-in-time recovery on.
    - Copying settings from another environment that would do one of these to a database here. The question
      names every database it changes, and the yes is good only for what was looked at: a source that changed
      in between is a new question.

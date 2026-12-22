@@ -150,7 +150,7 @@ var serviceRoutes = []route{
 		Request: patchVariablesRequest{}, Status: http.StatusNoContent, Handler: (*Server).patchVariables},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/changes", Access: accessMember,
 		Request: serviceEnvParams{}, Response: ServiceChanges{}, Handler: (*Server).getServiceChanges},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, NoAsk: changesBack,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/changes/discard", Access: accessMember, Ask: askDiscard,
 		Description: "Restores the service's own variables and settings to their deployed values. An empty or omitted body discards both.",
 		Request:     discardServiceChangesRequest{}, OptionalBody: true, Response: ServiceChanges{}, Handler: (*Server).discardServiceChanges},
 
@@ -168,7 +168,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/volumes", Access: accessMember, NoAsk: onlyAdds,
 		Request: createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
 	{Method: http.MethodDelete, Path: "/services/{serviceID}/volumes/{volumeID}", Access: accessAdmin, Ask: askDeleteVolume,
-		Description: "Stops exposing the volume to the service. 409 while the service is running.",
+		Description: "Stops exposing the volume to the service. 409 while the service runs with it.",
 		Request:     deleteVolumeRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteVolume},
 
 	// Backups and data import.

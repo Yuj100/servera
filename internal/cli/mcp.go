@@ -980,7 +980,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Volume string `json:"volume" jsonschema:"Volume ID or mount path"`
 	}
-	tool(s, "delete-volume", "Delete a volume of a stopped service. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
+	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err

@@ -116,7 +116,8 @@ export function Row({
             {!menu && chevron}
           </Link>
         ) : (
-          <button type="button" aria-expanded={open} onClick={onPress} className={cn(press, 'text-left')}>
+          // A double click is one press, also when the first half brought the row there.
+          <button type="button" aria-expanded={open} onClick={(e) => e.detail < 2 && onPress?.()} className={cn(press, 'text-left')}>
             {body}
             {!menu && chevron}
           </button>

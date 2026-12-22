@@ -7,6 +7,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Ext } from '@/components/ui/Steps'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { names } from '@/features/railway/whatComes'
 import { cn } from '@/lib/cn'
 import { domainHref, domainState } from '@/lib/domainState'
 import { duration, relativeTime } from '@/lib/format'
@@ -295,26 +296,31 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
   // Of many, those that are here already need one line together.
   const here = all.filter((d) => d.state === 'done').length
   const together = all.length > 5 && here > 1
+  const none = all.every((d) => d.state === 'none')
   return (
     <>
-      <ul>
-        {all.filter((d) => !together || d.state !== 'done').map((d) => (
-          <Part
-            key={d.serviceId}
-            name={d.name}
-            state={partState[d.state]}
-            tone={partTone(d.state)}
-            value={d.state === 'running' && <Clock since={d.since!} />}
-            note={d.state === 'failed' ? (d.error ?? 'It could not be copied') : undefined}
-            onPress={() => onSelect(d.serviceId)}
-          />
-        ))}
-        {together && <Part name={`${here} copied`} state="done" />}
-      </ul>
+      {none ? (
+        <p>{names(all.map((d) => d.name), 4)}</p>
+      ) : (
+        <ul>
+          {all.filter((d) => !together || d.state !== 'done').map((d) => (
+            <Part
+              key={d.serviceId}
+              name={d.name}
+              state={partState[d.state]}
+              tone={partTone(d.state)}
+              value={d.state === 'running' && <Clock since={d.since!} />}
+              note={d.state === 'failed' ? (d.error ?? 'It could not be copied') : undefined}
+              onPress={() => onSelect(d.serviceId)}
+            />
+          ))}
+          {together && <Part name={`${here} copied`} state="done" />}
+        </ul>
+      )}
       {manages && !running && (
         <Actions>
           <Button size="sm" variant="primary" loading={copy.isPending} onClick={start}>
-            {failed.length > 0 ? 'Try Again' : 'Copy the Data'}
+            {failed.length > 0 ? 'Try Again' : 'Copy'}
           </Button>
         </Actions>
       )}
@@ -409,14 +415,14 @@ function SwitchStep({ env, environment, services, onSwitch, onBack }: { env: Mig
               ? 'Visitors still go to Railway'
               : 'So that nothing written on Railway since is lost'}
       </p>
-      {(switches || domains.length > 0) && (
+      {(switches || (domains.length > 0 && co?.state !== 'failed')) && (
         <Actions>
           {switches && (
             <Button size="sm" variant="primary" onClick={stuck ? onBack : onSwitch}>
               {stuck ? 'Move Back…' : co?.state === 'failed' ? 'Try Again…' : domains.length > 0 ? 'Switch…' : 'Copy…'}
             </Button>
           )}
-          {domains.length > 0 && !stuck && <TryFirst env={env} services={services} />}
+          {domains.length > 0 && co?.state !== 'failed' && <TryFirst env={env} services={services} />}
         </Actions>
       )}
       {manages && !switches && <p className="mt-2">An administrator of this Servera can switch</p>}

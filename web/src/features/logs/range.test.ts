@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atMinute, axisTimes, backMs, covers, isBack, readClock, readSpan, roundName, roundTimes, spanName } from './range'
+import { atMinute, axisTimes, backMs, covers, isBack, offered, readClock, readSpan, roundName, roundTimes, spanName } from './range'
 
 const at = (d: number, h: number, m = 0, s = 0) => new Date(2026, 11, d, h, m, s)
 const iso = (d: number, h: number, m = 0, s = 0) => at(d, h, m, s).toISOString()
@@ -25,6 +25,16 @@ describe('a span', () => {
     expect(spanName({ from: iso(22, 9) }, now)).toBe('Since 09:00')
     expect(spanName({ from: iso(20, 9) }, now)).toBe('Since 20 Dec, 09:00')
   })
+})
+
+it('the menu lists the span that is shown, once', () => {
+  const names = (from: string) => offered({ from }).map((o) => o.name)
+  expect(names('24h')).toEqual(['Last hour', 'Last 6 hours', 'Last 24 hours', 'Last 7 days'])
+  expect(names('60m')).toEqual(names('24h'))
+  expect(offered({ from: '60m' })[0].from).toBe('60m')
+  expect(names('720h').at(-1)).toBe('Last 30 days')
+  expect(names('3h')[1]).toBe('Last 3 hours')
+  expect(names(iso(22, 1))).toEqual(names('24h'))
 })
 
 it('an address says a span, or nothing', () => {

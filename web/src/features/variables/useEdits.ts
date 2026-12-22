@@ -74,5 +74,3 @@ export function useMarked(ms: number): [ReadonlySet<string>, (names: string[]) =
   )
   return [names, mark]
 }
-
-export { useRowsLastTime } from '@/lib/rowsLastTime'

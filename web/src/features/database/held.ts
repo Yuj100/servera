@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { allEdits, NONE, withTable, type Edits, type TableEdits } from './edits'
+import { allEdits, NONE, without, withTable, type Edits, type TableEdits } from './edits'
 
 /*
  * Changes that wait to be applied, one set for each database, kept while the window is open: going to
@@ -46,8 +46,8 @@ export interface HeldEdits {
   /** Puts back what was before the last step. */
   undo: () => boolean
   discard: () => void
-  /** Drops a table's edits once they are in the database: they can no longer be taken back here. */
-  applied: (table: string) => void
+  /** Drops the edits that are in the database now: they can no longer be taken back here. */
+  applied: (table: string, done: TableEdits) => void
 }
 
 export function useHeldEdits(serviceId: string, envId: string): HeldEdits {
@@ -73,9 +73,9 @@ export function useHeldEdits(serviceId: string, envId: string): HeldEdits {
         return !!last
       },
       discard: () => step(() => ({})),
-      applied: (table) => {
+      applied: (table, done) => {
         const now = held.get(id) ?? EMPTY
-        set(id, { edits: withTable(now.edits, table, NONE), before: [] })
+        set(id, { edits: withTable(now.edits, table, without(now.edits[table] ?? NONE, done)), before: [] })
       },
     }),
     [id, edits, step],

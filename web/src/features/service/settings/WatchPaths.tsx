@@ -20,13 +20,15 @@ export function WatchPathsRow() {
   const [open, setOpen] = useState(false)
   const paths = config.source.watchPaths ?? []
   const root = cleanRoot(config.source.rootDir)
+  // Without a pattern it is the directory that is built.
+  const only = paths.length === 0 ? root && `/${root}` : paths.length === 1 && paths[0]
   return (
     <>
       <SettingRow
         id="source.watchPaths"
         title={settingLabel('source.watchPaths')}
         waiting={useWaiting(['source.watchPaths'])}
-        value={paths.length === 0 ? (root ? `/${root}` : 'Everything') : paths.length === 1 ? <span className="font-mono text-caption">{paths[0]}</span> : `${paths.length} patterns`}
+        value={only ? <span className="font-mono text-caption">{only}</span> : paths.length === 0 ? 'Everything' : `${paths.length} patterns`}
         onPress={canEdit || paths.length > 1 ? () => setOpen(true) : undefined}
       />
       <DialogRoot open={open} onOpenChange={setOpen}>

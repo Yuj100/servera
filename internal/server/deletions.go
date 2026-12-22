@@ -278,7 +278,10 @@ func (o *restored) reviveVolumes(ctx context.Context, tx pgx.Tx, id uuid.UUID) e
 		AND (s.deleted_at IS NOT NULL OR e.deleted_at IS NOT NULL)`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1 AND node_id IS NOT NULL AND purged_at IS NULL`, id); err != nil {
+	// One added since the last deployment never had a server, and has nothing to lose.
+	if _, err := tx.Exec(ctx, `UPDATE volumes v SET deleted_at=NULL, deletion_id=NULL WHERE deletion_id=$1 AND purged_at IS NULL
+		AND (node_id IS NOT NULL OR used_bytes=0 AND NOT EXISTS (SELECT 1 FROM deployments d
+			WHERE d.service_id=v.service_id AND d.environment_id=v.environment_id AND d.created_at >= v.created_at))`, id); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT s.name, d.id FROM volumes v JOIN services s ON s.id=v.service_id

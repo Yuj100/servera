@@ -139,6 +139,14 @@ func askDeleteVolume(s *Server, r *http.Request) (*question, error) {
 	if i < 0 {
 		return nil, ErrNotFound
 	}
+	// One that no deploy has mounted yet holds nothing, and goes while its service runs.
+	if v := vols[i]; v.NodeID == nil && v.UsedBytes == 0 {
+		var mounted bool
+		if err := s.store.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments WHERE service_id=$1 AND environment_id=$2 AND created_at >= $3)`,
+			sv.ID, env.ID, v.CreatedAt).Scan(&mounted); err != nil || !mounted {
+			return nil, err
+		}
+	}
 	if _, err := s.store.ActiveDeployment(ctx, sv.ID, env.ID); err == nil {
 		return nil, conflictError{errors.New("stop the service before deleting its volume (servera down)")}
 	} else if !errors.Is(err, ErrNotFound) {
@@ -790,6 +798,40 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 		return nil, err
 	}
 	return q, s.authorizeProject(r, sv.ProjectID, "admin")
+}
+
+// askDiscard: what waits for a deploy is taken back at once, but not going back to any moment, turned on
+// since the last deploy: that is turning it off.
+func askDiscard(s *Server, r *http.Request) (*question, error) {
+	ctx := r.Context()
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil {
+		return nil, err
+	}
+	var in discardServiceChangesRequest
+	if r.ContentLength != 0 {
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+	}
+	if engineOf(sv.Template) != "postgres" || len(in.Keys)+len(in.Paths) > 0 || in.Settings != nil && !*in.Settings {
+		return nil, nil
+	}
+	dep, err := s.pendingDeployment(ctx, sv.ID, env.ID)
+	if err != nil || dep == nil {
+		return nil, err
+	}
+	was, err := s.store.DeploymentSettings(ctx, dep.ID)
+	if err != nil {
+		return nil, err
+	}
+	inst, err := s.store.GetInstance(ctx, sv.ID, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	next := inst.Config
+	next.Backup.PITR = was.Backup.PITR
+	return s.changesDatabase(ctx, sv, *env, inst.Config, next)
 }
 
 // askSync: settings and variables copied from another environment are settings and variables changed.

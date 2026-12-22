@@ -8051,9 +8051,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/code": {
@@ -11520,7 +11531,7 @@
     },
     "/services/{serviceID}/volumes/{volumeID}": {
       "delete": {
-        "description": "Stops exposing the volume to the service. 409 while the service is running.",
+        "description": "Stops exposing the volume to the service. 409 while the service runs with it.",
         "operationId": "deleteVolume",
         "parameters": [
           {
@@ -18368,6 +18379,12 @@
       },
       "DbWriteKeyRequest": {
         "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RedisChange"
+            },
+            "type": "array"
+          },
           "key": {
             "type": "string"
           },
@@ -18376,13 +18393,23 @@
               "set",
               "create",
               "delete",
-              "expire"
+              "expire",
+              "edit"
             ],
             "type": "string"
           },
           "ttl": {
             "format": "int64",
             "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "hash",
+              "list",
+              "set",
+              "zset"
+            ],
+            "type": "string"
           },
           "value": {
             "type": "string"
@@ -25387,6 +25414,31 @@
         },
         "required": [
           "kitSavedAt"
+        ],
+        "type": "object"
+      },
+      "RedisChange": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "set",
+              "add",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "was": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
         ],
         "type": "object"
       },

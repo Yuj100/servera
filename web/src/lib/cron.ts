@@ -6,12 +6,6 @@ export const CRON_PRESETS = [
   ['Weekly', '0 3 * * 1'],
 ] as const
 
-/** A schedule as people say it: a preset's name, else the expression itself. */
-export function describeSchedule(expr: string): string {
-  const preset = CRON_PRESETS.find(([, e]) => e === expr.trim())
-  return preset ? preset[0].toLowerCase() : expr.trim()
-}
-
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 /** Minute, hour, day, month, weekday: the numbers each takes, and the names that stand for them. */
@@ -49,6 +43,44 @@ function allowed(field: string, { min, max, names }: (typeof FIELDS)[number]): A
     any ||= star && step === 1
   }
   return { at, any }
+}
+
+const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+const only = (f: Allowed) => (f.at.size === 1 ? [...f.at][0] : undefined)
+const clock = (n: number) => String(n).padStart(2, '0')
+
+/** "every 15", when that many go evenly into the whole and it begins at 0. */
+function every(f: Allowed, whole: number): number | undefined {
+  const step = whole / f.at.size
+  return f.at.size > 1 && Number.isInteger(step) && [...f.at].every((n) => n % step === 0) ? step : undefined
+}
+
+/** A schedule as people say it: "every 15 minutes", "Mondays at 03:00 UTC". One that has no short words is the expression itself. */
+export function describeSchedule(expr: string): string {
+  const itself = `${expr.trim()} UTC`
+  const schedule = read(expr)
+  if (!schedule) return expr.trim()
+  const [minutes, hours, days, months, weekdays] = schedule
+  if (!months.any) return itself
+  const minute = only(minutes)
+  const hour = only(hours)
+  if (days.any && weekdays.any && hour === undefined) {
+    const step = every(minutes, 60)
+    if (hours.any && step) return step === 1 ? 'every minute' : `every ${step} minutes`
+    const between = every(hours, 24)
+    if (minute === undefined || !between) return itself
+    if (between === 1) return minute ? `hourly at :${clock(minute)}` : 'hourly'
+    return minute ? itself : `every ${between} hours`
+  }
+  if (minute === undefined || hour === undefined) return itself
+  const at = `at ${clock(hour)}:${clock(minute)} UTC`
+  const weekday = only(weekdays)
+  const day = only(days)
+  if (days.any && weekdays.any) return `daily ${at}`
+  if (days.any && weekday !== undefined) return `${WEEKDAYS[weekday]} ${at}`
+  if (days.any && [...weekdays.at].sort().join() === '1,2,3,4,5') return `weekdays ${at}`
+  if (weekdays.any && day !== undefined) return `on day ${day} of the month ${at}`
+  return itself
 }
 
 /** The five fields of an expression; undefined for one that has others, or a mistake in one. */

@@ -1,9 +1,9 @@
-import { Check, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Segmented } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { useNodes } from '@/lib/queries'
@@ -147,16 +147,13 @@ function Replicas({ ctx, value, onChange, onClosed }: { ctx: ServiceContext; val
           onClosed()
         }}
       >
-        {replicas.map((r) => (
-          <MenuItem
-            key={r.name}
-            icon={r.index === value ? <Check aria-label="Open" /> : <span className="block size-4" />}
-            hint={spread ? (r.node ?? undefined) : undefined}
-            onSelect={() => r.index !== value && onChange(r.index)}
-          >
-            Replica {r.index + 1}
-          </MenuItem>
-        ))}
+        <MenuChoices value={String(value)} onChange={(v) => Number(v) !== value && onChange(Number(v))}>
+          {replicas.map((r) => (
+            <MenuChoice key={r.name} value={String(r.index)} hint={spread ? (r.node ?? undefined) : undefined}>
+              Replica {r.index + 1}
+            </MenuChoice>
+          ))}
+        </MenuChoices>
       </MenuContent>
     </MenuRoot>
   )

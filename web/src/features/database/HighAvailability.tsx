@@ -6,7 +6,7 @@ import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CodeBlock } from '@/components/ui/CopyField'
-import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Switch } from '@/components/ui/Input'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -153,9 +153,7 @@ function NoStandby({ ctx, s, admin }: { ctx: ServiceContext; s: StandbyStatus; a
             {add.error && <ErrorState message={errorMessage(add.error)} />}
           </div>
           <DialogFooter>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
+            <DialogCancel />
             <Button variant="primary" loading={add.isPending} onClick={() => add.mutate()}>
               Add Standby
             </Button>

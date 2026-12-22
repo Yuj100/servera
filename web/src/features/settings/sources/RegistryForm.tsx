@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
 import { Ext } from '@/components/ui/Steps'
@@ -97,10 +98,9 @@ export function RegistryForm({
   })
   const same = !!registry && username.trim() === registry.username && !password
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
+      onSend={() => {
         // Nothing changed: nothing to sign in with again.
         if (same) onBack()
         else save.mutate(false)
@@ -110,15 +110,16 @@ export function RegistryForm({
         <Field
           label="Registry"
           htmlFor="rg-host"
+          wants={!name ? 'Enter a registry' : (name.endsWith('/') || (!!other && name === host)) && 'Add the owner after the slash'}
           hint={other ? `${other.username} signs in there already. Add the owner this account is for, as in ${host}/acme.` : name.includes('/') ? `Used for images under ${name} only.` : 'Add an owner, as in registry.example.com/acme, for its images only.'}
         >
           <Input id="rg-host" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="registry.example.com" value={typed} onChange={edit(setTyped)} />
         </Field>
       )}
-      <Field label={signIn?.user ?? 'Username'} htmlFor="rg-user">
+      <Field label={signIn?.user ?? 'Username'} htmlFor="rg-user" wants={!username.trim() && 'Enter the username'}>
         <Input id="rg-user" spellCheck={false} autoCapitalize="none" autoComplete="off" value={username} onChange={edit(setUsername)} />
       </Field>
-      <Field label={signIn?.token ?? 'Password or token'} htmlFor="rg-token" hint={signIn?.hint}>
+      <Field label={signIn?.token ?? 'Password or token'} htmlFor="rg-token" wants={!registry && !password && 'Paste the token'} hint={signIn?.hint}>
         <Input id="rg-token" type="password" autoComplete="new-password" placeholder={registry ? 'Unchanged' : undefined} value={password} onChange={edit(setPassword)} />
       </Field>
       {problem && <ProblemNote problem={problem.is} raw={problem.raw} />}
@@ -129,11 +130,11 @@ export function RegistryForm({
             Save Anyway
           </Button>
         )}
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!name || name.endsWith('/') || (!!other && name === host) || !username.trim() || (!registry && !password)}>
+        <Button type="submit" variant="primary" loading={save.isPending}>
           {registry ? 'Save' : 'Connect'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ScheduleField } from '@/components/ScheduleField'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
-import { CRON_PRESETS, isSchedule, nextRuns } from '@/lib/cron'
+import { CRON_PRESETS, nextRuns } from '@/lib/cron'
 import { withValue } from './config'
 import { DialogForm } from './DialogForm'
 import { SettingRow } from './fields'
@@ -46,7 +46,6 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
   const set = (schedule: string) => save.mutateAsync((c) => withValue(c, 'deploy.cronSchedule', schedule))
   return (
     <DialogForm
-      disabled={!isSchedule(expr)}
       onDone={onDone}
       onSubmit={() => set(expr.trim())}
       removal={stored ? { label: 'Remove Schedule', run: () => set('') } : undefined}

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Group, Row } from '@/components/Pane'
 import { UpdateWindowFields } from '@/components/UpdateWindowFields'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Switch } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
@@ -77,22 +78,19 @@ function WindowForm({ u, onDone }: { u: UpgradeInfo; onDone: () => void }) {
     onSuccess: onDone,
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate()
-      }}
+      onSend={() => save.mutate()}
     >
       <UpdateWindowFields value={w} onChange={setW} />
       <Identity value={id} onChange={setId} />
       <FormError error={save.error} />
       <DialogFooter>
-        <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!id.password}>
+        <DialogCancel onClick={onDone} />
+        <Button type="submit" variant="primary" loading={save.isPending}>
           {on ? 'Save' : 'Turn On'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

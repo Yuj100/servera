@@ -1,7 +1,6 @@
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CopyField } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field } from '@/components/ui/Input'
 import type { useScim } from './useScim'
 
@@ -25,7 +24,7 @@ export function ScimDialogs({ asking, made, change }: ReturnType<typeof useScim>
       {/* What is shown once is not closed by a click beside it. */}
       <DialogRoot open={made.open}>
         {given && (
-          <DialogContent title={`SCIM for ${given.name}`} description={`Give both to ${given.name}. It then adds people here, and shuts them out when they leave. The token is not shown again.`} hideClose>
+          <DialogContent title={`SCIM for ${given.name}`} description={`Give both to ${given.name}. It then adds people here, and shuts them out when they leave. The token is not shown again.`}>
             <div className="flex flex-col gap-5">
               <Field label="Base URL" htmlFor="scim-url">
                 <CopyField id="scim-url" value={given.url} label="Copy base URL" />
@@ -35,9 +34,7 @@ export function ScimDialogs({ asking, made, change }: ReturnType<typeof useScim>
               </Field>
             </div>
             <DialogFooter>
-              <Button variant="primary" onClick={made.close}>
-                Done
-              </Button>
+              <DialogCancel variant="primary" onClick={made.close}>Done</DialogCancel>
             </DialogFooter>
           </DialogContent>
         )}

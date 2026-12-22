@@ -4,9 +4,10 @@ import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
 import { CodeBlock } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DrawnCheck } from '@/components/ui/DoneButton'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api, ApiError, errorMessage } from '@/lib/api'
 import { keys, meQuery, useNodes } from '@/lib/queries'
@@ -69,7 +70,7 @@ function AddServer({ close }: { close: () => void }) {
     return (
       <DialogContent title="Add Server" description={alone}>
         <DialogFooter>
-          <Button onClick={close}>Close</Button>
+          <DialogCancel onClick={close}>Close</DialogCancel>
         </DialogFooter>
       </DialogContent>
     )
@@ -77,12 +78,11 @@ function AddServer({ close }: { close: () => void }) {
 
   return (
     <DialogContent title="Add Server" size="lg">
-      <form
+      <Form
         className="flex flex-col gap-5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (kind !== 'mac') create.mutate()
-        }}
+        onSend={() => {
+        if (kind !== 'mac') create.mutate()
+      }}
       >
         <Choices label="What it is" className="grid gap-2 sm:grid-cols-3">
           {KINDS.map((k) => (
@@ -95,11 +95,10 @@ function AddServer({ close }: { close: () => void }) {
             <span className="font-medium text-fg">Use This Mac</span>.
           </p>
         ) : (
-          <Field label="Name" htmlFor="server-name" error={create.error ? whyNot(create.error) : undefined}>
+          <Field label="Name" htmlFor="server-name" wants={!name.trim() && 'Enter a name'} error={create.error ? whyNot(create.error) : undefined}>
             <Input
               ref={field}
               id="server-name"
-              required
               maxLength={63}
               autoComplete="off"
               spellCheck={false}
@@ -113,18 +112,18 @@ function AddServer({ close }: { close: () => void }) {
           </Field>
         )}
         <DialogFooter>
-          <Button onClick={close}>Cancel</Button>
+          <DialogCancel onClick={close} />
           {kind === 'mac' ? (
             <Button variant="primary" onClick={() => window.location.assign(MAC_APP)}>
               Download Servera for Mac
             </Button>
           ) : (
-            <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+            <Button type="submit" variant="primary" loading={create.isPending}>
               Add
             </Button>
           )}
         </DialogFooter>
-      </form>
+      </Form>
     </DialogContent>
   )
 }

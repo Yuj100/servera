@@ -59,8 +59,6 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
   const [liveness, setLiveness] = useState(!!deploy.liveness)
   return (
     <DialogForm
-      disabled={(kind === 'path' && !path.trim()) || (kind === 'command' && !command.trim())}
-      wrong={!!checkTimeout(timeout) || (kind === 'path' && !!checkHTTPPath(path.trim()))}
       onDone={onDone}
       onSubmit={() =>
         save.mutateAsync((c) => ({
@@ -78,10 +76,10 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
       <Segmented label="Kind of check" value={kind} onChange={setKind} options={KINDS} className="self-start" />
       {kind === 'automatic' && <p className="text-body text-fg-muted">It passes when its port accepts connections. A service without a domain passes once it has run for 5 seconds.</p>}
       {kind === 'path' && (
-        <TextField label="Path" mono autoFocus hint="It passes when it answers with a 2xx or a redirect within 5 seconds." value={path} onChange={setPath} check={checkHTTPPath} />
+        <TextField label="Path" mono autoFocus hint="It passes when it answers with a 2xx or a redirect within 5 seconds." value={path} onChange={setPath} check={checkHTTPPath} wants="Enter a path, like /health" />
       )}
       {kind === 'command' && (
-        <Field label="Command" htmlFor="health-command" hint="Runs in the container. It passes when it exits with 0 within 10 seconds.">
+        <Field label="Command" htmlFor="health-command" wants={!command.trim() && 'Enter a command'} hint="Runs in the container. It passes when it exits with 0 within 10 seconds.">
           <CommandInput id="health-command" autoFocus className="font-mono" placeholder="curl -fsS localhost:3000/health" value={command} onChange={(e) => setCommand(e.target.value)} />
         </Field>
       )}

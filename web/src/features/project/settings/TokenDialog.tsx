@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CodeBlock, CodeTabs } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
+import { Form, Wanted } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { ProjectAccess } from '@/features/settings/ProjectAccess'
@@ -30,7 +31,6 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
     !!projectId,
   )
   const { role, hint } = access.find((a) => a.role === picked) ?? access[0]
-  const ready = name.trim() !== '' && only?.length !== 0
   // The dialog shows a failure itself.
   const create = useCreateToken({ silent: true })
   const made = create.data
@@ -47,28 +47,23 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
     // Left while the token was made, it comes back with it: a token is shown only once, and is not
     // closed by a click beside it.
     <DialogRoot open={open || (!!made && !seen)} onOpenChange={(o) => !o && !made && close()}>
-      <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'} hideClose={!!made}>
+      <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'}>
         <DialogStep step={made ? 'made' : 'form'}>
           {made ? (
             <>
               <WaysToUse token={made.token} />
               {made.expiresAt && <p className="mt-2 text-caption text-fg-muted">Works until {shortDate(made.expiresAt)}</p>}
               <DialogFooter>
-                <Button variant="primary" onClick={close}>
-                  Done
-                </Button>
+                <DialogCancel variant="primary" onClick={close}>Done</DialogCancel>
               </DialogFooter>
             </>
           ) : (
-            <form
+            <Form
               className="flex flex-col gap-5"
               onChange={() => create.isError && create.reset()}
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (ready) create.mutate({ name: name.trim(), role, projects: only ?? [], expiresInDays: days })
-              }}
+              onSend={() => create.mutate({ name: name.trim(), role, projects: only ?? [], expiresInDays: days })}
             >
-              <Field label="Name" htmlFor="token-name">
+              <Field label="Name" htmlFor="token-name" wants={!name.trim() && 'Enter a name'}>
                 <Input id="token-name" maxLength={100} autoComplete="off" placeholder="GitHub Actions" value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -98,15 +93,19 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
                   </p>
                 )}
               </div>
-              {!projectId && <ProjectAccess projects={projects} value={only} onChange={setOnly} />}
+              {!projectId && (
+                <Wanted wants={only?.length === 0 && 'Choose a project'}>
+                  <ProjectAccess projects={projects} value={only} onChange={setOnly} />
+                </Wanted>
+              )}
               <FormError error={create.error} />
               <DialogFooter>
-                <Button onClick={close}>Cancel</Button>
-                <Button type="submit" variant="primary" loading={create.isPending} disabled={!ready}>
+                <DialogCancel onClick={close} />
+                <Button type="submit" variant="primary" loading={create.isPending}>
                   Create
                 </Button>
               </DialogFooter>
-            </form>
+            </Form>
           )}
         </DialogStep>
       </DialogContent>

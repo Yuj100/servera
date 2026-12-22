@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { useMarker } from '@/components/ui/useMarker'
 import { useMayAdd } from '@/features/add/useMayAdd'
+import { useAway } from '@/lib/answers'
 import { cn } from '@/lib/cn'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { useNearestWay } from '@/lib/wayBack'
@@ -40,6 +41,7 @@ export function Bar({
 }) {
   const { search, add } = useWindowActions()
   const mayAdd = useMayAdd(projectId)
+  const away = useAway()
   // What lies over the page goes back first.
   const nearest = useNearestWay()
   const small = roomy === 'lg' ? 'lg:hidden' : 'md:hidden'
@@ -72,8 +74,9 @@ export function Bar({
             <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={barButton}>
               <Search />
             </button>
+            {/* While nobody answers nothing can be added, and on a phone the words that say so need the room. */}
             {mayAdd && (
-              <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={barButton}>
+              <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={cn(barButton, away && 'max-sm:hidden')}>
                 <Plus />
               </button>
             )}

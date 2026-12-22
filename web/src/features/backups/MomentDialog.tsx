@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Input, Select } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
@@ -104,10 +105,9 @@ function Picker({ first, subject, from, to, list, deployed, onCancel, onBeside, 
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (wrong) return
+    <Form
+      onSend={() => {
+        if (wrong) return field.current?.focus()
         if (over) onOver(over)
         else onBeside(new Date(moment).toISOString())
       }}
@@ -149,12 +149,12 @@ function Picker({ first, subject, from, to, list, deployed, onCancel, onBeside, 
         <Choice on={!!over} onSelect={() => setWanted(true)} disabled={!backup || !subject.running} title={`Over ${subject.name}`} text={!subject.running ? 'Only while it runs.' : backup ? outlives(subject.service) : 'Only from a backup.'} />
       </Choices>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant={over ? 'danger' : 'primary'} disabled={!!wrong}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant={over ? 'danger' : 'primary'}>
           Restore
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 

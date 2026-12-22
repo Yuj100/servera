@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { GitHubAccountChecklist } from '@/components/GitHubAccounts'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { githubAccounts, type GitHubAccount } from '@/lib/githubAccounts'
@@ -63,14 +64,11 @@ function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone:
     },
   })
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (name.trim()) create.mutate()
-      }}
+    <Form
+      onSend={() => create.mutate()}
       className="flex flex-col gap-5"
     >
-      <Field label="Name" htmlFor="workspace-name">
+      <Field label="Name" htmlFor="workspace-name" wants={!name.trim() && 'Enter a name'}>
         <Input id="workspace-name" autoFocus autoComplete="off" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </Field>
       {accounts.length > 0 && (
@@ -84,11 +82,11 @@ function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone:
         </div>
       )}
       <DialogFooter>
-        <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+        <DialogCancel onClick={onDone} />
+        <Button type="submit" variant="primary" loading={create.isPending}>
           Create
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

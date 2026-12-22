@@ -175,8 +175,6 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
   return (
     <DialogForm
       submit={alert ? 'Save' : 'Add'}
-      disabled={!threshold}
-      wrong={!!check(threshold) || !!checkMinutes(minutes)}
       onDone={onDone}
       onSubmit={async () => {
         const input = { metric, comparison, threshold: Number(threshold), durationMinutes: Number(minutes || 5) }
@@ -210,7 +208,7 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
             <option value="below">Below</option>
           </Select>
         </Field>
-        <NumberField label="Threshold" kind="decimal" value={threshold} onChange={setThreshold} check={check} unit={known?.unit} hint={now && `Now ${now}`} />
+        <NumberField label="Threshold" kind="decimal" value={threshold} onChange={setThreshold} check={check} wants="Enter a number" unit={known?.unit} hint={now && `Now ${now}`} />
         <NumberField label={isWindowed(metric) ? 'Within' : 'For'} value={minutes} onChange={setMinutes} check={checkMinutes} unit="min" placeholder="5" />
       </div>
     </DialogForm>

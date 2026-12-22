@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogFooter } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { PickList, Tick } from '@/components/ui/PickList'
 import { Ext } from '@/components/ui/Steps'
@@ -43,17 +44,14 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
   })
   const http = base.startsWith('http://')
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        create.mutate()
-      }}
+      onSend={() => create.mutate()}
     >
-      <Field label="Address" htmlFor="git-base" hint={http ? 'Without HTTPS the token travels unprotected: only for a server on your own network.' : undefined}>
+      <Field label="Address" htmlFor="git-base" wants={!base && 'Enter its address'} hint={http ? 'Without HTTPS the token travels unprotected: only for a server on your own network.' : undefined}>
         <Input id="git-base" inputMode="url" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder={token.example} value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
-      <Field label="Access token" htmlFor="git-token" hint={<>{base ? <Ext href={base + token.page}>Create one</Ext> : 'Create one there'} {token.needs}.</>}>
+      <Field label="Access token" htmlFor="git-token" wants={!secret.trim() && 'Paste the token'} hint={<>{base ? <Ext href={base + token.page}>Create one</Ext> : 'Create one there'} {token.needs}.</>}>
         <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={secret} aria-invalid={!!create.error} onChange={(e) => setSecret(e.target.value)} />
       </Field>
       {workspaces.length > 1 && (
@@ -68,10 +66,10 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
       {create.error && <ErrorState message={errorMessage(create.error)} />}
       <DialogFooter>
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!base || !secret.trim()}>
+        <Button type="submit" variant="primary" loading={create.isPending}>
           Connect
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

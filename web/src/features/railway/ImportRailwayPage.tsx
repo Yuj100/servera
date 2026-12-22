@@ -10,6 +10,7 @@ import { ServiceIcon } from '@/components/ServiceIcon'
 import { BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -104,12 +105,9 @@ export function ImportRailwayPage() {
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
   return (
     <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow onBack={toAdd}>
-      <form
+      <Form
         className="flex flex-col gap-6"
-        onSubmit={(e) => {
-          e.preventDefault()
-          list.mutate(token.trim())
-        }}
+        onSend={() => list.mutate(token.trim())}
       >
         <TokenField
           value={token}
@@ -121,10 +119,10 @@ export function ImportRailwayPage() {
           note="Kept encrypted, and forgotten when the move is finished"
           autoFocus={!window.matchMedia('(pointer: coarse)').matches}
         />
-        <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending} disabled={!token.trim()}>
+        <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending}>
           Continue
         </Button>
-      </form>
+      </Form>
     </Question>
   )
 }

@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Select } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
@@ -112,11 +113,10 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Move ${service.name}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (target) move.mutate(target.id)
-          }}
+        <Form
+          onSend={() => {
+        if (target) move.mutate(target.id)
+      }}
         >
           <Field label="To" htmlFor="move-to">
             <Select id="move-to" value={target?.id} onChange={(e) => setId(e.target.value)}>
@@ -132,12 +132,12 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
             {target && !target.public && ` While ${target.name} is off, ${service.name} is down.`}
           </p>
           <DialogFooter>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={move.isPending} disabled={!target}>
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="primary" loading={move.isPending}>
               Move
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )

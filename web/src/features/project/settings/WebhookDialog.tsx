@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
 import { CopyField } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DoneButton } from '@/components/ui/DoneButton'
+import { Form, Wanted } from '@/components/ui/Form'
 import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
@@ -55,9 +56,7 @@ export function WebhookDialog(props: Props) {
             <>
               <CopyField value={made.secret} label="Copy secret" />
               <DialogFooter>
-                <Button variant="primary" onClick={close}>
-                  Done
-                </Button>
+                <DialogCancel variant="primary" onClick={close}>Done</DialogCancel>
               </DialogFooter>
             </>
           ) : (
@@ -122,7 +121,6 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
     setTried(where)
     tested.run(how)
   }
-  const ready = (!!typed || !!webhook) && (which !== 'some' || events.length > 0) && only?.length !== 0
   const setHeader = (key: number, o: Partial<HeaderRow>) => setHeaders((rows) => rows.map((r) => (r.key === key ? { ...r, ...o } : r)))
 
   const nameField = (!!webhook || twin) && (
@@ -131,15 +129,12 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
     </Field>
   )
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        run(reaches ? 'test' : 'plain')
-      }}
+      onSend={() => run(reaches ? 'test' : 'plain')}
     >
       {webhook && nameField}
-      <Field label="URL" htmlFor="webhook-url" hint={webhook && 'Leave it empty to keep this one.'} error={wrong}>
+      <Field label="URL" htmlFor="webhook-url" hint={webhook && 'Leave it empty to keep this one.'} error={wrong} wants={!typed && !webhook && 'Paste the URL'}>
         <div className="relative">
           <Input
             id="webhook-url"
@@ -174,7 +169,11 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
             { value: 'some', label: 'Only Some' },
           ]}
         />
-        {which === 'some' && <EventTicks catalog={catalog} value={events} onChange={setEvents} />}
+        {which === 'some' && (
+          <Wanted wants={events.length === 0 && 'Choose an event'}>
+            <EventTicks catalog={catalog} value={events} onChange={setEvents} />
+          </Wanted>
+        )}
       </fieldset>
 
       {(own.length > 1 || only) && (
@@ -191,13 +190,15 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
             ]}
           />
           {only && (
-            <div className="-mx-2.5 mt-2 grid animate-expand sm:grid-cols-2">
-              {own.map((e) => (
-                <Tick key={e.id} on={only.includes(e.id)} onChange={(on) => setOnly(on ? [...only, e.id] : only.filter((id) => id !== e.id))}>
-                  {e.name}
-                </Tick>
-              ))}
-            </div>
+            <Wanted wants={only.length === 0 && 'Choose an environment'}>
+              <div className="-mx-2.5 mt-2 grid animate-expand sm:grid-cols-2">
+                {own.map((e) => (
+                  <Tick key={e.id} on={only.includes(e.id)} onChange={(on) => setOnly(on ? [...only, e.id] : only.filter((id) => id !== e.id))}>
+                    {e.name}
+                  </Tick>
+                ))}
+              </div>
+            </Wanted>
           )}
         </fieldset>
       )}
@@ -206,33 +207,33 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
         <div className="flex flex-col gap-2">
           <p className="text-body font-medium">Headers</p>
           {headers.map((h) => (
-            <div key={h.key} className="flex items-center gap-2">
-              <Input
-                aria-label="Header name"
-                placeholder="Name"
-                className="flex-2 font-mono placeholder:font-sans"
-                spellCheck={false}
-                autoComplete="off"
-                required={!!h.value}
-                readOnly={h.stored}
-                autoFocus={!h.stored}
-                value={h.name}
-                onChange={(e) => setHeader(h.key, { name: e.target.value })}
-              />
-              <Input
-                aria-label={`Value of ${h.name || 'the header'}`}
-                type="password"
-                placeholder={h.stored ? 'Leave empty to keep it' : 'Value'}
-                className="flex-3 font-mono placeholder:font-sans"
-                autoComplete="new-password"
-                required={!h.stored && !!h.name}
-                value={h.value}
-                onChange={(e) => setHeader(h.key, { value: e.target.value })}
-              />
-              <IconButton label={`Remove ${h.name || 'header'}`} tooltip={false} className="-mr-2" onClick={() => setHeaders((rows) => rows.filter((r) => r.key !== h.key))}>
-                <X className="size-4" />
-              </IconButton>
-            </div>
+            <Wanted key={h.key} wants={headerWants(h)}>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Header name"
+                  placeholder="Name"
+                  className="flex-2 font-mono placeholder:font-sans"
+                  spellCheck={false}
+                  autoComplete="off"
+                  readOnly={h.stored}
+                  autoFocus={!h.stored}
+                  value={h.name}
+                  onChange={(e) => setHeader(h.key, { name: e.target.value })}
+                />
+                <Input
+                  aria-label={`Value of ${h.name || 'the header'}`}
+                  type="password"
+                  placeholder={h.stored ? 'Leave empty to keep it' : 'Value'}
+                  className="flex-3 font-mono placeholder:font-sans"
+                  autoComplete="new-password"
+                  value={h.value}
+                  onChange={(e) => setHeader(h.key, { value: e.target.value })}
+                />
+                <IconButton label={`Remove ${h.name || 'header'}`} tooltip={false} className="-mr-2" onClick={() => setHeaders((rows) => rows.filter((r) => r.key !== h.key))}>
+                  <X className="size-4" />
+                </IconButton>
+              </div>
+            </Wanted>
           ))}
         </div>
       )}
@@ -247,19 +248,22 @@ function WebhookForm({ projectId, environments, catalog, webhook, others, onClos
           )
         }
       >
-        <Button onClick={onClose}>Cancel</Button>
+        <DialogCancel onClick={onClose} />
         {problem?.raw && (
           <Button disabled={tested.busy} onClick={() => run('anyway')}>
             {webhook ? 'Save Anyway' : 'Add Anyway'}
           </Button>
         )}
-        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Delivered" loading={tested.busy} disabled={!ready}>
+        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Delivered" loading={tested.busy}>
           {webhook ? (reaches ? 'Test and Save' : 'Save') : 'Test and Add'}
         </DoneButton>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
+
+/** One of the two alone is no header. */
+const headerWants = (h: HeaderRow) => (h.value && !h.name.trim() ? 'Enter its name' : !h.stored && h.name.trim() && !h.value ? 'Enter its value' : undefined)
 
 /** Every event by its group; a group's own tick takes or leaves all of it. */
 function EventTicks({ catalog, value, onChange }: { catalog: WebhookEventInfo[]; value: string[]; onChange: (events: string[]) => void }) {

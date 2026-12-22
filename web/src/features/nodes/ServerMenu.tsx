@@ -4,7 +4,7 @@ import { Ban, BrushCleaning, CircleArrowUp, CircleCheck, Ellipsis, Info, Plus, S
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
@@ -154,9 +154,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
         >
           <Staying names={move.data.needsVolumeMove} volumes={contents?.volumes ?? []} />
           <DialogFooter>
-            <Button variant="primary" onClick={close}>
-              Done
-            </Button>
+            <DialogCancel variant="primary" onClick={close}>Done</DialogCancel>
           </DialogFooter>
         </DialogContent>
       </DialogRoot>
@@ -316,8 +314,7 @@ function RemoveDialog({
       confirmLabel="Remove"
       danger
       // Not before it is known what goes with it.
-      disabled={n.status !== 'pending' && !contents}
-      loading={remove.isPending}
+      loading={remove.isPending || (n.status !== 'pending' && !contents)}
       onConfirm={() => remove.mutate()}
     >
       {remove.error && <ErrorState message={errorMessage(remove.error)} />}

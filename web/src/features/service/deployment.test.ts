@@ -90,6 +90,8 @@ describe('why it failed', () => {
     expect(says('deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set')).toEqual(['It stopped while starting', 'Error: DATABASE_URL is not set', 'variables'])
     expect(says("deployment failed: container exited with code 1; it last printed: Error: Cannot find module '/app/server.js'")).toEqual(['It stopped while starting', "Error: Cannot find module '/app/server.js'", 'deploy'])
     expect(says('deployment failed: container exited with code 1; it last printed: TypeError: x is not a function')[2]).toBeUndefined()
+    expect(says('pre-deploy command exited with code 1; it last printed: ERROR: relation "orders" already exists')).toEqual(['The pre-deploy command failed', 'ERROR: relation "orders" already exists', 'deploy'])
+    expect(says('pre-deploy command exited with code 2')).toEqual(['The pre-deploy command failed', 'Exit code 2.', 'deploy'])
     expect(says('deployment failed: container exited with code 127')).toEqual(['It stopped while starting', 'Exit code 127.', 'deploy'])
     expect(says('deployment failed: the container crashed 3 times while starting; check the deploy logs')).toEqual(['It keeps stopping while it starts', '3 times in a row.', undefined])
     expect(says('deployment failed: container was killed: out of memory')).toEqual(['It ran out of memory', undefined, 'scale'])

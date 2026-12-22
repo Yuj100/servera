@@ -137,9 +137,11 @@ from its private name alike:
 
 Settings → Source → **Scale to zero** turns it off (the function then runs like any service) or sets
 it: instances always running (0 lets it stop), the most it may run (3), requests one instance takes at
-once (50), when it pauses and stops, and how long one request may take (60 s, then 504). The
-Overview says what runs now (**Idle**, **1 instance**) and lists its last requests, with the ones
-that waited for a cold start marked.
+once (50), when it pauses and stops, and how long one request may take (60 s, then 504).
+
+The Overview says what runs now (**Idle**, **1 instance**) and what it was asked lately: each path
+once, with how long its last answer took, whether it waited for a cold start, and when. One that failed
+has a row of its own, in red. Click a request for what the function printed until it was answered.
 
 A function whose code fails to start answers **502** at once, without its output; the Overview shows
 why, and the logs have the rest. A serverless function's instances run on one server, the one its

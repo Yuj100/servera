@@ -7841,7 +7841,7 @@
     },
     "/services/{serviceID}/cron-runs": {
       "get": {
-        "description": "The service's last 100 runs, newest first, and when the next is due.",
+        "description": "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
         "operationId": "listCronRuns",
         "parameters": [
           {
@@ -7851,6 +7851,18 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "A limit outside 1-100 gives the default.",
+            "schema": {
+              "default": 100,
+              "description": "A limit outside 1-100 gives the default.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {

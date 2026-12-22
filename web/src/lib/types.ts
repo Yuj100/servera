@@ -41,6 +41,7 @@ export type FunctionRuntime = Schemas['FunctionRuntime']
 export type FunctionCode = Schemas['FunctionCode']
 export type CodeFile = Schemas['File']
 export type FunctionAnswer = Schemas['FunctionAnswer']
+export type FunctionCall = Schemas['Invocation']
 
 export type Project = Schemas['Project']
 

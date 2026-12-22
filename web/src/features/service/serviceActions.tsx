@@ -43,10 +43,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
   })
   const runNow = useMutation({
     mutationFn: () => api.runCron(service.id, environmentId),
+    // It says so itself: it opens in the list of runs as soon as it is recorded.
     onSuccess: () => {
-      toast.success(`A run of ${service.name} started`)
-      // It shows in Runs as it starts, and its end soon after.
-      setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), 800)
+      for (const ms of [200, 1000]) setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), ms)
     },
   })
 

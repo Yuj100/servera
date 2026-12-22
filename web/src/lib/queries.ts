@@ -30,6 +30,7 @@ export const keys = {
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
   /** What a function printed for the request that was sent at this moment. */
+  functionCall: (serviceId: string, environmentId: string, at: number) => ['functions', 'call', serviceId, environmentId, at] as const,
   functionTest: (serviceId: string, environmentId: string, sentAt: number) => ['functions', 'test', serviceId, environmentId, sentAt] as const,
   deleted: ['deleted'] as const,
   needs: ['needs'] as const,
@@ -49,6 +50,7 @@ export const keys = {
   gitTree: (repo: string, branch: string, workspaceId: UUID) => ['github', 'tree', repo, branch, workspaceId] as const,
   /** A cron service's runs (ADR 0055). */
   cronRuns: (id: UUID, envId: UUID) => ['service', id, envId, 'cron-runs'] as const,
+  olderCronRuns: (id: UUID, envId: UUID) => ['service', id, envId, 'cron-runs', 'older'] as const,
   /** A workspace's audit log, by its filters (ADR 0054). */
   auditLog: (id: UUID, category: string, actor: string, installation: boolean) => ['workspace', id, 'audit-log', category, actor, installation] as const,
   tokens: ['tokens'] as const,

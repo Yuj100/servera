@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/robfig/cron/v3"
@@ -628,6 +630,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	if cfg.Deploy.PreDeployCommand != "" {
 		d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", cfg.Deploy.PreDeployCommand)
 		var res protocol.ExecResult
+		printed := newTailBuffer(cronOutputMax)
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
 			Name: "srv-predeploy-" + compactID(dep.ID), Image: dep.Image, PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
@@ -637,11 +640,12 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 			out := make([]LogLine, len(lines))
 			for i, l := range lines {
 				out[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
+				printed.WriteLine(l.Line)
 			}
 			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "deploy", out)
 		}, &res)
 		if err == nil && res.ExitCode != 0 {
-			err = fmt.Errorf("pre-deploy command exited with code %d", res.ExitCode)
+			err = errors.New("pre-deploy command " + commandFailure(res.ExitCode, printed))
 		}
 		if err != nil {
 			d.fail(dep, err)
@@ -762,29 +766,79 @@ var (
 	ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 	// errorWordRe: words a line that says why a program stopped usually has.
 	// ModuleNotFoundError and NullPointerException count, as words of their own do.
-	errorWordRe = regexp.MustCompile(`(?i)(error|exception)\b|\b(err|panic|fatal|refused|denied|not found|no such|cannot|can't|could not|failed|missing|invalid|unable|undefined|timed? ?out|eaddrinuse|econn\w*)\b`)
+	errorWordRe = regexp.MustCompile(`(?i)(errors?|exception)\b|\b(err|panic|panicked|fatal|refused|denied|not found|no such|does not exist|cannot|can't|could not|failed|missing|invalid|unable|undefined|timed? ?out|eaddrinuse|econn\w*)\b`)
+	// aroundErrorRe: lines that have such a word and do not say why: the code that throws, the steps
+	// of a trace, and what the tool that started the program adds.
+	aroundErrorRe = regexp.MustCompile("(?i)^(throw |raise |at |file \"|note: |goroutine |make(\\[\\d+\\])?: \\*\\*\\*|(elifecycle\\s+|error:? |lifecycle )*(command|script) .*(failed|exited))")
+	npmPrefixRe   = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
+	lineTimeRe    = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
 )
 
-// tellingLine is the line of a container's last output that most likely says why it stopped: the
-// last one with an error word, else the last one that is not blank. Colours are removed and it is
-// cut to a line's worth, so it can stand in the failure's message.
+// tellingLine is the line of a program's last output that most likely says why it stopped: the
+// last one with an error word, else the last one with any words. Its time and colours are removed, a
+// structured one gives its message, and it is cut to a line's worth, so it can stand in the
+// failure's message.
 func tellingLine(lines []string) string {
-	clean := func(l string) string {
-		return strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(l, ""), "\t", " "))
-	}
-	pick := ""
-	for i := len(lines) - 1; i >= 0 && pick == ""; i-- {
-		if l := clean(lines[i]); l != "" && errorWordRe.MatchString(l) {
-			pick = l
+	pick, rest, last := "", "", ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(lines[i], ""), "\t", " "))
+		l = lineTimeRe.ReplaceAllString(l, "")
+		l, wrong := structuredMessage(npmPrefixRe.ReplaceAllString(l, ""))
+		if !strings.ContainsFunc(l, unicode.IsLetter) {
+			continue
+		}
+		if (wrong || errorWordRe.MatchString(l)) && !aroundErrorRe.MatchString(l) {
+			pick = strings.TrimPrefix(l, "[cause]: ")
+			// "panicked at src/main.rs:2:5:" says what in its next line.
+			if strings.HasSuffix(pick, ":") && rest != "" {
+				pick += " " + rest
+			}
+			break
+		}
+		rest = l
+		if last == "" {
+			last = l
 		}
 	}
-	for i := len(lines) - 1; i >= 0 && pick == ""; i-- {
-		pick = clean(lines[i])
-	}
+	pick = firstNonEmpty(pick, last)
 	if r := []rune(pick); len(r) > 200 {
 		pick = string(r[:199]) + "…"
 	}
 	return pick
+}
+
+// commandFailure says how a command ended and, when its output tells, why.
+func commandFailure(code int, out *tailBuffer) string {
+	how := fmt.Sprintf("exited with code %d", code)
+	if why := tellingLine(out.last(40)); why != "" {
+		how += "; it last printed: " + why
+	}
+	return how
+}
+
+// structuredMessage is what a line of a JSON log says, and whether it is an error's; another line is
+// itself.
+func structuredMessage(line string) (message string, wrong bool) {
+	var o struct{ Level, Msg, Message, Error, Err any }
+	if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &o) != nil {
+		return line, false
+	}
+	text := func(vs ...any) string {
+		for _, v := range vs {
+			if s, ok := v.(string); ok && s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	say, why := text(o.Msg, o.Message), text(o.Error, o.Err)
+	if say != "" && why != "" && !strings.Contains(say, why) {
+		say += ": " + why
+	}
+	if say = firstNonEmpty(say, why); say == "" {
+		return line, false
+	}
+	return say, slices.Contains([]string{"error", "fatal", "panic", "critical"}, strings.ToLower(text(o.Level)))
 }
 
 // stopPrevious marks the currently active deployment removed and waits until its
@@ -1159,12 +1213,13 @@ func (s *Server) runScheduler(ctx context.Context) {
 // run that comes due while the last one still runs is skipped, not started over it). Each run is
 // recorded with how it ended and the end of its output (ADR 0055); a failed one is an alert.
 func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string, by *uuid.UUID) {
-	key := si.ServiceID.String() + "/" + si.EnvironmentID.String()
+	key := cronKey(si.ServiceID, si.EnvironmentID)
 	dep, err := s.store.ActiveDeployment(ctx, si.ServiceID, si.EnvironmentID)
 	if err != nil || dep.NodeID == nil {
 		return
 	}
-	if _, busy := s.cronRunning.LoadOrStore(key, true); busy {
+	out := newTailBuffer(cronOutputMax)
+	if _, busy := s.cronRunning.LoadOrStore(key, out); busy {
 		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run skipped: the previous run is still running"}})
 		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
 			Trigger: trigger, TriggeredBy: by, Status: cronSkipped, Detail: "the previous run was still running"})
@@ -1176,14 +1231,11 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	if err != nil {
 		s.log.Error("record cron run", "err", err)
 	}
-	finish := func(status string, code *int, detail string, out *tailBuffer) {
+	finish := func(status string, code *int, detail string) {
 		if run.ID == uuid.Nil {
 			return
 		}
-		run.Status, run.ExitCode, run.Detail = status, code, detail
-		if out != nil {
-			run.Output = out.String()
-		}
+		run.Status, run.ExitCode, run.Detail, run.Output = status, code, detail, out.String()
 		if err := s.store.FinishCronRun(context.Background(), run); err != nil {
 			s.log.Error("record cron run", "err", err)
 		}
@@ -1193,7 +1245,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	}
 	env, err := s.store.DeploymentEnv(ctx, dep.ID)
 	if err != nil {
-		finish(cronFailed, nil, "its variables could not be read: "+err.Error(), nil)
+		finish(cronFailed, nil, "its variables could not be read: "+err.Error())
 		return
 	}
 	cfg := dep.Config.Defaults()
@@ -1208,7 +1260,6 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 		}
 	}
 	s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run started"}}) //nolint:errcheck
-	out := newTailBuffer(cronOutputMax)
 	var res protocol.ExecResult
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 	req := protocol.ExecRequest{
@@ -1237,13 +1288,13 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	switch {
 	case err != nil:
 		msg = "Cron run failed: " + err.Error()
-		finish(cronFailed, nil, err.Error(), out)
+		finish(cronFailed, nil, err.Error())
 	case res.ExitCode != 0:
 		code := res.ExitCode
-		finish(cronFailed, &code, fmt.Sprintf("exited with code %d", code), out)
+		finish(cronFailed, &code, commandFailure(code, out))
 	default:
 		code := 0
-		finish(cronSucceeded, &code, "", out)
+		finish(cronSucceeded, &code, "")
 	}
 	_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: msg}})
 }

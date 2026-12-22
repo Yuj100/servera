@@ -47,9 +47,10 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
           </Group>
         )}
         <Reach ctx={ctx} />
-        {serves(state) && <Usage ctx={ctx} />}
+        {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
+        {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
         {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
-        {serverless && serves(state) && <FunctionRequests serviceId={service.id} environmentId={ctx.environment.id} />}
+        {serverless && serves(state) && <FunctionRequests ctx={ctx} />}
         <Replicas ctx={ctx} />
       </Groups>
     </Page>
@@ -78,7 +79,10 @@ function Head({ ctx }: { ctx: ServiceContext }) {
       ? `${describeSchedule(schedule)} (UTC)`
       : state?.is === 'none' && !config.source.type
         ? 'Connect a repository or an image in Settings'
-        : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
+        : // How long its deployment is live says nothing of how long it has been idle.
+          fn?.serverless
+          ? ''
+          : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">

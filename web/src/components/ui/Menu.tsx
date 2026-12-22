@@ -1,4 +1,5 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
+import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
@@ -76,6 +77,23 @@ export function MenuItem({
         children
       )}
     </DM.Item>
+  )
+}
+
+/** Something that is on or off. The menu stays open, so several can be set at once. */
+export function MenuCheckItem({ children, checked, onChange }: { children: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <DM.CheckboxItem
+      checked={checked}
+      onCheckedChange={onChange}
+      onSelect={(e) => e.preventDefault()}
+      className="flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[highlighted]:bg-surface-3"
+    >
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <DM.ItemIndicator className="shrink-0">
+        <Check className="size-4" aria-hidden />
+      </DM.ItemIndicator>
+    </DM.CheckboxItem>
   )
 }
 

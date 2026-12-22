@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { levelColor } from '@/features/logs/logFormat'
+const levelColor: Record<string, string> = { error: 'var(--danger)', warn: 'var(--warning)', info: 'var(--fg-subtle)', debug: 'var(--fg-subtle)' }
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { bytes, clockTime } from '@/lib/format'

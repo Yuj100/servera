@@ -113,9 +113,11 @@ export const keys = {
   /** Who a Telegram bot is and the chats it can write to: by a pasted token, or a saved channel's. */
   telegramLookup: (botToken: string, channelId?: UUID) => ['settings', 'notifications', 'telegram', botToken, channelId ?? ''] as const,
   deployment: (id: UUID) => ['deployment', id] as const,
-  logs: (projectId: UUID, envId: UUID, q: string, from: string, until?: string) => ['logs', projectId, envId, q, from, until] as const,
-  logHistogram: (projectId: UUID, envId: UUID | undefined, q: string, from: string, until?: string) =>
-    ['log-histogram', projectId, envId, q, from, until] as const,
+  logHistogram: (projectId: UUID, envId: UUID, serviceId: UUID | undefined, q: string, from: string, until: string | undefined, steps: number) =>
+    ['log-histogram', projectId, envId, serviceId, q, from, until, steps] as const,
+  logContext: (projectId: UUID, envId: UUID, id: number) => ['log-context', projectId, envId, id] as const,
+  /** What a service wrote around a request. */
+  logsAround: (serviceId: UUID, envId: UUID, ts: string) => ['service', serviceId, envId, 'logs-around', ts] as const,
   logAttributes: (projectId: UUID, envId: UUID | undefined) => ['log-attributes', projectId, envId] as const,
   dashboard: (projectId: UUID, envId: UUID | undefined) => ['dashboard', projectId, envId] as const,
   // The blocks of an environment's dashboard, each by what it shows.

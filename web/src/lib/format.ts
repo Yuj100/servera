@@ -45,10 +45,14 @@ export function absoluteTime(iso: string | null | undefined, { seconds = true } 
   return new Date(iso).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' })
 }
 
+// Made once: a log says the time thousands of times, and making a formatter is what costs.
+const CLOCK = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
+const CLOCK_SECONDS = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
 export function clockTime(iso: string, { seconds = true } = {}): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) })
+  return (seconds ? CLOCK_SECONDS : CLOCK).format(d)
 }
 
 /** A day and a time without the year, for an axis or a list of recent moments: "4 Mar, 17:05". */

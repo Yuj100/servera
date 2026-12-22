@@ -256,17 +256,9 @@ export interface DeploymentLogLine {
   seq: number
   ts: ISODate
   stream: 'build' | 'stdout' | 'stderr' | 'system' | string
-  line: string
-}
-
-/** A service's runtime line, from the log store (ADR 0020). */
-export interface RuntimeLogLine {
-  ts: ISODate
-  stream: 'stdout' | 'stderr' | 'system' | string
+  /** What the line says about itself. */
   level?: 'debug' | 'info' | 'warn' | 'error'
   line: string
-  source?: string
-  deploymentId?: UUID
 }
 
 // ---- request bodies ----

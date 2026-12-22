@@ -112,6 +112,11 @@ function PointInTime({ subject, recovery, error, backup, save, saved, locked }: 
     )
   }
 
+  // A start command of one's own is left as it is, and so is one from before Servera kept the log.
+  if (recovery?.pitrSetting && !recovery.pitr) {
+    return <Row title={title} note="It does not archive its log. A new PostgreSQL does: import this data there." value="Not available" />
+  }
+
   const on = backup.pitr !== false
   const reach = backup.pitrDays || 7
   const waits = recovery?.archiving !== undefined && recovery.archiving !== on

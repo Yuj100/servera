@@ -170,8 +170,9 @@ restore replays all archived WAL and you get the latest state that was saved.
 The original database is never modified. Check the restored data, then point your app at the new
 service (change its `DATABASE_URL` reference) or copy the rows you need back.
 
-Postgres services created before WAL archiving existed do not have it; create a new Postgres service
-and import the data (Backups → ⋯ → **Import Data…**) to enable it.
+It says *Not available* for a Postgres service that was created before WAL archiving existed, or that
+has a start command of its own which does not archive. Create a new Postgres service and import the
+data into it (Backups → ⋯ → **Import Data…**) to have it.
 
 ## Point-in-time recovery (MySQL and MariaDB)
 

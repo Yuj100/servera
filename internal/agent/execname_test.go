@@ -28,6 +28,7 @@ type jobDocker struct {
 	runs    map[string]bool
 	since   time.Time // when they started
 	going   int       // how often a removal is still under way
+	slow    string    // the name of one that takes long to make
 	did     []string
 	started chan string
 }
@@ -54,6 +55,11 @@ func (f *jobDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, "images/"):
 		answer(200, `{"Id":"sha256:aa","RepoDigests":["x@sha256:aa"]}`)
+	case path == "containers/create" && r.URL.Query().Get("name") == f.slow:
+		f.mu.Unlock()
+		_, _ = io.Copy(io.Discard, r.Body) // unread, the end of the request would not be heard
+		f.started <- "being made"
+		<-r.Context().Done()
 	case path == "containers/create":
 		if f.names[r.URL.Query().Get("name")] != "" {
 			answer(409, `{"message":"The container name is already in use"}`)
@@ -222,6 +228,17 @@ func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
 		_, _ = run(ending)
 		next(t, f.started)
 		did(t, f, "c1 started", "c1 stopped with 10s", "c2 started")
+	})
+	t.Run("another one's slow start is not waited for", func(t *testing.T) {
+		f, run := setup(t)
+		f.slow = "slow"
+		slow := job
+		slow.Name = f.slow
+		_, _ = run(slow)
+		next(t, f.started)
+		_, _ = run(job)
+		next(t, f.started)
+		did(t, f, "c1 started")
 	})
 	t.Run("one that is being removed", func(t *testing.T) {
 		f, run := setup(t)

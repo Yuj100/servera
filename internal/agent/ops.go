@@ -219,22 +219,24 @@ func (r *Runtime) stopExec(id string) error {
 // runs under it is not started over: a control plane that restarted, or was out of reach for long,
 // asks for a job again while the first is at work. It ends by itself, within the time it was given.
 func (r *Runtime) takeExecName(ctx context.Context, req protocol.ExecRequest, timeout time.Duration) (done func(), err error) {
+	lock, _ := r.execNames.LoadOrStore(req.Name, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
 	var removing time.Time
 	for {
-		r.execMu.Lock()
+		mu.Lock()
 		insp, err := r.docker.ContainerInspect(ctx, req.Name, client.ContainerInspectOptions{})
 		if err != nil && !noContainer(err) {
-			r.execMu.Unlock()
+			mu.Unlock()
 			return nil, err
 		}
 		st := insp.Container.State
 		if err != nil || st == nil || !st.Running {
 			_, err := r.docker.ContainerRemove(ctx, req.Name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 			if err == nil || noContainer(err) {
-				return sync.OnceFunc(r.execMu.Unlock), nil
+				return sync.OnceFunc(mu.Unlock), nil
 			}
 			// The one that ended just now is being removed by the request that ran it: its name is not free yet.
-			r.execMu.Unlock()
+			mu.Unlock()
 			if removing.IsZero() {
 				removing = time.Now()
 			}
@@ -244,7 +246,7 @@ func (r *Runtime) takeExecName(ctx context.Context, req protocol.ExecRequest, ti
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		r.execMu.Unlock()
+		mu.Unlock()
 		// Its agent may be gone, and nobody else ends it when its time is up.
 		left := timeout
 		if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil {

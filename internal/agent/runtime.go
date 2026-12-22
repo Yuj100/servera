@@ -73,8 +73,9 @@ type Runtime struct {
 	// on them, and the status of what mounts them says why.
 	restoring   sync.Map
 	volumeLocks sync.Map // see volumeLock
-	// execMu is held from the look at who has a one-off command's name until the command runs.
-	execMu sync.Mutex
+	// execNames has a lock for each one-off command's name, held from the look at who has it until the
+	// command runs.
+	execNames sync.Map
 	// Functions (ADR 0067): prepared volumes, the server's copies of functions' files, and how
 	// to fetch files it does not have.
 	fn fnState

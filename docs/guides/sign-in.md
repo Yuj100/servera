@@ -117,7 +117,9 @@ what it says.
   tenant's addresses. For another provider that does not say so, tick **Trust its email
   addresses**, which only makes sense when you control who has an account there.
 
-Two-step sign-in is the provider's job here: Servera does not ask for its own code after a provider.
+Two-step sign-in is the provider's job here: Servera does not ask for its own code after a provider. While
+only providers sign people in, only administrators can use a password or a
+[passkey](account-security.md#passkeys).
 
 ## Staying signed in
 

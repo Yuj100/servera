@@ -162,8 +162,14 @@ type Server struct {
 	inviteLimiter *limiter
 	// challenges are sign-ins waiting for their second step (account.go).
 	challenges challenges
-	proxies    *trustedProxies
-	setupToken string
+	// passkeyWaits are the challenges given to sign-in pages, and passkeyLimiter how many a network may
+	// ask for: every opened page asks for one. passkeyAdds are those given for adding a passkey, after
+	// the password: strangers cannot push them out (passkeys.go).
+	passkeyWaits   passkeyCeremonies
+	passkeyAdds    passkeyCeremonies
+	passkeyLimiter *limiter
+	proxies        *trustedProxies
+	setupToken     string
 	// outbound sends webhooks and notifications (no redirects) and gitPoll polls Git hosts: both
 	// refuse private destinations unless the installation allows them. gitHTTP fetches what a
 	// person names (a compose file's URL) and Servera's own releases, never on a private network.
@@ -215,6 +221,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	s.monitors = newMonitorTracker()
 	s.platform = newPlatformMonitor()
 	s.accountLimiter = newLimiter(20, 15*time.Minute)
+	s.passkeyLimiter = newLimiter(60, time.Minute)
 	s.proxies = newTrustedProxies(edgeHost)
 	if s.cfg.StorageAdminURL == "" {
 		s.cfg.StorageAdminURL = "http://servera-storage:3903"

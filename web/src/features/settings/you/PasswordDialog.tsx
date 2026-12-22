@@ -8,6 +8,7 @@ import { FormError } from '@/components/ui/FormError'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { meQuery } from '@/lib/queries'
+import { usePasskeys } from './usePasskeys'
 
 const SHORTEST = 12
 
@@ -16,9 +17,10 @@ const fieldOf = (why: string) => (/new password/.test(why) ? 'next' : /current p
 
 /** A new password for the one that is known now; every other browser is signed out. */
 export function PasswordDialog({ open, onOpenChange, onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; onChanged: () => void }) {
+  const passkeys = usePasskeys().list.length > 0
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Change Password" description="Your other browsers are signed out.">
+      <DialogContent title="Change Password" description={`Your other browsers are signed out.${passkeys ? ' Passkeys keep working: remove any that is not yours.' : ''}`}>
         <PasswordForm
           onClose={() => onOpenChange(false)}
           onChanged={() => {

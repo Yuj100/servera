@@ -361,6 +361,8 @@ type signInOptions struct {
 	Providers []publicSignInProvider `json:"providers" nullable:"false"`
 	// ProvidersOnly: passwords are for the installation's administrators only.
 	ProvidersOnly bool `json:"providersOnly"`
+	// PasskeyOrigin says nothing about whether anybody has one.
+	PasskeyOrigin string `json:"passkeyOrigin,omitempty" description:"The one address where a page can ask for a passkey: the dashboard's own. Absent where passkeys cannot work, as at a bare IP address."`
 }
 
 // signInOptionsHandler lists the buttons of the sign-in page.
@@ -370,7 +372,8 @@ func (s *Server) signInOptionsHandler(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out := signInOptions{Providers: []publicSignInProvider{}, ProvidersOnly: s.signInPolicy(r.Context()).ProvidersOnly}
+	out := signInOptions{Providers: []publicSignInProvider{}, ProvidersOnly: s.signInPolicy(r.Context()).ProvidersOnly,
+		PasskeyOrigin: s.passkeySite(r).Origin}
 	for _, p := range ps {
 		out.Providers = append(out.Providers, publicSignInProvider{ID: p.ID, Kind: p.Kind, Name: p.Name})
 	}

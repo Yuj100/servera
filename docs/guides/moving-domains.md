@@ -26,7 +26,8 @@ close the dialog: the rows say how far it is, and open it again. **Cancel Move**
 The dialog says what happens and asks for your password (and a code with two-step sign-in). **Move**
 does it in one step:
 
-- the dashboard answers at its new name; you sign in once there;
+- the dashboard answers at its new name; you sign in once there, with your password: passkeys belong to
+  the old name, so add new ones ([Passkeys](account-security.md#passkeys));
 - every service address under the old domain gets the same name under the new one;
 - the other servers check the new address and reconnect there on their own.
 
@@ -52,7 +53,7 @@ ticks itself where Servera can tell:
 | GitHub App, repository webhooks | Change the addresses shown at the provider |
 | Your CLI and apps | `servera login https://<new dashboard>`; pair the iPhone and Mac apps again |
 
-**Move Back** returns to the old names while they still answer. **Retire** stops them answering; type
+**Move Back** returns to the old names while they still answer; passkeys made there work again. **Retire** stops them answering; type
 the old dashboard name to confirm. It cannot be undone, so retire once nothing on the list is left:
 from then on the servers dial only the new address. While a server still connects through the old
 dashboard name, Retire is refused; update it, or remove it if it is gone for good. Until you retire,

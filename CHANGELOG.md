@@ -61,6 +61,9 @@ you, and a way back for a week from every delete.
   domain that does not open, a disk that will be full on Thursday, a backup that failed. Each row leads
   to where it is mended, and leaves by itself. `servera status` shows it in any folder.
   ([guide](docs/guides/needs.md))
+- **Sign in with a passkey.** A fingerprint, a face or a PIN instead of the password and the code: the browser
+  suggests it in the email field. Add one in Settings → You. Your password stays.
+  ([guide](docs/guides/account-security.md#passkeys))
 - **Projects you recognise by their shape.** A project's card is a small picture of its map. On the map,
   a light travels around a service that builds, with the time beside it, and a card shows the requests
   of the last hour as a pale shape.

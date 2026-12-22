@@ -55,6 +55,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requires a dashboard session or a paired app's token. The account's passkeys, with those made at an address the dashboard no longer has. */
+        get: operations["listPasskeys"];
+        put?: never;
+        /** @description Requires a dashboard session. Keeps the passkey the browser made. */
+        post: operations["addPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/passkeys/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Requires a dashboard session. Checks the password, and the second step, and gives the browser what it needs to make a passkey: it works once, for five minutes. */
+        post: operations["passkeyAddOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account/passkeys/{passkeyID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it. */
+        delete: operations["removePasskey"];
+        options?: never;
+        head?: never;
+        /** @description Requires a dashboard session or a paired app's token. */
+        patch: operations["renamePasskey"];
+        trace?: never;
+    };
     "/approvals": {
         parameters: {
             query?: never;
@@ -167,6 +220,40 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts a session with a passkey. No second step follows: the device verified its user. */
+        post: operations["passkeyLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A challenge for signing in with a passkey, for the browser that asks: it works once, for five minutes. Says nothing about accounts. */
+        post: operations["passkeyLoginOptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4193,6 +4280,11 @@ export interface components {
             /** Format: uuid */
             workspaceId: string;
         };
+        AccountPasskeys: {
+            /** @description Where a browser can add one: the dashboard's own address. Absent when none can be made: the dashboard has no name, or the account signs in through an identity provider. */
+            origin?: string;
+            passkeys: components["schemas"]["Passkey"][];
+        };
         AccountProvider: {
             connected: boolean;
             /** Format: uuid */
@@ -4243,6 +4335,12 @@ export interface components {
         };
         ActivityResponse: {
             entries: components["schemas"]["ActivityEntry"][];
+        };
+        AddPasskeyRequest: {
+            /** @description The browser and system it is made with: its name, where what keeps it is not known. */
+            browser?: string;
+            /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
+            credential: unknown;
         };
         AddStandbyRequest: {
             /**
@@ -5708,6 +5806,7 @@ export interface components {
             move?: components["schemas"]["DomainMoveState"];
             panel: string;
             panelUrl: string;
+            passkeys: number;
             previous?: components["schemas"]["DomainsPrev"];
             signInProviders: number;
             todo: components["schemas"]["DomainTodo"][] | null;
@@ -6931,6 +7030,34 @@ export interface components {
             token: string;
             version: string;
         };
+        Passkey: {
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The browser's name for it, as base64url: what a page needs to tell the browser that it was removed. */
+            credentialId: string;
+            /** @description The dashboard's host name it was made at: it works there only. */
+            host: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            lastUsedAt: null | string;
+            name: string;
+            /** @description It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now. */
+            usable: boolean;
+        };
+        PasskeyConfirm: {
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            code?: string;
+            password: string;
+        };
+        PasskeyLoginRequest: {
+            /** @description The browser's answer, as PublicKeyCredential.toJSON gives it. */
+            credential: unknown;
+        };
+        PasskeyOptions: {
+            /** @description The options for the browser, as PublicKeyCredential.parseCreationOptionsFromJSON or parseRequestOptionsFromJSON reads them. */
+            publicKey: unknown;
+        };
         PasswordRotation: {
             error?: string;
             /** Format: date-time */
@@ -7516,7 +7643,15 @@ export interface components {
             url: string;
             version: string;
         };
+        RemovePasskeyRequest: {
+            /** @description Authenticator or recovery code, required while two-step sign-in is enabled. */
+            code?: string;
+            password: string;
+        };
         RenameEnvironmentRequest: {
+            name: string;
+        };
+        RenamePasskeyRequest: {
             name: string;
         };
         RenameWorkspaceRequest: {
@@ -7996,6 +8131,8 @@ export interface components {
             variables: components["schemas"]["Variable"][];
         };
         SignInOptions: {
+            /** @description The one address where a page can ask for a passkey: the dashboard's own. Absent where passkeys cannot work, as at a bare IP address. */
+            passkeyOrigin?: string;
             providers: components["schemas"]["PublicSignInProvider"][];
             providersOnly: boolean;
         };
@@ -8677,6 +8814,164 @@ export interface operations {
             };
         };
     };
+    listPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPasskeys"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passkeyAddOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyConfirm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkeyID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    renamePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkeyID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenamePasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listApprovals: {
         parameters: {
             query?: never;
@@ -8877,6 +9172,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passkeyLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    passkeyLoginOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
             };
             default: {
                 headers: {

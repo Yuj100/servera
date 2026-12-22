@@ -14,9 +14,11 @@ import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { signInStartURL } from '@/lib/signIn'
 import { useFailure } from '@/lib/useFailure'
 import { NamePictureDialog } from './NamePictureDialog'
+import { PasskeyRows } from './you/PasskeyRows'
 import { PasswordDialog } from './you/PasswordDialog'
 import { SignedInGroup } from './you/SignedInGroup'
 import { TwoStepDialog, type TwoStepAsk } from './you/TwoStepDialog'
+import { usePasskeys } from './you/usePasskeys'
 
 /** Fewer recovery codes than this, and it is time to make new ones. */
 const FEW_CODES = 3
@@ -37,6 +39,7 @@ function SignInRows() {
   const security = useQuery({ queryKey: keys.accountSecurity, queryFn: api.accountSecurity })
   // The list below says that it could not be read, and has the way on.
   const failure = useFailure(security)
+  const passkeys = usePasskeys()
   const asking = useDialog<'name' | 'password' | TwoStepAsk>()
   const [changed, flashChanged] = useFlash(2400)
   const refresh = () => {
@@ -50,9 +53,9 @@ function SignInRows() {
   // An account that an identity provider made has none: its second step is the provider's too.
   const password = security.data?.password !== false
   const providers = security.data?.providers ?? []
-  const lastTime = useRowsLastTime('you', security.data && user && 2 + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
-  // The providers come with the answer: rows that arrive later would push the ones below them.
-  if (!user || (!security.data && !failure)) return <SkeletonRows rows={lastTime} />
+  const lastTime = useRowsLastTime('you', security.data && passkeys.data && user && 2 + Number(passkeys.shown) + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
+  // The passkeys and the providers come with the answers: rows that arrive later would push the ones below them.
+  if (!user || (!security.data && !failure) || (!passkeys.data && !passkeys.failure)) return <SkeletonRows rows={lastTime} />
   const left = security.data?.recoveryCodesLeft
   const few = left !== undefined && left <= FEW_CODES
   const { item: asked } = asking
@@ -81,6 +84,7 @@ function SignInRows() {
       {password && user.twoStep && (
         <Row title="Recovery codes" value={few ? <span className="text-warning">{left === 0 ? 'None left' : `${left} left`}</span> : undefined} onPress={() => asking.show('codes')} />
       )}
+      <PasskeyRows />
       {providers.map((p) => (
         <Row key={p.id} title={`Sign In with ${p.name}`} value={p.connected ? 'Connected' : undefined}>
           {!p.connected && (

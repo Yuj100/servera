@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addRows, allEdits, countEdits, dropNew, NONE, putBack, setCell, setNew, setRemoved, toChanges, withTable } from './edits'
+import { addRows, allEdits, countEdits, dropNew, NONE, putBack, remove, setCell, setNew, setRemoved, toChanges, without, withTable } from './edits'
 
 const seven = { id: '7' }
 
@@ -63,4 +63,28 @@ test('counts over all tables and drops the ones without a change', () => {
   const e = withTable(withTable({}, 'public.orders', setRemoved(NONE, seven, true)), 'public.users', addRows(addRows(NONE, {}), {}))
   expect(allEdits(e)).toBe(3)
   expect(Object.keys(withTable(e, 'public.orders', NONE))).toEqual(['public.users'])
+})
+
+test('takes several rows out, and keeps them after all', () => {
+  const eight = { id: '8' }
+  const t = addRows(setCell(NONE, seven, 'status', 'paid', 'open'), {}, {})
+  const out = remove(t, [2], [seven, eight])
+  expect(toChanges(out)).toEqual([{ op: 'delete', key: seven }, { op: 'delete', key: eight }, { op: 'insert', values: {} }])
+  // One of them is out already: the rest goes too, and only then all come back.
+  expect(countEdits(remove(setRemoved(NONE, seven, true), [], [seven, eight]))).toBe(2)
+  expect(toChanges(remove(out, [], [seven, eight]))).toEqual([{ op: 'update', key: seven, values: { status: 'paid' } }, { op: 'insert', values: {} }])
+})
+
+test('keeps what was changed while the rest was being written', () => {
+  const done = addRows(setRemoved(setCell(setCell(NONE, seven, 'status', 'paid', 'open'), seven, 'note', 'x', null), { id: '8' }, true), { status: 'new' })
+  expect(without(done, done)).toEqual(NONE)
+  const later = setCell(setCell(addRows(done, { status: 'newer' }), seven, 'status', 'sent', 'paid'), { id: '9' }, 'note', 'y', null)
+  const left = without(later, done)
+  expect(toChanges(left)).toEqual([
+    { op: 'update', key: seven, values: { status: 'sent' } },
+    { op: 'update', key: { id: '9' }, values: { note: 'y' } },
+    { op: 'insert', values: { status: 'newer' } },
+  ])
+  // What is in the database now is what it was changed from.
+  expect(setCell(left, seven, 'status', 'paid', 'sent').rows['["7"]']).toBeUndefined()
 })

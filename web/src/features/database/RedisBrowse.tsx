@@ -10,6 +10,7 @@ import { keys } from '@/lib/queries'
 import type { RedisKey } from '@/lib/types'
 import { BackLine, Reload, Split, TopLine } from './DataFrame'
 import { FindField } from './FindField'
+import type { HeldEdits } from './held'
 import { KeyList } from './KeyList'
 import { listKeys } from './listKeys'
 import { useNarrow, type DataPlace } from './place'
@@ -21,7 +22,7 @@ import { addressHex, inOrder, keyAddress, keyPattern } from './redisKeys'
 const NONE: RedisKey[] = []
 
 /** Browse, for Redis and Valkey: the keys, found by a part of their name, and what the open one holds. */
-export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; serviceId: string; envId: string }; place: DataPlace; canEdit: boolean }) {
+export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: string; serviceId: string; envId: string }; place: DataPlace; held: HeldEdits; canEdit: boolean }) {
   const { serviceId, envId } = of
   const qc = useQueryClient()
   const narrow = useNarrow()
@@ -48,6 +49,9 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
   const more = useCallback(() => {
     if (!isFetching) void fetchNextPage()
   }, [fetchNextPage, isFetching])
+
+  // A key's edits are held under its type and its bytes.
+  const edited = useMemo(() => new Set(Object.keys(held.edits).map((id) => id.split(' ')[1])), [held.edits])
 
   // The first key opens by itself, and stays open while others are looked for.
   const [opened, setOpened] = useState<string>()
@@ -110,12 +114,12 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
               ) : all.length === 0 && !hasNextPage ? (
                 <p className="px-8.5 py-2 text-body text-fg-muted">No key matches</p>
               ) : (
-                <KeyList key={pattern} projectId={of.projectId} keys={all} open={open} more={hasNextPage} onMore={more} />
+                <KeyList key={pattern} projectId={of.projectId} keys={all} edited={edited} open={open} more={hasNextPage} onMore={more} />
               )}
             </div>
           }
         >
-          {open !== undefined && <RedisKeyView key={open} of={of} address={open} canEdit={canEdit} narrow={narrow} onGone={() => place.go({ view: 'browse' })} />}
+          {open !== undefined && <RedisKeyView key={open} of={of} address={open} held={held} canEdit={canEdit} narrow={narrow} onGone={() => place.go({ view: 'browse' })} />}
         </Split>
       )}
       <AddKeyDialog open={adding} onOpenChange={setAdding} serviceId={serviceId} envId={envId} onAdded={(name) => place.go({ view: 'browse', open: keyAddress({ hex: addressHex(name), key: { kind: 'text', text: name, bytes: name.length } }) }, narrow)} />

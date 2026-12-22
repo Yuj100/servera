@@ -258,8 +258,12 @@ shows its `_id` and opens in full on request. Views are read-only.
 `a`). Keys are found with `SCAN`, never with `KEYS`, which would block a busy server, and more of them
 are read as you scroll. Each shows its type and how long it has left. A key opens by its type: JSON as
 a tree, a hash or a sorted set as a table, a list with its indexes, a stream's latest entries, a
-picture as one. Binary values say what they are ("PNG image · 14 KB") instead of showing bytes. A text
-can be edited; **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates one.
+picture as one. Binary values say what they are ("PNG image · 14 KB") instead of showing bytes.
+
+A text is changed with **Edit**. What a hash, list, set or sorted set holds is changed like a table's
+rows: press a value twice, or **Add Field**, **Add Item** or **Add Member**; the changes wait in blue,
+and **Apply** writes each key's at once or not at all. A list that somebody else changed meanwhile is
+left as it is. **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates a text.
 
 ### Query
 
@@ -277,10 +281,11 @@ Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a ch
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
-Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one
-click. Writing needs a project admin and is in the Activity Log (without the query). A query
-stops after 30 seconds; a result larger than the browser takes is shortened and says so. Rows can be
-downloaded as CSV. The last 50 queries are kept in this browser under **History**.
+Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on,
+the editor is outlined in blue and **Back Up First** takes a backup in one click. Writing needs a
+project admin and is in the Activity Log (without the query). A query stops after 30 seconds; a result
+larger than the browser takes is shortened and says so. Rows can be downloaded as CSV. The last 50
+queries are kept in this browser under **History**.
 
 ### Health
 
@@ -334,7 +339,7 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | `GET documents?table=database.collection&filter&sort&skip&limit` | MongoDB: a page of documents, as relaxed Extended JSON |
 | `GET document?table&id=<_id as Extended JSON>` | MongoDB: one document in full |
 | `POST documents {table, op, id?, document?}` | MongoDB: `insert`, `replace` (by `id`), `delete` (by `id`) |
-| `GET keys?pattern&cursor&limit`, `GET key?key=<hex>`, `POST key {op, key, value?, ttl?}` | Redis keys |
+| `GET keys?pattern&cursor&limit`, `GET key?key=<hex>`, `POST key {op, key, value?, ttl?, type?, changes?}` | Redis keys; `op: edit` applies `changes` (`set`, `add`, `remove`) to a hash, list, set or sorted set |
 | `GET version` | what a database runs and how long that is supported; for a Postgres also its rebuild targets and the latest rebuild |
 | `POST rebuild {version, collation}` | start a rebuild (`collation`: `codepoint` or `keep`) |
 | `POST rebuild/rollback`, `POST rebuild/finish` | put the old data back, or finish a switched rebuild |

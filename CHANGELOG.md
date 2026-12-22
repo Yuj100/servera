@@ -15,6 +15,16 @@ How to write an entry:
 
 ## Unreleased
 
+### Fixed
+
+- **No false alarm about your addresses after an upgrade.** The list of what needs you could say that
+  addresses do not answer any more, though they did: one check made while Servera was still starting
+  was enough. An address is now looked at again every minute, and named once it has not answered for
+  five.
+- **Visitors are not refused while the agent starts.** When an upgrade also restarts the edge, the
+  first https visit to an address could be refused for a few seconds. It now waits for the agent
+  instead, which leaves the moment in which the agent's container is replaced.
+
 ## v0.1.0-rc.42 (2026-12-22)
 
 A new dashboard, a check of every new version before it goes live, one list of everything that needs

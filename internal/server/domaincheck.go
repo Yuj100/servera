@@ -440,11 +440,17 @@ func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
 }
 
 // runDomainChecks looks at every domain again each ten minutes, so that "all addresses answer" is
-// recent enough to say (ADR 0101).
+// recent enough to say (ADR 0101). It begins a minute after Servera: until then the edge and the agent
+// may still be starting, and an address that works would seem not to answer.
 func (s *Server) runDomainChecks(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 		ds, err := s.store.DomainsToCheck(ctx)
 		if err != nil {
 			s.log.Debug("domain checks", "err", err)
@@ -456,11 +462,6 @@ func (s *Server) runDomainChecks(ctx context.Context) {
 			if _, err := s.checkDomain(ctx, d); err != nil {
 				s.log.Debug("domain check", "domain", d.Hostname, "err", err)
 			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
 		}
 	}
 }

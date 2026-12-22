@@ -754,6 +754,35 @@ func hostMatches(route, host string) bool {
 	return route == host
 }
 
+// askPatience is how long a visitor's first connection waits for an agent that has just started: less
+// than the ten seconds Caddy waits for the answer.
+const askPatience = 8 * time.Second
+
+// firstDesired is the desired state, waited for while there is none yet. An edge that restarted with
+// the agent, as in an upgrade, asks about every name again: "unknown host" would refuse visitors of
+// addresses that have worked for months.
+func (a *Agent) firstDesired(ctx context.Context, patience time.Duration) *protocol.DesiredState {
+	deadline := time.NewTimer(patience)
+	defer deadline.Stop()
+	again := time.NewTicker(50 * time.Millisecond)
+	defer again.Stop()
+	for {
+		a.desiredMu.Lock()
+		ds := a.desired
+		a.desiredMu.Unlock()
+		if ds != nil {
+			return ds
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-deadline.C:
+			return nil
+		case <-again.C:
+		}
+	}
+}
+
 // serveAsk answers Caddy's on-demand TLS question "may I get a certificate for this
 // host?" from the locally cached desired state, so it keeps working without the
 // control plane.
@@ -769,10 +798,7 @@ func (a *Agent) serveAsk(ctx context.Context) {
 			return
 		}
 		host := strings.ToLower(r.URL.Query().Get("domain"))
-		a.desiredMu.Lock()
-		ds := a.desired
-		a.desiredMu.Unlock()
-		if ds != nil {
+		if ds := a.firstDesired(r.Context(), askPatience); ds != nil {
 			for _, rt := range ds.Routes {
 				if rt.TLS == "acme" && hostMatches(rt.Host, host) {
 					w.WriteHeader(http.StatusOK)

@@ -97,8 +97,18 @@ func TestNeedsComeAndGo(t *testing.T) {
 			},
 			live,
 			keptHost + " does not lead here any more", needBroken, "service", "settings"},
-		{"a domain that led here and does not answer, twice",
-			func() { look(DomainDNS{State: DNSLive}, -20*time.Minute); look(DomainDNS{State: DNSReady}, 0) },
+		{"a domain that led here and does not answer for five minutes",
+			func() {
+				// Long after the last check, as after an upgrade: one that fails is no news, and neither is a lookup
+				// that failed before it.
+				look(DomainDNS{State: DNSLive}, -5*time.Hour)
+				look(DomainDNS{State: DNSError}, -10*time.Minute)
+				look(DomainDNS{State: DNSReady}, -5*time.Minute)
+				if got := list(); len(got.Rows) != 0 {
+					t.Errorf("one check that failed: %+v", got.Rows)
+				}
+				look(DomainDNS{State: DNSReady}, 0)
+			},
 			live,
 			keptHost + " does not answer any more", needBroken, "service", "settings"},
 		{"a domain that never led here",
@@ -444,5 +454,32 @@ func TestNeedsKeepWhatCannotBeRead(t *testing.T) {
 	f.exec(t, `DELETE FROM variables`)
 	if got := rows(); got != want-1 {
 		t.Errorf("%d rows once they can be read again, want %d", got, want-1)
+	}
+}
+
+// A domain that answered and just failed is looked at again after a minute; one that is down for longer,
+// that works, or that never led here waits its ten minutes.
+func TestDomainThatJustFailedIsCheckedAgainSoon(t *testing.T) {
+	f := newKeptFixture(t)
+	for _, c := range []struct {
+		name, state, reached, failing, checked string
+		due                                    bool
+	}{
+		{"just failed", "ready", "5 hours", "1 minute", "1 minute", true},
+		{"just failed, looked at now", "proxied", "5 hours", "1 minute", "10 seconds", false},
+		{"down for an hour", "ready", "5 hours", "1 hour", "1 minute", false},
+		{"down for an hour, ten minutes later", "ready", "5 hours", "1 hour", "11 minutes", true},
+		{"works", "live", "1 minute", "", "1 minute", false},
+		{"never led here", "missing", "", "1 minute", "1 minute", false},
+	} {
+		f.exec(t, `UPDATE domains SET created_at=now() - interval '1 day', dns_state=$1, reached_at=now() - NULLIF($2,'')::interval,
+			failing_since=now() - NULLIF($3,'')::interval, dns_checked_at=now() - $4::interval`, c.state, c.reached, c.failing, c.checked)
+		ds, err := f.s.store.DomainsToCheck(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(ds) > 0; got != c.due {
+			t.Errorf("%s: due %v, want %v", c.name, got, c.due)
+		}
 	}
 }

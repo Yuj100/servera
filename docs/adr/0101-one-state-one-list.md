@@ -78,6 +78,11 @@ the update notice. Each becomes a row, or was one already.
 - A domain that was live and is not any more is broken; one that never was waits to be set up. The time it
   last was live is kept with it (`domains.reached_at`). A domain behind somebody's own proxy cannot be
   judged and is left out of the fact about addresses.
+- One check that fails is no news. A domain that was live is looked at again every minute, and is broken
+  once its checks have failed for five minutes (`domains.failing_since`). Until v0.1.0-rc.42 this was
+  measured from when it last was live, which after an upgrade can be hours ago: the first check, made
+  while the agent was still starting, then called nine working addresses broken. For the same reason
+  the checks now begin a minute after Servera does.
 - The server checks itself. It cannot tell that its own line to the world is cut, except by the apps
   failing to reach it, which they say as "Cannot reach".
 - Notifications keep going out through channels as before. The list is the truth; a notification is a

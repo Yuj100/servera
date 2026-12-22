@@ -327,14 +327,14 @@ func notPublic(leaks []CheckedLeak, public []string) []CheckedLeak {
 // thirty days before it ends, so one this old means that renewing fails.
 const certSoon = 14 * 24 * time.Hour
 
-// addressLost is how long a domain that was live may fail its check before it is a row: one check in
-// ten minutes that does not get through is no news, two in a row are.
-const addressLost = 15 * time.Minute
+// addressLost is how long the checks of a domain that was live have to fail, one each minute, before it
+// is a row: one that does not get through is no news.
+const addressLost = 5 * time.Minute
 
 // addressTrouble says what is wrong with a domain, or an empty title. One that was live and is not any
 // more is broken; one that never was waits to be set up.
 func addressTrouble(d Domain, now time.Time) (rank, title, detail, label string) {
-	lost := d.ReachedAt != nil && d.DNS.CheckedAt != nil && d.DNS.CheckedAt.Sub(*d.ReachedAt) > addressLost
+	lost := d.ReachedAt != nil && d.FailingSince != nil && d.DNS.CheckedAt != nil && d.DNS.CheckedAt.Sub(*d.FailingSince) >= addressLost
 	switch d.DNS.State {
 	case DNSLive:
 		if d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(now) < certSoon {

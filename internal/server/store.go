@@ -371,6 +371,8 @@ type Domain struct {
 	DNS DomainDNS `json:"dns"`
 	// ReachedAt is when a check last found that it leads here, with everything in place.
 	ReachedAt *time.Time `json:"-"`
+	// FailingSince is when the first of the checks that failed in a row was made; nil while they succeed.
+	FailingSince *time.Time `json:"-"`
 	// Records are the DNS records to create for it, filled in by the API.
 	Records []DNSRecord `json:"records,omitempty"`
 	// Cloudflare is set once the domain was set up through Cloudflare's API (ADR 0023).
@@ -1674,12 +1676,12 @@ func (s *Store) SetVolumeNode(ctx context.Context, id, nodeID uuid.UUID) error {
 // ---- domains ------------------------------------------------------------------------
 
 const domainCols = `id,service_id,environment_id,hostname,kind,target_port,status,status_detail,created_at,
-	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit,COALESCE(previous_hostname,''),reached_at`
+	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit,COALESCE(previous_hostname,''),reached_at,failing_since`
 
 func scanDomain(r pgx.Row) (Domain, error) {
 	var d Domain
 	err := r.Scan(&d.ID, &d.ServiceID, &d.EnvironmentID, &d.Hostname, &d.Kind, &d.TargetPort, &d.Status, &d.StatusDetail, &d.CreatedAt,
-		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit, &d.PreviousHostname, &d.ReachedAt)
+		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit, &d.PreviousHostname, &d.ReachedAt, &d.FailingSince)
 	if d.DNS.Found == nil {
 		d.DNS.Found = []string{}
 	}
@@ -1692,19 +1694,24 @@ func (s *Store) SaveDomainCloudflare(ctx context.Context, id uuid.UUID, c *Domai
 	return err
 }
 
-// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last led here.
+// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last led here and
+// since when it does not. A lookup that failed says nothing about the domain and changes neither.
 func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) error {
 	_, err := s.db.Exec(ctx, `UPDATE domains SET dns_state=$2, dns_detail=$3, dns_found=$4, dns_provider=$5, dns_checked_at=$6,
-		cert_expires_at=$7, reached_at=CASE WHEN $2 IN ('live','local') THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
+		cert_expires_at=$7, reached_at=CASE WHEN $2 IN ('live','local') THEN $6 ELSE reached_at END,
+		failing_since=CASE WHEN $2 IN ('live','local') THEN NULL WHEN $8 THEN failing_since ELSE COALESCE(failing_since,$6) END WHERE id=$1`,
+		id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt, c.State == DNSError && !Domain{DNS: c}.outOfTunnel())
 	return err
 }
 
 // DomainsToCheck returns the domains whose check is due: never checked, or ten minutes ago.
 func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	// A new domain that points here waits only for its certificate, which usually comes within a
-	// minute: it is looked at every minute in its first hour, so it shows as live soon after.
+	// minute: it is looked at every minute in its first hour, so it shows as live soon after. One that
+	// answered and just failed is looked at every minute too: either it is back, or it is soon known.
 	rows, err := s.db.Query(ctx, `SELECT `+domainCols+` FROM domains WHERE dns_checked_at IS NULL
 		OR (dns_state = 'ready' AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
+		OR (reached_at IS NOT NULL AND failing_since > now() - interval '15 minutes' AND dns_checked_at < now() - interval '45 seconds')
 		OR dns_checked_at < now() - interval '10 minutes'
 		ORDER BY dns_checked_at NULLS FIRST LIMIT 50`)
 	if err != nil {

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { FunctionRuntime, GitHubRepo, Stack, Template } from '@/lib/types'
-import { find, findDatabases, findRepos, findTemplates, inShort, type Catalogue, type Found } from './find'
+import { find, findDatabases, findRepos, findTemplates, inShort, versionOf, type Catalogue, type Found } from './find'
 
 // The real catalogue: what people type has to find what is there today.
 const folder = new URL('../../../../templates/', import.meta.url)
@@ -22,7 +22,7 @@ const databases = [
   database('redis', 'Redis', '8.2', '8.12'),
   database('mysql', 'MySQL', '9.7', '8.4'),
   database('mariadb', 'MariaDB', '12.3', '11.8'),
-  { key: 'mongo', name: 'MongoDB' } as Template,
+  { key: 'mongo', name: 'MongoDB', image: 'mongo:8' } as Template,
 ]
 const repo = (fullName: string, pushedAt: string, more: Partial<GitHubRepo> = {}) => ({ fullName, pushedAt, provider: 'github', cloneUrl: `https://github.com/${fullName}.git`, ...more }) as GitHubRepo
 const repos = [
@@ -73,6 +73,14 @@ describe('the first answer is the one meant', () => {
     ['mongo', 'mongo'],
     ['redis', 'valkey 9'],
     ['mysql 8.4', 'mysql 8.4'],
+    ['16', 'postgres 16'],
+    ['postgres:16-alpine', 'postgres 16'],
+    ['every', 'the choice cron'],
+    ['every ni', 'the choice cron'],
+    ['every night', 'the choice cron'],
+    ['weekdays at 8', 'the choice cron'],
+    ['30 2 * * *', 'the choice cron'],
+    ['each of my customers gets an invoice', 'prompt'],
     ['s3', 'the choice bucket'],
     ['docker compose', 'the choice compose'],
     ['github', 'the choice git'],
@@ -100,11 +108,19 @@ it('answers a need with everything of its kind', () => {
 
 it('says nothing before anything is typed', () => expect(answers('  ')).toEqual([]))
 
+it('finds nothing by signs and pictures', () => {
+  for (const text of ['???', '🙂', '-', '…']) {
+    expect(answers(text), text).toEqual(['prompt'])
+    for (const found of [findRepos(repos, text), findDatabases(databases, text), findTemplates(templates, text)]) expect(found, text).toEqual([])
+  }
+})
+
 it('offers the earlier majors of a database that is named, and only the one asked for', () => {
   expect(answers('postgres')).toEqual(['postgres 18', 'postgres 17', 'postgres 16'])
   expect(answers('postgres 16')).toEqual(['postgres 16'])
   expect(answers('postgres 12')).toEqual(['postgres 18', 'postgres 17', 'postgres 16'])
-  expect(findDatabases(databases, '').map((d) => d.version)).toEqual(['18', '9', '8.2', '9.7', '12.3', undefined])
+  expect(findDatabases(databases, '').map(versionOf)).toEqual(['18', '9', '8.2', '9.7', '12.3', '8'])
+  expect(findDatabases(databases, '8').map((d) => `${d.database.key} ${versionOf(d)}`)).toEqual(['valkey 8', 'redis 8.2', 'redis 8.12', 'mysql 8.4', 'mongo 8'])
 })
 
 it('knows a repository of a connected account by any of its addresses', () => {

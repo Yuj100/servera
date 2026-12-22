@@ -29,17 +29,18 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 export function useWorld({
   step,
   text,
+  begun,
   place,
   trip,
   go,
   settle,
   still,
   chooseFile,
-  railway,
   done,
 }: {
   step: Step
   text: string
+  begun: string
   place?: Place
   trip?: string
   go: (step: Step) => void
@@ -48,7 +49,6 @@ export function useWorld({
   /** Takes note of where one is, and tells later whether one is still there. */
   still: () => () => boolean
   chooseFile: () => void
-  railway: () => void
   done?: () => void
 }): World {
   const qc = useQueryClient()
@@ -137,6 +137,7 @@ export function useWorld({
     admin,
     workspace: workspace?.name,
     workspaceId,
+    begun,
     all,
     ready: catalogue.every((q) => !q.isPending),
     unread: unread ? sentence(errorMessage(unread)) : undefined,
@@ -161,7 +162,7 @@ export function useWorld({
       const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
       return create.compose(app?.name ?? 'compose', content)
     },
-    railway,
+    railway: () => navigate({ to: '/import/railway' }).then(done),
     copyPrompt: async (wish) => {
       try {
         await navigator.clipboard.writeText(agentPrompt(wish, window.location.origin, projectName))

@@ -1,16 +1,20 @@
 import { Bot, Check } from 'lucide-react'
+import { LanguageMark } from '@/components/LanguageMark'
 import { repoLabel, repoProvider } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
 import { CHOICES, choiceName, type Choice } from '../choices'
-import { find, inShort, isCertain, type Found } from '../find'
+import { find, inShort, isCertain, versionOf, type Found } from '../find'
 import { ChoiceLogos, ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
+import { readSchedule } from '../schedule'
 import type { Item, View } from '../steps'
+import { understand } from '../understand'
 import type { World } from '../world'
 import { composeItems } from './compose'
 
 export function startView(text: string, w: World): View {
   const ask = 'Paste a link, or say what you need'
   if (!text.trim()) return { ask, items: CHOICES.map(({ key }) => choiceItem(key, w, true)) }
+  if (/^\s*https?:\/\/\S*\s*$/i.test(text) && !understand(text).length) return { ask, items: [], note: { text: 'This is not a link to a repository, an image or a Compose file' } }
   const found = w.ready ? find(text, w.all, w.home) : []
   if (!w.ready || (w.repos.pending && w.patient && !isCertain(text, found[0]))) return { ask, items: [], waiting: true }
   return { ask, items: found.slice(0, 30).flatMap((f) => foundItems(f, text, w)) }
@@ -36,7 +40,7 @@ function choiceItem(key: Choice, w: World, logos = false): Item {
 function foundItems(f: Found, text: string, w: World): Item[] {
   switch (f.is) {
     case 'choice':
-      return [choiceItem(f.choice, w)]
+      return [{ ...choiceItem(f.choice, w), hint: f.choice === 'cron' ? readSchedule(text)?.name : undefined }]
     case 'repo':
       return [
         {
@@ -44,7 +48,7 @@ function foundItems(f: Found, text: string, w: World): Item[] {
           mark: <RepoMark provider={f.known?.provider ?? repoProvider(f.repo)} />,
           verb: 'Deploy',
           name: repoLabel(f.repo),
-          hint: [f.rootDir, f.branch].filter(Boolean).join(', ') || undefined,
+          about: [f.rootDir, f.branch].filter(Boolean).join(', ') || undefined,
           end: f.known && relativeTime(f.known.pushedAt),
           act: () => w.pick(f, { for: 'app' }),
           ahead: () => w.peek(f),
@@ -55,11 +59,11 @@ function foundItems(f: Found, text: string, w: World): Item[] {
     case 'compose':
       return composeItems(f, w)
     case 'database':
-      return [{ id: `database:${f.database.key}:${f.version ?? ''}`, mark: <DatabaseMark database={f.database} />, verb: 'Create', name: [f.database.name, f.version].filter(Boolean).join(' '), act: () => w.create.database(f.database, f.version) }]
+      return [{ id: `database:${f.database.key}:${f.version ?? ''}`, mark: <DatabaseMark database={f.database} />, verb: 'Create', name: [f.database.name, versionOf(f)].filter(Boolean).join(' '), act: () => w.create.database(f.database, f.version) }]
     case 'template':
-      return [{ id: `template:${f.template.key}`, mark: <TemplateMark template={f.template} />, verb: 'Deploy', name: f.template.name, hint: inShort(f.template), act: () => w.create.template(f.template) }]
+      return [{ id: `template:${f.template.key}`, mark: <TemplateMark template={f.template} />, verb: 'Deploy', name: f.template.name, about: inShort(f.template), act: () => w.create.template(f.template) }]
     case 'function':
-      return [{ id: `function:${f.runtime.key}`, mark: <ChoiceMark choice="function" />, verb: 'Write a', name: `${f.runtime.name} Function`, act: () => w.go({ at: 'starter', runtime: f.runtime }) }]
+      return [{ id: `function:${f.runtime.key}`, mark: <LanguageMark runtime={f.runtime.key} />, verb: 'Write a', name: `${f.runtime.name} Function`, act: () => w.go({ at: 'starter', runtime: f.runtime }) }]
     case 'prompt':
       return [promptItem(text, w)]
   }

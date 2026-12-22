@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
 import { cn } from '@/lib/cn'
@@ -22,6 +22,7 @@ export function Rows({
   busy,
   failed,
   followRef,
+  carded,
   onPoint,
   onChoose,
   className,
@@ -39,6 +40,8 @@ export function Rows({
   failed?: { id: string; text: string }
   /** Set by the keys: the list then goes where they went, and never follows the pointer. */
   followRef: RefObject<boolean>
+  /** Beside the list a card says what the row in view is. */
+  carded: boolean
   onPoint: (id: string) => void
   onChoose: (item: Item) => void
   className?: string
@@ -94,6 +97,7 @@ export function Rows({
           lit={lit && item.id === active}
           selected={item.id === active}
           busy={item.id === busy}
+          carded={carded}
           problem={failed?.id === item.id ? failed.text : item.problem}
           onPointerMove={point(item)}
           onChoose={() => onChoose(item)}
@@ -104,8 +108,38 @@ export function Rows({
   )
 }
 
-function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }: { id: string; item: Item; lit: boolean; selected: boolean; busy: boolean; problem?: string; onPointerMove: (e: PointerEvent) => void; onChoose: () => void }) {
-  const { mark, verb, of, name, hint, small, heading, href, end = href && <ArrowUpRight aria-label="Opens in a new tab" className="size-4" /> } = item
+/** What came under the pointer less than this ago was not aimed at. */
+const UNSEEN = 300
+
+/** A path breaks after its slashes before it breaks inside a name. */
+const path = (text: string) => text.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)
+
+function Row({
+  id,
+  item,
+  lit,
+  selected,
+  busy,
+  carded,
+  problem,
+  onPointerMove,
+  onChoose,
+}: {
+  id: string
+  item: Item
+  lit: boolean
+  selected: boolean
+  busy: boolean
+  carded: boolean
+  problem?: string
+  onPointerMove: (e: PointerEvent) => void
+  onChoose: () => void
+}) {
+  const { mark, verb, of, name, hint, about, heading, href, end = href && <ArrowUpRight aria-label="Opens in a new tab" className="size-4" /> } = item
+  const came = useRef(0)
+  useEffect(() => {
+    came.current = performance.now()
+  }, [])
   return (
     <>
       {heading && <div className="flex h-10 items-end px-2.5 pb-1.5 text-caption text-fg-subtle first:h-8">{heading}</div>}
@@ -113,10 +147,12 @@ function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }
         id={id}
         role="option"
         aria-selected={selected}
+        aria-description={carded ? about : undefined}
         data-lit={selected || undefined}
         onPointerMove={onPointerMove}
-        onClick={onChoose}
-        className={cn('flex min-h-11 cursor-default items-center gap-3 rounded-menu px-2.5 py-1 text-lead select-none', lit && 'bg-surface-2')}
+        // The second half of a double click is not a press on what came in its place.
+        onClick={(e) => e.detail < 2 && e.timeStamp - came.current > UNSEEN && onChoose()}
+        className={cn('flex min-h-11 cursor-default items-center gap-3 rounded-menu px-2.5 py-1 text-lead select-none active:bg-surface-2', lit && 'bg-surface-2')}
       >
         <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
           {busy ? <Spinner className="size-[18px] text-fg-muted" /> : mark}
@@ -125,10 +161,11 @@ function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }
           <span className="flex min-w-0 items-baseline gap-x-2 max-sm:flex-wrap">
             <span className="max-w-full shrink-0 wrap-anywhere">
               {verb && <span className="text-fg-muted">{verb} </span>}
-              {of && <span className="text-fg-muted">{of}</span>}
-              {name}
+              {of && <span className="text-fg-muted">{path(of)}</span>}
+              {path(name)}
             </span>
-            {(hint || small) && <span className={cn('min-w-0 truncate text-body text-fg-subtle max-sm:w-full max-sm:text-caption', !hint && 'sm:hidden')}>{hint || small}</span>}
+            {hint && <span className="min-w-0 truncate text-body text-fg-subtle">{hint}</span>}
+            {about && <span className={cn('min-w-0 truncate text-body text-fg-subtle max-sm:w-full max-sm:text-caption', carded && 'sm:hidden')}>{about}</span>}
           </span>
           {problem && (
             <span role="alert" className="block pb-1 text-body leading-snug text-danger">

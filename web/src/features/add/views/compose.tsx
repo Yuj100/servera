@@ -18,7 +18,7 @@ export function composeView(text: string, w: World): View {
     }
   }
   const file = understand(text).find((m) => m.is === 'compose')
-  return file ? { ask, items: composeItems(file, w) } : { ask, items: [], note: { text: 'This is no Compose file, and no link to one' } }
+  return file ? { ask, items: composeItems(file, w) } : { ask, items: [], note: { text: 'This is neither a Compose file nor a link to one' } }
 }
 
 /** What a file makes, or the command that runs an image, and the way to look it over first. */
@@ -33,7 +33,7 @@ export function composeItems(file: ComposeFile & { image?: string }, w: World): 
   const more = plan && needsALook(plan) ? '…' : ''
   const what = file.image
     ? { verb: 'Run', name: file.image + more }
-    : { verb: 'Import', name: (count ? pluralize(count, 'Service') : 'a Compose File') + more, hint: plan?.services.map((s) => s.name).join(', ') }
+    : { verb: 'Import', name: (count ? pluralize(count, 'Service') : 'a Compose File') + more, about: plan?.services.map((s) => s.name).join(', ') }
   return [
     { id: 'compose', mark, ...what, act: () => w.importCompose(file) },
     ...(more ? [] : [{ id: 'look', mark: <Glyph of={File} />, name: 'Look It Over First…', act: () => w.openCompose(file) }]),

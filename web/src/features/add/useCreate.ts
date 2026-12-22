@@ -42,8 +42,9 @@ export function useCreate({ place, workspaceId, done }: { place?: Place; workspa
       // The map has the new service before it is shown, so its page opens at once.
       await Promise.allSettled([qc.fetchQuery({ ...canvasQuery(projectId, environmentId), staleTime: 0 }), qc.ensureQueryData(projectQuery(projectId))])
       const service = services.length === 1 ? services[0] : undefined
-      await navigate({ to: '/projects/$projectId', params: { projectId }, search: { env, service: service?.id, ...(service && at) } })
+      // Before the page: an open dialog would keep the focus from it.
       done?.()
+      await navigate({ to: '/projects/$projectId', params: { projectId }, search: { env, service: service?.id, ...(service && at) } })
     }
 
     const put = async (projectName: string, fill: (at: Place) => Promise<Made>) => {

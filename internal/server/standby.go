@@ -378,7 +378,7 @@ SELECT pg_create_physical_replication_slot(`+pgLit(standbySlot)+`)
 	cfg := standbyConfigOf(t.dep.Config)
 	sb, err := s.store.CreateService(ctx, NewService{
 		ProjectID: t.sv.ProjectID, Name: t.sv.Name + "-standby", Kind: "database", Template: t.sv.Template, Icon: t.sv.Icon,
-		CanvasX: t.sv.CanvasX + 320, CanvasY: t.sv.CanvasY, Config: cfg, VolumeMount: volumeMountOf(ctx, s, t),
+		Config: cfg, VolumeMount: volumeMountOf(ctx, s, t),
 		// The database's credentials by reference: the browser, health checks and backups of the
 		// copy use them, and a password rotated on the database follows.
 		Variables: map[string]string{standbyPasswordVar: pw, standbyPrimaryVar: t.sv.Slug + ".servera.internal",

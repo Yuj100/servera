@@ -1337,12 +1337,26 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 		}
 		sv.Slug = slug
 		if sv.CanvasX == 0 && sv.CanvasY == 0 && !ns.Placed {
-			// Place new cards on the next free slot of a 4-column grid.
-			var n int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM services WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID).Scan(&n); err != nil {
+			// Beside the database it was made from, or the first free place.
+			rows, err := tx.Query(ctx, `SELECT canvas_x, canvas_y, id = $2 OR id = $3 FROM services WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID, ns.RestoredFrom, ns.StandbyOf)
+			if err != nil {
 				return err
 			}
-			sv.CanvasX, sv.CanvasY = float64((n%4)*320), float64((n/4)*220)
+			var taken [][2]float64
+			var near *[2]float64
+			var at [2]float64
+			var origin *bool
+			if _, err := pgx.ForEachRow(rows, []any{&at[0], &at[1], &origin}, func() error {
+				taken = append(taken, at)
+				if origin != nil && *origin {
+					near = &[2]float64{at[0], at[1]}
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			at = freePlace(taken, near)
+			sv.CanvasX, sv.CanvasY = at[0], at[1]
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO services (id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`,

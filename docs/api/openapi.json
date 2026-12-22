@@ -8897,6 +8897,15 @@
             }
           },
           {
+            "name": "count",
+            "in": "query",
+            "description": "false leaves the total out, for the pages after the first.",
+            "schema": {
+              "description": "false leaves the total out, for the pages after the first.",
+              "type": "boolean"
+            }
+          },
+          {
             "name": "filters",
             "in": "query",
             "description": "JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value).",
@@ -17089,6 +17098,9 @@
           },
           {
             "$ref": "#/components/schemas/RedisVersionInfo"
+          },
+          {
+            "$ref": "#/components/schemas/MongoVersionInfo"
           }
         ],
         "type": "object"
@@ -18653,6 +18665,16 @@
               "info",
               "warning",
               "critical"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "enum": [
+              "indexes",
+              "slow-log",
+              "scale",
+              "storage",
+              "database"
             ],
             "type": "string"
           },
@@ -20966,6 +20988,24 @@
         "required": [
           "result",
           "more"
+        ],
+        "type": "object"
+      },
+      "MongoVersionInfo": {
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "support": {
+            "$ref": "#/components/schemas/Support"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "image"
         ],
         "type": "object"
       },

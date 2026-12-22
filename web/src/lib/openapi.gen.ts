@@ -4871,7 +4871,7 @@ export interface components {
         DbUpdateImageResponse: {
             image: string;
         };
-        DbVersionResponse: components["schemas"]["PGVersionInfo"] | components["schemas"]["MySQLVersionInfo"] | components["schemas"]["RedisVersionInfo"];
+        DbVersionResponse: components["schemas"]["PGVersionInfo"] | components["schemas"]["MySQLVersionInfo"] | components["schemas"]["RedisVersionInfo"] | components["schemas"]["MongoVersionInfo"];
         DbWriteDocumentRequest: {
             document?: string;
             id?: string;
@@ -5304,6 +5304,8 @@ export interface components {
             detail?: string;
             /** @enum {string} */
             level: "good" | "info" | "warning" | "critical";
+            /** @enum {string} */
+            place?: "indexes" | "slow-log" | "scale" | "storage" | "database";
             title: string;
         };
         FormDataSamlACSRequest: {
@@ -5948,6 +5950,11 @@ export interface components {
         MongoResult: {
             more: boolean;
             result: unknown;
+        };
+        MongoVersionInfo: {
+            image: string;
+            support?: components["schemas"]["Support"];
+            version: string;
         };
         Monitor: {
             /** @enum {string} */
@@ -14005,6 +14012,8 @@ export interface operations {
                 desc?: boolean;
                 /** @description Return full cell values. */
                 full?: boolean;
+                /** @description false leaves the total out, for the pages after the first. */
+                count?: boolean;
                 /** @description JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value). */
                 filters?: string;
             };

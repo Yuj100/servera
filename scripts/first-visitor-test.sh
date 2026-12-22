@@ -389,7 +389,7 @@ if wanted public; then
   api POST "/services/$SHOP/public-variables" '{"name":"STRIPE_SECRET_KEY"}' >/dev/null
   DEP=$(api POST "/deployments/$KEYED/redeploy?rollback=true" | json 'd["id"]')
   passed "$DEP" "on both versions"
-  expect "  it holds nothing back any more" "$(field "$DEP" 'c["result"], c.get("leaks")')" "('passed', None)"
+  expect "  it holds nothing back any more" "$(field "$DEP" 'c["result"], c.get("leaks")')" "passed None"
   expect "  and is read back with the variables" "$(api GET "/services/$SHOP/variables?environment=$ENV" | json 'd["public"]')" "['STRIPE_SECRET_KEY']"
   WANTED=bad-key unharmed
 fi

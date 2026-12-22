@@ -58,7 +58,7 @@ export function tellPill({ node, markPending }: ServiceContext, config: ServiceC
 
 /**
  * Saves one edit. The settings are stored whole, so edits are saved one after another, each on what
- * the server has then. What failed is said by the field; when its pane is gone already, in a toast.
+ * the server has then, also when somebody else saves another one at that moment. What failed is said by the field; when its pane is gone already, in a toast.
  */
 export function useSave() {
   const { ctx } = useSettings()
@@ -76,7 +76,7 @@ export function useSave() {
     mutationKey: keys.config(id, env),
     scope: { id: `settings/${id}/${env}` },
     meta: { silent: true },
-    mutationFn: async (edit: Edit) => api.putConfig(id, env, putBack(normalize(edit(await api.config(id, env))), deployedConfig(ctx.node))),
+    mutationFn: (edit: Edit) => api.changeConfig(id, env, (now) => putBack(normalize(edit(now)), deployedConfig(ctx.node))),
     onSuccess: async (saved) => {
       const canvas = keys.canvas(ctx.projectId, env)
       // A poll that left before the save would show the old settings again for a moment.

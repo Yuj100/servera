@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -110,7 +111,9 @@ type Client struct {
 }
 
 type APIError struct {
-	Status  int
+	Status int
+	// Code names the error where a client tells it apart (final_backup_failed).
+	Code    string
 	Message string
 }
 
@@ -123,10 +126,13 @@ func NewClient(c *Config) (*Client, error) {
 	return &Client{URL: c.URL, Token: c.Token, HTTP: &http.Client{Timeout: 0}}, nil
 }
 
-func (c *Client) req(ctx context.Context, method, path string, body io.Reader, contentType string) (*http.Response, error) {
+func (c *Client) req(ctx context.Context, method, path string, body io.Reader, contentType string, headers ...http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.URL+"/api/v1"+path, body)
 	if err != nil {
 		return nil, err
+	}
+	for _, h := range headers {
+		maps.Copy(req.Header, h)
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -140,26 +146,71 @@ func (c *Client) req(ctx context.Context, method, path string, body io.Reader, c
 
 // Do sends a JSON request and decodes a JSON response into out (if not nil).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
+	var raw []byte
 	ct := ""
 	if in != nil {
-		raw, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if raw, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body, ct = bytes.NewReader(raw), "application/json"
+		ct = "application/json"
 	}
+	return c.once(ctx, method, path, raw, ct, nil, out)
+}
+
+// settingsHeader names the state of a service's settings they were read in. A server from before it
+// sends none.
+const settingsHeader = "X-Servera-Settings"
+
+// changeConfig changes some of a service's settings, given as an RFC 7386 merge patch. The server takes
+// all of them at once, so when somebody changed another one in the meantime, they are read and changed
+// again: nothing of theirs is undone.
+func (c *Client) changeConfig(ctx context.Context, service, envQuery string, patch any) (map[string]any, error) {
+	path := "/services/" + service + "/config" + envQuery
+	for {
+		var cfg, out map[string]any
+		var state string
+		if err := c.once(ctx, http.MethodGet, path, nil, "", &state, &cfg); err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(mergePatch(cfg, patch))
+		if err != nil {
+			return nil, err
+		}
+		err = c.once(ctx, http.MethodPut, path, raw, "application/json", &state, &out)
+		if ae := (*APIError)(nil); errors.As(err, &ae) && ae.Status == http.StatusPreconditionFailed {
+			continue
+		}
+		return out, err
+	}
+}
+
+// once sends a request once. With state, a read of a service's settings learns which state they are in,
+// and a change says which it was made from.
+func (c *Client) once(ctx context.Context, method, path string, body []byte, contentType string, state *string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	resp, err := c.req(ctx, method, path, body, ct)
+	var r io.Reader
+	if contentType != "" {
+		r = bytes.NewReader(body)
+	}
+	h := http.Header{}
+	if state != nil && *state != "" {
+		h.Set(settingsHeader, *state)
+	}
+	resp, err := c.req(ctx, method, path, r, contentType, h)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	if state != nil && method == http.MethodGet {
+		*state = resp.Header.Get(settingsHeader)
+	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
@@ -168,7 +219,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error += " (run `servera login`)"
 		}
-		return &APIError{Status: resp.StatusCode, Message: e.Error}
+		return &APIError{Status: resp.StatusCode, Code: e.Code, Message: e.Error}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)

@@ -12,18 +12,21 @@ import (
 	"github.com/google/uuid"
 )
 
-// signedIn asks the API as the owner at the dashboard.
-func (f *keptFixture) signedIn(t *testing.T) func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+// signedIn asks the API as the owner at the dashboard; header is a name and its value.
+func (f *keptFixture) signedIn(t *testing.T) func(ctx context.Context, method, path, body string, header ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	sess := "session-" + uuid.NewString()
 	if err := f.store.CreateSession(t.Context(), hashToken(sess), f.owner.ID, time.Now().Add(time.Hour), "test", "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
-	return func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+	return func(ctx context.Context, method, path, body string, header ...string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sess})
 		req.Header.Set("Origin", "http://"+req.Host)
+		if len(header) == 2 {
+			req.Header.Set(header[0], header[1])
+		}
 		rec := httptest.NewRecorder()
 		f.mux.ServeHTTP(rec, req)
 		return rec

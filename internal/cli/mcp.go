@@ -1417,22 +1417,18 @@ func templateKey(name string) string {
 
 // patchConfig applies an RFC 7386 merge patch to the service configuration and saves it.
 func patchConfig(ctx context.Context, tg *target, patch []byte) (map[string]any, error) {
-	var cfg map[string]any
-	p := "/services/" + tg.service.Service.ID + "/config" + tg.envQ()
-	if err := tg.client.Do(ctx, http.MethodGet, p, nil, &cfg); err != nil {
-		return nil, err
-	}
 	var pm any
 	if err := json.Unmarshal(patch, &pm); err != nil {
 		return nil, fmt.Errorf("config must be a JSON object: %w", err)
 	}
-	merged, ok := mergePatch(cfg, pm).(map[string]any)
-	if !ok {
+	if _, ok := pm.(map[string]any); !ok {
 		return nil, errors.New("config must be a JSON object")
 	}
-	var out map[string]any
-	return out, tg.client.Do(ctx, http.MethodPut, p, merged, &out)
+	return tg.client.changeConfig(ctx, tg.service.Service.ID, tg.envQ(), pm)
 }
+
+// replaced is an object that takes the place of the one before it, where a map would be merged into it.
+type replaced map[string]any
 
 func mergePatch(target, patch any) any {
 	pm, ok := patch.(map[string]any)

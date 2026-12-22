@@ -195,19 +195,16 @@ func serviceCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var cfg map[string]any
-		if err := tg.client.Do(cmd.Context(), http.MethodGet, "/services/"+tg.service.Service.ID+"/config"+tg.envQ(), nil, &cfg); err != nil {
-			return err
-		}
+		var source replaced
 		switch {
 		case repo != "":
-			cfg["source"] = map[string]any{"type": "repo", "repo": repo, "branch": branch, "autoDeploy": true}
+			source = replaced{"type": "repo", "repo": repo, "branch": branch, "autoDeploy": true}
 		case image != "":
-			cfg["source"] = map[string]any{"type": "image", "image": image}
+			source = replaced{"type": "image", "image": image}
 		default:
 			return errors.New("pass --repo or --image")
 		}
-		if err := tg.client.Do(cmd.Context(), http.MethodPut, "/services/"+tg.service.Service.ID+"/config"+tg.envQ(), cfg, nil); err != nil {
+		if _, err := tg.client.changeConfig(cmd.Context(), tg.service.Service.ID, tg.envQ(), map[string]any{"source": source}); err != nil {
 			return err
 		}
 		fmt.Println("Source connected. Deploy with `servera redeploy --from-source`.")
@@ -548,18 +545,7 @@ func scaleCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var cfg map[string]any
-			path := "/services/" + tg.service.Service.ID + "/config" + tg.envQ()
-			if err := tg.client.Do(cmd.Context(), http.MethodGet, path, nil, &cfg); err != nil {
-				return err
-			}
-			dep, _ := cfg["deploy"].(map[string]any)
-			if dep == nil {
-				dep = map[string]any{}
-			}
-			dep["replicas"] = total
-			cfg["deploy"] = dep
-			if err := tg.client.Do(cmd.Context(), http.MethodPut, path, cfg, nil); err != nil {
+			if _, err := tg.client.changeConfig(cmd.Context(), tg.service.Service.ID, tg.envQ(), map[string]any{"deploy": map[string]any{"replicas": total}}); err != nil {
 				return err
 			}
 			var d Deployment

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, type Protection } from './words'
+import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, troubleTime, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -77,7 +77,7 @@ describe('trouble', () => {
     const failed = backup(5, { status: 'failed', statusDetail: 'no space left on device' })
     const h = says({ list: [failed, backup(29)] })
     expect(h).toMatchObject({ tone: 'danger', title: 'The last backup failed', aside: '5 hr ago', facts: [`The newest good backup is from ${day(29)}.`] })
-    expect(h.trouble?.reason).toBe('no space left on device')
+    expect(h.trouble?.reason).toBe('No space left on device')
     expect(says({ list: [failed] }).facts).toEqual(['There is no good backup yet.'])
     expect(says({ list: [backup(5, { kind: 'base', status: 'failed' })], recovery: recovery({ pitr: true, earliest: null }) })).toMatchObject({ title: 'The last full copy failed', facts: ['There is no good backup yet.'] })
     const pitr = recovery({ pitr: true, earliest: new Date(2026, 11, 12, 14, 2, 11).toISOString() })
@@ -107,6 +107,14 @@ describe('trouble', () => {
     expect(says({ list: [backup(5)], drills: [drill(3, 'failed'), drill(192, 'succeeded')] }).facts).toEqual(['One passed 8 days ago.'])
     expect(says({ list: [backup(5)], drills: [drill(3, 'failed')] }).facts).toEqual(['None has passed yet.'])
     expect(says({ list: [backup(5)], drills: [drill(0, 'running'), drill(3, 'failed')] }).facts).toEqual(['Testing again…'])
+  })
+  it('says since when what goes on failing has failed', () => {
+    const p = { list: [backup(5, { offsiteStatus: 'failed', offsiteDetail: 'refused' }), backup(29, { offsiteStatus: 'uploaded', offsiteAt: ago(28) })], drills: [drill(3, 'failed')], recovery: recovery({}) }
+    expect(troubles(p, now).map((t) => plain(troubleTime(t, now) ?? ''))).toEqual(['3 hr ago', `since ${day(28)}`])
+  })
+  it('gives a reason without the names of files', () => {
+    const restore = { kind: 'backup' as const, to: ago(30), startedAt: ago(1), finishedAt: ago(1), error: "the backup's file on this server is damaged, and its copy elsewhere could not be read: s3 get backups/e/s/20261222T054508Z.dump.age: Slow Down" }
+    expect(troubles({ list: [], recovery: recovery({ restore }) }, now)[0].reason).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: Slow Down")
   })
   it('keeps a failed restore for a day', () => {
     const failed = (h: number) => recovery({ restore: { kind: 'backup', to: ago(30), startedAt: ago(h), finishedAt: ago(h), error: 'out of disk' } })

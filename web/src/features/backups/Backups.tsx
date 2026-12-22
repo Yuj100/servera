@@ -16,7 +16,7 @@ import { Keeping } from './Keeping'
 import { List } from './List'
 import { MomentDialog } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
-import { firstStep, headline, isOwn, reach, sentence, when } from './words'
+import { firstStep, headline, isOwn, reach, sentence, troubleTime } from './words'
 
 const DAILY = SCHEDULE_PRESETS[0].cron
 
@@ -129,7 +129,7 @@ export function Backups({ subject }: { subject: Subject }) {
         {says && says.more.length > 0 && (
           <Group>
             {says.more.map((t) => (
-              <Row key={t.id} lead={<Dot tone="danger" />} title={t.words} note={t.reason} tone="danger" value={t.since && <span className="max-sm:hidden">{when(t.since)}</span>} onPress={t.id === 'test' ? () => setOpen('tests') : undefined} />
+              <Row key={t.id} lead={<Dot tone="danger" />} title={t.words} note={t.reason} tone="danger" value={<span className="max-sm:hidden">{troubleTime(t)}</span>} onPress={t.id === 'test' ? () => setOpen('tests') : undefined} />
             ))}
           </Group>
         )}

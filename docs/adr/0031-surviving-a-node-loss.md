@@ -103,7 +103,8 @@ long. Then:
    are left (the deployment's own node, or the least loaded one when that was the lost node). The
    image comes from a node holding a copy; nothing is rebuilt unless no node holds one, and then
    from the same commit or upload. One attempt per service per loss, so a recovery that fails does
-   not create a deployment on every check. When the new deployment is live, the old one is retired,
+   not create a deployment on every check. A service with a newer deployment on its way is left to that
+   one, unless it fails or its servers are lost too. When the new deployment is live, the old one is retired,
    crashed or not.
 3. A service with a volume is not moved: its data is on the lost node. It is reported, with the
    way back: restore its latest backup into the service on another node (point-in-time for

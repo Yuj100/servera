@@ -247,6 +247,8 @@ you, and a way back for a week from every delete.
 - **Images of deleted services that stayed on the server for good.** They go with the service now, and removing
   a server says which backups go with it.
 - **An update check that failed, but read as up to date.** It says that it failed.
+- **A service that stayed down after its server was lost,** because a deployment on its way at that moment
+  failed. The version before runs again on the servers that are left then.
 - **A deployment that stayed on Starting for good** when Servera's own database was away for a moment.
 - **Back Up Now for Servera itself** goes on when the page is closed, and is on the list when it failed.
 - **An update waits for a cron run**, which it would have broken off, and two presses start only one update.

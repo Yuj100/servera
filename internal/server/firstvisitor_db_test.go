@@ -759,20 +759,57 @@ func TestFirstVisitHasPatience(t *testing.T) {
 	}
 }
 
-// A lost server's services run elsewhere (ADR 0031) also when a new version waits there to be looked at.
-func TestLostServerIsNotWaitedForByRecovery(t *testing.T) {
+// A lost server's services run elsewhere (ADR 0031) also when a new version waits there to be looked at, and
+// when one on its way elsewhere came to nothing; not beside one whose server is away for a moment.
+func TestRecoveryBesideANewerDeployment(t *testing.T) {
 	t.Parallel()
 	f := newVisitFixture(t)
-	a := f.agent(t, "1", withPageCheck, nil, same)
-	if !f.s.newerDeploymentPending(t.Context(), f.old) {
-		t.Error("the new version is not seen on its way")
+	ctx := t.Context()
+	f.s.cfg.NodeLostAfter = 3 * time.Minute
+	other, err := f.s.store.CreateNode(ctx, "other", []byte("other"), true)
+	if err != nil {
+		t.Fatal(err)
 	}
-	_ = a.conn.Close("the server is lost")
-	for f.s.hub.Online(f.node.ID) {
-		time.Sleep(10 * time.Millisecond)
+	away := func(node uuid.UUID, since time.Duration) {
+		f.s.hub.mu.Lock()
+		defer f.s.hub.mu.Unlock()
+		delete(f.s.hub.agents, node)
+		f.s.hub.disconnectedAt[node] = time.Now().Add(-since)
 	}
-	if f.s.newerDeploymentPending(t.Context(), f.old) {
-		t.Error("the version before stays down for one that waits for the lost server")
+	recovered := func(rc *recovery) (n int) {
+		t.Helper()
+		f.s.recoverNode(ctx, rc, f.node)
+		if err := f.s.store.db.QueryRow(ctx, `WITH gone AS (DELETE FROM deployments WHERE trigger='recover' RETURNING 1) SELECT count(*) FROM gone`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	fresh := func() *recovery {
+		return &recovery{tried: map[uuid.UUID]map[[2]uuid.UUID]bool{}, report: map[uuid.UUID]*lostReport{}}
+	}
+	f.s.hub.started = time.Now().Add(-time.Hour)
+	away(f.node.ID, time.Hour)
+	third, err := f.s.store.CreateNode(ctx, "third", []byte("third"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answeringAgent(t, f.s.hub, third.ID, nil, func(string) (any, error) { return nil, nil })
+
+	if n := recovered(fresh()); n != 1 {
+		t.Errorf("beside one that waits for the lost server: recovered %d times", n)
+	}
+	f.exec(t, `UPDATE deployments SET node_id=$2 WHERE id=$1`, f.new.ID, other.ID)
+	away(other.ID, time.Second)
+	rc := fresh()
+	if n := recovered(rc); n != 0 {
+		t.Errorf("beside one whose server is away for a moment: recovered %d times", n)
+	}
+	f.exec(t, `UPDATE deployments SET status='failed' WHERE id=$1`, f.new.ID)
+	if n := recovered(rc); n != 1 {
+		t.Errorf("after that one failed: recovered %d times", n)
+	}
+	if n := recovered(rc); n != 0 {
+		t.Errorf("recovered again")
 	}
 }
 

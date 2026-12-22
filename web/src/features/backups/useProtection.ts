@@ -100,8 +100,10 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   const qc = useQueryClient()
   const navigate = useNavigate()
   const here = useRef(true)
-  // One whose answer was cut off: the page follows the server's word of it instead.
+  // One that this page has no answer to wait for (it was cut off, the page was loaded again, or somebody
+  // else began it): the server's word of it is followed instead.
   const [followed, setFollowed] = useState<string | null>(null)
+  const told = useRef<string | null>(null)
   useEffect(() => {
     here.current = true
     return () => void (here.current = false)
@@ -118,7 +120,11 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   const restore = useMutation({
     mutationFn: (ask: Asked) => ask.run(),
     meta: { silent: true },
-    onSuccess: (say) => say(),
+    onSuccess: (say) => {
+      // What the page still knows of it may be from while it ran.
+      told.current = qc.getQueryData<RecoveryInfo>(keys.recovery(service.id, envId))?.restore?.startedAt ?? null
+      say()
+    },
     onError: async (err, { before, state }) => {
       const what = state.kind === 'import' ? `The import into ${name}` : `The restore of ${name}`
       const now = await theirs()
@@ -137,8 +143,8 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
     },
   })
 
+  if (server && !server.finishedAt && !restore.isPending && followed !== server.startedAt) setFollowed(server.startedAt)
   const over = !!followed && server?.startedAt === followed && !!server.finishedAt
-  const told = useRef<string | null>(null)
   useEffect(() => {
     if (!over || !server || told.current === followed) return
     told.current = followed

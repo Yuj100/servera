@@ -52,6 +52,12 @@ How to write an entry:
 - **Another image for a database**, such as your own build with other extensions: in the menu of its
   image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
 
+- **Who to sign in as** after a template was deployed: the service's Overview has the first user, the page
+  and the password to copy, while its variables hold them.
+- **The terminal on a phone** has a row with Escape, Tab, Control and the arrows, so what runs can be
+  stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
+  leave it, and a service that sleeps stays awake while it is open.
+
 ### Changed
 
 - **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
@@ -70,6 +76,9 @@ How to write an entry:
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
 - A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
+- **A deployment is called by what it changed** where its code is the one that ran before: "Port 9999",
+  "GREETING added". A failure is red only until something newer is live, and one that is queued says what
+  it waits for. ([guide](docs/guides/deployments.md))
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -178,6 +187,15 @@ How to write an entry:
 - A move is refused before anything stops when the target has no room for the data.
 - **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
   that is taken is refused now, for a new environment and for a renamed one.
+- **A deployment that waited six minutes for a wrong port** and then said only that it was not ready. It now
+  says what its health check meets while it waits, and why it failed. A tag that does not exist and
+  Docker Hub's pull limit have a sentence of their own.
+- **A failure that was put back** went on needing you. It is over once its change is gone.
+- **The database of an app that was deleted**: its app was offered another app's database. It now has **Put
+  Back** where the variable misses it.
+- **Figures nobody knew read 0** on a service's Overview. They are a dash, and the charts leave a gap
+  where nothing was measured.
+- **Older deployments could not be reached** beyond the first hundred.
 - The page of an offline server no longer lists what already runs on another.
 - **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
   dialog says why and asks once more. The other databases are still backed up.

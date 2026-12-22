@@ -35,6 +35,8 @@ type Stack struct {
 	Website  string         `json:"website"`
 	License  string         `json:"license"`
 	Services []StackService `json:"services" nullable:"false"`
+	// SignIn is who one signs in as the first time, where the template makes that account.
+	SignIn *StackSignIn `json:"signIn,omitempty"`
 	// Retired says why a template is no longer offered (its project stopped, say). Services made
 	// from it keep running and keep its mark; it cannot be created again.
 	Retired string `json:"retired,omitempty"`
@@ -47,6 +49,15 @@ type Stack struct {
 type StackMark struct {
 	Color string `json:"color,omitempty"`
 	Full  bool   `json:"full,omitempty"`
+}
+
+// StackSignIn is the first account of a template's app: its Overview shows it, with the value the
+// password's variable has there.
+type StackSignIn struct {
+	User             string `json:"user,omitempty" yaml:"user"`                 // as it is typed
+	UserVariable     string `json:"userVariable,omitempty" yaml:"userVariable"` // or the app's variable that holds it
+	PasswordVariable string `json:"passwordVariable" yaml:"passwordVariable"`
+	Path             string `json:"path,omitempty" yaml:"path"` // where one signs in, unless at the front page
 }
 
 // StackService is what one service of a template becomes, for the catalog's listing.
@@ -62,12 +73,13 @@ type StackService struct {
 
 // stackMeta is a template's x-servera.
 type stackMeta struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
-	Category    string `yaml:"category"`
-	Website     string `yaml:"website"`
-	License     string `yaml:"license"`
-	Retired     string `yaml:"retired"`
+	Name        string       `yaml:"name"`
+	Description string       `yaml:"description"`
+	Category    string       `yaml:"category"`
+	Website     string       `yaml:"website"`
+	License     string       `yaml:"license"`
+	Retired     string       `yaml:"retired"`
+	SignIn      *StackSignIn `yaml:"signIn"`
 	Icon        struct {
 		ID    string `yaml:"id"`
 		Color string `yaml:"color"`
@@ -135,7 +147,7 @@ func loadStack(fsys fs.FS, key string) (Stack, error) {
 	}
 	m := top.Meta
 	st := Stack{Key: key, Name: m.Name, Description: m.Description, Category: m.Category, Website: m.Website,
-		License: m.License, Retired: m.Retired, Icon: m.Icon.ID, Mark: StackMark{Color: m.Icon.Color, Full: m.Icon.Full}, content: string(raw)}
+		License: m.License, Retired: m.Retired, SignIn: m.SignIn, Icon: m.Icon.ID, Mark: StackMark{Color: m.Icon.Color, Full: m.Icon.Full}, content: string(raw)}
 	if st.Icon == "" {
 		st.Icon = key
 	}
@@ -213,6 +225,22 @@ func stackByKey(key string) (Stack, bool) {
 		}
 	}
 	return Stack{}, false
+}
+
+// firstSignIn is the account the template with this mark made, if the service has its variables: a
+// template's services keep its mark, and only the app people open has them.
+func firstSignIn(icon string, resolved map[string]string) *StackSignIn {
+	list, _ := loadedStacks()
+	for _, st := range list {
+		if st.Icon != icon || st.SignIn == nil {
+			continue
+		}
+		if resolved[st.SignIn.PasswordVariable] == "" || st.SignIn.UserVariable != "" && resolved[st.SignIn.UserVariable] == "" {
+			return nil
+		}
+		return st.SignIn
+	}
+	return nil
 }
 
 type listStacksRequest struct {

@@ -9423,6 +9423,19 @@
             }
           },
           {
+            "name": "before",
+            "in": "query",
+            "description": "Only deployments older than this one, for the next page.",
+            "schema": {
+              "description": "Only deployments older than this one, for the next page.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
             "name": "serviceID",
             "in": "path",
             "required": true,
@@ -14597,6 +14610,10 @@
       },
       "Attention": {
         "properties": {
+          "deleted": {
+            "$ref": "#/components/schemas/GoneService",
+            "description": "A deleted service whose return mends it: POST /deleted/{id}/restore."
+          },
           "detail": {
             "type": "string"
           },
@@ -15331,6 +15348,10 @@
           "idle": {
             "type": "boolean"
           },
+          "justFailed": {
+            "description": "The changes that wait are those the newest deployment failed with: deploying them as they are would fail again.",
+            "type": "boolean"
+          },
           "memoryMB": {
             "format": "double",
             "type": "number"
@@ -15350,6 +15371,10 @@
           "settingsChanged": {
             "description": "Whether settings differ from those deployed, including libraries loaded at startup and a volume added since.",
             "type": "boolean"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn",
+            "description": "The first account of an app made from a template, while its variables still hold it."
           },
           "state": {
             "$ref": "#/components/schemas/ServiceState"
@@ -18149,6 +18174,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "changes": {
+            "$ref": "#/components/schemas/DeploymentChanges",
+            "description": "What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."
+          },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
           },
@@ -18249,6 +18278,32 @@
           "startedAt",
           "finishedAt",
           "liveAt"
+        ],
+        "type": "object"
+      },
+      "DeploymentChanges": {
+        "properties": {
+          "code": {
+            "description": "Another commit, upload, function code or build of the image.",
+            "type": "boolean"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array"
+          },
+          "variables": {
+            "description": "Its own and shared ones; only for those who may read variables.",
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "settings"
         ],
         "type": "object"
       },
@@ -20101,6 +20156,22 @@
           "configured",
           "webhooks",
           "publicUrl"
+        ],
+        "type": "object"
+      },
+      "GoneService": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -27056,6 +27127,9 @@
             },
             "type": "array"
           },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn"
+          },
           "website": {
             "type": "string"
           }
@@ -27111,6 +27185,26 @@
         "required": [
           "ref",
           "name"
+        ],
+        "type": "object"
+      },
+      "StackSignIn": {
+        "properties": {
+          "passwordVariable": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "userVariable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwordVariable"
         ],
         "type": "object"
       },

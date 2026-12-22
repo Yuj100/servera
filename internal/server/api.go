@@ -920,7 +920,10 @@ type canvasService struct {
 	VariablesChanged bool                      `json:"variablesChanged" description:"Whether variables differ from those used for the latest deployment."`
 	Changes          int                       `json:"changes" description:"The number of changes waiting for the next deploy: each setting and variable, shared ones included."`
 	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
+	JustFailed       bool                      `json:"justFailed,omitempty" description:"The changes that wait are those the newest deployment failed with: deploying them as they are would fail again."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
+	// SignIn names variables and not what they hold: who may read those reads them (a viewer may not).
+	SignIn *StackSignIn `json:"signIn,omitempty" description:"The first account of an app made from a template, while its variables still hold it."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
 	// Idle: a serverless function with no instance running; its next request starts one (ADR 0067).
@@ -991,10 +994,6 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, d := range inflight {
 		depIDs = append(depIDs, d.ID)
 	}
-	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	// Attention needs every service's resolved variables, the domains' Cloudflare zones and
 	// whether Cloudflare is connected: each read once for the whole canvas.
 	resolve, err := s.envResolver(ctx, p.ID, envID)
@@ -1012,7 +1011,14 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, st := range states {
 		if st.EnvironmentID == envID {
 			stateOf[st.ServiceID] = st
+			if st.State.LastFailed && st.DeploymentID != nil {
+				depIDs = append(depIDs, *st.DeploymentID)
+			}
 		}
+	}
+	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
@@ -1025,6 +1031,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	}
 	asleep, _ := s.store.AsleepInstances(ctx)
 	idle := s.idleFunctions(envID)
+	var deleted map[string]GoneService // read once, and only when a variable leads nowhere
 	for _, sv := range svcs {
 		n := canvasService{Service: sv, Domains: []Domain{}, Volumes: []Volume{}, Replicas: []protocol.WorkloadStatus{}}
 		_, n.Asleep = asleep[[2]uuid.UUID{sv.ID, envID}]
@@ -1066,6 +1073,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
+						if f := n.Failed; f != nil {
+							n.JustFailed = !variablesChangedSince(vars, sv.ID, hashes[f.ID], f.CreatedAt) && len(changedSections(sv, inst.Config, f.Settings)) == 0
+						}
 					}
 				}
 				for _, ws := range s.hub.WorkloadStatuses(d.ID) {
@@ -1075,6 +1085,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 				}
 			}
 		}
+		s.deployer.sayWhyQueued(n.Deployment, n.Next)
 		for _, d := range domains {
 			if d.ServiceID == sv.ID {
 				n.Domains = append(n.Domains, d)
@@ -1105,6 +1116,17 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 		}
 		if sv.Kind != "bucket" {
 			in.resolved, in.warnings = resolve(sv.ID, nil)
+			if len(n.Domains) > 0 {
+				n.SignIn = firstSignIn(sv.Icon, in.resolved)
+			}
+		}
+		if len(in.warnings) > 0 {
+			if deleted == nil {
+				if deleted, err = s.store.deletedServices(ctx, p.ID); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+			in.deleted = deleted
 		}
 		n.Attention = serviceAttention(in)
 		if n.Attention == nil {
@@ -1799,7 +1821,8 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 
 type listDeploymentsRequest struct {
 	serviceEnvParams
-	Limit int `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"A limit outside 1-100 gives the default."`
+	Limit  int        `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"A limit outside 1-100 gives the default."`
+	Before *uuid.UUID `query:"before" json:"-" description:"Only deployments older than this one, for the next page."`
 }
 
 func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
@@ -1812,10 +1835,26 @@ func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	deps, err := s.store.ListDeployments(r.Context(), sv.ID, env.ID, limit)
+	var before *uuid.UUID
+	if q := r.URL.Query().Get("before"); q != "" {
+		id, err := uuid.Parse(q)
+		if err != nil {
+			s.fail(w, validationError{errors.New("before is not a deployment's id")})
+			return
+		}
+		before = &id
+	}
+	deps, err := s.store.DeploymentsBefore(r.Context(), sv.ID, env.ID, before, limit+1)
+	if err == nil {
+		err = s.tellChanges(r.Context(), deps, s.authorizeProject(r, sv.ProjectID, string(accessMember)) == nil)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	deps = deps[:min(limit, len(deps))]
+	for i := range deps {
+		s.deployer.sayWhyQueued(&deps[i])
 	}
 	writeJSON(w, http.StatusOK, deps)
 }
@@ -1852,11 +1891,19 @@ type deploymentDetail struct {
 }
 
 func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
-	d, _, err := s.deploymentFromURL(r, routeAccess(r))
+	d, sv, err := s.deploymentFromURL(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	// Further back than the one before it, for the variables: one cancelled before it began has none.
+	if older, err := s.store.DeploymentsBefore(r.Context(), d.ServiceID, d.EnvironmentID, &d.ID, 5); err == nil && len(older) > 0 {
+		deps := append([]Deployment{d}, older...)
+		if s.tellChanges(r.Context(), deps, s.authorizeProject(r, sv.ProjectID, string(accessMember)) == nil) == nil {
+			d = deps[0]
+		}
+	}
+	s.deployer.sayWhyQueued(&d)
 	writeJSON(w, http.StatusOK, deploymentDetail{Deployment: d, Replicas: s.hub.WorkloadStatuses(d.ID)})
 }
 
@@ -1938,6 +1985,7 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 			lines = []LogLine{}
 		}
 		cur, _ := s.store.GetDeployment(r.Context(), d.ID)
+		s.deployer.sayWhyQueued(&cur)
 		writeJSON(w, http.StatusOK, map[string]any{"deployment": cur, "lines": lines})
 		return
 	}
@@ -1964,6 +2012,7 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
+		s.deployer.sayWhyQueued(&cur)
 		raw, _ := json.Marshal(cur)
 		fmt.Fprintf(w, "event: deployment\ndata: %s\n\n", raw)
 		fl.Flush()

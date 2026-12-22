@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, Copy, Ellipsis } from 'lucide-react'
+import { Check, Copy, Ellipsis, Rocket } from 'lucide-react'
 import { useMemo } from 'react'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
@@ -136,8 +136,8 @@ function Actions({ text, record, link, projectId, envId }: { text: string; recor
           </IconButton>
         </MenuTrigger>
         <MenuContent>
-          <MenuItem onSelect={() => void copyText(link, 'Link')}>Copy Link</MenuItem>
-          <MenuItem onSelect={() => void copyText(JSON.stringify({ ...asJSON(record, { project: projectId, environment: envId }), message: text }, null, 2), 'Line')}>Copy as JSON</MenuItem>
+          <MenuItem icon={<Copy />} onSelect={() => void copyText(link, 'Link')}>Copy Link</MenuItem>
+          <MenuItem icon={<Copy />} onSelect={() => void copyText(JSON.stringify({ ...asJSON(record, { project: projectId, environment: envId }), message: text }, null, 2), 'Line')}>Copy as JSON</MenuItem>
         </MenuContent>
       </MenuRoot>
     </>
@@ -157,7 +157,7 @@ function DeploymentRow({ projectId, envId, serviceId, id, onFilter }: { projectI
       onFilter={onFilter}
       more={
         d && (
-          <MenuItem onSelect={() => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service: serviceId, tab: 'deployments', deployment: id } })}>
+          <MenuItem icon={<Rocket />} onSelect={() => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service: serviceId, tab: 'deployments', deployment: id } })}>
             Open Deployment
           </MenuItem>
         )

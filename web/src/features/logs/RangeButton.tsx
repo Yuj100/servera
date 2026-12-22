@@ -1,11 +1,11 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { PopoverAnchor, PopoverContent, PopoverRoot } from '@/components/ui/Popover'
 import { cn } from '@/lib/cn'
 import { absoluteDate, clockTime, monthYear, shortDate } from '@/lib/format'
-import { atMinute, backMs, isBack, offered, readClock, type Span, spanName } from './range'
+import { atMinute, backMs, isBack, offered, readClock, type Span, spanName, stepOf } from './range'
 
 /**
  * What the lines cover, in words, and the way to change it: one of the usual spans back from now, or
@@ -110,6 +110,27 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
   }
   const valid = from < until
 
+  // One day is a stop for Tab, and the arrows go on from it, into the months beside this one.
+  const days = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(last)
+  const [moved, setMoved] = useState(0)
+  const here = cells.filter((d) => d !== null && d <= now)
+  const stop = here.find((d) => +d! === +at) ?? here.find((d) => +d! === +last) ?? here.at(-1)
+  useEffect(() => {
+    if (moved) days.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+  }, [moved])
+  const onDays = (e: KeyboardEvent) => {
+    if (!stop) return
+    const step = stepOf(e.key, (stop.getDay() + 6) % 7)
+    if (!step) return
+    e.preventDefault()
+    const next = new Date(stop.getFullYear(), stop.getMonth() + (step.months ?? 0), stop.getDate() + (step.days ?? 0))
+    const to = next > now ? dayOf(now) : next
+    setAt(to)
+    setMonth(new Date(to.getFullYear(), to.getMonth(), 1))
+    setMoved((n) => n + 1)
+  }
+
   return (
     <form
       onSubmit={(e) => {
@@ -118,7 +139,7 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
       }}
     >
       <div className="flex items-center">
-        <span className="flex-1 pl-1 text-body font-semibold">{monthYear(month.toISOString())}</span>
+        <span aria-live="polite" className="flex-1 pl-1 text-body font-semibold">{monthYear(month.toISOString())}</span>
         <button type="button" aria-label="Previous Month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className={step}>
           <ChevronLeft className="size-[18px]" />
         </button>
@@ -126,7 +147,7 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
           <ChevronRight className="size-[18px]" />
         </button>
       </div>
-      <div className="mt-1 grid grid-cols-7 text-center">
+      <div ref={days} onKeyDown={onDays} className="mt-1 grid grid-cols-7 text-center">
         {WEEKDAYS.map((w) => (
           <span key={w} aria-hidden className="py-1.5 text-micro text-fg-subtle">
             {w}
@@ -151,7 +172,11 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
               <button
                 type="button"
                 disabled={d > now}
-                onClick={() => press(d)}
+                tabIndex={d === stop ? 0 : -1}
+                onClick={() => {
+                  setAt(d)
+                  press(d)
+                }}
                 aria-pressed={inside}
                 aria-label={absoluteDate(d.toISOString())}
                 className={cn(

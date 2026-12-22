@@ -8,6 +8,7 @@ x-servera:
   category: Productivity
   website: https://www.stirlingpdf.com
   license: MIT
+  signIn: { userVariable: SECURITY_INITIALLOGIN_USERNAME, passwordVariable: SECURITY_INITIALLOGIN_PASSWORD }
   icon: { full: true }
 
 services:

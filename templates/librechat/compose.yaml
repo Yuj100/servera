@@ -15,6 +15,7 @@ x-servera:
   category: AI
   website: https://www.librechat.ai
   license: MIT
+  signIn: { userVariable: LIBRECHAT_ADMIN_EMAIL, passwordVariable: LIBRECHAT_ADMIN_PASSWORD }
   icon: { full: true }
 
 services:

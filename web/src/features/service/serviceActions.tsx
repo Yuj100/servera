@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
+import { Ban, Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
 import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
@@ -13,12 +13,14 @@ import type { CanvasService } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 
 export interface ServiceAction {
-  id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'terminal' | 'stop' | 'delete'
+  id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'cancel' | 'terminal' | 'stop' | 'delete'
   label: string
   icon: ReactNode
   run: () => void
   danger?: boolean
   pending?: boolean
+  /** It stands beside the state as a button: `main` when nothing can happen before it, `side` when it only may be done. */
+  button?: 'main' | 'side'
 }
 
 /**
@@ -56,25 +58,32 @@ export function useServiceActions(projectId: string, environmentId: string, node
   })
 
   const bucket = service.kind === 'bucket'
-  const busy = !!node.next || (!!d && isInProgress(d.status))
+  const going = node.next ?? (d && isInProgress(d.status) ? d : undefined)
   const up = serves(state)
+  const off = d?.status === 'removed'
   const actions: ServiceAction[] = []
-  if (!bucket) {
-    if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, pending: wake.isPending, run: () => wake.mutate() })
-    if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, pending: runNow.isPending, run: () => runNow.mutate() })
-    if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, pending: deploy.isPending, run: () => deploy.mutate(service.id) })
-    if (d && !busy) {
-      actions.push({
-        id: 'redeploy',
-        label: d.status === 'removed' ? 'Start' : 'Redeploy',
-        icon: d.status === 'removed' ? <Play /> : <RedeployIcon />,
-        pending: redeploy.isPending,
-        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
-      })
+  // What the server lets a viewer, or someone who is no project admin, do is all that is offered (routes.go).
+  if (!bucket && canDeploy) {
+    if (going) {
+      actions.push({ id: 'cancel', label: 'Cancel Deployment', icon: <Ban />, pending: cancel.isPending, run: () => cancel.mutate({ id: going.id, serviceId: service.id }) })
+    } else {
+      if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, button: 'side', pending: wake.isPending, run: () => wake.mutate() })
+      if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
+      if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
+      if (d) {
+        actions.push({
+          id: 'redeploy',
+          label: off ? 'Start' : 'Redeploy',
+          icon: off ? <Play /> : <RedeployIcon />,
+          button: off ? 'main' : undefined,
+          pending: redeploy.isPending,
+          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${off ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+        })
+      }
     }
     // It opens in a running container, not in an idle or scheduled one's; a shell in a database is a
     // superuser's, so the server opens it for project admins only.
-    if (state?.is === 'online' && (service.kind === 'database' ? admin : canDeploy)) {
+    if (state?.is === 'online' && (service.kind !== 'database' || admin)) {
       actions.push({
         id: 'terminal',
         label: 'Terminal',

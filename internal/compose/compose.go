@@ -417,7 +417,7 @@ func planService(name string, s types.ServiceConfig, opts Options) Service {
 		if p := healthPath(hc.Test, sv.Port); p != "" {
 			sv.HealthcheckPath = p
 		} else if hc.Test[0] != "NONE" {
-			note("healthcheck", "the deployment waits for the port instead; a health command can be set in Settings → Deploy afterwards")
+			note("healthcheck", "the deployment waits for the port instead; a health command can be set in Settings → Running afterwards")
 		}
 	}
 	if s.Deploy != nil {

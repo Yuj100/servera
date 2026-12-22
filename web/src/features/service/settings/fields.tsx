@@ -101,7 +101,8 @@ export function SettingRow({
           </span>
         }
         className={cn(
-          wide && 'py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
+          // Where there is not room for both, the field gives way and not its name.
+          wide && 'sm:[&>span:first-child]:min-w-min sm:[&>span:last-child]:min-w-0 sm:[&>span:last-child]:shrink py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
           // Level with the first line of the field, or of the text where there is none.
           tall && (htmlFor ? 'sm:items-start sm:[&>span:first-child]:pt-2.5' : 'sm:items-baseline sm:py-4!'),
           className,
@@ -488,7 +489,7 @@ export function ChoiceRow<T extends string>({
               {says}
             </FieldButton>
           </MenuTrigger>
-          <MenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+          <MenuContent align="start" labelledBy={field} className="w-(--radix-dropdown-menu-trigger-width)">
             <MenuChoices value={value} onChange={(v) => v !== value && onPick(v)}>
               {options.map((o) => (
                 <MenuChoice key={o.value} value={o.value} icon={o.icon} hint={o.hint} disabled={o.disabled}>

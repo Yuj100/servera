@@ -453,8 +453,9 @@ export const api = {
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>
     request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch }),
-  deployments: (id: UUID, environmentId: UUID, limit = 30) =>
-    request<Deployment[]>('GET', `/services/${id}/deployments`, { query: { ...env(environmentId), limit } }),
+  /** Newest first; `before` a deployment, those that came before it. */
+  deployments: (id: UUID, environmentId: UUID, limit = 30, before?: UUID) =>
+    request<Deployment[]>('GET', `/services/${id}/deployments`, { query: { ...env(environmentId), limit, before } }),
   deploy: (id: UUID, environmentId: UUID) =>
     request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) }),
   domains: (id: UUID, environmentId: UUID) =>

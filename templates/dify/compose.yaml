@@ -14,6 +14,7 @@ x-servera:
   category: AI
   website: https://dify.ai
   license: Dify Open Source License
+  signIn: { userVariable: DIFY_ADMIN_EMAIL, passwordVariable: DIFY_ADMIN_PASSWORD }
   icon: { color: "#0033ff" }
 
 # What api, worker and worker-beat share: one Dify configuration in three roles.
@@ -82,6 +83,10 @@ services:
     image: nginx:1.30
     x-servera: { name: Dify }
     ports: ["80:80"]
+    environment:
+      # nginx does not read these: its Overview shows who to sign in as.
+      DIFY_ADMIN_EMAIL: ${DIFY_ADMIN_EMAIL:-admin@example.com}
+      DIFY_ADMIN_PASSWORD: ${DIFY_ADMIN_PASSWORD}
     command:
       - sh
       - -c

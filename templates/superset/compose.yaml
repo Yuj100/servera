@@ -13,6 +13,7 @@ x-servera:
   category: Analytics
   website: https://superset.apache.org
   license: Apache-2.0
+  signIn: { userVariable: SUPERSET_ADMIN_USERNAME, passwordVariable: SUPERSET_ADMIN_PASSWORD }
   icon: { color: "#20a6c9" }
 
 services:

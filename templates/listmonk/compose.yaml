@@ -8,6 +8,7 @@ x-servera:
   category: Marketing
   website: https://listmonk.app
   license: AGPL-3.0
+  signIn: { userVariable: LISTMONK_ADMIN_USER, passwordVariable: LISTMONK_ADMIN_PASSWORD }
   icon: { color: "#0055d4" }
 
 services:

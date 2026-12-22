@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { HardDrive, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { ActionRow, EmptyRow, Group } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { api } from '@/lib/api'
 import { bytes } from '@/lib/format'
@@ -12,26 +11,25 @@ import { DialogForm, TextField } from './DialogForm'
 import { SettingRow } from './fields'
 import { tellPill, useSettings } from './useSettings'
 
-/** The volume a service keeps its files on. How full it is, its server and its removal are on its own page. */
-export function Storage() {
+/** The volume an app keeps its files on, or the way to one. How full it is, its server and its removal are on its own page. */
+export function VolumeRows() {
   const { ctx, config, canEdit } = useSettings()
   const { volumes } = ctx.node
   const [adding, setAdding] = useState(false)
   const replicas = config.deploy.replicas || 1
   return (
-    <Group>
-      {volumes.map((v) => (
-        <VolumeRow key={v.id} v={v} />
+    <>
+      {volumes.map((v, i) => (
+        <VolumeRow key={v.id} v={v} id={i ? v.id : undefined} />
       ))}
       {volumes.length === 0 && (
-        <>
-          <EmptyRow>Files it writes are lost with each deployment</EmptyRow>
+        <SettingRow id="volume" title="Volume" hint="A folder that outlives deployments. Files written anywhere else are lost with each." value={canEdit ? undefined : 'None'}>
           {canEdit && (
-            <ActionRow icon={<Plus />} onPress={() => setAdding(true)}>
-              Add Volume
-            </ActionRow>
+            <Button size="sm" onClick={() => setAdding(true)}>
+              Add…
+            </Button>
           )}
-        </>
+        </SettingRow>
       )}
       <DialogRoot open={adding} onOpenChange={setAdding}>
         <DialogContent
@@ -41,20 +39,24 @@ export function Storage() {
           <VolumeForm onDone={() => setAdding(false)} />
         </DialogContent>
       </DialogRoot>
-    </Group>
+    </>
   )
 }
 
-export function VolumeRow({ v, id = v.id }: { v: Volume; id?: string }) {
+export function VolumeRow({ v, id = 'volume' }: { v: Volume; id?: string }) {
   const { deployment } = useSettings().ctx.node
   return (
     <SettingRow
       id={id}
-      lead={<HardDrive className="size-5 text-fg-muted" />}
-      title={<span className="font-mono text-caption">{v.mountPath}</span>}
+      title="Volume"
       // The server it is on is known once something was deployed with it.
       waiting={deployment && !v.nodeId ? 'Not deployed yet' : undefined}
-      value={v.usedBytes > 0 ? `${bytes(v.usedBytes)} used` : undefined}
+      value={
+        <>
+          <span className="font-mono text-caption">{v.mountPath}</span>
+          {v.usedBytes > 0 && ` · ${bytes(v.usedBytes)}`}
+        </>
+      }
       to={{ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, volume: v.id, service: undefined, tab: undefined, section: undefined, target: undefined }) }}
     />
   )
@@ -66,7 +68,6 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
   const env = ctx.environment.id
   const qc = useQueryClient()
   const [path, setPath] = useState('')
-  const wrong = checkMountPath(path.trim())
   const add = useMutation({
     mutationFn: () => api.createVolume(service.id, env, path.trim()),
     meta: { silent: true },
@@ -76,7 +77,7 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
     },
   })
   return (
-    <DialogForm submit="Add" disabled={!path.trim() || !!wrong} onDone={onDone} onSubmit={() => add.mutateAsync()}>
+    <DialogForm submit="Add" disabled={!path.trim()} wrong={!!checkMountPath(path.trim())} onDone={onDone} onSubmit={() => add.mutateAsync()}>
       <TextField label="Mount path" mono placeholder="/data" value={path} onChange={setPath} check={checkMountPath} />
     </DialogForm>
   )

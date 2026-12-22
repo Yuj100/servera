@@ -4163,6 +4163,8 @@ export interface components {
             };
         };
         Attention: {
+            /** @description A deleted service whose return mends it: POST /deleted/{id}/restore. */
+            deleted?: components["schemas"]["GoneService"];
             detail?: string;
             /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
             idea?: boolean;
@@ -4389,6 +4391,8 @@ export interface components {
             /** @description The newest deployment, when it failed while an older one still serves. */
             failed?: components["schemas"]["Deployment"];
             idle: boolean;
+            /** @description The changes that wait are those the newest deployment failed with: deploying them as they are would fail again. */
+            justFailed?: boolean;
             /** Format: double */
             memoryMB: number;
             next?: components["schemas"]["Deployment"];
@@ -4396,6 +4400,8 @@ export interface components {
             service: components["schemas"]["Service"];
             /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
+            /** @description The first account of an app made from a template, while its variables still hold it. */
+            signIn?: components["schemas"]["StackSignIn"];
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
             variablesChanged: boolean;
@@ -5231,6 +5237,8 @@ export interface components {
             changeMessage?: string;
             /** Format: uuid */
             changeSetId?: string;
+            /** @description What it changed, against the deployment before it; absent for the first one, and where deployments are not listed. */
+            changes?: components["schemas"]["DeploymentChanges"];
             config: components["schemas"]["ServiceConfig"];
             /** Format: date-time */
             createdAt: string;
@@ -5258,6 +5266,13 @@ export interface components {
             triggeredBy: null | string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DeploymentChanges: {
+            /** @description Another commit, upload, function code or build of the image. */
+            code: boolean;
+            settings: components["schemas"]["SettingChange"][];
+            /** @description Its own and shared ones; only for those who may read variables. */
+            variables?: components["schemas"]["VariableChange"][];
         };
         DeploymentDetail: {
             deployment: components["schemas"]["Deployment"];
@@ -5754,6 +5769,11 @@ export interface components {
             /** @description Whether GitHub can reach the installation at its public HTTPS URL. */
             webhooks: boolean;
             workspaces?: components["schemas"]["WorkspaceGitHub"][];
+        };
+        GoneService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         GroupMapping: {
             /** @description The group's name or id, as the provider sends it. */
@@ -7740,6 +7760,7 @@ export interface components {
             name: string;
             retired?: string;
             services: components["schemas"]["StackService"][];
+            signIn?: components["schemas"]["StackSignIn"];
             website: string;
         };
         StackMark: {
@@ -7754,6 +7775,12 @@ export interface components {
             port?: number;
             ref: string;
             version?: string;
+        };
+        StackSignIn: {
+            passwordVariable: string;
+            path?: string;
+            user?: string;
+            userVariable?: string;
         };
         StandbyStatus: {
             canAdd: boolean;
@@ -14676,6 +14703,8 @@ export interface operations {
                 environment: string;
                 /** @description A limit outside 1-100 gives the default. */
                 limit?: number;
+                /** @description Only deployments older than this one, for the next page. */
+                before?: null | string;
             };
             header?: never;
             path: {

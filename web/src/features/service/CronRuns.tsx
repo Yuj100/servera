@@ -14,6 +14,7 @@ import { serves } from '@/lib/status'
 import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
+import { Joints } from '../database/Joints'
 import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
 
@@ -113,7 +114,7 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
       <Row
         lead={running ? <Dot tone="warning" className="animate-pulse-dot" /> : failed ? <Dot tone="danger" /> : <span className="size-2" />}
         title={title}
-        note={note}
+        note={note && <Joints text={note} at={/(?<=[._/:-])/} />}
         tone={failed ? 'danger' : undefined}
         value={
           running ? (

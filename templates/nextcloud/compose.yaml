@@ -7,6 +7,7 @@ x-servera:
   category: Productivity
   website: https://nextcloud.com
   license: AGPL-3.0
+  signIn: { userVariable: NEXTCLOUD_ADMIN_USER, passwordVariable: NEXTCLOUD_ADMIN_PASSWORD }
   icon: { color: "#0082c9" }
 
 services:

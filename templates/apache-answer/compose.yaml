@@ -8,6 +8,7 @@ x-servera:
   category: Communication
   website: https://answer.apache.org
   license: Apache-2.0
+  signIn: { userVariable: ADMIN_EMAIL, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "#0033ff" }
 
 services:

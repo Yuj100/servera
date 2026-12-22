@@ -150,6 +150,8 @@ export function LineSearch({
           ref={list}
           id="log-search-offers"
           role="listbox"
+          // A list that scrolls would be a stop of its own, and the focus gone with it.
+          tabIndex={-1}
           aria-label="Suggestions"
           // Pressing an offer must not take the focus from the field.
           onMouseDown={(e) => e.preventDefault()}

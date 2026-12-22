@@ -4,9 +4,9 @@ const titles = {
   general: 'General',
   source: 'Source',
   networking: 'Networking',
-  deploy: 'Deploy',
+  // Not Deploy: that is what the button beside it does.
+  deploy: 'Running',
   scale: 'Scale',
-  storage: 'Storage',
   alerts: 'Alerts',
 }
 export type SettingPane = keyof typeof titles
@@ -21,6 +21,7 @@ const inDatabase: Record<string, string> = { database: 'version', networking: 'p
 function paneOf(kind: string, section?: string): [SettingPane | undefined, string?] {
   if (section === 'danger') return ['general', 'delete']
   if (kind === 'database') return ['general', section && inDatabase[section]]
+  if (section === 'storage') return ['scale', 'volume']
   if (section === 'build') return ['source', 'build.builder']
   return [settingPanes(kind).find((p) => p.id === section)?.id]
 }

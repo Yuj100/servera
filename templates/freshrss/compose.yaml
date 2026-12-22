@@ -7,6 +7,7 @@ x-servera:
   category: Content
   website: https://freshrss.org
   license: AGPL-3.0
+  signIn: { user: admin, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "#0062BE" }
 
 services:

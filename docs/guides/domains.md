@@ -3,7 +3,7 @@
 A web service gets a **generated** domain by itself: when an app's first deployment in an
 environment goes live and it answers HTTP on its port, it gets one, and its deploy log says so. A
 worker, a cron job or a service that answers nothing stays off the internet; a domain you remove is
-not given back. Otherwise **Add Address** on its Overview, or **Add Address → Generated Domain**
+not given back. Otherwise **Generate Domain** on its Overview, or under **Add Address**
 in Settings → Networking, adds one, and templates and imports add their own. It is
 `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
 (a project made from one repository), unless another service already has that name; outside

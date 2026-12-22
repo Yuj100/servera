@@ -220,6 +220,23 @@ describe('a Compose file', () => {
     expect(rows(composeView('', world()))).toEqual(['Choose a File…', 'Write One…'])
     expect(composeView('hello', world()).note?.text).toMatch(/no Compose file/)
   })
+  it('is looked over first when something in it would be left behind', () => {
+    const leaving = (what: string, why = '') => {
+      const { data } = plan(false)
+      return world({ compose: { pending: false, data: { ...data, plan: { ...data.plan, services: [{ name: 'web', notCarried: [{ what, why }] }] } } as unknown as ComposePreview } })
+    }
+    for (const what of ['build: .', 'image acme/web', 'env_file', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
+    expect(rows(composeView(text, leaving('host directory ./conf', 'a host’s directories are not given to services; /etc/app gets a volume instead')))).toEqual(['Import 1 Service…'])
+    expect(rows(composeView(text, leaving('host directory ./data', 'a host’s directories are not given to services; /data gets a volume instead')))).toEqual(['Import 1 Service', 'Look It Over First…'])
+    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
+  })
+  it('is made of a docker run command, wherever an image is asked for', () => {
+    const command = 'docker run -d -p 80:80 -e KEY nginx:1.27'
+    for (const view of [startView, imageView, composeView]) {
+      expect(rows(view(command, world({ compose: plan(false) })))).toEqual(['Run nginx:1.27', 'Look It Over First…'])
+      expect(rows(view(command, world({ compose: plan(true) })))).toEqual(['Run nginx:1.27…'])
+    }
+  })
   it('says what is wrong with it, and where to put it right', () => {
     const w = world({ compose: { pending: false, error: 'line 2: bad' } })
     expect(composeView(text, w).items).toMatchObject([{ name: 'Correct the Compose File…', problem: 'line 2: bad' }])

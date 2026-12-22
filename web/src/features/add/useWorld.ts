@@ -13,7 +13,7 @@ import type { Code, Step, Use } from './steps'
 import { beginTrip, sendManifest } from './trip'
 import { understand } from './understand'
 import { useCreate, type Place } from './useCreate'
-import { toFill } from './views/compose'
+import { isOpen } from './views/compose'
 import { code } from './views/git'
 import type { ComposeFile, Reading, World } from './world'
 
@@ -71,8 +71,10 @@ export function useWorld({
   const patient = usePatience(2500)
   const github = useQuery({ ...githubQuery, enabled: admin })
 
-  const file = step.at === 'start' || step.at === 'compose' ? understand(text).find((m) => m.is === 'compose') : undefined
-  const compose = useQuery({ ...composeQuery(place?.projectId, { content: file?.content, url: file?.url }), enabled: !!file })
+  const file = ['start', 'image', 'compose'].includes(step.at) ? understand(text).find((m) => m.is === 'compose') : undefined
+  // A command is asked about once it stands still, not with every letter.
+  const calm = useCalm(text, 250)
+  const compose = useQuery({ ...composeQuery(place?.projectId, file ?? {}), enabled: !!file && (calm || !file.image) })
 
   const [copied, flash] = useFlash(4000)
   const create = useCreate({ place, workspaceId, done })
@@ -155,7 +157,7 @@ export function useWorld({
     openCompose,
     importCompose: async (given) => {
       const { content, plan } = await qc.fetchQuery(composeQuery(place?.projectId, given))
-      if (toFill(plan)) return openCompose({ content })
+      if (isOpen(plan)) return openCompose({ content })
       const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
       return create.compose(app?.name ?? 'compose', content)
     },
@@ -197,7 +199,17 @@ function usePatience(ms: number): boolean {
   return patient
 }
 
+/** Whether a text has stood still for a while. */
+function useCalm(text: string, ms: number): boolean {
+  const [last, setLast] = useState(text)
+  useEffect(() => {
+    const t = setTimeout(() => setLast(text), ms)
+    return () => clearTimeout(t)
+  }, [text, ms])
+  return last === text
+}
+
 const has = (runtime: FunctionRuntime, extensions: string[]) => extensions.some((e) => (ENDS[runtime.key] ?? []).includes(e))
 
-const composeQuery = (projectId: string | undefined, file: ComposeFile) =>
-  queryOptions({ queryKey: keys.composePreview(projectId, file), queryFn: () => api.composePreview({ ...file, projectId }), staleTime: Infinity, retry: false })
+const composeQuery = (projectId: string | undefined, { content, url }: ComposeFile) =>
+  queryOptions({ queryKey: keys.composePreview(projectId, { content, url }), queryFn: () => api.composePreview({ content, url, projectId }), staleTime: Infinity, retry: false })

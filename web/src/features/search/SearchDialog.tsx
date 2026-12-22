@@ -8,6 +8,7 @@ import { overlayClass, sheetClass } from '@/components/ui/Dialog'
 import type { ServiceAction } from '@/features/service/serviceActions'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import { serviceTab } from '@/lib/places'
 import { keys, openingEnvironment, projectQuery, useCanvas, useIsAdmin, useProjects } from '@/lib/queries'
 import { useTheme } from '@/lib/theme'
@@ -33,7 +34,7 @@ export function SearchDialog({ open, onOpenChange, projectId, environmentId }: {
   const field = useRef<HTMLInputElement>(null)
   /** What had the focus when Search was called. */
   const before = useRef<Element | null>(null)
-  const giveBack = () => before.current instanceof HTMLElement && before.current.focus({ preventScroll: true })
+  const giveBack = () => before.current instanceof HTMLElement && giveFocusBack(before.current)
   const choose = ({ does, href, out }: Line, newTab: boolean) => {
     // Trying again is answered here, and more may follow what is opened in a tab of its own.
     if (does?.do === 'again') return act(does)

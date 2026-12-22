@@ -13,11 +13,9 @@ import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
-// Search is read along with the page and is there before it is called: it gets the first letter typed after ⌘K.
-const search = () => import('@/features/search/SearchDialog')
-void search().catch(() => {})
-const SearchDialog = lazy(() => search().then((m) => ({ default: m.SearchDialog })))
-// Read once it is asked for: a page does not wait for a dialog nobody opened.
+// A page waits for neither, but Search is read along with it: it gets the first letter typed after ⌘K.
+void import('@/features/search/SearchDialog').catch(() => {})
+const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
 const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'

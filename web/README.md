@@ -63,11 +63,11 @@ src/
     new/        starting a project
     nodes/      nodes page
     observability/  the environment's dashboard of charts and logs
-    project/    project page: canvas, environments, settings
+    project/    project page: canvas, environment switcher, command palette, settings
     projects/   projects grid, import from Railway
-    search/     Search: what there is to find and to do, and in which order
     service/    service side panel and its tabs (deployments, logs, variables,
                 metrics, settings, backups)
+    search/     Search: what there is to find and to do, and in which order
     settings/   the installation's and the user's settings
     variables/  variables editor (shared by service and shared variables)
     volume/     a volume's panel and backups

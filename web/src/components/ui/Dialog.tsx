@@ -1,8 +1,9 @@
 import * as RD from '@radix-ui/react-dialog'
+import { FocusBefore } from './FocusBefore'
 import { X } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { FocusBefore } from './FocusBefore'
+import { giveFocusBack } from '@/lib/focus'
 
 export const DialogRoot = RD.Root
 export const DialogTrigger = RD.Trigger
@@ -50,7 +51,7 @@ export function DialogContent({
         onCloseAutoFocus={(e) => {
           if (!before.current?.isConnected || before.current === document.body) return
           e.preventDefault()
-          before.current.focus({ preventScroll: true })
+          giveFocusBack(before.current)
         }}
         tabIndex={-1}
         className={cn(

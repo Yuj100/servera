@@ -6,6 +6,7 @@ import { MenuContent, MenuItem, menuRow, MenuRoot, MenuSeparator, menuSurface, M
 import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
 import { rank } from '@/features/search/rank'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import type { Tone } from '@/lib/words'
 import { PathChevron } from './Bar'
 import { pathMenu } from './barStyles'
@@ -123,7 +124,7 @@ function LongMenu({ label, tight, children, ...list }: Menu) {
             onLeave={() => {
               setOpen(false)
               // A dialog gives the focus back to what had it: the name, not a field that is gone.
-              button.current?.focus()
+              if (button.current) giveFocusBack(button.current)
             }}
           />
         </RP.Content>

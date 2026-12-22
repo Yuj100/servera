@@ -250,6 +250,9 @@ func (r *Runtime) takeExecName(ctx context.Context, req protocol.ExecRequest, ti
 		if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil {
 			left = time.Until(started.Add(timeout))
 		}
+		if req.EndRunning {
+			left = 0
+		}
 		if req.SkipIfRunning && left > 0 {
 			return nil, errStillRunning
 		}

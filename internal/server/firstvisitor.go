@@ -216,6 +216,7 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 			return true // cancelled, or overtaken by a newer deployment
 		}
 		if err == nil {
+			d.srv.log.Info("first visit", "deployment", dep.ID, "pages", len(res.Pages), "took", time.Since(start).Round(time.Millisecond).String())
 			return d.settleVisit(dep, v, plan, plan.check(res))
 		}
 	}
@@ -324,14 +325,7 @@ func (d *deployer) passVisit(dep Deployment, v *firstVisit, c DeploymentCheck) {
 func (d *deployer) hold(dep Deployment, c DeploymentCheck) bool {
 	c.At = time.Now().UTC()
 	detail := c.heldDetail()
-	held, err := d.srv.store.HoldDeployment(context.Background(), dep.ID, detail, c)
-	if err != nil {
-		d.srv.log.Error("hold a deployment back", "deployment", dep.ID, "err", err)
-		time.Sleep(time.Second)
-	}
-	if !held {
-		return false
-	}
+	// What was seen first: whoever follows the log until the deployment has ended gets all of it.
 	d.logf(dep.ID, "deploy", "%s", c.summary())
 	for _, p := range c.brokenPages() {
 		if len(p.Lines) == 0 {
@@ -343,6 +337,14 @@ func (d *deployer) hold(dep Deployment, c DeploymentCheck) bool {
 			lines[i] = LogLine{TS: time.Now(), Stream: "deploy", Line: "  │ " + l}
 		}
 		_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "deploy", lines)
+	}
+	held, err := d.srv.store.HoldDeployment(context.Background(), dep.ID, detail, c)
+	if err != nil {
+		d.srv.log.Error("hold a deployment back", "deployment", dep.ID, "err", err)
+		time.Sleep(time.Second)
+	}
+	if !held {
+		return false
 	}
 	d.logf(dep.ID, "deploy", "✖ %s", detail)
 	d.srv.log.Warn("deployment held back", "deployment", dep.ID, "why", c.finding())

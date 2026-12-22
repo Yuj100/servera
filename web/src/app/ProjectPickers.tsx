@@ -13,7 +13,7 @@ import { openingEnvironment, useProjects } from '@/lib/queries'
 import { serviceWord } from '@/lib/status'
 import type { CanvasService, Environment, Volume } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
-import { pathName } from './barStyles'
+import { givesWay, LONG_NAME, pathName } from './barStyles'
 import { PathMenu, type PathItem } from './PathMenu'
 import type { ProjectSearch } from './router'
 
@@ -34,7 +34,7 @@ export function ProjectPicker({ projectId, name, environments, environment }: { 
   const logo = <ProjectLogo logo={current?.logo} size="sm" />
   return (
     <>
-      <span className={several ? 'hidden min-w-0 items-center sm:flex' : 'contents'}>
+      <span className={several ? cn('hidden items-center sm:flex', environment.preview ? givesWay.next : givesWay.first, name.length > LONG_NAME ? 'min-w-28' : 'min-w-0') : 'contents'}>
         <PathMenu label={`Project: ${name}. Switch project`} find="Search projects" current={projectId} tight={several} groups={[projects]} actions={add}>
           {logo}
           <span className="truncate">{name}</span>

@@ -126,6 +126,7 @@ How to write an entry:
 - The page of an offline server no longer lists what already runs on another.
 - **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
   dialog says why and asks once more. The other databases are still backed up.
+- Putting a project back no longer says that what was deleted in it long ago was deleted just now.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

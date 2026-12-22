@@ -90,6 +90,7 @@ describe('a reason', () => {
     ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
     ['server offline: no server that takes new services is online to run this deployment', 'No server could take it'],
     ['deployment failed: container exited with code 1', 'It stopped while starting'],
+    ['deployment failed: the container could not start: unable to find user app', 'The container could not start'],
     ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
     ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],
     ['deployment failed: not healthy before timeout: health check /health returned 503', 'It never passed its health check'],

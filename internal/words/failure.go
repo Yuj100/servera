@@ -133,6 +133,9 @@ var failures = []failureRule{
 	said(`^server offline: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "No server could take it", Detail: why(m[1])} }),
 	said(`^(?:deployment failed: )?(?:container was killed: )?out of memory`, always("It ran out of memory", "")),
 	said(`^deployment failed: container exited with code (\d+)`+printed, ended("It stopped while starting")),
+	said(`^(?:deployment failed: )?the container could not start: ((?s:.*))$`, func(m []string) Failure {
+		return Failure{Title: "The container could not start", Detail: why(m[1])}
+	}),
 	said(`^deployment failed: the container crashed (\d+) times while starting(?:; check the deploy logs)?`+printed, func(m []string) Failure {
 		if m[2] != "" {
 			return Failure{Title: "It keeps stopping while it starts", Line: m[2]}

@@ -4,7 +4,7 @@ import { Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
@@ -242,9 +242,7 @@ function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionIn
             {upgrade.error && <ErrorState message={errorMessage(upgrade.error)} />}
           </div>
           <DialogFooter>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
+            <DialogCancel />
             <Button variant="primary" loading={upgrade.isPending} onClick={() => upgrade.mutate()}>
               Upgrade
             </Button>

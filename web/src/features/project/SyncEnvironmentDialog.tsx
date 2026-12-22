@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form, Wanted } from '@/components/ui/Form'
 import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { errorMessage, isApiError } from '@/lib/api'
@@ -105,7 +106,7 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
   const sync = useSyncEnvironments(projectId, target.id, { silent: true })
   const said = useSaid(projectId, target)
   const submit = () => {
-    if (count === 0 || reading || sync.isPending) return
+    if (reading || sync.isPending) return
     sync.mutate(
       { from: source.id, ...body },
       {
@@ -123,12 +124,7 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
   if (!parts) return <Waiting />
   if (parts.length === 0) return <p className={cn('text-body text-fg-muted transition-opacity', reading && 'opacity-40')}>There is nothing to copy.</p>
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
+    <Form onSend={submit}>
       <div className={cn('flex flex-col gap-7 transition-opacity', reading && 'opacity-40')} inert={reading}>
         {parts.map((p) => (
           <PartOf key={p.id} part={p} chosen={chosen} choose={may ? choose : undefined} />
@@ -137,7 +133,7 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
       {may && (
         <DialogFooter
           over={
-            sync.error && (
+            count === 0 ? <Wanted wants="Choose what to copy" /> : sync.error && (
               <p role="alert" className="text-body text-danger">
                 {isApiError(sync.error) && sync.error.status === 409 ? 'Something changed meanwhile. Look at the list again.' : errorMessage(sync.error)}
               </p>
@@ -145,13 +141,13 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
           }
           aside={<p className="text-caption text-fg-muted">Nothing is deployed yet</p>}
         >
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={count === 0} loading={sync.isPending}>
+          <DialogCancel onClick={onClose} />
+          <Button type="submit" variant="primary" loading={sync.isPending}>
             Copy {count === 0 ? 'Changes' : pluralize(count, 'Change')}
           </Button>
         </DialogFooter>
       )}
-    </form>
+    </Form>
   )
 }
 

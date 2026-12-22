@@ -33,11 +33,7 @@ export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
   const failure = useFailure(bucket)
   const b = bucket.data
   if (failure && !notCreated(failure)) {
-    return (
-      <Page>
-        <PageError error={failure} onRetry={() => void bucket.refetch()} />
-      </Page>
-    )
+    return <PageError page error={failure} onRetry={() => bucket.refetch()} />
   }
   return (
     <Page>
@@ -81,7 +77,7 @@ function State({ ctx, tone, busy, children, aside, action }: { ctx: ServiceConte
   return (
     <header className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[tone], busy && 'animate-pulse-dot')} />
+        <span aria-hidden className={cn('is-now size-3 shrink-0 rounded-full', toneBg[tone], busy && 'animate-pulse-dot')} />
         <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
           {children}
           {aside && <span className="text-lead max-sm:mt-0.5 max-sm:block sm:ml-3 font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}

@@ -8,6 +8,7 @@ import { api, errorMessage } from '@/lib/api'
 import { absoluteTime, latency, plainError, relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { Webhook, WebhookDelivery, WebhookEventInfo } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { eventLabel, titleOf } from './webhooks'
 
 const FIRST = 8
@@ -20,13 +21,14 @@ export function DeliveriesDialog({ webhook, catalog, open, onClose }: { webhook:
     enabled: open,
     refetchInterval: 5000,
   })
+  const failure = useFailure({ data, error })
   const [all, setAll] = useState(false)
   const shown = data && (all || data.length <= FIRST + 1 ? data : data.slice(0, FIRST))
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent size="lg" title={`Sent to ${titleOf(webhook)}`}>
-        {error && !data ? (
-          <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} />
+        {failure ? (
+          <ErrorState message={errorMessage(failure)} onRetry={() => void refetch()} />
         ) : !shown ? (
           <Spinner className="mx-auto my-6 size-5 animate-appear" label="Loading" />
         ) : shown.length === 0 ? (

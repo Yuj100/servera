@@ -1,11 +1,8 @@
 # Pull request previews
 
-A project can give each open pull request an environment of its own: the pull request's branch
-runs there with its own domains, its link appears on the pull request, and the environment is
-deleted when the pull request is closed or merged
-([ADR 0041](../adr/0041-pull-request-previews.md)). It works the same on GitHub and on a connected
-GitLab (merge requests), Gitea or Forgejo ([Git servers](git-servers.md),
-[ADR 0045](../adr/0045-previews-and-ci-on-every-git-host.md)).
+Each open pull request can have an environment of its own: its branch, running under its own address, with
+the link on the pull request. It is deleted when the pull request is closed or merged. GitHub, GitLab
+(merge requests), Gitea and Forgejo all have them ([Git servers](git-servers.md)).
 
 ## Turning them on
 
@@ -166,3 +163,6 @@ pull request (`preview: {repo, number, title, url, headRef}`).
 ```bash
 scripts/previews-test.sh   # previews against a fake GitHub API and a public repository
 ```
+
+The reasons: [ADR 0041](../adr/0041-pull-request-previews.md), and
+[ADR 0045](../adr/0045-previews-and-ci-on-every-git-host.md) for the other Git servers.

@@ -8,6 +8,7 @@ import { DialogStep } from '@/components/ui/DialogStep'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { pluralize } from '@/lib/format'
@@ -161,15 +162,12 @@ function Confirmed({
     },
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        go.mutate()
-      }}
+      onSend={() => go.mutate()}
     >
       {typed && (
-        <Field label={<span className="break-words">Type {typed} to confirm</span>} htmlFor="domains-typed">
+        <Field label={<span className="break-words">Type {typed} to confirm</span>} htmlFor="domains-typed" wants={name.trim() !== typed && (name.trim() ? 'That is another name' : 'Type the name')}>
           <Input id="domains-typed" value={name} spellCheck={false} autoCapitalize="none" autoComplete="off" onChange={(e) => setName(e.target.value)} />
         </Field>
       )}
@@ -177,10 +175,10 @@ function Confirmed({
       {go.error && <ErrorState message={errorMessage(go.error)} />}
       <DialogFooter>
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!id.password || (!!typed && name.trim() !== typed)} loading={go.isPending || (go.isSuccess && !!goesTo(go.data))}>
+        <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={go.isPending || (go.isSuccess && !!goesTo(go.data))}>
           {label}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

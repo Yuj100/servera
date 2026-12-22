@@ -7,12 +7,13 @@ import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
-import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Gone } from '@/features/project/Gone'
 import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
@@ -24,7 +25,7 @@ import { stayInField } from '@/lib/platform'
 import { keys, useDeployments, useVariables } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
-import { useNow } from '@/lib/useNow'
+import { useNow, useRunning } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
 import { asideOf, byWhom, canGoAnyway, imageOf, isStopped, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wordOf, type Fix, type Step } from './deployment'
@@ -83,14 +84,10 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   })
 
   if (!d) {
+    const gone = isApiError(alone.error) && alone.error.status === 404
     return (
-      <Closer title="" atOnce={atOnce} onClose={onClose}>
-        {alone.error &&
-          (isApiError(alone.error) && alone.error.status === 404 ? (
-            <EmptyState title="This deployment is not here" description="It may have been deleted." action={<Button onClick={onClose}>All Deployments</Button>} className="h-full" />
-          ) : (
-            <PageError title="This deployment could not be read" error={alone.error} onRetry={onRetry} className="h-full" />
-          ))}
+      <Closer title="" atOnce={atOnce} leads={gone} onClose={onClose}>
+        {gone ? <Gone what="deployment" action="All Deployments" onAction={onClose} /> : alone.error && <PageError page error={alone.error} onRetry={onRetry} />}
       </Closer>
     )
   }
@@ -249,7 +246,7 @@ function download(name: string, text: string) {
 function Head({ d, current, steps, main, facts, children }: { d: Deployment; current: Deployment | null; steps: Step[]; main: ReactNode; facts: ReactNode; children: ReactNode }) {
   const word = wordOf(d, current)
   const problem = problemOf(d)
-  const now = useNow(word.busy ? 1000 : 30_000)
+  const now = useRunning(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)
   const tone = problem ? (problem.held ? 'warning' : 'danger') : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)

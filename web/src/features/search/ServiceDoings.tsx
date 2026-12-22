@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef, type RefObject } from 'react'
 import { useServiceActions, type ServiceAction } from '@/features/service/serviceActions'
 import { canvasQuery, openingEnvironment, projectQuery } from '@/lib/queries'
 import type { CanvasService, UUID } from '@/lib/types'
 import type { Deed, ServiceAt } from './lines'
+import type { ProjectSearch } from '@/app/router'
 
 type ServiceDeed = Extract<Deed, { do: 'service' }>
 type Tell = (serviceId: UUID, actions: ServiceAction[]) => void
@@ -28,7 +30,10 @@ export function DoToService({ deed }: { deed: ServiceDeed }) {
 }
 
 function Do({ projectId, environmentId, node, action, doneRef }: { projectId: UUID; environmentId: UUID; node: CanvasService; action: ServiceAction['id']; doneRef: RefObject<boolean> }) {
-  const { actions, dialogs } = useServiceActions(projectId, environmentId, node)
+  const elsewhere = useRouterState({
+    select: ({ location: { pathname, search } }) => pathname !== `/projects/${projectId}` || ![undefined, node.service.id].includes((search as ProjectSearch).service),
+  })
+  const { actions, dialogs } = useServiceActions(projectId, environmentId, node, { elsewhere })
   useEffect(() => {
     if (doneRef.current) return
     doneRef.current = true

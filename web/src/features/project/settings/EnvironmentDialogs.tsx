@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
@@ -35,14 +36,13 @@ export function RenameEnvironmentDialog({ environment, open, onClose, onRenamed 
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Rename ${environment.name}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
+        <Form
+          onSend={() => {
             if (name.trim() === environment.name) onClose()
-            else if (name.trim()) rename.mutate(name.trim())
+            else rename.mutate(name.trim())
           }}
         >
-          <Field label="Name" htmlFor="environment-name" error={rename.error && errorMessage(rename.error)}>
+          <Field label="Name" htmlFor="environment-name" wants={!name.trim() && 'Enter a name'} error={rename.error && errorMessage(rename.error)}>
             <Input
               id="environment-name"
               maxLength={60}
@@ -58,14 +58,12 @@ export function RenameEnvironmentDialog({ environment, open, onClose, onRenamed 
             />
           </Field>
           <DialogFooter>
-            <Button onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={rename.isPending} disabled={!name.trim()}>
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="primary" loading={rename.isPending}>
               Rename
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )

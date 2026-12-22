@@ -97,11 +97,12 @@ export function ProjectBar({ projectId }: { projectId: string }) {
                 <span className="truncate">{name}</span>
               </Link>
             ) : (
-              <ProjectPicker projectId={projectId} name={name} />
+              <ProjectPicker projectId={projectId} name={name} environments={environments} environment={env} />
             )}
-            {/* One environment needs no name: it is the project. */}
+            {/* One environment needs no name: it is the project. On a phone it is in the project's menu. The title of a
+                pull request gives way before the names around it. */}
             {env && several && (
-              <span className={inside ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
+              <span className={cn('hidden items-center', inside ? 'xl:flex' : 'sm:flex', env.preview ? 'min-w-20 shrink-[9999]' : 'min-w-0')}>
                 <PathStep />
                 <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>

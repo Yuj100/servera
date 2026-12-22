@@ -77,7 +77,7 @@ expect "invite someone" 403 403 201 404 POST "/workspaces/$W/invites" "{\"email\
 expect "add a server (the installation's)" 403 403 403 403 POST /nodes '{"name":"nope"}'
 expect "read Cloudflare settings (the installation's)" 403 403 403 403 GET /settings/cloudflare
 expect "see the servers' details (the installation's)" 200 200 200 200 GET /nodes
-[ "$(body member GET /nodes | json 'all(set(n) <= {"id","name","status","online","schedulable"} for n in d)')" = True ] && ok "others see a server's name and state, not its address, capacity or load" || fail "a non-administrator sees server details"
+[ "$(body member GET /nodes | json 'all(set(n) <= {"id","name","status","online","schedulable","public"} and n.get("public") in (None,True,False) for n in d)')" = True ] && ok "others see a server's name and state, not its address, capacity or load" || fail "a non-administrator sees server details"
 NODE=$(body owner GET /nodes | json 'd[0]["id"]')
 expect "read a server's metrics" 403 403 403 403 GET "/nodes/$NODE/metrics"
 BASE=$(body owner GET /me | json 'd["baseDomain"]')

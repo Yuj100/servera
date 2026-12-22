@@ -144,6 +144,7 @@
   --surface-3: #e8e8ed;
   --field: #f5f5f7;
   --pane: #f5f5f7;
+  --fg-subtle: #68686d;
 }
 .pane {
   --surface: #202022;
@@ -162,6 +163,30 @@
   --field: #ffffff;
   --surface-2: #e9e9ee;
   --surface-3: #dedee4;
+}
+
+/* Nobody answers (lib/answers.ts): what was read before says nothing about how things are now, so
+   whatever says that is grey and stands still (ADR 0101). */
+[data-away] {
+  & .is-now {
+    background-color: var(--fg-subtle);
+    animation: none;
+  }
+  & .is-now-word {
+    visibility: hidden;
+  }
+  & .is-now-edge {
+    border-color: var(--border-strong);
+  }
+  & .map .map-face {
+    --rim: var(--border) !important;
+  }
+  & .deploy-ring {
+    filter: grayscale(1);
+  }
+  & .deploy-light {
+    animation-play-state: paused;
+  }
 }
 
 @theme inline {
@@ -943,6 +968,24 @@
   from { --more-right: 48px; }
   15%, 85% { --more-left: 48px; --more-right: 48px; }
   to { --more-left: 48px; }
+}
+
+/* A list that is longer than its place fades out at its foot, until its end is reached. */
+@property --more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fade-below {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--more-below)), transparent);
+    animation: more-below linear both;
+    animation-timeline: scroll(self block);
+  }
+}
+@keyframes more-below {
+  from, 92% { --more-below: 36px; }
+  to { --more-below: 0px; }
 }
 
 /* Technology logos (ServiceIcon) drawn in dark ink: lifted on the dark appearance. */

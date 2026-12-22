@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button } from '@/components/ui/Button'
 import { CopyField } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { Field, Input } from '@/components/ui/Input'
 import { Pick, PickList } from '@/components/ui/PickList'
@@ -41,7 +40,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
   }
   const form = {
     settings,
-    backLabel: 'Back',
+    backLabel: 'Back' as const,
     onBack: () => setStep('pick'),
     onSaved: (channel: NotificationChannel, secret?: string) => {
       if (secret) return setMade({ channel, secret })
@@ -70,9 +69,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
             <>
               <CopyField value={made.secret} label="Copy secret" />
               <DialogFooter>
-                <Button variant="primary" onClick={close}>
-                  Done
-                </Button>
+                <DialogCancel variant="primary" onClick={close}>Done</DialogCancel>
               </DialogFooter>
             </>
           ) : at === 'pick' ? (
@@ -113,7 +110,7 @@ interface FormProps {
   settings: NotificationSettings
   /** The one being changed; without it, one is added. */
   channel?: NotificationChannel
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: (channel: NotificationChannel, secret?: string) => void
 }
@@ -136,7 +133,7 @@ function UrlForm({ kind, channel, ...form }: FormProps & { kind: UrlKind }) {
   const [url, setUrl] = useState('')
   const typed = url.trim()
   return (
-    <ChannelForm {...form} kind={kind} channel={channel} target={typed ? { url: typed } : {}} ready={!!typed || !!channel}>
+    <ChannelForm {...form} kind={kind} channel={channel} target={typed ? { url: typed } : {}}>
       {!channel && kind === 'slack' && (
         <Steps>
           <>
@@ -152,7 +149,7 @@ function UrlForm({ kind, channel, ...form }: FormProps & { kind: UrlKind }) {
           <>Make a webhook there and copy its URL</>
         </Steps>
       )}
-      <Field label={kind === 'webhook' ? 'URL' : 'Webhook URL'} htmlFor="channel-url" hint={channel && kind === 'webhook' ? 'Leave it empty to keep this one.' : undefined}>
+      <Field label={kind === 'webhook' ? 'URL' : 'Webhook URL'} htmlFor="channel-url" wants={!typed && !channel && 'Paste the URL'} hint={channel && kind === 'webhook' ? 'Leave it empty to keep this one.' : undefined}>
         <Input
           id="channel-url"
           type="url"
@@ -180,8 +177,8 @@ function EmailForm({ channel, ...form }: FormProps) {
   const email = typed ?? (channel ? channel.target : mine)
   const to = email.trim()
   return (
-    <ChannelForm {...form} kind="email" channel={channel} target={to !== channel?.target ? { email: to } : {}} ready={to.includes('@')}>
-      <Field label="Email address" htmlFor="channel-email">
+    <ChannelForm {...form} kind="email" channel={channel} target={to !== channel?.target ? { email: to } : {}}>
+      <Field label="Email address" htmlFor="channel-email" wants={!to.includes('@') && 'Enter an address'}>
         <Input id="channel-email" type="email" autoComplete="off" value={email} onChange={(e) => setTyped(e.target.value)} />
       </Field>
     </ChannelForm>
@@ -193,7 +190,7 @@ function ChatForm({ token, lookup, ...form }: FormProps & { token: string; looku
   const choice = useChat(lookup.data?.chats ?? [])
   const { chat } = choice
   return (
-    <ChannelForm {...form} kind="telegram" target={{ botToken: token, chatId: chat?.id ?? '', chatName: chat?.title ?? '' }} ready={!!chat?.id}>
+    <ChannelForm {...form} kind="telegram" target={{ botToken: token, chatId: chat?.id ?? '', chatName: chat?.title ?? '' }}>
       <Chats lookup={lookup} choice={choice} />
     </ChannelForm>
   )
@@ -213,7 +210,6 @@ function TelegramForm({ channel, ...form }: FormProps & { channel: NotificationC
       kind="telegram"
       channel={channel}
       target={{ ...(token.trim() && { botToken: token.trim() }), ...(moved && { chatId: chat.id, chatName: chat.title }) }}
-      ready={!!chat?.id && (!token.trim() || !!lookup.data?.bot)}
     >
       <NewToken token={token} onToken={setToken} lookup={lookup} />
       <Chats label="Chat" lookup={lookup} choice={choice} current={has} />
@@ -226,7 +222,7 @@ export function EditChannel({ channel, open, onOpenChange, settings, onSaved }: 
   const form = {
     channel,
     settings,
-    backLabel: 'Cancel',
+    backLabel: 'Cancel' as const,
     onBack: () => onOpenChange(false),
     onSaved: (c: NotificationChannel) => {
       onOpenChange(false)

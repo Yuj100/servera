@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
@@ -43,7 +43,8 @@ export function TextDialog({
   const todo = [n.added && `${n.added} to add`, n.updated && `${n.updated} to change`, n.deleted && `${n.deleted} to delete`].filter(Boolean).join(', ')
   const wrong = errors.length > 0 && `Line ${errors[0].line}: ${errors[0].why}${errors.length > 1 ? `, and ${pluralize(errors.length - 1, 'more line')}` : ''}`
   const save = async () => {
-    if (errors.length > 0 || saving) return
+    if (saving) return
+    if (errors.length > 0) return field.current?.focus()
     if (!todo) return onClose()
     setSaving(true)
     try {
@@ -77,8 +78,8 @@ export function TextDialog({
             <p role="status" className={cn('min-w-0 flex-1 text-caption', error || wrong ? 'text-danger' : 'text-fg-muted')}>
               {error || wrong || todo}
             </p>
-            <Button onClick={() => onClose()}>Cancel</Button>
-            <Button variant="primary" disabled={errors.length > 0 || !todo} loading={saving} onClick={() => void save()}>
+            <DialogCancel onClick={() => onClose()} />
+            <Button variant="primary" loading={saving} onClick={() => void save()}>
               Save
             </Button>
           </DialogFooter>

@@ -48,7 +48,7 @@ export function useDeeds(projectId: string | undefined, env: string | undefined)
             onSuccess: (res) => {
               for (const f of res.failed) toast.error(`${f.name}: ${f.error}`)
               const n = res.deployments.length
-              if (n > 0) toast.success(n === 1 && deed.services.length === 1 ? `Deploying ${deed.services[0].name}` : `Deploying ${n} ${n === 1 ? 'service' : 'services'}`)
+              if (n > 0) toast(n === 1 && deed.services.length === 1 ? `Deploying ${deed.services[0].name}` : `Deploying ${n} ${n === 1 ? 'service' : 'services'}`)
             },
           },
         )

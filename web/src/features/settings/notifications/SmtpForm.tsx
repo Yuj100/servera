@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogFooter } from '@/components/ui/Dialog'
+import { DialogBack, DialogFooter } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
+import { Form } from '@/components/ui/Form'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
 import { api } from '@/lib/api'
@@ -27,7 +28,7 @@ export function SmtpForm({
   aside,
 }: {
   smtp: NotificationSettings['smtp']
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: () => void
   /** What goes with the actions, as in DialogFooter. */
@@ -60,20 +61,16 @@ export function SmtpForm({
     set(e.target.value)
     tested.clear()
   }
-  const ready = !!input.host && input.port > 0 && input.port < 65536 && input.from.includes('@') && (!input.username || !!password || kept)
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        tested.run('test')
-      }}
+      onSend={() => tested.run('test')}
     >
-      <Field label="Host" htmlFor="smtp-host">
+      <Field label="Host" htmlFor="smtp-host" wants={!input.host && 'Enter the host'}>
         <Input id="smtp-host" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="smtp.example.com" value={host} onChange={edit(setHost)} />
       </Field>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Port" htmlFor="smtp-port">
+        <Field label="Port" htmlFor="smtp-port" wants={!(input.port > 0 && input.port < 65536) && 'From 1 to 65535'}>
           <Input id="smtp-port" inputMode="numeric" autoComplete="off" value={port} onChange={edit((v) => setPort(v.replace(/\D/g, '')))} />
         </Field>
         <Field label="Security" htmlFor="smtp-tls">
@@ -89,24 +86,24 @@ export function SmtpForm({
       <Field label="Username" htmlFor="smtp-user">
         <Input id="smtp-user" autoComplete="off" autoCapitalize="none" spellCheck={false} value={username} onChange={edit(setUsername)} />
       </Field>
-      <Field label="Password" htmlFor="smtp-pass">
+      <Field label="Password" htmlFor="smtp-pass" wants={!!input.username && !password && !kept && 'Enter the password'}>
         <Input id="smtp-pass" type="password" autoComplete="new-password" placeholder={kept ? 'Unchanged' : undefined} value={password} onChange={edit(setPassword)} />
       </Field>
-      <Field label="From" htmlFor="smtp-from" hint={me && `The test goes to ${me}.`}>
+      <Field label="From" htmlFor="smtp-from" wants={!input.from.includes('@') && 'Enter an address'} hint={me && `The test goes to ${me}.`}>
         <Input id="smtp-from" type="email" autoComplete="off" placeholder="servera@example.com" value={sender} onChange={edit(setFrom)} />
       </Field>
       {tested.problem && <ProblemNote problem={tested.problem.is} raw={tested.problem.raw} />}
       <DialogFooter over={over} aside={aside}>
-        <Button onClick={onBack}>{backLabel}</Button>
+        <DialogBack label={backLabel} onClick={onBack} />
         {tested.problem?.raw && (
           <Button disabled={tested.busy} onClick={() => tested.run('anyway')}>
             Save Anyway
           </Button>
         )}
-        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Sent" loading={tested.busy} disabled={!ready}>
+        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Sent" loading={tested.busy}>
           Test and Save
         </DoneButton>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

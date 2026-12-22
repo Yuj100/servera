@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dot } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogFooter } from '@/components/ui/Dialog'
+import { Form, Wanted } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { OptionList } from '@/components/ui/PickList'
 import { Ext, Steps } from '@/components/ui/Steps'
@@ -13,10 +14,9 @@ import { tokenProblem, type Lookup, type useChat } from './useTelegram'
 export function BotForm({ token, onToken, lookup, onBack, onContinue }: { token: string; onToken: (v: string) => void; lookup: Lookup; onBack: () => void; onContinue: () => void }) {
   const [asked, setAsked] = useState(false)
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
+      onSend={() => {
         setAsked(true)
         if (lookup.data?.bot) onContinue()
         else if (lookup.data || lookup.isError) void lookup.refetch()
@@ -32,11 +32,11 @@ export function BotForm({ token, onToken, lookup, onBack, onContinue }: { token:
       <TokenField token={token} onToken={onToken} error={tokenProblem(token, asked, lookup)} onAsked={() => setAsked(true)} />
       <DialogFooter>
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" disabled={!token.trim()} loading={lookup.isFetching && !lookup.data?.bot}>
+        <Button type="submit" variant="primary" loading={lookup.isFetching && !lookup.data?.bot}>
           Continue
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -48,7 +48,7 @@ export function NewToken({ token, onToken, lookup }: { token: string; onToken: (
 
 function TokenField({ token, onToken, saved, error, onAsked }: { token: string; onToken: (v: string) => void; saved?: boolean; error?: string; onAsked: () => void }) {
   return (
-    <Field label="Bot token" htmlFor="channel-bot" error={error}>
+    <Field label="Bot token" htmlFor="channel-bot" error={error} wants={!saved && !token.trim() && 'Paste the token'}>
       <Input
         id="channel-bot"
         type="password"
@@ -83,7 +83,7 @@ export function Chats({ label, lookup, choice, current }: { /** Shown over the l
     return (
       <div className="flex flex-col gap-3">
         {unlisted && <p className="text-body text-fg-muted">{d?.problem ? inOneLine(d.problem) : 'Another program reads this bot’s messages, so its chats cannot be listed.'}</p>}
-        <Field label="Chat ID" htmlFor="channel-chat" hint="A number such as -1001234567890, or a public channel’s @name.">
+        <Field label="Chat ID" htmlFor="channel-chat" wants={!chat?.id && 'Enter an ID'} hint="A number such as -1001234567890, or a public channel’s @name.">
           <Input
             id="channel-chat"
             spellCheck={false}
@@ -109,21 +109,23 @@ export function Chats({ label, lookup, choice, current }: { /** Shown over the l
           {label}
         </p>
       )}
-      {chats.length > 0 ? (
-        <OptionList
-          label="Chat"
-          value={chat?.id}
-          onChange={(id) => pick(chats.find((c) => c.id === id) ?? null)}
-          options={chats.map((c) => ({ value: c.id, title: c.title || c.id, kind: c.type && TYPE[c.type] }))}
-        />
-      ) : (
-        bot && (
-          <p role="status" className="flex min-h-11 items-center gap-2.5 text-body">
-            <Dot tone="warning" className="animate-pulse-dot" />
-            Waiting for a message to @{bot.username}
-          </p>
-        )
-      )}
+      <Wanted wants={!!bot && !chat?.id && (chats.length > 0 ? 'Choose a chat' : 'Send the bot a message first')}>
+        {chats.length > 0 ? (
+          <OptionList
+            label="Chat"
+            value={chat?.id}
+            onChange={(id) => pick(chats.find((c) => c.id === id) ?? null)}
+            options={chats.map((c) => ({ value: c.id, title: c.title || c.id, kind: c.type && TYPE[c.type] }))}
+          />
+        ) : (
+          bot && (
+            <p role="status" className="flex min-h-11 items-center gap-2.5 text-body">
+              <Dot tone="warning" className="animate-pulse-dot" />
+              Waiting for a message to @{bot.username}
+            </p>
+          )
+        )}
+      </Wanted>
       {bot && (
         <p className="text-body text-fg-muted">
           {chats.length > 0 && 'Not here? '}

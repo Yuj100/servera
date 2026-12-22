@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Box, Ellipsis, FolderKanban, HardDrive, Layers, type LucideIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -52,10 +51,9 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
   const pressed = useRef(-DOUBLE_CLICK)
   const end = useMutation({
     mutationFn: (d: Deleted) => api.deleteForGood(d.id),
-    onSuccess: (_r, d) => {
+    onSuccess: () => {
       setAsking(false)
       gone()
-      toast.success(`${d.name} is gone for good`)
       void qc.invalidateQueries({ queryKey: keys.deleted })
     },
   })

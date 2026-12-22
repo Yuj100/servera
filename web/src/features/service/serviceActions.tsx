@@ -27,9 +27,9 @@ export interface ServiceAction {
 /**
  * What can be done to a service now, in one order and with one set of words, for its page's menu, a
  * right-click on its card, and Search. `dialogs` has to be rendered beside whatever shows them.
- * `shown`: the service is in view and shows what became of it, so no message has to.
+ * What became of it is seen where the service is in view; `elsewhere`, a message says it.
  */
-export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { shown = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
+export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { elsewhere = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
   const { service, config, deployment: d, state, failed } = node
   const cron = !!runsWith(node).deploy.cronSchedule
   const navigate = useNavigate()
@@ -41,13 +41,10 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
   const stopped = useRef('') // the deployment already told to stop: a double click tells it once
-  const say = (what: string) => {
-    if (!shown) toast.success(what)
-  }
   const wake = useMutation({
     mutationFn: () => api.wakeService(service.id, environmentId),
     onSuccess: () => {
-      toast.success(`${service.name} is waking up`)
+      if (elsewhere) toast(`${service.name} is waking up`)
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, environmentId) })
     },
   })
@@ -83,7 +80,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
           label: 'Redeploy',
           icon: <RedeployIcon />,
           pending: redeploy.isPending,
-          run: () => redeploy.mutate({ id: failed.id, serviceId: service.id }, { onSuccess: () => say(`Redeploying ${service.name}`) }),
+          run: () => redeploy.mutate({ id: failed.id, serviceId: service.id }, { onSuccess: () => void (elsewhere && toast(`Redeploying ${service.name}`)) }),
         })
       } else if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
       if (d) {
@@ -93,7 +90,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
           icon: off ? <Play /> : <RedeployIcon />,
           button: off ? 'main' : undefined,
           pending: redeploy.isPending,
-          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${off ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => void (elsewhere && toast(`${off ? 'Starting' : 'Redeploying'} ${service.name}`)) }),
         })
       }
     }
@@ -131,7 +128,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
               {
                 onSuccess: () => {
                   setAsk(null)
-                  say(`${service.name} stopped`)
+                  if (elsewhere) toast.success(`${service.name} stopped`)
                 },
                 onError: () => (stopped.current = ''),
               },

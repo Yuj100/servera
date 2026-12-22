@@ -10,7 +10,8 @@ only when we are ready to migrate real projects (M12).
 
 **Now: public preview.** What each release brought is in the [changelog](../CHANGELOG.md).
 
-Status: ✅ done · 🚧 in progress · ⏳ next · ○ planned
+Status: ✅ done · 🚧 in progress · ○ planned. A line without a mark is part of a milestone's first plan and is
+built, except in M12 and M13, which are still to do. A milestone with something open in it is in progress.
 
 ---
 
@@ -48,7 +49,7 @@ A milestone is done only when all of these hold:
 
 Servera is an open-source alternative to Railway for anyone who runs their own servers. 1.0 is
 the release people can bet a business on: what it does, it does reliably, and upgrading never
-loses data. The release candidates move toward it on four tracks; 1.0 ships when every ○ below is ✅.
+loses data. The release candidates move toward it on three tracks; 1.0 ships when every ○ below is ✅.
 
 **Reliability**
 - ✅ Upgrades from the previous release tested on every release (`scripts/upgrade-path-test.sh`);
@@ -65,8 +66,6 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
 **Adoption**
 - ✅ One-command install, checked on Hetzner, DigitalOcean and Vultr
 - ✅ A documentation site built from `docs/`, searchable: [docs.servera.build](https://docs.servera.build)
-- ✅ A short demo of the first deploy, from install to a running app: 38 seconds of a real run on
-  a fresh server ([README](../README.md#quick-start))
 - ✅ The repository in the `servera-build` organization, with the Go module, the images and the
   release feed renamed before the stability promise; old images kept
   ([ADR 0074](adr/0074-github-organization.md))
@@ -161,33 +160,33 @@ in `servera-build/ios`.
 - ✅ Core ADRs 0003-0009 (stack, orchestration, edge/TLS, builds, durability, state, networking)
 - ✅ License: Apache-2.0 ([ADR 0010](adr/0010-license.md))
 - ✅ Threat model v1 ([security model](architecture/security.md))
-- ○ Product name/domain registration
+- ✅ The name and its domain, servera.build
 
 **Exit:** all core ADRs accepted; architecture overview reviewed.
 
-## M1: Engineering foundation
+## M1: Engineering foundation ✅
 
 - Monorepo layout, Go workspace, web app workspace, shared API schema
-- CI: lint, unit and integration tests, build, container images, SBOM, dependency and secret scanning
+- CI: lint, unit and integration tests, build, container images, SBOM, dependency scanning
 - Local dev environment: one command brings up the control plane, an agent, the edge proxy,
-  a registry and a builder on Docker; an Ubuntu 26.04 VM acts as a "remote node"
+  object storage and a builder on Docker; an Ubuntu 26.04 VM acts as a "remote node"
 - Release process: semantic versioning, signed artifacts, changelog
 - Contributor docs: `CONTRIBUTING.md`, code style, commit conventions, `SECURITY.md`
 
 **Exit:** a fresh clone runs the full stack locally with one command, CI enforces quality gates.
 
-## M2: Node agent and container runtime
+## M2: Node agent and container runtime ✅
 
 - Agent enrollment with one-time join token → mTLS identity; agent dials out to the control plane
 - Container lifecycle: create, start, stop, replace (zero-downtime), restart policies, resource limits
-- Volumes: create, attach, resize, usage reporting
+- Volumes: create, attach, usage reporting
 - Health checks, crash detection, OOM detection, event stream to the control plane
 - Log shipping and metrics collection per container
 - Reconciliation: the agent converges to the desired state it receives, survives restarts and network loss
 
 **Exit:** the control plane can run, update and roll back a container on a remote node without downtime.
 
-## M3: Control plane
+## M3: Control plane 🚧
 
 - Data model: workspace → project → environment → service → deployment; volumes; variables
 - Users, teams, roles (owner/admin/member/viewer), API tokens, sessions; ✅ two-step sign-in with
@@ -199,7 +198,8 @@ in `servera-build/ios`.
   ([ADR 0043](adr/0043-workspace-members-and-invitations.md)); ○ more than one installation administrator
 - Desired-state store and scheduler (which node runs what): node capacity, placement rules,
   draining a node, moving services and volumes between nodes
-- Control-plane state is replicated and backed up; the platform survives the loss of any single node once there are three or more
+- ✅ Control-plane state backed up every day, here and elsewhere, with a tested way back
+  ([guide](guides/disaster-recovery.md)); ○ replicated, so that the loss of its own server stops nothing
 - Durable job queue for builds, deploys, backups
 - Variables: service, shared, references (`${{Postgres.DATABASE_URL}}`), encrypted at rest
 - Environments: create, clone, delete; staged changes and "deploy" commit model
@@ -208,21 +208,21 @@ in `servera-build/ios`.
 
 **Exit:** every operation available through the API, authorized, audited and covered by tests.
 
-## M4: Build pipeline
+## M4: Build pipeline ✅
 
 - GitHub App: install, repo access, push and PR webhooks, commit statuses
 - Builders: Railpack (zero-config), Dockerfile, static sites ([ADR 0048](adr/0048-static-builder.md)), prebuilt image (public and private registries, [ADR 0050](adr/0050-private-registries.md))
 - Monorepo support: root directory (a push deploys only when it changes it, [ADR 0078](adr/0078-root-directory-watch-scope.md)), watch paths, both with the repository's folders offered
 - Build cache, build logs streamed live, build timeouts and resource limits
-- Internal registry with garbage collection
+- Built images copied between servers and cleaned up ([ADR 0031](adr/0031-surviving-a-node-loss.md)); no registry to run
 - Deploy on push, wait-for-CI, manual deploys, rollbacks, pre-deploy commands
 
 **Exit:** pushing to GitHub builds and deploys any of our 12 current projects locally.
 
-## M5: Networking and edge
+## M5: Networking and edge 🚧
 
 - Edge proxy with automatic TLS; generated domains (`<service>.<base-domain>`)
-- 🚧 Custom domains with on-demand certificates; ✅ DNS and certificate checks with the record to create ([guide](guides/domains.md)); ✅ set up through Cloudflare's API with Move Back ([ADR 0023](adr/0023-cloudflare-dns.md)); ○ bring your own Domain Connect template (no stored DNS credential, approval on the provider's screen; after M12); ○ other DNS providers' APIs; wildcard support
+- ✅ Custom domains with on-demand certificates; ✅ wildcards ([ADR 0061](adr/0061-wildcard-domains.md)); ✅ DNS and certificate checks with the record to create ([guide](guides/domains.md)); ✅ set up through Cloudflare's API with Move Back ([ADR 0023](adr/0023-cloudflare-dns.md)); ○ bring your own Domain Connect template (no stored DNS credential, approval on the provider's screen; after M12); ○ other DNS providers' APIs
 - Private networking between a project's services with internal DNS names
 - Cross-node encrypted mesh
 - ✅ TCP proxies for databases and non-HTTP services ([guide](guides/tcp-proxy.md))
@@ -233,12 +233,12 @@ in `servera-build/ios`.
 
 **Exit:** a service is reachable on a custom domain with valid TLS and talks privately to its database on another node.
 
-## M6: Data services and backups
+## M6: Data services and backups 🚧
 
 - One-click Postgres, MySQL, Redis, MongoDB with sensible defaults and volumes
 - ✅ Continuous WAL archiving and point-in-time recovery for Postgres; ✅ binlog-based for MySQL and
   MariaDB ([ADR 0036](adr/0036-mysql-point-in-time-recovery.md))
-- Optional replicas on another node with automatic failover (high availability)
+- 🚧 A standby on another node with automatic takeover, for Postgres (M12.5)
 - Scheduled backups to S3-compatible storage / SFTP (Hetzner Storage Box), 3-2-1 policy, retention, encryption
 - ✅ One-click restore into the same or a new service; ✅ restore drills run automatically and alert on failure
 - ✅ Backups of app volumes, scheduled, off-site and restorable ([ADR 0035](adr/0035-volume-backups.md));
@@ -253,38 +253,36 @@ in `servera-build/ios`.
 **Exit:** a node is destroyed in a drill; its databases fail over or are restored to the last
 second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 
-## M7: Observability and alerting
+## M7: Observability and alerting ✅
 
-- ✅ Logs: deploy, build, HTTP (in memory, 24 h) with search and filters; ⏳ retention/archiving
+- ✅ Logs: deploy, build and what apps print, kept centrally with search and filters
+  ([ADR 0020](adr/0020-central-log-store.md)); requests, the newest in memory
 - ✅ Metrics: CPU and memory per service, CPU/memory/disk/load per node, stored per minute for 7 days
-  (✅ HTTP metrics 24 h); ⏳ network throughput
+  (HTTP metrics 24 h), and what a service sends and receives
 - ✅ Monitors and alerts through project webhooks and installation-wide channels: Slack, Discord, Telegram,
   email, signed webhooks ([alerts](guides/alerts.md))
 - ✅ Platform alerts: node offline, disk low, memory pressure, failed control-plane backup
 - ✅ One state for a service and one list of what needs a person, for the dashboard, the apps, the CLI
-  and agents ([ADR 0101](adr/0101-one-state-one-list.md), [guide](guides/needs.md)); ◐ its place on
-  every screen
+  and agents ([ADR 0101](adr/0101-one-state-one-list.md), [guide](guides/needs.md)), at the end of the
+  bar on every page
 - Platform self-monitoring: control plane, agents, edge, disks, RAID, backups
 
 **Exit:** a crashing service, a full disk or a failed backup raises an alert within a minute.
 
-## M8: Dashboard
+## M8: Dashboard ✅
 
-- Design system based on the reference designs (to be provided)
-- Project canvas, service panels, deployments, variables, domains, metrics, logs, settings
+- ✅ [The experience design](design/experience.md), one for the dashboard and the apps
+- The map of a project, and a page each for services, deployments, logs, Health and settings
 - Real-time updates, keyboard navigation, accessibility (WCAG 2.2 AA)
 - Onboarding: first project from a GitHub repo in under two minutes (✅ a new installation begins
-  with the field that deploys a repository, an image or a template in one step); ✅ welcome steps after setup and a
-  setup checklist on Projects, read from the real state
+  with the field that deploys a repository, an image or a template in one step)
 - ✅ Brand mark, favicon and app icons, with the opening animation and loader ([ADR 0024](adr/0024-brand-mark.md))
-- ○ GitHub as "Connect GitHub": one button that creates this installation's private GitHub App
-  and goes straight on to installing it, in words that say what happens (a self-hosted server
-  cannot share one central app, so each installation registers its own); today it reads as
-  "Create GitHub App" and stops after creation
+- ✅ **Connect GitHub** creates this installation's private GitHub App and goes straight on to installing it
+  ([guide](guides/github.md#set-up-one-click))
 
 **Exit:** every M2-M7 capability is usable from the dashboard; usability-tested with real projects.
 
-## M9: CLI, config as code and agent tooling
+## M9: CLI, config as code and agent tooling 🚧
 
 - ✅ CLI: login, link, up, deploy, logs, variables, run commands with project env, shell into service,
   database shells, backups, PITR; command names and flags follow the Railway CLI
@@ -293,14 +291,13 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - ✅ Config as code: `servera config pull/plan/apply` with `servera.json`, and `railway.json`/`railway.toml`
   honoured at build time ([guide](guides/config-as-code.md), [ADR 0013](adr/0013-config-as-code.md))
 - ✅ `service files` / `volume files` browse and download
-- ⏳ Webhooks ✅ (see M7), API SDK (its OpenAPI document covers every route but the live streams,
-  [ADR 0046](adr/0046-openapi-from-declared-routes.md), and each installation serves it at
-  `/api/v1/openapi.json`)
+- ✅ An OpenAPI document of every route but the live streams, served by each installation at
+  `/api/v1/openapi.json` ([ADR 0046](adr/0046-openapi-from-declared-routes.md)); ○ an SDK
 - Remaining Railway CLI/MCP gaps are tracked in the [parity matrix](research/railway-cli-mcp-parity.md)
 
 **Exit:** an AI agent can create, deploy and debug a project end to end with the MCP server.
 
-## M10: Railway importer
+## M10: Railway importer 🚧
 
 - Read a Railway project through Railway's public API: services, sources, build/deploy settings,
   variables and references, domains, volumes, cron, health checks, replicas
@@ -311,7 +308,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.
 
-## M11: Installer and operations
+## M11: Installer and operations 🚧
 
 - ✅ One-line installer for Ubuntu 24.04/26.04 LTS (single node), join command for extra nodes;
   ✅ offline installs and internal TLS; ✅ tested on a fresh Ubuntu 26.04 VM (`scripts/vm-install-test.sh`)
@@ -335,7 +332,7 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 
 **Exit:** a clean Ubuntu VM goes from zero to a working Servera in one command; upgrade and DR drills pass.
 
-## M12: Production rollout (our own projects)
+## M12: Production rollout (our own projects) 🚧
 
 - 🚧 Buy the server: AX42-1 in FSN1 ordered 2026-12-08, Storage Box BX11 in HEL1 ([ADR 0001](adr/0001-hosting-provider.md))
 - Install with the M11 installer, configure off-site backups
@@ -392,7 +389,7 @@ Adding servers should mean a lost server does not take the apps down, not only m
 **Exit:** killing any node other than the control plane's leaves stateless services answering (with
 replicas) or back within minutes (without), and Postgres with a replica fails over without data loss.
 
-## M13: Scale-out drill
+## M13: Scale-out drill ○
 
 - Add a second node (e.g. a Hetzner Server Auction box) to the production installation
 - Move services and a volume between nodes, add a database replica, drain a node for maintenance

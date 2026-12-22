@@ -95,7 +95,7 @@ api POST "$PGB/extensions?$E" '{"name":"pgcrypto","install":true}' >/dev/null
 expect "an extension installs" "$(api GET "$PGB/extensions?$E" | json '[e["installed"] is not None for e in d if e["name"]=="pgcrypto"][0]')" "True"
 api POST "$PGB/extensions?$E" '{"name":"pgcrypto","install":false}' >/dev/null
 expect "and is removed" "$(api GET "$PGB/extensions?$E" | json '[e["installed"] is None for e in d if e["name"]=="pgcrypto"][0]')" "True"
-expect "a vacuum runs" "$(api POST "$PGB/actions?$E" '{"action":"vacuum"}' | json 'd["message"]')" "Vacuumed and analyzed."
+expect "a vacuum runs" "$(api POST "$PGB/actions?$E" '{"action":"vacuum"}' | json 'd["message"]')" "Vacuumed and analyzed"
 
 step "Redis"
 api POST "$RDB/key?$E" "{\"op\":\"create\",\"key\":\"$(hex user:1)\",\"value\":\"{\\\"name\\\":\\\"Ada\\\"}\"}" >/dev/null

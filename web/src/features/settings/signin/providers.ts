@@ -131,21 +131,6 @@ export function requestOf(preset: Preset, f: ProviderFields, p?: SignInProvider)
   }
 }
 
-/** Whether everything it asks for is there; a provider that exists keeps a secret and metadata that are left empty. */
-export function complete(preset: Preset, f: ProviderFields, p?: SignInProvider): boolean {
-  const client = [f.clientId, f.secret || (p?.hasSecret && 'kept')]
-  const asked: Record<Preset, Array<string | false | undefined>> = {
-    google: client,
-    microsoft: [f.tenant, ...client],
-    okta: [f.okta, ...client],
-    keycloak: [f.keycloak, f.realm, ...client],
-    github: [],
-    oidc: [f.issuer, ...client],
-    saml: [f.pasted ? f.metadata || (p?.hasSamlMetadata && 'kept') : f.metadataUrl],
-  }
-  return [f.name, ...asked[preset]].every((v) => v && v.trim())
-}
-
 /** Where a provider is, for telling two of a kind apart: "acme.okta.com". */
 export function whereOf(p: SignInProvider): string {
   if (p.kind === 'github') return 'This Servera’s GitHub App'

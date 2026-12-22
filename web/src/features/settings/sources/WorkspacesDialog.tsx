@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { PickList, Tick } from '@/components/ui/PickList'
 import { api, errorMessage } from '@/lib/api'
@@ -59,7 +59,7 @@ export function WorkspacesDialog({
           </PickList>
           {save.error && <ErrorState message={errorMessage(save.error)} />}
           <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+            <DialogCancel onClick={() => onOpenChange(false)} />
             <Button type="submit" variant="primary" loading={save.isPending}>
               Save
             </Button>

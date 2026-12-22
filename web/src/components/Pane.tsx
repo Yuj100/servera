@@ -285,7 +285,7 @@ export function SettingsFrame({
 export function BackHeader({ title, to, action }: { title: ReactNode; to: LinkProps; action?: ReactNode }) {
   return (
     <header className="mb-5 flex min-h-9 items-center gap-1">
-      <BackArrow to={to} className="-ml-2" />
+      <BackArrow to={to} className="-ml-2.5" />
       <h1 className="min-w-0 flex-1 truncate text-subtitle font-semibold tracking-[-0.01em]">{title}</h1>
       {action}
     </header>

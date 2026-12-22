@@ -17,7 +17,7 @@ import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
-import { useNow } from '@/lib/useNow'
+import { useRunning } from '@/lib/useNow'
 import { brokenNow, canGoAnyway, imageOf, isStopped, problemOf, reasonOf, runningSince, titleOf, waitsFor, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
@@ -54,7 +54,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   // What came while the page was open rises into its place; what was there when it opened does not.
   const [there, setThere] = useState<Set<string> | null>(null)
   if (!there && list.data) setThere(new Set(list.data.map((d) => d.id)))
-  const now = useNow(rows.some((d) => isInProgress(d.status)) ? 1000 : 30_000)
+  const now = useRunning(rows.some((d) => isInProgress(d.status)) ? 1000 : 30_000)
   // The same image or commit again, by another person or in another way: that tells the rows apart.
   const told = useMemo(() => {
     const by = (d: Deployment) => d.triggeredBy ?? undefined // whose name may still be on its way
@@ -66,7 +66,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: scrolling() }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
-  if (failure) return <PageError error={failure} onRetry={() => void list.refetch()} className="h-full" />
+  if (failure) return <PageError page error={failure} onRetry={() => list.refetch()} />
   if (!list.data) {
     return (
       <Page>
@@ -188,8 +188,8 @@ function DeploymentRow({ d, title, who, broken, stopped, now, fresh, menu, onOpe
 
 /** Only what is not simply past has a dot; the place of the dot stays, so the titles stand in one line. */
 function Mark({ d, tone }: { d: Deployment; tone?: 'danger' | 'warning' }) {
-  if (d.status === 'active') return <Dot tone="success" />
-  if (isInProgress(d.status)) return <Dot tone="warning" className="animate-pulse-dot" />
+  if (d.status === 'active') return <Dot tone="success" className="is-now" />
+  if (isInProgress(d.status)) return <Dot tone="warning" className="is-now animate-pulse-dot" />
   if (tone) return <Dot tone={tone} label={tone === 'danger' ? 'Failed' : 'Held back'} />
   return <span className="size-2" />
 }

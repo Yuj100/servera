@@ -52,10 +52,12 @@ export function BackupsPane() {
   const noOverview = useFailure(overview)
   const noTarget = useFailure(target)
   const failure = noOverview ?? noTarget
+  const noCover = useFailure(cover)
+  const noOwn = useFailure(own)
   if (failure) {
     return <PageError title="Backups could not be read" error={failure} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
   }
-  if (!overview.data || !target.data || cover.isPending || own.isPending) return <SkeletonRows rows={4} />
+  if (!overview.data || !target.data || (cover.isPending && !noCover) || (own.isPending && !noOwn)) return <SkeletonRows rows={4} />
 
   const o = overview.data
   const t = target.data.target ?? null
@@ -117,8 +119,8 @@ export function BackupsPane() {
           ),
         }
       : { id: 'kit', row: <Row title="Recovery kit" value={o.kitSavedAt ? `Saved ${absoluteDate(o.kitSavedAt)}` : 'Not saved'} onPress={() => show('kit')} /> },
-    cover.isError && !cover.data
-      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={cover.refetch} /> }
+    noCover
+      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={noCover} onRetry={cover.refetch} /> }
       : {
           id: 'coverage',
           tone: all.tone,
@@ -137,8 +139,8 @@ export function BackupsPane() {
             />
           ),
         },
-    own.isError && !own.data
-      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={own.refetch} /> }
+    noOwn
+      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={noOwn} onRetry={own.refetch} /> }
       : {
           id: 'own',
           tone: mine.note ? 'danger' : undefined,
@@ -223,7 +225,6 @@ function RemoveDialog({ open, onOpenChange, target }: { open: boolean; onOpenCha
     mutationFn: api.deleteBackupTarget,
     onSuccess: () => {
       onOpenChange(false)
-      toast.success(`${name} removed`)
       for (const k of [keys.backupTarget, keys.backupOverview]) void qc.invalidateQueries({ queryKey: k })
     },
   })

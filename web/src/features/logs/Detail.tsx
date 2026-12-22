@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import { useEffect, useId, type ReactNode } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -31,7 +31,7 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
       <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3 sm:px-6')}>
         {!beside && (
           <IconButton label="Back" tooltip={false} onClick={onClose}>
-            <ArrowLeft className="size-[18px]" />
+            <ChevronLeft className="size-5" />
           </IconButton>
         )}
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold tabular-nums">{title}</h2>

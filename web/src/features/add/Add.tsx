@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus } from 'lucide-react'
+import { ChevronLeft, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
 import { ImportRailwayDialog } from '@/features/projects/ImportRailwayDialog'
 import { errorMessage } from '@/lib/api'
@@ -190,7 +190,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
       <div className="flex h-16 shrink-0 items-center gap-3.5 px-5">
         {trail.length > 1 ? (
           <button type="button" aria-label="Back" onClick={back} className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-            <ArrowLeft className="size-5 stroke-[1.75]" />
+            <ChevronLeft className="size-5" />
           </button>
         ) : (
           <Plus aria-hidden className="size-5 shrink-0 text-fg-subtle" />

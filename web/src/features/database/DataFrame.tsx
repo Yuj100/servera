@@ -1,4 +1,4 @@
-import { ArrowLeft, RotateCw } from 'lucide-react'
+import { ChevronLeft, RotateCw } from 'lucide-react'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from '@/components/ui/IconButton'
@@ -59,7 +59,7 @@ export function BackLine({ label, name, onBack }: { label: string; name: string;
   return (
     <span data-instead className="flex min-w-0 items-center gap-1">
       <IconButton label={label} className="-ml-2.5" tooltip={false} onClick={onBack}>
-        <ArrowLeft className="size-[18px]" />
+        <ChevronLeft className="size-5" />
       </IconButton>
       <h2 className="truncate text-subtitle font-semibold">{name}</h2>
     </span>

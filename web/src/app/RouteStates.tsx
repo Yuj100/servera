@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { isAway, isOffline, OFFLINE, fullSentence } from '@/features/auth/words'
 import { api, errorMessage, isApiError } from '@/lib/api'
+import { giveFocusBack } from '@/lib/focus'
 
 export function NotFound() {
   return (
@@ -98,10 +99,15 @@ function Away({ unsure = false, onBack }: { unsure?: boolean; onBack: () => Prom
       document.removeEventListener('visibilitychange', look)
     }
   }, [unsure, tries, knocking, knock])
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    // It could not be pressed for a moment, which took the focus from it.
+    if (byHand && !knocking && button.current) giveFocusBack(button.current)
+  }, [byHand, knocking])
   if (unsure && tries === 0) return <AuthLayout />
   return (
     <AuthLayout title="Cannot Reach Servera" line={offline && OFFLINE}>
-      <Button variant="primary" size="lg" className="w-full" loading={knocking && byHand} onClick={() => knock(true)}>
+      <Button ref={button} variant="primary" size="lg" className="w-full" loading={knocking && byHand} onClick={() => knock(true)}>
         Try Again
       </Button>
     </AuthLayout>

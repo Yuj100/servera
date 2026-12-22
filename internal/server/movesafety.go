@@ -99,10 +99,11 @@ func (s *Server) moveImage(ctx context.Context, sv Service, envID uuid.UUID, ins
 
 // takeUpdatedImage makes a database's settings name this release's build of its image, as
 // Settings → Database → Update does; the move's deployment then runs it.
-func (s *Server) takeUpdatedImage(ctx context.Context, sv Service, envID uuid.UUID, inst ServiceInstance, image string, by *uuid.UUID) error {
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
-	if err := s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg); err != nil {
+func (s *Server) takeUpdatedImage(ctx context.Context, sv Service, envID uuid.UUID, image string, by *uuid.UUID) error {
+	if _, err := s.store.ChangeInstanceConfig(ctx, sv.ID, envID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
+		return nil
+	}); err != nil {
 		return err
 	}
 	var ws *uuid.UUID

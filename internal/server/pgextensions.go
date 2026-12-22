@@ -220,32 +220,22 @@ func effectiveConfig(sv Service, cfg model.ServiceConfig) model.ServiceConfig {
 }
 
 // declareExtension adds (or removes) an extension from a service's declared list.
-func (s *Server) declareExtension(ctx context.Context, sv Service, envID uuid.UUID, name string, on bool) (model.ServiceConfig, model.ServiceConfig, error) {
-	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
-	if err != nil {
-		return model.ServiceConfig{}, model.ServiceConfig{}, err
-	}
-	before := inst.Config
-	cfg := inst.Config
-	db := model.DatabaseConfig{}
-	if cfg.Database != nil {
-		db.Extensions = append(db.Extensions, cfg.Database.Extensions...)
-	}
-	has := slices.Contains(db.Extensions, name)
-	switch {
-	case on && !has:
-		db.Extensions = append(db.Extensions, name)
-		sort.Strings(db.Extensions)
-	case !on && has:
+func (s *Server) declareExtension(ctx context.Context, sv Service, envID uuid.UUID, name string, on bool) (model.ServiceConfig, error) {
+	return s.store.ChangeInstanceConfig(ctx, sv.ID, envID, func(cfg *model.ServiceConfig) error {
+		if cfg.Database == nil {
+			cfg.Database = &model.DatabaseConfig{}
+		}
+		db := cfg.Database
 		db.Extensions = slices.DeleteFunc(db.Extensions, func(e string) bool { return e == name })
-	default:
-		return before, cfg, nil
-	}
-	cfg.Database = &db
-	if len(db.Extensions) == 0 {
-		cfg.Database = nil
-	}
-	return before, cfg, s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg)
+		if on {
+			db.Extensions = append(db.Extensions, name)
+			sort.Strings(db.Extensions)
+		}
+		if len(db.Extensions) == 0 && db.Pooling == nil {
+			cfg.Database = nil
+		}
+		return nil
+	})
 }
 
 // pgInstallExtension declares an extension and creates it; one that loads at start waits for the
@@ -261,19 +251,19 @@ func (s *Server) pgInstallExtension(ctx context.Context, t *dbTarget, name strin
 	if name == "pg_stat_statements" && strings.Contains(running.Deploy.StartCommand, name) {
 		return "", create()
 	}
-	_, cfg, err := s.declareExtension(ctx, t.sv, t.env.ID, name, true)
+	cfg, err := s.declareExtension(ctx, t.sv, t.env.ID, name, true)
 	if err != nil {
 		return "", err
 	}
 	if p := pgCatalog[name].Preload; p != "" && !strings.Contains(running.Deploy.StartCommand, p) {
 		if !contribPreload[p] && !serveraPostgres(cfg.Source.Image) {
-			_, _, _ = s.declareExtension(ctx, t.sv, t.env.ID, name, false)
+			_, _ = s.declareExtension(ctx, t.sv, t.env.ID, name, false)
 			return "", validationError{fmt.Errorf("%s must be loaded at start, which this database's image cannot do; Servera's PostgreSQL image can", name)}
 		}
 		return "pending-deploy", nil
 	}
 	if err := create(); err != nil {
-		_, _, _ = s.declareExtension(ctx, t.sv, t.env.ID, name, false)
+		_, _ = s.declareExtension(ctx, t.sv, t.env.ID, name, false)
 		return "", err
 	}
 	return "", nil
@@ -288,7 +278,7 @@ func (s *Server) pgRemoveExtension(ctx context.Context, t *dbTarget, name string
 		}
 		return err
 	}
-	_, _, err := s.declareExtension(ctx, t.sv, t.env.ID, name, false)
+	_, err := s.declareExtension(ctx, t.sv, t.env.ID, name, false)
 	return err
 }
 

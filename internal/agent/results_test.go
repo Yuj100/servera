@@ -94,8 +94,8 @@ func TestKnownJobs(t *testing.T) {
 	}
 }
 
-// What stopping the agent broke off is told as that, so the control plane asks again; its own failure
-// stays its own.
+// What stopping the agent or the end of its connection broke off is told as that, so the control plane asks
+// again; its own failure stays its own.
 func TestAStoppedAgentSaysSo(t *testing.T) {
 	got := make(chan protocol.Result, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,8 +121,8 @@ func TestAStoppedAgentSaysSo(t *testing.T) {
 	conn := wire.New(ws)
 	run, stop := context.WithCancel(t.Context())
 	a := &Agent{log: slog.New(slog.DiscardHandler), runCtx: run, requests: map[string]context.CancelFunc{}, finished: map[string]keptResult{}}
-	ask := func() string {
-		ctx, cancel := a.begin(run, "r")
+	ask := func(parent context.Context) string {
+		ctx, cancel := a.begin(parent, "r")
 		a.handleRequest(ctx, cancel, conn, "r", protocol.Request{Kind: "nothing it knows"})
 		select {
 		case res := <-got:
@@ -132,11 +132,16 @@ func TestAStoppedAgentSaysSo(t *testing.T) {
 			return ""
 		}
 	}
-	if e := ask(); e == protocol.AgentRestarted || e == "" {
+	if e := ask(run); e == protocol.AgentRestarted || e == protocol.AgentGone || e == "" {
 		t.Errorf("a failure of its own is told as %q", e)
 	}
+	session, end := context.WithCancel(run)
+	end()
+	if e := ask(session); e != protocol.AgentGone {
+		t.Errorf("an agent whose connection is over says %q", e)
+	}
 	stop()
-	if e := ask(); e != protocol.AgentRestarted {
+	if e := ask(run); e != protocol.AgentRestarted {
 		t.Errorf("a stopped agent says %q", e)
 	}
 }

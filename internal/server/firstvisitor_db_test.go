@@ -98,6 +98,7 @@ type visitAgent struct {
 	asked atomic.Int32
 	last  atomic.Pointer[protocol.CheckPagesRequest]
 	busy  atomic.Bool // with something else: it does not say that it did what it was told
+	mute  atomic.Bool // its server lost its power: the connection stays, and nothing comes
 	told  atomic.Pointer[protocol.DesiredState]
 	did   func(revision int64)
 }
@@ -129,6 +130,13 @@ func (f *visitFixture) agent(t *testing.T, boot string, features []string, pages
 		up = append(up, protocol.WorkloadStatus{Name: workloadName("web", d.ID, 0), DeploymentID: d.ID.String(), State: protocol.StateHealthy, IP: "10.9.0.2"})
 	}
 	send(protocol.TypeNodeStatus, "", protocol.NodeStatus{Workloads: up})
+	go func() { // it is heard every few seconds, without another report: a test may have changed the first
+		for t := time.NewTicker(2 * time.Second); ctx.Err() == nil && !a.mute.Load(); <-t.C {
+			if a.conn.Send(ctx, protocol.TypeLogs, "", []protocol.ShippedLog{}) != nil {
+				return
+			}
+		}
+	}()
 	a.did = func(revision int64) {
 		f.s.hub.mu.Lock() // in what it reported last, which a test may have changed
 		defer f.s.hub.mu.Unlock()
@@ -209,7 +217,7 @@ func (f *visitFixture) opened(path string, n int) protocol.PageCount {
 // watch runs the deployer's last step for the new version and returns both versions afterwards.
 func (f *visitFixture) watch(t *testing.T) (was, is Deployment) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	f.s.deployer.watch(ctx, f.new)
 	if ctx.Err() != nil {
@@ -465,18 +473,20 @@ func TestFirstVisitHoldsWhateverIsPrinted(t *testing.T) {
 }
 
 // A site pushed together with the API it needs: the site is looked at again once the API has ended. Two
-// that wait for each other do not wait for ever.
+// that wait for each other do not wait for ever. What the first look found counts when there is no second.
 func TestFirstVisitWaitsForOthers(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		ends    DeploymentStatus // how the other one ends; "" when it waits itself
 		status  DeploymentStatus
 		visited int32
+		fails   bool // the second look
 	}{
-		"it goes live":          {StatusActive, StatusActive, 2},
-		"it does not help":      {StatusFailed, StatusFailed, 2},
-		"it waits for this one": {"", StatusFailed, 1},
-		"it waits for somebody": {StatusWaiting, StatusFailed, 1},
+		"it goes live":          {StatusActive, StatusActive, 2, false},
+		"it does not help":      {StatusFailed, StatusFailed, 2, false},
+		"it waits for this one": {"", StatusFailed, 1, false},
+		"it waits for somebody": {StatusWaiting, StatusFailed, 1, false},
+		"nobody can look again": {StatusActive, StatusFailed, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newVisitFixture(t)
@@ -500,6 +510,8 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 				out, _ := same(req)
 				if !live.Load() {
 					out.Pages[0].After, out.Pages[0].Broken = 502, true
+				} else if c.fails {
+					return out, errors.New("the version before: its container is not running")
 				}
 				return out, nil
 			})
@@ -516,6 +528,9 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 			if is.Status != c.status || a.asked.Load() != c.visited {
 				t.Errorf("%s (%s), visited %d times", is.Status, is.StatusDetail, a.asked.Load())
 			}
+			if held := is.Status == StatusFailed; is.Check == nil || (is.Check.Result == checkHeld) != held || held && !is.Check.Pages[0].Broken {
+				t.Errorf("check %+v", is.Check)
+			}
 			if log := f.log(t); strings.Contains(log, "/ answers 502 on the new version. Waiting for api, then looking again\n") != (c.visited == 2) {
 				t.Errorf("log:\n%s", log)
 			}
@@ -523,35 +538,138 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 	}
 }
 
-// The agent restarts while it looks: the next one is asked again, and a broken page is still found.
+// The agent restarts while it looks, and the next one too: the third is asked again, and a broken page is
+// still found.
 func TestFirstVisitAgentRestarts(t *testing.T) {
 	t.Parallel()
 	f := newVisitFixture(t)
-	var first *visitAgent
-	started := make(chan struct{})
-	first = f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
-		close(started)
-		return protocol.CheckPagesResult{}, errNoAnswer
-	})
-	go func() {
-		<-started
-		_ = first.conn.Close("the agent restarts")
-	}()
+	broken := func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		out, _ := same(req)
+		out.Pages[0].After, out.Pages[0].Broken = 0, true
+		return out, nil
+	}
+	cutOff := func(boot string) (asked chan struct{}, a *visitAgent) {
+		asked = make(chan struct{})
+		return asked, f.agent(t, boot, withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+			close(asked)
+			return protocol.CheckPagesResult{}, errNoAnswer
+		})
+	}
+	asked, a := cutOff("1")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		<-started
+		<-asked
+		_ = a.conn.Close("the agent restarts")
 		time.Sleep(300 * time.Millisecond)
-		f.agent(t, "2", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
-			out, _ := same(req)
-			out.Pages[0].After, out.Pages[0].Broken = 0, true
-			return out, nil
-		})
+		asked, a = cutOff("2")
+		<-asked
+		_ = a.conn.Close("the agent restarts")
+		time.Sleep(300 * time.Millisecond)
+		f.agent(t, "3", withPageCheck, nil, broken)
 	}()
 	was, is := f.watch(t)
 	<-done
 	if was.Status != StatusActive || is.Status != StatusFailed || is.StatusDetail != "Not switched: / answers nothing on the new version. Visitors still have the version before." {
 		t.Errorf("before %s, new %s: %s", was.Status, is.Status, is.StatusDetail)
+	}
+	if log := f.log(t); strings.Count(log, "Lost the connection to its server. Waiting for it, then opening the pages\n") != 1 {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+// When nobody can look, however often it is tried, the version goes live in the end; but not while its
+// server is away, however long that takes: it would come back with a version nobody has looked at.
+func TestFirstVisitHasPatience(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	ctx := t.Context()
+	a := f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		return protocol.CheckPagesResult{}, errors.New(protocol.AgentRestarted)
+	})
+	var fresh firstVisit
+	if on := f.s.deployer.visit(ctx, f.new, &fresh); !on || fresh.over {
+		t.Fatalf("one cut-off was the end of it: %v, %+v", on, fresh)
+	}
+
+	_ = a.conn.Close("the server is rebooted")
+	for f.s.hub.Online(f.node.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	worn := firstVisit{lost: visitPatience}
+	for range 2 {
+		if on := f.s.deployer.visit(ctx, f.new, &worn); !on || worn.over {
+			t.Fatalf("not waited for its server: %v, %+v", on, worn)
+		}
+	}
+	if _, is := f.both(t); is.Status != StatusDeploying || is.StatusDetail != "Waiting for its server" || is.Check != nil {
+		t.Errorf("%s (%s), check %+v", is.Status, is.StatusDetail, is.Check)
+	}
+
+	f.agent(t, "2", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		return protocol.CheckPagesResult{}, errors.New(protocol.AgentRestarted)
+	})
+	if on := f.s.deployer.visit(ctx, f.new, &worn); !on || !worn.over {
+		t.Fatalf("still tried: %v, %+v", on, worn)
+	}
+	if _, is := f.both(t); is.StatusDetail != "" || is.Check == nil || is.Check.Result != checkSkipped || is.Check.Why != "The server did not stay connected." {
+		t.Errorf("%q, check %+v", is.StatusDetail, is.Check)
+	}
+}
+
+// A lost server's services run elsewhere (ADR 0031) also when a new version waits there to be looked at.
+func TestLostServerIsNotWaitedForByRecovery(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	a := f.agent(t, "1", withPageCheck, nil, same)
+	if !f.s.newerDeploymentPending(t.Context(), f.old) {
+		t.Error("the new version is not seen on its way")
+	}
+	_ = a.conn.Close("the server is lost")
+	for f.s.hub.Online(f.node.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.s.newerDeploymentPending(t.Context(), f.old) {
+		t.Error("the version before stays down for one that waits for the lost server")
+	}
+}
+
+// A server that loses its power closes no connection. That is not a visit that took too long: it is made
+// again when the server is back. One that is there and does not answer is not asked twice.
+func TestFirstVisitWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
+	for name, mute := range map[string]bool{"its server is silent": true, "it takes too long": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVisitFixture(t)
+			asked, back := make(chan struct{}), make(chan struct{})
+			a := f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+				close(asked)
+				return protocol.CheckPagesResult{}, errNoAnswer
+			})
+			go func() {
+				defer close(back)
+				<-asked
+				if !mute {
+					return
+				}
+				const late = 20 * time.Second // when the visit's time is up, the hub still counts it as connected
+				time.Sleep(late)
+				a.mute.Store(true)
+				time.Sleep(visitLimit - late + time.Second)
+				f.agent(t, "2", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+					out, _ := same(req)
+					out.Pages[0].After, out.Pages[0].Broken = 500, true
+					return out, nil
+				})
+			}()
+			was, is := f.watch(t)
+			<-back
+			if mute && (was.Status != StatusActive || is.Status != StatusFailed || is.Check.Result != checkHeld) ||
+				!mute && (is.Status != StatusActive || is.Check.Why != "It took longer than 30 seconds.") {
+				t.Errorf("before %s, new %s, check %+v\n%s", was.Status, is.Status, is.Check, f.log(t))
+			}
+		})
 	}
 }
 
@@ -567,6 +685,7 @@ func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
 		held      bool
 	}{
 		"the agent has just started":     {protocol.StateStarting, time.Second, 0, true},
+		"its server was rebooted":        {protocol.StateStarting, 2 * time.Minute, 0, true},
 		"it went away a moment ago":      {protocol.StateHealthy, 0, time.Second, true},
 		"it has been starting for hours": {protocol.StateStarting, time.Hour, 0, false},
 		"its server is gone for hours":   {protocol.StateHealthy, 0, time.Hour, false},

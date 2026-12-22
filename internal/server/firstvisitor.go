@@ -230,15 +230,24 @@ func (c DeploymentCheck) summary() string {
 // ---- the step ---------------------------------------------------------------------------
 
 // visitLimit is how long one visit may take. The agent ends it a little earlier by itself, with what it
-// knows by then. It is also how long a server that went away is waited for.
+// knows by then.
 const visitLimit = 30 * time.Second
+
+// visitPatience is how long a visit that is cut off, or cannot begin yet, is tried again: long enough for
+// what a rebooted server starts. The time in which the server is away does not count: a version nobody has
+// looked at must not take over there meanwhile.
+const visitPatience = 5 * time.Minute
 
 // firstVisit is what watch remembers of the visit between two looks at a deployment that starts.
 type firstVisit struct {
-	over   bool      // it was here, or there is nothing to compare
-	cutOff bool      // an agent went away in the middle of it: once is no reason to give up
-	waited bool      // for the environment's other deployments
-	since  time.Time // when a server that knows began to be waited for
+	over   bool          // it was here, or there is nothing to compare
+	cuts   int           // how often an agent went away in the middle of it
+	lost   time.Duration // how long nobody could look although the server was there
+	said   []string      // what its log says of that
+	waits  string        // what the deployment's detail says it waits for
+	waited bool          // for the environment's other deployments
+	// seen is what was broken before it waited for them: it counts when nobody can look again.
+	seen *DeploymentCheck
 }
 
 // visit opens the pages people open on dep and on the version before it, once. It returns false when
@@ -253,6 +262,9 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	}
 	start := time.Now()
 	plan, why, err := d.srv.planVisit(ctx, dep)
+	if !errors.Is(err, errVisitCutOff) {
+		d.visitWaits(ctx, dep, v, "", "")
+	}
 	visiting := err == nil && why == ""
 	if visiting {
 		if plan == nil { // nothing to compare: nothing to say
@@ -273,21 +285,28 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 		return true // Servera is stopping: the next one starts over
 	}
 	if errors.Is(err, errVisitCutOff) { // the server's agent restarted, or lost its connection
+		pause := time.Second
+		if visiting { // longer each time: it may be the visit that the agent does not survive
+			v.cuts++
+			pause *= time.Duration(v.cuts)
+		}
+		if errors.Is(err, errVisitEarly) {
+			d.visitWaits(ctx, dep, v, "the version before", "Waiting for the version before to be ready, then comparing the pages with it")
+		} else if visiting || !d.srv.hub.holds(dep.ID) {
+			d.visitWaits(ctx, dep, v, "its server", "Lost the connection to its server. Waiting for it, then opening the pages")
+		}
 		select {
 		case <-ctx.Done():
 			return true
-		case <-time.After(time.Second):
+		case <-time.After(pause):
 		}
-		if v.since.IsZero() {
-			v.since = start
-		}
-		if visiting && !v.cutOff {
-			v.cutOff, v.since = true, time.Now()
+		if !d.srv.hub.holds(dep.ID) {
 			return true
 		}
-		if !visiting && time.Since(v.since) < visitLimit {
+		if v.lost += time.Since(start); v.lost < visitPatience {
 			return true
 		}
+		d.visitWaits(ctx, dep, v, "", "")
 		why = "The server did not stay connected."
 	}
 	if why == "" {
@@ -297,8 +316,31 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 			why = "It took longer than 30 seconds."
 		}
 	}
+	if v.seen != nil {
+		d.logf(dep.ID, "deploy", "Pages not checked again. %s", why)
+		v.seen.Result = checkHeld
+		d.hold(dep, *v.seen)
+		return false
+	}
 	d.passVisit(dep, v, DeploymentCheck{Result: checkSkipped, Why: why, Pages: []CheckedPage{}})
 	return true
+}
+
+// visitWaits says what a visit waits for: once in the log, and beside the deployment until it waits for
+// nobody ("") any more.
+func (d *deployer) visitWaits(ctx context.Context, dep Deployment, v *firstVisit, whom, line string) {
+	if v.waits == whom {
+		return
+	}
+	v.waits = whom
+	if whom != "" {
+		whom = waitingFor + whom
+	}
+	_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusDeploying, whom)
+	if line != "" && !slices.Contains(v.said, line) {
+		v.said = append(v.said, line)
+		d.logf(dep.ID, "deploy", "%s", line)
+	}
 }
 
 // settleVisit decides what a visit means for the deployment. A preview is there to be looked at, broken
@@ -306,7 +348,7 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 func (d *deployer) settleVisit(ctx context.Context, dep Deployment, v *firstVisit, plan *visitPlan, c DeploymentCheck) bool {
 	switch {
 	case len(c.newLeaks()) == 0 && c.finding() != "" && !plan.preview && !v.waited && d.waitForOthers(ctx, dep, c):
-		v.waited = true
+		*v = firstVisit{waited: true, seen: &c} // the second look has its own patience
 		return true
 	case len(c.newLeaks()) > 0, c.finding() != "" && !plan.preview:
 		c.Result = checkHeld
@@ -324,10 +366,13 @@ func (d *deployer) settleVisit(ctx context.Context, dep Deployment, v *firstVisi
 // errVisitCutOff: nobody can say what the visit saw, and it is worth asking again.
 var errVisitCutOff = errors.New("the server's agent went away")
 
+// errVisitEarly is that for the version before: whether it serves is not known yet.
+var errVisitEarly = fmt.Errorf("the version before: %w", errVisitCutOff)
+
 // askVisit has the agent open the pages. wanted is false when the deployment came to another end
 // meanwhile.
 func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan) (res protocol.CheckPagesResult, wanted bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, visitLimit)
+	limited, cancel := context.WithTimeout(ctx, visitLimit)
 	defer cancel()
 	type outcome struct {
 		protocol.Result
@@ -335,7 +380,7 @@ func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		r, err := d.srv.hub.Request(ctx, plan.server, protocol.RequestCheckPages, plan.request, nil)
+		r, err := d.srv.hub.Request(limited, plan.server, protocol.RequestCheckPages, plan.request, nil)
 		done <- outcome{r, err}
 	}()
 	look := time.NewTicker(500 * time.Millisecond)
@@ -344,11 +389,11 @@ func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan
 		select {
 		case o := <-done:
 			switch {
-			case errors.Is(o.err, ErrNodeOffline), o.err == nil && !o.OK && !d.srv.hub.Online(plan.server),
-				o.err == nil && (o.Error == protocol.AgentGone || o.Error == protocol.AgentRestarted):
-				return res, true, errVisitCutOff
-			case o.err != nil:
+			case errors.Is(o.err, context.DeadlineExceeded) && d.srv.hub.speaks(ctx, plan.server):
 				return res, true, o.err
+			case o.err != nil, !o.OK && !d.srv.hub.Online(plan.server), // it could not be sent, or nobody is there any more
+				o.Error == protocol.AgentGone, o.Error == protocol.AgentRestarted:
+				return res, true, errVisitCutOff
 			case !o.OK:
 				return res, true, errors.New(o.Error)
 			}
@@ -576,19 +621,19 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	if err != nil || len(domains) == 0 {
 		return nil, "", err
 	}
+	now := s.hub.healthyContainers(dep.ID)
+	if len(now) == 0 {
+		return nil, "", errVisitCutOff // its server went away: the version before may have gone with it
+	}
 	before := s.hub.healthyContainers(prev.ID)
 	if len(before) == 0 {
 		if s.hub.unsettled(prev) {
-			return nil, "", errVisitCutOff // it may well serve: nobody can say yet
+			return nil, "", errVisitEarly // it may well serve: nobody can say yet
 		}
 		return nil, "", nil // nothing serves
 	}
 
 	// Beside a new container, on a server that has one of the version before too if there is one.
-	now := s.hub.healthyContainers(dep.ID)
-	if len(now) == 0 {
-		return nil, "", errVisitCutOff // its server went away a moment ago
-	}
 	var at, old uuid.UUID
 	for n := range now {
 		_, both := before[n]
@@ -647,13 +692,45 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	return plan, "", err
 }
 
-// healthyContainers is one healthy container of a deployment on each connected server that has one.
+// presentLocked reports whether a server is there now: connected, and not silent, as one that lost its
+// power is before its connection is dropped. h.mu must be held.
+func (h *Hub) presentLocked(node uuid.UUID) bool {
+	if h.agents[node] == nil {
+		return false
+	}
+	_, heard := h.lastHeard[node]
+	return !heard || h.routableLocked(node) // connected, its first report on its way
+}
+
+// speaks waits for a server's next word: one that is there reports every 5 seconds. False when it is
+// gone, or was gone and is back.
+func (h *Hub) speaks(ctx context.Context, node uuid.UUID) bool {
+	asked := time.Now()
+	h.mu.RLock()
+	conn := h.agents[node]
+	h.mu.RUnlock()
+	for {
+		h.mu.RLock()
+		there, heard := h.presentLocked(node) && h.agents[node] == conn, h.lastHeard[node].After(asked)
+		h.mu.RUnlock()
+		if !there || heard {
+			return there
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// healthyContainers is one healthy container of a deployment on each server that is there and has one.
 func (h *Hub) healthyContainers(deployment uuid.UUID) map[uuid.UUID]protocol.WorkloadStatus {
 	out := map[uuid.UUID]protocol.WorkloadStatus{}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for node, st := range h.status {
-		if h.agents[node] == nil {
+		if !h.presentLocked(node) {
 			continue
 		}
 		for _, w := range st.Workloads {
@@ -666,9 +743,22 @@ func (h *Hub) healthyContainers(deployment uuid.UUID) map[uuid.UUID]protocol.Wor
 	return out
 }
 
+// holds reports whether a server that is there has containers of a deployment, healthy or not.
+func (h *Hub) holds(deployment uuid.UUID) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for node, st := range h.status {
+		if h.presentLocked(node) && slices.ContainsFunc(st.Workloads, func(w protocol.WorkloadStatus) bool { return w.DeploymentID == deployment.String() }) {
+			return true
+		}
+	}
+	return false
+}
+
 // unsettled says that a deployment without a healthy container may have one all the same: the agent that
 // knows was started, or went away, a moment ago. One that starts reports every container as starting
-// until it has seen each of them answer, and the new version's can be the first.
+// until it has seen each of them answer, and the new version's can be the first, by minutes when the
+// server was rebooted and starts everything at once.
 func (h *Hub) unsettled(d Deployment) bool {
 	const moment = time.Minute
 	h.mu.RLock()
@@ -692,7 +782,7 @@ func (h *Hub) unsettled(d Deployment) bool {
 			}
 			continue
 		}
-		if _, reported := h.status[node]; !reported || starting && time.Since(agent.connected) < moment {
+		if _, reported := h.status[node]; !reported || !h.presentLocked(node) || starting && time.Since(agent.connected) < visitPatience {
 			return true
 		}
 	}

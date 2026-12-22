@@ -22,6 +22,8 @@ A first deployment has nothing to be compared with. It is looked at for secrets,
 A good deployment takes a moment longer than before: as long as its pages take. A broken page is asked
 for about 20 seconds before it counts, so that is when you hear of it. A check that could not be made
 never holds a deployment back, and the log says why: `Pages not checked. It took longer than 30 seconds.`
+If the server loses its connection or restarts meanwhile, the deployment says **Waiting for its server**, and
+the pages are opened when it is back. Visitors are not sent to a version there that nobody has looked at.
 
 ## What it opens
 

@@ -42,7 +42,7 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    a note. If the version before fails too, it is not this deploy's doing. Whatever the agent knows when
    its time is up counts: a page seen broken stays broken when others are left.
    While other services of the environment are being deployed, a broken page waits for them and is opened
-   again: a site and its API are often one push.
+   again: a site and its API are often one push. If it cannot be opened again, what was seen counts.
 5. **The same visit looks for secrets in what everyone can read**: those pages and the scripts they load
    from the site, `/.env` and `/.git/config`. The agent looks for the values of the service's own
    variables that are clearly secret: sealed ones whatever their name, passwords of databases, and
@@ -60,9 +60,12 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    the activity log. "It's Meant to Be Public" is said once for a variable's name. Putting back a version
    that was live is not checked either: it differs from the one that serves on purpose, and it is what
    somebody does at night.
-8. **A check that cannot be made never holds a deploy.** An older agent, a server that does not answer, an
-   error of ours, or thirty seconds gone: the deploy goes on, and its log and `check` say that it was not
-   checked and why.
+8. **A check that cannot be made never holds a deploy.** An older agent, an error of ours, or thirty seconds
+   gone: the deploy goes on, and its log and `check` say that it was not checked and why. A visit that is
+   cut off is made again for five minutes first. The time its server is away does not count: a rebooted
+   server would come back with a version nobody has looked at. The deployment says that it waits for its
+   server; a newer one or Cancel ends that. When the server is lost, the version before runs again elsewhere
+   ([ADR 0031](0031-surviving-a-node-loss.md)).
 9. **One switch per service**, on by default: `deploy.pageCheck`.
 10. **A pull request's preview** is compared with its version before like anything else. A broken page
     holds nothing there, and is one line in the comment on the pull request. A new secret does, and
@@ -70,8 +73,9 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
 
 The step runs once, in `watch`, just before the switch. It keeps no state of its own: a control plane that
 restarts in the middle finds the deployment still starting and opens the pages again. So does one whose
-agent restarts. An agent that has just started does not know yet whether the version before serves: the
-visit waits for it, within its thirty seconds, instead of taking "nobody can say" for "nothing serves".
+agent restarts, or whose server falls silent: that is not a visit that took too long. An agent that has
+just started does not know yet whether the version before serves: the visit waits for it, within the same
+five minutes, instead of taking "nobody can say" for "nothing serves".
 
 ## What was refused
 

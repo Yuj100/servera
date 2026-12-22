@@ -6,9 +6,10 @@ import {
   redirect,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
-import { isApiError } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
 import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
+import { isEdge, signInOptionsQuery } from '@/lib/signIn'
 import { stageTransition } from '@/lib/stage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -64,9 +65,16 @@ const loginRoute = createRoute({
     // Why a trip through an identity provider did not sign in (ADR 0065).
     sso_error: typeof s.sso_error === 'string' ? s.sso_error : undefined,
   }),
-  beforeLoad: async ({ context }) => {
-    const s = await context.queryClient.fetchQuery(setupQuery)
+  beforeLoad: async ({ context, search }) => {
+    // Asked together: the page stands there whole after one wait.
+    const [s, user] = await Promise.all([
+      context.queryClient.fetchQuery(setupQuery),
+      api.me().catch(() => null),
+      context.queryClient.prefetchQuery(signInOptionsQuery),
+    ])
     if (s.needsSetup) throw redirect({ to: '/setup' })
+    // Someone who is signed in goes on: they came by an old bookmark.
+    if (user && !isEdge(search.redirect)) throw redirect({ href: search.redirect ?? '/', replace: true })
   },
   component: LoginPage,
 })

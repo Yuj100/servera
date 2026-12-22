@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Mark } from '@/app/Logo'
 import { usePageTitle } from '@/app/usePageTitle'
 import { cn } from '@/lib/cn'
 import { useDoor } from './door'
 
-/** Whether the page before had the mark too: then it stays where it is, and only the words under it change. */
-let markStands = false
+/** What the page before left: whether the mark stood on it, and since when it moved. It stays where it is, and goes on. */
+const before = { stands: false, moves: 0 }
+
+/** Where the road is open in the loader's cycle (index.css, mark-loop), in ms: as it stood, so it begins to move. */
+const OPEN = 1104
 
 /**
  * A page of the entrance: a few words and what they ask for, in the middle of the picture (door.ts).
@@ -15,26 +18,29 @@ let markStands = false
 export function AuthLayout({ title, line, children }: { title?: string; line?: ReactNode; children?: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const [stands, setStands] = useState(() => markStands)
-  const [long, setLong] = useState(false)
-  const waits = !title && long
+  const [stands, setStands] = useState(before.stands)
+  const [moves, setMoves] = useState(before.moves)
+  const [ahead] = useState(() => OPEN + (moves && performance.now() - moves))
   useDoor(content)
   usePageTitle(title)
   useEffect(() => {
+    if (!title && moves) return
     const t = title
       ? setTimeout(() => {
           setStands(true)
-          setLong(false)
+          setMoves(0)
         }, 300)
-      : setTimeout(() => setLong(true), 900)
+      : setTimeout(() => setMoves(performance.now()), 900)
     return () => clearTimeout(t)
-  }, [title])
+  }, [title, moves])
   useEffect(() => {
-    markStands = !!title || stands || long
+    before.stands = !!title || stands || !!moves
+    before.moves = title ? 0 : moves
     return () => {
-      markStands = false
+      before.stands = false
+      before.moves = 0
     }
-  }, [title, stands, long])
+  }, [title, stands, moves])
   useEffect(() => {
     // Where nothing asks for the keyboard, a screen reader starts at the title of the new page.
     if (title && !content.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true })
@@ -44,15 +50,14 @@ export function AuthLayout({ title, line, children }: { title?: string; line?: R
     // and an error that adds a line moves only what is under it.
     <main className="flex flex-col items-center px-6 pt-[max(1.5rem,calc(50dvh-190px))] pb-12">
       <div ref={content} className="w-full max-w-[360px]">
-        {(title || stands || long) && (
+        {(title || stands || moves > 0) && (
           <Mark
-            key={waits ? 'waits' : 'stands'}
-            animated={waits ? 'loop' : undefined}
-            // Waiting begins with the road open, as it stood.
-            className={cn('mx-auto size-9 text-fg [&_.mark-cover-loop]:[animation-delay:-1104ms]', !stands && (waits ? 'animate-fade-in' : !long && 'animate-rise'))}
+            animated={moves ? (title ? 'looped' : 'loop') : undefined}
+            className={cn('mx-auto size-9 text-fg [&_.mark-cover-loop]:[animation-delay:var(--ahead)]!', !stands && (moves ? 'animate-fade-in' : 'animate-rise'))}
+            style={{ '--ahead': `${-ahead}ms` } as CSSProperties}
           />
         )}
-        {waits && (
+        {!title && moves > 0 && (
           <p role="status" className="sr-only">
             Loading
           </p>

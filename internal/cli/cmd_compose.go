@@ -88,7 +88,7 @@ func composeCmd() *cobra.Command {
 		Example: "  servera compose import docker-compose.yml\n" +
 			"  servera compose import https://github.com/owner/repo/blob/main/compose.yaml --generate\n" +
 			"  servera compose import compose.yml --set APP_SECRET=… --plain redis --public db=tcp --dry-run",
-		Args: cobra.ExactArgs(1),
+		Args: takes(1, 1, "which file?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			values := map[string]string{}
 			for _, kv := range sets {

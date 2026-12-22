@@ -1404,7 +1404,7 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &sv.ProjectID, "service.delete", "service", &sv.ID, audit)
 	if sv.Kind == "bucket" {
-		go s.reconcileBuckets(context.Background()) // revoke the keys now; data goes after 48 hours
+		go s.reconcileBuckets(context.Background()) // revoke the keys now; the data goes once it can no longer be put back
 	}
 	s.hub.PushAll(r.Context())
 	w.WriteHeader(http.StatusNoContent)

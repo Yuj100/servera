@@ -91,14 +91,14 @@ func webhookCmd() *cobra.Command {
 				last = red(words.Cut(h.LastError, 40))
 			}
 			if !h.Enabled {
-				last = dim("disabled")
+				last = dim("Paused")
 			}
 			rows = append(rows, []string{h.ID[:8], h.URL, h.Format, ev, last})
 		}
-		table(rows)
+		listed(rows, "No webhooks. Add one with: servera webhook add <address>")
 		return nil
 	}}
-	add := &cobra.Command{Use: "add URL", Short: "Add a webhook (all events unless --event is given)", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	add := &cobra.Command{Use: "add URL", Short: "Add a webhook (all events unless --event is given)", Args: takes(1, 1, "to which address?"), RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func webhookCmd() *cobra.Command {
 		return nil
 	}}
 	add.Flags().StringArrayVar(&events, "event", nil, "Event to send (repeatable): deployment.succeeded, deployment.failed, deployment.crashed, deployment.recovered, deployment.restored, backup.failed, monitor.triggered, monitor.resolved")
-	test := &cobra.Command{Use: "test [ID]", Short: "Send a test event", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	test := &cobra.Command{Use: "test [ID]", Short: "Send a test event", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
 			return err
@@ -145,7 +145,7 @@ func webhookCmd() *cobra.Command {
 		fmt.Printf("Delivered (HTTP %d, %d ms)\n", d.StatusCode, d.DurationMS)
 		return nil
 	}}
-	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete a webhook", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete a webhook", Args: which("servera webhook list"), RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
 			return err
@@ -196,22 +196,17 @@ func monitorCmd() *cobra.Command {
 			if m.LastValue != nil {
 				v = fmt.Sprintf("%.4g", *m.LastValue)
 			}
-			st := m.State
-			if st == "alerting" {
-				st = red(st)
-			} else {
-				st = green(st)
-			}
+			st := stateWord(m.State)
 			if !m.Enabled {
-				st = dim("disabled")
+				st = dim("Paused")
 			}
-			rows = append(rows, []string{m.ID[:8], m.Name, fmt.Sprintf("%s %s %g for %dm", m.Metric, m.Comparison, m.Threshold, m.DurationMinutes), st, v})
+			rows = append(rows, []string{m.ID[:8], m.Name, fmt.Sprintf("%s %s %g for %d min", m.Metric, m.Comparison, m.Threshold, m.DurationMinutes), st, v})
 		}
-		table(rows)
+		listed(rows, "No monitors. Add one with: servera monitor add <metric> --threshold <value>")
 		return nil
 	}}
 	add := &cobra.Command{Use: "add METRIC", Short: "Add a monitor: cpu_percent, memory_mb, memory_percent, restarts, http_error_rate, http_p95_ms, http_requests",
-		Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		Args: takes(1, 1, "which one?"), RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
 				return err
@@ -237,7 +232,7 @@ func monitorCmd() *cobra.Command {
 	add.Flags().BoolVar(&below, "below", false, "Alert when the value is below the threshold (default: above)")
 	add.Flags().StringVar(&name, "name", "", "Name shown in alerts")
 	_ = add.MarkFlagRequired("threshold")
-	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete a monitor", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete a monitor", Args: which("servera monitor list"), RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err

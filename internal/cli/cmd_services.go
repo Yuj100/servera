@@ -22,7 +22,7 @@ func environmentCmd() *cobra.Command {
 	var asJSON, yes bool
 	var duplicate string
 	c := &cobra.Command{Use: "environment [ENVIRONMENT]", Aliases: []string{"env"}, Short: "Create, delete, list or link environments",
-		Args: cobra.MaximumNArgs(1),
+		Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error { // `servera environment NAME` links it
 			if len(args) == 0 {
 				return cmd.Help()
@@ -55,7 +55,7 @@ func environmentCmd() *cobra.Command {
 		}
 		return nil
 	}}
-	newEnv := &cobra.Command{Use: "new NAME", Aliases: []string{"create", "add"}, Short: "Create an environment (optionally duplicating another)", Args: cobra.ExactArgs(1),
+	newEnv := &cobra.Command{Use: "new NAME", Aliases: []string{"create", "add"}, Short: "Create an environment (optionally duplicating another)", Args: takes(1, 1, "what should it be called?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -80,7 +80,7 @@ func environmentCmd() *cobra.Command {
 			return nil
 		}}
 	newEnv.Flags().StringVarP(&duplicate, "duplicate", "d", "", "Copy services, settings and variables from this environment")
-	del := &cobra.Command{Use: "delete NAME", Aliases: []string{"rm", "remove"}, Short: "Delete an environment (databases get a final backup)", Args: cobra.ExactArgs(1),
+	del := &cobra.Command{Use: "delete NAME", Aliases: []string{"rm", "remove"}, Short: "Delete an environment (databases get a final backup)", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -96,10 +96,10 @@ func environmentCmd() *cobra.Command {
 			if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID+"/environments/"+env.ID, map[string]string{"confirmName": env.Name}, nil); err != nil {
 				return err
 			}
-			fmt.Println("Deleted environment", env.Name+restoreHint(env.Name))
+			fmt.Println("Deleted environment", env.Name+putBackHint(cmd.Context(), tg.client, env.ID, env.Name))
 			return nil
 		}}
-	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: cobra.ExactArgs(1),
+	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkEnvironment(cmd, t, args[0]) }}
 	for _, sc := range []*cobra.Command{list, newEnv, del, link} {
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
@@ -130,7 +130,7 @@ func linkEnvironment(cmd *cobra.Command, t targetFlags, name string) error {
 func serviceCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, yes bool
-	c := &cobra.Command{Use: "service [SERVICE]", Short: "Manage services", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "service [SERVICE]", Short: "Manage services", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return cmd.Help()
@@ -162,10 +162,10 @@ func serviceCmd() *cobra.Command {
 			}
 			rows = append(rows, []string{s.Service.Name, kind, dim(s.Service.ID)})
 		}
-		table(rows)
+		listed(rows, "No services. Make one with: servera add")
 		return nil
 	}}
-	link := &cobra.Command{Use: "link SERVICE", Short: "Link a service to this directory", Args: cobra.ExactArgs(1),
+	link := &cobra.Command{Use: "link SERVICE", Short: "Link a service to this directory", Args: which("servera service list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkService(cmd, t, args[0]) }}
 	var st targetFlags
 	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a service (databases get a final backup)", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -182,7 +182,7 @@ func serviceCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(map[string]string{"deleted": tg.service.Service.ID})
 		}
-		fmt.Println("Deleted", tg.service.Service.Name+restoreHint(tg.service.Service.Name))
+		fmt.Println("Deleted", tg.service.Service.Name+putBackHint(cmd.Context(), tg.client, tg.service.Service.ID, tg.service.Service.Name))
 		return nil
 	}}
 	addTargetFlags(del, &st, true)
@@ -302,7 +302,7 @@ func addCmd() *cobra.Command {
 	c.Flags().StringVarP(&image, "image", "i", "", "Docker image to deploy")
 	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami… (servera add -t list)")
 	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable)")
-	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera node list)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera server list)")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
 }
@@ -379,7 +379,7 @@ func deploymentCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(deps)
 		}
-		rows := [][]string{{dim("ID"), dim("STATUS"), dim("TRIGGER"), dim("SOURCE"), dim("CREATED")}}
+		rows := [][]string{{dim("ID"), dim("STATE"), dim("TRIGGER"), dim("SOURCE"), dim("CREATED")}}
 		for _, d := range deps {
 			src := d.Source.Image
 			if d.Source.Commit != "" {
@@ -387,9 +387,9 @@ func deploymentCmd() *cobra.Command {
 			} else if d.Source.Upload != "" {
 				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
-			rows = append(rows, []string{d.ID, statusColor(d.Status), d.Trigger, src, ago(d.CreatedAt)})
+			rows = append(rows, []string{d.ID, stateWord(d.Status), words.Trigger(d.Trigger), src, ago(d.CreatedAt)})
 		}
-		table(rows)
+		listed(rows, "No deployments. Make one with: servera up")
 		return nil
 	}}
 	addTargetFlags(list, &t, true)
@@ -527,7 +527,7 @@ func downCmd() *cobra.Command {
 func scaleCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
-	c := &cobra.Command{Use: "scale REPLICAS | REGION=REPLICAS...", Short: "Set the number of replicas", Args: cobra.MinimumNArgs(1),
+	c := &cobra.Command{Use: "scale REPLICAS | REGION=REPLICAS...", Short: "Set the number of replicas", Args: takes(1, 0, "how many?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			total := 0
 			for _, a := range args {
@@ -583,7 +583,7 @@ func domainCmd() *cobra.Command {
 	var t targetFlags
 	var port int
 	var asJSON, yes bool
-	c := &cobra.Command{Use: "domain [DOMAIN]", Short: "Generate a domain, or add a custom one", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "domain [DOMAIN]", Short: "Generate a domain, or add a custom one", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -638,12 +638,15 @@ func domainCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ds)
 		}
+		if len(ds) == 0 {
+			fmt.Println("No domains. Make one with: servera domain")
+		}
 		for _, d := range ds {
 			fmt.Printf("%s  %s\n", d["hostname"], dim(fmt.Sprint(d["kind"])))
 		}
 		return nil
 	}}
-	del := &cobra.Command{Use: "delete DOMAIN", Aliases: []string{"remove", "rm"}, Short: "Delete a domain", Args: cobra.ExactArgs(1),
+	del := &cobra.Command{Use: "delete DOMAIN", Aliases: []string{"remove", "rm"}, Short: "Delete a domain", Args: which("servera domain list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -658,7 +661,11 @@ func domainCmd() *cobra.Command {
 					if err := confirm("Delete domain "+args[0]+"?", yes); err != nil {
 						return err
 					}
-					return tg.client.Do(cmd.Context(), http.MethodDelete, "/domains/"+fmt.Sprint(d["id"]), nil, nil)
+					if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/domains/"+fmt.Sprint(d["id"]), nil, nil); err != nil {
+						return err
+					}
+					fmt.Println("Deleted domain", args[0])
+					return nil
 				}
 			}
 			return fmt.Errorf("domain %s not found on %s", args[0], tg.service.Service.Name)
@@ -669,7 +676,7 @@ func domainCmd() *cobra.Command {
 	}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	var replace bool
-	dns := &cobra.Command{Use: "dns DOMAIN", Short: "Point a custom domain at the service through Cloudflare", Args: cobra.ExactArgs(1),
+	dns := &cobra.Command{Use: "dns DOMAIN", Short: "Point a custom domain at the service through Cloudflare", Args: which("servera domain list"),
 		Long: "Creates the domain's DNS records in Cloudflare, with the token the installation has. Records that exist\n" +
 			"there now are only replaced with --replace: that moves the traffic they carry to this service.",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -735,6 +742,9 @@ func volumeCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(vs)
 		}
+		if len(vs) == 0 {
+			fmt.Println("No volumes. Add one with: servera volume add --mount-path /data")
+		}
 		for _, v := range vs {
 			fmt.Printf("%s  %s  %s\n", v["name"], v["mountPath"], dim(fmt.Sprint(v["id"])))
 		}
@@ -771,7 +781,11 @@ func volumeCmd() *cobra.Command {
 				if err := confirm(fmt.Sprintf("Delete volume %s (%s)?", v["name"], v["mountPath"]), yes); err != nil {
 					return err
 				}
-				return tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil)
+				if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil); err != nil {
+					return err
+				}
+				fmt.Println("Deleted volume", fmt.Sprint(v["name"])+putBackHint(cmd.Context(), tg.client, fmt.Sprint(v["id"]), fmt.Sprint(v["name"])))
+				return nil
 			}
 		}
 		return errors.New("volume not found")
@@ -909,7 +923,7 @@ func deployTemplateCmd() *cobra.Command {
 	}}
 	addTargetFlags(c, &t, false)
 	c.Flags().StringArrayVarP(&tmpl, "template", "t", nil, "Template key (repeatable)")
-	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start: name or ID (servera node list)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start: name or ID (servera server list)")
 	return c
 }
 

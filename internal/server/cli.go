@@ -132,10 +132,10 @@ func (s *Server) cliLoginPoll(w http.ResponseWriter, r *http.Request) {
 	l, ok := s.cli.byCode[code]
 	switch {
 	case !ok || time.Since(l.created) > cliLoginTTL:
-		writeError(w, http.StatusGone, "login expired; run servera login again")
+		writeError(w, http.StatusGone, "the code has run out: run `servera login` again")
 	case l.denied:
 		delete(s.cli.byCode, code)
-		writeError(w, http.StatusForbidden, "login was denied")
+		writeError(w, http.StatusForbidden, "the sign-in was not allowed")
 	case l.token == "":
 		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 	case l.delivered:
@@ -168,7 +168,7 @@ func (s *Server) cliLoginInfo(w http.ResponseWriter, r *http.Request) {
 	defer s.cli.mu.Unlock()
 	l := s.cli.byUserCode(r.URL.Query().Get("code"))
 	if l == nil || time.Since(l.created) > cliLoginTTL {
-		writeError(w, http.StatusNotFound, "this login code is unknown or expired")
+		writeError(w, http.StatusNotFound, "this code is unknown or has run out")
 		return
 	}
 	writeJSON(w, http.StatusOK, cliLoginInfoResponse{
@@ -194,7 +194,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	via, expires := "cli-login", (*time.Time)(nil)
 	if p.Kind != "session" {
 		if p.Scope == nil || !s.store.isDeviceToken(r.Context(), p.Scope.TokenID) {
-			writeError(w, http.StatusForbidden, "approve CLI logins in the dashboard or on a paired phone")
+			writeError(w, http.StatusForbidden, "approve a sign-in in the dashboard or on a paired phone")
 			return
 		}
 		// The new token lasts no longer than the phone's own.
@@ -204,7 +204,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	l := s.cli.byUserCode(in.UserCode)
 	if l == nil || time.Since(l.created) > cliLoginTTL || l.token != "" || l.denied || l.approving {
 		s.cli.mu.Unlock()
-		writeError(w, http.StatusNotFound, "this login code is unknown, expired or already used")
+		writeError(w, http.StatusNotFound, "this code is unknown, has run out or was used already")
 		return
 	}
 	if !in.Approve {

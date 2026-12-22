@@ -30,7 +30,7 @@ func TestNotForPeopleOffATerminal(t *testing.T) {
 	if forPeople() || moving() {
 		t.Fatal("a test's stdout is no terminal")
 	}
-	if got := statusColor("active"); got != "active" {
-		t.Errorf("statusColor = %q", got)
+	if got := stateWord("active"); got != "Live" {
+		t.Errorf("stateWord = %q", got)
 	}
 }

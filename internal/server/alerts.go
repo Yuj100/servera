@@ -67,7 +67,7 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentCrashed, "Deployments", "Crashed", "critical", "A running service stopped unexpectedly"},
 	{EventDeploymentOOMKilled, "Deployments", "Out of memory", "critical", "A replica was killed for using more memory than its limit (also sent as Crashed)"},
 	{EventDeploymentFailed, "Deployments", "Failed", "warning", "A build or deploy did not finish; the previous deployment keeps running"},
-	{EventDeploymentRestored, "Deployments", "Restored", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
+	{EventDeploymentRestored, "Deployments", "Put back", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
 	{EventDeploymentRecovered, "Deployments", "Recovered", "info", "A crashed service is healthy again"},
 	{EventDeploymentSucceeded, "Deployments", "Deployed", "info", "A new deployment is live"},
 	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began building"},

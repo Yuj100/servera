@@ -129,7 +129,7 @@ func functionsCmd() *cobra.Command {
 			fmt.Println("No functions. Make one with: servera functions new <name>")
 			return nil
 		}
-		rows := [][]string{{dim("NAME"), dim("RUNTIME"), dim("RUNS"), dim("STATUS")}}
+		rows := [][]string{{dim("NAME"), dim("RUNTIME"), dim("RUNS"), dim("STATE")}}
 		for _, s := range fns {
 			runs := "on requests"
 			switch {
@@ -138,17 +138,13 @@ func functionsCmd() *cobra.Command {
 			case s.Config.Source.Mode == "worker":
 				runs = "always (worker)"
 			}
-			st := "not deployed"
-			if s.Deployment != nil {
-				st = s.Deployment.Status
-			}
-			rows = append(rows, []string{s.Service.Name, s.Config.Source.Runtime, runs, st})
+			rows = append(rows, []string{s.Service.Name, s.Config.Source.Runtime, runs, inColor(s.word())})
 		}
 		table(rows)
 		return nil
 	}}
 
-	newCmd := &cobra.Command{Use: "new NAME", Short: "Make a function from a runtime's starter, write its files here and deploy it", Args: cobra.ExactArgs(1),
+	newCmd := &cobra.Command{Use: "new NAME", Short: "Make a function from a runtime's starter, write its files here and deploy it", Args: takes(1, 1, "what should it be called?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			tg, err := resolve(ctx, t, false)
@@ -271,7 +267,7 @@ func functionsCmd() *cobra.Command {
 	}}
 	push.Flags().BoolVarP(&watch, "watch", "w", false, "Push again whenever a file changes")
 
-	invoke := &cobra.Command{Use: "invoke [PATH]", Short: "Send one request to the running function, without a domain, and print its answer", Args: cobra.MaximumNArgs(1),
+	invoke := &cobra.Command{Use: "invoke [PATH]", Short: "Send one request to the running function, without a domain, and print its answer", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolveFunction(cmd.Context(), t)
 			if err != nil {

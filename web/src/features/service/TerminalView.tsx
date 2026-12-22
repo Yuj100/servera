@@ -2,10 +2,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useCovered } from '@/lib/useCovered'
 import { KeyRow } from './KeyRow'
 import { execURL, fromBase64, toBase64, whyRefused, type End, type ExecMessage, type TerminalMode } from './terminalProtocol'
-import { sequence, withCtrl } from './terminalKeys'
+import { isReport, sequence, withCtrl } from './terminalKeys'
 import { terminalTheme } from './terminalTheme'
 
 const SHOW_CURSOR = '\x1b[?25h'
@@ -68,7 +67,6 @@ export default function TerminalView({
     held.current = down
     setCtrl(down)
   }
-  const covered = useCovered()
 
   useEffect(() => {
     const el = box.current
@@ -89,6 +87,13 @@ export default function TerminalView({
     term.loadAddon(fit)
     term.open(el)
     term.textarea?.setAttribute('aria-description', 'Control, Shift and Escape leave the terminal')
+    // While it keeps that copy, xterm drops what comes without a key: dictation, an emoji, a word a phone offers.
+    let key = -Infinity
+    term.textarea?.addEventListener('keydown', (e) => (key = e.timeStamp), { capture: true })
+    term.textarea?.addEventListener('input', (e) => {
+      const { data, inputType, isComposing } = e as InputEvent
+      if (data && inputType === 'insertText' && !isComposing && e.timeStamp - key > 50) term.input(data)
+    })
     fit.fit()
 
     // After the end the keys are the page's again, and Enter starts over: not the Enter of a line that
@@ -188,9 +193,11 @@ export default function TerminalView({
       else void whyRefused(url).then(end)
     }
     const typing = term.onData((d) => {
-      used = true
+      // What the terminal answers by itself is nothing that was typed.
+      const own = isReport(d)
+      if (!own) used = true
       send({ type: 'stdin', data: toBase64(held.current ? withCtrl(d) : d) })
-      hold(false)
+      if (!own) hold(false)
     })
     const resizing = term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
     return () => {
@@ -207,7 +214,7 @@ export default function TerminalView({
   // letter-spacing: the page's slight negative tracking (for Inter) made xterm measure a cell
   // narrower than the glyphs it then draws, which cut the last column off.
   return (
-    <div className="flex h-full flex-col" style={{ paddingBottom: covered || undefined }}>
+    <div className="flex h-full flex-col">
       <div ref={box} role="group" aria-label="Terminal" className="min-h-0 flex-1 [letter-spacing:normal]" />
       <KeyRow
         ctrl={ctrl}

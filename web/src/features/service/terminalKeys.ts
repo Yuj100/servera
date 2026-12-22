@@ -17,3 +17,9 @@ export function withCtrl(typed: string): string {
   if (!/^[a-z@[\\\]^_ ]$/i.test(typed)) return typed
   return typed === ' ' ? '\0' : String.fromCharCode(typed.toUpperCase().charCodeAt(0) & 31)
 }
+
+/** Where the cursor is, what the terminal is, that it has the focus: a program asked, and nobody typed it. */
+export function isReport(data: string): boolean {
+  // eslint-disable-next-line no-control-regex -- it is the escape that begins it
+  return /^\x1b\[(?:[?>]?[\d;]*[Rcn]|[IO])$/.test(data)
+}

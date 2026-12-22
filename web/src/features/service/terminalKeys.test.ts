@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sequence, withCtrl } from './terminalKeys'
+import { isReport, sequence, withCtrl } from './terminalKeys'
 
 describe('the keys a touch screen does not have', () => {
   it('sends the arrows as the program asked for them', () => {
@@ -20,5 +20,10 @@ describe('the keys a touch screen does not have', () => {
 
   it('leaves alone what no control character belongs to', () => {
     for (const typed of ['1', '.', 'ç', '\r', '\x1b[A', 'pasted text']) expect(withCtrl(typed)).toBe(typed)
+  })
+
+  it('tells what the terminal answers by itself from what is typed', () => {
+    for (const d of ['\x1b[12;40R', '\x1b[?1;2c', '\x1b[>0;276;0c', '\x1b[0n', '\x1b[I']) expect(isReport(d)).toBe(true)
+    for (const d of ['c', 'R', '\x1b', '\x1b[A', '\x1b[1;5C', '\x1bOA']) expect(isReport(d)).toBe(false)
   })
 })

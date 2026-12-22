@@ -58,12 +58,15 @@ function Users({ ctx }: { ctx: ServiceContext }) {
       </Group>
     )
   }
-  if (waiting.length === 0) return null
+  // Until the deployment started here is live they still use the other.
+  const going = canvas.services.filter((s) => deploy.variables?.services?.includes(s.service.id) && s.state.doing).map((s) => s.service)
+  const next = waiting.length > 0 ? waiting : going
+  if (next.length === 0) return null
   return (
     <Group>
-      <Row lead={<Dot tone="change" />} title={`${names(waiting)} this one from ${waiting.length === 1 ? 'its' : 'their'} next deployment`}>
+      <Row lead={<Dot tone="change" />} title={`${names(next)} this one from ${next.length === 1 ? 'its' : 'their'} next deployment`}>
         {canDeploy && (
-          <Button size="sm" loading={deploy.isPending} onClick={() => deploy.mutate({ services: waiting.map((s) => s.id) })}>
+          <Button size="sm" loading={deploy.isPending || waiting.length === 0} onClick={() => deploy.mutate({ services: waiting.map((s) => s.id) })}>
             Deploy
           </Button>
         )}

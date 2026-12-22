@@ -78,7 +78,7 @@ lists what is done (✅) and what remains.
   switch for large databases; ○ automated volume copy of apps
 - ✅ Dashboard: projects, Railway-style canvas, service panel (deployments, live build/runtime logs, a terminal into the container,
   variables with references suggested as they are typed, metrics, settings, domains, volumes, backups, data import),
-  environments, shared variables, connection lines between services, undeployed-change states, observability dashboards per environment, a central searchable log store per environment, nodes, ⌘K palette, Railway import, dark/light themes
+  environments, shared variables, connection lines between services, undeployed-change states, Health per environment (charts, errors, who changed what), a central searchable log store per environment, nodes, ⌘K palette, Railway import, dark/light themes
 - ✅ Off-site backups (SFTP / S3, age-encrypted) with recovery key, continuous WAL archiving and
   point-in-time recovery for Postgres into a new service ([backups guide](guides/backups.md))
 - ✅ Daily control-plane database backups and a tested disaster-recovery runbook

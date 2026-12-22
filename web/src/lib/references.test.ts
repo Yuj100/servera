@@ -5,7 +5,7 @@ import {
   missing,
   rankCandidates,
   referenceAtCaret,
-  referenceCandidates,
+  referenceCandidates, scopeService,
   repair,
   splitReferences,
   suits,
@@ -121,8 +121,14 @@ describe('what to offer', () => {
     const paths = referenceCandidates(refs, 'api').map((c) => c.path)
     expect(paths).toContain('Postgres.DATABASE_URL')
     expect(paths).toContain('api-example-com.URL')
-    const twins: References = { shared: [], services: [service('1', 'Web', 'web', ['A'], []), service('2', 'web', 'web-2', ['A'], [])] }
-    expect(referenceCandidates(twins).map((c) => c.path)).toEqual(['web.A', 'web-2.A'])
+    // Postgres was renamed to main and keeps its slug; a new Postgres was made since.
+    const twins: References = { shared: [], services: [service('1', 'main', 'postgres', ['A'], []), service('2', 'Postgres', 'postgres-2', ['A'], [])] }
+    expect(referenceCandidates(twins).map((c) => c.path)).toEqual(['main.A', 'Postgres.A'])
+    expect(scopeService(twins, 'postgres')?.id).toBe('2')
+    expect(scopeService(twins, 'postgres-2')?.id).toBe('2')
+    // A new service took the slug that is another one's name: that one is written by its slug.
+    const taken: References = { shared: [], services: [service('1', 'api', 'backend', ['A'], []), service('2', 'API!', 'api', ['A'], [])] }
+    expect(referenceCandidates(taken).map((c) => c.path)).toEqual(['backend.A', 'API!.A'])
   })
 
   test('never offers a variable to itself', () => {

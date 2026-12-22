@@ -1026,6 +1026,9 @@ func (s *Store) projectWorkspace(ctx context.Context, id uuid.UUID) *uuid.UUID {
 
 func (s *Store) SoftDeleteProject(ctx context.Context, id uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, id); err != nil {
+			return err
+		}
 		by, err := d.record(ctx, tx)
 		if err != nil {
 			return err
@@ -1086,6 +1089,9 @@ func (s *Store) GetEnvironment(ctx context.Context, id uuid.UUID) (Environment, 
 func (s *Store) CreateEnvironment(ctx context.Context, projectID uuid.UUID, name string, from *uuid.UUID) (Environment, error) {
 	env := Environment{ID: ids.New(), ProjectID: projectID, Name: name, Slug: model.Slugify(name)}
 	err := s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, projectID); err != nil {
+			return err
+		}
 		slug, err := uniqueSlug(ctx, tx, `SELECT 1 FROM environments WHERE project_id=$1 AND slug=$2 AND deleted_at IS NULL`, projectID, env.Slug)
 		if err != nil {
 			return err
@@ -1270,7 +1276,15 @@ func prefixCols(prefix, cols string) string {
 }
 
 func (s *Store) ListServices(ctx context.Context, projectID uuid.UUID) ([]Service, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+serviceCols+` FROM services WHERE project_id=$1 AND deleted_at IS NULL ORDER BY created_at`, projectID)
+	return listServices(ctx, s.db, projectID)
+}
+
+// listServices reads a project's services, in a transaction or outside of one. lock is what follows the
+// query: FOR NO KEY UPDATE.
+func listServices(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, projectID uuid.UUID) ([]Service, error) {
+	rows, err := db.Query(ctx, `SELECT `+serviceCols+` FROM services WHERE project_id=$1 AND deleted_at IS NULL ORDER BY created_at, id`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -1348,11 +1362,18 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 		return sv, err
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, ns.ProjectID); err != nil {
+			return err
+		}
 		slug, err := uniqueSlug(ctx, tx, `SELECT 1 FROM services WHERE project_id=$1 AND slug=$2 AND deleted_at IS NULL`, ns.ProjectID, sv.Slug)
 		if err != nil {
 			return err
 		}
 		sv.Slug = slug
+		others, err := listServices(ctx, tx, ns.ProjectID)
+		if err != nil {
+			return err
+		}
 		if sv.Name, err = freeServiceName(ctx, tx, ns.ProjectID, sv.Name); err != nil {
 			return err
 		}
@@ -1381,6 +1402,9 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 		if err := tx.QueryRow(ctx, `INSERT INTO services (id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`,
 			sv.ID, sv.ProjectID, sv.Name, sv.Slug, sv.Kind, sv.Template, sv.Icon, sv.CanvasX, sv.CanvasY).Scan(&sv.CreatedAt); err != nil {
+			return err
+		}
+		if err := s.followNames(ctx, tx, ns.ProjectID, others, append(slices.Clone(others), sv), time.Time{}); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE services SET standby_of=$2, restored_from=$3, restoring_to=$4, restoring_in=$5 WHERE id=$1`, sv.ID, ns.StandbyOf, ns.RestoredFrom, ns.RestoringTo, ns.RestoringIn); err != nil {
@@ -1424,16 +1448,28 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 	return sv, mapErr(err)
 }
 
+// UpdateService changes what it is given; with another name, what leads to the service follows it.
 func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name string, icon *string, x, y *float64) error {
-	_, err := s.db.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce($3,icon),
-		canvas_x=coalesce($4,canvas_x), canvas_y=coalesce($5,canvas_y), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id, name, icon, x, y)
-	return err
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		if name != "" {
+			if err := s.followName(ctx, tx, id, name); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce($3,icon),
+			canvas_x=coalesce($4,canvas_x), canvas_y=coalesce($5,canvas_y), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id, name, icon, x, y)
+		return err
+	})
 }
 
 // SoftDeleteService marks the service deleted and stops its deployments. Volumes are kept
 // (soft-deleted) until the purge job removes them after the grace period.
 func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		// Before its deployments: whoever renames a service holds them in turn.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id=(SELECT project_id FROM services WHERE id=$1) FOR NO KEY UPDATE`, id); err != nil {
+			return err
+		}
 		by, err := d.record(ctx, tx)
 		if err != nil {
 			return err
@@ -1573,11 +1609,15 @@ func (s *Store) UpsertVariables(ctx context.Context, projectID, envID uuid.UUID,
 // and removed are applied.
 func (s *Store) UpsertVariablesSealing(ctx context.Context, projectID, envID uuid.UUID, serviceID *uuid.UUID, set map[string]string, remove, seal []string) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, projectID); err != nil {
+			return err
+		}
 		return s.upsertVariables(ctx, tx, projectID, envID, serviceID, set, remove, seal)
 	})
 }
 
-// upsertVariables is UpsertVariablesSealing as one part of a transaction.
+// upsertVariables is UpsertVariablesSealing as one part of a transaction, which holds the project's
+// references (holdReferences).
 func (s *Store) upsertVariables(ctx context.Context, tx pgx.Tx, projectID, envID uuid.UUID, serviceID *uuid.UUID, set map[string]string, remove, seal []string) error {
 	for _, k := range remove {
 		if _, err := tx.Exec(ctx, `DELETE FROM variables WHERE environment_id=$1 AND service_id IS NOT DISTINCT FROM $2 AND key=$3`, envID, serviceID, k); err != nil {
@@ -2863,6 +2903,9 @@ func (s *Store) StandbysOf(ctx context.Context, primaryID uuid.UUID) ([]Service,
 func (s *Store) HandOverStandby(ctx context.Context, db, standby Service, envID, node, oldDeployment uuid.UUID) (string, error) {
 	previous := db.Slug + "-previous-" + time.Now().UTC().Format("20060102-1504")
 	err := s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, db.ProjectID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE deployments SET status='removed', status_detail='replaced by its standby after its server was lost',
 			finished_at=now() - interval '1 hour', updated_at=now()
 			WHERE service_id=$1 AND environment_id=$2 AND status = ANY($3)`, db.ID, envID, inUseStatuses()); err != nil {

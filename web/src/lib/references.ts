@@ -5,7 +5,7 @@
  * functions, no React.
  */
 
-import type { ReferenceScope, References } from './types'
+import type { References } from './types'
 
 /** The server's syntax (internal/server/vars.go refRe). */
 export const REF_PATTERN = /\$\{\{\s*(?:([^{}]+?)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g
@@ -56,9 +56,15 @@ export function wholeReference(value: string): Reference | null {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const isShared = (scope: string) => same(scope, 'shared')
 
-/** The service a scope names, by its name or its slug in any case, as the server looks it up. */
-export function scopeService(refs: References, scope: string): ReferenceScope | undefined {
-  return refs.services.find((s) => same(s.name, scope)) ?? refs.services.find((s) => same(s.slug, scope))
+/**
+ * The service a scope names, by its name or its slug in any case. Where one service's name is another's
+ * slug it is the one made last, as on the server (internal/server/followname.go servicesByScope).
+ */
+export const scopeService = (refs: References, scope: string) => serviceOf(refs.services, scope)
+
+/** The same among any services, in the order they were made. */
+export function serviceOf<T extends { name: string; slug: string }>(services: T[], scope: string): T | undefined {
+  return services.findLast((s) => same(s.name, scope) || same(s.slug, scope))
 }
 
 /**
@@ -103,7 +109,7 @@ const RANK = { databaseAddress: 0, reachedBy: 1, shared: 2, ofAnother: 3, own: 4
 /**
  * The references a value can use: for a service's own value, its variables as ${{KEY}}; the shared
  * ones; and every other service's, by name (as Railway writes them) unless the name cannot be
- * written in a reference or is not unique, then by slug. `except` is the variable being written: it
+ * written in a reference or leads to another service, then by slug. `except` is the variable being written: it
  * cannot lead to itself.
  */
 export function referenceCandidates(refs: References, selfId?: string, except?: string): Candidate[] {
@@ -114,11 +120,9 @@ export function referenceCandidates(refs: References, selfId?: string, except?: 
     for (const key of self.provided) if (key !== except) out.push({ path: key, kind: 'provided', key, rank: RANK.fact })
   }
   for (const key of refs.shared) if (self || key !== except) out.push({ path: `shared.${key}`, kind: 'shared', key, rank: RANK.shared })
-  const names = new Map<string, number>()
-  for (const s of refs.services) names.set(s.name.toLowerCase(), (names.get(s.name.toLowerCase()) ?? 0) + 1)
   for (const s of refs.services) {
     if (s.id === selfId) continue
-    const writable = /^[^{}.'"]+$/.test(s.name) && names.get(s.name.toLowerCase()) === 1 && !isShared(s.name)
+    const writable = /^[^{}.'"]+$/.test(s.name) && scopeService(refs, s.name) === s && !isShared(s.name)
     const scope = writable ? s.name : s.slug
     const address = s.kind === 'database' ? s.own.find((k) => k.endsWith('_URL') && !k.includes('PUBLIC')) : undefined
     const add = (key: string, rank: number) => out.push({ path: `${scope}.${key}`, kind: 'service', key, serviceId: s.id, rank })

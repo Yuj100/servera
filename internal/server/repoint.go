@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -17,34 +16,42 @@ import (
 // Pointing them to it rewrites their variables; as any change of a variable, it waits for a deployment.
 
 // pointedTo rewrites the references to one service in a value, and its private address, to another.
-func pointedTo(value string, from, to Service) string {
-	value = refRe.ReplaceAllStringFunc(value, func(ref string) string {
+func pointedTo(value string, services []Service, from, to Service) string {
+	host := regexp.MustCompile(`(?i)(^|[^a-z0-9.-])` + regexp.QuoteMeta(from.Slug) + `\.(servera|railway)\.internal\b`)
+	return host.ReplaceAllString(referencesTo(value, services, from, to), "${1}"+to.Slug+".servera.internal")
+}
+
+// referencesTo rewrites the references to one service in a value to another.
+func referencesTo(value string, services []Service, from, to Service) string {
+	is, scope := servicesByScope(services), scopeOf(services, to)
+	return refRe.ReplaceAllStringFunc(value, func(ref string) string {
 		m := refRe.FindStringSubmatch(ref)
-		if scope := refScope(m[1]); !strings.EqualFold(scope, from.Slug) && !strings.EqualFold(scope, from.Name) {
+		if m[1] == "" || !leadsTo(is, refScope(m[1]), from) {
 			return ref
 		}
-		return "${{" + to.Slug + "." + m[2] + "}}"
+		return "${{" + scope + "." + m[2] + "}}"
 	})
-	host := regexp.MustCompile(`(?i)(^|[^a-z0-9.-])` + regexp.QuoteMeta(from.Slug) + `\.(servera|railway)\.internal\b`)
-	return host.ReplaceAllString(value, "${1}"+to.Slug+".servera.internal")
 }
 
 // PointVariables makes the variables of an environment that lead to one database lead to another, in
 // one transaction, and returns the services whose own variables changed and the shared ones that did.
 func (s *Store) PointVariables(ctx context.Context, envID uuid.UUID, from, to Service) (services []uuid.UUID, shared []string, err error) {
-	all, err := s.ListServices(ctx, from.ProjectID)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Its own variables stay, and those of its standbys and of the databases restored from it.
-	kept := map[uuid.UUID]bool{from.ID: true, to.ID: true}
-	for _, sv := range all {
-		if sv.StandbyOf != nil || sv.RestoredFrom != nil && *sv.RestoredFrom == from.ID {
-			kept[sv.ID] = true
-		}
-	}
 	services, shared = []uuid.UUID{}, []string{}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, from.ProjectID); err != nil {
+			return err
+		}
+		all, err := listServices(ctx, tx, from.ProjectID)
+		if err != nil {
+			return err
+		}
+		// Its own variables stay, and those of its standbys and of the databases restored from it.
+		kept := map[uuid.UUID]bool{from.ID: true, to.ID: true}
+		for _, sv := range all {
+			if sv.StandbyOf != nil || sv.RestoredFrom != nil && *sv.RestoredFrom == from.ID {
+				kept[sv.ID] = true
+			}
+		}
 		// Held until they are written: what somebody saves at that moment is not undone.
 		vars, err := s.listVariables(ctx, tx, `WHERE environment_id=$1 ORDER BY id FOR UPDATE`, envID)
 		if err != nil {
@@ -54,7 +61,7 @@ func (s *Store) PointVariables(ctx context.Context, envID uuid.UUID, from, to Se
 			if v.ServiceID != nil && kept[*v.ServiceID] {
 				continue
 			}
-			value := pointedTo(v.Value, from, to)
+			value := pointedTo(v.Value, all, from, to)
 			if value == v.Value {
 				continue
 			}

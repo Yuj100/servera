@@ -213,13 +213,35 @@ func (s *Store) Restore(ctx context.Context, subject uuid.UUID) (restored, error
 		}
 		var id uuid.UUID
 		var domains, ports []json.RawMessage
-		if err := tx.QueryRow(ctx, `SELECT id, kind, name, project_id, domains, tcp_proxies, live FROM deletions
+		var deleted time.Time
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id=(SELECT project_id FROM deletions WHERE subject_id=$1 AND restored_at IS NULL AND gone_at IS NULL) FOR NO KEY UPDATE`, subject); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT id, kind, name, project_id, domains, tcp_proxies, live, deleted_at FROM deletions
 			WHERE subject_id=$1 AND restored_at IS NULL AND gone_at IS NULL FOR UPDATE`, subject).
-			Scan(&id, &out.Kind, &out.Name, &out.ProjectID, &domains, &ports, &out.Live); err != nil {
+			Scan(&id, &out.Kind, &out.Name, &out.ProjectID, &domains, &ports, &out.Live, &deleted); err != nil {
 			return mapErr(err)
+		}
+		var before []Service
+		if out.Kind == deletedService {
+			var err error
+			if before, err = listServices(ctx, tx, out.ProjectID); err != nil {
+				return err
+			}
 		}
 		if err := out.reviveSubject(ctx, tx, id, subject); err != nil {
 			return err
+		}
+		// It may take a name that another one has been referenced by since. What was written before it was
+		// deleted led to it, and does again.
+		if out.Kind == deletedService {
+			after, err := listServices(ctx, tx, out.ProjectID)
+			if err != nil {
+				return err
+			}
+			if err := s.followNames(ctx, tx, out.ProjectID, before, after, deleted); err != nil {
+				return err
+			}
 		}
 		if err := out.reviveVolumes(ctx, tx, id); err != nil {
 			return err

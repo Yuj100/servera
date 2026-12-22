@@ -310,10 +310,6 @@ func bringsBack(dep Deployment) bool {
 // databaseWait is how long an app's deployment waits for the databases it references to go live.
 const databaseWait = 10 * time.Minute
 
-// referencedService finds the services a variable references, by slug or name:
-// ${{postgres.POSTGRES_PASSWORD}}, ${{Postgres.DATABASE_URL}}.
-var referencedService = regexp.MustCompile(`\$\{\{\s*([^.{}]+?)\s*\.[A-Za-z_]`)
-
 // waitForReferences holds an app's deployment while a service it references is itself on its way
 // in the same environment:
 //   - a database, always: a template, an import or "deploy all" starts an app and its database at
@@ -408,22 +404,18 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 
 // serviceReferences maps each service to the services its own variables reference, by slug or name.
 func serviceReferences(vars []Variable, svcs []Service) map[uuid.UUID]map[uuid.UUID]bool {
-	byName := map[string]uuid.UUID{}
-	for _, o := range svcs {
-		byName[o.Slug] = o.ID
-		byName[strings.ToLower(o.Name)] = o.ID
-	}
+	byScope := servicesByScope(svcs)
 	out := map[uuid.UUID]map[uuid.UUID]bool{}
 	for _, v := range vars {
 		if v.ServiceID == nil {
 			continue
 		}
-		for _, m := range referencedService.FindAllStringSubmatch(v.Value, -1) {
-			if id, ok := byName[strings.ToLower(m[1])]; ok {
+		for _, m := range refRe.FindAllStringSubmatch(v.Value, -1) {
+			if o, ok := byScope[strings.ToLower(refScope(m[1]))]; ok {
 				if out[*v.ServiceID] == nil {
 					out[*v.ServiceID] = map[uuid.UUID]bool{}
 				}
-				out[*v.ServiceID][id] = true
+				out[*v.ServiceID][o.ID] = true
 			}
 		}
 	}

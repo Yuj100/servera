@@ -9,20 +9,24 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // variablesFingerprint hashes what a service's variables are made of: its own variables and
 // the environment's shared ones, by key and raw value. Two equal fingerprints mean a deploy
 // would see the same variables, so editing a value and putting it back counts as no change.
 func variablesFingerprint(vars []Variable, serviceID uuid.UUID) string {
-	lines := make([]string, 0, len(vars))
-	for _, v := range vars {
-		switch {
-		case v.ServiceID == nil:
-			lines = append(lines, "shared\x00"+v.Key+"\x00"+v.Value)
-		case *v.ServiceID == serviceID:
-			lines = append(lines, "own\x00"+v.Key+"\x00"+v.Value)
-		}
+	return snapshotOf(vars, serviceID).fingerprint()
+}
+
+// fingerprint is variablesFingerprint of what a snapshot holds.
+func (snap VariablesSnapshot) fingerprint() string {
+	lines := make([]string, 0, len(snap.Own)+len(snap.Shared))
+	for k, v := range snap.Shared {
+		lines = append(lines, "shared\x00"+k+"\x00"+v)
+	}
+	for k, v := range snap.Own {
+		lines = append(lines, "own\x00"+k+"\x00"+v)
 	}
 	slices.Sort(lines)
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\x01")))
@@ -64,11 +68,21 @@ func snapshotOf(vars []Variable, serviceID uuid.UUID) VariablesSnapshot {
 // recordVariables keeps the fingerprint and the raw snapshot of the variables a deployment is
 // built with.
 func (s *Server) recordVariables(ctx context.Context, dep Deployment) error {
-	vars, err := s.store.ListVariables(ctx, dep.EnvironmentID, nil, true)
+	sv, err := s.store.GetService(ctx, dep.ServiceID)
 	if err != nil {
 		return err
 	}
-	return s.store.SetDeploymentVariables(ctx, dep.ID, variablesFingerprint(vars, dep.ServiceID), snapshotOf(vars, dep.ServiceID))
+	return s.store.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, sv.ProjectID); err != nil {
+			return err
+		}
+		ctx := within(ctx, tx)
+		vars, err := s.store.ListVariables(ctx, dep.EnvironmentID, nil, true)
+		if err != nil {
+			return err
+		}
+		return s.store.SetDeploymentVariables(ctx, dep.ID, variablesFingerprint(vars, dep.ServiceID), snapshotOf(vars, dep.ServiceID))
+	})
 }
 
 // VariableChange is one difference between a deployment's variables and the current ones.

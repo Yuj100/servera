@@ -465,7 +465,7 @@ func (s *Server) createPlanned(ctx context.Context, p Project, pv *composePrevie
 						if err := soft("tcp proxy", sv.Name, err); err != nil {
 							return nil, err
 						}
-					} else if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {
+					} else if key, val := publicURLVariable(sv.Template); key != "" {
 						_ = s.store.UpsertVariables(ctx, p.ID, e.ID, &sv.ID, map[string]string{key: val}, nil)
 					}
 				}

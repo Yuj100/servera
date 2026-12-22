@@ -48,6 +48,11 @@ func (p pool) Begin(ctx context.Context) (pgx.Tx, error) {
 	return p.Pool.Begin(ctx)
 }
 
+// within is ctx for the store's own reads and writes as part of a transaction that has begun.
+func within(ctx context.Context, tx pgx.Tx) context.Context {
+	return context.WithValue(ctx, txKey{}, tx)
+}
+
 // atomically runs fn so that everything the store does with the context fn is given is written
 // together, or not at all. That context is for the store only, one call after another: a transaction
 // is one connection, so nothing that starts goroutines or tells others (the hub, the live feed) may

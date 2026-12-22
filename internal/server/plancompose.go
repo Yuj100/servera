@@ -267,7 +267,7 @@ func (m *planMaker) composeAgain(ctx context.Context) error {
 		case v.From == plan.FromFolder:
 			continue // the file has it
 		default:
-			if value, err = m.fill(v); err != nil {
+			if value, err = m.fill(ctx, v); err != nil {
 				return err
 			}
 		}

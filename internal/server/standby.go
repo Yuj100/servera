@@ -376,14 +376,18 @@ SELECT pg_create_physical_replication_slot(`+pgLit(standbySlot)+`)
 	// What the database runs, not settings it has not deployed yet: the standby follows its
 	// deployments (standbyFollow).
 	cfg := standbyConfigOf(t.dep.Config)
+	services, err := s.store.ListServices(ctx, t.sv.ProjectID)
+	if err != nil {
+		return Service{}, err
+	}
+	of := func(key string) string { return "${{" + scopeOf(services, t.sv) + "." + key + "}}" }
 	sb, err := s.store.CreateService(ctx, NewService{
 		ProjectID: t.sv.ProjectID, Name: t.sv.Name + "-standby", Kind: "database", Template: t.sv.Template, Icon: t.sv.Icon,
 		Config: cfg, VolumeMount: volumeMountOf(ctx, s, t),
 		// The database's credentials by reference: the browser, health checks and backups of the
 		// copy use them, and a password rotated on the database follows.
 		Variables: map[string]string{standbyPasswordVar: pw, standbyPrimaryVar: t.sv.Slug + ".servera.internal",
-			"POSTGRES_USER": "${{" + t.sv.Slug + ".POSTGRES_USER}}", "POSTGRES_PASSWORD": "${{" + t.sv.Slug + ".POSTGRES_PASSWORD}}",
-			"POSTGRES_DB": "${{" + t.sv.Slug + ".POSTGRES_DB}}"},
+			"POSTGRES_USER": of("POSTGRES_USER"), "POSTGRES_PASSWORD": of("POSTGRES_PASSWORD"), "POSTGRES_DB": of("POSTGRES_DB")},
 		StandbyOf: &t.sv.ID,
 	})
 	if err != nil {

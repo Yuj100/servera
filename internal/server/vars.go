@@ -72,11 +72,7 @@ func (s *Server) envResolver(ctx context.Context, projectID, envID uuid.UUID) (f
 // value (ADR 0051): a sealed variable itself, or one whose references reach one, at any depth.
 // Whatever shows values (the API) leaves those out.
 func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UUID) (func(serviceID uuid.UUID, deploymentID *uuid.UUID) (map[string]string, []string, map[string]bool), error) {
-	vars, err := s.store.ListVariables(ctx, envID, nil, true)
-	if err != nil {
-		return nil, err
-	}
-	services, err := s.store.ListServices(ctx, projectID)
+	services, vars, err := s.store.servicesAndVariables(ctx, projectID, envID)
 	if err != nil {
 		return nil, err
 	}
@@ -107,12 +103,10 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 	}
 
 	byID := map[uuid.UUID]Service{}
-	bySlugOrName := map[string]Service{}
 	for _, sv := range services {
 		byID[sv.ID] = sv
-		bySlugOrName[strings.ToLower(sv.Slug)] = sv
-		bySlugOrName[strings.ToLower(sv.Name)] = sv
 	}
+	bySlugOrName := servicesByScope(services)
 
 	// scopes: "shared" and each service id → key → raw value
 	shared := map[string]string{}
@@ -184,13 +178,16 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 		return m
 	}
 
-	// lookupScope returns the variables visible under a scope name and a canonical key
-	// for cycle detection.
-	lookupScope := func(scope string) (map[string]string, string, bool) {
+	// lookupScope returns the variables visible under a scope name, or without one those of the service
+	// the value belongs to, and a canonical key for cycle detection.
+	lookupScope := func(scope string, owner Service) (map[string]string, string, bool) {
 		if strings.EqualFold(scope, "shared") {
 			return shared, "shared", true
 		}
-		sv, ok := bySlugOrName[strings.ToLower(strings.TrimSpace(scope))]
+		sv, ok := owner, true
+		if scope != "" {
+			sv, ok = bySlugOrName[strings.ToLower(scope)]
+		}
 		if !ok {
 			return nil, "", false
 		}
@@ -204,8 +201,8 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 	return func(serviceID uuid.UUID, deploymentID *uuid.UUID) (map[string]string, []string, map[string]bool) {
 		var warnings []string
 		tainted := false // the value being expanded reached a sealed variable
-		var expand func(val, owner string, depth int, seen map[string]bool) string
-		expand = func(val, owner string, depth int, seen map[string]bool) string {
+		var expand func(val string, owner Service, depth int, seen map[string]bool) string
+		expand = func(val string, owner Service, depth int, seen map[string]bool) string {
 			if depth > 10 {
 				warnings = append(warnings, "variable references nested too deeply")
 				return val
@@ -213,10 +210,10 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 			return refRe.ReplaceAllStringFunc(val, func(m string) string {
 				sub := refRe.FindStringSubmatch(m)
 				scope, key := refScope(sub[1]), sub[2]
+				vars, canon, ok := lookupScope(scope, owner)
 				if scope == "" {
-					scope = owner // ${{VAR}} refers to the same service
+					scope = owner.Slug // ${{VAR}} refers to the same service
 				}
-				vars, canon, ok := lookupScope(scope)
 				if !ok {
 					warnings = append(warnings, fmt.Sprintf("reference to unknown service %q", scope))
 					return ""
@@ -239,9 +236,9 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 					next[k] = true
 				}
 				// A referenced variable's own ${{VAR}} references belong to its service.
-				nextOwner := scope
-				if canon == "shared" {
-					nextOwner = owner
+				nextOwner := owner
+				if canon != "shared" {
+					nextOwner = byID[uuid.MustParse(strings.TrimPrefix(canon, "svc:"))]
 				}
 				return expand(raw, nextOwner, depth+1, next)
 			})
@@ -272,7 +269,7 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 			own := "svc:" + self.ID.String() + "." + k
 			_, isOwn := perService[serviceID][k]
 			tainted = isOwn && sealed[own] || !isOwn && sealed["shared."+k]
-			out[k] = expand(v, self.Slug, 0, map[string]bool{own: true})
+			out[k] = expand(v, self, 0, map[string]bool{own: true})
 			if tainted {
 				hidden[k] = true
 			}

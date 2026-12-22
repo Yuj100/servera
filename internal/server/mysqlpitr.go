@@ -334,7 +334,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if running && srcDep.Image != "" {
 		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: srcDep.Image}
 	}
-	vars, err := s.store.ListVariables(ctx, envID, &src.ID, false)
+	services, vars, err := s.store.servicesAndVariables(ctx, src.ProjectID, envID)
 	if err != nil {
 		return Service{}, err
 	}
@@ -347,7 +347,10 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	values := map[string]string{}
 	var sealed []string // a sealed credential stays sealed on the copy (ADR 0051)
 	for _, v := range vars {
-		values[v.Key] = strings.ReplaceAll(v.Value, "${{"+src.Slug+".", "${{"+nsv.Slug+".")
+		if v.ServiceID == nil || *v.ServiceID != src.ID {
+			continue
+		}
+		values[v.Key] = asOwn(v.Value, services, src) // what it says of the source is of the copy
 		if v.Sealed {
 			sealed = append(sealed, v.Key)
 		}

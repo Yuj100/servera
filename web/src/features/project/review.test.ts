@@ -72,6 +72,11 @@ describe('what waits for a deploy', () => {
     expect(at('${{PostgreSQL.DATABASE_URL}}', '${{ postgresql.DATABASE_URL }}')).toBeUndefined()
   })
 
+  it('names the service a reference leads to where one is called what another one was', () => {
+    const at = (from: string, to: string) => reviewOf([entry('app', { variables: [{ key: 'URL', change: 'edited', from, to }] })], [{ name: 'main', slug: 'postgres' }, { name: 'Postgres', slug: 'postgres-2' }]).services[0].rows[0].values
+    expect(at('${{main.URL}}', '${{postgres.URL}}')).toMatchObject({ now: 'main', next: 'Postgres' })
+  })
+
   it('keeps variables of a deployment that did not keep its own', () => {
     const old = reviewOf([entry('api', { variables: [{ key: 'A', change: 'edited' }], variablesRestorable: false })])
     expect(discardAll(old)).toEqual({ undo: [], count: 0, kept: ['A'] })

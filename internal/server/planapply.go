@@ -800,7 +800,7 @@ func (m *planMaker) variables(ctx context.Context, a plan.App, vars []plan.Varia
 		if slices.Contains(m.in.Without, v.Name) || v.From == plan.FromPerson {
 			continue
 		}
-		value, err := m.fill(v)
+		value, err := m.fill(ctx, v)
 		if err != nil {
 			return err
 		}
@@ -832,18 +832,22 @@ func (m *planMaker) store(ctx context.Context, app string, set map[string]string
 var planPart = regexp.MustCompile(`\{([A-Za-z_]+)\}`)
 
 // fill makes the value of a variable that Servera knows.
-func (m *planMaker) fill(v plan.Variable) (string, error) {
+func (m *planMaker) fill(ctx context.Context, v plan.Variable) (string, error) {
 	switch v.From {
 	case plan.FromDatabase:
 		db, ok := m.db[v.Of]
 		if !ok {
 			return "", nil
 		}
+		scope, err := m.scope(ctx, db)
+		if err != nil {
+			return "", err
+		}
 		return planPart.ReplaceAllStringFunc(v.Value, func(part string) string {
-			return "${{" + db.Slug + "." + strings.Trim(part, "{}") + "}}"
+			return "${{" + scope + "." + strings.Trim(part, "{}") + "}}"
 		}), nil
 	case plan.FromAddress:
-		return m.addressOf(v), nil
+		return m.addressOf(ctx, v)
 	case plan.FromSecret:
 		return planSecret(v.Value)
 	}
@@ -851,22 +855,29 @@ func (m *planMaker) fill(v plan.Variable) (string, error) {
 }
 
 // addressOf is the value of an address, "" when the app it belongs to has none.
-func (m *planMaker) addressOf(v plan.Variable) string {
+func (m *planMaker) addressOf(ctx context.Context, v plan.Variable) (string, error) {
 	sv, ok := m.of[v.Of]
 	if !ok || m.hosts[v.Of] == "" && !strings.Contains(v.Value, "private}") {
-		return ""
+		return "", nil
 	}
-	return m.at(v, sv.Slug, m.hosts[v.Of])
+	scope, err := m.scope(ctx, sv)
+	return m.at(v, scope, m.hosts[v.Of]), err
+}
+
+// scope is what a reference to a service calls it.
+func (m *planMaker) scope(ctx context.Context, sv Service) (string, error) {
+	services, err := m.s.store.ListServices(ctx, m.project.ID)
+	return scopeOf(services, sv), err
 }
 
 // at writes an address as references to the service that has it. A WebSocket's address has no
 // variable of its own to refer to: it is written out.
-func (j *planJob) at(v plan.Variable, slug, host string) string {
+func (j *planJob) at(v plan.Variable, scope, host string) string {
 	port := "8080"
 	if i := slices.IndexFunc(j.plan.Apps, func(a plan.App) bool { return a.Name == v.Of }); i >= 0 && j.plan.Apps[i].Port > 0 {
 		port = strconv.Itoa(j.plan.Apps[i].Port)
 	}
-	ref := func(key string) string { return "${{" + slug + "." + key + "}}" }
+	ref := func(key string) string { return "${{" + scope + "." + key + "}}" }
 	return planPart.ReplaceAllStringFunc(v.Value, func(part string) string {
 		switch part {
 		case "{private}":

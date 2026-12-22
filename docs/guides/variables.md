@@ -75,6 +75,11 @@ its name; rest on it to see what it leads to, with a password hidden. One to som
 exist, or a circle of references, becomes empty: the variable says so in amber, with the reference it
 most likely meant, or **Choose Another**.
 
+**A service can be renamed freely.** The references to it follow: they are written anew with its new
+name in every environment, sealed variables included. Nothing has to be deployed for it, and a
+service's private address stays as it was. Only a reference that is written outside Servera, in a
+repository or a script, still has the old name.
+
 **An app waits for the services it references.** When a database an app's variables reference is
 itself being deployed (a template or an import starts both at once, or the database is redeployed),
 the app's deployment waits for it to go live before it starts, and before its pre-deploy command

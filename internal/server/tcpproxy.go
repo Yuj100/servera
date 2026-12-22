@@ -166,8 +166,8 @@ func proxyProtocol(template string, applicationPort int) string {
 
 // publicURLVariable is the connection-string variable a database template gets while it
 // has a TCP proxy, named as in Railway's templates, asking for TLS (ADR 0037).
-func publicURLVariable(template, slug string) (string, string) {
-	key, plain := plainPublicURL(template, slug)
+func publicURLVariable(template string) (string, string) {
+	key, plain := plainPublicURL(template)
 	switch engineOf(template) {
 	case "postgres":
 		return key, plain + "?sslmode=require"
@@ -180,9 +180,10 @@ func publicURLVariable(template, slug string) (string, string) {
 }
 
 // plainPublicURL is the public connection string as it was before the proxy spoke TLS: what
-// proxies created earlier have, and what Require TLS replaces.
-func plainPublicURL(template, slug string) (string, string) {
-	ref := func(k string) string { return "${{" + slug + "." + k + "}}" }
+// proxies created earlier have, and what Require TLS replaces. It is one of the database's own
+// variables, so its references name no service; until v0.1.0-rc.42 they did (asOwn).
+func plainPublicURL(template string) (string, string) {
+	ref := func(k string) string { return "${{" + k + "}}" }
 	hostPort := ref("SERVERA_TCP_PROXY_DOMAIN") + ":" + ref("SERVERA_TCP_PROXY_PORT")
 	switch engineOf(template) {
 	case "postgres":
@@ -332,7 +333,7 @@ func (s *Server) createTCPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Databases get a public connection string, as in Railway's templates.
-	if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {
+	if key, val := publicURLVariable(sv.Template); key != "" {
 		existing, _ := s.store.ListVariables(r.Context(), env.ID, &sv.ID, false)
 		has := false
 		for _, v := range existing {
@@ -379,11 +380,14 @@ func (s *Server) deleteTCPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Drop the public connection string we added, unless the user changed it.
-	if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {
-		_, plain := plainPublicURL(sv.Template, sv.Slug)
-		existing, _ := s.store.ListVariables(r.Context(), p.EnvironmentID, &sv.ID, false)
+	if key, val := publicURLVariable(sv.Template); key != "" {
+		_, plain := plainPublicURL(sv.Template)
+		services, existing, _ := s.store.servicesAndVariables(r.Context(), sv.ProjectID, p.EnvironmentID)
 		for _, v := range existing {
-			if v.Key == key && (v.Value == val || v.Value == plain) {
+			if v.Key != key || v.ServiceID == nil || *v.ServiceID != sv.ID {
+				continue
+			}
+			if own := asOwn(v.Value, services, sv); own == val || own == plain {
 				_ = s.store.UpsertVariables(r.Context(), sv.ProjectID, p.EnvironmentID, &sv.ID, nil, []string{key})
 			}
 		}
@@ -439,11 +443,11 @@ func (s *Server) updateTCPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *in.RequireTLS {
-		if key, val := publicURLVariable(sv.Template, sv.Slug); key != "" {
-			_, plain := plainPublicURL(sv.Template, sv.Slug)
-			existing, _ := s.store.ListVariables(r.Context(), p.EnvironmentID, &sv.ID, false)
+		if key, val := publicURLVariable(sv.Template); key != "" {
+			_, plain := plainPublicURL(sv.Template)
+			services, existing, _ := s.store.servicesAndVariables(r.Context(), sv.ProjectID, p.EnvironmentID)
 			for _, v := range existing {
-				if v.Key == key && v.Value == plain && plain != val {
+				if v.Key == key && v.ServiceID != nil && *v.ServiceID == sv.ID && plain != val && asOwn(v.Value, services, sv) == plain {
 					if err := s.store.UpsertVariables(r.Context(), sv.ProjectID, p.EnvironmentID, &sv.ID, map[string]string{key: val}, nil); err != nil {
 						s.fail(w, err)
 						return

@@ -1,5 +1,5 @@
 import { changeCount, settingIsCode, settingLabel, settingValue, unsetValue } from '@/lib/changes'
-import { wholeReference } from '@/lib/references'
+import { serviceOf, wholeReference } from '@/lib/references'
 import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
 
 /** One change that waits for a deploy, as Review shows it. */
@@ -45,7 +45,7 @@ function ledTo({ from, to }: VariableChange, services: Named[]): ReviewRow['valu
   const [was, is] = [from, to].map((v) => wholeReference(v ?? ''))
   if (!was || !is) return undefined
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const nameOf = (scope: string) => (same(scope, 'shared') ? 'Shared' : (services.find((s) => same(s.name, scope)) ?? services.find((s) => same(s.slug, scope)))?.name ?? scope)
+  const nameOf = (scope: string) => (same(scope, 'shared') ? 'Shared' : serviceOf(services, scope)?.name ?? scope)
   const say = ({ scope, key }: typeof was) => (!scope ? key : was.key === is.key ? nameOf(scope) : `${nameOf(scope)} ${key}`)
   const [now, next] = [say(was), say(is)]
   // The same place, written in another way.

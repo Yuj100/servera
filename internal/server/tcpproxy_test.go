@@ -23,11 +23,11 @@ func TestTCPProxyRange(t *testing.T) {
 func TestPublicURLVariable(t *testing.T) {
 	cases := map[string]string{"postgres": "DATABASE_PUBLIC_URL", "valkey": "REDIS_PUBLIC_URL", "mysql": "MYSQL_PUBLIC_URL", "mongo": "MONGO_PUBLIC_URL", "": ""}
 	for tmpl, key := range cases {
-		k, v := publicURLVariable(tmpl, "db")
+		k, v := publicURLVariable(tmpl)
 		if k != key {
 			t.Errorf("%s: key %q, want %q", tmpl, k, key)
 		}
-		if key != "" && (v == "" || !contains(v, "${{db.SERVERA_TCP_PROXY_DOMAIN}}:${{db.SERVERA_TCP_PROXY_PORT}}")) {
+		if key != "" && (v == "" || !contains(v, "${{SERVERA_TCP_PROXY_DOMAIN}}:${{SERVERA_TCP_PROXY_PORT}}")) {
 			t.Errorf("%s: value %q does not use the proxy address", tmpl, v)
 		}
 	}

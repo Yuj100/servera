@@ -78,6 +78,7 @@ export const keys = {
   sharedVariables: (projectId: UUID, envId: UUID) => ['shared-variables', projectId, envId] as const,
   allReferences: ['references'] as const,
   references: (projectId: UUID, envId: UUID) => ['references', projectId, envId] as const,
+  projectReferences: (projectId: UUID) => ['references', projectId] as const,
   allServices: ['service'] as const,
   service: (id: UUID) => ['service', id] as const,
   serviceScoped: (id: UUID, envId: UUID) => ['service', id, envId] as const,
@@ -525,13 +526,17 @@ export function useUpdateService(projectId: UUID, { silent = false } = {}) {
     mutationFn: ({ id, ...input }: { id: UUID; name?: string; icon?: string; canvasX?: number; canvasY?: number }) =>
       api.updateService(id, input),
     meta: { silent },
-    onSuccess: (svc: Service) => {
+    onSuccess: (svc: Service, input) => {
       // Patch every cached canvas of this project so the new name/position shows at once.
       qc.setQueriesData<Canvas>({ queryKey: keys.projectCanvases(projectId) }, (old) =>
         old
           ? { ...old, services: old.services.map((n) => (n.service.id === svc.id ? { ...n, service: svc } : n)) }
           : old,
       )
+      if (input.name === undefined) return
+      // What leads to it was written anew with its new name, in the variables of every service.
+      void qc.invalidateQueries({ queryKey: keys.projectReferences(projectId) })
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'service' && q.queryKey[3] === 'variables' })
     },
   })
 }

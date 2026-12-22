@@ -740,14 +740,17 @@ func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID
 	tpl, _ := templateByKey("postgres")
 
 	// The new service gets the source's variables (same credentials and database name).
-	vars, err := s.store.ListVariables(ctx, envID, &src.ID, false)
+	services, vars, err := s.store.servicesAndVariables(ctx, src.ProjectID, envID)
 	if err != nil {
 		return Service{}, err
 	}
 	values := map[string]string{}
 	var sealed []string // a sealed credential stays sealed on the copy (ADR 0051)
 	for _, v := range vars {
-		values[v.Key] = v.Value
+		if v.ServiceID == nil || *v.ServiceID != src.ID {
+			continue
+		}
+		values[v.Key] = asOwn(v.Value, services, src) // what it says of the source is of the copy
 		if v.Sealed {
 			sealed = append(sealed, v.Key)
 		}
@@ -795,10 +798,7 @@ func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID
 			return nsv, err
 		}
 	}
-	// Variables only in this environment: references to the source's slug are rewritten.
-	for k, v := range values {
-		values[k] = strings.ReplaceAll(v, "${{"+src.Slug+".", "${{"+nsv.Slug+".")
-	}
+	// Variables only in this environment.
 	if err := s.store.UpsertVariablesSealing(ctx, src.ProjectID, envID, &nsv.ID, values, nil, sealed); err != nil {
 		return nsv, err
 	}

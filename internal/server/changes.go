@@ -321,8 +321,6 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, validationError{errors.New("this deployment was made before Servera kept a copy of its variables, so variable changes cannot be discarded; edit them back by hand")})
 			return
 		}
-		set := map[string]string{}
-		var remove []string
 		restore := changes.Variables
 		if targeted {
 			restore = nil
@@ -335,21 +333,30 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 				restore = append(restore, changes.Variables[i])
 			}
 		}
-		for _, c := range restore {
-			if c.Change == "added" {
-				remove = append(remove, c.Key)
-			} else {
+		if err := s.store.tx(r.Context(), func(tx pgx.Tx) error {
+			if err := holdReferences(r.Context(), tx, sv.ProjectID); err != nil {
+				return err
+			}
+			// Read again: a service it refers to may have been renamed since.
+			snap, _, err := s.store.DeploymentVariables(within(r.Context(), tx), dep.ID)
+			if err != nil {
+				return err
+			}
+			set := map[string]string{}
+			var remove, seal []string
+			for _, c := range restore {
+				if c.Change == "added" {
+					remove = append(remove, c.Key)
+					continue
+				}
 				set[c.Key] = snap.Own[c.Key]
+				// A removed sealed variable comes back sealed, in the same transaction.
+				if c.Change == "removed" && slices.Contains(snap.Sealed, c.Key) {
+					seal = append(seal, c.Key)
+				}
 			}
-		}
-		// A removed sealed variable comes back sealed, in the same transaction.
-		var seal []string
-		for _, c := range restore {
-			if c.Change == "removed" && slices.Contains(snap.Sealed, c.Key) {
-				seal = append(seal, c.Key)
-			}
-		}
-		if err := s.store.UpsertVariablesSealing(r.Context(), sv.ProjectID, env.ID, &sv.ID, set, remove, seal); err != nil {
+			return s.store.upsertVariables(r.Context(), tx, sv.ProjectID, env.ID, &sv.ID, set, remove, seal)
+		}); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -387,11 +394,14 @@ func putBackSettings(cfg *model.ServiceConfig, base model.ServiceConfig, changed
 // database's: its data has the password and the directory of today.
 func (s *Server) putBackDeployment(r *http.Request, sv Service, old Deployment) error {
 	ctx := r.Context()
-	snap, kept, err := s.store.DeploymentVariables(ctx, old.ID)
-	if err != nil {
-		return err
-	}
 	return s.store.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, sv.ProjectID); err != nil {
+			return err
+		}
+		snap, kept, err := s.store.DeploymentVariables(within(ctx, tx), old.ID)
+		if err != nil {
+			return err
+		}
 		if _, err := changeInstanceConfig(ctx, tx, sv.ID, old.EnvironmentID, func(cfg *model.ServiceConfig) error {
 			was := *cfg
 			var whole []serviceChangeSection

@@ -274,6 +274,9 @@ type syncWrite struct {
 // were not chosen stay what they are at that moment.
 func (s *Store) syncEnvironment(ctx context.Context, projectID, to uuid.UUID, writes []syncWrite) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		if err := holdReferences(ctx, tx, projectID); err != nil {
+			return err
+		}
 		for _, x := range writes {
 			if x.config != nil {
 				if _, err := changeInstanceConfig(ctx, tx, *x.serviceID, to, x.config); err != nil {

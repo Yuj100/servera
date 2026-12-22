@@ -17,6 +17,10 @@ How to write an entry:
 
 ### Fixed
 
+- **Renaming a service no longer breaks what refers to it.** `${{api.PORT}}` in another service's
+  variables kept the old name, and its next deployment got an empty value. References now follow the
+  new name everywhere in the project, and nothing has to be deployed for it. References that were left
+  behind by an earlier rename are marked in amber on the Variables page: press the button beside them.
 - **No false alarm about your addresses after an upgrade.** The list of what needs you could say that
   addresses do not answer any more, though they did: one check made while Servera was still starting
   was enough. An address is now looked at again every minute, and named once it has not answered for

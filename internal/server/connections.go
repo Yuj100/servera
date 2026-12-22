@@ -20,11 +20,9 @@ type Connection struct {
 // serviceConnections derives the connections between services from the variables of one
 // environment. Only names of variables are returned, never values.
 func serviceConnections(services []Service, vars []Variable) []Connection {
-	bySlugOrName := map[string]uuid.UUID{}
+	bySlugOrName := servicesByScope(services)
 	hosts := map[uuid.UUID][]string{}
 	for _, sv := range services {
-		bySlugOrName[strings.ToLower(sv.Slug)] = sv.ID
-		bySlugOrName[strings.ToLower(sv.Name)] = sv.ID
 		slug := strings.ToLower(sv.Slug)
 		hosts[sv.ID] = []string{slug + ".servera.internal", slug + ".railway.internal"}
 	}
@@ -72,8 +70,8 @@ func serviceConnections(services []Service, vars []Variable) []Connection {
 					scan(raw, owner, depth+1, seen, into)
 				}
 			default:
-				if id, ok := bySlugOrName[strings.ToLower(scope)]; ok {
-					into[id] = true
+				if sv, ok := bySlugOrName[strings.ToLower(scope)]; ok {
+					into[sv.ID] = true
 				}
 			}
 		}

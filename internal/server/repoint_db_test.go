@@ -100,7 +100,7 @@ func TestUseInstead(t *testing.T) {
 }
 
 func TestPointedTo(t *testing.T) {
-	from, to := Service{Name: "Postgres", Slug: "postgres"}, Service{Name: "Postgres (14:02)", Slug: "postgres-14-02"}
+	from, to := Service{ID: uuid.New(), Name: "Postgres", Slug: "postgres"}, Service{ID: uuid.New(), Name: "Postgres (14:02)", Slug: "postgres-14-02"}
 	for value, want := range map[string]string{
 		"${{Postgres.DATABASE_URL}}":                  "${{postgres-14-02.DATABASE_URL}}",
 		"postgres://u:p@postgres.servera.internal/db": "postgres://u:p@postgres-14-02.servera.internal/db",
@@ -111,8 +111,21 @@ func TestPointedTo(t *testing.T) {
 		"${{shared.postgres}}":                        "${{shared.postgres}}",
 		"postgres":                                    "postgres",
 	} {
-		if got := pointedTo(value, from, to); got != want {
+		if got := pointedTo(value, []Service{from, to}, from, to); got != want {
 			t.Errorf("%s became %s, want %s", value, got, want)
+		}
+	}
+
+	// It was renamed, and a newer database is called what its slug is: that one's references stay.
+	from.Name = "main"
+	newer := Service{ID: uuid.New(), Name: "Postgres", Slug: "postgres-2"}
+	for value, want := range map[string]string{
+		"${{Postgres.DATABASE_URL}}":                  "${{Postgres.DATABASE_URL}}",
+		"${{main.DATABASE_URL}}":                      "${{postgres-14-02.DATABASE_URL}}",
+		"postgres://u:p@postgres.servera.internal/db": "postgres://u:p@postgres-14-02.servera.internal/db",
+	} {
+		if got := pointedTo(value, []Service{from, newer, to}, from, to); got != want {
+			t.Errorf("beside a newer one, %s became %s, want %s", value, got, want)
 		}
 	}
 }

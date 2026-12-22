@@ -86,7 +86,7 @@ func (r *Runtime) volumeHelper(ctx context.Context, image string, work *volumeWo
 		defer close(killed)
 		_, _ = r.docker.ContainerKill(context.Background(), created.ID, client.ContainerKillOptions{Signal: "SIGKILL"})
 	})
-	return created.ID, func() {
+	return created.ID, sync.OnceFunc(func() {
 		if !stop() {
 			<-killed
 		}
@@ -95,7 +95,7 @@ func (r *Runtime) volumeHelper(ctx context.Context, image string, work *volumeWo
 		if err := r.endVolumeWork(ectx, created.ID, *work); err != nil {
 			r.log.Error("end a volume's backup or restore; trying again", "volume", work.Volume, "err", err)
 		}
-	}, nil
+	}), nil
 }
 
 // volumeUsers are the running workload containers that mount a volume.
@@ -110,7 +110,8 @@ func (r *Runtime) volumeUsers(ctx context.Context, volume string) ([]container.S
 func (r *Runtime) VolumeBackup(ctx context.Context, backupDir, image string, req protocol.VolumeBackupRequest) (*protocol.VolumeBackupResult, error) {
 	mu := r.volumeLock(req.Volume)
 	mu.Lock()
-	defer mu.Unlock()
+	unlock := sync.OnceFunc(mu.Unlock)
+	defer unlock()
 	// The helper made below takes the place of one that may still say what waits for it.
 	if err := r.resumeVolumeWork(ctx, req.Volume); err != nil {
 		return nil, err
@@ -159,6 +160,8 @@ func (r *Runtime) VolumeBackup(ctx context.Context, backupDir, image string, req
 		return nil, err
 	}
 	out := &protocol.VolumeBackupResult{BackupResult: *res, Files: sum.Files, Changed: sum.Changed, Skipped: sum.Skipped}
+	done() // neither the app nor a restore waits for the upload
+	unlock()
 	if req.Offsite != nil && req.OffsiteKey != "" {
 		if err := uploadBackupFile(ctx, backupDir, req.Target, req.OffsiteKey, *req.Offsite); err != nil {
 			out.OffsiteError = err.Error()

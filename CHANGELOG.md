@@ -253,6 +253,8 @@ you, and a way back for a week from every delete.
   of the backup.
 - **A volume restored a second time, or deployed to, while a restore of it was at work** could end up with a
   part of the old files and a part of the new. Both wait for the restore now.
+- **An app that is paused for its volume's backup** stayed paused while the backup was uploaded
+  off-site. It goes on as soon as the copy is made.
 - **A cron run or a pre-deploy command that was still at work when Servera restarted,** or lost its server for
   some minutes, was killed half-way and started again from the beginning. It works to its end now: a run that
   comes due meanwhile is skipped, and a deploy waits for it.

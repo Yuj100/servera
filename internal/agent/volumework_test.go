@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,8 +20,10 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/moby/moby/client"
 
+	"github.com/servera-build/servera/internal/offsite"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
@@ -34,6 +38,7 @@ type volumeDocker struct {
 	broken   bool   // and the disk does not let it end
 	cmd      string
 	made     []string // containers of a deploy
+	archive  []byte   // what an archive writes to its end, as Docker frames it
 	did      []string
 	inStream chan struct{}
 	streams  []net.Conn
@@ -110,6 +115,11 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body) // unread, closing it would be a reset
 		c, _, _ := w.(http.Hijacker).Hijack()
 		_, _ = io.WriteString(c, "HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nContent-Type: application/vnd.docker.raw-stream\r\n\r\n")
+		if strings.Contains(f.cmd, "volume-archive") && f.archive != nil {
+			_, _ = c.Write(f.archive)
+			_ = c.Close()
+			return
+		}
 		if strings.Contains(f.cmd, "volume-archive") || strings.Contains(f.cmd, "volume-extract") {
 			f.half = strings.Contains(f.cmd, "volume-extract")
 			f.inStream <- struct{}{}
@@ -348,6 +358,41 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 		if !slices.Equal(f.made, []string{"web-2"}) {
 			t.Errorf("made after the restore: %q", f.made)
 		}
+	})
+	t.Run("the upload of a backup is not waited for", func(t *testing.T) {
+		f, agent := docker(t)
+		var out, sum bytes.Buffer
+		if err := VolumeArchiveMain(src, &out, &sum); err != nil {
+			t.Fatal(err)
+		}
+		for stream, b := range [][]byte{1: out.Bytes(), 2: sum.Bytes()} {
+			if stream > 0 {
+				f.archive = append(binary.BigEndian.AppendUint32(append(f.archive, byte(stream), 0, 0, 0), uint32(len(b))), b...)
+			}
+		}
+		r := agent()
+		during := make(chan string, 99)
+		away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			free := r.volumeLock("servera-vol-x").TryLock()
+			if free {
+				r.volumeLock("servera-vol-x").Unlock()
+			}
+			during <- fmt.Sprintf("%s, the volume free: %t", f.web, free)
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer away.Close()
+		key, _ := age.GenerateX25519Identity()
+		res, err := r.VolumeBackup(t.Context(), t.TempDir(), "img", protocol.VolumeBackupRequest{Volume: "servera-vol-x", Target: "a/b.tar.gz", Pause: true, OffsiteKey: "k",
+			Offsite: &offsite.Target{Type: "s3", S3: &offsite.S3Config{Insecure: true, PathStyle: true, Endpoint: away.Listener.Addr().String(), Region: "r", Bucket: "backups", AccessKey: "a", SecretKey: "s"}, Recipient: key.Recipient().String()}})
+		if err != nil || res.OffsiteError == "" || len(during) == 0 {
+			t.Fatalf("%+v, %v, with %d requests of the upload", res, err, len(during))
+		}
+		if got := <-during; got != "running, the volume free: true" {
+			t.Errorf("the app is %s during the upload", got)
+		}
+		check(t, f, "web unpause")
 	})
 	t.Run("backup of an app an older agent left paused", func(t *testing.T) {
 		f, agent := docker(t)

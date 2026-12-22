@@ -43,6 +43,7 @@ type serviceComparison struct {
 	Name      string         `json:"name"`
 	Settings  []SettingDiff  `json:"settings" nullable:"false"`
 	Variables []VariableDiff `json:"variables" nullable:"false"`
+	database  bool
 }
 
 // SettingDiff is one setting that differs: From is the source environment's value, To the target's.
@@ -84,6 +85,13 @@ func (s *Server) compareEnvironments(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if s.authorizeProject(r, p.ID, "admin") != nil {
+		for _, c := range out.Services { // what the caller may not copy is not ticked for them
+			for i, d := range c.Settings {
+				c.Settings[i].Suggested = d.Suggested && !(c.database && decidesWhatRuns(d.Path))
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -175,7 +183,7 @@ func (s *Server) compare(ctx context.Context, projectID, from, to uuid.UUID) (en
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		c := serviceComparison{ServiceID: sv.ID, Name: sv.Name, Settings: []SettingDiff{}}
+		c := serviceComparison{ServiceID: sv.ID, Name: sv.Name, Settings: []SettingDiff{}, database: sv.Kind == "database"}
 		for _, d := range settingChanges(ti.Config, fi.Config) {
 			c.Settings = append(c.Settings, SettingDiff{Path: d.Path, From: d.To, To: d.From, Suggested: !slices.Contains(environmentSpecific, d.Path)})
 		}
@@ -235,7 +243,7 @@ func (s *Server) syncEnvironments(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writes, copied, err := s.syncWrites(r.Context(), cmp, fv, in)
+	writes, copied, err := s.syncWrites(r, cmp, fv, in)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -273,7 +281,8 @@ type syncWrite struct {
 
 // syncWrites checks everything that was chosen and returns what to save, so that a sync that cannot
 // be done as a whole changes nothing. copied counts the settings and variables.
-func (s *Server) syncWrites(ctx context.Context, cmp envComparison, fv envVars, in envSyncRequest) (writes []syncWrite, copied int, err error) {
+func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in envSyncRequest) (writes []syncWrite, copied int, err error) {
+	ctx := r.Context()
 	for _, item := range in.Services {
 		if len(item.Paths)+len(item.Keys) == 0 {
 			continue
@@ -304,6 +313,13 @@ func (s *Server) syncWrites(ctx context.Context, cmp envComparison, fv envVars, 
 			}
 			if err := cfg.Validate(); err != nil {
 				return nil, 0, validationError{errors.New(c.Name + ": " + err.Error())}
+			}
+			sv, err := s.store.GetService(ctx, c.ServiceID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if err := s.mayConfigure(r, sv, ti.Config, cfg); err != nil {
+				return nil, 0, err
 			}
 			x.config = &cfg
 		}

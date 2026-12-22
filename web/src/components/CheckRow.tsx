@@ -27,7 +27,7 @@ export function CheckRow({
   tone?: 'warning'
   disabled?: boolean
 }) {
-  const quiet = cn('transition-opacity duration-surface', !checked && !mixed && 'opacity-50')
+  const out = !checked && !mixed
   return (
     <button
       type="button"
@@ -41,13 +41,13 @@ export function CheckRow({
       )}
     >
       <CheckboxMark checked={checked} mixed={mixed} />
-      {lead && <span className={cn('-mr-1 flex shrink-0', quiet)}>{lead}</span>}
+      {lead && <span className={cn('-mr-1 flex shrink-0 transition-opacity duration-surface', out && 'opacity-40')}>{lead}</span>}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-4 text-body">
-          <span className={cn('min-w-0 truncate font-medium', quiet)}>{title}</span>
-          {value && <span className={cn('max-w-[60%] shrink-0 truncate', tone === 'warning' ? 'text-warning' : cn('text-fg-muted', quiet))}>{value}</span>}
+          <span className={cn('min-w-0 truncate transition-colors duration-surface', out ? 'text-fg-muted' : 'font-medium')}>{title}</span>
+          {value && <span className={cn('max-w-[60%] shrink-0 truncate', tone === 'warning' ? 'text-warning' : 'text-fg-muted')}>{value}</span>}
         </span>
-        {note && <span className={cn('mt-0.5 block text-caption break-words text-warning', quiet)}>{note}</span>}
+        {note && <span className={cn('mt-0.5 block text-caption break-words transition-colors duration-surface', out ? 'text-fg-muted' : 'text-warning')}>{note}</span>}
       </span>
     </button>
   )

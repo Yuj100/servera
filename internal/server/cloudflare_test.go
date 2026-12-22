@@ -82,6 +82,9 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(parts) == 1 && r.Method == http.MethodGet:
 		ok(f.zones)
+	case f.lacks == "dns" && len(parts) > 2:
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": 10000, "message": "Authentication error"}}})
 	case len(parts) == 3 && r.Method == http.MethodGet:
 		var out []cfRecord
 		q := r.URL.Query()

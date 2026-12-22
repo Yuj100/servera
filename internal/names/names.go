@@ -555,16 +555,17 @@ func (s *Service) Publish(ctx context.Context, name, target string) error {
 // put makes a record what it should be: the one known by id, one of ours that a lost answer left
 // behind, or a new one.
 func (s *Service) put(ctx context.Context, id string, rec Record) (string, error) {
-	if id == "" {
-		var err error
-		if id, err = s.DNS.Find(ctx, rec.Type, rec.Name); err != nil {
-			return "", err
-		}
-	}
 	if id != "" {
 		if err := s.DNS.Update(ctx, id, rec); !errors.Is(err, errNotFound) {
 			return id, err
 		}
+	}
+	id, err := s.DNS.Find(ctx, rec.Type, rec.Name)
+	if err != nil {
+		return "", err
+	}
+	if id != "" {
+		return id, s.DNS.Update(ctx, id, rec)
 	}
 	return s.DNS.Create(ctx, rec)
 }
@@ -606,16 +607,19 @@ func (s *Service) dropTarget(ctx context.Context, name string) error {
 		return err
 	}
 	for host, id := range map[string]string{s.fqdn(name): apexID, "*." + s.fqdn(name): wildID} {
-		if id == "" {
-			if id, err = s.DNS.Find(ctx, "CNAME", host); err != nil {
+		if id != "" {
+			if err := s.DNS.Delete(ctx, id); err != nil {
 				return err
 			}
 		}
-		if id == "" {
-			continue
-		}
-		if err := s.DNS.Delete(ctx, id); err != nil {
+		// The one known may be long gone, and another made without an answer.
+		if id, err = s.DNS.Find(ctx, "CNAME", host); err != nil {
 			return err
+		}
+		if id != "" {
+			if err := s.DNS.Delete(ctx, id); err != nil {
+				return err
+			}
 		}
 	}
 	_, err = s.DB.Exec(ctx, `DELETE FROM name_targets WHERE name = $1`, name)

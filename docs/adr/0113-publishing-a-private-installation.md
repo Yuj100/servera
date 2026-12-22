@@ -51,9 +51,11 @@ found a way and left one thing to prove, that it works with an account that is n
    which takes effect in about five.
 8. **A bucket opens before the apps are told.** Private, apps reach their buckets at the edge inside their
    own networks, over HTTP. That stays until the bucket's address is open at Cloudflare; then the edge gives
-   the name up there and the services that refer to an endpoint are deployed again, with HTTPS.
+   the name up there and the services that refer to an endpoint are deployed again, with HTTPS. One that is
+   being built just then follows once it runs.
 9. **The names service is needed to open and to close, not to stay open.** What it was asked and what it
-   answered is kept. While it is away, an installation that is published starts and goes on without it.
+   answered is kept. While it is away, an installation that is published starts and goes on without it. Its
+   refusal, of a suspended name for one, is shown.
 10. **From the free name to a domain of one's own is stop, then publish.** Moving the dashboard
    (ADR 0095) is refused while published at the free name: two doors at once would need two sets of
    everything.

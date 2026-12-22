@@ -380,7 +380,13 @@ func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
 	if c == nil {
 		return nil, errPublish{"Cloudflare is not connected: add an API token first"}
 	}
-	// What an earlier time left is taken away first.
+	// What an earlier time left to do is done first: services that hold the addresses of then, and what
+	// stands at Cloudflare.
+	if s.doorNow.Load().Redeploy {
+		if err := s.redeployDoor(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.closeDoor(ctx); err != nil {
 		var e cfAPIError
 		if !errors.As(err, &e) || e.status != http.StatusUnauthorized && e.status != http.StatusForbidden {
@@ -431,9 +437,10 @@ func (s *Server) publishFree(ctx context.Context, account string) (err error) {
 			cctx := context.WithoutCancel(ctx)
 			if cerr := s.closeTunnel(cctx); cerr != nil {
 				s.log.Warn("publishing failed, and something is left at Cloudflare; it is taken away later", "err", cerr)
-				d := doorSetting{Kind: doorNone, Closing: true}
-				if s.store.SetSetting(cctx, settingDoor, d) == nil {
-					s.doorNow.Store(&d)
+				d := *s.doorNow.Load()
+				d.Closing = true
+				if err := s.keepDoor(cctx, d); err != nil {
+					s.log.Warn("door: remember that something is left at Cloudflare", "err", err)
 				}
 			}
 		}
@@ -602,21 +609,42 @@ func (s *Server) settleDoor(ctx context.Context) error {
 			if s.storageInside() {
 				return nil // not open yet: the apps stay with what works
 			}
-			s.hub.PushAll(ctx) // from here on the buckets' name leads to Cloudflare inside too
+			if d.Switched == nil {
+				now := time.Now()
+				d.Switched = &now
+				if err := s.keepDoor(ctx, d); err != nil {
+					return err
+				}
+				s.hub.PushAll(ctx) // from here on the buckets' name leads to Cloudflare inside too
+			}
 		}
-		if err := s.redeployForAddresses(ctx); err != nil {
+		if err := s.redeployDoor(ctx); err != nil {
 			return err
 		}
-		d.Redeploy = false
-		if err := s.store.SetSetting(ctx, settingDoor, d); err != nil {
-			return err
-		}
-		s.doorNow.Store(&d)
 	}
 	if !d.Closing {
 		return nil
 	}
 	return s.closeDoor(ctx)
+}
+
+func (s *Server) keepDoor(ctx context.Context, d doorSetting) error {
+	if err := s.store.SetSetting(ctx, settingDoor, d); err != nil {
+		return err
+	}
+	s.doorNow.Store(&d)
+	return nil
+}
+
+// redeployDoor deploys again what holds the addresses of before; done once nothing that was begun before
+// is still being made. The caller holds publishing.
+func (s *Server) redeployDoor(ctx context.Context) error {
+	d := *s.doorNow.Load()
+	if later, err := s.redeployForAddresses(ctx, d.Switched); err != nil || later {
+		return err
+	}
+	d.Redeploy, d.Switched = false, nil
+	return s.keepDoor(ctx, d)
 }
 
 // closeDoor takes away what is left at Cloudflare of a door that was closed. The caller holds publishing.
@@ -634,11 +662,7 @@ func (s *Server) doorClosed(ctx context.Context) error {
 	}
 	done := *d
 	done.Closing = false
-	if err := s.store.SetSetting(ctx, settingDoor, done); err != nil {
-		return err
-	}
-	s.doorNow.Store(&done)
-	return nil
+	return s.keepDoor(ctx, done)
 }
 
 // addressRefRe is a reference to what the installation's names are part of.
@@ -648,46 +672,51 @@ var addressRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*(PUBLIC_DOMAIN|PUBLIC_URL|
 var endpointRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*ENDPOINT[^}]*\}\}`)
 
 // redeployForAddresses deploys again, as they are, the running services that were deployed before the
-// last change of names and hold them: their own address, another service's, or a bucket's.
-func (s *Server) redeployForAddresses(ctx context.Context) error {
+// last change of names, or before switched, and hold them: their own address, another service's, or a
+// bucket's. later: one that does is still being made; what it was told is seen once it runs.
+func (s *Server) redeployForAddresses(ctx context.Context, switched *time.Time) (later bool, err error) {
 	names, err := s.domainsSettingFresh(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(names.Moved) == 0 {
-		return nil
+		return false, nil
 	}
 	last, refs := names.Moved[len(names.Moved)-1], addressRefRe
 	before := last.At
 	same := last.From.Base == last.To.Base // at the free name every address stays what it is
 	if same {
-		refs, before = endpointRefRe, time.Now() // a bucket's changes later than the door (storageInside)
+		refs = endpointRefRe
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT dep.service_id, dep.environment_id,
+	if switched != nil {
+		before = *switched
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT dep.service_id, dep.environment_id, dep.status='active',
 			EXISTS (SELECT 1 FROM domains d WHERE d.service_id=dep.service_id AND d.environment_id=dep.environment_id AND `+underBase(1)+`)
 		FROM deployments dep JOIN services sv ON sv.id=dep.service_id AND sv.deleted_at IS NULL
-		WHERE dep.status='active' AND dep.created_at < $2`, names.Base, before)
+		WHERE dep.status IN ('active', 'queued', 'building', 'deploying') AND dep.created_at < $2
+			AND NOT EXISTS (SELECT 1 FROM deployments n WHERE n.service_id=dep.service_id AND n.environment_id=dep.environment_id AND n.created_at >= $2)`, names.Base, before)
 	if err != nil {
-		return err
+		return false, err
 	}
 	type running struct {
-		service, env uuid.UUID
-		named        bool
+		service, env  uuid.UUID
+		active, named bool
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (running, error) {
 		var x running
-		err := r.Scan(&x.service, &x.env, &x.named)
+		err := r.Scan(&x.service, &x.env, &x.active, &x.named)
 		return x, err
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	refers := map[uuid.UUID]map[uuid.UUID]bool{} // environment → service, uuid.Nil for all of them
 	for _, x := range all {
 		if refers[x.env] == nil {
 			vars, err := s.store.ListVariables(ctx, x.env, nil, true)
 			if err != nil {
-				return err
+				return false, err
 			}
 			refers[x.env] = map[uuid.UUID]bool{}
 			for _, v := range vars {
@@ -701,14 +730,20 @@ func (s *Server) redeployForAddresses(ctx context.Context) error {
 				}
 			}
 		}
+	}
+	for _, x := range all { // only now that nothing can stop it half way
 		if (same || !x.named) && !refers[x.env][x.service] && !refers[x.env][uuid.Nil] {
+			continue
+		}
+		if !x.active {
+			later = true
 			continue
 		}
 		if err := s.redeployActive(ctx, x.service, x.env, "redeploy"); err != nil {
 			s.log.Warn("a service could not be deployed again with the new addresses", "service", x.service, "err", err)
 		}
 	}
-	return nil
+	return later, nil
 }
 
 // closeTunnel takes away what a tunnel leaves at Cloudflare: its records, then the tunnel itself.
@@ -732,16 +767,22 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 		}
 	}
 	if c != nil {
+		denied := func(err error) bool { // a token for the free name need not see any zone, nor its records
+			var e cfAPIError
+			return st.Free != nil && errors.As(err, &e) && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)
+		}
 		zones, err := c.zones(ctx)
-		var e cfAPIError
-		if err != nil && !(st.Free != nil && errors.As(err, &e) && (e.status == http.StatusUnauthorized || e.status == http.StatusForbidden)) {
-			return err // a token for the free name need not see any
+		if err != nil && !denied(err) {
+			return err
 		}
 		for _, z := range zones {
 			if z.Account.ID != st.AccountID {
 				continue
 			}
 			ours, err := c.commentedRecords(ctx, z.ID, comment)
+			if denied(err) {
+				continue
+			}
 			if err != nil {
 				return err
 			}

@@ -299,6 +299,7 @@ type fakeNames struct {
 	mu     sync.Mutex
 	target string
 	down   bool
+	refuse string // its own no
 }
 
 func (n *fakeNames) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -306,6 +307,11 @@ func (n *fakeNames) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer n.mu.Unlock()
 	if n.down || r.Header.Get("X-Api-User") != "k7f3q" || r.Header.Get("X-Api-Key") != "the-key" {
 		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if n.refuse != "" && r.URL.Path == "/v1/publish" {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": n.refuse})
 		return
 	}
 	var in map[string]string
@@ -603,5 +609,126 @@ func TestPublishAtTheFreeNameRefuses(t *testing.T) {
 	}
 	if len(x.f.tunnels) != 1 {
 		t.Errorf("tunnels: %v", x.f.tunnels)
+	}
+}
+
+// What happens to an installation while it is published at the free name: its tunnel deleted, the name
+// refused, an app that was being built when the buckets opened; and a token that reads no records.
+func TestPublishedAtTheFreeNameGoesOn(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	n := x.names(t)
+	x.connect(t)
+	s, f, ctx := x.s, x.f, t.Context()
+	const target = "servera-k7f3q.pages.dev"
+	project := x.quiet.ProjectID
+	for _, sv := range []Service{x.quiet, x.api} {
+		if err := x.store.UpsertVariables(ctx, project, x.env, &sv.ID, map[string]string{"S3": "${{files.S3_ENDPOINT}}"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := func() {
+		t.Helper()
+		if err := s.keepTunnel(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.settleDoor(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(sv Service, from, to string) {
+		t.Helper()
+		if _, err := x.store.db.Exec(ctx, `UPDATE deployments SET status=$4 WHERE service_id=$1 AND environment_id=$2 AND status=$3`, sv.ID, x.env, from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.publishFree(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	turn()
+	status(x.api, "active", "building") // it was told the address inside before it was built
+	for h := range f.domains {
+		f.domains[h] = "active"
+	}
+	turn()
+	if again := x.again(t); again != "quiet" || !s.doorNow.Load().Redeploy || s.storageInside() {
+		t.Errorf("the buckets are open: deployed again %q, door %+v", again, s.doorNow.Load())
+	}
+	turn()
+	if again := x.again(t); again != "quiet" {
+		t.Errorf("deployed again at every turn: %q", again)
+	}
+	status(x.api, "building", "active")
+	turn()
+	if again := x.again(t); again != "api quiet" || s.doorNow.Load().Redeploy {
+		t.Errorf("once it runs: deployed again %q, door %+v", again, s.doorNow.Load())
+	}
+
+	// Its tunnel is deleted at Cloudflare: another carries the same project, and the name is known to lead there.
+	clear(f.tunnels)
+	turn()
+	var st tunnelState
+	if ok, err := s.loadSealed(ctx, settingTunnel, &st); err != nil || !ok || st.Free == nil || !st.Free.Asked || !st.Free.Pointed || len(f.tunnels) != 1 {
+		t.Fatalf("after the tunnel was deleted: %+v %v", st.Free, err)
+	}
+	for at, body := range f.things {
+		if strings.HasPrefix(at, "connectivity/") && !strings.Contains(body, st.TunnelID) {
+			t.Errorf("the service still leads through the old tunnel: %s", body)
+		}
+	}
+
+	// A name that is refused is said, not taken for a service that is away.
+	n.refuse = "k7f3q.servera.run is suspended"
+	s.tunnel.mu.Lock()
+	s.tunnel.target = ""
+	s.tunnel.mu.Unlock()
+	if err := s.keepTunnel(ctx); err == nil || !strings.Contains(err.Error(), "suspended") {
+		t.Errorf("a suspended name: %v", err)
+	}
+	n.refuse = ""
+
+	f.lacks = "dns" // enough for the free name
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n.target != "" || len(f.things) != 0 || len(f.tunnels) != 0 || s.doorNow.Load().Closing {
+		t.Errorf("left: %q %v %v", n.target, f.things, f.tunnels)
+	}
+}
+
+// Stopped at a domain and published at the free name before anything was deployed again: what holds the
+// addresses under the domain still is.
+func TestPublishAtTheFreeNameRightAfterADomain(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	x.names(t)
+	x.connect(t)
+	s, ctx := x.s, t.Context()
+	if err := s.publishUnder(ctx, domainPair{Panel: "servera.example.com", Base: "example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.keepTunnel(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.store.db.Exec(ctx, `UPDATE deployments SET status='removed' WHERE status='active' AND service_id<>$1`, x.quiet.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.store.db.Exec(ctx, `UPDATE deployments SET status='active' WHERE status='queued'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.publishFree(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if again := x.again(t); again != "api web" {
+		t.Errorf("deployed again: %q", again)
 	}
 }

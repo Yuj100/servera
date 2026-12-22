@@ -366,7 +366,8 @@ func (s *Server) pointFreeName(ctx context.Context, st *tunnelState) error {
 	}
 	told := time.Now()
 	if err := s.namesSend(ctx, "tcp", "/v1/publish", map[string]string{"target": target}, nil); err != nil {
-		if !free.Pointed {
+		var refused errNamesRefused
+		if !free.Pointed || errors.Is(err, errNameGone) || errors.As(err, &refused) {
 			return err
 		}
 		// It leads there already, and visitors need nothing of the names service: the door stays open

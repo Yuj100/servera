@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -37,7 +38,10 @@ type doorSetting struct {
 	// What is still to follow a door that was opened or closed (settleDoor): the services that hold
 	// the old addresses, and the tunnel left at Cloudflare.
 	Redeploy bool `json:"redeploy,omitempty"`
-	Closing  bool `json:"closing,omitempty"`
+	// Switched is when the buckets' address at the free name moved from the edge to Cloudflare for apps
+	// too (storageInside): what was deployed before holds the old one.
+	Switched *time.Time `json:"switched,omitempty"`
+	Closing  bool       `json:"closing,omitempty"`
 }
 
 // loadDoor reads the stored door, seeding it from SERVERA_DOOR the first time. False says it could

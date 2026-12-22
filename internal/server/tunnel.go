@@ -87,7 +87,7 @@ func (s *Server) runTunnel(ctx context.Context) {
 	for {
 		var err error
 		if s.tunnelEnabled() {
-			err = s.reconcileTunnel(ctx)
+			err = s.keepTunnel(ctx)
 		}
 		if err == nil {
 			err = s.settleDoor(ctx)
@@ -108,6 +108,17 @@ func (s *Server) runTunnel(ctx context.Context) {
 		case <-s.tunnel.kick:
 		}
 	}
+}
+
+// keepTunnel is one turn of it. Not while the door is opened or closed: what a turn found out about the
+// old one would be taken for the new.
+func (s *Server) keepTunnel(ctx context.Context) error {
+	s.publishing.Lock()
+	defer s.publishing.Unlock()
+	if !s.tunnelEnabled() {
+		return nil
+	}
+	return s.reconcileTunnel(ctx)
 }
 
 func (s *Server) reconcileTunnel(ctx context.Context) error {
@@ -251,7 +262,12 @@ func (s *Server) ensureTunnel(ctx context.Context, c *cfClient, account, comment
 		}
 		if !alive {
 			s.log.Warn("cloudflare tunnel: gone at Cloudflare, creating it again", "tunnel", st.TunnelID)
-			st = tunnelState{}
+			st = tunnelState{Free: st.Free}
+			if st.Free != nil { // what stands for the free name stays; its service is told the new tunnel
+				free := *st.Free
+				free.Edge = ""
+				st.Free = &free
+			}
 		}
 	} else {
 		st = tunnelState{}
@@ -271,7 +287,7 @@ func (s *Server) ensureTunnel(ctx context.Context, c *cfClient, account, comment
 		if err != nil {
 			return st, err
 		}
-		st = tunnelState{AccountID: account, TunnelID: id, Token: token}
+		st = tunnelState{AccountID: account, TunnelID: id, Token: token, Free: st.Free}
 		if err := s.saveSealed(ctx, settingTunnel, st); err != nil {
 			return st, err
 		}

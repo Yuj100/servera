@@ -434,6 +434,28 @@ func TestPublishCutOff(t *testing.T) {
 		zone("swept after no answer", "")
 	}
 
+	// A record known from before that is gone, and a new one without an answer: neither is forgotten.
+	for _, h := range []string{fqdn, "*." + fqdn} {
+		publish("whole", http.StatusOK)
+		dns.mu.Lock()
+		for id, r := range dns.records {
+			if r.Name == h {
+				delete(dns.records, id)
+			}
+		}
+		dns.mu.Unlock()
+		if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET target = ''`); err != nil {
+			t.Fatal(err)
+		}
+		dns.lost = h
+		publish("no answer for "+h, http.StatusInternalServerError)
+		dns.lost = ""
+		if code, _ := call(t, s, "/v1/unpublish", "203.0.113.7", auth, nil); code != http.StatusOK {
+			t.Errorf("unpublish: %d", code)
+		}
+		zone("unpublished with an old id", "")
+	}
+
 	// Back after a month and more, publishing before it renews: it is there, and stays.
 	*now = now.Add(40 * 24 * time.Hour)
 	publish("back", http.StatusOK)

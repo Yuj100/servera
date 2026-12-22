@@ -191,6 +191,11 @@ func (e errNamesOld) Error() string {
 	return "the names service at " + e.url + " is older than this Servera and cannot do this yet"
 }
 
+// errNamesRefused is the names service's own no, not its being away.
+type errNamesRefused struct{ msg string }
+
+func (e errNamesRefused) Error() string { return e.msg }
+
 func (s *Server) namesCall(ctx context.Context, network, path string, out any) error {
 	return s.namesSend(ctx, network, path, nil, out)
 }
@@ -237,8 +242,11 @@ func (s *Server) namesSend(ctx context.Context, network, path string, in, out an
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(body, &e)
-		if e.Error == "" {
-			e.Error = resp.Status
+		switch {
+		case e.Error == "":
+			return errors.New(resp.Status)
+		case resp.StatusCode < http.StatusInternalServerError:
+			return errNamesRefused{e.Error}
 		}
 		return errors.New(e.Error)
 	}

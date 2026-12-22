@@ -310,7 +310,7 @@ func (s *Server) storageInside() bool {
 	if s.private() {
 		return true
 	}
-	if d := s.doorNow.Load(); !s.freeDoor() || !d.Redeploy {
+	if d := s.doorNow.Load(); !s.freeDoor() || !d.Redeploy || d.Switched != nil {
 		return false
 	}
 	h, ok := s.tunnelHostStatus(s.storageHost())

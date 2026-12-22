@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { keys } from './queries'
 
@@ -12,9 +12,15 @@ export function forgetSignInProvider() {
   localStorage.removeItem(LAST_PROVIDER)
 }
 
+/** How one signs in here: the identity providers, and whether a password will do. */
+export const signInOptionsQuery = queryOptions({ queryKey: keys.signInOptions, queryFn: api.signInOptions, staleTime: 60_000 })
+
 export function useSignInOptions() {
-  return useQuery({ queryKey: keys.signInOptions, queryFn: api.signInOptions, staleTime: 60_000 })
+  return useQuery(signInOptionsQuery)
 }
+
+/** Signing in to a protected domain (ADR 0058) goes on through the server, not the dashboard. */
+export const isEdge = (path?: string) => !!path?.startsWith('/api/edge/')
 
 export function signInStartURL(id: string, redirect: string) {
   return `/api/v1/auth/sso/${id}/start?redirect=${encodeURIComponent(redirect)}`

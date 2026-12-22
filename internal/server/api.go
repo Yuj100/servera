@@ -178,7 +178,7 @@ func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
 	p := principal(r.Context())
-	s.store.Audit(r.Context(), ws, &p.UserID, p.Kind, action, targetKind, targetID, data)
+	s.store.Audit(r.Context(), ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
 	if projectID == nil || ws != nil {
 		s.publishChange(r.Context(), projectID, ws, targetKind, action, targetID)
 	} else {
@@ -480,18 +480,11 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
 		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
 		if len(st.Workloads) > 0 {
-			ids := make([]uuid.UUID, 0, len(st.Workloads))
-			for _, wl := range st.Workloads {
-				if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-					ids = append(ids, id)
-				}
-			}
-			deps, err := s.deploymentServices(ctx, ids)
+			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
 			if err != nil {
 				s.fail(w, err)
 				return
 			}
-			services, _ := groupWorkloads(st.Workloads, deps)
 			o.Services = len(services)
 		}
 		out = append(out, o)
@@ -726,9 +719,14 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the project name to confirm deletion")
 		return
 	}
+	envs, err := s.store.ListEnvironments(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	// Final backups of every database before anything stops.
 	var audit map[string]any
-	if err := s.finalBackups(r.Context(), p.ID); err != nil {
+	if err := s.finalBackups(r.Context(), p.ID, envs, in.SkipFinalBackup); err != nil {
 		if !in.SkipFinalBackup {
 			writeJSON(w, http.StatusConflict, projectFinalBackupError{apiError: finalBackupFailed(err), FinalBackupFailed: true})
 			return
@@ -745,33 +743,38 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// finalBackups backs up every running database of a project.
-func (s *Server) finalBackups(ctx context.Context, projectID uuid.UUID) error {
+// finalBackups backs up every database of a project that runs in one of these environments. It stops at
+// the first that fails; with goOn the others are still backed up, and the error says which were not.
+func (s *Server) finalBackups(ctx context.Context, projectID uuid.UUID, envs []Environment, goOn bool) error {
 	svcs, err := s.store.ListServices(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	envs, err := s.store.ListEnvironments(ctx, projectID)
-	if err != nil {
-		return err
-	}
+	var failed []error
 	for _, sv := range svcs {
-		if engineOf(sv.Template) == "" {
+		if engineOf(sv.Template) == "" || sv.StandbyOf != nil { // a standby is a copy
 			continue
 		}
 		for _, e := range envs {
 			if _, err := s.store.ActiveDeployment(ctx, sv.ID, e.ID); err != nil {
 				continue // not running, nothing to back up beyond the volume, which is kept
 			}
-			if _, err := s.runBackup(ctx, sv.ID, e.ID, "pre-delete"); err != nil {
-				if strings.Contains(err.Error(), "is restarting") {
-					return fmt.Errorf("%s (%s) keeps restarting because it fails to start, so it cannot be backed up", sv.Name, e.Name)
-				}
-				return fmt.Errorf("%s (%s): %w", sv.Name, e.Name, err)
+			_, err := s.runBackup(ctx, sv.ID, e.ID, "pre-delete")
+			if err == nil {
+				continue
 			}
+			if strings.Contains(err.Error(), "is restarting") {
+				err = fmt.Errorf("%s (%s) keeps restarting because it fails to start, so it cannot be backed up", sv.Name, e.Name)
+			} else {
+				err = fmt.Errorf("%s (%s): %w", sv.Name, e.Name, err)
+			}
+			if !goOn {
+				return err
+			}
+			failed = append(failed, err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 type projectEnvironmentParams struct {
@@ -809,6 +812,10 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name must be 1-60 characters with at least one letter or digit")
 		return
 	}
+	if err := s.environmentNameFree(r.Context(), p.ID, envID, in.Name); err != nil {
+		s.fail(w, err)
+		return
+	}
 	env, err := s.store.RenameEnvironment(r.Context(), envID, in.Name, false)
 	if err != nil {
 		s.fail(w, err)
@@ -816,6 +823,21 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &p.ID, "environment.rename", "environment", &env.ID, map[string]string{"name": env.Name})
 	writeJSON(w, http.StatusOK, env)
+}
+
+// environmentNameFree refuses a name that another environment of the project has: the command line and
+// agents find an environment by its name, and would take, or delete, the first one.
+func (s *Server) environmentNameFree(ctx context.Context, projectID, except uuid.UUID, name string) error {
+	envs, err := s.store.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, e := range envs {
+		if e.ID != except && strings.EqualFold(e.Name, name) {
+			return conflictError{fmt.Errorf("there is already an environment called %s", e.Name)}
+		}
+	}
+	return nil
 }
 
 type createEnvironmentRequest struct {
@@ -844,6 +866,10 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, ErrNotFound)
 			return
 		}
+	}
+	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, strings.TrimSpace(in.Name)); err != nil {
+		s.fail(w, err)
+		return
 	}
 	env, err := s.store.CreateEnvironment(r.Context(), p.ID, strings.TrimSpace(in.Name), in.From)
 	if err != nil {
@@ -883,7 +909,7 @@ type canvasService struct {
 	Replicas         []protocol.WorkloadStatus `json:"replicas" nullable:"false"`
 	VariablesChanged bool                      `json:"variablesChanged" description:"Whether variables differ from those used for the latest deployment."`
 	Changes          int                       `json:"changes" description:"The number of changes waiting for the next deploy: each setting and variable, shared ones included."`
-	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup."`
+	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
@@ -1024,14 +1050,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						n.Next = &next
 					}
 					n.VariablesChanged = variablesChangedSince(vars, sv.ID, hashes[base.ID], base.CreatedAt)
-					now, then := configSections(inst.Config), configSections(base.Settings)
-					settingsChanged := !slices.Equal(pgPreloads(inst.Config), pgPreloads(base.Settings))
-					for _, k := range settingsSections {
-						settingsChanged = settingsChanged || now[k] != then[k]
-					}
-					n.SettingsChanged = settingsChanged
+					n.SettingsChanged = len(changedSections(sv, inst.Config, base.Settings)) > 0
 					// Only services with something waiting pay for the detailed count.
-					if n.VariablesChanged || settingsChanged {
+					if n.VariablesChanged || n.SettingsChanged {
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
@@ -1054,6 +1075,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 				n.Volumes = append(n.Volumes, v)
 			}
 		}
+		n.countAddedVolumes()
 		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
@@ -1271,11 +1293,11 @@ func (s *Server) getService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sv)
 }
 
-// updateServiceRequest changes what it carries: an empty name or icon keeps the current one.
+// updateServiceRequest changes what it carries: an empty name keeps the current one.
 type updateServiceRequest struct {
 	serviceParams
 	Name    string   `json:"name,omitempty"`
-	Icon    string   `json:"icon,omitempty"`
+	Icon    *string  `json:"icon,omitempty" description:"A logo's or a template's icon. Empty goes back to the logo of what the service runs."`
 	CanvasX *float64 `json:"canvasX,omitempty"`
 	CanvasY *float64 `json:"canvasY,omitempty"`
 }
@@ -1696,7 +1718,7 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 
 // sourceToDeploy is what a new deployment of a service's settings builds from, where the settings
 // alone do not say it: a fork's approved commit, or the last upload of a service without a
-// connected source. Empty when they do.
+// connected source; and what a function's files change. Empty when they do.
 func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig) (DeploymentSource, error) {
 	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
 	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
@@ -1706,6 +1728,9 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
+	}
+	if cfg.Source.Bundle != "" {
+		return DeploymentSource{Message: s.codeMessage(ctx, serviceID, envID, cfg.Source.Bundle)}, nil
 	}
 	if cfg.Source.Type != "" {
 		return DeploymentSource{}, nil
@@ -2215,27 +2240,15 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
-	id, err := uuidParam(r, "backupID")
+	b, sv, err := s.backupFromURL(r, routeAccess(r))
 	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	b, err := s.store.GetBackup(r.Context(), id)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	sv, err := s.store.GetService(r.Context(), b.ServiceID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.authorizeProject(r, sv.ProjectID, routeAccess(r)); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.restore", "backup", &b.ID, nil)
-	if err := s.restoreBackup(r.Context(), b); err != nil {
+	if err := s.restores.run(r.Context(), b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, func(ctx context.Context) error {
+		return s.restoreBackup(ctx, b)
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -2273,10 +2286,13 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, &sv.ProjectID, "database.import", "service", &sv.ID, nil) // the URL holds credentials: not logged
-	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Hour)
-	defer cancel()
-	res, err := s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
-	if err != nil {
+	var res *protocol.ImportDBResult
+	if err := s.restores.run(r.Context(), sv.ID, env.ID, "import", nil, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
+		defer cancel()
+		res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
+		return err
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

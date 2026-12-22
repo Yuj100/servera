@@ -52,7 +52,7 @@ func TestStandbyPrepareParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sh -n: %v: %s\n%s", err, out, script)
 	}
-	for _, want := range []string{`mv "$tmp" "$PGDATA"`, "standby.signal", "refusing to start a second primary", "pg_isready", "pg_controldata", "v=300;"} {
+	for _, want := range []string{`mv "$tmp" "$PGDATA"`, "standby.signal", "refusing to start a second primary", "(restore_command|recovery_[a-z_]+)", "pg_isready", "pg_controldata", "v=300;"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("the script lost %q", want)
 		}

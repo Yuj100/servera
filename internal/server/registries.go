@@ -321,6 +321,10 @@ func explainRegistryError(registry, raw string) *channelProblem {
 		return nil
 	}
 	host, _, _ := strings.Cut(registry, "/")
+	name := host
+	if host == "docker.io" {
+		name = "Docker Hub"
+	}
 	if strings.Contains(raw, "the credentials were refused") {
 		fix := "Check the username and the token."
 		switch host {
@@ -331,15 +335,15 @@ func explainRegistryError(registry, raw string) *channelProblem {
 		case "registry.gitlab.com":
 			fix = "Use a deploy token with the read_registry scope: its username and its token."
 		}
-		return &channelProblem{Summary: host + " refused these credentials", Fix: fix}
+		return &channelProblem{Summary: name + " refused these credentials", Fix: fix}
 	}
 	low := strings.ToLower(raw)
 	for _, s := range []string{"connection refused", "no such host", "timeout", "deadline exceeded", "private or local network", "x509", "certificate", "tls:"} {
 		if strings.Contains(low, s) {
 			// The check signs in from the control plane; the servers pull on their own. A registry on
 			// a network only the servers reach fails here and works there.
-			return &channelProblem{Summary: "Servera could not reach " + host + " to sign in",
-				Fix: "Check the address. A registry only your servers can reach can be saved anyway: they pull from it, this check runs from the control plane."}
+			return &channelProblem{Summary: "Servera could not reach " + name + " to sign in",
+				Fix: "Check the address. If only your other servers can reach it, save it anyway: they pull from it themselves."}
 		}
 	}
 	if p := explainChannelError("webhook", raw); p != nil && p.Fix != "" {

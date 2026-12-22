@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries'
 import { isInProgress, serves } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
-import { useIsProjectAdmin } from '@/lib/workspace'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 
 export interface ServiceAction {
   id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'terminal' | 'stop' | 'delete'
@@ -23,16 +23,21 @@ export interface ServiceAction {
 /**
  * What can be done to a service now, in one order and with one set of words, for its page's menu, a
  * right-click on its card, and Search. `dialogs` has to be rendered beside whatever shows them.
+ * `shown`: the service is in view and shows what became of it, so no message has to.
  */
-export function useServiceActions(projectId: string, environmentId: string, node: CanvasService): { actions: ServiceAction[]; dialogs: ReactNode } {
+export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { shown = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
   const { service, config, deployment: d, state } = node
   const navigate = useNavigate()
   const qc = useQueryClient()
   const admin = useIsProjectAdmin(projectId)
+  const canDeploy = useCanDeploy(projectId)
   const redeploy = useRedeploy(projectId, environmentId)
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
+  const say = (what: string) => {
+    if (!shown) toast.success(what)
+  }
   const wake = useMutation({
     mutationFn: () => api.wakeService(service.id, environmentId),
     onSuccess: () => {
@@ -42,10 +47,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
   })
   const runNow = useMutation({
     mutationFn: () => api.runCron(service.id, environmentId),
+    // It says so itself: it opens in the list of runs as soon as it is recorded.
     onSuccess: () => {
-      toast.success(`A run of ${service.name} started`)
-      // It shows in Runs as it starts, and its end soon after.
-      setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), 800)
+      for (const ms of [200, 1000]) setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), ms)
     },
   })
 
@@ -63,11 +67,12 @@ export function useServiceActions(projectId: string, environmentId: string, node
         label: d.status === 'removed' ? 'Start' : 'Redeploy',
         icon: d.status === 'removed' ? <Play /> : <RotateCcw />,
         pending: redeploy.isPending,
-        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => toast.success(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
       })
     }
-    // A shell in a database is a superuser's, so the server opens it for project admins only.
-    if (up && (service.kind !== 'database' || admin)) {
+    // It opens in a running container, not in an idle or scheduled one's; a shell in a database is a
+    // superuser's, so the server opens it for project admins only.
+    if (state?.is === 'online' && (service.kind === 'database' ? admin : canDeploy)) {
       actions.push({
         id: 'terminal',
         label: 'Terminal',
@@ -98,7 +103,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
               {
                 onSuccess: () => {
                   setAsk(null)
-                  toast.success(`${service.name} stopped`)
+                  say(`${service.name} stopped`)
                 },
               },
             )

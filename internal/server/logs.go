@@ -163,7 +163,7 @@ func (s *Server) runLogWriter(ctx context.Context) {
 				if id, err := uuid.Parse(l.DeploymentID); err == nil {
 					dep = &id
 				}
-				level, msg, attrs := parseLogLine(l.Stream, l.Line)
+				level, msg, attrs := parseLogLine(l.Line)
 				var raw []byte
 				if attrs != nil {
 					raw, _ = json.Marshal(attrs)
@@ -188,6 +188,53 @@ func (s *Server) runLogWriter(ctx context.Context) {
 				}()
 			}
 		}
+	}
+}
+
+const logLevelsReadKey = "log_levels_read"
+
+// rereadLogLevels takes back, once, the errors of lines stored while writing to stderr was enough
+// to be one. Structured lines keep theirs: what they said about it is no longer stored.
+func (s *Server) rereadLogLevels(ctx context.Context) {
+	var done bool
+	if err := s.store.GetSetting(ctx, logLevelsReadKey, &done); !errors.Is(err, ErrNotFound) {
+		return
+	}
+	type stored struct {
+		id   int64
+		line string
+	}
+	for last := int64(0); ; {
+		rows, err := s.store.db.Query(ctx, `SELECT id, message FROM service_logs
+			WHERE id > $1 AND stream = 'stderr' AND level = 'error' AND attributes IS NULL ORDER BY id LIMIT 5000`, last)
+		if err != nil {
+			return
+		}
+		lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stored, error) {
+			var l stored
+			return l, r.Scan(&l.id, &l.line)
+		})
+		if err != nil {
+			return
+		}
+		if len(lines) == 0 {
+			break
+		}
+		last = lines[len(lines)-1].id
+		ids := map[string][]int64{}
+		for _, l := range lines {
+			if level := levelOf(l.line); level != LevelError {
+				ids[level] = append(ids[level], l.id)
+			}
+		}
+		for level, ids := range ids {
+			if _, err := s.store.db.Exec(ctx, `UPDATE service_logs SET level = $1 WHERE id = ANY($2)`, level, ids); err != nil {
+				return
+			}
+		}
+	}
+	if err := s.store.SetSetting(ctx, logLevelsReadKey, true); err != nil {
+		s.log.Warn("remember that log levels were read again", "err", err)
 	}
 }
 
@@ -407,6 +454,11 @@ func (s *Server) listLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type logHistogramRequest struct {
+	logFilterParams
+	Steps int `query:"steps" json:"-" minimum:"10" maximum:"240" default:"60" description:"About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default."`
+}
+
 type logHistogramBucket struct {
 	TS    time.Time `json:"ts"`
 	Error int       `json:"error"`
@@ -420,16 +472,21 @@ type logHistogramResponse struct {
 	Buckets []logHistogramBucket `json:"buckets" nullable:"false"`
 }
 
-// GET /projects/{id}/logs/histogram?environment=&q=&from=&until= — line counts by level over
-// about 60 steps of the range.
+// GET /projects/{id}/logs/histogram?environment=&q=&from=&until=&steps=60 — line counts by level
+// over about that many steps of the range. The steps stand on round times (each minute, each
+// quarter), the first one whole, so a range that moves with now does not count its lines anew
+// every time.
 func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 	sc, err := s.logScope(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	span := sc.until.Sub(sc.from)
-	step := span / 60
+	steps, _ := strconv.Atoi(r.URL.Query().Get("steps"))
+	if steps < 10 || steps > 240 {
+		steps = 60
+	}
+	step := sc.until.Sub(sc.from) / time.Duration(steps)
 	for _, d := range []time.Duration{5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second, time.Minute,
 		2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour,
 		3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour} {
@@ -438,6 +495,8 @@ func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	from := sc.from.Truncate(step)
+	sc.args[1] = from // $2 of the scope: where the lines begin
 	args := append(sc.args, fmt.Sprintf("%d seconds", int(step.Seconds())))
 	rows, err := s.store.db.Query(r.Context(), fmt.Sprintf(`SELECT date_bin($%d::interval, ts, $2) AS bucket, level, count(*)
 		FROM service_logs WHERE %s GROUP BY bucket, level ORDER BY bucket`, len(args), sc.where), args...)
@@ -473,7 +532,7 @@ func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	out := []logHistogramBucket{}
-	for t := sc.from; t.Before(sc.until); t = t.Add(step) {
+	for t := from; t.Before(sc.until); t = t.Add(step) {
 		if b, ok := counts[t.UnixMicro()]; ok {
 			out = append(out, *b)
 		} else {

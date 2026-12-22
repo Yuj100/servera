@@ -215,3 +215,56 @@ func TestReadOnlyRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestRowsOrder(t *testing.T) {
+	columns := []string{"id", "status", "total"}
+	for _, c := range []struct {
+		name string
+		q    rowsQuery
+		pk   []string
+		want string
+	}{
+		{"by the key when nothing is asked", rowsQuery{}, []string{"id"}, ` order by "id"`},
+		{"the key settles equal values", rowsQuery{Sort: "status"}, []string{"id"}, ` order by "status", "id"`},
+		{"downwards, without NULL first", rowsQuery{Sort: "total", Desc: true}, []string{"id"}, ` order by "total" desc nulls last, "id"`},
+		{"the key itself once", rowsQuery{Sort: "id", Desc: true}, []string{"id"}, ` order by "id" desc nulls last`},
+		{"a table without a key", rowsQuery{Sort: "status"}, nil, ` order by "status"`},
+		{"a table without a key, unsorted", rowsQuery{}, nil, ``},
+	} {
+		got, err := c.q.order(columns, c.pk, pgIdent, " desc nulls last")
+		if err != nil || got != c.want {
+			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
+	if _, err := (rowsQuery{Sort: "nope"}).order(columns, nil, pgIdent, ""); err == nil {
+		t.Error("a column the table does not have was taken")
+	}
+}
+
+func TestRedisRefusal(t *testing.T) {
+	for out, want := range map[string]string{
+		`error:"WRONGTYPE Operation against a key holding the wrong kind of value"`: "WRONGTYPE Operation against a key holding the wrong kind of value",
+		`error:"ERR unknown command 'SETT', with args beginning with: 'a' "`:        "ERR unknown command 'SETT', with args beginning with: 'a' ",
+		"(error) NOAUTH Authentication required.":                                   "NOAUTH Authentication required.",
+		"ERR max number of clients reached":                                         "ERR max number of clients reached",
+		// Answers, not refusals: a value that reads like one is quoted.
+		`"error:\"no\""`:                   "",
+		`"ERR hello"`:                      "",
+		`[1,error:"ERR inner","x"]`:        "",
+		"# Server\r\nredis_version:8.2.13": "",
+		"error: not from the server":       "",
+		"":                                 "",
+	} {
+		if got := redisRefusal(out); got != want {
+			t.Errorf("%q: got %q, want %q", out, got, want)
+		}
+	}
+}
+
+func TestPerSecond(t *testing.T) {
+	for v, want := range map[float64]string{0: "0/s", 0.02: "<0.1/s", 0.5: "0.5/s", 2: "2/s", 9.84: "9.8/s", 12.4: "12/s", 1530: "1530/s"} {
+		if got := perSecond(v); got != want {
+			t.Errorf("%v: got %q, want %q", v, got, want)
+		}
+	}
+}

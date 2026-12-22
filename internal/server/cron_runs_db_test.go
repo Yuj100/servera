@@ -45,7 +45,10 @@ func TestCronRuns(t *testing.T) {
 	if err := store.InterruptCronRuns(ctx); err != nil {
 		t.Fatal(err)
 	}
-	runs, err := store.CronRuns(ctx, sv.ID, env.ID)
+	if few, err := store.CronRuns(ctx, sv.ID, env.ID, 3); err != nil || len(few) != 3 || few[0].ID != open.ID {
+		t.Errorf("the last 3: %d runs, %v", len(few), err)
+	}
+	runs, err := store.CronRuns(ctx, sv.ID, env.ID, cronRunsKept)
 	if err != nil {
 		t.Fatal(err)
 	}

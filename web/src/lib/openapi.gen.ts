@@ -190,6 +190,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/{backupID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline. */
+        delete: operations["deleteBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{backupID}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range. */
+        get: operations["downloadBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/{backupID}/restore": {
         parameters: {
             query?: never;
@@ -1339,6 +1373,23 @@ export interface paths {
         patch: operations["updateProject"];
         trace?: never;
     };
+    "/projects/{projectID}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What happened in the environment and who did it, newest first, 30 at a time: change sets, and the deployments that belong to none. */
+        get: operations["environmentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectID}/arrange": {
         parameters: {
             query?: never;
@@ -1516,7 +1567,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Returns 409 if the environment is the project's last or if a running database's final backup fails. Preview environments skip final backups. */
+        /** @description Makes a final backup of each running database, except in a preview. A failed backup prevents deletion and returns 409 final_backup_failed unless skipFinalBackup is true. Returns 409 also if the environment is the project's last. */
         delete: operations["deleteEnvironment"];
         options?: never;
         head?: never;
@@ -2272,7 +2323,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The service's last 100 runs, newest first, and when the next is due. */
+        /** @description The service's last runs, newest first, and when the next is due. One that is running has what it printed so far. */
         get: operations["listCronRuns"];
         put?: never;
         post?: never;
@@ -3009,6 +3060,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/backups/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed. */
+        get: operations["getBackupCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/backups/overview": {
         parameters: {
             query?: never;
@@ -3399,6 +3467,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/smtp/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match. */
+        post: operations["checkSMTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup": {
         parameters: {
             query?: never;
@@ -3492,6 +3577,23 @@ export interface paths {
         put?: never;
         /** @description Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/upgrade/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets when Servera may update itself to patch releases of the series it runs, or turns that off. Requires a dashboard session or a paired app's token, and with a window the administrator's password. */
+        put: operations["putAutoUpgrade"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3957,6 +4059,8 @@ export interface components {
         AccountSecurity: {
             /** Format: date-time */
             enabledAt: null | string;
+            /** @description Whether the account has a password. One made by an identity provider has none, and no second step here. */
+            password: boolean;
             providers: components["schemas"]["AccountProvider"][];
             recoveryCodesLeft: number;
             sessions: components["schemas"]["AccountSession"][];
@@ -3971,6 +4075,29 @@ export interface components {
             /** Format: date-time */
             lastSeenAt: string;
             userAgent: string;
+        };
+        ActivityDeployment: {
+            /** @description Who asked for it; for a push, who wrote the commit. */
+            author?: string;
+            /** Format: uuid */
+            id: string;
+            image?: string;
+            service: string;
+            /** Format: uuid */
+            serviceId: string;
+            source: components["schemas"]["DeploymentSource"];
+            status: components["schemas"]["DeploymentStatus"];
+            statusDetail?: string;
+            trigger: string;
+        };
+        ActivityEntry: {
+            /** Format: date-time */
+            at: string;
+            changeSet?: components["schemas"]["ChangeSet"];
+            deployment?: components["schemas"]["ActivityDeployment"];
+        };
+        ActivityResponse: {
+            entries: components["schemas"]["ActivityEntry"][];
         };
         AddStandbyRequest: {
             /**
@@ -4013,9 +4140,10 @@ export interface components {
             email?: string;
             /** Format: uuid */
             id?: string;
-            /** @description user, token (a user's API token), agent or system. */
+            /** @description session or user (the dashboard), device (a paired app), token (a user's API token) or system. */
             kind: string;
             name?: string;
+            token?: string;
         };
         AuditEntry: {
             action: string;
@@ -4026,6 +4154,8 @@ export interface components {
             data: unknown;
             /** Format: uuid */
             id: string;
+            /** @description Whose membership, invitation or account it changed: a name, or an email. */
+            person?: string;
             project?: string;
             /** Format: uuid */
             projectId?: string;
@@ -4038,6 +4168,42 @@ export interface components {
             actors?: components["schemas"]["AuditActor"][];
             entries: components["schemas"]["AuditEntry"][];
             next?: string;
+        };
+        AutoUpgradeInfo: {
+            /** @description The release it leaves to a person: its notes say that something has to be done or known first. */
+            asks?: string;
+            /** @description The release it takes in its next window. */
+            next?: string;
+            window: components["schemas"]["UpdateWindow"];
+        };
+        AutoUpgradeRequest: {
+            /** @description Authenticator or recovery code, required with a window while two-step sign-in is enabled. */
+            code?: string;
+            /** @description Required with a window. */
+            password?: string;
+            /** @description When Servera may update itself, in UTC. Leave it out to turn this off. */
+            window?: components["schemas"]["UpdateWindow"];
+        };
+        BackedUp: {
+            elsewhere: boolean;
+            environment: string;
+            /** Format: uuid */
+            environmentId: string;
+            error?: string;
+            /** @enum {string} */
+            kind: "database" | "volume" | "bucket";
+            /** Format: date-time */
+            lastAt?: string;
+            name: string;
+            project: string;
+            /** Format: uuid */
+            projectId: string;
+            running: boolean;
+            schedule?: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: uuid */
+            volumeId?: string;
         };
         Backup: {
             /** Format: date-time */
@@ -4082,10 +4248,12 @@ export interface components {
             configured: boolean;
             databases: number;
             failed: number;
+            failedReason?: string;
             /** Format: date-time */
             kitSavedAt?: string;
             /** Format: date-time */
             lastOffsite?: string;
+            logsFailed: number;
             volumes: number;
             waiting: number;
         };
@@ -4120,6 +4288,10 @@ export interface components {
             mirroredAt: null | string;
             /** Format: int64 */
             mirroredObjects: number;
+            /** @description Whether copies go to another storage at all. */
+            offsite: boolean;
+            /** @description Why the last backup or restore failed, in a few words. */
+            reason?: string;
             restoreDetail: string;
             /** @enum {string} */
             restoreState: "running" | "succeeded" | "failed" | "";
@@ -4133,11 +4305,13 @@ export interface components {
             /** @description The off-site copy and the last restore from it. */
             backup?: components["schemas"]["BucketBackupInfo"];
             bucket: string;
-            /** @description Whether browsers on any site may use the bucket (ADR 0080); absent when Servera leaves its CORS rule alone. */
+            /** @description Whether browsers on any site may use the bucket (ADR 0080); absent when it has a CORS rule that was not set here. */
             cors?: boolean;
             /** Format: date-time */
             createdAt: string;
             endpoint: string;
+            /** @description The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again. */
+            gone?: boolean;
             objects?: number;
             region: string;
             /** @description Available to project members and admins. */
@@ -4183,7 +4357,7 @@ export interface components {
             next?: components["schemas"]["Deployment"];
             replicas: components["schemas"]["WorkloadStatus"][];
             service: components["schemas"]["Service"];
-            /** @description Whether settings differ from those deployed, including libraries loaded at startup. */
+            /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
@@ -4246,6 +4420,7 @@ export interface components {
             /** Format: uuid */
             serviceId: string;
             status: components["schemas"]["DeploymentStatus"];
+            statusDetail?: string;
         };
         ChangeSetService: {
             name: string;
@@ -4322,6 +4497,9 @@ export interface components {
             userCode: string;
         };
         CliLoginStartRequest: {
+            /** @description The coding agent that runs it, such as Claude Code; its token is named after it. */
+            agent?: string;
+            /** @description The computer it runs on. */
             client?: string;
         };
         CliLoginStartResponse: {
@@ -4594,7 +4772,7 @@ export interface components {
             enabled?: boolean;
             /** @description A metric from the list monitors response. */
             metric: string;
-            /** @description Defaults to a name using the metric, comparison and threshold. */
+            /** @description Defaults to what it watches for, such as CPU above 80%. */
             name?: string;
             threshold: number;
         };
@@ -4829,6 +5007,8 @@ export interface components {
             importFromUrl: boolean;
             /** @description Whether it can be restored to a moment between two backups. Whether that is on, and how far back it reaches, is in recovery. */
             pointInTimeRecovery: boolean;
+            /** @description Whether Servera can put one of its backups back into it. One it cannot is downloaded and restored by hand. */
+            restore: boolean;
         };
         DbActionRequest: {
             action: string;
@@ -4871,7 +5051,7 @@ export interface components {
         DbUpdateImageResponse: {
             image: string;
         };
-        DbVersionResponse: components["schemas"]["PGVersionInfo"] | components["schemas"]["MySQLVersionInfo"] | components["schemas"]["RedisVersionInfo"];
+        DbVersionResponse: components["schemas"]["PGVersionInfo"] | components["schemas"]["MySQLVersionInfo"] | components["schemas"]["RedisVersionInfo"] | components["schemas"]["MongoVersionInfo"];
         DbWriteDocumentRequest: {
             document?: string;
             id?: string;
@@ -4893,6 +5073,8 @@ export interface components {
         DeleteEnvironmentRequest: {
             /** @description The environment's name, typed to confirm. */
             confirmName: string;
+            /** @description Delete even when a final backup fails (409 final_backup_failed). */
+            skipFinalBackup?: boolean;
         };
         DeleteProjectRequest: {
             /** @description The project's name, typed to confirm. */
@@ -5304,6 +5486,8 @@ export interface components {
             detail?: string;
             /** @enum {string} */
             level: "good" | "info" | "warning" | "critical";
+            /** @enum {string} */
+            place?: "indexes" | "slow-log" | "scale" | "storage" | "database";
             title: string;
         };
         FormDataSamlACSRequest: {
@@ -5434,6 +5618,8 @@ export interface components {
             path: string;
         };
         GitTreeResponse: {
+            /** @description The folders that hold an app of their own, in path order; an empty string is the root. */
+            apps: string[];
             commit: string;
             folders: components["schemas"]["GitTreeFolder"][];
             truncated: boolean;
@@ -5460,6 +5646,10 @@ export interface components {
             permissionsUrl: string;
             public?: boolean;
             slug: string;
+        };
+        GithubInstallLinkRequest: {
+            /** @description The page to return to: new (the page that adds a project) or settings. */
+            returnTo?: string;
         };
         GithubInstallLinkResponse: {
             url: string;
@@ -5658,6 +5848,8 @@ export interface components {
             service: string;
             /** @enum {string} */
             state: "unchecked" | "local" | "missing" | "elsewhere" | "proxied" | "ready" | "live" | "error";
+            /** @description A service here has this domain already, so it cannot come over. */
+            taken: boolean;
         };
         ImportEnvPlan: {
             checklist: string[];
@@ -5679,6 +5871,10 @@ export interface components {
             environmentIds?: string[];
             projectId: string;
             token: string;
+            /** @description Custom domains to leave out. */
+            withoutDomains?: string[];
+            /** @description Railway IDs of services to leave out. */
+            withoutServices?: string[];
             /** Format: uuid */
             workspaceId?: string;
         };
@@ -5691,6 +5887,8 @@ export interface components {
             project: components["schemas"]["Project"];
         };
         ImportServicePlan: {
+            /** @description What a database runs here, such as PostgreSQL 18. */
+            becomes?: string;
             config: components["schemas"]["ServiceConfig"];
             customDomains: string[];
             /** @description Whether copyData brings this service's data along. */
@@ -5700,8 +5898,12 @@ export interface components {
             kind: string;
             name: string;
             railwayId: string;
+            /** @description Variables that named a *.up.railway.app address and name the service here now; only after the import. */
+            repointed?: string[];
             tcpProxyPorts?: number[];
             template?: string;
+            /** @description Railway IDs of the services this one's variables lead to. */
+            uses?: string[];
             variables: string[];
             volumeMount?: string;
             warnings: string[];
@@ -5755,6 +5957,8 @@ export interface components {
             path?: string;
         };
         ListMonitorsResponse: {
+            /** @description Whether anyone is told when one triggers: a webhook of the project, a notification channel or a phone. */
+            heard: boolean;
             metrics: {
                 [key: string]: string;
             };
@@ -5948,6 +6152,11 @@ export interface components {
         MongoResult: {
             more: boolean;
             result: unknown;
+        };
+        MongoVersionInfo: {
+            image: string;
+            support?: components["schemas"]["Support"];
+            version: string;
         };
         Monitor: {
             /** @enum {string} */
@@ -6205,9 +6414,14 @@ export interface components {
             /** Format: uuid */
             projectId: string;
             projectName: string;
+            repo?: string;
+            serviceIcon: string;
             /** Format: uuid */
             serviceId: null | string;
+            serviceKind: string;
             serviceName: string;
+            serviceTemplate: string;
+            sourceType: string;
             /** Format: int64 */
             usedBytes: number;
         };
@@ -6236,6 +6450,8 @@ export interface components {
             channels: components["schemas"]["NotificationChannel"][];
             events: string[];
             platformEvents: string[];
+            /** @description Whatever goes wrong, and that it is over: every event but the routine ones. */
+            problemEvents: string[];
             smtp: components["schemas"]["SmtpStatus"];
         };
         ObservabilityHTTPLogsResponse: {
@@ -6456,6 +6672,8 @@ export interface components {
             projects: string[] | null;
         };
         PitrRequest: {
+            /** @description Name of the new database. By default the source's, with the target time in UTC. */
+            name?: string;
             /** Format: date-time */
             targetTime: string;
         };
@@ -6715,6 +6933,10 @@ export interface components {
             environmentIds?: string[];
             projectId?: string;
             token: string;
+            /** @description Custom domains to leave out. */
+            withoutDomains?: string[];
+            /** @description Railway IDs of services to leave out. */
+            withoutServices?: string[];
             /** Format: uuid */
             workspaceId?: string;
         };
@@ -6790,6 +7012,8 @@ export interface components {
             pitrDays?: number;
             /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
             pitrSetting?: boolean;
+            /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
+            restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
         };
         RecoveryKey: {
@@ -6961,6 +7185,30 @@ export interface components {
             status: "running" | "succeeded" | "failed";
             tables: number;
             trigger: string;
+        };
+        RestoreState: {
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /**
+             * @description A backup put back in place, a new database as it was at a moment, or data copied from another database.
+             * @enum {string}
+             */
+            kind: "backup" | "moment" | "import";
+            /**
+             * Format: date-time
+             * @description The last change the new database holds then, when that is known.
+             */
+            reached?: string;
+            /** @description A part of the database's log is missing: the new database ends before the moment chosen. */
+            short?: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description The time of the backup, or the moment chosen.
+             */
+            to?: string;
         };
         ResultSet: {
             columns: string[];
@@ -7221,6 +7469,8 @@ export interface components {
             template: string;
             trigger?: string;
             volume: boolean;
+            /** @description Its volumes in every environment, so that Search finds them by name. */
+            volumes?: components["schemas"]["VolumePreview"][];
         };
         ServiceState: {
             /**
@@ -7274,7 +7524,7 @@ export interface components {
             by?: string;
             /** @description Its value in the running deployment; null when it was not set. */
             from: unknown;
-            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. */
+            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. */
             path: string;
             /** @description Its saved value; null when it is no longer set. */
             to: unknown;
@@ -7595,6 +7845,7 @@ export interface components {
         UpdateServiceRequest: {
             canvasX?: number;
             canvasY?: number;
+            /** @description A logo's or a template's icon. Empty goes back to the logo of what the service runs. */
             icon?: string;
             name?: string;
         };
@@ -7639,6 +7890,7 @@ export interface components {
             startHour: number;
         };
         UpgradeInfo: {
+            auto?: components["schemas"]["AutoUpgradeInfo"];
             available: boolean;
             nodes: components["schemas"]["UpgradeNode"][];
             nodesCurrent?: string;
@@ -7658,6 +7910,7 @@ export interface components {
             version: string;
         };
         UpgradePlan: {
+            auto?: boolean;
             detail?: string;
             /** Format: date-time */
             finishedAt?: string;
@@ -7782,6 +8035,13 @@ export interface components {
             };
             node: string;
             removed: number;
+        };
+        VolumePreview: {
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         WALStatus: {
             archiveBytes: null | number;
@@ -8187,6 +8447,64 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             default: {
@@ -9410,7 +9728,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GithubInstallLinkRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -10722,6 +11044,40 @@ export interface operations {
             };
         };
     };
+    environmentActivity: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description The at of the last entry of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     arrangeCanvas: {
         parameters: {
             query: {
@@ -11434,6 +11790,8 @@ export interface operations {
                 from?: string;
                 /** @description An RFC 3339 timestamp or a duration ago, like 5m. Exclusive; defaults to now. */
                 until?: string;
+                /** @description About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default. */
+                steps?: number;
             };
             header?: never;
             path: {
@@ -13083,6 +13441,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description The bucket is right as it is, although it is empty or its restore did not finish: what is missing from it leaves the backup too. Without it such a bucket is not backed up. */
+                asIs?: boolean;
             };
             header?: never;
             path: {
@@ -13349,6 +13709,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description A limit outside 1-100 gives the default. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -14005,6 +14367,8 @@ export interface operations {
                 desc?: boolean;
                 /** @description Return full cell values. */
                 full?: boolean;
+                /** @description false leaves the total out, for the pages after the first. */
+                count?: boolean;
                 /** @description JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value). */
                 filters?: string;
             };
@@ -15370,6 +15734,34 @@ export interface operations {
             };
         };
     };
+    getBackupCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackedUp"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getBackupOverview: {
         parameters: {
             query?: never;
@@ -16296,6 +16688,38 @@ export interface operations {
             };
         };
     };
+    checkSMTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSMTPRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckChannelResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getSetup: {
         parameters: {
             query?: never;
@@ -16551,6 +16975,36 @@ export interface operations {
         responses: {
             /** @description Accepted */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putAutoUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17171,7 +17625,7 @@ export interface operations {
             query?: {
                 /** @description The next of the previous page. */
                 before?: string;
-                /** @description The first part of the actions to keep, such as service, deployment, variables or domain. */
+                /** @description The first part of the actions to keep, such as service, deployment or domain; several with commas between them. */
                 category?: string;
                 /** @description Only what this user did. */
                 actor?: string;

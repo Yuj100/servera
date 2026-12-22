@@ -1,5 +1,4 @@
-import type { Service, SourceConfig } from './types'
-import { GIT_PROVIDER_NAMES, repoProvider } from './github'
+import type { Service } from './types'
 
 const engines: Record<string, { label: string; color: string }> = {
   postgres: { label: 'PostgreSQL', color: '#4a8fd8' },
@@ -10,22 +9,6 @@ const engines: Record<string, { label: string; color: string }> = {
   mongo: { label: 'MongoDB', color: '#3fa037' },
 }
 
-/** A function's runtime, by name (ADR 0067). */
-const RUNTIMES: Record<string, string> = { bun: 'Bun', node: 'Node', python: 'Python', deno: 'Deno', go: 'Go', php: 'PHP' }
-
 export function engineInfo(service: Pick<Service, 'template' | 'icon'>): { label: string; color: string } | undefined {
   return engines[service.template] ?? engines[service.icon]
-}
-
-export function serviceKindLabel(service: Pick<Service, 'template' | 'icon'>, source?: SourceConfig): string {
-  if (service.template === 'bucket') return 'S3 bucket'
-  const engine = engineInfo(service)
-  if (engine) return engine.label
-  if (source?.type === 'repo') {
-    const p = repoProvider(source.repo)
-    return `${p === 'git' ? 'Git' : GIT_PROVIDER_NAMES[p]} repository`
-  }
-  if (source?.type === 'image') return 'Docker image'
-  if (source?.type === 'code') return `${RUNTIMES[source.runtime ?? ''] ?? 'A'} function`
-  return 'Empty service'
 }

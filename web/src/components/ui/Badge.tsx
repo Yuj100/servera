@@ -24,13 +24,3 @@ export function StatusDot({ info, className }: { info: StatusInfo; className?: s
     </span>
   )
 }
-
-/** A state is a dot and a word: the word carries the meaning, the colour confirms it. */
-export function StatusBadge({ info, className }: { info: StatusInfo; className?: string }) {
-  return (
-    <span className={cn('inline-flex items-center gap-1.5 text-caption font-medium whitespace-nowrap text-fg-muted', className)}>
-      <StatusDot info={info} className="size-[7px] [&>span]:size-[7px]" />
-      {info.label}
-    </span>
-  )
-}

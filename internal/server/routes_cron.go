@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,8 +38,13 @@ const (
 
 var cronRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/cron-runs", Access: accessViewer,
-		Description: "The service's last 100 runs, newest first, and when the next is due.",
-		Request:     serviceEnvParams{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
+		Description: "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
+		Request:     listCronRunsRequest{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
+}
+
+type listCronRunsRequest struct {
+	serviceEnvParams
+	Limit int `query:"limit" json:"-" minimum:"1" maximum:"100" default:"100" description:"A limit outside 1-100 gives the default."`
 }
 
 // CronRun is one run of a cron service.
@@ -70,11 +77,16 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	runs, err := s.store.CronRuns(r.Context(), sv.ID, env.ID)
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > cronRunsKept {
+		limit = cronRunsKept
+	}
+	runs, err := s.store.CronRuns(r.Context(), sv.ID, env.ID, limit)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	s.addRunningOutput(runs)
 	out := cronRunsResponse{Runs: runs}
 	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil && inst.Config.Deploy.CronSchedule != "" {
 		parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
@@ -85,6 +97,21 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// addRunningOutput gives the run that is under way what it printed so far: it is recorded only at
+// its end.
+func (s *Server) addRunningOutput(runs []CronRun) {
+	for i, run := range runs {
+		if run.Status != cronRunning {
+			continue
+		}
+		if out, ok := s.cronRunning.Load(cronKey(run.ServiceID, run.EnvironmentID)); ok {
+			runs[i].Output = strings.ToValidUTF8(out.(*tailBuffer).String(), "�")
+		}
+	}
+}
+
+func cronKey(serviceID, envID uuid.UUID) string { return serviceID.String() + "/" + envID.String() }
 
 const cronRunCols = `r.id, r.service_id, r.environment_id, r.deployment_id, r.trigger, r.triggered_by, coalesce(u.name, u.email, ''),
 	r.status, r.exit_code, r.detail, r.output, r.started_at, r.finished_at`
@@ -121,10 +148,10 @@ func (s *Store) FinishCronRun(ctx context.Context, run CronRun) error {
 	return err
 }
 
-// CronRuns are a service's runs in an environment, newest first.
-func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID) ([]CronRun, error) {
+// CronRuns are a service's last runs in an environment, newest first.
+func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID, limit int) ([]CronRun, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+cronRunCols+` FROM cron_runs r LEFT JOIN users u ON u.id = r.triggered_by
-		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.started_at DESC LIMIT $3`, serviceID, envID, cronRunsKept)
+		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.started_at DESC LIMIT $3`, serviceID, envID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +187,7 @@ func (s *Server) emitCronFailed(run CronRun) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(run.Detail, 200))
+		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(run.Detail, 300))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -189,6 +216,13 @@ func (t *tailBuffer) WriteLine(line string) {
 		t.lines = t.lines[1:]
 		t.cut = true
 	}
+}
+
+// last are its last n lines.
+func (t *tailBuffer) last(n int) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.lines[max(0, len(t.lines)-n):])
 }
 
 func (t *tailBuffer) String() string {

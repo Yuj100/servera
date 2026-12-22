@@ -90,7 +90,7 @@ import type {
   GitHubManifest,
   GitHubRepo,
   GitHubStatus,
-  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
+  BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
 
 type Schemas = components['schemas']
@@ -463,6 +463,8 @@ export const api = {
     request<void>('POST', '/system/upgrade', { body: { version, password, code } satisfies Schemas['StartUpgradeRequest'] }),
   upgradeNodes: (password: string, code: string) =>
     request<void>('POST', '/system/upgrade/nodes', { body: { password, code } satisfies Schemas['StartNodeUpgradesRequest'] }),
+  setAutoUpgrade: (window?: UpdateWindow, password?: string, code?: string) =>
+    request<void>('PUT', '/system/upgrade/auto', { body: { window, password, code } satisfies Schemas['AutoUpgradeRequest'] }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
     request<StandbyStatus>('POST', `/services/${id}/standby`, {

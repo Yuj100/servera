@@ -363,6 +363,12 @@ export type UpgradeStatus = Schemas['UpgradeStatus']
 
 export type UpgradeInfo = Schemas['UpgradeInfo']
 
+/** An upgrade from the click until every server runs the new version (ADR 0070). */
+export type UpgradePlan = Schemas['UpgradePlan']
+
+/** A server and the version its agent runs. */
+export type UpgradeNode = Schemas['UpgradeNode']
+
 /** GET /system/version: the running version and, for instance admins, the newest release. */
 export type VersionInfo = Schemas['VersionInfo']
 

@@ -88,8 +88,9 @@ export function CodeBlock({
         <span className="flex-1" />
         <CopyInline value={copyValue ?? code} label={`Copy ${title ?? 'snippet'}`} />
       </div>
-      <pre className={cn('px-4 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'overflow-x-auto')}>
-        {code}
+      <pre className={cn('px-4 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'whitespace-pre-wrap' : 'overflow-x-auto')}>
+        {/* A command goes on at a space, not after the hyphens of "--version". */}
+        {wrap ? code.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="inline-block max-w-full break-all">{w}</span> : w)) : code}
       </pre>
     </div>
   )

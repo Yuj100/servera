@@ -1,6 +1,6 @@
 # Servera
 
-Servera runs your apps and databases on servers you own, proves every week that your backups restore, and gives you a way back when you, a bad deploy or your AI agent breaks something. Free and open source.
+Servera runs your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server. Free and open source.
 
 - License: Apache 2.0, without a paid tier. Source: https://github.com/servera-build/servera
 - Current release: v0.1.0-rc.41
@@ -18,8 +18,8 @@ Servera runs your apps and databases on servers you own, proves every week that 
 ## On quiet days
 
 - **It deploys.** Any Git repository, image, folder or Compose file, or one of [79 templates](https://servera.build/templates/).
-- **It tries your backups.** Every week it restores each database in a test, and counts what came back.
-- **It goes back in time.** Postgres, MySQL and MariaDB, to any second of the past seven days.
+- **It tries your backups.** Every week it restores your database backups in a test, and counts what came back.
+- **It goes back in time.** Postgres, MySQL and MariaDB, to any second of the past few days.
 - **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its databases and a way back.
 - **It is where you are.** Browser, Mac, iPhone, terminal. And MCP for [your agents](https://docs.servera.build/guides/agents).
 - **It costs nothing.** No meter, no paid tier. Even single sign-on is free.

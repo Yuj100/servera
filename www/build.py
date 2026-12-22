@@ -32,9 +32,8 @@ SITE = "https://servera.build"
 DOCS = "https://docs.servera.build"
 GITHUB_URL = "https://github.com/servera-build/servera"
 TITLE = "Servera · Your apps, on your servers, with a way back"
-DESCRIPTION = ("Servera runs your apps and databases on servers you own, proves every week that your backups "
-               "restore, and gives you a way back when you, a bad deploy or your AI agent breaks something. "
-               "Free and open source.")
+DESCRIPTION = ("Servera runs your apps and databases on your own servers, with a way back from a bad deploy, "
+               "a deleted database, a careless agent or a lost server. Free and open source.")
 INSTALL = "curl -fsSL https://get.servera.build | sudo bash"
 MAC = "https://github.com/servera-build/ios/releases/latest/download/Servera.dmg"
 

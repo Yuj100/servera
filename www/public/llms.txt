@@ -1,6 +1,6 @@
 # Servera
 
-> Servera runs your apps and databases on servers you own, proves every week that your backups restore, and gives you a way back when you, a bad deploy or your AI agent breaks something. Free and open source.
+> Servera runs your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server. Free and open source.
 
 Servera is installed on your own Linux servers with one command and is free and open source
 (Apache 2.0). It runs apps from a Git repository, a folder, a Docker image or a Compose file,

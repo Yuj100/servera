@@ -47,6 +47,9 @@ plugged in yet: plugging it in copies the line that installs Servera.
   version) and of what an agent has to ask for. When one of them changes, change the sentence in
   `home.js`, and the same answer in `home.html`, where it stands in words for a reader without the
   script and for `index.md`.
+- **The number that runs was measured:** 37 seconds is the median of the 72-hour test in
+  [high availability](../docs/guides/high-availability.md). Other waits are said in words ("A few
+  minutes."), because an installation can set them.
 - **Sizes are in `home.css` only.** The map is drawn in units of its own; `.stage` has the place of
   every part, once for each shape of the window (wide, upright, a phone, a tall phone). `home.js`
   reads these numbers to move the parts, and `build.py` reads them to draw the cables into the HTML,

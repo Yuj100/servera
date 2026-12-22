@@ -424,16 +424,20 @@
   // --- the voice: the headline and the sentence under it ----------------------------------------
 
   const head = document.getElementById('say'), why = document.getElementById('why'), told = document.getElementById('told');
-  let word = 0, placed = 0, figure = null, spoken = 'Go ahead. Break it.';
-  // A headline comes in two halves, which stand on two lines in an upright window.
+  let word = 0, placed = 0, figure = null;
+  // A headline comes in two halves, which stand on two lines in an upright window. Only what is new
+  // moves: a sentence that stays under the next headline stands still.
   const say = (a, b, text, aloud = `${a} ${b} ${text}`) => {
-    const id = ++word, same = spoken === `${a} ${b}`, parts = same ? [why] : [head, why];
-    spoken = `${a} ${b}`;
-    told.textContent = aloud;
-    const put = () => { if (!same) head.innerHTML = `<span>${figure ?? a}</span> <span>${b}</span>`; why.textContent = text; placed = id; };
+    const id = ++word, parts = [head.textContent !== `${a} ${b}` && head, why.textContent !== text && why].filter(Boolean);
+    const put = () => {
+      if (parts.includes(head)) head.innerHTML = `<span>${figure ?? a}</span> <span>${b}</span>`;
+      why.textContent = text;
+      placed = id;
+    };
     figure = null;
-    if (calm.matches) return put();
+    told.textContent = aloud;
     for (const el of [head, why]) el.getAnimations().forEach((x) => x.cancel());
+    if (calm.matches || !parts.length) return put();
     const gone = parts.map((el) => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-.1em)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }));
     gone[0].onfinish = () => {
       if (id !== word) return;
@@ -442,16 +446,15 @@
       parts.forEach((el) => el.animate([{ opacity: 0, transform: 'translateY(.16em)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: el === why ? 60 : 0, easing: OUT, fill: 'backwards' }));
     };
   };
-  // Counts in the headline, past the one, which would be a second and no seconds.
-  const tick = async (t, to, step, ms, mid = 0, then = () => {}) => {
+  // Counts the seconds in the headline, from two on: one would be a second and no seconds.
+  const tick = async (t, to, ms, mid, then) => {
     await t(calm.matches ? 500 : 130);
-    for (let i = calm.matches ? to : Math.max(2, step); i <= to; i += step) {
+    for (let i = calm.matches ? to : 2; i <= to; i++) {
       figure = i < 10 ? `\u2007${i}` : `${i}`;
       if (placed === word) head.firstChild.textContent = figure;
       if (mid === i) then();
       if (!calm.matches) await t(ms);
     }
-    spoken = `${to} seconds.`;
   };
 
   // --- visitors ---------------------------------------------------------------------------------
@@ -529,7 +532,7 @@
       if (t.card.classList.contains('busy')) { ring(t); line(t, t === shop ? address() : ''); }
       lean(t);
     }
-    now.waits = false;
+    Object.assign(now, { waits: false, held: 0 });
   };
   const lean = (t, r = 0, y = 0) => { if (!t.fall && t.o.to) { t.r.go(r); t.y.go(y); } };
 
@@ -731,9 +734,9 @@
     }
     now.answers = true;
     if (!on[shop.pane]) return again(t);
-    if (now.deleted) return;
+    if (now.deleted && is) return say(NAME[k], 'is back.', k === shop.pane ? 'shop starts again, too.' : 'What you delete is kept for seven days, with its data.');
     lines();
-    if (!is) return now.copy === k ? without(t) : say('Nobody', 'noticed.', `${NAME[k]} held nothing.`);
+    if (!is) return now.copy === k ? without(t) : say('Nobody', 'noticed.', `${NAME[k]} held nothing that runs.`);
     say(NAME[k], 'is back.',
       k === now.old ? 'Its old database does not start: two must never take orders at once. It takes a standby.'
       : k === now.copy ? 'Its copy catches up, and every order waits for it again.'
@@ -755,7 +758,7 @@
     const from = now.db, to = now.copy;
     now.answers = false;
     say('\u20070', 'seconds.', `${NAME[from]} is gone. The two servers left agree on it, and the standby takes over.`, `${NAME[from]} is gone. The two servers left agree on it, and the standby takes over.`);
-    await tick(t, 37, 1, 92, 15, () => { ring(unit[to], 'busy'); line(unit[to], 'Taking over'); });
+    await tick(t, 37, 92, 15, () => { ring(unit[to], 'busy'); line(unit[to], 'Taking over'); });
     Object.assign(now, { db: to, copy: null, old: from, answers: true });
     hide(unit[from]);
     rename(to, false);
@@ -772,9 +775,10 @@
     const k = now.copy, text = `${NAME[k]} held only the copy. postgres goes on without it, and brings it up to date when it is back.`;
     now.waits = true;
     lines();
-    say('\u20070', 'seconds.', text, text);
-    await tick(t, 12, 1, 120);
+    say('One', 'moment.', text);
+    await t(1700);
     now.waits = false;
+    say('Orders', 'go on.', text, 'Orders go on.');
     for (; now.held > 0; now.held--) { order(); await t(70); }
     done('plug');
     await finale(t);
@@ -784,8 +788,8 @@
     const text = `shop keeps nothing on its disk, so it starts again on ${NAME[k]}, from a copy of its image.`;
     now.shop = false;
     lines();
-    say('\u20070', 'seconds.', text, text);
-    await tick(t, 180, 6, 80);
+    say('A few', 'minutes.', text);
+    await t(2400);
     hide(shop);
     pane[k].grow.go(1);
     if (from !== 's') pane[from].grow.go(0);
@@ -799,6 +803,7 @@
     ring(shop, 'live');
     line(shop, address());
     now.shop = true;
+    say('Open', 'again.', text, 'Open again.');
     done('plug');
     if (!now.deleted) await addStandby(t);
     await finale(t);

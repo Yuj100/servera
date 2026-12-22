@@ -15,6 +15,7 @@ import type { FunctionCall } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { useCanDeploy } from '@/lib/workspace'
+import { Joints } from '../database/Joints'
 import { ownWords } from '../service/runs'
 import type { ServiceContext } from '../service/ServicePage'
 import { asked, inPlace, type Asked } from './requests'
@@ -101,7 +102,7 @@ function RequestRow({ ctx, request: r, now }: { ctx: ServiceContext; request: As
         lead={r.failed ? <Dot tone="danger" /> : <span className="size-2" />}
         title={
           <span className={cn('block', open ? 'wrap-anywhere whitespace-normal' : 'truncate')}>
-            <span className="font-normal text-fg-muted">{r.method}</span> {open ? open.path : r.place}
+            <span className="font-normal text-fg-muted">{r.method}</span> {open ? <Joints text={open.path} at={/(?<=[._/&?=-])/} /> : r.place}
           </span>
         }
         note={r.note}

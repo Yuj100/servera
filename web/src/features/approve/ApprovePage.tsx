@@ -71,7 +71,7 @@ export function ApprovePage({ id }: { id: string }) {
           <Button size="lg" loading={answer.isPending && !answer.variables} disabled={answer.isPending} onClick={() => void one(() => answer.mutateAsync(false))}>
             Don’t Allow
           </Button>
-          <Button size="lg" variant="primary" loading={answer.isPending && answer.variables} disabled={answer.isPending} onClick={() => void one(() => answer.mutateAsync(true))}>
+          <Button size="lg" loading={answer.isPending && answer.variables} disabled={answer.isPending} onClick={() => void one(() => answer.mutateAsync(true))}>
             {allowLabel(a)}
           </Button>
         </div>

@@ -19,7 +19,7 @@ type PagesRequest struct {
 	EnvironmentID string `json:"environmentId,omitempty"`
 }
 
-// PageCount is how often people opened a page in the last day: only what answered with HTML, and only
+// PageCount is how many people opened a page in the last day, each counted once an hour: only what answered with HTML, and only
 // once three different addresses had opened it. No address leaves the agent.
 type PageCount struct {
 	ServiceID     string    `json:"serviceId"`
@@ -32,9 +32,9 @@ type PageCount struct {
 
 // CheckPagesRequest names the two versions and what to open on both.
 type CheckPagesRequest struct {
-	Old   CheckVersion `json:"old"`
-	New   CheckVersion `json:"new"`
-	Pages []CheckPage  `json:"pages"`
+	Old   *CheckVersion `json:"old,omitempty"` // nil on the first deploy: only secrets are looked for
+	New   CheckVersion  `json:"new"`
+	Pages []CheckPage   `json:"pages"`
 	// SecretNames are the variables whose values the control plane says are secret: sealed ones, and those
 	// that hold a database's password. PublicNames are the ones a person said are meant to be public.
 	SecretNames []string `json:"secretNames,omitempty"`
@@ -74,7 +74,7 @@ type CheckedPage struct {
 	Note string `json:"note,omitempty"`
 	// Broken: it worked before and does not now, however often it was opened.
 	Broken bool `json:"broken,omitempty"`
-	// Lines are what the new version printed while a broken page was opened.
+	// Lines are what the new version printed while a broken page was opened, without its secrets.
 	Lines []string `json:"lines,omitempty"`
 }
 
@@ -82,7 +82,6 @@ type CheckedPage struct {
 type Leak struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
-	// Before: the version before shows it too. Unsure: whether it does could not be found out.
+	// Before: the same value can be read on the version before too.
 	Before bool `json:"before,omitempty"`
-	Unsure bool `json:"unsure,omitempty"`
 }

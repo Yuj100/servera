@@ -15708,7 +15708,7 @@
       "CheckedLeak": {
         "properties": {
           "before": {
-            "description": "The version before shows it too, as far as could be told: it held nothing back.",
+            "description": "The version before shows the same value too: it held nothing back.",
             "type": "boolean"
           },
           "name": {
@@ -15745,7 +15745,7 @@
             "type": "string"
           },
           "lines": {
-            "description": "What the new version printed while a broken page was opened.",
+            "description": "What the new version printed while a broken page was opened. The values of its secrets are replaced by their names.",
             "items": {
               "type": "string"
             },

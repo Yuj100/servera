@@ -105,7 +105,7 @@ func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
 	}
 	snap := &needsSnapshot{at: sc.now, services: map[uuid.UUID][2]int{}, traffic: map[uuid.UUID]protocol.HTTPSummary{}, backups: map[uuid.UUID]projectBackups{}}
 	for _, source := range []func(context.Context, *needScope, *needsSnapshot) error{
-		s.serviceNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.bucketNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
+		s.serviceNeeds, s.secretNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.bucketNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
 	} {
 		if err := source(ctx, sc, snap); err != nil {
 			return nil, err
@@ -173,6 +173,37 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
 	}
 	return nil
+}
+
+// secretNeeds: services that show everybody a secret, as the last visit to the version that serves saw it
+// (ADR 0105). The row goes with a version that does not, or once the variable is meant to be public.
+func (s *Server) secretNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	rows, err := s.store.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, coalesce(d.live_at, d.created_at), d.page_check->'leaks', sv.public_variables
+		FROM deployments d JOIN services sv ON sv.id = d.service_id AND sv.deleted_at IS NULL
+		WHERE d.status = 'active' AND d.page_check ? 'leaks'`)
+	if err != nil {
+		return err
+	}
+	var id, service, env uuid.UUID
+	var since time.Time
+	var seen []CheckedLeak
+	var public []string
+	_, err = pgx.ForEachRow(rows, []any{&id, &service, &env, &since, &seen, &public}, func() error {
+		leaks := slices.DeleteFunc(seen, func(l CheckedLeak) bool { return slices.Contains(public, l.Name) })
+		seen = nil
+		if len(leaks) == 0 || !sc.counts(env) {
+			return nil
+		}
+		dep, what := id, upperFirst(DeploymentCheck{Leaks: []CheckedLeak{{Name: leaks[0].Name, Path: leaks[0].Path}}}.finding())
+		row := sc.service("secret", needWaiting, sc.services[service].Name+" shows everybody a secret", service, env, NeedAction{Label: "Open", Place: "deployment", DeploymentID: &dep})
+		if n := len(leaks) - 1; n > 0 {
+			what += fmt.Sprintf(", and %s more", words.Count(n))
+		}
+		row.Detail, row.Since = what+".", since
+		snap.rows = append(snap.rows, row)
+		return nil
+	})
+	return err
 }
 
 // certSoon is how close to its end a certificate has to be before it is a row. The edge renews one

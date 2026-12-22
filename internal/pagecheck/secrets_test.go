@@ -48,16 +48,18 @@ func TestSecrets(t *testing.T) {
 			want: []string{"ADMIN_PASSWORD", "AWS_SECRET_ACCESS_KEY", "JWT_SECRET", "NEXTAUTH_SECRET"}},
 		{title: "sealed and random", env: map[string]string{"MAILER": "f3a9c1d27b6e48f0a5c2", "ALGOLIA_ADMIN": "9d8f7a6b5c4e3d2f1a0b9c8d"}, sealed: []string{"MAILER", "ALGOLIA_ADMIN"},
 			want: []string{"ALGOLIA_ADMIN", "MAILER"}},
+		{title: "sealed, whatever the name says", env: map[string]string{"EMAIL_API_KEY": "f3a9c1d27b6e48f0a5c2", "S3_WRITE_URL_KEY": "Xk29-vb77-qq", "OAUTH_CLIENT_ID": "0a1b2c3d4e5f60718293"},
+			sealed: []string{"EMAIL_API_KEY", "S3_WRITE_URL_KEY", "OAUTH_CLIENT_ID"}, want: []string{"EMAIL_API_KEY", "OAUTH_CLIENT_ID", "S3_WRITE_URL_KEY"}},
 		{title: "Supabase's two keys", env: map[string]string{"SERVICE": jwt(`{"role":"service_role"}`), "ANON": jwt(`{"role":"anon"}`)}, sealed: []string{"ANON", "SERVICE"},
 			want: []string{"SERVICE"}},
 
 		// Nothing here may ever stop a deploy.
 		{title: "plain settings, sealed by somebody who seals everything", env: map[string]string{
 			"SHOP_NAME": "Acme", "REGION": "eu-central-1", "S3_BUCKET": "acme-assets-2026", "SUPPORT_EMAIL": "help@example.com", "API": "https://api.example.com/v2",
-			"STRIPE_PRICE": "price_1MadeUpForThisTest00aBcD", "SENTRY_DSN": "https://0a1b2c3d4e5f60718293a4b5c6d7e8f9@o1.ingest.example.com/12", "GIT_SHA": "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
-			"GOOGLE_MAPS_KEY": "AIzaMadeUpForThisTest0123456789abcdefgh", "ALGOLIA_SEARCH_KEY": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "GA": "G-AB12CD34EF", "FEATURES": "checkout,search,reviews", "MODE": "production", "MAX": "1000000000",
-			"CLERK_KEY": "pk_live_MadeUpForThisTest00", "OAUTH_CLIENT_ID": "0a1b2c3d4e5f60718293", "WEB_PORT": "8080", "LAUNCH": "2026-12-22T10:00:00", "DB_HOST": "db-7f3a9c2b1d.eu-west-1.rds.example.com"},
-			sealed: []string{"SHOP_NAME", "REGION", "S3_BUCKET", "SUPPORT_EMAIL", "API", "STRIPE_PRICE", "SENTRY_DSN", "GIT_SHA", "GOOGLE_MAPS_KEY", "ALGOLIA_SEARCH_KEY", "GA", "FEATURES", "MODE", "MAX", "CLERK_KEY", "OAUTH_CLIENT_ID", "WEB_PORT", "LAUNCH", "DB_HOST"}},
+			"STRIPE_PRICE": "price_1MadeUpForThisTest00aBcD", "SENTRY_DSN": "https://0a1b2c3d4e5f60718293a4b5c6d7e8f9@o1.ingest.example.com/12",
+			"GOOGLE_MAPS_KEY": "AIzaMadeUpForThisTest0123456789abcdefgh", "GA": "G-AB12CD34EF", "FEATURES": "checkout,search,reviews", "MODE": "production", "MAX": "1000000000",
+			"CLERK_KEY": "pk_live_MadeUpForThisTest00", "WEB_PORT": "8080", "LAUNCH": "2026-12-22T10:00:00", "DB_HOST": "db-7f3a9c2b1d.eu-west-1.rds.example.com"},
+			sealed: []string{"SHOP_NAME", "REGION", "S3_BUCKET", "SUPPORT_EMAIL", "API", "STRIPE_PRICE", "SENTRY_DSN", "GOOGLE_MAPS_KEY", "GA", "FEATURES", "MODE", "MAX", "CLERK_KEY", "WEB_PORT", "LAUNCH", "DB_HOST"}},
 		{title: "names that only sound like it", env: map[string]string{"SECRET_SANTA_TITLE": "Secret Santa 2026", "PASSWORD_MIN_LENGTH": "12", "RESET_PASSWORD": "https://example.com/reset", "FORGOT_PASSWORD": "/forgot-password", "DB_PASSWORD": "postgres", "PASSWORD_TEMPLATE": "password-reset-v2"}},
 		{title: "a key nobody sealed and no form tells", env: map[string]string{"MAP_TOKEN": "f3a9c1d27b6e48f0a5c2", "API_KEY": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"}},
 		{title: "public by design", env: map[string]string{"NEXT_PUBLIC_WRITE": "f3a9c1d27b6e48f0a5c2", "VITE_APP_PASSWORD": "hunter22xy"}, sealed: []string{"NEXT_PUBLIC_WRITE"}},
@@ -109,16 +111,17 @@ func TestSecretIn(t *testing.T) {
 }
 
 func TestEnvFile(t *testing.T) {
-	got := EnvFile([]byte("# local\n\nPORT=3000\nexport STRIPE_KEY=\""+stripeKey+"\"\nDB_PASSWORD='hunter22'\nNAME=shop\n"), nil)
+	found := func(text string, public ...string) []string { return names(EnvFile([]byte(text), nil, public)) }
+	got := found("# local\n\nPORT=3000\nexport STRIPE_KEY=\"" + stripeKey + "\"\nDB_PASSWORD='hunter22'\nNAME=shop\n")
 	if !slices.Equal(got, []string{"DB_PASSWORD", "STRIPE_KEY"}) {
 		t.Errorf("found %v", got)
 	}
 	for _, text := range []string{"PORT=3000\nNODE_ENV=production\n", "<!doctype html>\n<script>API_SECRET=\"" + stripeKey + "\"</script>", "", "Not found", "{\"a\":1}"} {
-		if got := EnvFile([]byte(text), nil); len(got) > 0 {
+		if got := found(text); len(got) > 0 {
 			t.Errorf("%q: found %v", text, got)
 		}
 	}
-	if got := EnvFile([]byte("STRIPE_KEY="+stripeKey), []string{"STRIPE_KEY"}); len(got) > 0 {
+	if got := found("STRIPE_KEY="+stripeKey, "STRIPE_KEY"); len(got) > 0 {
 		t.Errorf("a name meant to be public: %v", got)
 	}
 }
@@ -126,5 +129,28 @@ func TestEnvFile(t *testing.T) {
 func TestGitConfig(t *testing.T) {
 	if !GitConfig([]byte("[core]\n\trepositoryformatversion = 0\n\tbare = false\n")) || GitConfig([]byte("<html>[core]</html>")) {
 		t.Error("a git config is told by what is in it")
+	}
+}
+
+func TestVeil(t *testing.T) {
+	pem := "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7madeupforthis\n-----END PRIVATE KEY-----"
+	hide := Veil(map[string]string{"STRIPE": stripeKey, "PIN": "4711", "SHOP": "Acme", "API_TOKEN": "a/b+c=d9", "KEY": pem,
+		"DATABASE_URL": "postgres://app:" + dbPass + "@db/app", "LONG_SECRET": "a/b+c=d9-and-more"}, []string{"PIN"})
+	for text, want := range map[string]string{
+		"Acme answers 4711":                      "Acme answers ${PIN}",
+		"key " + stripeKey + ".":                 "key ${STRIPE}.",
+		`{"t":"a\/b+c=d9"}`:                      `{"t":"${API_TOKEN}"}`,
+		"a%2Fb%2Bc%3Dd9 a/b+c=d9-and-more":       "${API_TOKEN} ${LONG_SECRET}",
+		"  BKcwggSjAgEAAoIBAQC7madeupforthis":    "  ${KEY}",
+		"cannot reach postgres://app:" + dbPass:  "cannot reach postgres://app:${DATABASE_URL}",
+		"redis://default:other-word@cache:6379/": "redis://••••@cache:6379/",
+		"https://acme.example/a:b@c":             "https://acme.example/a:b@c",
+	} {
+		if got := hide(text); got != want {
+			t.Errorf("%q became %q, want %q", text, got, want)
+		}
+	}
+	if got := Veil(nil, nil)("nothing to hide"); got != "nothing to hide" {
+		t.Errorf("%q", got)
 	}
 }

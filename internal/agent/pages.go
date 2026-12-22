@@ -2,6 +2,7 @@ package agent
 
 import (
 	"cmp"
+	"hash/maphash"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -19,30 +20,34 @@ const (
 	pagesPerService = 500 // counted
 	pagesTold       = 50  // told, of each service: the ones opened most
 	pageVisitors    = 3   // different addresses that must have opened a page
+	pageBits        = 1024
 )
+
+// pageSeed makes what is kept of an address useless to anybody else.
+var pageSeed = maphash.MakeSeed()
 
 type pageKey struct{ host, path string }
 
 type pageCount struct {
-	hours [24]int // by hour of the day, the current one last written
+	hours [24]int // visitors by hour of the day, the current one last written
 	hour  int64   // hours since 1970, of the last visit
 	seen  time.Time
+	// here has a bit for each address of the current hour: one that opens a page a thousand times counts
+	// once, so that nobody alone decides what is opened.
+	here [pageBits / 64]uint64
+	free int // bits not set
 	// from are the addresses that opened it, only until there are enough of them: a link meant for one
 	// person, such as a password reset, is opened from one or two and never told.
 	from  []netip.Prefix
 	known bool
 }
 
-// add counts a visit. Access log lines may come a little out of order; one from an earlier hour counts
+// add counts a visitor, once an hour. Access log lines may come a little out of order; one from an earlier hour counts
 // for the current one.
 func (c *pageCount) add(ts time.Time, ip string) {
 	c.turn(ts)
-	c.hours[c.hour%24]++
 	if ts.After(c.seen) {
 		c.seen = ts
-	}
-	if c.known {
-		return
 	}
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
@@ -51,10 +56,15 @@ func (c *pageCount) add(ts time.Time, ip string) {
 	a = a.Unmap().WithZone("")
 	bits := a.BitLen()
 	if a.Is6() {
-		bits = 64 // a household has that many
+		bits = 48 // what one customer is given
 	}
 	p, _ := a.Prefix(bits)
-	if !slices.Contains(c.from, p) {
+	if n := maphash.Comparable(pageSeed, p) % pageBits; c.here[n/64]&(1<<(n%64)) == 0 {
+		c.hours[c.hour%24] += pageBits / c.free // the fuller, the more addresses share a bit
+		c.here[n/64] |= 1 << (n % 64)
+		c.free--
+	}
+	if !c.known && !slices.Contains(c.from, p) {
 		c.from = append(c.from, p)
 	}
 	if len(c.from) >= pageVisitors {
@@ -71,10 +81,10 @@ func (c *pageCount) turn(ts time.Time) {
 	for h := max(c.hour+1, hour-23); h <= hour; h++ {
 		c.hours[h%24] = 0
 	}
-	c.hour = hour
+	c.hour, c.here, c.free = hour, [pageBits / 64]uint64{}, pageBits
 }
 
-// opened is how often it was opened in the day before now.
+// opened is how many opened it in the day before now, hour by hour.
 func (c *pageCount) opened(now time.Time) int {
 	if now.Unix()/3600-c.hour >= 24 {
 		return 0

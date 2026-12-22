@@ -28,11 +28,12 @@ func TestPagesPeopleOpen(t *testing.T) {
 	}
 	three := []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}
 	visit("/", 2, three...)
-	visit("/checkout?cart=9", 3, three...)
-	visit("/reset-by-mail/x", 9, "192.0.2.1", "192.0.2.2")                                           // two people: never told
-	visit("/one-household", 9, "2001:db8:1:1::1", "2001:db8:1:1::2", "2001:db8:1:1::3", "192.0.2.1") // two again
-	visit("/many", 1, "2001:db8:1:1::1", "2001:db8:1:2::1", "::ffff:192.0.2.1", "192.0.2.1")         // three
-	visit("/account/logout", 5, three...)                                                            // does something
+	visit("/checkout?cart=9", 3, append(three, "192.0.2.4")...)
+	visit("/pushed", 1000, three...)                                                                  // by three who want it opened
+	visit("/reset-by-mail/x", 9, "192.0.2.1", "192.0.2.2")                                            // two people: never told
+	visit("/one-household", 9, "2001:db8:1:1::1", "2001:db8:1:1::2", "2001:db8:1:ff::3", "192.0.2.1") // two again
+	visit("/many", 1, "2001:db8:1:1::1", "2001:db8:2:1::1", "::ffff:192.0.2.1", "192.0.2.1")          // three
+	visit("/account/logout", 5, three...)                                                             // does something
 	for _, ip := range three {
 		a.ingest(pageLine(now, ip, "POST", "shop.example.com", "/buy", 200, page))
 		a.ingest(pageLine(now, ip, "GET", "shop.example.com", "/api/cart", 200, "application/json"))
@@ -47,10 +48,10 @@ func TestPagesPeopleOpen(t *testing.T) {
 	for _, p := range got {
 		text = append(text, fmt.Sprintf("%s%s %d", p.Host, p.Path, p.Opened))
 	}
-	if want := []string{"shop.example.com/ 9", "shop.example.com/checkout 9", "shop.example.com/many 4"}; !slices.Equal(text, want) {
+	if want := []string{"shop.example.com/checkout 4", "shop.example.com/ 3", "shop.example.com/many 3", "shop.example.com/pushed 3"}; !slices.Equal(text, want) {
 		t.Fatalf("pages: %v, want %v", text, want)
 	}
-	if all := a.Pages(protocol.PagesRequest{}); len(all) != 4 {
+	if all := a.Pages(protocol.PagesRequest{}); len(all) != 5 {
 		t.Fatalf("of every service: %+v", all)
 	}
 	for _, c := range a.pages[accessTarget{"svc", "env"}] {
@@ -67,15 +68,15 @@ func TestPagesPeopleOpen(t *testing.T) {
 func TestPageCountOverADay(t *testing.T) {
 	start := time.Date(2026, 12, 22, 10, 30, 0, 0, time.UTC)
 	c := &pageCount{}
-	for h := range 30 { // two visits every hour, for thirty hours
+	for h := range 30 { // two visitors every hour, for thirty hours
 		c.add(start.Add(time.Duration(h)*time.Hour), "192.0.2.1")
-		c.add(start.Add(time.Duration(h)*time.Hour), "192.0.2.1")
+		c.add(start.Add(time.Duration(h)*time.Hour), "192.0.2.2")
 	}
 	end := start.Add(29 * time.Hour)
 	if n := c.opened(end); n != 48 {
 		t.Errorf("the last day: %d, want 48", n)
 	}
-	c.add(end.Add(-2*time.Hour), "192.0.2.1") // a late line counts now
+	c.add(end.Add(-2*time.Hour), "192.0.2.3") // a late line counts now
 	if n := c.opened(end); n != 49 {
 		t.Errorf("with a late line: %d, want 49", n)
 	}
@@ -87,6 +88,22 @@ func TestPageCountOverADay(t *testing.T) {
 	}
 	if !c.seen.Equal(end) {
 		t.Errorf("last seen %v", c.seen)
+	}
+}
+
+func TestPageCountOfABusyPage(t *testing.T) {
+	c, now := &pageCount{}, time.Now()
+	for i := range 3000 {
+		c.add(now, fmt.Sprintf("10.0.%d.%d", i/250, i%250))
+	}
+	if n := c.opened(now); n < 2000 || n > 4000 {
+		t.Errorf("3000 visitors counted as %d", n)
+	}
+	for i := range 100_000 {
+		c.add(now, fmt.Sprintf("10.%d.%d.%d", i/62500, i/250%250, i%250))
+	}
+	if c.free < 0 {
+		t.Error("more bits than there are")
 	}
 }
 

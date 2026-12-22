@@ -53,12 +53,27 @@ func TestHeldDetail(t *testing.T) {
 	}
 }
 
+func TestPublicDetail(t *testing.T) {
+	broken := []CheckedPage{{Path: "/a", Before: 200, After: 500, Broken: true}}
+	leaks := []CheckedLeak{{Name: "A_KEY", Path: "/app.js"}}
+	for want, c := range map[string]DeploymentCheck{
+		"Not switched: /a answers 500 on the new version":                                    {Pages: broken},
+		"Not switched: a secret can be read by everybody":                                    {Leaks: leaks},
+		"Not switched: /a answers 500 on the new version; a secret can be read by everybody": {Pages: broken, Leaks: leaks},
+	} {
+		if got := c.publicDetail(); got != want {
+			t.Errorf("got  %s\nwant %s", got, want)
+		}
+	}
+}
+
 func TestCheckSummary(t *testing.T) {
 	page := func(path string, before, after int, note string) CheckedPage {
 		return CheckedPage{Path: path, Before: before, After: after, Note: note}
 	}
 	for want, c := range map[string]DeploymentCheck{
 		"Opened / on both versions: the same":       {Result: checkPassed, Pages: []CheckedPage{page("/", 200, 200, "")}},
+		"Opened / on both versions":                 {Result: checkHeld, Pages: []CheckedPage{page("/", 200, 200, "")}, Leaks: []CheckedLeak{{Name: "A", Path: "/"}}},
 		"Opened 2 pages on both versions: the same": {Result: checkPassed, Pages: []CheckedPage{page("/", 200, 200, ""), page("/a", 404, 404, "")}},
 		"Opened 2 pages on both versions: /a not found now": {Result: checkPassed, Pages: []CheckedPage{page("/", 200, 200, ""),
 			page("/a", 200, 404, "Not found now.")}},
@@ -67,6 +82,8 @@ func TestCheckSummary(t *testing.T) {
 		"Opened 6 pages on both versions: /a not found now; /b not found now; /c not found now; /d not found now; 1 more differ": {Result: checkPassed, Pages: []CheckedPage{
 			page("/", 200, 200, ""), page("/a", 200, 404, "Not found now."), page("/b", 200, 404, "Not found now."),
 			page("/c", 200, 404, "Not found now."), page("/d", 200, 404, "Not found now."), page("/e", 200, 404, "Not found now.")}},
+		"Opened 1 page on both versions: / answers nothing, 200 before. Not compared for want of time: 2": {Result: checkHeld, Pages: []CheckedPage{
+			{Path: "/", Before: 200, Broken: true}, page("/a", 200, 0, "Not compared: there was no time left."), page("/b", 0, 200, "Not compared: the version before took too long.")}},
 		"Pages not checked. It took longer than 30 seconds.": {Result: checkSkipped, Why: "It took longer than 30 seconds."},
 		uncheckedWhy: {Result: checkSkipped, Why: uncheckedWhy},
 	} {

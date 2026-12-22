@@ -126,6 +126,8 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 			ORDER BY created_at DESC LIMIT 1) live ON true
 		LEFT JOIN LATERAL (SELECT id, status, coalesce(page_check->>'result', '') = 'held' AS held, status_detail, trigger, created_at, updated_at, finished_at
 			FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
+			-- One that was held back never served: what is down is the one before it.
+			AND (live.id IS NOT NULL OR coalesce(page_check->>'result', '') <> 'held')
 			-- While nothing serves, the one that ended last: a service stopped after a failed deploy is stopped.
 			ORDER BY CASE WHEN live.id IS NULL THEN finished_at END DESC NULLS LAST, created_at DESC LIMIT 1) settled ON true
 		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at FROM deployments d

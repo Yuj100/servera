@@ -2,24 +2,25 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/client"
+	"golang.org/x/net/html"
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/pagecheck"
@@ -29,32 +30,34 @@ import (
 // The first visit of a deploy (ADR 0105): the pages people open, opened on the version that serves and on
 // the one that is about to, and compared. It decides nothing about the deploy; it says what it saw.
 
-// visitPace are a visit's times. Tests shorten them.
+// visitPace are a visit's times.
 type visitPace struct {
-	tries    []time.Duration // when a page that did not answer well is opened again, counted from its first try
-	sure     int             // an error seen this often in a row is one
-	patience time.Duration   // how long a page may not be ready (no answer, 502 to 504) before that is an error too
-	slow     time.Duration   // when neither version has answered, the page is not compared
-	settle   time.Duration   // once a page is broken for certain, how long the others may still take
-	reading  time.Duration   // how long reading the pages' scripts may go on after the pages
-	all      time.Duration   // the end, whatever is still open
-	printed  time.Duration   // how long an app may take to print what went wrong after it answered
+	gaps    []time.Duration // before a page that did not work is opened again; the last one repeats
+	pages   time.Duration   // when the pages end: until then a page may begin to work
+	sure    time.Duration   // what did not work before this may still be an app that warms up
+	slow    time.Duration   // how long the version before may say nothing
+	alone   time.Duration   // how long a broken page's last look may take
+	printed time.Duration   // how long an app may take to print what went wrong after it answered
+	reading time.Duration   // how long reading the scripts may go on after the pages
+	all     time.Duration   // the end, whatever is still open: the control plane waits 30 seconds
 }
 
 var firstVisitPace = visitPace{
-	tries: []time.Duration{0, 2 * time.Second, 5 * time.Second, 9 * time.Second, 13 * time.Second, 17 * time.Second},
-	sure:  3, patience: 20 * time.Second, slow: 3 * time.Second, settle: 2 * time.Second,
-	reading: 4 * time.Second, all: 25 * time.Second, printed: 300 * time.Millisecond,
+	gaps:  []time.Duration{time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second, 5 * time.Second},
+	pages: 20 * time.Second, sure: 10 * time.Second, slow: 5 * time.Second,
+	alone: 2 * time.Second, printed: 300 * time.Millisecond, reading: 3 * time.Second, all: 27 * time.Second,
 }
 
 const (
-	visitAtOnce    = 4       // pages opened at a time: an app may have one worker, and visitors
-	visitPageBytes = 1 << 20 // read of a page
-	visitFileBytes = 4 << 20 // read of a script
-	visitAllBytes  = 8 << 20 // read of all scripts of a version
-	visitScripts   = 80
-	visitLogPages  = 3  // broken pages whose log lines are fetched
-	visitLogLines  = 20 // lines of each
+	visitPagesAtOnce = 2       // of each version: an app may have one worker, and visitors
+	visitFilesAtOnce = 4       // scripts, which cost an app little
+	visitPageBytes   = 1 << 20 // read of a page
+	visitFileBytes   = 4 << 20 // read of a script
+	visitAllBytes    = 8 << 20 // read of all scripts of a version
+	visitScripts     = 80
+	visitLogPages    = 3   // broken pages whose log lines are fetched
+	visitLogLines    = 20  // lines of each
+	visitLineLength  = 500 // characters of a line
 	// visitFrom stands for the visitor's address: one that is nobody's (RFC 5737).
 	visitFrom  = "192.0.2.1"
 	visitAgent = "Servera-Check"
@@ -66,31 +69,63 @@ type visited struct {
 	env    map[string]string
 	client *http.Client
 	log    func(ctx context.Context, from, to time.Time) []string
+	// patience is how long it may say nothing to any request before one is given up; 0 for as long as
+	// the visit lasts.
+	patience time.Duration
+	turns    chan struct{} // its pages, a few at a time
+
+	mu    sync.Mutex
+	heard time.Time // when it last answered
+	dead  bool      // it never answered, and was given up
 }
 
 func newVisited(ip string) *visited {
-	return &visited{ip: ip, client: &http.Client{
+	return &visited{ip: ip, turns: make(chan struct{}, visitPagesAtOnce), client: &http.Client{
 		// Straight to the container: no proxy of the agent's own surroundings, every request on a connection
 		// of its own (Go quietly repeats one that fails on a used connection), uncompressed unless the app insists.
-		Transport:     &http.Transport{DisableCompression: true, DisableKeepAlives: true, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext},
+		Transport:     &http.Transport{DisableCompression: true, DisableKeepAlives: true, DialContext: (&net.Dialer{}).DialContext},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+// silent is how long a request that began at start has waited while the version said nothing to any
+// other either: one that answers others is busy, not stuck.
+func (v *visited) silent(start time.Time) time.Duration {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.heard.After(start) {
+		start = v.heard
+	}
+	return time.Since(start)
 }
 
 // answer is what a version said to one request.
 type answer struct {
 	status  int    // 0: nothing
 	leadsTo string // a redirect's target, without its query
+	at      time.Time
 	took    time.Duration
 	html    bool
 	body    []byte
+	// late: it was not waited for any longer. silent is how long the version had said nothing then, 0 when
+	// it was never asked.
+	late   bool
+	silent time.Duration
 }
 
 func (a answer) broken() bool { return a.status == 0 || a.status >= 500 }
 
-// unready answers may only mean that the app is still getting ready, or something in front of it.
-func (a answer) unready() bool {
-	return a.status == 0 || a.status >= http.StatusBadGateway && a.status <= http.StatusGatewayTimeout
+// page opens a page when it is its turn.
+func (v *visited) page(ctx context.Context, p protocol.CheckPage, port int) answer {
+	select {
+	case v.turns <- struct{}{}:
+		defer func() { <-v.turns }()
+	case <-ctx.Done():
+	}
+	if ctx.Err() != nil {
+		return answer{late: true}
+	}
+	return v.open(ctx, p, port, p.Path, visitPageBytes)
 }
 
 // open asks for a path as the edge would for a visitor who comes for the first time: no cookies, the site's
@@ -99,9 +134,27 @@ func (v *visited) open(ctx context.Context, p protocol.CheckPage, port int, path
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	start := time.Now()
+	if v.patience > 0 {
+		v.mu.Lock()
+		dead := v.dead
+		v.mu.Unlock()
+		if dead {
+			return answer{late: true, silent: v.patience}
+		}
+		go func() {
+			for left := v.patience; left > 0; left = v.patience - v.silent(start) {
+				select {
+				case <-time.After(left):
+				case <-ctx.Done():
+					return
+				}
+			}
+			cancel()
+		}()
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(v.ip, strconv.Itoa(port))+path, nil)
 	if err != nil {
-		return answer{}
+		return answer{at: start}
 	}
 	req.Host = p.Host
 	for k, val := range map[string]string{
@@ -111,11 +164,22 @@ func (v *visited) open(ctx context.Context, p protocol.CheckPage, port int, path
 		req.Header.Set(k, val)
 	}
 	resp, err := v.client.Do(req)
+	a := answer{at: time.Now(), took: time.Since(start)}
+	if err != nil && ctx.Err() != nil {
+		a.late, a.silent = true, v.silent(start)
+	}
+	v.mu.Lock()
+	if a.late {
+		v.dead = v.heard.IsZero()
+	} else {
+		v.heard = a.at // hanging up is an answer too
+	}
+	v.mu.Unlock()
 	if err != nil {
-		return answer{took: time.Since(start)}
+		return a
 	}
 	defer resp.Body.Close()
-	a := answer{status: resp.StatusCode, html: strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html")}
+	a.status, a.html = resp.StatusCode, strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html")
 	if loc := resp.Header.Get("Location"); loc != "" && a.status >= 300 && a.status < 400 {
 		a.leadsTo = leadsTo(p.Host, path, loc)
 	}
@@ -157,162 +221,112 @@ func hostOnly(hostport string) string {
 	return hostport
 }
 
-// visit opens the pages of one deploy.
+// visit opens the pages of one deploy. Without a version before it only looks for secrets.
 type visit struct {
 	old, new *visited
 	pages    []protocol.CheckPage
 	secrets  []string // names the control plane says are secret
 	public   []string // names meant to be public
 	pace     visitPace
+	begun    time.Time
+	hide     func(string) string // the new version's secrets, in whatever leaves the agent as text
 }
 
 func (v *visit) run(parent context.Context) (protocol.CheckPagesResult, error) {
-	begin := time.Now()
+	v.begun = time.Now()
 	ctx, cancel := context.WithTimeout(parent, v.pace.all)
 	defer cancel()
-	secrets := pagecheck.Secrets(v.new.env, v.secrets, v.public)
-	look := newLook(v.new, func(p protocol.CheckPage) int { return p.NewPort }, secrets, v.public)
+	pageCtx, cancelPages := context.WithTimeout(ctx, v.pace.pages)
+	defer cancelPages()
+	v.hide = pagecheck.Veil(v.new.env, v.secrets)
+	look := newLook(ctx, v.new, func(p protocol.CheckPage) int { return p.NewPort }, pagecheck.Secrets(v.new.env, v.secrets, v.public))
+	files := sync.OnceFunc(func() { v.files(look) })
 
-	// The pages, a few at a time. Once one is broken for certain the deploy will not go on, and the others
-	// need not be waited for.
-	pageCtx, enough := context.WithCancel(ctx)
-	defer enough()
 	out := protocol.CheckPagesResult{Pages: make([]protocol.CheckedPage, len(v.pages))}
-	turns := make(chan struct{}, visitAtOnce)
+	before, now := make([]answer, len(v.pages)), make([]answer, len(v.pages))
 	var pages sync.WaitGroup
 	for i, p := range v.pages {
-		pages.Add(1)
-		go func() {
-			defer pages.Done()
-			turns <- struct{}{}
-			next := sync.OnceFunc(func() { <-turns })
-			defer next()
-			res, now := v.compare(pageCtx, p, time.Duration(i)*v.pace.slow/40, next)
-			out.Pages[i] = res
-			if res.Broken {
-				time.AfterFunc(v.pace.settle, enough)
+		pages.Go(func() {
+			time.Sleep(time.Duration(i) * time.Millisecond) // the most opened get the first turns
+			out.Pages[i], before[i], now[i] = v.compare(pageCtx, p)
+			if now[i].status != 0 {
+				look.page(p, now[i])
+				files() // once the app has said something: a cold one is asked for its pages first
 			}
-			if !now.broken() {
-				look.page(ctx, p, now)
-			}
-		}()
-	}
-	if len(v.pages) > 0 {
-		look.files(ctx, v.pages[0])
+		})
 	}
 	pages.Wait()
-	if parent.Err() != nil {
-		return out, parent.Err()
-	}
-	out.Leaks, _ = look.done(v.pace.reading)
-	v.shownBefore(parent, out.Leaks, secrets)
-	v.addLines(parent, &out, begin)
+	out.Leaks = v.shownBefore(ctx, look.done(v.pace.reading), before)
+	v.confirm(ctx, &out, now)
 	return out, parent.Err()
 }
 
-// compare opens a page on both versions until it is clear how the new one answers, and returns that
-// answer too. A page is broken only when the version before answers it and the new one does not, however
-// often both are asked. early is called once the page needs no more hurry.
-func (v *visit) compare(ctx context.Context, p protocol.CheckPage, shift time.Duration, early func()) (protocol.CheckedPage, answer) {
-	parent := ctx
-	ctx, cancel := context.WithTimeout(ctx, v.pace.patience)
-	defer cancel()
-	type said struct {
-		old bool
-		answer
+// compare opens a page on both versions, and returns their answers too. The new version is asked again
+// until the page works or the time for pages is over; never while it still owes an answer. A page is
+// broken only when the version before answers it and the new one does not.
+func (v *visit) compare(ctx context.Context, p protocol.CheckPage) (res protocol.CheckedPage, before, now answer) {
+	res.Path = p.Path
+	if v.old == nil {
+		ctx, cancel := context.WithTimeout(ctx, v.pace.slow)
+		defer cancel()
+		return res, before, v.new.page(ctx, p, p.NewPort)
 	}
-	answers := make(chan said, 2*len(v.pace.tries))
-	start := time.Now()
-	asked := 0
-	next := time.NewTimer(0)
-	defer next.Stop()
-	slow := time.NewTimer(v.pace.slow)
-	defer slow.Stop()
+	newCtx, enough := context.WithCancel(ctx)
+	defer enough()
+	once := make(chan struct{})
+	var first answer
+	var tried sync.WaitGroup
+	tried.Go(func() { first, now = v.insist(newCtx, p, once) })
+	before = v.old.page(ctx, p, p.OldPort)
+	if before.broken() { // nothing to compare with: how the new version answers first is all there is to know
+		close(once)
+		defer time.AfterFunc(v.pace.slow/2, enough).Stop()
+	}
+	tried.Wait()
 
-	var before, after, failed *answer // failed: how the new version answered first, when that was no good
-	olds, errs, late, over := 0, 0, false, false
-	for {
+	res.Before, res.After, res.MS = before.status, now.status, now.took.Milliseconds()
+	switch {
+	case before.late && before.silent > 0:
+		res.Note = "Not compared: the version before took too long."
+	case before.late:
+		res.Note = "Not compared: there was no time left."
+	case before.broken() && now.broken():
+		res.Note = "Does not work on the version before either."
+	case before.broken():
+	case !now.broken() && first.status > 0 && first.broken():
+		res.Note = fmt.Sprintf("Answered %d at first.", first.status)
+	case !now.broken() && first.broken():
+		res.Note = "Did not answer at first."
+	case !now.broken():
+		res.Note = v.hide(difference(before, now))
+	case now.late && now.silent >= v.pace.sure, !now.late && now.at.Sub(v.begun) >= v.pace.sure:
+		res.Broken = true
+	default:
+		res.Note = "Not compared: there was no time left."
+	}
+	return res, before, now
+}
+
+// insist opens a page of the new version until it works, and returns its first answer and its last. Once
+// closes when one answer is enough.
+func (v *visit) insist(ctx context.Context, p protocol.CheckPage, once <-chan struct{}) (first, last answer) {
+	for n := 0; ; n++ {
+		a := v.new.page(ctx, p, p.NewPort)
+		if n == 0 {
+			first = a
+		}
+		if n == 0 || !a.late || a.silent >= v.pace.sure { // else it was cut off, and the answer before it stands
+			last = a
+		}
+		if !a.broken() || a.late {
+			return first, last
+		}
 		select {
-		case <-next.C:
-			asked++
-			for _, old := range []bool{true, false} {
-				go func() {
-					if old {
-						answers <- said{true, v.old.open(ctx, p, p.OldPort, p.Path, visitPageBytes)}
-					} else {
-						answers <- said{false, v.new.open(ctx, p, p.NewPort, p.Path, visitPageBytes)}
-					}
-				}()
-			}
-			if asked < len(v.pace.tries) {
-				next.Reset(time.Until(start.Add(v.pace.tries[asked] + shift)))
-			}
-		case a := <-answers:
-			switch {
-			case ctx.Err() != nil: // cut off by us: not an answer
-			case a.old:
-				olds++
-				if before == nil || a.broken() {
-					before = &a.answer
-				}
-			case after == nil || after.broken():
-				after = &a.answer
-				if a.broken() && failed == nil {
-					failed = after
-				}
-				if a.broken() && !a.unready() {
-					errs++
-				}
-			}
-		case <-slow.C:
-			late = true
-			early()
+		case <-time.After(v.pace.gaps[min(n, len(v.pace.gaps)-1)]):
+		case <-once:
+			return first, last
 		case <-ctx.Done():
-			over = true
-		}
-
-		res := protocol.CheckedPage{Path: p.Path}
-		if before != nil {
-			res.Before = before.status
-		}
-		if after != nil {
-			res.After, res.MS = after.status, after.took.Milliseconds()
-		}
-		switch {
-		case after != nil && !after.broken():
-			next.Stop()
-			switch {
-			case before != nil:
-				res.Note = difference(*before, *after)
-			case late || over:
-				res.Note = "The version before took too long to compare."
-			default:
-				continue // the version before may still answer
-			}
-			if failed != nil && failed.status > 0 {
-				res.Note = fmt.Sprintf("Answered %d at first.", failed.status)
-			} else if failed != nil {
-				res.Note = "Did not answer at first."
-			}
-			return res, *after
-		case before != nil && before.broken() && (after != nil || late || over):
-			res.Note = "Does not work on the version before either."
-			return res, answer{}
-		case before != nil && errs >= v.pace.sure && olds >= v.pace.sure:
-			res.Broken = true
-			return res, answer{}
-		case before == nil && after == nil && late:
-			res.Note = "Takes too long to compare."
-			return res, answer{}
-		case over && parent.Err() == nil && before != nil && asked >= v.pace.sure:
-			res.Broken = true // not ready, or silent, all this time
-			return res, answer{}
-		case over:
-			res.Note = "There was no time left to compare it."
-			return res, answer{}
-		}
-		if after != nil {
-			early()
+			return first, last
 		}
 	}
 }
@@ -350,215 +364,220 @@ func plain(to string) bool {
 	return pagecheck.Path("/"+path) != ""
 }
 
-// addLines fetches what the app printed while its broken pages were opened. A page that answers with an
-// error is opened once more by itself, so that the lines are that page's; one that answers now is not
-// broken after all.
-func (v *visit) addLines(ctx context.Context, out *protocol.CheckPagesResult, begin time.Time) {
-	if v.new.log == nil {
-		return
-	}
-	left := visitLogPages
+// confirm opens each broken page once more, by itself: what the app prints then is that page's. A page
+// that works now is not broken after all, nor is one that has stopped working on the version before.
+func (v *visit) confirm(ctx context.Context, out *protocol.CheckPagesResult, now []answer) {
+	told := 0
 	for i := range out.Pages {
-		page := &out.Pages[i]
-		if !page.Broken || left == 0 {
+		page, p := &out.Pages[i], v.pages[i]
+		if !page.Broken {
 			continue
 		}
-		left--
-		from, to := begin, time.Now()
-		if page.After != 0 {
+		alone, cancel := context.WithTimeout(ctx, v.pace.alone)
+		from := v.begun
+		if !now[i].late {
 			from = time.Now()
-			alone, cancel := context.WithTimeout(ctx, v.pace.slow/2)
-			a := v.new.open(alone, v.pages[i], v.pages[i].NewPort, v.pages[i].Path, visitPageBytes)
-			cancel()
-			if !a.broken() {
-				page.Note = fmt.Sprintf("Answered %d several times, then %d.", page.After, a.status)
-				page.Broken, page.After, page.MS = false, a.status, a.took.Milliseconds()
-				continue
+			if a := v.new.open(alone, p, p.NewPort, p.Path, visitPageBytes); !a.broken() {
+				page.Broken, page.After, page.MS, page.Note = false, a.status, a.took.Milliseconds(), "Works again."
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(v.pace.printed):
+		}
+		printed := time.After(v.pace.printed)
+		if a := v.old.open(alone, p, p.OldPort, p.Path, visitPageBytes); page.Broken && a.broken() && !a.late {
+			page.Broken, page.Before, page.Note = false, a.status, "Does not work on the version before either."
+		}
+		cancel()
+		if !page.Broken || told == visitLogPages || v.new.log == nil {
+			continue
+		}
+		told++
+		select {
+		case <-printed:
+		case <-ctx.Done():
+		}
+		lines := v.new.log(ctx, from, time.Now())
+		if len(lines) == 0 {
+			lines = v.new.log(ctx, v.begun, time.Now()) // it was printed the first time only
+		}
+		for _, l := range lines[max(0, len(lines)-visitLogLines):] {
+			l = v.hide(l)
+			if runes := []rune(l); len(runes) > visitLineLength {
+				l = string(runes[:visitLineLength-1]) + "…"
 			}
-			to = time.Now()
+			page.Lines = append(page.Lines, l)
 		}
-		lines := v.new.log(ctx, from, to)
-		if len(lines) == 0 && page.After != 0 {
-			lines = v.new.log(ctx, begin, to) // it was printed the first time only
-		}
-		page.Lines = lines[max(0, len(lines)-visitLogLines):]
 	}
 }
 
 // ---- what everybody can read ----------------------------------------------------------
 
-// look reads a version's pages, the scripts they load from the same site and the two files that must
-// never be served, and looks for secrets in them.
+// leak is a secret that can be read, and where.
+type leak struct {
+	pagecheck.Secret
+	page protocol.CheckPage // whose address and port it is behind
+	at   string             // the path, with its query
+}
+
+// look reads a version's pages and the scripts they load from the same site, and looks for secrets in them.
 type look struct {
+	ctx     context.Context
 	v       *visited
 	port    func(protocol.CheckPage) int
 	secrets []pagecheck.Secret
-	public  []string
 
-	wg     sync.WaitGroup
-	turns  chan struct{}
-	mu     sync.Mutex
-	stop   bool
-	seen   map[string]bool
-	left   int64 // bytes of scripts that may still be read
-	missed bool  // something could not be read
-	leaks  []protocol.Leak
+	wg    sync.WaitGroup
+	turns chan struct{}
+	mu    sync.Mutex
+	seen  map[string]bool
+	left  int64 // bytes of files that may still be read
+	leaks []leak
 }
 
-func newLook(v *visited, port func(protocol.CheckPage) int, secrets []pagecheck.Secret, public []string) *look {
-	return &look{v: v, port: port, secrets: secrets, public: public, turns: make(chan struct{}, visitAtOnce), seen: map[string]bool{}, left: visitAllBytes}
+func newLook(ctx context.Context, v *visited, port func(protocol.CheckPage) int, secrets []pagecheck.Secret) *look {
+	return &look{ctx: ctx, v: v, port: port, secrets: secrets, turns: make(chan struct{}, visitFilesAtOnce), seen: map[string]bool{}, left: visitAllBytes}
 }
 
-// miss notes that something could not be read.
-func (l *look) miss() {
-	l.mu.Lock()
-	l.missed = true
-	l.mu.Unlock()
-}
-
-func (l *look) found(name, path string) {
+func (l *look) found(s pagecheck.Secret, p protocol.CheckPage, at string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.stop || slices.ContainsFunc(l.leaks, func(k protocol.Leak) bool { return k.Name == name }) {
-		return // once is enough to know
+	if !slices.ContainsFunc(l.leaks, func(k leak) bool { return k.Same(s) }) { // once is enough to know
+		l.leaks = append(l.leaks, leak{s, p, at})
 	}
-	l.leaks = append(l.leaks, protocol.Leak{Name: name, Path: path})
 }
 
-func (l *look) read(path string, text []byte) {
+func (l *look) read(p protocol.CheckPage, at string, text []byte) {
 	for _, s := range l.secrets {
 		if s.In(text) {
-			l.found(s.Name, path)
+			l.found(s, p, at)
 		}
 	}
 }
 
 // page looks through a page that was opened, and through its scripts.
-func (l *look) page(ctx context.Context, p protocol.CheckPage, a answer) {
-	l.read(p.Path, a.body)
+func (l *look) page(p protocol.CheckPage, a answer) {
+	l.read(p, p.Path, a.body)
 	if !a.html || len(l.secrets) == 0 {
 		return
 	}
 	for _, src := range pageScripts(p, a.body) {
+		l.file(p, src, l.read)
+	}
+}
+
+// file reads one file, once.
+func (l *look) file(p protocol.CheckPage, at string, read func(p protocol.CheckPage, at string, text []byte)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen[at] || len(l.seen) >= visitScripts {
+		return
+	}
+	l.seen[at] = true
+	l.wg.Go(func() {
+		l.turns <- struct{}{}
+		defer func() { <-l.turns }()
 		l.mu.Lock()
-		again := l.stop || l.seen[src] || len(l.seen) >= visitScripts
-		l.seen[src] = true
+		limit := min(l.left, visitFileBytes)
 		l.mu.Unlock()
-		if again {
-			continue
+		if limit <= 0 || l.ctx.Err() != nil {
+			return
 		}
-		l.wg.Add(1)
-		go func() {
-			defer l.wg.Done()
-			l.turns <- struct{}{}
-			defer func() { <-l.turns }()
-			l.mu.Lock()
-			limit := min(l.left, visitFileBytes)
-			l.mu.Unlock()
-			if limit <= 0 || ctx.Err() != nil {
-				l.miss()
-				return
-			}
-			a := l.v.open(ctx, p, l.port(p), src, limit)
-			l.mu.Lock()
-			l.left -= int64(len(a.body))
-			l.mu.Unlock()
-			if a.status == 0 {
-				l.miss()
-			}
-			if a.status == http.StatusOK {
-				path, _, _ := strings.Cut(src, "?")
-				l.read(path, a.body)
-			}
-		}()
-	}
+		a := l.v.open(l.ctx, p, l.port(p), at, limit)
+		l.mu.Lock()
+		l.left -= int64(len(a.body))
+		l.mu.Unlock()
+		if a.status == http.StatusOK {
+			read(p, at, a.body)
+		}
+	})
 }
 
-// files asks for /.env and /.git/config. A site that answers every address with its page is told from
-// one that serves the file by what is in the answer.
-func (l *look) files(ctx context.Context, p protocol.CheckPage) {
-	for _, path := range []string{"/.env", "/.git/config"} {
-		l.wg.Add(1)
-		go func() {
-			defer l.wg.Done()
-			a := l.v.open(ctx, p, l.port(p), path, 256<<10)
-			switch {
-			case a.status == 0:
-				l.miss()
-			case a.status != http.StatusOK || a.html:
-			case path == "/.env":
-				for _, name := range pagecheck.EnvFile(a.body, l.public) {
-					l.found(name, path)
-				}
-			case pagecheck.GitConfig(a.body) && !slices.Contains(l.public, pagecheck.GitName):
-				l.found(pagecheck.GitName, path)
-			}
-		}()
-	}
-}
-
-// done waits for what is still being read, not for long, and returns what was found and whether all of
-// it could be read.
-func (l *look) done(wait time.Duration) (leaks []protocol.Leak, all bool) {
+// done waits for what is still being read, not for long, and returns what was found.
+func (l *look) done(wait time.Duration) []leak {
 	read := make(chan struct{})
 	go func() { l.wg.Wait(); close(read) }()
 	select {
 	case <-read:
-		all = true
+	case <-l.ctx.Done():
 	case <-time.After(wait):
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.stop = true
-	return slices.Clone(l.leaks), all && !l.missed
+	return slices.Clone(l.leaks)
 }
 
-// shownBefore marks the leaks the version before has too: they are no reason to hold this deploy back.
-func (v *visit) shownBefore(ctx context.Context, leaks []protocol.Leak, secrets []pagecheck.Secret) {
-	if len(leaks) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, v.pace.reading)
-	defer cancel()
-	// Its value may have been another one before.
-	secrets = slices.DeleteFunc(append(slices.Clone(secrets), pagecheck.Secrets(v.old.env, v.secrets, v.public)...), func(s pagecheck.Secret) bool {
-		return !slices.ContainsFunc(leaks, func(k protocol.Leak) bool { return k.Name == s.Name })
-	})
-	l := newLook(v.old, func(p protocol.CheckPage) int { return p.OldPort }, secrets, v.public)
-	l.files(ctx, v.pages[0])
-	for _, p := range v.pages {
-		a := v.old.open(ctx, p, p.OldPort, p.Path, visitPageBytes)
-		if a.status == 0 {
-			l.miss()
-			continue
+const (
+	envPath = "/.env"
+	gitPath = "/.git/config"
+)
+
+// files asks for the two files that must never be served. A site that answers every address with its page
+// is told from one that serves the file by what is in the answer.
+func (v *visit) files(l *look) {
+	l.file(v.pages[0], envPath, func(p protocol.CheckPage, at string, text []byte) {
+		for _, s := range pagecheck.EnvFile(text, v.secrets, v.public) {
+			l.found(s, p, at)
 		}
-		l.page(ctx, p, a)
+	})
+	if !slices.Contains(v.public, pagecheck.GitName) {
+		l.file(v.pages[0], gitPath, l.git)
 	}
-	before, all := l.done(v.pace.reading)
-	for i, k := range leaks {
-		leaks[i].Before = slices.ContainsFunc(before, func(b protocol.Leak) bool { return b.Name == k.Name })
-		leaks[i].Unsure = !leaks[i].Before && !all
+}
+
+func (l *look) git(p protocol.CheckPage, at string, text []byte) {
+	if pagecheck.GitConfig(text) {
+		l.found(pagecheck.Secret{Name: pagecheck.GitName}, p, at)
 	}
+}
+
+// shownBefore tells the leaks the version before has too from the new ones: the very same value, read
+// there. It is looked for where the new version shows it, and in the pages that were opened and their
+// scripts. What cannot be read there counts as new.
+func (v *visit) shownBefore(ctx context.Context, leaks []leak, before []answer) []protocol.Leak {
+	var there []leak
+	if v.old != nil && len(leaks) > 0 {
+		l := newLook(ctx, v.old, func(p protocol.CheckPage) int { return p.OldPort }, nil)
+		for _, k := range leaks {
+			l.secrets = append(l.secrets, k.Secret)
+		}
+		for _, k := range leaks {
+			if k.at == gitPath {
+				l.file(k.page, k.at, l.git)
+			} else {
+				l.file(k.page, k.at, l.read)
+			}
+		}
+		for i, a := range before {
+			l.page(v.pages[i], a)
+		}
+		there = l.done(v.pace.reading)
+	}
+	var out []protocol.Leak
+	for _, k := range leaks {
+		path, _, _ := strings.Cut(k.at, "?")
+		one := protocol.Leak{Name: k.Name, Path: v.hide(path), Before: slices.ContainsFunc(there, func(b leak) bool { return b.Same(k.Secret) })}
+		if i := slices.IndexFunc(out, func(o protocol.Leak) bool { return o.Name == k.Name }); i < 0 {
+			out = append(out, one)
+		} else if out[i].Before { // two values by one name: the new one counts
+			out[i] = one
+		}
+	}
+	return out
 }
 
 // ---- the containers -------------------------------------------------------------------
 
 // CheckPages is a deploy's first visit, as the control plane asks for it.
 func (r *Runtime) CheckPages(ctx context.Context, req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
-	now, err := r.visited(ctx, req.New)
-	if err != nil {
+	v := &visit{pages: req.Pages, secrets: req.SecretNames, public: req.PublicNames, pace: firstVisitPace}
+	var err error
+	if v.new, err = r.visited(ctx, req.New); err != nil {
 		return protocol.CheckPagesResult{}, fmt.Errorf("the new version: %w", err)
 	}
-	before, err := r.visited(ctx, req.Old)
-	if err != nil {
-		return protocol.CheckPagesResult{}, fmt.Errorf("the version before: %w", err)
+	if req.Old != nil {
+		if v.old, err = r.visited(ctx, *req.Old); err != nil {
+			return protocol.CheckPagesResult{}, fmt.Errorf("the version before: %w", err)
+		}
+		v.old.patience = v.pace.slow
 	}
-	v := &visit{old: before, new: now, pages: req.Pages, secrets: req.SecretNames, public: req.PublicNames, pace: firstVisitPace}
 	return v.run(ctx)
 }
 
@@ -614,50 +633,66 @@ func (r *Runtime) printed(ctx context.Context, name string, from, to time.Time) 
 		if at.Before(from) || at.After(to) {
 			continue
 		}
-		if line = strings.TrimRight(stripANSI(line), " \t\r"); line == "" {
-			continue
+		if line = strings.TrimRight(strings.Map(printable, stripANSI(strings.ToValidUTF8(line, "�"))), " "); line != "" {
+			out = append(out, line)
 		}
-		if runes := []rune(line); len(runes) > 500 {
-			line = string(runes[:499]) + "…"
-		}
-		out = append(out, line)
 	}
 	return out
 }
 
-var (
-	scriptRe = regexp.MustCompile(`(?i)<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-	linkRe   = regexp.MustCompile(`(?i)<link\b[^>]*>`)
-	hrefRe   = regexp.MustCompile(`(?i)\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-	loadsRe  = regexp.MustCompile(`(?i)\brel\s*=\s*["']?modulepreload|\bas\s*=\s*["']?script`)
-)
+// printable drops what a line of text cannot hold: a zero byte among it ends no deploy in a database's error.
+func printable(r rune) rune {
+	if r == '\t' {
+		return ' '
+	}
+	if unicode.IsControl(r) {
+		return -1
+	}
+	return r
+}
 
-// pageScripts are the addresses of the scripts a page loads from its own site, with their queries.
+// pageScripts are the addresses of the scripts a browser would load for a page from its own site, with
+// their queries. What only looks like one, in a comment or a text field, may have been written by anybody.
 func pageScripts(p protocol.CheckPage, body []byte) []string {
 	base, err := url.Parse("http://" + p.Host + p.Path)
 	if err != nil {
 		return nil
 	}
 	var out []string
-	add := func(m [][]byte) {
-		src := strings.TrimSpace(html.UnescapeString(string(slices.Concat(m[1], m[2], m[3]))))
+	for z := html.NewTokenizer(bytes.NewReader(body)); ; {
+		switch z.Next() {
+		case html.ErrorToken:
+			return out
+		case html.StartTagToken, html.SelfClosingTagToken:
+		default:
+			continue
+		}
+		t := z.Token()
+		attr := map[string]string{}
+		for _, a := range t.Attr {
+			attr[a.Key] = strings.TrimSpace(a.Val)
+		}
+		src := ""
+		switch t.Data {
+		case "base":
+			if u, err := base.Parse(attr["href"]); err == nil {
+				base = u
+			}
+		case "script":
+			if kind := strings.ToLower(attr["type"]); kind == "" || kind == "module" || strings.HasSuffix(kind, "javascript") {
+				src = attr["src"]
+			}
+		case "link":
+			if rel := strings.ToLower(attr["rel"]); rel == "modulepreload" || rel == "preload" && strings.EqualFold(attr["as"], "script") {
+				src = attr["href"]
+			}
+		}
 		u, err := base.Parse(src)
 		if err != nil || src == "" || (u.Scheme != "http" && u.Scheme != "https") || !strings.EqualFold(u.Hostname(), hostOnly(p.Host)) {
-			return
+			continue
 		}
 		if at := u.RequestURI(); !slices.Contains(out, at) {
 			out = append(out, at)
 		}
 	}
-	for _, m := range scriptRe.FindAllSubmatch(body, -1) {
-		add(m)
-	}
-	for _, l := range linkRe.FindAll(body, -1) {
-		if loadsRe.Match(l) {
-			if m := hrefRe.FindSubmatch(l); m != nil {
-				add(m)
-			}
-		}
-	}
-	return out
 }

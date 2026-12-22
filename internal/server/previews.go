@@ -622,8 +622,8 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 	broken := map[uuid.UUID]string{} // what the first visit found wrong (ADR 0105)
 	for _, d := range latest {
 		status[d.ServiceID] = d.Status
-		if d.Check != nil && d.Check.Result == checkBroken {
-			broken[d.ServiceID] = d.Check.finding()
+		if d.Check != nil && (d.Check.Result == checkBroken || d.Check.Result == checkHeld) {
+			broken[d.ServiceID] = strings.TrimPrefix(d.Check.publicDetail(), notSwitched)
 		}
 	}
 	var b strings.Builder

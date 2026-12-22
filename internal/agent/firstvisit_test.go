@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -122,7 +123,7 @@ func serve(t *testing.T, s site) *visited {
 func visitOf(t *testing.T, old, new site, env map[string]string, paths ...string) *visit {
 	t.Helper()
 	v := &visit{old: serve(t, old), new: serve(t, new), pace: firstVisitPace}
-	v.old.env, v.new.env = env, env
+	v.old.patience, v.new.env = v.pace.slow, env
 	for _, p := range paths {
 		v.pages = append(v.pages, protocol.CheckPage{Scheme: "https", Host: "shop.example.com", Path: p, OldPort: 8080, NewPort: 8080})
 	}
@@ -153,17 +154,19 @@ func TestFirstVisit(t *testing.T) {
 		takes         time.Duration // seconds, about
 	}{
 		{"the same", ok, ok, 200, 200, false, "", 0},
-		{"throws", ok, says(500, "TypeError"), 200, 500, true, "", 5},
-		{"throws where a sign-in was asked for", leads("/login"), says(500, ""), 302, 500, true, "", 5},
-		{"throws where there was no page", says(404, ""), says(500, ""), 404, 500, true, "", 5},
+		{"throws", ok, says(500, "TypeError"), 200, 500, true, "", 20},
+		{"throws where a sign-in was asked for", leads("/login"), says(500, ""), 302, 500, true, "", 20},
+		{"throws where there was no page", says(404, ""), says(500, ""), 404, 500, true, "", 20},
+		{"throws after a while", ok, after(8*time.Second, says(500, "")), 200, 500, true, "", 22},
 		{"hangs up", ok, nothing, 200, 0, true, "", 20},
 		{"never answers", ok, after(time.Minute, ok), 200, 0, true, "", 20},
 		{"is not ready for good", ok, says(503, ""), 200, 503, true, "", 20},
-		{"was not ready yet", ok, times(3, says(503, ""), ok), 200, 200, false, "Answered 503 at first.", 9},
-		{"starts with an error", ok, times(1, says(500, ""), ok), 200, 200, false, "Answered 500 at first.", 2},
-		{"hung up at first", ok, times(2, nothing, ok), 200, 200, false, "Did not answer at first.", 5},
+		{"was not ready yet", ok, times(3, says(503, ""), ok), 200, 200, false, "Answered 503 at first.", 6},
+		{"errors until what it needs is there", ok, times(5, says(500, ""), ok), 200, 200, false, "Answered 500 at first.", 15},
+		{"hung up at first", ok, times(2, nothing, ok), 200, 200, false, "Did not answer at first.", 3},
+		{"works at the very end", ok, times(6, says(500, ""), ok), 200, 200, false, "Works again.", 20},
 		{"broken before too", says(500, ""), says(500, ""), 500, 500, false, "Does not work on the version before either.", 0},
-		{"broken before too, now and then", times(1, ok, says(500, "")), says(500, ""), 500, 500, false, "Does not work on the version before either.", 2},
+		{"broken before too, now and then", times(1, ok, says(500, "")), says(500, ""), 500, 500, false, "Does not work on the version before either.", 20},
 		{"works now", says(500, ""), ok, 500, 200, false, "", 0},
 		{"gone", ok, says(404, ""), 200, 404, false, "Not found now.", 0},
 		{"closed", ok, says(403, ""), 200, 403, false, "Not open to everyone now.", 0},
@@ -172,10 +175,10 @@ func TestFirstVisit(t *testing.T) {
 		{"leads elsewhere", ok, leads("https://shop.example.com/login?next=%2F"), 200, 302, false, "Leads to /login now.", 0},
 		{"leads to another place", leads("/a"), leads("https://example.net"), 302, 302, false, "Leads to example.net/ now, to /a before.", 0},
 		{"leads to a new random place every time", leads("/s/0a1b2c3d4e5f60718293"), leads("/s/9f8e7d6c5b4a39281706"), 302, 302, false, "", 0},
-		{"slow in both", after(time.Minute, ok), after(time.Minute, ok), 0, 0, false, "Takes too long to compare.", 3},
-		{"slower now", ok, after(4*time.Second, ok), 200, 200, false, "", 4},
-		{"slow before", after(time.Minute, ok), ok, 0, 200, false, "The version before took too long to compare.", 3},
-		{"slow before, broken now", after(time.Minute, ok), says(500, ""), 0, 500, false, "There was no time left to compare it.", 20},
+		{"slow in both", after(time.Minute, ok), after(time.Minute, ok), 0, 0, false, "Not compared: the version before took too long.", 8},
+		{"slower now", ok, after(12*time.Second, ok), 200, 200, false, "", 12},
+		{"slow before", after(time.Minute, ok), ok, 0, 200, false, "Not compared: the version before took too long.", 5},
+		{"slow before, broken now", after(time.Minute, ok), says(500, ""), 0, 500, false, "Not compared: the version before took too long.", 5},
 	} {
 		bubble(t, c.title, func(t *testing.T) {
 			start := time.Now()
@@ -229,7 +232,7 @@ func testGoodDeployIsShort(t *testing.T) {
 	s["/app.js"] = after(100*time.Millisecond, file("text/javascript", "1"))
 	start := time.Now()
 	got := visitOf(t, s, s, map[string]string{"KEY": madeUpKey}, paths...).must(t)
-	if d := time.Since(start); d > 400*time.Millisecond {
+	if d := time.Since(start); d > 700*time.Millisecond {
 		t.Errorf("ten pages of 100 ms took %v", d)
 	}
 	if slices.ContainsFunc(got.Pages, func(p protocol.CheckedPage) bool { return p.After != 200 || p.Before != 200 || p.Note != "" }) {
@@ -255,13 +258,75 @@ func testWhatWasPrinted(t *testing.T) {
 	if len(windows) != 1 || windows[0] != firstVisitPace.printed {
 		t.Errorf("read %v of log", windows)
 	}
+}
 
-	// Four times an error, then an answer: it is not broken for good, and a good deploy is not held.
-	v = visitOf(t, site{"/": ok}, site{"/": times(3, says(500, ""), ok)}, nil, "/")
-	v.new.log = func(context.Context, time.Time, time.Time) []string { return nil }
-	if p := v.must(t).Pages[0]; p.Broken || p.After != 200 || p.Note != "Answered 500 several times, then 200." {
-		t.Errorf("got %+v", p)
+// What the app prints may hold its secrets, whole or beyond where a long line is cut.
+func TestFirstVisitHidesSecrets(t *testing.T) { synctest.Test(t, testHidesSecrets) }
+
+func testHidesSecrets(t *testing.T) {
+	env := map[string]string{"STRIPE_SECRET_KEY": madeUpKey, "PIN": "4711", "DATABASE_URL": "postgres://app:Xk29vb77qq@db/app"}
+	ok := says(200, "")
+	v := visitOf(t, site{"/": ok, "/a": ok}, site{"/": says(500, ""), "/a": leads("/x/" + madeUpKey)}, env, "/", "/a")
+	v.secrets = []string{"PIN"}
+	v.new.log = func(context.Context, time.Time, time.Time) []string {
+		return []string{"key " + madeUpKey, "pin=4711", "connect postgres://app:Xk29vb77qq@db/app", strings.Repeat("x", 490) + madeUpKey}
 	}
+	got := v.must(t)
+	want := []string{"key ${STRIPE_SECRET_KEY}", "pin=${PIN}", "connect postgres://••••@db/app", strings.Repeat("x", 490) + "${STRIPE_…"}
+	if !slices.Equal(got.Pages[0].Lines, want) {
+		t.Errorf("lines %q", got.Pages[0].Lines)
+	}
+	if note := got.Pages[1].Note; strings.Contains(note, madeUpKey) {
+		t.Errorf("note %q", note)
+	}
+}
+
+// An app with one worker that is slow at first is asked for a few pages at a time, never twice for the
+// same one, and is not taken for a broken one.
+func TestFirstVisitIsGentle(t *testing.T) {
+	bubble(t, "one worker, cold", func(t *testing.T) {
+		worker := make(chan struct{}, 1) // a mutex would stop the clock of the bubble
+		var open, most atomic.Int32
+		warm := map[string]bool{}
+		s, now, paths := site{}, site{}, []string{}
+		for i := range 6 {
+			p := fmt.Sprintf("/%d", i)
+			paths, s[p] = append(paths, p), says(200, "")
+			now[p] = func(w http.ResponseWriter, r *http.Request) {
+				most.Store(max(most.Load(), open.Add(1)))
+				defer open.Add(-1)
+				worker <- struct{}{}
+				defer func() { <-worker }()
+				if !warm[p] {
+					time.Sleep(4 * time.Second)
+					warm[p] = true
+				}
+				says(200, "")(w, r)
+			}
+		}
+		got := visitOf(t, s, now, nil, paths...).must(t)
+		time.Sleep(time.Minute)                       // the worker ends what it had begun
+		if n := most.Load(); n > visitPagesAtOnce+2 { // and the two files
+			t.Errorf("%d requests at once", n)
+		}
+		for _, p := range got.Pages {
+			if p.Broken || p.After != 200 && p.Note != "Not compared: there was no time left." {
+				t.Errorf("%+v", p)
+			}
+		}
+	})
+	bubble(t, "the version before says nothing at all", func(t *testing.T) {
+		s, stuck, paths := site{}, site{}, []string{}
+		for i := range 10 {
+			p := fmt.Sprintf("/%d", i)
+			paths, s[p], stuck[p] = append(paths, p), says(200, ""), after(time.Hour, says(200, ""))
+		}
+		start := time.Now()
+		got := visitOf(t, stuck, s, nil, paths...).must(t)
+		if d := time.Since(start); d > 6*time.Second || slices.ContainsFunc(got.Pages, func(p protocol.CheckedPage) bool { return p.Before != 0 || p.After != 200 || p.Broken }) {
+			t.Errorf("after %v: %+v", d, got.Pages)
+		}
+	})
 }
 
 func TestFirstVisitFindsSecrets(t *testing.T) {
@@ -291,9 +356,12 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 		{title: "before too, in a script with another name", old: site{"/": says(200, `<script src=/old.js></script>`), "/old.js": withKey}, new: with(site{"/assets/app.js": withKey}),
 			want: []protocol.Leak{{Name: "STRIPE_SECRET_KEY", Path: "/assets/app.js", Before: true}}},
 		{title: "whether before too cannot be told", old: site{"/": says(200, `<script src=/old.js></script>`), "/old.js": nothing}, new: with(site{"/assets/app.js": withKey}),
-			want: []protocol.Leak{{Name: "STRIPE_SECRET_KEY", Path: "/assets/app.js", Unsure: true}}},
+			want: []protocol.Leak{{Name: "STRIPE_SECRET_KEY", Path: "/assets/app.js"}}},
+		{title: "another value before", old: with(site{"/.env": dotenv}), new: with(site{"/.env": file("text/plain", "DB_PASSWORD=hunter33\n")}), want: []protocol.Leak{{Name: "DB_PASSWORD", Path: "/.env"}}},
+		{title: "a key on an error page", old: with(site{"/": says(500, "")}), new: with(site{"/": says(500, madeUpKey)}), want: []protocol.Leak{{Name: "STRIPE_SECRET_KEY", Path: "/"}}},
 		{title: "meant to be public", old: clean, new: with(site{"/assets/app.js": withKey}), public: []string{"STRIPE_SECRET_KEY"}},
 		{title: "a .env", old: clean, new: with(site{"/.env": dotenv}), want: []protocol.Leak{{Name: "DB_PASSWORD", Path: "/.env"}}},
+		{title: "a .env sent as a page", old: clean, new: with(site{"/.env": says(200, "DB_PASSWORD=hunter22")}), want: []protocol.Leak{{Name: "DB_PASSWORD", Path: "/.env"}}},
 		{title: "a .env before too", old: with(site{"/.env": dotenv}), new: with(site{"/.env": dotenv}), want: []protocol.Leak{{Name: "DB_PASSWORD", Path: "/.env", Before: true}}},
 		{title: "a .env with nothing secret", old: clean, new: with(site{"/.env": file("text/plain", "PORT=3000\nNAME=shop\n")})},
 		{title: "the page for every address", old: clean, new: with(site{"/.env": page, "/.git/config": page})},
@@ -315,6 +383,25 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 	}
 }
 
+// The first deploy has nothing to be compared with, and may show a secret all the same.
+func TestFirstVisitWithoutAVersionBefore(t *testing.T) {
+	bubble(t, "a secret", func(t *testing.T) {
+		v := visitOf(t, nil, site{"/": says(200, madeUpKey)}, map[string]string{"KEY": madeUpKey}, "/")
+		v.old = nil
+		if got := v.must(t); !slices.Equal(got.Leaks, []protocol.Leak{{Name: "KEY", Path: "/"}}) || got.Pages[0].Broken {
+			t.Errorf("%+v", got)
+		}
+	})
+	bubble(t, "never answers", func(t *testing.T) {
+		start := time.Now()
+		v := visitOf(t, nil, site{"/": after(time.Hour, says(200, ""))}, nil, "/")
+		v.old = nil
+		if got := v.must(t); len(got.Leaks) > 0 || time.Since(start) > 6*time.Second {
+			t.Errorf("%+v after %v", got, time.Since(start))
+		}
+	})
+}
+
 func TestFirstVisitEnds(t *testing.T) {
 	hang := after(time.Hour, says(200, ""))
 	ok := says(200, "")
@@ -327,12 +414,13 @@ func TestFirstVisitEnds(t *testing.T) {
 			t.Errorf("%v after %v", err, time.Since(start))
 		}
 	})
-	bubble(t, "broken for certain: the others are not waited for", func(t *testing.T) {
-		v := visitOf(t, site{"/": ok, "/slow": ok}, site{"/": says(500, ""), "/slow": hang}, nil, "/", "/slow")
+	bubble(t, "nothing is lost at the end", func(t *testing.T) { // broken, slow and full of files at once
+		page := says(200, `<script src="/slow.js"></script>`)
+		v := visitOf(t, site{"/": ok, "/slow": ok}, site{"/": page, "/slow": hang, "/slow.js": hang, "/.env": file("text/plain", "STRIPE="+madeUpKey)}, map[string]string{"STRIPE": madeUpKey}, "/", "/slow")
 		start := time.Now()
 		got := v.must(t)
-		if d := time.Since(start).Round(time.Second); d != 7*time.Second || !got.Pages[0].Broken || got.Pages[1].Broken || got.Pages[1].Note != "There was no time left to compare it." {
-			t.Errorf("after %v: %+v", d, got.Pages)
+		if d := time.Since(start); d > firstVisitPace.all || !got.Pages[1].Broken || len(got.Leaks) != 1 {
+			t.Errorf("after %v: %+v", d, got)
 		}
 	})
 	bubble(t, "ten that never answer", func(t *testing.T) {
@@ -349,11 +437,18 @@ func TestFirstVisitEnds(t *testing.T) {
 	})
 }
 
+func TestPrintable(t *testing.T) {
+	if got := strings.Map(printable, "a\x00b\tc\x1b\u0085d"); got != "ab cd" {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestPageScripts(t *testing.T) {
 	p := protocol.CheckPage{Host: "shop.example.com", Path: "/a/b"}
 	got := pageScripts(p, []byte(`<script async src="/one.js"></script><SCRIPT SRC='two.js?a=1&amp;b=2'></SCRIPT><script src=https://shop.example.com/three.js></script>
 		<script data-src="/no.js"></script><script>var src="/no.js"</script><script src="data:text/javascript,1"></script>
-		<link rel="modulepreload" href="/four.js"><link as=script rel=preload href=/five.js><link rel="stylesheet" href="/no.css"><script src="/one.js"></script>`))
+		<link rel="modulepreload" href="/four.js"><link as=script rel=preload href=/five.js><link rel="stylesheet" href="/no.css"><script src="/one.js"></script>
+		<!-- <script src="/no.js"></script> --><textarea><script src="/no.js"></script></textarea><script type="application/json" src="/no.js"></script>`))
 	if want := []string{"/one.js", "/a/two.js?a=1&b=2", "/three.js", "/four.js", "/five.js"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

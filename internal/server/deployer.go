@@ -44,10 +44,11 @@ type deployer struct {
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
+	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), running: map[uuid.UUID]context.CancelFunc{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
 }
 
 func (d *deployer) kick() {
@@ -211,6 +212,20 @@ const databaseWait = 10 * time.Minute
 // ${{postgres.POSTGRES_PASSWORD}}, ${{Postgres.DATABASE_URL}}.
 var referencedService = regexp.MustCompile(`\$\{\{\s*([^.{}]+?)\s*\.[A-Za-z_]`)
 
+// lendSlot gives a deployment's slot to others while it waits: what it waits for may be the next in the
+// queue. The returned function takes one again. One that is only watched, after a restart, has none.
+func (d *deployer) lendSlot(id uuid.UUID) (takeBack func()) {
+	d.mu.Lock()
+	_, has := d.running[id]
+	d.mu.Unlock()
+	if !has || d.sem == nil {
+		return func() {}
+	}
+	<-d.sem
+	d.kick()
+	return func() { d.sem <- struct{}{} }
+}
+
 // waitForReferences holds an app's deployment while a service it references is itself on its way
 // in the same environment:
 //   - a database, always: a template, an import or "deploy all" starts an app and its database at
@@ -263,14 +278,6 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 	}
 	deadline := time.Now().Add(databaseWait)
 	logged := false
-	// While it waits, its slot goes to others (what it waits for may be the next in the queue); it
-	// takes one again before it goes on.
-	released := false
-	defer func() {
-		if released {
-			d.sem <- struct{}{}
-		}
-	}()
 	for {
 		inflight, err := d.srv.store.InFlightDeployments(ctx, dep.EnvironmentID)
 		if err != nil {
@@ -296,11 +303,7 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 			sort.Strings(pending)
 			d.logf(dep.ID, "deploy", "Waiting for %s to go live", strings.Join(pending, ", "))
 			logged = true
-		}
-		if !released && d.sem != nil {
-			<-d.sem
-			released = true
-			d.kick()
+			defer d.lendSlot(dep.ID)()
 		}
 		select {
 		case <-ctx.Done():
@@ -984,6 +987,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			if !d.visit(ctx, cur, &first) {
 				return
 			}
+			deadline = time.Now().Add(timeout)
 			continue
 		case healthy >= want:
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
@@ -998,7 +1002,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}
 			d.logf(dep.ID, "deploy", "✔ Deployment is live")
 			go d.srv.ensureExtensions(cur) // a Postgres database's declared extensions (ADR 0027)
-			go d.srv.autoDomain(context.WithoutCancel(ctx), cur)
+			go func() {
+				ctx := context.WithoutCancel(ctx)
+				d.srv.autoDomain(ctx, cur)
+				d.lookForSecrets(ctx, cur.ID)
+			}()
 			d.srv.reportStatus(cur, "success", "Deployed")
 			d.srv.emitDeployment(cur, EventDeploymentSucceeded, "")
 			d.srv.hub.PushAll(ctx)

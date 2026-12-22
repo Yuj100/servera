@@ -1895,6 +1895,9 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("rollback") == "true" {
 		// A rollback restores the old deployment exactly, configuration included.
 		d.Trigger = "rollback"
+		if old.LiveAt != nil {
+			d.Check = withoutVisit(old, putBackWhy)
+		}
 	} else if inst, err := s.store.GetInstance(r.Context(), old.ServiceID, old.EnvironmentID); err == nil {
 		// A redeploy keeps the code of the old deployment but applies the current settings
 		// (replicas, start command, healthcheck…); variables are always resolved fresh.
@@ -1918,7 +1921,7 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		d.Config, d.Source = old.Config, sameImageSource(old)
-		d.Check = &DeploymentCheck{Result: checkSkipped, Why: uncheckedWhy, Pages: []CheckedPage{}, At: time.Now().UTC()}
+		d.Check = withoutVisit(old, uncheckedWhy)
 		audit["unchecked"] = true
 	}
 	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {

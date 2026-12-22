@@ -2,6 +2,7 @@ package pagecheck
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"html"
@@ -22,8 +23,8 @@ type Secret struct {
 
 // Secrets picks the variables whose values are clearly secret: one in the form of a known key, one named
 // and looking like a password, and one of sealed, the names the control plane says are secret (somebody
-// sealed them, or they hold a database's password), unless it looks like nothing secret at all. A false
-// alarm stops a deploy, so what cannot be told for certain is left out.
+// sealed them, or they hold a database's password), whatever they are called. A value that may stand in a
+// page by chance (a short one, a plain word, a number, a host) is left out: a false alarm stops a deploy.
 //
 // Names that are public by design (NEXT_PUBLIC_…) count only with the value of a known key. public are the
 // names a person said are meant to be public, whatever they hold.
@@ -73,6 +74,11 @@ func Secrets(env map[string]string, sealed, public []string) []Secret {
 // In reports whether the secret can be read in text.
 func (s Secret) In(text []byte) bool {
 	return slices.ContainsFunc(s.forms, func(f []byte) bool { return contains(text, f) })
+}
+
+// Same reports whether two secrets are the same value by the same name.
+func (s Secret) Same(o Secret) bool {
+	return s.Name == o.Name && slices.EqualFunc(s.forms, o.forms, bytes.Equal)
 }
 
 // contains looks for a value. A short one must stand by itself: eight letters may well be a part of
@@ -244,8 +250,6 @@ var (
 	secretEnd = regexp.MustCompile(`(?:^|_)(?:SECRETS?|PASSWORD|PASSWD|PASSPHRASE|PASS|PWD|(?:PRIVATE|SECRET|SIGNING|ENCRYPTION|MASTER|ADMIN|ADMIN_API)_KEY|SECRET_KEY_BASE)(?:_\d+)?$`)
 	// secretWord: with one of these in its name, a value that looks random is one.
 	secretWord = regexp.MustCompile(`SECRET|PASSWORD|PASSWD|PASSPHRASE|PRIVATE_KEY`)
-	// openWord: sealed or not, what these hold is in pages on purpose, or tells nobody anything.
-	openWord = regexp.MustCompile(`(?:^|_)(?:ID|IDS|URL|URI|HOST|HOSTNAME|DOMAIN|ENDPOINT|ORIGIN|REGION|BUCKET|VERSION|RELEASE|SHA|COMMIT|BUILD|TAG|NAME|EMAIL|DSN|ANON|SITE|SITEKEY|MEASUREMENT|TRACKING|ANALYTICS|PIXEL|MAPS?|PRICE|PRODUCT|PLAN|SEARCH|WRITE|BROWSER|WIDGET|CLIENT)(?:_|$)`)
 	// openForm: keys made for browsers.
 	openForm = regexp.MustCompile(`^(?:pk_|pk\.eyJ|sb_publishable_|phc_|AIza|G-[A-Z0-9]{6,}$|GTM-|UA-\d|price_|prod_|acct_|6L[c-f][\w-]{37}$|0x4AAA)`)
 )
@@ -262,13 +266,14 @@ func secretByName(name, value string, sealed bool) bool {
 	case secretWord.MatchString(name):
 		return random(value)
 	case sealed:
-		return !openWord.MatchString(name) && random(value)
+		return distinctive(value) && !plainRe.MatchString(value)
 	}
 	return false
 }
 
 var (
-	numberRe = regexp.MustCompile(`^[\d.,:+/ -]+$`)
+	numberRe = regexp.MustCompile(`^[\d.,:+/ TZ-]+$`)                           // and times
+	plainRe  = regexp.MustCompile(`^\p{L}+(?:[ ._,-]+(?:\p{L}+\d?|\d{1,4}))*$`) // Acme Store, eu-central-1, checkout,search
 	hostRe   = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?$`)
 	mailRe   = regexp.MustCompile(`^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$`)
 )
@@ -288,9 +293,9 @@ func distinctive(v string) bool {
 // envLine is one line of a .env file.
 var envLine = regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$`)
 
-// EnvFile returns the names of the clearly secret values in a .env file, and nothing for any other text: a
-// site may answer every address with its page.
-func EnvFile(text []byte, public []string) []string {
+// EnvFile returns the clearly secret values in a .env file, and nothing for any other text: a site may
+// answer every address with its page.
+func EnvFile(text []byte, sealed, public []string) []Secret {
 	if len(text) > 256<<10 {
 		return nil
 	}
@@ -312,11 +317,7 @@ func EnvFile(text []byte, public []string) []string {
 		}
 		env[m[1]] = v
 	}
-	var out []string
-	for _, s := range Secrets(env, nil, public) {
-		out = append(out, s.Name)
-	}
-	return out
+	return Secrets(env, sealed, public)
 }
 
 // GitConfig reports whether text is a repository's .git/config: whoever can read it can fetch the whole
@@ -328,3 +329,51 @@ func GitConfig(text []byte) bool {
 // GitName is the name a readable repository has among a check's findings and among the names meant to be
 // public.
 const GitName = ".git"
+
+// Veil returns what hides the secrets of env in a text that will be kept or shown: each value by the name
+// of its variable, and the password in any address. It hides more than Secrets looks for: every sealed
+// value, and all that a name calls secret. Hiding too much harms nobody.
+func Veil(env map[string]string, sealed []string) func(string) string {
+	type hidden struct{ value, name string }
+	var all []hidden
+	add := func(name string, parts ...string) {
+		for _, f := range forms(parts) {
+			if len(f) >= 4 {
+				all = append(all, hidden{string(f), "${" + name + "}"})
+			}
+		}
+	}
+	for name, value := range env {
+		value = strings.TrimSpace(value)
+		if slices.Contains(sealed, name) || len(value) >= 8 && veiledRe.MatchString(name) {
+			add(name, value)
+			if lines := strings.Fields(strings.ReplaceAll(value, `\n`, "\n")); len(lines) > 1 { // printed line by line
+				for _, l := range lines {
+					if len(l) >= 16 {
+						add(name, l)
+					}
+				}
+			}
+		}
+		add(name, knownKey(name, value)...)
+	}
+	// The longest first, so that a secret inside another is not half hidden.
+	slices.SortFunc(all, func(a, b hidden) int {
+		return cmp.Or(cmp.Compare(len(b.value), len(a.value)), cmp.Compare(a.name, b.name), cmp.Compare(a.value, b.value))
+	})
+	pairs := make([]string, 0, 2*len(all))
+	for i, h := range all {
+		if i == 0 || h.value != all[i-1].value {
+			pairs = append(pairs, h.value, h.name)
+		}
+	}
+	values := strings.NewReplacer(pairs...)
+	return func(text string) string {
+		return inAddressRe.ReplaceAllString(values.Replace(text), "://••••@")
+	}
+}
+
+var (
+	veiledRe    = regexp.MustCompile(`(?i)(?:pass|pwd|secret|token|key|private|credential|auth|salt|cookie|session)`)
+	inAddressRe = regexp.MustCompile(`://[^\s/@:]*:[^\s/@]+@`)
+)

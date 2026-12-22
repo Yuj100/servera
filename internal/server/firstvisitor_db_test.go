@@ -310,7 +310,7 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 	}{
 		"new":           {protocol.Leak{Name: "STRIPE_SECRET_KEY", Path: "/app.js"}, StatusFailed, "✖ Not switched: STRIPE_SECRET_KEY can be read in /app.js. Visitors still have the version before."},
 		"there before":  {protocol.Leak{Name: "STRIPE_SECRET_KEY", Path: "/app.js", Before: true}, StatusActive, "warning: STRIPE_SECRET_KEY can be read in /app.js, on the version before too."},
-		"maybe before":  {protocol.Leak{Name: ".git", Path: "/.git/config", Unsure: true}, StatusActive, "warning: the source code can be read in /.git, on the version before too"},
+		"the code":      {protocol.Leak{Name: ".git", Path: "/.git/config", Before: true}, StatusActive, "warning: the source code can be read in /.git, on the version before too"},
 		"the code, new": {protocol.Leak{Name: ".git", Path: "/.git/config"}, StatusFailed, "✖ Not switched: the source code can be read in /.git. Visitors"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -322,7 +322,7 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 				return out, nil
 			})
 			_, is := f.watch(t)
-			if is.Status != c.status || is.Check == nil || len(is.Check.Leaks) != 1 || is.Check.Leaks[0].Before != (c.leak.Before || c.leak.Unsure) {
+			if is.Status != c.status || is.Check == nil || len(is.Check.Leaks) != 1 || is.Check.Leaks[0].Before != c.leak.Before {
 				t.Errorf("%s (%s), check %+v", is.Status, is.StatusDetail, is.Check)
 			}
 			if log := f.log(t); !strings.Contains(log, c.says) {
@@ -425,10 +425,86 @@ func TestFirstVisitDoesNotApply(t *testing.T) {
 			})
 			prepare(t, f)
 			_, is := f.watch(t)
-			if is.Status != StatusActive || is.Check != nil || a.asked.Load() != 0 {
-				t.Errorf("%s (%s), check %+v, visited %d times", is.Status, is.StatusDetail, is.Check, a.asked.Load())
+			if req := a.last.Load(); is.Status != StatusActive || is.Check != nil || req != nil && req.Old != nil { // looked at alone once it is live
+				t.Errorf("%s (%s), check %+v, asked %+v", is.Status, is.StatusDetail, is.Check, req)
 			}
 			if log := f.log(t); strings.Contains(log, "Opened") || strings.Contains(log, "checked") {
+				t.Errorf("log:\n%s", log)
+			}
+		})
+	}
+}
+
+// What a database cannot keep is no reason to look again and again: the version is held without it.
+func TestFirstVisitHoldsWhateverIsPrinted(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	a := f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		out, _ := same(req)
+		out.Pages[0].After, out.Pages[0].Broken, out.Pages[0].Lines = 500, true, []string{"zero \x00 byte"}
+		return out, nil
+	})
+	if was, is := f.watch(t); was.Status != StatusActive || is.Status != StatusFailed || is.Check == nil || is.Check.Result != checkHeld || a.asked.Load() != 1 {
+		t.Errorf("before %s, new %s (%s), visited %d times", was.Status, is.Status, is.StatusDetail, a.asked.Load())
+	}
+}
+
+// A site pushed together with the API it needs: the site is looked at again once the API has ended. Two
+// that wait for each other do not wait for ever.
+func TestFirstVisitWaitsForOthers(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		ends    DeploymentStatus // how the other one ends; "" when it waits itself
+		status  DeploymentStatus
+		visited int32
+	}{
+		"it goes live":          {StatusActive, StatusActive, 2},
+		"it does not help":      {StatusFailed, StatusFailed, 2},
+		"it waits for this one": {"", StatusFailed, 1},
+		"it waits for somebody": {StatusWaiting, StatusFailed, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newVisitFixture(t)
+			ctx := t.Context()
+			api, err := f.s.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "api", Kind: "app", Config: f.new.Config})
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := Deployment{ServiceID: api.ID, EnvironmentID: f.env.ID, NodeID: &f.node.ID, Trigger: "manual", Config: f.new.Config}
+			if err := f.s.store.CreateDeployment(ctx, &other); err != nil {
+				t.Fatal(err)
+			}
+			switch c.ends {
+			case "":
+				f.s.deployer.waiting[other.ID] = true
+			case StatusWaiting:
+				f.exec(t, `UPDATE deployments SET status='waiting' WHERE id=$1`, other.ID)
+			}
+			var live atomic.Bool
+			a := f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+				out, _ := same(req)
+				if !live.Load() {
+					out.Pages[0].After, out.Pages[0].Broken = 502, true
+				}
+				return out, nil
+			})
+			// Its place in the queue is the other one's meanwhile.
+			f.s.deployer.sem = make(chan struct{}, 1)
+			f.s.deployer.sem <- struct{}{}
+			f.s.deployer.running[f.new.ID] = func() {}
+			if c.visited == 2 {
+				go func() {
+					f.s.deployer.sem <- struct{}{}
+					live.Store(c.ends == StatusActive)
+					f.exec(t, `UPDATE deployments SET status=$2 WHERE id=$1`, other.ID, c.ends)
+					<-f.s.deployer.sem
+				}()
+			}
+			_, is := f.watch(t)
+			if is.Status != c.status || a.asked.Load() != c.visited || len(f.s.deployer.sem) != 1 {
+				t.Errorf("%s (%s), visited %d times, %d slots taken", is.Status, is.StatusDetail, a.asked.Load(), len(f.s.deployer.sem))
+			}
+			if log := f.log(t); strings.Contains(log, "/ answers 502 on the new version. Waiting for api, then looking again\n") != (c.visited == 2) {
 				t.Errorf("log:\n%s", log)
 			}
 		})
@@ -605,6 +681,57 @@ func TestFirstVisitOfAPreview(t *testing.T) {
 	body := f.s.previewCommentBody(t.Context(), f.project, &Preview{EnvironmentID: &f.env.ID, Number: 7, HeadRef: "x", HeadSHA: "abcdef0"}, "pull request")
 	if !strings.Contains(body, "\n**web**: /a\\_b\\_c answers 500 on the new version.\n") {
 		t.Errorf("comment:\n%s", body)
+	}
+}
+
+// A secret is held back in a preview too, whose address is as public as any; and the pull request, which
+// anybody may read, does not say where it stands.
+func TestFirstVisitOfAPreviewWithASecret(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.exec(t, `INSERT INTO previews (id, project_id, repo, number, environment_id, base_ref, head_ref, head_sha, state) VALUES ($1, $2, 'acme/shop', 7, $3, 'main', 'x', 'abcdef0', 'active')`,
+		uuid.New(), f.project.ID, f.env.ID)
+	f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		out, _ := same(req)
+		out.Leaks = []protocol.Leak{{Name: "STRIPE_SECRET_KEY", Path: "/app.js"}}
+		return out, nil
+	})
+	if _, is := f.watch(t); is.Status != StatusFailed || !strings.Contains(is.StatusDetail, "STRIPE_SECRET_KEY can be read in /app.js") {
+		t.Fatalf("%s (%s)", is.Status, is.StatusDetail)
+	}
+	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, f.old.ID)
+	body := f.s.previewCommentBody(t.Context(), f.project, &Preview{EnvironmentID: &f.env.ID, Number: 7, HeadRef: "x", HeadSHA: "abcdef0"}, "pull request")
+	if strings.Contains(body, "STRIPE") || strings.Contains(body, "app.js") || !strings.Contains(body, "**web**: a secret can be read by everybody.") {
+		t.Errorf("comment:\n%s", body)
+	}
+}
+
+// Putting a version back that was live is not looked at: it differs on purpose, and somebody may be in a hurry.
+// One that never was is looked at like any other.
+func TestFirstVisitOfARollback(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.exec(t, `UPDATE deployments SET live_at=now(), page_check='{"result":"passed","pages":[],"leaks":[{"name":"A_KEY","path":"/.env"}],"at":"2026-12-22T10:00:00Z"}' WHERE id=$1`, f.old.ID)
+	back := func(id uuid.UUID) (d Deployment) {
+		t.Helper()
+		code, body := f.call(t, http.MethodPost, "/deployments/"+id.String()+"/redeploy?rollback=true", nil)
+		if err := json.Unmarshal([]byte(body), &d); code != http.StatusCreated || err != nil {
+			t.Fatalf("%d %s", code, body)
+		}
+		return d
+	}
+	if d := back(f.new.ID); d.Check != nil {
+		t.Errorf("one that never was live: %+v", d.Check)
+	}
+	d := back(f.old.ID)
+	if d.Check == nil || d.Check.Why != putBackWhy || len(d.Check.Leaks) != 1 {
+		t.Fatalf("one that was: %+v", d.Check)
+	}
+	f.exec(t, `UPDATE deployments SET status='deploying' WHERE id=$1`, d.ID)
+	f.new, _ = f.s.store.GetDeployment(t.Context(), d.ID)
+	a := f.agent(t, "1", withPageCheck, nil, same)
+	if _, is := f.watch(t); is.Status != StatusActive || a.asked.Load() != 0 || strings.Contains(f.log(t), "heck") {
+		t.Errorf("%s, visited %d times:\n%s", is.Status, a.asked.Load(), f.log(t))
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,9 @@ import (
 // pages people open, on the new version and on the one that serves, and compares. When a page that
 // worked is broken, or a secret can be read by everybody, the deployment is not switched: it ends as
 // failed, and visitors keep the version they had. A check that cannot be made never holds a deploy.
+//
+// A deployment that went live without that, because nothing served before it, is still looked at for
+// secrets.
 
 // How a check ended.
 const (
@@ -49,14 +53,14 @@ type CheckedPage struct {
 	MS     int64    `json:"ms" description:"How long the new version took, in milliseconds."`
 	Broken bool     `json:"broken,omitempty" description:"The version before answers it and the new one does not, however often it was opened."`
 	Note   string   `json:"note,omitempty" description:"What differs, or why it could not be compared, in one sentence."`
-	Lines  []string `json:"lines,omitempty" description:"What the new version printed while a broken page was opened."`
+	Lines  []string `json:"lines,omitempty" description:"What the new version printed while a broken page was opened. The values of its secrets are replaced by their names."`
 }
 
 // CheckedLeak is a secret that could be read, by name.
 type CheckedLeak struct {
 	Name   string `json:"name" description:"The variable that holds it, or .git when the source code can be read. The value is never sent or saved."`
 	Path   string `json:"path" description:"Where it can be read."`
-	Before bool   `json:"before,omitempty" description:"The version before shows it too, as far as could be told: it held nothing back."`
+	Before bool   `json:"before,omitempty" description:"The version before shows the same value too: it held nothing back."`
 }
 
 // ---- in words ---------------------------------------------------------------------------
@@ -143,10 +147,39 @@ func (c DeploymentCheck) heldDetail() string {
 	return notSwitched + c.finding() + ". Visitors still have the version before."
 }
 
+// publicDetail is the same for a place anybody may read, such as a pull request: it does not say which
+// secret stands where.
+func (c DeploymentCheck) publicDetail() string {
+	const secret = "a secret can be read by everybody"
+	switch pages := (DeploymentCheck{Pages: c.Pages}).finding(); {
+	case len(c.newLeaks()) == 0:
+		return notSwitched + pages
+	case pages == "":
+		return notSwitched + secret
+	default:
+		return notSwitched + pages + "; " + secret
+	}
+}
+
 const notSwitched = "Not switched: "
 
-// uncheckedWhy marks a deployment that somebody wanted without the check.
-const uncheckedWhy = "Deployed without the check."
+const (
+	// uncheckedWhy marks a deployment that somebody wanted without the check.
+	uncheckedWhy = "Deployed without the check."
+	// putBackWhy marks a rollback to a version that was live: whoever wants it back may be in a hurry, and
+	// that it differs from the one that serves is the point.
+	putBackWhy = "It was live before."
+)
+
+// withoutVisit is the check of a deployment that repeats old and is not looked at again. What everybody
+// could read then, they can read now.
+func withoutVisit(old Deployment, why string) *DeploymentCheck {
+	c := &DeploymentCheck{Result: checkSkipped, Why: why, Pages: []CheckedPage{}, At: time.Now().UTC()}
+	if old.Check != nil {
+		c.Leaks = old.Check.Leaks
+	}
+	return c
+}
 
 // summary is the check's line in the deployment's log.
 func (c DeploymentCheck) summary() string {
@@ -156,41 +189,53 @@ func (c DeploymentCheck) summary() string {
 	case c.Result == checkSkipped:
 		return "Pages not checked. " + c.Why
 	}
-	what := fmt.Sprintf("Opened %d pages on both versions", len(c.Pages))
-	if len(c.Pages) == 1 {
-		what = "Opened " + c.Pages[0].name() + " on both versions"
-	}
 	var differ []string
+	left := 0
 	for _, p := range c.Pages {
 		switch {
 		case p.Broken:
 			differ = append(differ, fmt.Sprintf("%s answers %s, %s before", p.name(), answered(p.After), answered(p.Before)))
+		case strings.HasPrefix(p.Note, "Not compared"):
+			left++
 		case p.Note != "":
 			note := strings.TrimSuffix(p.Note, ".")
 			differ = append(differ, p.name()+" "+strings.ToLower(note[:1])+note[1:])
 		}
 	}
+	what := fmt.Sprintf("Opened %d pages on both versions", len(c.Pages)-left)
+	if len(c.Pages)-left == 1 {
+		what = "Opened 1 page on both versions"
+	}
+	if len(c.Pages) == 1 {
+		what = "Opened " + c.Pages[0].name() + " on both versions"
+	}
 	const most = 4
 	switch {
-	case len(differ) == 0:
-		return what + ": the same"
+	case len(differ) == 0 && len(c.newLeaks()) == 0 && left < len(c.Pages):
+		what += ": the same"
 	case len(differ) > most:
-		return fmt.Sprintf("%s: %s; %d more differ", what, strings.Join(differ[:most], "; "), len(differ)-most)
+		what += fmt.Sprintf(": %s; %d more differ", strings.Join(differ[:most], "; "), len(differ)-most)
+	case len(differ) > 0:
+		what += ": " + strings.Join(differ, "; ")
 	}
-	return what + ": " + strings.Join(differ, "; ")
+	if left > 0 {
+		what += fmt.Sprintf(". Not compared for want of time: %d", left)
+	}
+	return what
 }
 
 // ---- the step ---------------------------------------------------------------------------
 
-const (
-	visitLimit = 30 * time.Second // the whole check, whatever it waits for
-	visitLeast = 8 * time.Second  // with less than this left, asking again is no use
-)
+// visitLimit is how long one visit may take. The agent ends it a little earlier by itself, with what it
+// knows by then. It is also how long a server that went away is waited for.
+const visitLimit = 30 * time.Second
 
 // firstVisit is what watch remembers of the visit between two looks at a deployment that starts.
 type firstVisit struct {
-	over  bool // it was here, or there is nothing to compare
-	spent time.Duration
+	over   bool      // it was here, or there is nothing to compare
+	cutOff bool      // an agent went away in the middle of it: once is no reason to give up
+	waited bool      // for the environment's other deployments
+	since  time.Time // when a server that knows began to be waited for
 }
 
 // visit opens the pages people open on dep and on the version before it, once. It returns false when
@@ -205,19 +250,20 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	}
 	start := time.Now()
 	plan, why, err := d.srv.planVisit(ctx, dep)
-	if err == nil && why == "" {
+	visiting := err == nil && why == ""
+	if visiting {
 		if plan == nil { // nothing to compare: nothing to say
 			v.over = true
 			return true
 		}
 		var res protocol.CheckPagesResult
 		var wanted bool
-		if res, wanted, err = d.askVisit(ctx, dep, plan, visitLimit-v.spent); !wanted {
+		if res, wanted, err = d.askVisit(ctx, dep, plan); !wanted {
 			return true // cancelled, or overtaken by a newer deployment
 		}
 		if err == nil {
 			d.srv.log.Info("first visit", "deployment", dep.ID, "pages", len(res.Pages), "took", time.Since(start).Round(time.Millisecond).String())
-			return d.settleVisit(dep, v, plan, plan.check(res))
+			return d.settleVisit(ctx, dep, v, plan, plan.check(res))
 		}
 	}
 	if ctx.Err() != nil {
@@ -229,7 +275,14 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 			return true
 		case <-time.After(time.Second):
 		}
-		if v.spent += time.Since(start); visitLimit-v.spent >= visitLeast {
+		if v.since.IsZero() {
+			v.since = start
+		}
+		if visiting && !v.cutOff {
+			v.cutOff, v.since = true, time.Now()
+			return true
+		}
+		if !visiting && time.Since(v.since) < visitLimit {
 			return true
 		}
 		why = "The server did not stay connected."
@@ -245,12 +298,17 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	return true
 }
 
-// settleVisit decides what a visit means for the deployment.
-func (d *deployer) settleVisit(dep Deployment, v *firstVisit, plan *visitPlan, c DeploymentCheck) bool {
+// settleVisit decides what a visit means for the deployment. A preview is there to be looked at, broken
+// or not; a secret is held back there too, for a preview's address is as public as any.
+func (d *deployer) settleVisit(ctx context.Context, dep Deployment, v *firstVisit, plan *visitPlan, c DeploymentCheck) bool {
 	switch {
-	case c.finding() != "" && !plan.preview:
+	case len(c.newLeaks()) == 0 && c.finding() != "" && !plan.preview && !v.waited && d.waitForOthers(ctx, dep, c):
+		v.waited = true
+		return true
+	case len(c.newLeaks()) > 0, c.finding() != "" && !plan.preview:
 		c.Result = checkHeld
-		return !d.hold(dep, c)
+		d.hold(dep, c)
+		return false
 	case c.finding() != "":
 		c.Result = checkBroken
 	case !slices.ContainsFunc(c.Pages, func(p CheckedPage) bool { return p.Before != 0 }):
@@ -265,8 +323,8 @@ var errVisitCutOff = errors.New("the server's agent went away")
 
 // askVisit has the agent open the pages. wanted is false when the deployment came to another end
 // meanwhile.
-func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan, limit time.Duration) (res protocol.CheckPagesResult, wanted bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, limit)
+func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan) (res protocol.CheckPagesResult, wanted bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, visitLimit)
 	defer cancel()
 	type outcome struct {
 		protocol.Result
@@ -311,18 +369,109 @@ func (d *deployer) passVisit(dep Deployment, v *firstVisit, c DeploymentCheck) {
 	if c.Result == checkBroken {
 		d.logf(dep.ID, "deploy", "%s. A preview goes live all the same.", upperFirst(c.finding()))
 	}
+	d.warnOfLeaks(dep, c)
+}
+
+// warnOfLeaks says in the log of a deployment that goes live what everybody can read of it.
+func (d *deployer) warnOfLeaks(dep Deployment, c DeploymentCheck) {
 	for _, l := range c.Leaks {
-		if l.Before && l.Name == pagecheck.GitName {
-			d.logf(dep.ID, "deploy", "warning: the source code can be read in /.git, on the version before too")
-		} else if l.Before {
-			d.logf(dep.ID, "deploy", "warning: %s can be read in %s, on the version before too. Replace it with a new one, and keep that out of what the app sends.", l.Name, l.Path)
+		too := ""
+		if l.Before {
+			too = ", on the version before too"
+		}
+		if l.Name == pagecheck.GitName {
+			d.logf(dep.ID, "deploy", "warning: the source code can be read in /.git%s", too)
+		} else {
+			d.logf(dep.ID, "deploy", "warning: %s can be read in %s%s. Replace it with a new one, and keep that out of what the app sends.", l.Name, l.Path, too)
 		}
 	}
 }
 
-// hold ends a deployment that will not be switched. It is false when that could not be written down, or
-// the deployment had come to another end: watch looks again, and nothing is switched meanwhile.
-func (d *deployer) hold(dep Deployment, c DeploymentCheck) bool {
+// waitForOthers lets a version with broken pages wait while other services of its environment are being
+// deployed: what it needs may be among them, as an API pushed together with its site. It returns true
+// once they have ended, to look again; false when there was nobody to wait for. Of several that wait for
+// each other the last one does not.
+func (d *deployer) waitForOthers(ctx context.Context, dep Deployment, c DeploymentCheck) bool {
+	d.mu.Lock()
+	d.waiting[dep.ID] = true
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.waiting, dep.ID)
+		d.mu.Unlock()
+	}()
+	others := map[uuid.UUID]bool{} // on their way now; not what is deployed later
+	onTheirWay := func() (names []string) {
+		first := len(others) == 0
+		inflight, err := d.srv.store.InFlightDeployments(ctx, dep.EnvironmentID)
+		if err != nil {
+			return nil
+		}
+		d.mu.Lock()
+		waiting := maps.Clone(d.waiting)
+		d.mu.Unlock()
+		for _, o := range inflight {
+			if o.ServiceID == dep.ServiceID || o.Status == StatusWaiting || o.Status == StatusMoving || waiting[o.ID] || !first && !others[o.ID] {
+				continue
+			}
+			others[o.ID] = true
+			if sv, err := d.srv.store.GetService(ctx, o.ServiceID); err == nil {
+				names = append(names, sv.Name)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	names := onTheirWay()
+	if len(names) == 0 {
+		return false
+	}
+	d.logf(dep.ID, "deploy", "%s. Waiting for %s, then looking again", upperFirst(c.finding()), strings.Join(names, ", "))
+	defer d.lendSlot(dep.ID)()
+	for end := time.Now().Add(databaseWait); len(names) > 0 && time.Now().Before(end); names = onTheirWay() {
+		select {
+		case <-ctx.Done():
+			return true
+		case <-time.After(time.Second):
+		}
+		if cur, err := d.srv.store.GetDeployment(ctx, dep.ID); err != nil || cur.Status != StatusDeploying {
+			return true // it came to another end: watch sees that
+		}
+	}
+	return true
+}
+
+// lookForSecrets looks at a deployment that went live without a visit, because nothing served before it
+// that it could be compared with. Without this nobody would hear of a secret that was always there.
+func (d *deployer) lookForSecrets(ctx context.Context, id uuid.UUID) {
+	dep, err := d.srv.store.GetDeployment(ctx, id)
+	if err != nil || dep.Status != StatusActive || dep.Check != nil {
+		return
+	}
+	plan, why, err := d.srv.planVisit(ctx, dep)
+	if err != nil || why != "" || plan == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, visitLimit)
+	defer cancel()
+	var res protocol.CheckPagesResult
+	if err := d.srv.hub.RequestOK(ctx, plan.server, protocol.RequestCheckPages, plan.request, nil, &res); err != nil {
+		d.srv.log.Warn("look for secrets", "deployment", dep.ID, "err", err)
+		return
+	}
+	c := plan.check(res)
+	if len(c.Leaks) == 0 {
+		return
+	}
+	c.Pages, c.At = []CheckedPage{}, time.Now().UTC()
+	if err := d.srv.store.SetDeploymentCheck(ctx, dep.ID, c); err != nil {
+		d.srv.log.Warn("save what the first visit saw", "deployment", dep.ID, "err", err)
+	}
+	d.warnOfLeaks(dep, c)
+}
+
+// hold ends a deployment that will not be switched, unless it came to another end meanwhile.
+func (d *deployer) hold(dep Deployment, c DeploymentCheck) {
 	c.At = time.Now().UTC()
 	detail := c.heldDetail()
 	// What was seen first: whoever follows the log until the deployment has ended gets all of it.
@@ -346,19 +495,26 @@ func (d *deployer) hold(dep Deployment, c DeploymentCheck) bool {
 		}
 	}
 	held, err := d.srv.store.HoldDeployment(context.Background(), dep.ID, detail, c)
-	if err != nil {
+	for tries := 0; err != nil && tries < 5; tries++ {
 		d.srv.log.Error("hold a deployment back", "deployment", dep.ID, "err", err)
-		time.Sleep(time.Second)
+		time.Sleep(time.Duration(tries) * time.Second)
+		for i := range c.Pages { // the only part of it that Servera did not write itself
+			c.Pages[i].Lines = nil
+		}
+		held, err = d.srv.store.HoldDeployment(context.Background(), dep.ID, detail, c)
+	}
+	if err != nil {
+		d.fail(dep, errors.New(detail))
+		return
 	}
 	if !held {
-		return false
+		return
 	}
 	d.logf(dep.ID, "deploy", "✖ %s", detail)
 	d.srv.log.Warn("deployment held back", "deployment", dep.ID, "why", c.finding())
-	d.srv.reportStatus(dep, "failure", detail)
+	d.srv.reportStatus(dep, "failure", c.publicDetail())
 	d.srv.emitDeployment(dep, EventDeploymentFailed, detail)
 	d.srv.hub.PushAll(context.Background()) // its containers go
-	return true
 }
 
 // ---- what to open, and where ------------------------------------------------------------
@@ -382,13 +538,14 @@ func (p *visitPlan) check(res protocol.CheckPagesResult) DeploymentCheck {
 		c.Pages = append(c.Pages, page)
 	}
 	for _, l := range res.Leaks {
-		c.Leaks = append(c.Leaks, CheckedLeak{Name: l.Name, Path: l.Path, Before: l.Before || l.Unsure})
+		c.Leaks = append(c.Leaks, CheckedLeak{Name: l.Name, Path: l.Path, Before: l.Before})
 	}
 	return c
 }
 
 // planVisit decides whether there is anything to compare. No plan and no reason: there is not, and
-// nobody needs to hear of it. A reason: there is, and it cannot be done.
+// nobody needs to hear of it. A reason: there is, and it cannot be done. For a deployment that serves
+// already the plan is to look at it alone.
 func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan, why string, err error) {
 	cfg := dep.Config
 	if !cfg.Deploy.ChecksPages() || cfg.Deploy.CronSchedule != "" || cfg.Source.Type == model.SourceCode {
@@ -402,10 +559,11 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	if errors.Is(err, ErrNotFound) {
 		return nil, "", nil // the first deployment
 	}
-	if err != nil || prev.ID == dep.ID {
+	if err != nil {
 		return nil, "", err
 	}
-	if vols, err := s.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); err != nil || len(vols) > 0 {
+	alone := prev.ID == dep.ID
+	if vols, err := s.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); err != nil || len(vols) > 0 && !alone {
 		return nil, "", err // its old containers are gone already: two versions never share a volume
 	}
 	domains, err := s.store.ListDomains(ctx, dep.ServiceID, dep.EnvironmentID)
@@ -443,15 +601,15 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	}
 	plan = &visitPlan{server: at}
 	plan.request.New = protocol.CheckVersion{Container: now[at].Name, Network: networkName(dep.EnvironmentID)}
-	if w, ok := before[at]; ok {
-		plan.request.Old = protocol.CheckVersion{Container: w.Name, Network: networkName(dep.EnvironmentID)}
-	} else {
+	if w, ok := before[at]; ok && !alone {
+		plan.request.Old = &protocol.CheckVersion{Container: w.Name, Network: networkName(dep.EnvironmentID)}
+	} else if !alone {
 		for _, w := range before { // over the servers' own network, as the edge reaches it
 			if w.IP != "" {
-				plan.request.Old = protocol.CheckVersion{Address: w.IP}
+				plan.request.Old = &protocol.CheckVersion{Address: w.IP}
 			}
 		}
-		if plan.request.Old.Address == "" {
+		if plan.request.Old == nil {
 			return nil, "", errors.New("the version before has no address on another server")
 		}
 	}

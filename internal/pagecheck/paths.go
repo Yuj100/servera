@@ -5,6 +5,7 @@ package pagecheck
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -29,6 +30,18 @@ var actions = map[string]bool{
 	"callback": true, "oauth": true, "sso": true, "saml": true, "authorize": true, "impersonate": true,
 	"cron": true, "webhook": true, "webhooks": true,
 }
+
+// verbs do something too, but a title may hold them (/blog/how-to-install-postgres): they count in a
+// segment of two words at most, /cache/clear or /run-backup.
+var verbs = map[string]bool{
+	"refund": true, "charge": true, "empty": true, "clear": true, "flush": true, "leave": true, "ban": true, "block": true,
+	"run": true, "stop": true, "restart": true, "reboot": true, "shutdown": true, "close": true, "trigger": true,
+	"seed": true, "migrate": true, "sync": true, "rebuild": true, "reindex": true, "install": true, "uninstall": true, "unpublish": true,
+	"disable": true, "enable": true, "send": true, "resend": true, "drop": true, "wipe": true, "kill": true,
+}
+
+// begins are actions people write in one word with what they are done to: /deleteall.
+var begins = []string{"delete", "remove", "purge", "destroy", "logout", "signout", "unsubscribe"}
 
 // pairs are actions people write as two words: /sign-out, /logOut.
 var pairs = map[string]bool{"sign out": true, "log out": true, "sign off": true, "log off": true, "opt out": true}
@@ -56,14 +69,16 @@ func Path(uri string) string {
 			return ""
 		}
 		before := ""
-		for _, w := range words(seg) {
+		all := words(seg)
+		for _, w := range all {
 			w = strings.ToLower(w)
-			if actions[w] || pairs[before+" "+w] {
+			if actions[w] || pairs[before+" "+w] || len(all) <= 2 && verbs[w] ||
+				slices.ContainsFunc(begins, func(b string) bool { return strings.HasPrefix(w, b) }) {
 				return ""
 			}
 			before = w
 		}
-		if random(seg) {
+		if random(seg) || code(seg) {
 			return ""
 		}
 	}
@@ -113,6 +128,12 @@ func random(seg string) bool {
 		size, changes = size+n, changes+c
 	}
 	return size >= 16 && changes >= 4
+}
+
+// code reports whether a segment is a short random one (/r/x7Kq2Zb9), as short links are.
+func code(seg string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(seg, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }),
+		func(p string) bool { return len(p) >= 5 && letterDigitChanges(p) >= 3 })
 }
 
 var hexRe = regexp.MustCompile(`^(?i)[0-9a-f]+$`)

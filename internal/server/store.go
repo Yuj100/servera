@@ -1908,7 +1908,7 @@ func (s *Store) SetDeploymentCheck(ctx context.Context, id uuid.UUID, c Deployme
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2 WHERE id=$1`, id, raw)
+	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2, updated_at=now() WHERE id=$1`, id, raw)
 	return err
 }
 

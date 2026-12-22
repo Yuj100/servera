@@ -17,10 +17,15 @@ func TestPath(t *testing.T) {
 		"/hakk%C4%B1m%C4%B1zda":                  "/hakk%C4%B1m%C4%B1zda",
 		"/%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%95%E3%81%97%E3%81%99%E3%81%9B%E3%81%9D%E3%81%9F": "/%E3%81%82%E3%81%84%E3%81%86%E3%81%88%E3%81%8A%E3%81%8B%E3%81%8D%E3%81%8F%E3%81%91%E3%81%93%E3%81%95%E3%81%97%E3%81%99%E3%81%9B%E3%81%9D%E3%81%9F",
 		"/de/rechtsschutzversicherungsgesellschaften": "/de/rechtsschutzversicherungsgesellschaften",
-		"/login":              "/login",
-		"/resettlement":       "/resettlement",
-		"/a//b":               "/a//b",
-		"/status/19025837465": "/status/19025837465",
+		"/login":                        "/login",
+		"/resettlement":                 "/resettlement",
+		"/a//b":                         "/a//b",
+		"/status/19025837465":           "/status/19025837465",
+		"/blog/how-to-install-postgres": "/blog/how-to-install-postgres",
+		"/docs/run-your-first-job":      "/docs/run-your-first-job",
+		"/releases/v2.10.4":             "/releases/v2.10.4",
+		"/join":                         "/join",
+		"/archive":                      "/archive",
 	}
 	for uri, want := range open {
 		if got := Path(uri); got != want {
@@ -31,6 +36,8 @@ func TestPath(t *testing.T) {
 		"", "*", "http://other.example/", "/logout", "/account/sign-out", "/account/signOut", "/log_out", "/users/logoff/",
 		"/unsubscribe", "/newsletter/Unsubscribe/jo", "/opt-out", "/posts/12/delete", "/posts/deletePost", "/orders/9/cancel",
 		"/confirm/12", "/email-confirmation", "/verify", "/auth/callback", "/oauth/start", "/reset-password", "/invite/Ab3d", "/api/token",
+		"/admin/deleteall", "/cache/clear", "/admin/run-backup", "/orders/9/refund", "/install.php", "/cart/empty", "/db/seed", "/reboot",
+		"/r/x7Kq2Zb9", "/s/a1b2c",
 		"/u/jo@example.com", "/u/jo%40example.com",
 		"/s/550e8400-e29b-41d4-a716-446655440000",
 		"/r/9f86d081884c7d659a2feaa0c55ad015",

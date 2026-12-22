@@ -1,9 +1,11 @@
 package server
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -40,11 +42,54 @@ func TestHeldBackElsewhere(t *testing.T) {
 	}
 
 	// When the version that serves crashes, that is what is wrong, and the words are its own.
-	if err := f.s.store.SetDeploymentStatus(ctx, f.old.ID, StatusCrashed, "exit code 137"); err != nil {
-		t.Fatal(err)
-	}
+	f.exec(t, `UPDATE deployments SET status='crashed', status_detail='exit code 137' WHERE id=$1`, f.old.ID) // as its server says it
 	states, err = f.s.instanceStates(ctx, &f.project.ID)
 	if err != nil || states[0].State != (ServiceState{Is: isDown}) || states[0].Reason != "exit code 137" || *states[0].DeploymentID != f.old.ID {
 		t.Errorf("after a crash: %+v %v", states, err)
+	}
+}
+
+// A secret that everybody can read stays a row for as long as it is so, and nobody has said that it is meant to be.
+func TestSecretsThatAreShown(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, f.old.ID) // the first deployment: nothing to compare with
+	asked := make(chan protocol.CheckPagesRequest, 1)
+	f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		asked <- req
+		return protocol.CheckPagesResult{Pages: []protocol.CheckedPage{{Path: "/"}}, Leaks: []protocol.Leak{{Name: "A_KEY", Path: "/.env"}, {Name: "B_KEY", Path: "/app.js"}}}, nil
+	})
+	if _, is := f.watch(t); is.Status != StatusActive {
+		t.Fatalf("%s (%s)", is.Status, is.StatusDetail)
+	}
+	if req := <-asked; req.Old != nil || req.New.Container != workloadName("web", f.new.ID, 0) {
+		t.Errorf("asked %+v", req)
+	}
+	f.s.platform = newPlatformMonitor()
+	rows := func() []Need {
+		t.Helper()
+		if err := f.s.collectNeeds(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(slices.Clone(f.s.needs.latest().rows), func(n Need) bool { return !strings.HasPrefix(n.ID, "secret:") })
+	}
+	for deadline := time.Now().Add(10 * time.Second); len(rows()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	got := rows()
+	if len(got) != 1 || got[0].Title != "web shows everybody a secret" || got[0].Detail != "A_KEY can be read in /.env, and 1 more." || *got[0].Action.DeploymentID != f.new.ID {
+		t.Fatalf("rows %+v", got)
+	}
+	if log := f.log(t); !strings.Contains(log, "warning: A_KEY can be read in /.env. Replace it") {
+		t.Errorf("log:\n%s", log)
+	}
+	path := "/services/" + f.service.ID.String() + "/public-variables"
+	f.call(t, http.MethodPost, path, map[string]any{"name": "A_KEY"})
+	if got = rows(); len(got) != 1 || got[0].Detail != "B_KEY can be read in /app.js." {
+		t.Errorf("one is meant to be public: %+v", got)
+	}
+	f.call(t, http.MethodPost, path, map[string]any{"name": "B_KEY"})
+	if got = rows(); len(got) != 0 {
+		t.Errorf("both are: %+v", got)
 	}
 }

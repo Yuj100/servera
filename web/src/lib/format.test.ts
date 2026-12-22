@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -40,4 +40,10 @@ test('writes what is ahead, a share of a core, and what is missing', () => {
   expect(relativeTime(new Date(now + 26 * 3_600_000).toISOString(), now)).toBe('tomorrow')
   expect([cores(0), cores(0.004), cores(0.04), cores(1.5)]).toEqual(['0 vCPU', '<0.01 vCPU', '0.04 vCPU', '1.5 vCPU'])
   expect([relativeTime(undefined), bytes(null), percent(NaN)]).toEqual(['—', '—', '—'])
+})
+
+test('names a day inside a sentence', () => {
+  const now = new Date(2026, 11, 22, 14).getTime()
+  const day = (y: number, m: number, d: number) => dayInWords(new Date(y, m, d, 9).toISOString(), now)
+  expect([day(2026, 11, 22), day(2026, 11, 21), day(2026, 11, 12), day(2025, 2, 4)]).toEqual(['today', 'yesterday', '12 December', '4 March 2025'])
 })

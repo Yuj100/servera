@@ -107,6 +107,7 @@ export const keys = {
   httpLogs: (id: UUID, envId: UUID, limit: number) => ['service', id, envId, 'http-logs', limit] as const,
   backupTarget: ['settings', 'backup-target'] as const,
   backupOverview: ['settings', 'backup-overview'] as const,
+  backupCoverage: ['settings', 'backup-coverage'] as const,
   controlPlaneBackups: ['settings', 'control-plane-backups'] as const,
   recoveryKey: ['settings', 'recovery-key'] as const,
   notifications: ['settings', 'notifications'] as const,

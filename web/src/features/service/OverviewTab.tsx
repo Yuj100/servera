@@ -19,6 +19,7 @@ import { keys, useNodes, useTCPProxies, useVariables } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useNow, useRunning } from '@/lib/useNow'
 import { serviceWords } from '@/lib/words'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
@@ -343,6 +344,7 @@ function Usage({ ctx }: { ctx: ServiceContext }) {
     refetchInterval: 30_000,
     enabled: hasHTTP,
   })
+  const noHTTP = useFailure(http)
   const pts = metrics.data?.points ?? []
   const rate = requestRate(http.data?.points ?? [])
   const { memoryMB: limitMB, cpus } = config.deploy.resources
@@ -353,8 +355,8 @@ function Usage({ ctx }: { ctx: ServiceContext }) {
           <Trend
             {...window}
             label="Requests"
-            value={rate.length > 0 ? perMinute(rate[rate.length - 1].value) : http.isPending ? undefined : null}
-            error={http.error ? errorMessage(http.error) : undefined}
+            value={rate.length > 0 ? perMinute(rate[rate.length - 1].value) : http.isPending && !noHTTP ? undefined : null}
+            error={noHTTP ? errorMessage(noHTTP) : undefined}
             times={rate.map((r) => r.ts)}
             values={rate.map((r) => r.value)}
             format={perMinute}

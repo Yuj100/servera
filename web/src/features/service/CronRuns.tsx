@@ -112,7 +112,7 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
   return (
     <div className={cn(fresh && 'animate-expand')}>
       <Row
-        lead={running ? <Dot tone="warning" className="animate-pulse-dot" /> : failed ? <Dot tone="danger" /> : <span className="size-2" />}
+        lead={running ? <Dot tone="warning" className="is-now animate-pulse-dot" /> : failed ? <Dot tone="danger" /> : <span className="size-2" />}
         title={title}
         note={note && <Joints text={note} at={/(?<=[._/:-])/} />}
         tone={failed ? 'danger' : undefined}

@@ -172,6 +172,9 @@
     background-color: var(--fg-subtle);
     animation: none;
   }
+  & .is-now-word {
+    visibility: hidden;
+  }
   & .is-now-edge {
     border-color: var(--border-strong);
   }

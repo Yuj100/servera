@@ -142,7 +142,7 @@ function Addresses() {
               <Row
                 lead={
                   <span className="flex w-5 justify-center">
-                    <Dot tone={running ? 'success' : 'neutral'} label={running ? 'Open' : 'Open, and nothing answers until the service runs'} />
+                    <Dot tone={running ? 'success' : 'neutral'} label={running ? 'Open' : 'Open, and nothing answers until the service runs'} className="is-now" />
                   </span>
                 }
                 title={<Host>{portOf(p)}</Host>}

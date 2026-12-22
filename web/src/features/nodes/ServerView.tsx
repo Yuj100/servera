@@ -21,6 +21,7 @@ import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
 import { toneBg } from '@/lib/status'
 import type { ClusterNode, NodeContents, SourceConfig } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { JoinCommand } from './AddServerDialog'
 import { takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
@@ -48,6 +49,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const now = standing(n, told)
   const away = !n.online && !now.busy
   const contents = useQuery({ queryKey: keys.nodeContents(n.id), queryFn: () => api.nodeContents(n.id), refetchInterval: 10_000, enabled: !joining })
+  const unread = useFailure(contents)
   // Data is all there is to show of one that is away when nothing else is on it, or when Servera
   // itself was restarted since and only its volumes are known.
   const onlyData = away && contents.data?.services.length === 0 && contents.data.volumes.length > 0
@@ -106,8 +108,8 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
             <Takes
               node={n}
               contents={contents.data}
-              error={contents.error}
-              retry={() => void contents.refetch()}
+              error={unread}
+              retry={contents.refetch}
               away={away}
               measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
               space={space}

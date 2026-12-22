@@ -3957,6 +3957,8 @@ export interface components {
         AccountSecurity: {
             /** Format: date-time */
             enabledAt: null | string;
+            /** @description Whether the account has a password. One made by an identity provider has none, and no second step here. */
+            password: boolean;
             providers: components["schemas"]["AccountProvider"][];
             recoveryCodesLeft: number;
             sessions: components["schemas"]["AccountSession"][];

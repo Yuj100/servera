@@ -13988,6 +13988,10 @@
               "string"
             ]
           },
+          "password": {
+            "description": "Whether the account has a password. One made by an identity provider has none, and no second step here.",
+            "type": "boolean"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/AccountProvider"
@@ -14008,6 +14012,7 @@
           }
         },
         "required": [
+          "password",
           "twoStep",
           "enabledAt",
           "recoveryCodesLeft",

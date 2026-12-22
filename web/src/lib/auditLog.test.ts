@@ -63,7 +63,7 @@ describe('auditSentence', () => {
     expect(says('approval.allow', undefined, d)).toBe('allowed Claude Code to delete postgres in shop / production')
     expect(says('approval.refuse', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production')
     expect(says('approval.expire', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production, because nobody answered')
-    expect(says('token.update', 'CI', { name: 'CI', asks: false })).toBe('let token CI go ahead without asking')
+    expect(says('token.update', 'CI', { name: 'CI', asks: false })).toBe('let the token CI go ahead without asking')
   })
 
   it('keeps a long command short', () => {

@@ -100,7 +100,8 @@ function useReach(projectId: string, id: string | undefined, open: boolean): { u
   const canvases = useQueries({ queries: lasting.map((e) => ({ ...canvasQuery(projectId, e.id), enabled: open, staleTime: 30_000 })) }).flatMap((q) => q.data ?? [])
   const users = canvases.flatMap((c) => {
     const from = new Set(c.connections.filter((x) => x.to === id).map((x) => x.from))
-    return c.services.filter((s) => from.has(s.service.id)).map((s) => s.service.name)
+    // Its standby follows it, and goes with it.
+    return c.services.filter((s) => from.has(s.service.id) && s.service.standbyOf !== id).map((s) => s.service.name)
   })
   const places = canvases.filter((c) => c.services.some((s) => s.service.id === id)).length + (environments.length - lasting.length)
   return { users: [...new Set(users)], everywhere: places > 1 }

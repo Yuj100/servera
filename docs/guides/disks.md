@@ -12,8 +12,9 @@ quickly. Servera watches two things on every node and alerts on both
   reallocated or pending sectors, NVMe media errors or critical warnings, or 90% of an SSD's rated
   wear raise `node.disk_failing`.
 
-**Servers** shows the result per node: "RAID 1 healthy · 2 disks OK, 3% worn", or the problem in
-words. On a cloud VM there is usually neither RAID nor SMART, and nothing is shown.
+A server's page says what is wrong ("A mirrored disk is missing"). **Details** in its menu lists every
+array and disk, with its wear ("Healthy · 3% worn"). On a cloud VM there is usually neither RAID nor
+SMART, and nothing is shown.
 
 Run the check by hand with `sudo systemctl start servera-disk-health` and look at the raw state with
 `cat /proc/mdstat` and `sudo smartctl -a /dev/nvme0`.
@@ -47,8 +48,8 @@ lose everything since the last off-site backup. Act the same day.
    Repeat for every array in `/proc/mdstat`, matching partition numbers.
 6. **Make both disks bootable**: `sudo grub-install /dev/nvme1n1` (BIOS) or, on UEFI, copy the EFI
    partition as Hetzner describes for your image.
-7. **Wait for the rebuild.** Servers shows "recovery 37%"; the `node.raid_ok` alert arrives when every
-   array is complete.
+7. **Wait for the rebuild.** The server's page shows "recovery 37%"; the `node.raid_ok` alert arrives
+   when every array is complete.
 
 Hetzner's own guide: [Exchanging hard disks in a software RAID](https://docs.hetzner.com/robot/dedicated-server/raid/exchanging-hard-disks-in-a-software-raid/).
 

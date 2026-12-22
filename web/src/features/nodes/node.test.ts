@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import type { ClusterNode, Need, UpgradeInfo } from '@/lib/types'
+import { inOrder, nextName, publicAddress, standing, troubles, updatingNow, usage, whereabouts } from './node'
+
+const GB = 2 ** 30
+const now = Date.parse('2026-12-22T12:00:00Z')
+const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+
+const server = (name: string, over: Partial<ClusterNode> = {}, capacity: Partial<NonNullable<ClusterNode['capacity']>> = {}): ClusterNode => ({
+  id: name,
+  name,
+  status: 'online',
+  online: true,
+  schedulable: true,
+  public: true,
+  controlPlane: false,
+  address: '203.0.113.7',
+  meshEndpoint: '',
+  meshIndex: 2,
+  version: 'v1.0.0',
+  lastSeenAt: before(0),
+  createdAt: before(9000),
+  services: 1,
+  volumes: 0,
+  workloads: 1,
+  ...over,
+  capacity: { cpus: 4, cpuPercent: 5, memoryBytes: 8 * GB, memoryUsed: 2 * GB, diskBytes: 80 * GB, diskFree: 60 * GB, ...capacity },
+})
+
+describe('how a server is', () => {
+  it('says nothing about one that is simply online', () => {
+    expect(standing(server('a'), undefined, now)).toEqual({ tone: 'success', answers: true })
+  })
+  it('gives a restart two minutes before it is offline', () => {
+    expect(standing(server('a', { online: false, lastSeenAt: before(1) }), undefined, now)).toMatchObject({ tone: 'warning', word: 'Reconnecting', busy: true })
+    expect(standing(server('a', { online: false, lastSeenAt: before(3) }), undefined, now)).toEqual({ tone: 'danger', word: 'Offline for 3 min', answers: false })
+    expect(standing(server('a', { online: false, lastSeenAt: before(60 * 30) }), undefined, now).word).toBe('Offline since yesterday')
+    expect(standing(server('a', { online: false, lastSeenAt: null }), undefined, now).word).toBe('Offline')
+  })
+  it('does not take an update for an outage', () => {
+    const u = { nodesRunning: true, nodesCurrent: 'a' } as UpgradeInfo
+    expect(standing(server('a', { online: false, lastSeenAt: before(9) }), { updating: updatingNow(u) }, now)).toMatchObject({ tone: 'warning', word: 'Updating' })
+    expect(updatingNow({ nodesRunning: false, nodesCurrent: 'a' } as UpgradeInfo)).toBeUndefined()
+  })
+  it('names what the meters do not show, and leaves the rest to them', () => {
+    const low = { diskFree: 4 * GB }
+    expect(standing(server('a', {}, low), undefined, now)).toEqual({ tone: 'warning', word: undefined, answers: true })
+    expect(standing(server('a', { meshUnreachable: ['b'] }, low), undefined, now)).toMatchObject({ tone: 'danger', word: 'Cannot reach b' })
+    expect(standing(server('a', { schedulable: false }), undefined, now)).toMatchObject({ tone: 'success', word: 'Takes no new services' })
+  })
+})
+
+describe('what is wrong', () => {
+  it('warns at the limits the alerts have', () => {
+    const disk = (free: number, of = 80) => troubles(server('a', {}, { diskFree: free * GB, diskBytes: of * GB })).map((t) => [t.id, t.tone])
+    expect(disk(9)).toEqual([])
+    expect(disk(7.9)).toEqual([['disk', 'warning']])
+    expect(disk(4.5, 40)).toEqual([['disk', 'warning']])
+    expect(disk(0.5)).toEqual([['disk', 'danger']])
+    expect(troubles(server('a', {}, { memoryUsed: 7.7 * GB })).map((t) => t.id)).toEqual(['memory'])
+  })
+  it('puts the worst first', () => {
+    const n = server('a', { meshUnreachable: ['b'] }, { diskFree: 3 * GB, storage: { arrays: [{ name: 'md2', level: 'raid1', active: 1, devices: 2 }], disks: [{ device: 'sda', passed: false }] } })
+    expect(troubles(n).map((t) => t.id)).toEqual(['mesh', 'disk', 'failing-disk', 'raid'])
+  })
+  it('takes over what only the one list knows, without the name the page has already', () => {
+    const rows = [
+      { id: 'server-disk-soon:a', title: 'The disk of a is full in about 9 days', detail: 'If it keeps filling.' },
+      { id: 'server-version:b', title: 'b runs an older Servera' },
+    ] as Need[]
+    expect(['a', 'b', 'c'].map((name) => standing(server(name), { rows }, now).word)).toEqual(['The disk is full in about 9 days', 'Runs an older Servera', undefined])
+    expect(inOrder(['c', 'b', 'a'].map((name) => server(name)), { rows }).map((n) => n.name)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+it('puts trouble first, then what is joining, then the names in order', () => {
+  const list = [
+    server('fsn1-10'),
+    server('fsn1-2'),
+    server('quiet', { schedulable: false }),
+    server('new', { status: 'pending', online: false, lastSeenAt: null }),
+    server('full', {}, { diskFree: 2 * GB }),
+    server('away', { online: false, lastSeenAt: before(90) }),
+  ]
+  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'full', 'new', 'quiet', 'fsn1-2', 'fsn1-10'])
+})
+
+it('measures shares only where both figures are known', () => {
+  expect(usage(server('a'))).toEqual({ cpu: 5, memory: 25, disk: 25 })
+  expect(usage(server('a', {}, { memoryBytes: undefined, diskFree: undefined }))).toEqual({ cpu: 5, memory: undefined, disk: undefined })
+})
+
+it('says where a server is that has no public address', () => {
+  expect(publicAddress(server('a'))).toBe('203.0.113.7')
+  expect(publicAddress(server('a', { address: '', meshEndpoint: '198.51.100.2:51820' }))).toBe('198.51.100.2')
+  const home = server('a', { public: false, address: '10.0.0.3' })
+  expect([publicAddress(home), whereabouts(home)]).toEqual(['', 'Behind a router'])
+  expect(whereabouts(server('a', { tunnel: true }))).toBe('Cloudflare Tunnel')
+})
+
+it('suggests a name nobody has', () => {
+  expect(nextName([])).toBe('server-1')
+  expect(nextName(['fsn1-a', 'server-3'])).toBe('server-4')
+})

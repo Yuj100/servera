@@ -1,6 +1,6 @@
 import * as RD from '@radix-ui/react-dialog'
 import { TriangleAlert } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
@@ -39,6 +39,7 @@ export function ConfirmDialog({
   onConfirm: () => void
 }) {
   const [typed, setTyped] = useState('')
+  const before = useRef<HTMLElement | null>(null)
   const ok = !confirmText || typed === confirmText
   function change(o: boolean) {
     if (!o) setTyped('') // Cancel too: a dialog opened again asks for the name again
@@ -54,10 +55,17 @@ export function ConfirmDialog({
             sheetClass,
           )}
           onOpenAutoFocus={(e) => {
+            before.current = document.activeElement as HTMLElement | null
             const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('input')
             e.preventDefault()
             // Without a field, the dialog itself takes focus: no ring on Cancel the moment it opens.
             ;(field ?? (e.currentTarget as HTMLElement | null))?.focus()
+          }}
+          // Radix gives the focus back to a trigger; a question is asked without one.
+          onCloseAutoFocus={(e) => {
+            if (!before.current?.isConnected || before.current === document.body) return
+            e.preventDefault()
+            before.current.focus({ preventScroll: true })
           }}
           tabIndex={-1}
         >

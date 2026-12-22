@@ -68,6 +68,8 @@ removed and the space comes back.
 
 What Servera makes and throws away itself (a preview's volumes, the copy a move leaves on the old
 server) is kept for a day, `SERVERA_VOLUME_GC_GRACE` on the control plane
-([ADR 0039](../adr/0039-removing-deleted-volumes.md)). The collection runs every hour;
-`POST /api/v1/system/volume-gc` (installation owner) runs it now and says what each server freed.
+([ADR 0039](../adr/0039-removing-deleted-volumes.md)). The collection runs every hour; **Free Up
+Space** in a server's menu runs it now, together with the one of
+[old images](multi-node.md#disk-old-images) (`POST /api/v1/system/volume-gc` on every server;
+installation owner).
 A volume a container still uses is never removed.

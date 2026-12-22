@@ -254,6 +254,9 @@ export const api = {
   drainNode: (id: UUID) => request<DrainResult>('POST', `/nodes/${id}/drain`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
   deleteNode: (id: UUID) => request<void>('DELETE', `/nodes/${id}`),
+  /** Removes at once what goes by itself in time (built images, volumes past their way back), on every server. */
+  imageGC: () => request<Schemas['ImageGCOutcome'][]>('POST', '/system/image-gc'),
+  volumeGC: () => request<Schemas['VolumeGCOutcome'][]>('POST', '/system/volume-gc'),
 
   // the one list of what needs a person (ADR 0101)
   needs: () => request<Schemas['NeedsList']>('GET', '/needs'),

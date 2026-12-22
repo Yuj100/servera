@@ -75,7 +75,7 @@ hourly disk health check ([Disks](disks.md)), and prints the **setup token**.
    dashboard ([Domains](domains.md#setting-up-with-cloudflare)).
 5. **Settings → Notifications:** add a channel (Telegram, email, Slack…) and send a test. Disk, RAID,
    memory and offline alerts go there.
-6. **Servers:** the node shows "RAID 1 healthy · 2 disks OK" within an hour.
+6. **Servers → Details** (in the server's menu): its array and both disks say "Healthy" within an hour.
 
 ## 6. Move projects
 

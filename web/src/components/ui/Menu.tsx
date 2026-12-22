@@ -26,7 +26,11 @@ export function MenuContent({
         side={side}
         sideOffset={6}
         collisionPadding={8}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(e) => {
+          // A dialog that an item opened has the focus already.
+          if (document.activeElement?.closest('[role="dialog"]')) e.preventDefault()
+          onCloseAutoFocus?.(e)
+        }}
         className={cn(
           'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
           'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
@@ -58,7 +62,15 @@ export function MenuItem({
   return (
     <DM.Item
       disabled={disabled}
-      onSelect={onSelect}
+      onSelect={(e) => {
+        const button = (e.currentTarget as HTMLElement | null)?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+        // Once the menu has let the focus go: a dialog gives it back to what had it when it opened,
+        // which is to be the menu's button and not an item that is gone by then.
+        setTimeout(() => {
+          if (button) document.getElementById(button)?.focus({ preventScroll: true })
+          onSelect?.()
+        })
+      }}
       className={cn(
         'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none',
         hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-9',

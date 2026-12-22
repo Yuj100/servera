@@ -187,3 +187,16 @@ They also outlive changes elsewhere: a deploy, a domain added to another service
 offline does not close a WebSocket. One ends when its own address loses access: the domain is
 removed, given to another service, or put behind sign-in. Clients that reconnect on their own (most
 WebSocket libraries do) then get the new answer ([ADR 0096](../adr/0096-streams-that-outlive-edge-reloads.md)).
+
+## When the app does not answer
+
+A visitor's browser then shows a page with one sentence instead of an empty one, light or dark as
+the visitor's system is, and without Servera's name on it, since the address is your app's:
+
+- **Not Answering**: the app did not accept the request, or the server it runs on is offline;
+- **Too Many Requests**: the visitor is over the domain's rate limit;
+- **Nothing Is Here Yet**: no service is deployed at the address.
+
+The page asks again by itself while somebody looks at it, and opens the app when it answers. What
+the app itself answers is never replaced, whatever its status, and clients that do not ask for HTML
+get the plain answers they always had.

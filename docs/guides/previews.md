@@ -108,7 +108,8 @@ them for **30 minutes** (Project → Settings → Previews → **Sleep after**: 
 
 - The next visit wakes it: the page loads while the app starts, usually in seconds, then the visitor
   lands where they were going (the edge answers `307` to the same address; browsers and most HTTP
-  clients follow it on their own). An app that takes longer than 90 seconds gets a page that reloads.
+  clients follow it on their own). A browser that waits longer than two seconds shows **Waking Up**
+  meanwhile; other clients wait up to 90 seconds.
 - **Wake Up** on the service's Overview, or a new deployment, wakes it too.
 - Databases, workers and cron jobs never sleep: nothing reaches them through a domain to wake them.
   Calls from another service over the private network do not wake a sleeping app either.

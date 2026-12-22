@@ -2,8 +2,7 @@ package agent
 
 import (
 	"context"
-	"fmt"
-	"html"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -17,13 +16,19 @@ import (
 // The edge sends a sleeping service's requests here, with the service in wakeHeader. The agent
 // asks the control plane to wake it, waits until the edge serves it again and its containers on
 // this server are healthy, then sends the client back to the same address (307 keeps the method
-// and the body), which now reaches the service. A browser shows the page loading meanwhile.
+// and the body), which now reaches the service. A browser that has waited pageAfter gets a page
+// that says so, which asks again and is answered the same way.
 
 // wakeHeader carries "<service id>/<environment id>" from the edge to the agent.
 const wakeHeader = "X-Servera-Wake"
 
-// wakeTimeout is how long a request waits for its service; then it gets a page that reloads.
-const wakeTimeout = 90 * time.Second
+const (
+	// wakeTimeout is how long a request waits for its service.
+	wakeTimeout = 90 * time.Second
+	// pageAfter is how long a browser waits before it shows that the service is waking up. A
+	// service that is awake sooner opens without it.
+	pageAfter = 2 * time.Second
+)
 
 // wakeLimiter asks the control plane at most every few seconds per service.
 type wakeLimiter struct {
@@ -61,7 +66,11 @@ func (a *Agent) serveWake(w http.ResponseWriter, r *http.Request) {
 	if h, _, found := strings.Cut(host, ":"); found {
 		host = h
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), wakeTimeout)
+	timeout := wakeTimeout
+	if wantsPage(r) {
+		timeout = pageAfter
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	for {
 		if a.wakes.allow(target) {
@@ -82,11 +91,14 @@ func (a *Agent) serveWake(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			w.Header().Set("Retry-After", "5")
 			w.Header().Set("Cache-Control", "no-store")
+			if !wantsPage(r) {
+				http.Error(w, "The service is waking up.", http.StatusServiceUnavailable)
+				return
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set(pageHeader, "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Waking up</title>`+
-				`<body style="font-family:system-ui;margin:20vh auto;max-width:28rem;text-align:center;color:#555">`+
-				`<p>%s is waking up. This page reloads in a moment.</p>`, html.EscapeString(host))
+			_, _ = io.WriteString(w, wakingPage)
 			return
 		case <-time.After(500 * time.Millisecond):
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/codebundle"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Functions (ADR 0067): services whose source is a few files of code. `servera functions` makes
@@ -370,7 +371,7 @@ func deployOutcome(d *Deployment) error {
 	case "active", "":
 		return nil
 	default:
-		return fmt.Errorf("the deployment ended %s: %s", d.Status, d.StatusDetail)
+		return fmt.Errorf("the deployment ended %s: %s", d.Status, words.Why(d.StatusDetail))
 	}
 }
 

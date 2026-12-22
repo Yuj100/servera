@@ -106,7 +106,7 @@ func upCmd() *cobra.Command {
 			}
 			if final.Status != "active" {
 				if final.StatusDetail != "" {
-					info("%s\n", red("✖ "+final.StatusDetail))
+					info("%s\n", red("✖ "+words.Why(final.StatusDetail).String()))
 				}
 				return &exitError{code: 1}
 			}
@@ -1241,7 +1241,11 @@ func backupCmd() *cobra.Command {
 		}
 		rows := [][]string{{dim("STARTED"), dim("RUN"), dim("STATE"), dim("DETAIL")}}
 		for _, d := range ds {
-			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), words.Backup(fmt.Sprint(d["trigger"])), stateWord(fmt.Sprint(d["status"])), words.Cut(fmt.Sprint(d["detail"]), 80)})
+			detail := fmt.Sprint(d["detail"])
+			if d["status"] == "failed" {
+				detail = words.Why(detail).String()
+			}
+			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), words.Backup(fmt.Sprint(d["trigger"])), stateWord(fmt.Sprint(d["status"])), words.Cut(detail, 80)})
 		}
 		listed(rows, "No restore was tested yet. Test one with: servera backup drill")
 		return nil

@@ -210,7 +210,7 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			continue
 		case n.State.Is == isDown:
 			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
-			row.Detail = asSentence(firstSentence(n.Reason))
+			row.Detail = words.Why(n.Reason).String()
 		case n.State.LastFailed && n.node != nil && sc.isAway(*n.node): // it went to a server that does not answer
 			continue
 		case n.State.LastFailed:
@@ -475,7 +475,7 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		switch {
 		case last == "failed":
 			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
-			row.Detail, row.Since = asSentence(firstSentence(lastDetail)), *lastAt
+			row.Detail, row.Since = words.Why(lastDetail).String(), *lastAt
 			snap.rows = append(snap.rows, row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.
@@ -487,7 +487,7 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		}
 		if drill == "failed" {
 			row := sc.service("drill-failed", needWaiting, "The last test restore of "+name+" failed", service, env, open)
-			row.Detail, row.Since = asSentence(firstSentence(drillDetail)), *drillAt
+			row.Detail, row.Since = words.Why(drillDetail).String(), *drillAt
 			row.notAdmin = drillNode != nil && sc.isAway(*drillNode) // the backup is on it: administrators see the server's row
 			snap.rows = append(snap.rows, row)
 		}
@@ -600,10 +600,7 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 		if status == cronFailed && sc.counts(env) && !sc.onAway(service, env) {
 			// Its runs are on its first page.
 			row := sc.service("cron", needWaiting, "The last run of "+sc.services[service].Name+" failed", service, env, NeedAction{Label: "See Run"})
-			if _, printed, ok := strings.Cut(text, lastPrinted); ok {
-				text = printed
-			}
-			row.Detail, row.Since = asSentence(firstSentence(text)), at
+			row.Detail, row.Since = words.Why(text).String(), at
 			snap.rows = append(snap.rows, row)
 		}
 		return nil
@@ -943,7 +940,7 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 		if own[0].Offsite == "failed" {
 			title = "Servera's own backup does not reach your other storage"
 		}
-		add("own-backup", needWaiting, title, asSentence(firstSentence(own[0].Error)), "Open Backups", "backups", false).Since = own[0].CreatedAt
+		add("own-backup", needWaiting, title, words.Why(own[0].Error).String(), "Open Backups", "backups", false).Since = own[0].CreatedAt
 	}
 
 	channels, err := s.store.ListChannels(ctx)

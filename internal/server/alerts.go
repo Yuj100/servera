@@ -150,7 +150,11 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 			EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[typ]
 		ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
 		if detail != "" && typ != EventDeploymentSucceeded && typ != EventDeploymentStarted {
-			ev.Message += ": " + words.Cut(detail, 200)
+			said := detail
+			if typ == EventDeploymentFailed || typ == EventDeploymentCrashed {
+				said = words.Why(detail).String()
+			}
+			ev.Message += ": " + words.Cut(said, 200)
 		}
 		s.dispatch(ctx, ev)
 	}()
@@ -165,7 +169,7 @@ func (s *Server) emitBackupFailed(b Backup, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": b.ID, "kind": b.Kind, "trigger": b.Trigger, "detail": detail}
-		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(detail, 200))
+		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(detail).String(), 200))
 		s.dispatch(ctx, ev)
 	}()
 }

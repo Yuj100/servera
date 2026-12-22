@@ -1,0 +1,67 @@
+package words
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestWhy(t *testing.T) {
+	for raw, want := range map[string]string{
+		"exited with code 0":   "It stopped by itself. Exit code 0.",
+		"exited with code 143": "It stopped by itself. Exit code 143.",
+		"exited with code 1; it last printed: Error: relation orders_daily does not exist": "Error: relation orders_daily does not exist.",
+		"railpack could not determine how to build this app; add a Dockerfile":             "Servera cannot tell how to build this app. Add a Dockerfile to it, or set its build and start commands.",
+		"pull image: pull traefik/whoami:no-such-tag: Error response from daemon: failed to resolve reference \"docker.io/traefik/whoami:no-such-tag\": docker.io/traefik/whoami:no-such-tag: not found": "There is no whoami:no-such-tag.",
+		"pull image: pull ghcr.io/a/b:1: toomanyrequests: slow down":                                                                               "ghcr.io lets no more be pulled for now. Wait a while, or give it an account.",
+		"server offline: the node holding this service's volume is offline":                                                                        "The server its volume is on does not answer.",
+		"server offline: no server can take it":                                                                                                    "No server could take it. No server can take it.",
+		"deployment failed: container exited with code 64; it last printed: no entry file: add index.ts":                                           "No entry file: add index.ts.",
+		"deployment failed: the container crashed 3 times while starting; check the deploy logs":                                                   "It keeps stopping while it starts. 3 times in a row.",
+		"deployment failed: the container crashed 3 times while starting; it last printed: Killed":                                                 "Killed.",
+		"deployment failed: not healthy before timeout: port 8080 is not accepting connections":                                                    "Nothing answers on port 8080.",
+		"deployment failed: not healthy before timeout: port 80 is not accepting connections; it last printed: no config":                          "No config.",
+		"deployment failed: not healthy before timeout: health check /up: dial tcp: connect: connection refused":                                   "Nothing answered at /up. Nothing listens on its port.",
+		"deployment failed: not healthy before timeout: health check /up returned 500":                                                             "It never passed its health check. /up answered 500.",
+		`build failed: failed to solve: process "/bin/sh -c npm run build" did not complete successfully: exit code: 1`:                            "The build failed. “npm run build” ended with exit code 1.",
+		`build failed: failed to solve: ResourceExhausted: process "/bin/sh -c turbo build" did not complete successfully: cannot allocate memory`: "The build failed. “turbo build” was killed, usually for lack of memory.",
+		"cannot access https://github.com/shop/web.git: the repository is private or does not exist. Give it access":                               "The repository cannot be read. shop/web is private or does not exist.",
+		"deployment failed: container was killed: out of memory":                                                                                   "It ran out of memory.",
+		"Error response from daemon: No such container: srv-postgres-01a25b78aae0701aa8db926a541bb25e-0":                                           "The database was not running on its server.",
+		"Error response from daemon: container 5f96f0e5d791 is not running":                                                                        "The database was not running on its server.",
+		"Error response from daemon: Container srv-postgres-0 is paused, unpause the container before exec":                                        "The database was paused on its server.",
+		"dump exited with code 137: mysqldump: Got error: 2026: SSL connection error: error:0 when trying to connect":                              "The database did not take the connection.",
+		`dump exited with code 1: pg_dump: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  role "root" does not exist`:       `pg_dump: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  role "root" does not exist.`,
+		"dump exited with code 1: ": "The database could not be read. Exit code 1.",
+		"dump exited with code 1:":  "The database could not be read. Exit code 1.",
+		"fetch backup: open /var/lib/servera/backups/a/b.dump: no such file or directory":                  "The backup is not on its server any more.",
+		"the node holding the backup is offline and there is no off-site copy":                             "The server the backup is on does not answer. There is no copy elsewhere.",
+		"failed to write JSON message: failed to marshal JSON: failed to write msg: broken pipe":           "The connection to its server broke off.",
+		"Error response from daemon: failed to set up container networking: network servera-env not found": "Failed to set up container networking: network servera-env not found.",
+		"mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4. The database stays":     "mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4.",
+		"": "",
+	} {
+		if got := Why(raw).String(); got != want {
+			t.Errorf("%s\n  got  %s\n  want %s", raw, got, want)
+		}
+	}
+}
+
+// A deployment's page names a failure in the same words: every heading there is one of these here.
+func TestTheDashboardNamesFailuresTheSame(t *testing.T) {
+	here := read(t, "internal/words/failure.go")
+	page := read(t, "web/src/features/service/deployment.ts")
+	heading := regexp.MustCompile("=> \\(\\{ title: (?:'([^']+)'|\"([^\"]+)\"|`([^`]+)`)")
+	seen := 0
+	for _, m := range heading.FindAllStringSubmatch(page, -1) {
+		seen++
+		for _, part := range regexp.MustCompile(`\$\{[^}]+\}`).Split(m[1]+m[2]+m[3], -1) {
+			if !strings.Contains(here, strings.TrimSpace(part)) {
+				t.Errorf("the page says %q, internal/words/failure.go has no %q", m[1]+m[2]+m[3], part)
+			}
+		}
+	}
+	if seen < 30 {
+		t.Errorf("only %d headings found in deployment.ts: has it changed its shape?", seen)
+	}
+}

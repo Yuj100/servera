@@ -2,11 +2,12 @@ package server
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // How a service is, decided here and nowhere else (ADR 0101). The API sends it wherever a service
@@ -156,16 +157,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 
 // firstSentence is the start of a reason, short enough for a card: up to the first full stop that
 // ends a sentence, or the first line.
-func firstSentence(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	if i := strings.Index(s, ". "); i >= 0 {
-		s = s[:i]
-	}
-	return strings.TrimSuffix(s, ".")
-}
+func firstSentence(s string) string { return words.FirstSentence(s) }
 
 // lostAfter is how long a server may be away before what runs on it is called unknown: an agent
 // that restarts, or a line that drops for a moment, changes nothing on any screen.

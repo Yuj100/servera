@@ -55,8 +55,9 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
 
   // The first key opens by itself, and stays open while others are looked for.
   const [opened, setOpened] = useState<string>()
+  const [deleted, setDeleted] = useState<string>()
   if (opened === undefined && all.length > 0) setOpened(keyAddress(all[0]))
-  const open = place.open ?? (narrow ? undefined : (place.last ?? opened))
+  const open = place.open ?? (narrow ? undefined : [place.last, opened].find((k) => k !== undefined && k !== deleted))
   // Enter may come before its answer: the first key opens once that is there.
   const eager = useRef<string>(undefined)
   useEffect(() => {
@@ -64,6 +65,13 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
     eager.current = undefined
     if (all[0]) place.go({ view: 'browse', open: keyAddress(all[0]) }, narrow)
   }, [all, current, hasNextPage, narrow, place, typed])
+  /** The one after it opens, so that several can be deleted one after the other. */
+  const onDeleted = () => {
+    const at = all.findIndex((k) => keyAddress(k) === open)
+    const next = narrow || at < 0 ? undefined : (all[at + 1] ?? all[at - 1])
+    setDeleted(open)
+    place.go({ view: 'browse', open: next && keyAddress(next) })
+  }
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
 
   if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={refusal(found.error)} onRetry={() => void found.refetch()} />
@@ -119,7 +127,7 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
             </div>
           }
         >
-          {open !== undefined && <RedisKeyView key={open} of={of} address={open} held={held} canEdit={canEdit} narrow={narrow} onGone={() => place.go({ view: 'browse' })} />}
+          {open !== undefined && <RedisKeyView key={open} of={of} address={open} held={held} canEdit={canEdit} narrow={narrow} onDeleted={onDeleted} />}
         </Split>
       )}
       <AddKeyDialog open={adding} onOpenChange={setAdding} serviceId={serviceId} envId={envId} onAdded={(name) => place.go({ view: 'browse', open: keyAddress({ hex: addressHex(name), key: { kind: 'text', text: name, bytes: name.length } }) }, narrow)} />

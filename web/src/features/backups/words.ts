@@ -2,7 +2,7 @@
 import type { Tone } from '@/components/Pane'
 import { ahead, nextRun } from '@/lib/cron'
 import { clockTime, count, dayInWords, dayLabel, pluralize, relativeTime } from '@/lib/format'
-import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill } from '@/lib/types'
+import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill, Service } from '@/lib/types'
 import { storageReason, withoutFiles } from '../settings/backups/problems'
 
 const MINUTE = 60_000
@@ -45,6 +45,17 @@ const TRIGGERS: Record<string, string> = {
 
 /** Why nothing can be done with it now: its server does not answer, or it does not run. */
 export const whyNot = ({ away, running, name }: { away?: Away; running: boolean; name: string }): string | undefined => (away ? `${away.server} does not answer` : running ? undefined : `${name} does not run`)
+
+/** What putting a backup back does to what is there now. */
+export function consequence({ service, isVolume }: { service: Service; isVolume: boolean }): string {
+  if (isVolume) return `Its files become what they were then, and ${service.name} stops meanwhile. What it holds now is backed up first.`
+  return `Its ${thingsOf(service)} become what they were then. ${outlives(service)}`
+}
+
+const thingsOf = (s: Service) => (s.database?.engine === 'mongo' ? 'collections' : 'tables')
+
+/** What of a database is still there after a backup was put back over it. */
+export const outlives = (s: Service): string => sentence(`${thingsOf(s)} made since stay. What it holds now is backed up first.`)
 
 /** An error of the server, as a sentence; what a tool printed stays as it is. */
 export const sentence = (text: string): string => (/^[a-z]+[ ,]/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text)

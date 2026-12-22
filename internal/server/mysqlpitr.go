@@ -296,7 +296,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return Service{}, err
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
-		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath})
+		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
 	if err != nil {
 		return Service{}, err
 	}

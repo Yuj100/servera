@@ -24,9 +24,15 @@ A database's **Backups** says first what matters: from when its data can be brou
 
 **Restore…** is the one button. Where any second can be chosen, it asks for a moment: type the time, or
 choose it in the list of what happened around the database (deployments of the apps that use it,
-backups, earlier restores and imports). It opens just before the last deployment. The result is a new
-database beside this one; this one is not changed. Without point-in-time recovery it asks which backup,
-and puts that one back in place, after backing up what is there now.
+backups, earlier restores and imports). It opens just before the last deployment, or, from the ⋯ of a
+backup, at that backup. Then it asks where to:
+
+- **Into a new database** beside this one, which is not changed. See
+  [the apps that use it](#the-apps-that-use-a-restored-database).
+- **Over** this one, after backing up what it holds now. Only from a backup, not to a moment between
+  two.
+
+Without point-in-time recovery it asks which backup, and puts that one back in place.
 
 The backups follow, newest first. Behind ⋯ on a row: **Restore…**, **Download** (the file of the
 engine's own tool, from the server or decrypted from its copy elsewhere; the time in its name is UTC) and
@@ -177,8 +183,7 @@ segment, so even a time a few seconds ago is reachable. If the chosen time is la
 archived transaction (for example when restoring from the copies after losing the server), the
 restore replays all archived WAL and you get the latest state that was saved.
 
-The original database is never modified. Check the restored data, then point your app at the new
-service (change its `DATABASE_URL` reference) or copy the rows you need back.
+The original database is never modified.
 
 It says *Not available* for a Postgres service that was created before WAL archiving existed, or that
 has a start command of its own which does not archive. Create a new Postgres service and import the
@@ -214,6 +219,16 @@ running database first, then:
 
 The original database keeps running and is never changed. A time before the oldest backup, or past
 the copied log when the original is not running, is refused with the window that is available.
+
+## The apps that use a restored database
+
+The apps go on using the original. Look at the restored data first: copy the rows you need back, or have
+the apps use the new database. Its Overview says who uses the original ("api and worker use postgres"),
+with **Use This One**. That changes their variables, and the shared ones, wherever they name the original
+(`${{postgres.DATABASE_URL}}`, `postgres.servera.internal`), sealed ones too. As any change of a variable
+it waits: each app uses the new database from its next deployment, and until then the change can be
+discarded. The original stays until you delete it. Over the API it is
+`POST /services/{serviceID}/use-instead`.
 
 ## Test restores
 

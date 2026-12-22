@@ -19,6 +19,7 @@ import { keys, useNodes, useTCPProxies } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { serves, serviceWord, toneBg } from '@/lib/status'
 import { ConnectButton, ConnectionString } from '../database/Connect'
+import { RestoredFrom } from '../database/RestoredFrom'
 import { FunctionRequests } from '../functions/FunctionActivity'
 import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
@@ -49,6 +50,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
             ))}
           </Group>
         )}
+        {service.restoredFrom && serves(state) && <RestoredFrom ctx={ctx} />}
         {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
         {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}

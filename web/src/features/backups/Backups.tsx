@@ -11,11 +11,12 @@ import { errorMessage } from '@/lib/api'
 import { SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { useIsAdmin } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
-import { BackupDialog, ImportDialog, TestsDialog, type Ask } from './Dialogs'
+import type { Backup } from '@/lib/types'
+import { BackupDialog, ImportDialog, TestsDialog } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
 import { List, rowsAtFirst } from './List'
-import { MomentDialog } from './MomentDialog'
+import { MomentDialog, type Ask } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
 import { firstStep, headline, isOwn, reach, sentence, troubleTime, whyNot } from './words'
 
@@ -26,7 +27,7 @@ const DAILY = SCHEDULE_PRESETS[0].cron
  * from when, the backups, and how they are made. Trouble says itself first.
  */
 export function Backups({ subject }: { subject: Subject }) {
-  const { service, isVolume, running, away, name } = subject
+  const { service, isVolume, running, away } = subject
   const may = useMay(subject.projectId)
   const installation = useIsAdmin()
   const navigate = useNavigate()
@@ -35,8 +36,9 @@ export function Backups({ subject }: { subject: Subject }) {
   const { save } = saving
   const test = useRunTest(subject)
   const { state, backups, recovery, take, busy, doing } = p
-  const [open, setOpen] = useState<'moment' | 'tests' | 'import' | null>(null)
-  const [ask, setAsk] = useState<Ask | null>(null)
+  const [open, setOpen] = useState<'tests' | 'import' | null>(null)
+  const [moment, setMoment] = useState<Ask | null>(null)
+  const [backup, setBackup] = useState<Backup | null>(null)
 
   // One that had no backups yet has no list to wait for.
   const lastTime = useRowsLastTime(`backups.${service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
@@ -48,7 +50,9 @@ export function Backups({ subject }: { subject: Subject }) {
 
   const beside = !!can.from && !!supports?.pointInTimeRecovery
   const inPlace = isVolume || !!supports?.restore
-  const restore = !may.admin ? undefined : beside ? () => setOpen('moment') : inPlace && can.good ? () => setAsk({ backup: can.good!, choose: true }) : undefined
+  const restore = !may.admin ? undefined : beside ? () => setMoment('any') : inPlace && can.good ? () => setBackup(can.good!) : undefined
+  // One from before the first moment can only go back over what is there.
+  const reached = (b: Backup) => beside && Date.parse(b.createdAt) >= Date.parse(can.from!)
   const testing = p.tests.data?.[0]?.status === 'running'
 
   const trouble = says?.trouble?.id
@@ -138,14 +142,14 @@ export function Backups({ subject }: { subject: Subject }) {
           </Group>
         )}
         {backups.data ? (
-          <List subject={subject} list={state.list} early={p.early} recovery={recovery.data} leading={trouble === 'backup'} admin={may.admin} busy={!!doing || busy} onRestore={inPlace ? (b) => setAsk({ backup: b }) : undefined} whyNot={(b) => !away && (isVolume || beside && Date.parse(b.createdAt) >= Date.parse(can.from!)) ? undefined : stopped} />
+          <List subject={subject} list={state.list} early={p.early} recovery={recovery.data} leading={trouble === 'backup'} admin={may.admin} busy={!!doing || busy} onRestore={inPlace ? (b) => (reached(b) ? setMoment(b) : setBackup(b)) : undefined} whyNot={(b) => (!away && (isVolume || reached(b)) ? undefined : stopped)} />
         ) : (
           lastTime > 0 && <SkeletonRows rows={lastTime} />
         )}
         <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={recovery.isError && !recovery.data ? sentence(errorMessage(recovery.error)) : null} member={may.member} />
       </Groups>
-      <MomentDialog open={open === 'moment'} onClose={() => setOpen(null)} name={name} reach={can} list={state.list} deployed={deployed} onRestore={p.toMoment} />
-      <BackupDialog ask={ask} onClose={() => setAsk(null)} subject={subject} list={state.list} from={beside ? can.from : undefined} onInPlace={p.toBackup} onBeside={p.toMoment} />
+      <MomentDialog ask={moment} onClose={() => setMoment(null)} subject={subject} reach={can} list={state.list} deployed={deployed} onBeside={p.toMoment} onOver={p.toBackup} />
+      <BackupDialog backup={backup} onClose={() => setBackup(null)} subject={subject} list={state.list} onRestore={p.toBackup} />
       <TestsDialog open={open === 'tests'} onClose={() => setOpen(null)} subject={subject} tests={p.tests.data} member={may.member} possible={state.list.some((b) => isOwn(b) && b.status === 'succeeded')} />
       <ImportDialog open={open === 'import'} onClose={() => setOpen(null)} subject={subject} onImport={p.fromUrl} />
     </Page>

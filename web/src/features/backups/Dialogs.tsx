@@ -1,98 +1,42 @@
 import { useState } from 'react'
 import { ActionRow, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { bytes, count, duration, pluralize } from '@/lib/format'
 import type { Backup, DatabaseEngine, RestoreDrill } from '@/lib/types'
 import { useRunTest, type Subject } from './useProtection'
-import { inSentence, isOwn, moment } from './words'
-
-/** What is asked to be put back: a backup, or one still to be chosen. */
-export interface Ask {
-  backup: Backup
-  /** It was not picked in the list: the dialog lets it be chosen. */
-  choose?: boolean
-}
+import { consequence, isOwn, moment } from './words'
 
 /**
- * Restore, from a backup: over what is there, or, where point-in-time recovery reaches that far back,
- * into a new database beside it.
+ * Restore, for what can only go back to a backup: which one, over what is there now.
  */
-export function BackupDialog({ ask, onClose, subject, list, from, onInPlace, onBeside }: { ask: Ask | null; onClose: () => void; subject: Subject; list: readonly Backup[]; from?: string; onInPlace: (b: Backup) => void; onBeside: (iso: string) => void }) {
+export function BackupDialog({ backup, onClose, subject, list, onRestore }: { /** The one it opens with. */ backup: Backup | null; onClose: () => void; subject: Subject; list: readonly Backup[]; onRestore: (b: Backup) => void }) {
   // What it was about stays readable while the dialog closes.
-  const [last, setLast] = useState(ask)
-  if (ask && ask !== last) setLast(ask)
-  const a = ask ?? last
-  if (!a) return null
-  const close = (then?: () => void) => {
-    onClose()
-    then?.()
-  }
-  const beside = !!from && Date.parse(a.backup.createdAt) >= Date.parse(from)
-  if (!a.choose && !beside) return <InPlace open={!!ask} subject={subject} backup={a.backup} onClose={onClose} onConfirm={() => close(() => onInPlace(a.backup))} />
+  const [last, setLast] = useState(backup)
+  if (backup && backup !== last) setLast(backup)
+  const first = backup ?? last
   return (
-    <DialogRoot open={!!ask} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={a.choose ? `Restore ${subject.name}` : `Restore ${subject.name} to ${inSentence(a.backup.createdAt)}`}>
-        {a.choose ? (
-          <FromList subject={subject} list={list} first={a.backup} onCancel={onClose} onRestore={(b) => close(() => onInPlace(b))} />
-        ) : (
-          <Where subject={subject} onCancel={onClose} onBeside={() => close(() => onBeside(new Date(Math.ceil(Date.parse(a.backup.createdAt) / 1000) * 1000).toISOString()))} onInPlace={() => close(() => onInPlace(a.backup))} />
+    <DialogRoot open={!!backup} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title={`Restore ${subject.name}`}>
+        {first && (
+          <FromList
+            key={first.id}
+            subject={subject}
+            list={list}
+            first={first}
+            onCancel={onClose}
+            onRestore={(b) => {
+              onClose()
+              onRestore(b)
+            }}
+          />
         )}
       </DialogContent>
     </DialogRoot>
   )
 }
 
-/** What putting a backup back does to what is there now. */
-function consequence({ service, isVolume }: Subject): string {
-  if (isVolume) return `Its files become what they were then, and ${service.name} stops meanwhile. What it holds now is backed up first.`
-  const things = service.database?.engine === 'mongo' ? 'collections' : 'tables'
-  return `Its ${things} become what they were then; ${things} made since stay. What it holds now is backed up first.`
-}
-
-function InPlace({ open, subject, backup, onClose, onConfirm }: { open: boolean; subject: Subject; backup: Backup; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={`Restore ${subject.name} to ${inSentence(backup.createdAt)}?`}
-      description={consequence(subject)}
-      confirmLabel="Restore"
-      danger
-      onConfirm={onConfirm}
-    />
-  )
-}
-
-/** Which of two databases gets the data: a new one, or this one. */
-function Where({ subject, onCancel, onBeside, onInPlace }: { subject: Subject; onCancel: () => void; onBeside: () => void; onInPlace: () => void }) {
-  const [over, setOver] = useState(false)
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (over) onInPlace()
-        else onBeside()
-      }}
-    >
-      <div role="radiogroup" aria-label="Where to" className="flex flex-col gap-2">
-        <Choice on={!over} onSelect={() => setOver(false)} title="Into a new database" text={`It stands beside this one. ${subject.name} itself is not changed.`} />
-        <Choice on={over} onSelect={() => setOver(true)} disabled={!subject.running} title={`Over ${subject.name}`} text={subject.running ? consequence(subject) : 'Only while it runs.'} />
-      </div>
-      <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant={over ? 'danger' : 'primary'}>
-          Restore
-        </Button>
-      </DialogFooter>
-    </form>
-  )
-}
-
-/** For what can only go back to a backup: which one. */
 function FromList({ subject, list, first, onCancel, onRestore }: { subject: Subject; list: readonly Backup[]; first: Backup; onCancel: () => void; onRestore: (b: Backup) => void }) {
   const good = list.filter((b) => isOwn(b) && b.status === 'succeeded')
   const [id, setId] = useState(first.id)

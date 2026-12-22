@@ -618,6 +618,8 @@ export const api = {
   /** A new database as this one was at a moment; this one is untouched. */
   pointInTimeRestore: (id: UUID, environmentId: UUID, input: Schemas['PitrRequest']) =>
     request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: input }),
+  /** Points the services that use the database this one was restored from to this one; it waits for their deployment. */
+  useInstead: (id: UUID, environmentId: UUID) => request<Schemas['Repointed']>('POST', `/services/${id}/use-instead`, { query: env(environmentId) }),
   restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
   /** Deletes the backup here and its copy elsewhere. */
   deleteBackup: (backupId: UUID) => request<void>('DELETE', `/backups/${backupId}`),

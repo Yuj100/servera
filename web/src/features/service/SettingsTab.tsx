@@ -28,7 +28,9 @@ export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted
   const navigate = useNavigate()
   const canEdit = useCanDeploy(ctx.projectId)
   const config = useShownConfig(ctx)
-  const { pane, row } = settingPlace(service.kind, section, target)
+  const { pane, row: named } = settingPlace(service.kind, section, target)
+  // While a push deploys nothing, the switch that brings this one back is shown in its place.
+  const row = named === 'source.waitForCI' && !config.source.autoDeploy ? 'source.autoDeploy' : named
   // The address is shorter then, and the page stays where the row was shown.
   const onShown = useCallback(() => void navigate({ to: '.', search: (prev: Search) => ({ ...prev, ...opens(pane) }), replace: true, resetScroll: false }), [navigate, pane])
   const settings = useMemo(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { headline, imported, inSentence, reach, sentence, startOf, troubles, type Protection } from './words'
+import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -79,6 +79,7 @@ describe('trouble', () => {
     expect(h).toMatchObject({ tone: 'danger', title: 'The last backup failed', aside: '5 hr ago', facts: [`The newest good backup is from ${day(29)}.`] })
     expect(h.trouble?.reason).toBe('no space left on device')
     expect(says({ list: [failed] }).facts).toEqual(['There is no good backup yet.'])
+    expect(says({ list: [backup(5, { kind: 'base', status: 'failed' })], recovery: recovery({ pitr: true, earliest: null }) })).toMatchObject({ title: 'The last full copy failed', facts: ['There is no good backup yet.'] })
     const pitr = recovery({ pitr: true, earliest: new Date(2026, 11, 12, 14, 2, 11).toISOString() })
     expect(says({ list: [failed], recovery: pitr }).facts).toEqual(['You can still go back to any second since 12 December, 14:03.'])
   })
@@ -111,6 +112,29 @@ describe('trouble', () => {
     const failed = (h: number) => recovery({ restore: { kind: 'backup', to: ago(30), startedAt: ago(h), finishedAt: ago(h), error: 'out of disk' } })
     expect(says({ list: [backup(5)], recovery: failed(1) })).toMatchObject({ title: 'The last restore failed', aside: '1 hr ago' })
     expect(says({ list: [backup(5)], recovery: failed(25) }).title).toBe('Backed up 5 hr ago')
+  })
+})
+
+describe('the first step', () => {
+  const may = { scheduled: true, storage: true, restore: true }
+  const good = { good: backup(5) }
+  it('mends what the page says is wrong', () => {
+    expect(firstStep('base', {}, may)).toBe('base')
+    expect(firstStep('base', good, may)).toBe('base')
+    expect(firstStep('backup', good, may)).toBe('backup')
+    expect(firstStep('test', good, may)).toBe('test')
+    expect(firstStep('copy', good, may)).toBe('copy')
+  })
+  it('is a backup while there is none, and a restore once there is', () => {
+    expect(firstStep(undefined, {}, may)).toBe('backup')
+    expect(firstStep('test', {}, may)).toBe('backup')
+    expect(firstStep('backup', {}, { ...may, scheduled: false })).toBe('daily')
+    expect(firstStep(undefined, good, may)).toBe('restore')
+    expect(firstStep('restore', { from: ago(50) }, may)).toBe('restore')
+  })
+  it('offers nothing one may not do', () => {
+    expect(firstStep('log', good, { ...may, storage: false })).toBe('restore')
+    expect(firstStep(undefined, good, { ...may, restore: false })).toBeNull()
   })
 })
 

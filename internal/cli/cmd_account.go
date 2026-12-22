@@ -655,7 +655,7 @@ func (n *Needs) elsewhere(project string) (here func(Need) bool, others string) 
 	if count == 0 {
 		return here, ""
 	}
-	return here, words.Count(count) + " more in other projects"
+	return here, words.Count(count) + " of them in other projects"
 }
 
 // needsScreen draws the one list (ADR 0101): what needs someone, or else what was checked. Rows keep
@@ -717,7 +717,10 @@ func needsText(n *Needs, project string, now time.Time) string {
 		out += "  " + r.Action.Label + ": " + r.Action.URL + "\n"
 	}
 	if others != "" {
-		out += "- " + others + "\n"
+		out += others + "\n"
+	}
+	if len(n.Rows) > 0 {
+		return out // what is well is not worth a line beside what is not
 	}
 	for _, f := range n.Facts {
 		old := ""

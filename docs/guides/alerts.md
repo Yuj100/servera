@@ -130,7 +130,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 
 | Event | When |
 |---|---|
-| `deployment.started` | a deployment began building |
+| `deployment.started` | a deployment began |
 | `deployment.succeeded` | a deployment went live |
 | `deployment.failed` | a build or deployment failed (detail in the payload) |
 | `cron.failed` | a [cron run](cron-jobs.md) exited with an error or could not start; webhooks and channels told of failed deployments are told of these too |

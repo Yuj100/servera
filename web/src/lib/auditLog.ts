@@ -173,6 +173,12 @@ const SAYS: Record<string, Says> = {
   'device.notifications': 'changed their notifications in the app',
   'token.create': (d) => (text(d.via).startsWith('cli-login') ? `signed in ${text(d.name)}` : 'created {token}'),
   'token.revoke': 'revoked {token}',
+  'token.update': (d) => (d.asks ? 'made {token} ask first' : 'let {token} go ahead without asking'),
+
+  'approval.ask': (d) => `asked to ${text(d.what)}`,
+  'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,
+  'approval.refuse': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}`,
+  'approval.expire': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}, because nobody answered`,
 
   'node.create': 'added {server}',
   'node.update': (d) => (d.schedulable === false ? 'closed {t} to new services' : 'opened {t} to new services'),
@@ -279,6 +285,7 @@ const LABELS: Record<string, string> = {
   bytes: 'Size',
   with: 'Together with',
   requireTls: 'Requires TLS',
+  asks: 'Asks first',
 }
 const VALUES: Record<string, string> = {
   'twoStep app': 'A code from their app',
@@ -289,7 +296,7 @@ const VALUES: Record<string, string> = {
   'via server': 'The server’s own command',
 }
 /** Yes or no of these is what the sentence says. */
-const SAID = new Set(['automatic', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable'])
+const SAID = new Set(['approval.ask asker', 'approval.ask token', 'token.update asks', 'automatic', 'dismissed', 'install', 'new', 'on', 'protected', 'providersOnly', 'proxied', 'schedulable'])
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** What else an entry recorded: a line for each fact its sentence does not say, and what is no line (a service's settings) as it is stored. */
@@ -298,7 +305,7 @@ export function auditDetails(e: AuditEntry): { facts: Array<[label: string, valu
   const facts: Array<[string, string]> = []
   const more: Data = {}
   for (const [key, v] of Object.entries((e.data ?? {}) as Data)) {
-    if (v == null || v === '' || SAID.has(key)) continue
+    if (v == null || v === '' || SAID.has(key) || SAID.has(`${e.action} ${key}`)) continue
     if (typeof v === 'object' && !(Array.isArray(v) && v.every((x) => typeof x !== 'object'))) {
       more[key] = v
       continue
@@ -310,7 +317,7 @@ export function auditDetails(e: AuditEntry): { facts: Array<[label: string, valu
 }
 
 function fact(key: string, v: unknown): string {
-  if (Array.isArray(v)) return v.filter((x) => !ID.test(String(x))).join(key === 'cmd' ? ' ' : ', ')
+  if (Array.isArray(v)) return v.filter((x) => !ID.test(String(x))).join(key === 'cmd' ? ' ' : key === 'facts' ? ' · ' : ', ')
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (key === 'bytes') return bytes(number(v))
   if (key === 'expiresInDays') return v ? `After ${pluralize(number(v), 'day')}` : 'Never'
@@ -341,7 +348,7 @@ export const AUDIT_KINDS: AuditKind[] = [
   { id: 'alerts', label: 'Alerts and webhooks', actions: ['monitor', 'webhook'] },
   { id: 'people', label: 'People', actions: ['workspace'] },
   { id: 'signins', label: 'Sign-ins and accounts', actions: ['auth', 'user', 'device', 'scim', 'setup'], installation: true },
-  { id: 'tokens', label: 'Agents and tokens', actions: ['token'], installation: true },
+  { id: 'tokens', label: 'Agents and tokens', actions: ['token', 'approval'] },
   { id: 'servers', label: 'Servers', actions: ['node'], installation: true },
   { id: 'settings', label: 'Settings and updates', actions: ['settings', 'system', 'installation', 'control_plane', 'notification_channel', 'signin', 'git', 'github', 'registry'] },
 ]

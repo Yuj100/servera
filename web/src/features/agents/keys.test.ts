@@ -16,6 +16,7 @@ const token = (name: string, over: Partial<APIToken> = {}): APIToken => ({
   createdAt: day(-30),
   lastUsedAt: null,
   expiresAt: null,
+  asks: true,
   ...over,
 })
 
@@ -42,7 +43,19 @@ describe('keysOf', () => {
 
   it('does not take a limited token for a sign-in, whatever its name', () => {
     expect(keysOf([token('CLI on laptop', { role: 'viewer' })], NOW)[0].signIn).toBe(false)
-    expect(keysOf([token('CLI on laptop', { projects: ['p1'] })], NOW)[0].signIn).toBe(false)
+    expect(keysOf([token('CLI on laptop', { projects: ['p1', 'p2'] })], NOW)[0].signIn).toBe(false)
+  })
+
+  it('knows an agent that signed in for one project, and keeps it apart from the others of its computer', () => {
+    const rows = keysOf([token('Claude Code on laptop', { projects: ['p1'] }), token('Claude Code on laptop', { projects: ['p2'] }), token('Claude Code on laptop')], NOW)
+    expect(rows.map((r) => [r.signIn, r.tokens.length])).toEqual([[true, 1], [true, 1], [true, 1]])
+  })
+
+  it('says which do what loses data without a yes, and nothing of what only reads', () => {
+    const of = (...ts: APIToken[]) => keysOf(ts, NOW)[0].doesNotAsk
+    expect(of(token('CLI on laptop'), token('CLI on laptop', { asks: false }))).toBe(true)
+    expect(of(token('CI'))).toBe(false)
+    expect(of(token('CI', { asks: false, role: 'viewer' }))).toBe(false)
   })
 
   it('puts what was used last first, a new one where it was made, and what ended last', () => {
@@ -79,6 +92,7 @@ describe('factsOf', () => {
 
   it('says of a sign-in only when it was made', () => {
     expect(facts(token('CLI on laptop'))).toEqual([expect.stringMatching(/^Signed in /)])
+    expect(facts(token('Codex on laptop', { projects: ['p1'], expiresAt: day(30) }))).toEqual(['Only Shop', expect.stringMatching(/^Signed in /), expect.stringMatching(/^Expires /)])
   })
 })
 

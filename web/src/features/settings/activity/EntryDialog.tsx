@@ -19,12 +19,13 @@ export function EntryDialog({ open, entry: e, onClose }: { open: boolean; entry?
 
 function Facts({ entry: e }: { entry: AuditEntry }) {
   const { facts, more } = auditDetails(e)
-  const { name, email, kind, token } = e.actor
+  const { name, email, kind, token, agent } = e.actor
   const by = [name, email].filter(Boolean).join(' · ')
   const all: Array<[string, string | undefined]> = [
     ['When', absoluteTime(e.at)],
     ['Who', by],
     [kind === 'device' ? 'In the app on' : 'With', token],
+    ['Agent', agent && !token?.includes(agent) ? agent : undefined],
     ['Project', e.project],
     ...facts,
   ]

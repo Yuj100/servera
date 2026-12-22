@@ -18,6 +18,7 @@ import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { APIToken } from '@/lib/types'
 import { AgentMark } from './AgentMark'
 import { factsOf, keysOf, type Key } from './keys'
+import { useAskFirst } from './useAskFirst'
 
 const FIRST = 8
 
@@ -33,6 +34,7 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
   const ending = useDialog<Key>()
   const asked = ending.item
   const [made, markMade] = useFresh(2400)
+  const askFirst = useAskFirst()
 
   const end = useMutation({
     mutationFn: async (k: Key) => {
@@ -77,10 +79,11 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                 value={
                   k.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
-                  ) : k.lastUsed ? (
-                    <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span>
                   ) : (
-                    'Not used yet'
+                    <>
+                      {k.doesNotAsk && 'Does Not Ask · '}
+                      {k.lastUsed ? <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span> : 'Not used yet'}
+                    </>
                   )
                 }
                 menuLabel={`More for ${k.name}`}
@@ -91,14 +94,19 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                       <MenuItem icon={<X />} onSelect={() => end.mutate(k)}>
                         Remove
                       </MenuItem>
-                    ) : k.signIn ? (
-                      <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
-                        Sign Out…
-                      </MenuItem>
                     ) : (
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
-                        Revoke…
-                      </MenuItem>
+                      <>
+                        {k.tokens.some((t) => t.role !== 'viewer') && askFirst.item(k.name, k.tokens)}
+                        {k.signIn ? (
+                          <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
+                            Sign Out…
+                          </MenuItem>
+                        ) : (
+                          <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
+                            Revoke…
+                          </MenuItem>
+                        )}
+                      </>
                     )}
                   </>
                 }
@@ -122,6 +130,7 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
           </ActionRow>
         </>
       )}
+      {askFirst.question}
       <TokenDialog key={creating.key} open={creating.open} onClose={creating.close} onMade={markMade} />
       <ConfirmDialog
         open={ending.open}

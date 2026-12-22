@@ -16,6 +16,9 @@ describe('a question', () => {
     expect(titleOf(asked)).toBe('Claude Code wants to delete postgres in shop / production')
     expect(askedLine(asked, now)).toBe(`Asked 2 min ago with the token “CLI on laptop”. Without an answer it is refused at ${clock(at(8))}.`)
   })
+  it('says when it is not yours to answer', () => {
+    expect(askedLine({ ...asked, canAnswer: false }, now)).toMatch(/^Your role here cannot answer this\. Asked 2 min ago/)
+  })
   it('says for how much a yes is', () => {
     expect(allowLabel(asked)).toBe('Allow Once')
     expect(allowLabel({ ...asked, forMinutes: 60 })).toBe('Allow for an Hour')
@@ -36,6 +39,6 @@ describe('an answer', () => {
   it('that never came is a no', () => {
     const a: Approval = { ...asked, state: 'expired', canAnswer: false }
     expect(titleOf(a)).toBe('Nobody Answered')
-    expect(outcomeOf(a, false, now)).toBe('After ten minutes it was refused. Nothing was changed.')
+    expect(outcomeOf(a, false, now)).toBe('So it was refused. Nothing was changed.')
   })
 })

@@ -22,7 +22,9 @@ export const allowLabel = (a: Approval) => (a.forMinutes ? 'Allow for an Hour' :
 
 /** Under the buttons: which token asks (its name is certain, the agent's is what it says of itself), and until when. */
 export function askedLine(a: Approval, now = Date.now()): string {
-  return `Asked ${relativeTime(a.createdAt, now)} with the token “${a.token}”. Without an answer it is refused at ${clockTime(a.expiresAt, { seconds: false })}.`
+  const by = `Asked ${relativeTime(a.createdAt, now)} with the token “${a.token}”.`
+  const end = `Without an answer it is refused at ${clockTime(a.expiresAt, { seconds: false })}.`
+  return a.canAnswer ? `${by} ${end}` : `Your role here cannot answer this. ${by} ${end}`
 }
 
 /** What an answer means; `here` when it was given on this page a moment ago. */
@@ -35,7 +37,8 @@ export function outcomeOf(a: Approval, here: boolean, now = Date.now()): string 
       return (a.forMinutes ? `${a.asker} can work in this database until ${clockTime(a.expiresAt, { seconds: false })}.` : `${a.asker} goes on by itself.`) + by
     case 'refused':
       return `${a.asker} is told to stop.` + by
+    // Its ten minutes were over, or its token was revoked before.
     case 'expired':
-      return 'After ten minutes it was refused. Nothing was changed.'
+      return 'So it was refused. Nothing was changed.'
   }
 }

@@ -7,6 +7,7 @@ const token = (id: string, o: Partial<APIToken> = {}): APIToken => ({
   id,
   name: id,
   prefix: 'srv_1a2b',
+  asks: true,
   role: 'member',
   projects: ['shop'],
   createdAt: '2026-01-01T00:00:00Z',

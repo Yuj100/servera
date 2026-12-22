@@ -570,6 +570,8 @@ export const api = {
   tokens: () => request<APIToken[]>('GET', '/tokens'),
   createToken: (input: Schemas['CreateTokenRequest']) =>
     request<Schemas['CreateTokenResponse']>('POST', '/tokens', { body: input }),
+  /** Whether what would lose data or open it to strangers waits for a yes (ADR 0108). */
+  updateToken: (id: UUID, input: Schemas['UpdateTokenRequest']) => request<APIToken>('PATCH', `/tokens/${id}`, { body: input }),
   deleteToken: (id: UUID) => request<void>('DELETE', `/tokens/${id}`),
   drills: (id: UUID, environmentId: UUID) =>
     request<RestoreDrill[]>('GET', `/services/${id}/backups/drills`, { query: env(environmentId) }),

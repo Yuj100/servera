@@ -57,6 +57,15 @@ describe('auditSentence', () => {
     expect(says('workspace.member.remove', 'Acme', { user: 'a1' }, { person: 'Ada' })).toBe('left the workspace')
   })
 
+  it('says a question and each of its ends', () => {
+    const d = { what: 'delete postgres in shop / production', asker: 'Claude Code', token: 'CLI on laptop' }
+    expect(says('approval.ask', undefined, d)).toBe('asked to delete postgres in shop / production')
+    expect(says('approval.allow', undefined, d)).toBe('allowed Claude Code to delete postgres in shop / production')
+    expect(says('approval.refuse', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production')
+    expect(says('approval.expire', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production, because nobody answered')
+    expect(says('token.update', 'CI', { name: 'CI', asks: false })).toBe('let token CI go ahead without asking')
+  })
+
   it('keeps a long command short', () => {
     const cmd = ['sh', '-c', 'cat /var/log/app.log | grep error | sort | uniq -c | sort -rn']
     expect(says('service.exec', 'api', { mode: 'cmd', cmd })).toMatch(/^ran sh -c cat .{30,40}… in api$/)
@@ -96,6 +105,15 @@ describe('auditDetails', () => {
     ])
     expect(of('workspace.invite', { email: 'sam@example.com', role: 'viewer' }).facts).toEqual([])
     expect(of('token.create', { name: 'CI', role: 'member', projects: [id], expiresInDays: 90 }).facts).toContainEqual(['Expires', 'After 90 days'])
+  })
+
+  it('gives a question its facts, and a token what it was made to do', () => {
+    expect(of('approval.ask', { what: 'delete postgres', asker: 'Codex', token: 'CI', facts: ['2.1 GB', '3 services use it'] }).facts).toEqual([
+      ['Facts', '2.1 GB · 3 services use it'],
+    ])
+    expect(of('approval.allow', { what: 'delete postgres', asker: 'Codex', token: 'CI', on: '' }).facts).toEqual([['Token', 'CI']])
+    expect(of('token.update', { name: 'api', asks: true }).facts).toEqual([])
+    expect(of('token.create', { name: 'api', asks: false }).facts).toEqual([['Asks first', 'No']])
   })
 
   it('shows what is no line as it is stored', () => {

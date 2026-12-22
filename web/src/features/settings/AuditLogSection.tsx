@@ -119,7 +119,7 @@ function LogRow({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void })
       <ActorMark actor={e.actor} />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span className="font-medium">{auditActor(e)}</span> {auditSentence(e)}
-        {e.project && e.targetKind !== 'project' && <span className="text-fg-muted"> in {e.project}</span>}
+        {e.project && !['project', 'approval'].includes(e.targetKind) && <span className="text-fg-muted"> in {e.project}</span>}
       </span>
       <time dateTime={e.at} title={absoluteTime(e.at)} className="shrink-0 text-fg-muted tabular-nums">
         {clockTime(e.at, { seconds: false })}

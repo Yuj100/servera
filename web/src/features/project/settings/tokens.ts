@@ -50,6 +50,9 @@ export function factsOf(t: TokenRow): string[] {
   ]
 }
 
+/** One that does what would lose data or open it to strangers without a yes (ADR 0108). One that only reads has nothing to ask. */
+export const doesNotAsk = (t: APIToken) => !t.asks && t.role !== 'viewer'
+
 /** The ways to use a new token: as it is, in a shell, in an agent's settings (its MCP server). */
 export function waysToUse(token: string, address: string): Record<'token' | 'shell' | 'agent', string> {
   const env = { SERVERA_URL: address, SERVERA_TOKEN: token }

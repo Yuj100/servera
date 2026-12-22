@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/Page'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CodeBlock, CodeTabs, CopyInline } from '@/components/ui/CopyField'
@@ -15,7 +16,15 @@ import { keys, useDeploy } from '@/lib/queries'
 import type { ServiceContext } from './ServicePage'
 
 /** S3 bucket of a bucket service in the current environment: endpoint, usage and credentials. */
-export function BucketTab({ ctx }: { ctx: ServiceContext }) {
+export function BucketTab(props: { ctx: ServiceContext }) {
+  return (
+    <Page>
+      <Bucket {...props} />
+    </Page>
+  )
+}
+
+function Bucket({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

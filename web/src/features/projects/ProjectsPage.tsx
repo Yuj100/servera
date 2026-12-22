@@ -1,11 +1,11 @@
-import { Link, useNavigate } from '@tanstack/react-router'
-import { Plus, Star } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Page } from '@/components/Page'
 import { ProjectLogo } from '@/components/ProjectLogo'
-import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { FirstApp } from '@/features/add/FirstApp'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { ProjectMap } from '@/features/project/ProjectMap'
 import { errorMessage } from '@/lib/api'
@@ -30,7 +30,6 @@ const byUse = (a: ProjectListItem, b: ProjectListItem) => Number(b.favorite) - N
 /** Projects (experience.md, "Projects"): each as its map, seen from afar, and its name. */
 export function ProjectsPage() {
   const projects = useProjects()
-  const navigate = useNavigate()
   // Links from guides and older versions open the import with #import.
   const [importOpen, setImportOpen] = useState(() => window.location.hash === '#import')
   const { current } = useWorkspace()
@@ -54,8 +53,7 @@ export function ProjectsPage() {
       ) : projects.isError ? (
         <ErrorState message={errorMessage(projects.error)} onRetry={() => void projects.refetch()} />
       ) : list.length === 0 ? (
-        <First
-          onNew={() => void navigate({ to: '/new' })}
+        <FirstApp
           // A new workspace of someone with projects elsewhere is not their first app.
           workspace={(projects.data ?? []).length > 0 ? current?.name : undefined}
         />
@@ -149,17 +147,5 @@ function StarButton({ project: p }: { project: ProjectListItem }) {
     >
       <Star className={cn('size-3.5', p.favorite && 'fill-current')} />
     </button>
-  )
-}
-
-/** An empty installation, or an empty workspace of someone with projects elsewhere: one way in. */
-function First({ onNew, workspace }: { onNew: () => void; workspace?: string }) {
-  return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center text-center animate-rise">
-      <h2 className="text-display leading-tight font-semibold tracking-[-0.025em] text-balance max-sm:text-heading">{workspace ? `Nothing in ${workspace} yet` : 'Put your first app online'}</h2>
-      <Button variant="primary" size="lg" icon={<Plus className="size-[18px]" />} className="mt-8" onClick={onNew}>
-        New Project
-      </Button>
-    </div>
   )
 }

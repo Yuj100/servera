@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight, Ellipsis } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/Page'
 import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -34,22 +35,24 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   return (
-    <Groups>
-      <Head ctx={ctx} />
-      <Failure ctx={ctx} onShowLogs={onShowLogs} />
-      {(attention?.length ?? 0) > 0 && (
-        <Group>
-          {attention!.map((a) => (
-            <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
-          ))}
-        </Group>
-      )}
-      <Reach ctx={ctx} />
-      {serves(state) && <Usage ctx={ctx} />}
-      {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
-      {serverless && serves(state) && <FunctionRequests serviceId={service.id} environmentId={ctx.environment.id} />}
-      <Replicas ctx={ctx} />
-    </Groups>
+    <Page>
+      <Groups>
+        <Head ctx={ctx} />
+        <Failure ctx={ctx} onShowLogs={onShowLogs} />
+        {(attention?.length ?? 0) > 0 && (
+          <Group>
+            {attention!.map((a) => (
+              <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
+            ))}
+          </Group>
+        )}
+        <Reach ctx={ctx} />
+        {serves(state) && <Usage ctx={ctx} />}
+        {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
+        {serverless && serves(state) && <FunctionRequests serviceId={service.id} environmentId={ctx.environment.id} />}
+        <Replicas ctx={ctx} />
+      </Groups>
+    </Page>
   )
 }
 

@@ -1,3 +1,4 @@
+import { Page } from '@/components/Page'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { InfoTip } from '@/components/ui/InfoTip'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -8,7 +9,15 @@ import type { VariablesPatch } from '@/lib/types'
 import { VariablesEditor } from '../variables/VariablesEditor'
 import type { ServiceContext } from './ServicePage'
 
-export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
+export function VariablesTab(props: { ctx: ServiceContext }) {
+  return (
+    <Page>
+      <Variables {...props} />
+    </Page>
+  )
+}
+
+function Variables({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const q = useVariables(service.id, envId)

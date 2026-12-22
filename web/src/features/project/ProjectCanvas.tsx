@@ -12,8 +12,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { LayoutDashboard, Maximize, Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/Button'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { EmptyProject } from '@/features/add/EmptyProject'
 import { api } from '@/lib/api'
 import { keys, useUpdateService } from '@/lib/queries'
 import type { CanvasService, Connection } from '@/lib/types'
@@ -158,13 +158,7 @@ export function ProjectCanvas({
             <RefitOnResize />
             {services.length > 0 && <Zoom />}
           </ReactFlow>
-          {services.length === 0 && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <Button variant="primary" size="lg" className="pointer-events-auto animate-rise" icon={<Plus className="size-[18px]" />} onClick={onCreate}>
-                Add Your First Service
-              </Button>
-            </div>
-          )}
+          {services.length === 0 && <EmptyProject projectId={projectId} environmentId={environmentId} />}
           <MenuRoot open={!!menu} onOpenChange={(o) => !o && setMenu(null)}>
             <MenuTrigger asChild>
               <span aria-hidden className="fixed size-0" style={{ left: menu?.x, top: menu?.y }} />

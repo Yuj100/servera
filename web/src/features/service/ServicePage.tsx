@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Closer } from '@/components/Closer'
-import { Page } from '@/components/Page'
 import { openPlace, servicePlaces, type ServiceTab } from '@/lib/places'
 import { pendingChanges } from '@/lib/pending'
 import { useDeployChanges } from '@/lib/queries'
@@ -10,6 +9,7 @@ import { useIsProjectAdmin } from '@/lib/workspace'
 import { DatabaseTab } from '../database/DatabaseTab'
 import { CodeTab } from '../functions/CodeTab'
 import { BackupsTab } from './BackupsTab'
+import { BucketOverview } from './BucketOverview'
 import { BucketTab } from './BucketTab'
 import { ChangesBar } from './ChangesBar'
 import { DeploymentSheet, DeploymentsTab } from './DeploymentsTab'
@@ -107,6 +107,7 @@ export function ServicePage({
       },
     )
 
+  // Each place brings its own page: how wide it is and how it scrolls is its business.
   const page = () => {
     switch (place) {
       case 'files':
@@ -118,39 +119,15 @@ export function ServicePage({
       case 'logs':
         return <LogsTab ctx={ctx} />
       case 'deployments':
-        return (
-          <Page>
-            <DeploymentsTab ctx={ctx} onOpen={onDeploymentChange} />
-          </Page>
-        )
+        return <DeploymentsTab ctx={ctx} onOpen={onDeploymentChange} />
       case 'variables':
-        return (
-          <Page>
-            <VariablesTab ctx={ctx} />
-          </Page>
-        )
+        return <VariablesTab ctx={ctx} />
       case 'backups':
-        return (
-          <Page>
-            <BackupsTab ctx={ctx} />
-          </Page>
-        )
+        return <BackupsTab ctx={ctx} />
       case 'settings':
-        return (
-          <Page>
-            <SettingsTab ctx={ctx} onDeleted={onClose} />
-          </Page>
-        )
+        return <SettingsTab ctx={ctx} onDeleted={onClose} />
       default:
-        return (
-          <Page>
-            {isBucket ? (
-              <BucketTab ctx={ctx} />
-            ) : (
-              <OverviewTab ctx={ctx} onShowLogs={() => onTabChange('logs')} />
-            )}
-          </Page>
-        )
+        return isBucket ? <BucketOverview ctx={ctx} /> : <OverviewTab ctx={ctx} onShowLogs={() => onTabChange('logs')} />
     }
   }
 

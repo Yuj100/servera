@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/Page'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { GitProviderMark } from '@/components/GitProviderMark'
@@ -79,7 +80,15 @@ type SectionDef = { id: string; title: string; icon: ReactNode; danger?: boolean
  * Deploy, Scale, Storage, …), with a filter and a jump bar on top. Optional settings stay folded
  * until used; edits collect in one draft that is saved together and applies on the next deploy.
  */
-export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
+export function SettingsTab(props: { ctx: ServiceContext; onDeleted: () => void }) {
+  return (
+    <Page>
+      <ServiceSettings {...props} />
+    </Page>
+  )
+}
+
+function ServiceSettings({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
   const { service } = ctx.node
   const config = useServiceConfig(service.id, ctx.environment.id)
   if (service.kind === 'bucket') {

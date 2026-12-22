@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, Cloud, CloudAlert, CloudOff, CloudUpload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/Page'
 import { StatusDot } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -36,7 +37,15 @@ const IMPORT_SOURCES: Record<string, ImportSource | undefined> = {
   redis: { placeholder: 'redis://default:password@host:port', railwayVariable: 'REDIS_PUBLIC_URL' },
 }
 
-export function BackupsTab({ ctx }: { ctx: ServiceContext }) {
+export function BackupsTab(props: { ctx: ServiceContext }) {
+  return (
+    <Page>
+      <Backups {...props} />
+    </Page>
+  )
+}
+
+function Backups({ ctx }: { ctx: ServiceContext }) {
   const { service, config } = ctx.node
   const envId = ctx.environment.id
   // When a backup was requested; polling continues until it shows up as finished.

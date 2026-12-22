@@ -1,5 +1,6 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
@@ -82,6 +83,7 @@ export function AppShell() {
           <Outlet />
         </main>
         {projectId ? <ProjectBar projectId={projectId} /> : <HomeBar />}
+        <WindowDrop projectId={projectId} />
       </div>
       <Suspense>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}

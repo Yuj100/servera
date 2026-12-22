@@ -2,6 +2,7 @@ import * as RT from '@radix-ui/react-tabs'
 import { Ban, ChevronRight, Container, Ellipsis, ExternalLink, RotateCcw, Rocket, ScrollText, Square, Undo2 } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/Page'
 import { GitHubMark, ServiceIcon } from '@/components/ServiceIcon'
 import { GitProviderMark } from '@/components/GitProviderMark'
 import { Button } from '@/components/ui/Button'
@@ -235,7 +236,15 @@ const statusWord: Record<string, { text: string; className: string } | undefined
 const PAGE = 30
 
 /** The deployments as a timeline: grouped by day, newest first, the exceptions in words. */
-export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (id: string) => void }) {
+export function DeploymentsTab(props: { ctx: ServiceContext; onOpen: (id: string) => void }) {
+  return (
+    <Page>
+      <Deployments {...props} />
+    </Page>
+  )
+}
+
+function Deployments({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (id: string) => void }) {
   const { service } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const actions = useDeploymentActions(ctx)

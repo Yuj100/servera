@@ -1,7 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { FileCode2 } from 'lucide-react'
-import { toast } from 'sonner'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { MarkLoader } from '@/app/Logo'
 import { projectRoute, type ProjectSearch } from '@/app/router'
 import { useWindowActions } from '@/app/windowActions'
@@ -14,7 +12,6 @@ import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { ServicePage } from '../service/ServicePage'
 import { VolumePage } from '../volume/VolumePage'
-import { COMPOSE_HANDOFF } from '../compose/composeText'
 import { Approach } from './Approach'
 import { MigrationPanel } from './MigrationPanel'
 import { PendingChangesBar } from './PendingChangesBar'
@@ -31,7 +28,6 @@ export function ProjectPage() {
     if (workspaceId) setCurrentWorkspace(workspaceId)
   }, [workspaceId])
   const { add } = useWindowActions()
-  const [dropping, setDropping] = useState(false)
 
   const environments = useMemo(() => project.data?.environments ?? [], [project.data])
   const env =
@@ -79,41 +75,7 @@ export function ProjectPage() {
         className="absolute inset-0"
         style={stageStyle()}
         inert={!!openKey}
-        onDragOver={(e) => {
-          if (!env || !Array.from(e.dataTransfer.items).some((i) => i.kind === 'file')) return
-          e.preventDefault()
-          setDropping(true)
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDropping(false)
-        }}
-        onDrop={(e) => {
-          setDropping(false)
-          const f = e.dataTransfer.files[0]
-          if (!f) return
-          e.preventDefault()
-          if (!/\.ya?ml$/i.test(f.name)) {
-            toast.error('Drop a Compose file (.yml or .yaml) to import its services')
-            return
-          }
-          // The import page previews it; nothing is created until Import there.
-          void f.text().then((text) => {
-            sessionStorage.setItem(COMPOSE_HANDOFF, text)
-            void navigate({ to: '/import/compose', search: { project: projectId } })
-          })
-        }}
       >
-        {dropping && (
-          <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-panel bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] shadow-[inset_0_0_0_2px_var(--accent)] animate-fade-in">
-            <div className="flex items-center gap-3 rounded-card bg-material px-5 py-3.5 shadow-float backdrop-blur-xl">
-              <FileCode2 className="size-5 text-accent" aria-hidden />
-              <div>
-                <p className="text-lead font-semibold">Drop a Compose file</p>
-                <p className="text-caption text-fg-muted">Its services are previewed here before anything is created</p>
-              </div>
-            </div>
-          </div>
-        )}
         {env && (
           <div className="pointer-events-none absolute top-16 right-3 left-3 z-20 flex flex-col items-stretch sm:right-auto sm:left-4 sm:items-start">
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />

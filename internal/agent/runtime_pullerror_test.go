@@ -31,7 +31,7 @@ func TestPullErrorExplainsARefusedPull(t *testing.T) {
 	}
 	for _, tc := range cases {
 		err := pullError("ghcr.io/acme/api:1", tc.private, errors.New(tc.msg))
-		if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "Settings → Registries") {
+		if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "Settings → Sources") {
 			t.Errorf("%q (private %v): got %v", tc.msg, tc.private, err)
 		}
 		if !strings.Contains(err.Error(), tc.msg) {

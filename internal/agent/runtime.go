@@ -734,10 +734,10 @@ func pullError(ref string, private bool, err error) error {
 			"or pick a tag or image built for %s", ref, goruntime.GOARCH, goruntime.GOARCH)
 	case refusedPull(msg) && private:
 		return fmt.Errorf("the registry refused the saved credentials for %s, or they cannot read it: check them under "+
-			"Settings → Registries (%w)", ref, err)
+			"Settings → Sources (%w)", ref, err)
 	case refusedPull(msg):
 		return fmt.Errorf("%s is private or does not exist: if it is private, add the registry's credentials under "+
-			"Settings → Registries (%w)", ref, err)
+			"Settings → Sources (%w)", ref, err)
 	}
 	return fmt.Errorf("pull %s: %w", ref, err)
 }

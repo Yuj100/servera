@@ -30,7 +30,8 @@ export function Groups({ children, className }: { children: ReactNode; className
   return <div className={cn('flex flex-col gap-10', className)}>{children}</div>
 }
 
-const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left'
+// With a small button or ⋯ in it, and its hairline, a row is 52 px too.
+const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-[9.5px] text-left'
 // The pane cuts off what stands out of it, so the ring of its rows is drawn inside, round as its corners.
 const pressable =
   'transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-3 [&>:focus-visible]:rounded-card [&>:focus-visible]:-outline-offset-3'
@@ -80,7 +81,7 @@ export function Row({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-medium">{title}</span>
         {note && (
-          <span className={cn('mt-0.5 block text-caption break-words', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
+          <span className={cn('mt-0.5 block text-caption text-pretty break-words', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
             {note}
           </span>
         )}
@@ -106,7 +107,7 @@ export function Row({
     )
   if (to || onPress) {
     // The menu is not inside the link: a row has one thing to press and one beside it.
-    const press = cn('flex min-w-0 flex-1 items-center gap-4 py-2.5 pl-5', menu ? 'pr-2' : 'pr-5')
+    const press = cn('flex min-w-0 flex-1 items-center gap-4 py-2.5 pl-5', menu || children ? 'pr-4' : 'pr-5')
     return (
       <div className={cn('flex min-h-[52px] items-stretch', pressable, className)}>
         {to ? (
@@ -121,7 +122,7 @@ export function Row({
           </button>
         )}
         {(children || more) && (
-          <span className="flex shrink-0 items-center gap-2 pr-5">
+          <span className="flex shrink-0 items-center gap-4 pr-5">
             {children}
             {more}
           </span>
@@ -138,18 +139,57 @@ export function Row({
   )
 }
 
-/** A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the 20 px of the rows' own, so the words line up. */
-export function ActionRow({ icon, children, onPress, danger, disabled }: { icon?: ReactNode; children: ReactNode; onPress: () => void; danger?: boolean; disabled?: boolean }) {
-  return (
+/**
+ * A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the
+ * 20 px of the rows' own, so the words line up. At its `end` is what can be done with the whole list.
+ */
+export function ActionRow({
+  icon,
+  children,
+  onPress,
+  danger,
+  disabled,
+  end,
+}: {
+  icon?: ReactNode
+  children: ReactNode
+  onPress: () => void
+  danger?: boolean
+  disabled?: boolean
+  end?: ReactNode
+}) {
+  const button = (
     <button
       type="button"
       onClick={onPress}
       disabled={disabled}
-      className={cn(row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
+      className={cn(end ? 'flex min-w-0 flex-1 items-center gap-4 pl-5 text-left' : row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
     >
       {icon}
       {children}
     </button>
+  )
+  if (!end) return button
+  return (
+    <div className="relative flex min-h-[52px] items-stretch">
+      {button}
+      <span className="flex shrink-0 items-center pr-5">{end}</span>
+    </div>
+  )
+}
+
+/** An ActionRow that asks which one first: "Add Address" opens a menu of the kinds there are. */
+export function ActionMenu({ icon, children, menu }: { icon?: ReactNode; children: ReactNode; menu: ReactNode }) {
+  return (
+    <MenuRoot>
+      <MenuTrigger asChild>
+        <button type="button" className={cn(row, pressable, 'text-body font-medium text-fg-muted hover:text-fg data-[state=open]:bg-surface-2/70 data-[state=open]:text-fg [&>svg]:mx-px [&>svg]:size-[18px]')}>
+          {icon}
+          {children}
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start">{menu}</MenuContent>
+    </MenuRoot>
   )
 }
 
@@ -183,18 +223,26 @@ export function SettingsFrame({
   const page = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
-    // On a phone the list is a row, and the current word may be out of it.
+    // On a phone the list is a row, and the current word may be out of it: also once a tablet is turned.
     const row = list.current
     const on = row?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (row && on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
+    if (!row || !on) return
+    const show = () => row.scrollWidth > row.clientWidth && row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
+    show()
+    const turned = new ResizeObserver(show)
+    turned.observe(row)
+    return () => turned.disconnect()
   }, [pane])
   return (
-    <div ref={page} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
+    // After each navigation the router scrolls an element to where it was before, found by this name: a new
+    // pane is another element to it, and the one that Back leads to is the same again.
+    <div ref={page} data-scroll-restoration-id={pane} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
       <div className="mx-auto flex w-full max-w-[976px] flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14">
         <nav
           ref={list}
+          data-scroll-restoration-id={`${pane}/words`}
           aria-label={label}
-          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
+          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 max-md:fade-more [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
         >
           {items.map((i) => (
             <Link
@@ -252,14 +300,16 @@ export function Dot({ tone, label, className }: { tone: Tone; label?: string; cl
  * quiet circle when they have none. The size comes from the className, the same for both.
  */
 export function Initials({ name, src, className }: { name: string; src?: string; className?: string }) {
+  // cn only joins, so a second size next to the first would not win over it.
+  const size = !/\bsize-/.test(className ?? '') && 'size-9'
   if (src) {
-    return <img src={src} alt="" draggable={false} className={cn('size-9 shrink-0 rounded-full bg-surface-3 object-cover', className)} />
+    return <img src={src} alt="" draggable={false} className={cn(size, 'shrink-0 rounded-full bg-surface-3 object-cover', className)} />
   }
   // An email address gives its first letter only; a name its first two words' initials.
   const parts = name.includes('@') ? [name.trim()] : name.trim().split(/[\s._-]+/).filter(Boolean)
   const text = ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[1][0] : '')).toUpperCase()
   return (
-    <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
+    <span aria-hidden className={cn(size, 'flex shrink-0 items-center justify-center rounded-full bg-surface-3 text-caption font-semibold text-fg-muted', className)}>
       {text}
     </span>
   )

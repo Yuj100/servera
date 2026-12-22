@@ -53,7 +53,7 @@ func TestCLILoginFromPhone(t *testing.T) {
 	}
 	start := func() cliLoginStartResponse {
 		t.Helper()
-		rec := call(http.MethodPost, "/api/v1/cli/login", "", map[string]string{"client": "laptop"})
+		rec := call(http.MethodPost, "/api/v1/cli/login", "", map[string]string{"client": "laptop.local", "agent": "Claude Code"})
 		var out cliLoginStartResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != http.StatusCreated || err != nil {
 			t.Fatalf("start: %d %s", rec.Code, rec.Body)
@@ -81,9 +81,13 @@ func TestCLILoginFromPhone(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); rec.Code != http.StatusOK || err != nil || got.Token == "" {
 		t.Fatalf("the CLI gets its token: %d %s", rec.Code, rec.Body)
 	}
+	var name string
 	var expires *time.Time
-	if err := store.db.QueryRow(ctx, `SELECT expires_at FROM api_tokens WHERE token_hash=$1`, hashToken(got.Token)).Scan(&expires); err != nil {
+	if err := store.db.QueryRow(ctx, `SELECT name, expires_at FROM api_tokens WHERE token_hash=$1`, hashToken(got.Token)).Scan(&name, &expires); err != nil {
 		t.Fatal(err)
+	}
+	if name != "Claude Code on laptop" {
+		t.Errorf("the token is named %q, not after the agent that signed in", name)
 	}
 	if expires == nil || expires.After(phoneExpires.Add(time.Second)) {
 		t.Fatalf("the CLI's token outlives the phone's: %v, phone %v", expires, phoneExpires)

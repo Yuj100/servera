@@ -1,29 +1,112 @@
 import { describe, expect, it } from 'vitest'
-import { auditActor, auditSentence } from './auditLog'
-import type { AuditEntry } from './types'
+import { AUDIT_KINDS, auditActor, auditDetails, auditSentence } from './auditLog'
+import type { AuditActor, AuditEntry } from './types'
 
-const entry = (action: string, targetName = '', actor: Partial<AuditEntry['actor']> = {}): AuditEntry =>
-  ({ id: 'x', at: '', action, targetKind: '', targetName, data: {}, actor: { kind: 'user', name: 'Ada', ...actor } }) as AuditEntry
+const ADA: AuditActor = { id: 'a1', kind: 'session', name: 'Ada', email: 'ada@example.com' }
+
+const entry = (action: string, over: Partial<AuditEntry> = {}): AuditEntry => ({
+  id: 'e1',
+  at: '2026-07-01T10:00:00Z',
+  action,
+  actor: ADA,
+  targetKind: action.split('.')[0],
+  data: {},
+  ...over,
+})
+
+const says = (action: string, targetName?: string, data: unknown = {}, over: Partial<AuditEntry> = {}) => auditSentence(entry(action, { targetName, data, ...over }))
 
 describe('auditSentence', () => {
-  it('reads common actions by rule', () => {
-    expect(auditSentence(entry('service.create', 'api'))).toBe('created service api')
-    expect(auditSentence(entry('domain.delete', 'shop.example.com'))).toBe('deleted domain shop.example.com')
-    expect(auditSentence(entry('node.update', 'node2'))).toBe('changed server node2')
+  it('says what was done to what', () => {
+    expect(says('deployment.create', 'api')).toBe('deployed api')
+    expect(says('service.create', 'api')).toBe('created service api')
+    expect(says('service.config.update', 'api', { config: {} })).toBe('changed the settings of api')
+    expect(says('service.restore', 'api')).toBe('put back service api')
+    expect(says('changes.deploy', 'production', { services: 3 })).toBe('deployed the changes of 3 services in production')
+    expect(says('tcp_proxy.create', undefined, { applicationPort: 5432, publicPort: 15432 })).toBe('opened port 15432 to the internet')
+    expect(says('service.delete', 'api', { name: 'api', with: 'db' })).toBe('deleted service api with db')
   })
-  it('has whole sentences where the rule would read badly', () => {
-    expect(auditSentence(entry('variables.update', 'api'))).toBe('changed the variables of api')
-    expect(auditSentence(entry('database.standby.add', 'Postgres'))).toBe('added a standby to Postgres')
-    expect(auditSentence(entry('settings.smtp'))).toBe('changed the email server')
+
+  it('names the provider that people sign in with; entries from before it was kept say less', () => {
+    expect(says('signin.scim.token.delete', undefined, { provider: 'Okta' })).toBe('turned off SCIM for Okta')
+    expect(says('signin.scim.token.delete', undefined, { id: 'p1' })).toBe('turned off SCIM')
+    expect(says('signin.provider.delete', undefined, { id: 'p1', name: 'Okta' })).toBe('removed Okta from signing in')
+    expect(says('signin.provider.delete', undefined, { id: 'p1' })).toBe('removed a way to sign in')
   })
+
+  it('has words for what has no name, or no longer has one', () => {
+    expect(says('volume.delete')).toBe('deleted a volume')
+    expect(says('deployment.create')).toBe('deployed a deleted service')
+    expect(says('monitor.delete')).toBe('removed an alert')
+    expect(says('device.revoke')).toBe('signed out an app')
+  })
+
+  it('names one variable and counts several', () => {
+    expect(says('variables.update', 'api', { set: ['API_KEY'], remove: null, seal: null })).toBe('set the variable API_KEY of api')
+    expect(says('variables.update', 'api', { set: ['API_KEY'], seal: ['API_KEY'] })).toBe('set the variable API_KEY of api')
+    expect(says('variables.update', 'api', { remove: ['OLD'] })).toBe('removed the variable OLD of api')
+    expect(says('variables.update', 'api', { set: ['A', 'B'], remove: ['C'] })).toBe('changed 3 variables of api')
+    expect(says('variables.update', 'api', { set: [], remove: null })).toBe('changed the variables of api')
+    expect(says('shared_variables.update', 'production', { set: ['REGION'] })).toBe('set the shared variable REGION of production')
+  })
+
+  it('names the person it was about', () => {
+    expect(says('workspace.invite', 'Acme', { email: 'sam@example.com', role: 'admin' })).toBe('invited sam@example.com as an admin')
+    expect(says('workspace.member.role', 'Acme', { user: 'u2', role: 'member' }, { person: 'Sam' })).toBe('made Sam a member')
+    expect(says('workspace.member.remove', 'Acme', { user: 'u2' }, { person: 'Sam' })).toBe('removed Sam')
+    expect(says('workspace.member.remove', 'Acme', { user: 'a1' }, { person: 'Ada' })).toBe('left the workspace')
+  })
+
+  it('keeps a long command short', () => {
+    const cmd = ['sh', '-c', 'cat /var/log/app.log | grep error | sort | uniq -c | sort -rn']
+    expect(says('service.exec', 'api', { mode: 'cmd', cmd })).toMatch(/^ran sh -c cat .{30,40}… in api$/)
+    expect(says('service.exec', 'api', { mode: 'shell', cmd: null })).toBe('opened a shell in api')
+  })
+
   it('still says something for an action it does not know', () => {
-    expect(auditSentence(entry('widget.frobnicate', 'w1'))).toBe('frobnicate widget w1')
+    expect(says('widget.create', 'w1')).toBe('created widget w1')
+    expect(says('widget.paint_over', 'w1')).toBe('did widget paint over on w1')
   })
 })
 
 describe('auditActor', () => {
-  it('names who did it, and how', () => {
-    expect(auditActor(entry('x', '', { kind: 'token' }))).toBe('Ada (API token)')
-    expect(auditActor(entry('x', '', { kind: 'system', name: '' }))).toBe('Servera')
+  const by = (actor: Partial<AuditActor>) => auditActor(entry('x', { actor: { ...ADA, ...actor } }))
+
+  it('names a person, a token by its own name, and Servera', () => {
+    expect(by({})).toBe('Ada')
+    expect(by({ kind: 'device', token: 'iPhone' })).toBe('Ada')
+    expect(by({ kind: 'token', token: 'Claude Code on laptop' })).toBe('Claude Code on laptop')
+    expect(by({ kind: 'token' })).toBe('Ada’s token')
+    expect(by({ kind: 'system', name: '' })).toBe('Servera')
+  })
+})
+
+describe('auditDetails', () => {
+  const id = '01a2b3c4-0000-7000-8000-000000000000'
+  const of = (action: string, data: unknown) => auditDetails(entry(action, { targetName: 'api', data }))
+
+  it('lists what the sentence does not say', () => {
+    expect(of('variables.update', { environment: id, set: ['A', 'B'], remove: ['C'], seal: null }).facts).toEqual([
+      ['Set', 'A, B'],
+      ['Removed', 'C'],
+    ])
+    expect(of('auth.login', { ip: '192.0.2.1', twoStep: 'app' }).facts).toEqual([
+      ['IP address', '192.0.2.1'],
+      ['Second step', 'A code from their app'],
+    ])
+    expect(of('workspace.invite', { email: 'sam@example.com', role: 'viewer' }).facts).toEqual([])
+    expect(of('token.create', { name: 'CI', role: 'member', projects: [id], expiresInDays: 90 }).facts).toContainEqual(['Expires', 'After 90 days'])
+  })
+
+  it('shows what is no line as it is stored', () => {
+    expect(of('service.config.update', { environment: id, config: { replicas: 2 } })).toEqual({ facts: [], more: '{\n  "config": {\n    "replicas": 2\n  }\n}' })
+    expect(of('service.delete', null)).toEqual({ facts: [], more: undefined })
+  })
+})
+
+describe('AUDIT_KINDS', () => {
+  it('has each kind of action once', () => {
+    const actions = AUDIT_KINDS.flatMap((k) => k.actions)
+    expect(new Set(actions).size).toBe(actions.length)
   })
 })

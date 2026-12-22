@@ -100,7 +100,7 @@ func (s *Server) runVolumeBackup(ctx context.Context, sv Service, envID uuid.UUI
 		status, detail := "uploaded", ""
 		if res.OffsiteError != "" {
 			status, detail = "failed", res.OffsiteError
-			s.emitBackupFailed(b, "the backup succeeded but its off-site copy failed (will retry): "+res.OffsiteError)
+			s.emitBackupFailed(b, "the backup succeeded, but copying it elsewhere failed and is tried again: "+res.OffsiteError)
 		}
 		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
 	}

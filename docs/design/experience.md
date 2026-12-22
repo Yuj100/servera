@@ -4,8 +4,8 @@ This document is the source of truth for how Servera looks, reads and behaves, i
 Mac app and the iPhone app. Every screen, control and sentence should be explainable from it. When
 the code and this document disagree, one of them is wrong.
 
-What each app does in its own way (menus, sheets, gestures) is in the apps' repository:
-`docs/mac-design.md` and `docs/iphone-design.md`. Everything not named there is the same.
+What the Mac and the iPhone app do in their own way (menus, sheets, gestures) is in the apps'
+repository, in `docs/design.md`. Everything not named there is the same.
 
 ## What Servera is to the person using it
 
@@ -65,7 +65,8 @@ reach: in a menu, a dialog, Search, or a guide.
    dialog where it is decided, or in a guide.
 5. **A row is one line.** A second one is for a problem, or for what tells two rows apart. What can
    be done to a row is in its menu (⋯), not a line of icons; one action may stand beside it when it
-   is what the row is for.
+   is what the row is for. A list ends with what can be done to the list: **+ Add …**, and at the end
+   of that row its menu. Nothing stands above the list for it.
 6. **A heading only when there are two things to tell apart.** One list needs none.
 7. **One primary button on a page**, and none where nothing has to be done.
 8. **Empty says one line** and offers the first step.
@@ -119,8 +120,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
   and travels to the next. 1 to 9 choose them by the order they stand in.
 - **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state
   control, the account.
-- **On a phone** the places float at the foot of the window, where the thumb is, and an arrow stands
-  in the logo's place inside a service.
+- **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
+  home an arrow back stands in the logo's place.
 - **A page has no title of its own**: the bar names it.
 
 **Search** finds every project, service, page and setting, and does what can be done to them. It is
@@ -184,8 +185,8 @@ whom. A deploy is the one thing that comes alive on it.
 
 - **A card** has the logo, the name, one line, and its dot. The line is the most important thing to
   know about the service, one of these in this order: what it is doing ("Building · 0:42"), what is
-  wrong ("Down"), what a person should see to, what waits ("2 changes"), its address. A healthy
-  service without an address has only its name. All cards have one height (280 by 80).
+  wrong ("It ran out of memory"), what a person should see to, what waits ("2 changes"), its address.
+  A healthy service without an address has only its name. All cards have one height (280 by 80).
 - **The pulse** is a pale shape along the foot of a card: the requests of the last hour. A service
   that answers none has none, and it carries no figure.
 - **A volume** hangs under its service's card as a strip with its size, and opens like a card.
@@ -197,6 +198,10 @@ whom. A deploy is the one thing that comes alive on it.
   **Deploy**. It stands at the same place in a service, for that service alone.
 - **Arranging, showing everything and adding** are in the map's own menu (a right-click) and in
   Search. The zoom is a small pill at the bottom left, there only while the pointer is over the map.
+- **From further away** a card says less, in letters that can still be read: its logo and name, then
+  the name alone, then the logo. One with trouble keeps an edge in its colour.
+- **A finger** moves the map, wherever it starts. Held on a card or on the ground it opens the menu,
+  and going on from there takes the card along.
 
 ### A service
 
@@ -224,9 +229,10 @@ The level comes from the line itself, never from the stream it was written to. I
 by itself and stops while someone reads further up. Apps with a domain switch between **Output** and
 **Requests**; downloading is in the menu.
 
-**Variables** is a list of names and values; values are masked, a click shows one, references are
-chips. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
-ones Servera provides are one folded row.
+**Variables** is a list of names and values; values are masked and a click shows one. A reference
+shows where it leads: the mark and name of the service it comes from, or the globe of the shared
+ones. **Add Variable** stands at its end, with the menu for all of them (editing as text, copying,
+showing). The ones Servera provides are one folded row.
 
 **Settings** has the form of all settings (below). A field that was changed raises the pill of what
 waits for a deploy.
@@ -257,8 +263,8 @@ histogram, grey, with errors in red. A line opens its detail beside the list; ex
 ### Servers
 
 With one server, Servers opens that server. With more, a row each: its name, and CPU, memory and disk
-as meters; its state only when it is not simply online. Problems come first. **Add Server** stands
-above them. Meters are neutral and turn red only past 90 %, with the figure red too.
+as meters; its state only when it is not simply online. Problems come first. **Add Server** ends the
+list. Meters are neutral and turn red only past 90 %, with the figure red too.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and
@@ -521,8 +527,9 @@ star is filled in the text's colour.
 - **What floats is opaque** (`surface`): dialogs, popovers with content, the cards on the map. Glass is
   for what lies over moving things: menus, the pills at the foot of the window.
 - **Icons stand bare**: no tile, no tinted circle.
-- **Corners**: 8 (chip), 12 (field, a row's highlight), 16 (menu), 20 (card, pane), 28 (dialog).
-  Buttons, tabs, search and everything as high as a button are round.
+- **Corners**: 5 (the box of a tick, which more would make a circle), 8 (chip), 12 (field, a row's
+  highlight), 16 (menu), 20 (card, pane), 28 (dialog). Buttons, tabs, search and everything as high as
+  a button are round.
 - **Shadows**: `card` (on the map), `raised` (a control on its ground), `float` (menus, pills, toasts),
   `sheet` (dialogs, and a card while it grows). Nothing else has one.
 
@@ -582,6 +589,8 @@ wait.
   into a drawn check and what happened ("Saved", "Backed Up"), then returns.
 - **New rows mark their place** once (1.8 s); **removed rows leave in place** (160 ms) and the rest
   close up.
+- **A double click is one press.** What opens, or slides into the place of what was pressed, does not
+  take the second half.
 - **Results stay on their object**: a channel's test shows on its row ("Delivered in 120 ms" or the
   error).
 - **Toasts** are for what happens away from where you are, and for Put Back. Bottom right, on the

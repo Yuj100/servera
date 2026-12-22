@@ -27,7 +27,7 @@ test('says what to do with it next', async () => {
 
 test.each([
   ['refuses', { clipboard: { writeText: () => Promise.reject(new Error('NotAllowedError')) } }],
-  ['has no clipboard on a page without HTTPS', {}],
+  ['offers no way to', {}],
 ])('says it could not copy when the browser %s', async (_why, navigator) => {
   vi.stubGlobal('navigator', navigator)
   expect(await copyText('GET /', 'Message')).toBe(false)

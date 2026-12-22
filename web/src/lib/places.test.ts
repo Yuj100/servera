@@ -4,6 +4,7 @@ import { projectPane, serviceTab, settingsPane } from './places'
 test('old addresses lead to where things are now', () => {
   expect(settingsPane('github')).toBe('sources')
   expect(settingsPane('audit')).toBe('activity')
+  expect(settingsPane('tokens')).toBe('agents')
   expect(settingsPane('backups')).toBe('backups')
   expect(settingsPane(undefined)).toBe('you')
   expect(settingsPane('nonsense')).toBe('you')

@@ -1,26 +1,29 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import * as DM from '@radix-ui/react-dropdown-menu'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, Keyboard, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
-import { MenuContent, MenuItem, MenuLabel, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { api } from '@/lib/api'
+import { BookOpen, Building2, Keyboard, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
+import type { KeyboardEvent } from 'react'
+import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
+import { segment, segmentRow, Thumb } from '@/components/ui/Tabs'
+import { useMarker } from '@/components/ui/useMarker'
 import { cn } from '@/lib/cn'
+import { GUIDES } from '@/lib/guides'
 import { meQuery } from '@/lib/queries'
-import { forgetSignInProvider } from '@/lib/signIn'
 import { useTheme, type ThemePreference } from '@/lib/theme'
+import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
+import { useSignOut } from './useSignOut'
 import { useWindowActions } from './windowActions'
 
-const themeIcons: Record<ThemePreference, typeof Sun> = { dark: Moon, light: Sun, system: Monitor }
-const themeNames: Record<ThemePreference, string> = { light: 'Light', dark: 'Dark', system: 'Automatic' }
-
-/** Who is signed in: the look of the window, the shortcuts, signing out. */
-export function AccountMenu({ side = 'right', className }: { side?: 'right' | 'bottom'; className?: string }) {
+/** Who is signed in, and what is theirs in every window. */
+export function AccountMenu({ projectId }: { projectId?: string }) {
   const { shortcuts } = useWindowActions()
-  const { data } = useQuery(meQuery)
-  const { preference, setPreference } = useTheme()
-  const qc = useQueryClient()
+  const user = useQuery(meQuery).data?.user
+  const { current, workspaces } = useWorkspace()
   const navigate = useNavigate()
-  const name = data?.user.name || data?.user.email || 'Account'
-  const initials = (data?.user.name || data?.user.email || '?')
+  const signOut = useSignOut()
+  const name = user?.name || user?.email || 'Account'
+  const initials = name
     .split(/[\s@.]+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -28,51 +31,92 @@ export function AccountMenu({ side = 'right', className }: { side?: 'right' | 'b
     .join('')
   return (
     <MenuRoot>
-      <MenuTrigger
-        aria-label="Account and appearance"
-        title={name}
-        className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', className)}
-      >
-        {data?.user.avatar ? (
-          <img src={data.user.avatar} alt="" draggable={false} className="size-7 shrink-0 rounded-full bg-surface-3 object-cover" />
+      <MenuTrigger aria-label="Account" title={name} className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
+        {user?.avatar ? (
+          <img src={user.avatar} alt="" draggable={false} className="size-7 rounded-full bg-surface-3 object-cover" />
         ) : (
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fg text-micro font-semibold text-bg">
-            {initials}
-          </span>
+          <span className="flex size-7 items-center justify-center rounded-full bg-fg text-micro font-semibold text-bg">{initials}</span>
         )}
       </MenuTrigger>
-      <MenuContent side={side} className="min-w-56">
-        <MenuItem icon={<UserRound />} onSelect={() => void navigate({ to: '/settings/$pane', params: { pane: 'you' } })}>
-          {name}
-        </MenuItem>
+      <MenuContent className="w-60">
+        <MenuLink icon={<UserRound />} href="/settings/you">
+          <span className="truncate">{name}</span>
+        </MenuLink>
         <MenuSeparator />
-        <MenuLabel>Appearance</MenuLabel>
-        {(['light', 'dark', 'system'] as const).map((t) => {
-          const I = themeIcons[t]
-          return (
-            <MenuItem key={t} icon={<I />} onSelect={() => setPreference(t)}>
-              <span className="flex-1">{themeNames[t]}</span>
-              {preference === t && <Check className="size-3.5" />}
-            </MenuItem>
-          )
-        })}
+        {/* Outside a project the path names the workspace, and is the menu of the others. */}
+        {projectId && workspaces.length > 1 && (
+          <>
+            {workspaces.map((w) => (
+              <MenuItem
+                key={w.id}
+                icon={w.logo ? <img src={w.logo} alt="" className="size-4 rounded object-cover" /> : <Building2 />}
+                onSelect={() => {
+                  setCurrentWorkspace(w.id)
+                  void navigate({ to: '/' })
+                }}
+              >
+                <span className="truncate">{w.name}</span>
+                {w.id === current?.id && <MenuCheck />}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+          </>
+        )}
+        <Appearance />
+        <div className="max-md:hidden">
+          <MenuItem icon={<Keyboard />} onSelect={shortcuts}>
+            Keyboard Shortcuts
+          </MenuItem>
+        </div>
+        <MenuLink icon={<BookOpen />} href={GUIDES} newTab>
+          Guides
+        </MenuLink>
         <MenuSeparator />
-        <MenuItem icon={<Keyboard />} onSelect={shortcuts}>
-          Keyboard Shortcuts
-        </MenuItem>
-        <MenuItem
-          icon={<LogOut />}
-          onSelect={() => {
-            forgetSignInProvider()
-            void api.logout().finally(() => {
-              qc.clear()
-              void navigate({ to: '/login', search: { redirect: undefined } })
-            })
-          }}
-        >
+        <MenuItem icon={<LogOut />} onSelect={signOut}>
           Sign Out
         </MenuItem>
       </MenuContent>
     </MenuRoot>
+  )
+}
+
+const THEMES = [
+  { theme: 'light', name: 'Light', icon: <Sun /> },
+  { theme: 'dark', name: 'Dark', icon: <Moon /> },
+  { theme: 'system', name: 'Automatic', icon: <Monitor /> },
+] as const
+
+/** Light, dark, or as the device has it: the menu stays open, so that all three can be seen. */
+function Appearance() {
+  const { preference, setPreference } = useTheme()
+  const row = useMarker<HTMLDivElement>()
+  const steer = (e: KeyboardEvent<HTMLElement>) => {
+    const next = e.key === 'ArrowRight' ? 'nextElementSibling' : e.key === 'ArrowLeft' ? 'previousElementSibling' : undefined
+    const to = next && (e.target as HTMLElement)[next]
+    if (to instanceof HTMLElement && to.role === 'menuitemradio') to.focus()
+  }
+  return (
+    <DM.RadioGroup
+      ref={row}
+      aria-label="Appearance"
+      value={preference}
+      onValueChange={(t) => setPreference(t as ThemePreference)}
+      onKeyDown={steer}
+      className={cn(segmentRow, 'mb-1 flex w-full')}
+    >
+      <Thumb />
+      {THEMES.map(({ theme, name, icon }) => (
+        <DM.RadioItem
+          key={theme}
+          value={theme}
+          aria-label={name}
+          title={name}
+          onSelect={(e) => e.preventDefault()}
+          className={cn(segment, 'flex-1 outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)] data-[state=checked]:text-fg')}
+        >
+          {icon}
+        </DM.RadioItem>
+      ))}
+    </DM.RadioGroup>
   )
 }

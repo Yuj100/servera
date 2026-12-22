@@ -11,6 +11,9 @@ export const placeLink = (current: boolean) => ({
   ),
 })
 
+/** The way back, where there is no room for the names that lead there. */
+export const backLink = 'flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 [&>svg]:size-5'
+
 const crumb = 'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-lead transition-colors hover:bg-surface-2'
 /** A name in the path that leads back to it. */
 export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-lg:hidden')

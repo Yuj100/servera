@@ -440,6 +440,80 @@
         "x-servera-access": "public"
       }
     },
+    "/backups/{backupID}": {
+      "delete": {
+        "description": "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+        "operationId": "deleteBackup",
+        "parameters": [
+          {
+            "name": "backupID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/backups/{backupID}/download": {
+      "get": {
+        "description": "The backup's file, from the server that keeps it or, decrypted, from its copy elsewhere. Supports Range.",
+        "operationId": "downloadBackup",
+        "parameters": [
+          {
+            "name": "backupID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
     "/backups/{backupID}/restore": {
       "post": {
         "description": "Restores the backup in place. A logical database restore takes a safety backup first.",
@@ -1984,6 +2058,15 @@
       "post": {
         "description": "Where to install the GitHub App on another account; the installation it makes is approved for workspaces with all accounts.",
         "operationId": "githubInstallLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubInstallLinkRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "",
@@ -3620,6 +3703,64 @@
         "x-servera-access": "admin"
       }
     },
+    "/projects/{projectID}/activity": {
+      "get": {
+        "description": "What happened in the environment and who did it, newest first, 30 at a time: change sets, and the deployments that belong to none.",
+        "operationId": "environmentActivity",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The at of the last entry of the previous page.",
+            "schema": {
+              "description": "The at of the last entry of the previous page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
     "/projects/{projectID}/arrange": {
       "post": {
         "description": "Arranges the canvas and returns the previous service positions.",
@@ -4207,7 +4348,7 @@
     },
     "/projects/{projectID}/environments/{environmentID}": {
       "delete": {
-        "description": "Returns 409 if the environment is the project's last or if a running database's final backup fails. Preview environments skip final backups.",
+        "description": "Makes a final backup of each running database, except in a preview. A failed backup prevents deletion and returns 409 final_backup_failed unless skipFinalBackup is true. Returns 409 also if the environment is the project's last.",
         "operationId": "deleteEnvironment",
         "parameters": [
           {
@@ -4779,6 +4920,18 @@
             "schema": {
               "description": "An RFC 3339 timestamp or a duration ago, like 5m. Exclusive; defaults to now.",
               "type": "string"
+            }
+          },
+          {
+            "name": "steps",
+            "in": "query",
+            "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+            "schema": {
+              "default": 60,
+              "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+              "maximum": 240,
+              "minimum": 10,
+              "type": "integer"
             }
           },
           {
@@ -8918,6 +9071,15 @@
             }
           },
           {
+            "name": "count",
+            "in": "query",
+            "description": "false leaves the total out, for the pages after the first.",
+            "schema": {
+              "description": "false leaves the total out, for the pages after the first.",
+              "type": "boolean"
+            }
+          },
+          {
             "name": "filters",
             "in": "query",
             "description": "JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value).",
@@ -11092,6 +11254,38 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/backups/coverage": {
+      "get": {
+        "description": "Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed.",
+        "operationId": "getBackupCoverage",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackedUp"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/backups/overview": {
       "get": {
         "description": "Summarizes off-site backup copies and what there is to back up across every project.",
@@ -12153,6 +12347,45 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/smtp/check": {
+      "post": {
+        "description": "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
+        "operationId": "checkSMTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutSMTPRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/setup": {
       "get": {
         "description": "",
@@ -12473,6 +12706,38 @@
           },
           "202": {
             "description": "Accepted"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/system/upgrade/auto": {
+      "put": {
+        "description": "Sets when Servera may update itself to patch releases of the series it runs, or turns that off. Requires a dashboard session or a paired app's token, and with a window the administrator's password.",
+        "operationId": "putAutoUpgrade",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoUpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "x-servera-access": "instance-admin"
@@ -13233,9 +13498,9 @@
           {
             "name": "category",
             "in": "query",
-            "description": "The first part of the actions to keep, such as service, deployment, variables or domain.",
+            "description": "The first part of the actions to keep, such as service, deployment or domain; several with commas between them.",
             "schema": {
-              "description": "The first part of the actions to keep, such as service, deployment, variables or domain.",
+              "description": "The first part of the actions to keep, such as service, deployment or domain; several with commas between them.",
               "type": "string"
             }
           },
@@ -14009,6 +14274,10 @@
               "string"
             ]
           },
+          "password": {
+            "description": "Whether the account has a password. One made by an identity provider has none, and no second step here.",
+            "type": "boolean"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/AccountProvider"
@@ -14029,6 +14298,7 @@
           }
         },
         "required": [
+          "password",
           "twoStep",
           "enabledAt",
           "recoveryCodesLeft",
@@ -14067,6 +14337,81 @@
           "createdAt",
           "lastSeenAt",
           "current"
+        ],
+        "type": "object"
+      },
+      "ActivityDeployment": {
+        "properties": {
+          "author": {
+            "description": "Who asked for it; for a push, who wrote the commit.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DeploymentSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "statusDetail": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "service",
+          "status",
+          "trigger",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ActivityEntry": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changeSet": {
+            "$ref": "#/components/schemas/ChangeSet"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/ActivityDeployment"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "ActivityResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
         ],
         "type": "object"
       },
@@ -14185,10 +14530,13 @@
             "type": "string"
           },
           "kind": {
-            "description": "user, token (a user's API token), agent or system.",
+            "description": "session or user (the dashboard), device (a paired app), token (a user's API token) or system.",
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "token": {
             "type": "string"
           }
         },
@@ -14214,6 +14562,10 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "person": {
+            "description": "Whose membership, invitation or account it changed: a name, or an email.",
             "type": "string"
           },
           "project": {
@@ -14264,6 +14616,107 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "AutoUpgradeInfo": {
+        "properties": {
+          "asks": {
+            "description": "The release it leaves to a person: its notes say that something has to be done or known first.",
+            "type": "string"
+          },
+          "next": {
+            "description": "The release it takes in its next window.",
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/UpdateWindow"
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "type": "object"
+      },
+      "AutoUpgradeRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required with a window while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "description": "Required with a window.",
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/UpdateWindow",
+            "description": "When Servera may update itself, in UTC. Leave it out to turn this off."
+          }
+        },
+        "type": "object"
+      },
+      "BackedUp": {
+        "properties": {
+          "elsewhere": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "volume",
+              "bucket"
+            ],
+            "type": "string"
+          },
+          "lastAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "volumeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "project",
+          "environmentId",
+          "environment",
+          "serviceId",
+          "name",
+          "running",
+          "elsewhere"
         ],
         "type": "object"
       },
@@ -14413,6 +14866,9 @@
           "failed": {
             "type": "integer"
           },
+          "failedReason": {
+            "type": "string"
+          },
           "kitSavedAt": {
             "format": "date-time",
             "type": "string"
@@ -14420,6 +14876,9 @@
           "lastOffsite": {
             "format": "date-time",
             "type": "string"
+          },
+          "logsFailed": {
+            "type": "integer"
           },
           "volumes": {
             "type": "integer"
@@ -14432,6 +14891,7 @@
           "configured",
           "waiting",
           "failed",
+          "logsFailed",
           "databases",
           "volumes",
           "buckets"
@@ -14778,7 +15238,7 @@
             "$ref": "#/components/schemas/Service"
           },
           "settingsChanged": {
-            "description": "Whether settings differ from those deployed, including libraries loaded at startup.",
+            "description": "Whether settings differ from those deployed, including libraries loaded at startup and a volume added since.",
             "type": "boolean"
           },
           "state": {
@@ -15014,6 +15474,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "statusDetail": {
+            "type": "string"
           }
         },
         "required": [
@@ -15282,7 +15745,12 @@
       },
       "CliLoginStartRequest": {
         "properties": {
+          "agent": {
+            "description": "The coding agent that runs it, such as Claude Code; its token is named after it.",
+            "type": "string"
+          },
           "client": {
+            "description": "The computer it runs on.",
             "type": "string"
           }
         },
@@ -16170,7 +16638,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Defaults to a name using the metric, comparison and threshold.",
+            "description": "Defaults to what it watches for, such as CPU above 80%.",
             "type": "string"
           },
           "threshold": {
@@ -16941,12 +17409,17 @@
           "pointInTimeRecovery": {
             "description": "Whether it can be restored to a moment between two backups. Whether that is on, and how far back it reaches, is in recovery.",
             "type": "boolean"
+          },
+          "restore": {
+            "description": "Whether Servera can put one of its backups back into it. One it cannot is downloaded and restored by hand.",
+            "type": "boolean"
           }
         },
         "required": [
           "engine",
           "importFromUrl",
-          "pointInTimeRecovery"
+          "pointInTimeRecovery",
+          "restore"
         ],
         "type": "object"
       },
@@ -17123,6 +17596,9 @@
           },
           {
             "$ref": "#/components/schemas/RedisVersionInfo"
+          },
+          {
+            "$ref": "#/components/schemas/MongoVersionInfo"
           }
         ],
         "type": "object"
@@ -17195,6 +17671,10 @@
           "confirmName": {
             "description": "The environment's name, typed to confirm.",
             "type": "string"
+          },
+          "skipFinalBackup": {
+            "description": "Delete even when a final backup fails (409 final_backup_failed).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18690,6 +19170,16 @@
             ],
             "type": "string"
           },
+          "place": {
+            "enum": [
+              "indexes",
+              "slow-log",
+              "scale",
+              "storage",
+              "database"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           }
@@ -19163,6 +19653,13 @@
       },
       "GitTreeResponse": {
         "properties": {
+          "apps": {
+            "description": "The folders that hold an app of their own, in path order; an empty string is the root.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "commit": {
             "type": "string"
           },
@@ -19179,6 +19676,7 @@
         "required": [
           "commit",
           "folders",
+          "apps",
           "truncated"
         ],
         "type": "object"
@@ -19271,6 +19769,15 @@
           "permissionsUrl",
           "advancedUrl"
         ],
+        "type": "object"
+      },
+      "GithubInstallLinkRequest": {
+        "properties": {
+          "returnTo": {
+            "description": "The page to return to: new (the page that adds a project) or settings.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "GithubInstallLinkResponse": {
@@ -19923,6 +20430,10 @@
               "error"
             ],
             "type": "string"
+          },
+          "taken": {
+            "description": "A service here has this domain already, so it cannot come over.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19930,7 +20441,8 @@
           "service",
           "environment",
           "state",
-          "cloudflare"
+          "cloudflare",
+          "taken"
         ],
         "type": "object"
       },
@@ -20028,6 +20540,20 @@
           "token": {
             "type": "string"
           },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Railway IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "workspaceId": {
             "format": "uuid",
             "type": "string"
@@ -20087,6 +20613,10 @@
       },
       "ImportServicePlan": {
         "properties": {
+          "becomes": {
+            "description": "What a database runs here, such as PostgreSQL 18.",
+            "type": "string"
+          },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
           },
@@ -20115,6 +20645,13 @@
           "railwayId": {
             "type": "string"
           },
+          "repointed": {
+            "description": "Variables that named a *.up.railway.app address and name the service here now; only after the import.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "tcpProxyPorts": {
             "items": {
               "type": "integer"
@@ -20123,6 +20660,13 @@
           },
           "template": {
             "type": "string"
+          },
+          "uses": {
+            "description": "Railway IDs of the services this one's variables lead to.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "variables": {
             "items": {
@@ -20306,6 +20850,10 @@
       },
       "ListMonitorsResponse": {
         "properties": {
+          "heard": {
+            "description": "Whether anyone is told when one triggers: a webhook of the project, a notification channel or a phone.",
+            "type": "boolean"
+          },
           "metrics": {
             "additionalProperties": {
               "type": "string"
@@ -20321,7 +20869,8 @@
         },
         "required": [
           "monitors",
-          "metrics"
+          "metrics",
+          "heard"
         ],
         "type": "object"
       },
@@ -21000,6 +21549,24 @@
         "required": [
           "result",
           "more"
+        ],
+        "type": "object"
+      },
+      "MongoVersionInfo": {
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "support": {
+            "$ref": "#/components/schemas/Support"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "image"
         ],
         "type": "object"
       },
@@ -21861,6 +22428,12 @@
           "projectName": {
             "type": "string"
           },
+          "repo": {
+            "type": "string"
+          },
+          "serviceIcon": {
+            "type": "string"
+          },
           "serviceId": {
             "format": "uuid",
             "type": [
@@ -21868,7 +22441,16 @@
               "string"
             ]
           },
+          "serviceKind": {
+            "type": "string"
+          },
           "serviceName": {
+            "type": "string"
+          },
+          "serviceTemplate": {
+            "type": "string"
+          },
+          "sourceType": {
             "type": "string"
           },
           "usedBytes": {
@@ -21886,7 +22468,11 @@
           "environmentId",
           "environmentName",
           "serviceId",
-          "serviceName"
+          "serviceName",
+          "serviceKind",
+          "serviceTemplate",
+          "serviceIcon",
+          "sourceType"
         ],
         "type": "object"
       },
@@ -21999,6 +22585,13 @@
             },
             "type": "array"
           },
+          "problemEvents": {
+            "description": "Whatever goes wrong, and that it is over: every event but the routine ones.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "smtp": {
             "$ref": "#/components/schemas/SmtpStatus"
           }
@@ -22006,6 +22599,7 @@
         "required": [
           "channels",
           "events",
+          "problemEvents",
           "platformEvents",
           "smtp",
           "activeAlerts"
@@ -22792,6 +23386,10 @@
       },
       "PitrRequest": {
         "properties": {
+          "name": {
+            "description": "Name of the new database. By default the source's, with the target time in UTC.",
+            "type": "string"
+          },
           "targetTime": {
             "format": "date-time",
             "type": "string"
@@ -23693,6 +24291,20 @@
           "token": {
             "type": "string"
           },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Railway IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "workspaceId": {
             "format": "uuid",
             "type": "string"
@@ -23945,6 +24557,10 @@
             "description": "Postgres: whether point-in-time recovery is enabled in the settings.",
             "type": "boolean"
           },
+          "restore": {
+            "$ref": "#/components/schemas/RestoreState",
+            "description": "The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."
+          },
           "walShipping": {
             "anyOf": [
               {
@@ -23954,6 +24570,11 @@
                 "$ref": "#/components/schemas/WALStatus"
               }
             ]
+          },
+          "wholeSince": {
+            "description": "Postgres: a part of the log from before this moment is missing, so recovery starts after it.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -24549,6 +25170,49 @@
           "durationMs",
           "startedAt",
           "finishedAt"
+        ],
+        "type": "object"
+      },
+      "RestoreState": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "description": "A backup put back in place, a new database as it was at a moment, or data copied from another database.",
+            "enum": [
+              "backup",
+              "moment",
+              "import"
+            ],
+            "type": "string"
+          },
+          "reached": {
+            "description": "The last change the new database holds then, when that is known.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "short": {
+            "description": "A part of the database's log is missing: the new database ends before the moment chosen.",
+            "type": "boolean"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to": {
+            "description": "The time of the backup, or the moment chosen.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "startedAt"
         ],
         "type": "object"
       },
@@ -25505,6 +26169,13 @@
           },
           "volume": {
             "type": "boolean"
+          },
+          "volumes": {
+            "description": "Its volumes in every environment, so that Search finds them by name.",
+            "items": {
+              "$ref": "#/components/schemas/VolumePreview"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -25684,7 +26355,7 @@
             "description": "Its value in the running deployment; null when it was not set."
           },
           "path": {
-            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder.",
+            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path.",
             "type": "string"
           },
           "to": {
@@ -26787,6 +27458,7 @@
             "type": "number"
           },
           "icon": {
+            "description": "A logo's or a template's icon. Empty goes back to the logo of what the service runs.",
             "type": "string"
           },
           "name": {
@@ -26940,6 +27612,9 @@
       },
       "UpgradeInfo": {
         "properties": {
+          "auto": {
+            "$ref": "#/components/schemas/AutoUpgradeInfo"
+          },
           "available": {
             "type": "boolean"
           },
@@ -27016,6 +27691,9 @@
       },
       "UpgradePlan": {
         "properties": {
+          "auto": {
+            "type": "boolean"
+          },
           "detail": {
             "type": "string"
           },
@@ -27424,6 +28102,27 @@
           "node",
           "removed",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "VolumePreview": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "environmentId"
         ],
         "type": "object"
       },

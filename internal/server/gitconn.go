@@ -221,14 +221,20 @@ func (c GitConnection) api(ctx context.Context, method, path string, body, out a
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.Kind == gitKindGitLab {
+	switch {
+	case c.token == "": // publicServers
+	case c.Kind == gitKindGitLab:
 		req.Header.Set("PRIVATE-TOKEN", c.token)
-	} else {
+	default:
 		req.Header.Set("Authorization", "token "+c.token)
 	}
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return nil, errors.New(strings.ReplaceAll(netguard.Redact(err), c.token, "<token>"))
+		text := netguard.Redact(err)
+		if c.token != "" {
+			text = strings.ReplaceAll(text, c.token, "<token>")
+		}
+		return nil, errors.New(text)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -547,6 +553,27 @@ func (s *Server) gitCredential(ctx context.Context, workspace uuid.UUID, repo st
 		}
 	}
 	return gitCred{}
+}
+
+// publicServers hold public repositories that anyone may read, as GitHub does. On any other server
+// Servera reads nothing without a connection: it cannot know what answers there.
+var publicServers = []GitConnection{
+	{Kind: gitKindGitLab, BaseURL: "https://gitlab.com"},
+	{Kind: gitKindGitea, Flavor: "forgejo", BaseURL: "https://codeberg.org"},
+}
+
+// repoReader is what reads a repository outside GitHub, and the repository's path there: the
+// workspace's connection, or a public server's API without a token.
+func (s *Server) repoReader(ctx context.Context, workspace uuid.UUID, repo string) (*GitConnection, string) {
+	if cred := s.gitCredential(ctx, workspace, repo); cred.conn != nil {
+		return cred.conn, cred.repo
+	}
+	for _, c := range publicServers {
+		if path, ok := c.repoPath(repo); ok {
+			return &c, path
+		}
+	}
+	return nil, ""
 }
 
 // privateConn is a connection whose server is on a private network, with the installation.

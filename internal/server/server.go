@@ -52,7 +52,7 @@ type Config struct {
 	// written to DataDir/setup-token while no user exists.
 	SetupToken string
 	// GitHubToken is a static fallback token for private repositories; the GitHub App
-	// (Settings → Git) is preferred.
+	// (Settings → Sources) is preferred.
 	GitHubToken string
 	// GitHubAPIURL replaces GitHub's API address (tests point it at a fake).
 	GitHubAPIURL string
@@ -177,10 +177,16 @@ type Server struct {
 	garage   *garageClient
 	updates  updateState
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
-	nodeUp  nodeUpgrade
+	nodeUp nodeUpgrade
+	// autoUp guards the setting of updating by itself: its dialog and the loop both write it (ADR 0104).
+	autoUp  sync.Mutex
 	cfCache cloudflareCache
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
+	// restores are what is being restored now, and how it ended (restoring.go).
+	restores restores
+	// "serviceID/envID" → time.Time: since when a Postgres' WAL archive is whole, where a part is missing
+	wholeSince sync.Map
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }
@@ -283,11 +289,13 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.followUpgradePlan(ctx)
 	go s.runImageChecks(ctx)
 	go s.runAutoImageUpdates(ctx)
+	go s.runAutoUpgrades(ctx)
 	go s.runStandbyWatch(ctx)
 	go s.runTakeovers(ctx)
 	go s.runMonitors(ctx)
 	go s.runMetricsSampler(ctx)
 	go s.runLogWriter(ctx)
+	go s.rereadLogLevels(ctx)
 	go s.runPlatformMonitor(ctx)
 	go s.runNeeds(ctx)
 	go s.runPhoneSweep(ctx)

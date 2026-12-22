@@ -635,7 +635,7 @@ func (s *Server) githubManifestCallback(w http.ResponseWriter, r *http.Request) 
 }
 
 // githubSetup is where GitHub sends the browser after the app was installed or changed. A change
-// made later on GitHub (repository access) carries no state and lands on Settings → Git.
+// made later on GitHub (repository access) carries no state and lands on Settings → Sources.
 func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) {
 	insts, _ := s.github.installations(r.Context(), true)
 	flow, ok := s.github.takeFlow(r.URL.Query().Get("state"))
@@ -655,12 +655,18 @@ func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) {
 // githubInstallLink is where the administrator installs the app on another account: the trip
 // carries a state, so the installation it makes comes back approved.
 func (s *Server) githubInstallLink(w http.ResponseWriter, r *http.Request) {
+	var in githubInstallLinkRequest
+	_ = json.NewDecoder(r.Body).Decode(&in)
 	a, err := s.github.app(r.Context())
 	if err != nil || a == nil {
 		s.fail(w, validationError{errors.New("no GitHub App is connected")})
 		return
 	}
-	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow("settings")})
+	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow(in.ReturnTo)})
+}
+
+type githubInstallLinkRequest struct {
+	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to: new (the page that adds a project) or settings."`
 }
 
 type githubInstallLinkResponse struct {
@@ -939,7 +945,7 @@ var errRepoUnreadable = errors.New("Servera cannot read this repository: it does
 
 // repoBranches answers a repository's default branch, whether it is private and its branches: a
 // GitHub repository (owner/name or its URL) through the App, the token or anonymously; any other
-// through the workspace's connection on its host (ADR 0044).
+// through repoReader (ADR 0044).
 func (s *Server) repoBranches(ctx context.Context, ws uuid.UUID, repo string) (string, bool, []string, error) {
 	gh := strings.TrimSuffix(strings.TrimPrefix(repo, "https://github.com/"), ".git")
 	if !strings.Contains(repo, "://") || strings.HasPrefix(repo, "https://github.com/") {
@@ -974,11 +980,11 @@ func (s *Server) repoBranches(ctx context.Context, ws uuid.UUID, repo string) (s
 		}
 		return meta.DefaultBranch, meta.Private, branches, nil
 	}
-	cred := s.gitCredential(ctx, ws, repo)
-	if cred.conn == nil {
+	conn, name := s.repoReader(ctx, ws, repo)
+	if conn == nil {
 		return "", false, nil, errRepoUnreadable
 	}
-	def, private, branches, err := cred.conn.branches(ctx, cred.repo)
+	def, private, branches, err := conn.branches(ctx, name)
 	if err != nil {
 		return "", false, nil, errRepoUnreadable
 	}

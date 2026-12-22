@@ -5,7 +5,11 @@ const field =
   'w-full rounded-control border-0 bg-[var(--field)] px-3.5 text-body text-fg placeholder:text-fg-subtle ' +
   'transition-[box-shadow,background-color] focus:outline-none focus-visible:outline-none ' +
   'focus:bg-bg focus:shadow-[inset_0_0_0_1.5px_var(--fg)] disabled:opacity-60 ' +
-  'aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger)]'
+  'aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger)] ' +
+  // Browsers paint what they filled in themselves in a colour of their own: it keeps the field's.
+  'autofill:shadow-[inset_0_0_0_40px_var(--field)] autofill:[-webkit-text-fill-color:var(--fg)] autofill:caret-fg ' +
+  'autofill:focus:shadow-[inset_0_0_0_1.5px_var(--fg),inset_0_0_0_40px_var(--bg)] ' +
+  'autofill:aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger),inset_0_0_0_40px_var(--field)]'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
@@ -53,7 +57,7 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-caption text-danger" role="alert">
+        <p id={htmlFor && `${htmlFor}-error`} className="text-caption text-danger" role="alert">
           {error}
         </p>
       ) : hint ? (

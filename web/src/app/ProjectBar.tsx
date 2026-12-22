@@ -1,10 +1,11 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
+import { cn } from '@/lib/cn'
 import { openPlace, servicePlaces, volumePlaces } from '@/lib/places'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import type { ProjectSearch } from './router'
 import { Bar, PathStep } from './Bar'
-import { pathLink, placeLink } from './barStyles'
+import { backLink, pathLink, placeLink } from './barStyles'
 import { EnvironmentPicker, ProjectPicker, ServicePicker } from './ProjectPickers'
 import { usePageTitle } from './usePageTitle'
 
@@ -39,10 +40,15 @@ export function ProjectBar({ projectId }: { projectId: string }) {
       level={volume?.id ?? node?.service.id ?? projectId}
       label={open ?? name}
       projectId={projectId}
+      roomy={node ? 'lg' : 'md'}
       back={
-        node && (
-          <Link to="/projects/$projectId" {...to} aria-label={`Back to ${name}`} className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 lg:hidden">
-            <ChevronLeft className="size-5" />
+        node ? (
+          <Link to="/projects/$projectId" {...to} aria-label={`Back to ${name}`} className={cn(backLink, 'lg:hidden')}>
+            <ChevronLeft />
+          </Link>
+        ) : (
+          <Link to="/" aria-label="Back to Projects" className={cn(backLink, 'md:hidden')}>
+            <ChevronLeft />
           </Link>
         )
       }

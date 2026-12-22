@@ -1,19 +1,21 @@
 import { useMutation } from '@tanstack/react-query'
-import { ImagePlus } from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { ImagePlus, Trash2 } from 'lucide-react'
+import { useRef } from 'react'
+import { Row } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
+import { MenuItem } from '@/components/ui/Menu'
 import { Spinner } from '@/components/ui/Spinner'
+import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { squareLogo } from '@/lib/logo'
+import { ProjectLogo } from './ProjectLogo'
 
-/** Where a logo goes before there is one: a dashed square with a picture to add. */
+/** Where a picture goes before there is one. */
 export function EmptyLogo({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        'flex size-full items-center justify-center rounded-card border border-dashed border-border-strong text-fg-subtle transition-colors group-hover:border-fg-subtle group-hover:text-fg-muted',
-        className,
-      )}
+      className={cn('flex size-full items-center justify-center rounded-card bg-surface-2 text-fg-subtle transition-colors group-hover:bg-surface-3 group-hover:text-fg-muted', className)}
     >
       <ImagePlus className="size-6" strokeWidth={1.5} />
     </span>
@@ -21,61 +23,72 @@ export function EmptyLogo({ className }: { className?: string }) {
 }
 
 /**
- * A square logo to click: the image (with "Change" on hover) or the placeholder, and Remove under
- * it. Any image is cropped to a 256-pixel square from its centre before it is uploaded.
+ * The row of a picture: a button to choose one, or the one it has, with another and none behind ⋯.
+ * Any image is cropped to a square from its centre before it is uploaded.
  */
 export function LogoPicker({
   logo,
-  placeholder = <EmptyLogo />,
   label,
   upload,
   remove,
 }: {
   logo?: string
-  placeholder?: ReactNode
-  /** What the logo belongs to, for the button's name. */
+  /** Whose it is, read out. */
   label: string
   upload: (png: Blob) => Promise<unknown>
   remove: () => Promise<unknown>
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const put = useMutation({
-    mutationFn: async (file: File) => upload(await squareLogo(file)),
-  })
-  const del = useMutation({ mutationFn: remove })
+  // The row shows a failure itself, both times.
+  const put = useMutation({ mutationFn: async (file: File) => upload(await squareLogo(file)), meta: { silent: true } })
+  const del = useMutation({ mutationFn: remove, meta: { silent: true } })
+  const busy = put.isPending || del.isPending
+  const problem = put.error ?? del.error
+  const choose = () => {
+    put.reset()
+    del.reset()
+    input.current?.click()
+  }
   return (
-    <div className="flex shrink-0 flex-col items-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => input.current?.click()}
-        aria-label={logo ? `Change the logo of ${label}` : `Upload a logo for ${label}`}
-        className={cn(
-          'group relative flex size-[72px] items-center justify-center overflow-hidden rounded-card transition-colors',
-          logo && 'shadow-[0_0_0_1px_var(--border)]',
-        )}
+    <div>
+      <Row
+        title="Picture"
+        menuLabel={`More for the picture of ${label}`}
+        menu={
+          logo && (
+            <>
+              <MenuItem icon={<ImagePlus />} onSelect={choose}>
+                Change…
+              </MenuItem>
+              <MenuItem danger icon={<Trash2 />} onSelect={() => del.mutate()}>
+                Remove
+              </MenuItem>
+            </>
+          )
+        }
       >
-        {logo ? <img src={logo} alt="" className="size-full object-cover" /> : placeholder}
-        {logo && (
-          <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-caption font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-            Change
-          </span>
+        {logo ? (
+          <button type="button" aria-label={`Change the picture of ${label}`} disabled={busy} onClick={choose} className="relative flex rounded-control">
+            <ProjectLogo logo={logo} size="lg" className={cn('transition-opacity', busy && 'opacity-40')} />
+            {busy && <Spinner className="absolute inset-0 m-auto size-4" />}
+          </button>
+        ) : (
+          // After Remove, whose menu went with the picture, the keyboard goes on here.
+          <Button size="sm" loading={put.isPending} onClick={choose} autoFocus={!del.isIdle}>
+            Choose…
+          </Button>
         )}
-        {put.isPending && (
-          <span className="absolute inset-0 flex items-center justify-center bg-surface/80">
-            <Spinner className="size-4" />
-          </span>
-        )}
-      </button>
-      {logo && (
-        <button type="button" className="text-caption text-fg-subtle transition-colors hover:text-fg disabled:opacity-50" disabled={del.isPending} onClick={() => del.mutate()}>
-          Remove
-        </button>
+      </Row>
+      {problem && (
+        <p role="alert" className="px-5 pb-3 text-caption break-words text-danger sm:text-right">
+          {errorMessage(problem)}
+        </p>
       )}
       <input
         ref={input}
         type="file"
+        hidden
         accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-        className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''

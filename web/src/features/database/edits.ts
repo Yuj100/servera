@@ -1,0 +1,113 @@
+import type { DBRowChange } from '@/lib/types'
+
+/*
+ * Changes to rows, held in the browser until they are applied together. Everything here gives back a
+ * new value, so taking a change back is putting the one before it back.
+ */
+
+export type Values = Record<string, string | null>
+
+export interface RowEdit {
+  /** The row's primary key, as the database gave it. */
+  key: Record<string, string>
+  values: Values
+  /** What the changed columns held, to tell when a change is none any more. */
+  was: Values
+  removed?: boolean
+}
+
+export interface NewRow {
+  /** Counts up: the order they were made in, and are applied in. */
+  id: number
+  /** Only what was typed: the database fills in the rest. */
+  values: Values
+}
+
+export interface TableEdits {
+  /** As they stand in the grid: what was added last is on top. */
+  added: NewRow[]
+  rows: Record<string, RowEdit>
+}
+
+export const NONE: TableEdits = { added: [], rows: {} }
+
+/** A row's own name among the edits: its primary key's values, in the key's order. */
+export const rowId = (key: Record<string, string>) => JSON.stringify(Object.values(key))
+
+export function setCell(t: TableEdits, key: Record<string, string>, column: string, value: string | null, was: string | null): TableEdits {
+  const id = rowId(key)
+  const row = t.rows[id] ?? { key, values: {}, was: {} }
+  const before = column in row.was ? row.was[column] : was
+  const { [column]: _value, ...values } = row.values
+  const { [column]: _was, ...old } = row.was
+  const next = value === before ? { ...row, values, was: old } : { ...row, values: { ...values, [column]: value }, was: { ...old, [column]: before } }
+  return { ...t, rows: put(t.rows, id, next) }
+}
+
+/** Takes the change of one value back. */
+export function putBack(t: TableEdits, key: Record<string, string>, column: string): TableEdits {
+  const row = t.rows[rowId(key)]
+  if (!row) return t
+  const { [column]: _value, ...values } = row.values
+  const { [column]: _was, ...was } = row.was
+  return { ...t, rows: put(t.rows, rowId(key), { ...row, values, was }) }
+}
+
+export function setRemoved(t: TableEdits, key: Record<string, string>, removed: boolean): TableEdits {
+  const id = rowId(key)
+  const row = t.rows[id] ?? { key, values: {}, was: {} }
+  return { ...t, rows: put(t.rows, id, { ...row, removed: removed || undefined }) }
+}
+
+/** A row that is as it was is no longer among the edits. */
+function put(rows: Record<string, RowEdit>, id: string, row: RowEdit): Record<string, RowEdit> {
+  const { [id]: _row, ...rest } = rows
+  return row.removed || Object.keys(row.values).length > 0 ? { ...rest, [id]: row } : rest
+}
+
+/** Adds rows above the ones there are, in the order given. */
+export function addRows(t: TableEdits, ...rows: Values[]): TableEdits {
+  const from = Math.max(0, ...t.added.map((r) => r.id)) + 1
+  return { ...t, added: [...rows.map((values, i) => ({ id: from + i, values })), ...t.added] }
+}
+
+/** A value in a new row; undefined leaves it to the database again. */
+export function setNew(t: TableEdits, id: number, column: string, value: string | null | undefined): TableEdits {
+  return {
+    ...t,
+    added: t.added.map((r) => {
+      if (r.id !== id) return r
+      const { [column]: _value, ...values } = r.values
+      return { ...r, values: value === undefined ? values : { ...values, [column]: value } }
+    }),
+  }
+}
+
+export const dropNew = (t: TableEdits, id: number): TableEdits => ({ ...t, added: t.added.filter((r) => r.id !== id) })
+
+/** How many rows are changed, added or removed. */
+export const countEdits = (t: TableEdits | undefined) => (t ? t.added.length + Object.keys(t.rows).length : 0)
+
+/** As the server applies them, in one transaction: what is freed comes before what takes its place. */
+export function toChanges(t: TableEdits): DBRowChange[] {
+  const rows = Object.values(t.rows)
+  return [
+    ...rows.filter((r) => r.removed).map((r) => ({ op: 'delete' as const, key: r.key })),
+    ...rows.filter((r) => !r.removed).map((r) => ({ op: 'update' as const, key: r.key, values: r.values })),
+    ...t.added.toSorted((a, b) => a.id - b.id).map((r) => ({ op: 'insert' as const, values: r.values })),
+  ]
+}
+
+/** The server takes this many changes in one transaction. */
+export const MOST = 500
+
+/** Every table's edits in one database, by table. */
+export type Edits = Record<string, TableEdits>
+
+export const allEdits = (e: Edits) => Object.values(e).reduce((n, t) => n + countEdits(t), 0)
+
+/** Sets one table's edits; a table without any is not kept. */
+export function withTable(e: Edits, table: string, t: TableEdits): Edits {
+  const { [table]: _table, ...rest } = e
+  return countEdits(t) > 0 ? { ...rest, [table]: t } : rest
+}

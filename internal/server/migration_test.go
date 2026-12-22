@@ -72,3 +72,41 @@ func TestMigrationSwitching(t *testing.T) {
 		t.Error("no cutover yet")
 	}
 }
+
+// A switch does its steps in order, and takes over what an earlier one could not put back.
+func TestNewCutover(t *testing.T) {
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	plan := &CutoverPlan{Apps: []string{"web"}, Databases: []string{"db"}, Domains: []CutoverPlanDomain{
+		{DomainID: a, Hostname: "a.example.test", Mode: "here"},
+		{DomainID: b, Hostname: "b.example.test", Mode: "cloudflare", Plan: &CloudflarePlan{Hash: "h"}},
+		{DomainID: c, Hostname: "c.example.test", Mode: "manual"},
+	}}
+	in := cutoverRequest{Pause: true, Hashes: map[string]string{b.String(): "h"}}
+	did := func(co *Cutover) string {
+		var out []string
+		for _, st := range co.Steps {
+			out = append(out, st.ID)
+		}
+		for _, d := range co.Domains {
+			out = append(out, d.Hostname)
+		}
+		return strings.Join(append(out, co.Stopped...), " ")
+	}
+
+	co, err := newCutover(plan, nil, in)
+	if err != nil || did(co) != "pause copy dns certificate b.example.test c.example.test" {
+		t.Errorf("%v %v", did(co), err)
+	}
+	failed := &Cutover{State: "failed", Stopped: []string{"deployment"}, Domains: []CutoverDomain{{DomainID: a, Hostname: "a.example.test", Mode: "cloudflare", Proxy: true, Switched: true}}}
+	if co, err = newCutover(plan, failed, in); err != nil || did(co) != "pause copy dns certificate proxy a.example.test b.example.test c.example.test deployment" {
+		t.Errorf("after a failure: %v %v", did(co), err)
+	}
+	failed.State = "moved-back"
+	if co, err = newCutover(plan, failed, in); err != nil || len(co.Stopped) != 0 || len(co.Domains) != 2 {
+		t.Errorf("after a Move Back: %v %v", did(co), err)
+	}
+	in.Hashes = nil
+	if _, err = newCutover(plan, nil, in); err == nil {
+		t.Error("switched to records nobody reviewed")
+	}
+}

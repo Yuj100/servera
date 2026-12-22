@@ -744,7 +744,7 @@ func (d *deployer) fetchFunctionFiles(ctx context.Context, dep *Deployment, src 
 	repoURL, _ := model.NormalizeRepoURL(src.Repo)
 	cred := d.srv.gitCredential(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), src.Repo)
 	if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {
-		d.fail(*dep, fmt.Errorf("cannot fetch %s: a plain http:// repository is fetched only from a Git server connected in Settings → Git and given to this workspace", repoURL))
+		d.fail(*dep, fmt.Errorf("cannot fetch %s: a plain http:// repository is fetched only from a Git server connected in Settings → Sources and given to this workspace", repoURL))
 		return nil, false
 	}
 	var res protocol.FetchFilesResult

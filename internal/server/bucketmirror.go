@@ -129,8 +129,8 @@ type mirrorStats struct {
 // emptiedBucket begins what is said of a bucket with nothing in it whose copy, its backup, has something.
 const emptiedBucket = "the bucket is empty, but its backup has "
 
-// errRestoring: what a restore has not brought back yet would count as deleted.
-var errRestoring = errors.New("its restore has not finished, and what is missing from the bucket would leave the backup")
+// errHalfRestored: what a restore has not brought back yet would count as deleted.
+var errHalfRestored = errors.New("its restore has not finished, and what is missing from the bucket would leave the backup")
 
 // mirrorBucket brings the off-site copy of one bucket up to date. A bucket that is empty while its
 // copy is not, or whose restore broke off, fails, unless someone says it is right as it is.
@@ -190,7 +190,7 @@ func (s *Server) mirrorBucket(ctx context.Context, st offsite.Store, identity, r
 	}
 	if restore == "running" || restore == "failed" && !asIs {
 		_ = saveManifest(ctx, st, recipient, prefix, m)
-		return stats, errRestoring
+		return stats, errHalfRestored
 	}
 	live := 0
 	for _, o := range m.Objects {
@@ -259,7 +259,7 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 	for _, b := range buckets {
 		stats, err := s.mirrorBucket(ctx, st, identity, recipient, b, asIs)
 		msg := ""
-		if errors.Is(err, errRestoring) { // which says so itself
+		if errors.Is(err, errHalfRestored) { // which says so itself
 			if only != nil {
 				return nil, err
 			}

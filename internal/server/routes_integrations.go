@@ -20,7 +20,7 @@ var integrationRoutes = []route{
 		Status: http.StatusFound, Handler: (*Server).githubSetup},
 	{Method: http.MethodPost, Path: "/github/install", Access: accessInstanceAdmin,
 		Description: "Where to install the GitHub App on another account; the installation it makes is approved for workspaces with all accounts.",
-		Response:    githubInstallLinkResponse{}, Handler: (*Server).githubInstallLink},
+		Request:     githubInstallLinkRequest{}, OptionalBody: true, Response: githubInstallLinkResponse{}, Handler: (*Server).githubInstallLink},
 	{Method: http.MethodPost, Path: "/github/approve", Access: accessInstanceAdmin,
 		Description: "Lets workspaces with all accounts use an account that installed the GitHub App by itself.",
 		Request:     approveGitHubAccountRequest{}, Status: http.StatusNoContent, Handler: (*Server).approveGitHubInstallation},

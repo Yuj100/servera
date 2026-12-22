@@ -2,6 +2,8 @@
 // projects page and the canvas are one picture, so they share one view transition name. Only one
 // element of a page may carry it, so it is given to the card just before the transition starts.
 
+import { still } from './motion'
+
 const NAME = 'project-stage'
 let last: string | undefined
 
@@ -15,7 +17,7 @@ const projectIn = (path: string | undefined) => /^\/projects\/([^/]+)\/?$/.exec(
 
 /** The types of a navigation's view transition; false is no transition. */
 export function stageTransition({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }): string[] | false {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  if (still()) return false
   const opening = fromLocation?.pathname === '/' ? projectIn(toLocation.pathname) : undefined
   const closing = toLocation.pathname === '/' ? projectIn(fromLocation?.pathname) : undefined
   if (opening) {

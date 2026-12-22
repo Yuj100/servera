@@ -8,9 +8,9 @@ variables, the private network, logs, metrics, cron, rollbacks, change sets, env
 
 ## Making one
 
-- **Dashboard:** on a project's canvas, **Add → A Function**. Pick the runtime and what it starts
-  as (an HTTP API, a webhook receiver or a cron job); it is created from that starter, deployed,
-  given a domain when it answers HTTP, and opens on its **Code**.
+- **Dashboard:** **+ → Function**. Pick the language and what it starts as (an HTTP API, a webhook
+  receiver or a cron job); it is created from that starter, deployed, given a domain when it answers
+  HTTP, and opens on its **Code**.
 - **CLI:** `servera functions new hello --runtime bun` creates it, writes its files to `./hello`
   and deploys it.
 - **MCP:** `create-function`, with files or a starter.
@@ -52,12 +52,12 @@ def handler(request):
 
 ## From a repository
 
-A function's files can be a folder of a Git repository instead: **Add → A Function → Files: From a
-repository**, with the repository and the folder (`functions/hello`). Each deployment fetches the
-folder at its commit, and a push to the branch deploys it again, as a repository's service does,
-with its check on GitHub. Hidden files (`.env` included) and installed packages are left out. Its
-**Code** shows the files as they were deployed, to read; the folder's name beside **Test** opens them
-in the repository, where they are changed.
+A function's files can be a folder of a Git repository instead: **+ → Function**, the language, then
+**From a Repository**, with the repository and the folder (`functions/hello`). Each deployment
+fetches the folder at its commit, and a push to the branch deploys it again, as a repository's
+service does, with its check on GitHub. Hidden files (`.env` included) and installed packages are
+left out. Its **Code** shows the files as they were deployed, to read; the folder's name beside
+**Test** opens them in the repository, where they are changed.
 
 ## How it runs
 
@@ -91,11 +91,11 @@ the new code answers. A function that rests is started for it, as for any reques
 
 - **Requests:** add a [domain](domains.md), or call it from another service on the private network
   as `http://<name>:8080`.
-- **Cron:** give it a schedule (Settings → Deploy → Cron, or start from the Cron job starter). Each
-  run calls `scheduled()` once, or runs the file's top level, then exits; a run that comes due while
-  the last one still runs is skipped ([cron jobs](cron-jobs.md)).
-- **Worker:** with Settings → Source → Runs set to **Always, as a worker** (`source.mode:
-  "worker"` in the API), the code runs and keeps running.
+- **Cron:** give it a schedule (Settings → Deploy → Advanced → **Cron schedule**, or start from the
+  Cron job starter). Each run calls `scheduled()` once, or runs the file's top level, then exits; a
+  run that comes due while the last one still runs is skipped ([cron jobs](cron-jobs.md)).
+- **Worker:** with Settings → Source → **Runs** set to **Always** (`source.mode: "worker"` in the
+  API), the code runs and keeps running.
 - **Invoke:** `servera functions invoke`, `POST /api/v1/services/{id}/invoke` and the MCP tool
   `invoke-function` send it one request without a domain.
 
@@ -135,7 +135,7 @@ from its private name alike:
 - when every running instance has as many requests as it takes, another starts, up to the maximum;
   requests beyond that wait for a free one.
 
-Settings → Source → **Scale to zero** turns it off (the function then runs like any service) or sets
+Settings → Scale → **Scale to zero** turns it off (the function then runs like any service). **Instances** tunes
 it: instances always running (0 lets it stop), the most it may run (3), requests one instance takes at
 once (50), when it pauses and stops, and how long one request may take (60 s, then 504).
 

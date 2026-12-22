@@ -102,12 +102,15 @@ export class ApiError extends Error {
   readonly status: number
   /** Names the error where clients tell it apart (`final_backup_failed`); the message may change, the code does not. */
   readonly code?: string
+  /** All that the answer said, for an error that says more than why (`row_changed`). */
+  readonly body?: unknown
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 
@@ -192,7 +195,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
         : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) unauthorizedHandler()
-    throw new ApiError(res.status, msg, code)
+    throw new ApiError(res.status, msg, code, data)
   }
   return data as T
 }

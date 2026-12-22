@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { MarkLoader } from '@/app/Logo'
 import { Page } from '@/components/Page'
 import { openPlace, volumePlaces, type ServiceTab } from '@/lib/places'
 import type { CanvasService, Environment, Volume } from '@/lib/types'
@@ -26,7 +27,7 @@ export function VolumePage({ projectId, environment, node, volume, tab, onClose,
       )
     }
     return (
-      <Suspense>
+      <Suspense fallback={<MarkLoader className="animate-appear" />}>
         <Backups subject={{ projectId, envId: environment.id, service, config, name: volume.name, isVolume: true, ...runs, markPending: () => {} }} />
       </Suspense>
     )

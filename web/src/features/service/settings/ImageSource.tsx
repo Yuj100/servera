@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { DisconnectIcon } from '@/components/ui/acts'
+import { readImage } from '@/features/add/understand'
 import { GitReposMark } from '@/components/GitProviderMark'
 import { Group } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
@@ -29,6 +30,7 @@ export function ImageSource({ ask }: { ask: (asked: Asked) => void }) {
         mono
         icon={<ServiceIcon service={{ ...ctx.node.service, icon: '' }} source={config.source} size="xs" />}
         placeholder="ghcr.io/owner/app:latest"
+        read={(text) => readImage(text) ?? text}
         check={(text) => (text ? checkImage(text) : 'It needs an image to run.')}
         menu={
           <FieldMenu label="More about the image">

@@ -12,6 +12,8 @@ export function advice(d: Pick<Domain, 'hostname' | 'records' | 'dns'>): string 
   // The resolver's own words, without the addresses of its sockets.
   if (detail.startsWith('The DNS lookup failed')) return `${detail.replace(/\.$/, '').replace(/: .*: /, ': ')}. Servera asks again by itself.`
   const many = (d.records?.length ?? 0) > 1
+  // The row says already that there is none.
+  if (state === 'missing' && !d.records?.length) return 'Make a DNS record for it that leads to this server.'
   if (!d.records?.length || !['missing', 'elsewhere', 'unchecked'].includes(state)) return detail
   const inCloudflare = dnsHost === 'Cloudflare'
   const where = inCloudflare ? 'in Cloudflare' : `where ${zoneOf(d)} is managed`
@@ -23,6 +25,9 @@ export function advice(d: Pick<Domain, 'hostname' | 'records' | 'dns'>): string 
   const grey = inCloudflare ? `, set to DNS only (grey cloud) until it is live` : ''
   return `${make}${grey}. Servera looks for ${many ? 'them' : 'it'} by itself.`
 }
+
+/** The value of a record where nobody told Servera the server's address: what to make is known, and not where it leads. */
+export const addressUnknown = (d: Pick<Domain, 'records'>): boolean => !!d.records?.some((r) => r.value.includes(' '))
 
 /** What a lookup found, without the dots DNS ends its names with: "CNAME shop.up.railway.app · A 66.33.22.110". */
 export const foundText = (found: string[]) => found.map((f) => f.replace(/\.$/, '')).join(' · ')

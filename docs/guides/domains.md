@@ -26,6 +26,13 @@ base domain itself can change, every generated name following it
 Servera's own host names cannot be added to a service: the dashboard's, and `s3.<base domain>` of
 the storage gateway, which every bucket's traffic goes through.
 
+## The port it answers on
+
+Requests go to the port in Settings → Networking → **Port**; left empty it is the one Servera gives the
+app as `PORT`, and the field names it (`Automatic, 8080`). An app that listens somewhere else gets no
+requests: the Overview then says **Nothing answers on port 8080** and what it does listen on, and
+**Use Port 3000** sets that port and deploys it.
+
 ## What the states mean
 
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
@@ -50,8 +57,9 @@ right away.
 The state is information only: routing never depends on it. The edge serves a domain as soon as it
 is added, so moving the DNS record is the only switch.
 
-A domain in **No DNS record**, **Points to Railway** (or another host) or **Behind Cloudflare
-proxy** is also in [the list of what needs you](needs.md), at the end of the bar, with the button
+The state stands in amber beside the address on the service's Overview too, and a press on it leads to
+the domain in its settings. A domain in **No DNS record**, **Points to Railway** (or another host) or
+**Behind Cloudflare proxy** is also in [the list of what needs you](needs.md), at the end of the bar, with the button
 that leads to its settings.
 
 ## The record to create
@@ -68,6 +76,8 @@ public IP instead.
 
 Servera knows its public addresses from each server's public endpoint and from
 `SERVERA_PUBLIC_IPS` (comma-separated; for a load balancer or floating IP in front of the servers).
+Where it knows none, **Set Up** says so, with the record's type and name: set `SERVERA_PUBLIC_IPS` and
+it fills in the address.
 `SERVERA_DNS_RESOLVERS` (default `1.1.1.1:53,8.8.8.8:53`) sets the resolvers used for the checks.
 
 ## Setting up with Cloudflare

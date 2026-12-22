@@ -82,7 +82,8 @@ waited for, and none longer than ten minutes.
 the value can use, what suits the variable's name first (another `DATABASE_URL` for `DATABASE_URL`),
 then the databases' addresses, the services' private names and the shared variables, and then the
 rest. Keep typing to narrow it (`pgs` finds Postgres, `dburl` finds `DATABASE_URL`), move with the
-arrow keys, and insert with Enter or Tab; Escape closes the list.
+arrow keys, and insert with Enter or Tab; Escape closes the list. On a touch screen a button at the end
+of the field opens the same list.
 
 ## What Servera provides
 

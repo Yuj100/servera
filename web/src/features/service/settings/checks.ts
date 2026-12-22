@@ -1,4 +1,5 @@
 // What a setting's field takes (Validate in internal/model/config.go), and why not, in a sentence.
+import { readImage } from '@/features/add/understand'
 import { count } from '@/lib/format'
 
 /** Undefined when the text can be saved; otherwise what is wrong with it. Empty leaves a setting unset. */
@@ -20,7 +21,8 @@ export const checkAmount =
   (text) =>
     text === '' || (/^\d+(\.\d+)?$/.test(text) && Number(text) <= max) ? undefined : max < Infinity ? `Use a number up to ${count(max)}.` : 'Use a number.'
 
-export const checkImage = matches(/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]*$/, 'An image has a name like ghcr.io/owner/app:1.2, without spaces.')
+/** As Add reads it: its page or the command that pulls it names an image too. */
+export const checkImage: Check = (text) => (text === '' || readImage(text) ? undefined : 'An image has a name like ghcr.io/owner/app:1.2, in lower case.')
 export const checkUser = matches(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$/, 'Use a name or a number, with an optional group: 1000:1000.')
 export const checkAbsolute = matches(/^\/.{0,254}$/, 'Start with a slash: /app.')
 export const checkHTTPPath = matches(/^\//, 'Start with a slash: /health.')
@@ -36,14 +38,21 @@ export const checkMountPath: Check = (text) => {
   return /^\/+$/.test(text) || text.split('/').includes('..') ? 'Use a folder of its own, like /data.' : undefined
 }
 
-/** A domain as it was meant, when an address was pasted: "https://shop.acme.dev/cart" is shop.acme.dev. */
-export const asDomain = (text: string): string =>
-  text
-    .trim()
-    .toLowerCase()
-    .replace(/^[a-z]+:\/\//, '')
-    .replace(/[/:?#].*$/, '')
-    .replace(/\.$/, '')
+/** A domain and a port as they were meant, when an address was pasted: "https://shop.acme.dev:8080/cart". */
+export function readAddress(text: string): { hostname: string; port?: string } {
+  const [, name, port] = /^([^/:?#]*)(?::(\d+)(?=[/?#]|$))?/.exec(text.trim().replace(/^[a-z]+:\/\//i, '')) ?? []
+  const typed = (name ?? '').toLowerCase().replace(/\.$/, '')
+  // "müller.de" is stored as DNS has it: "xn--mller-kva.de".
+  let hostname = typed
+  if (/[^ -~]/.test(typed)) {
+    try {
+      hostname = new URL(`http://${typed}`).hostname
+    } catch {
+      // It stays as typed, and is told to be no domain.
+    }
+  }
+  return { hostname, port }
+}
 
 export const checkDomain: Check = (text) =>
   text === '' || /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(text) ? undefined : 'A domain looks like app.example.com.'

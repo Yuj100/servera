@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Domain } from '@/lib/types'
-import { advice, foundText, zoneOf } from './domainAdvice'
+import { addressUnknown, advice, foundText, zoneOf } from './domainAdvice'
 
 const domain = (hostname: string, names: string[], state: Domain['dns']['state'], more: Partial<Domain['dns']> = {}) => ({
   hostname,
@@ -34,7 +34,13 @@ describe('advice', () => {
   })
   it('leaves the rest to the server, which knows why', () => {
     expect(advice(domain('www.acme.dev', ['www'], 'live'))).toBe('As the server says it.')
-    expect(advice(domain('shop.localhost', [], 'missing'))).toBe('As the server says it.')
+  })
+  it('does not say twice that there is no record', () => {
+    expect(advice(domain('shop.acme.dev', [], 'missing'))).toBe('Make a DNS record for it that leads to this server.')
+  })
+  it('knows when it cannot say where the record leads', () => {
+    expect(addressUnknown(domain('acme.dev', ['@'], 'missing'))).toBe(false)
+    expect(addressUnknown({ records: [{ type: 'A', name: '@', value: "this server's public IP" }] })).toBe(true)
   })
 })
 

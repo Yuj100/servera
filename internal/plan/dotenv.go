@@ -124,7 +124,9 @@ var (
 	// nearby is a name without a dot, as a Compose file gives one, or an address of the same house.
 	nearby    = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?(?:[a-z0-9_-]+|10\.[\d.]+|192\.168\.[\d.]+)(?::\d+)?(?:[/?#]\S*)?$`)
 	scheme    = regexp.MustCompile(`(?i)^([a-z][a-z0-9+.-]*)://`)
-	plainWord = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|\d{1,6}|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$`)
+	plainWord = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|[01]|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$`)
+	portKey   = regexp.MustCompile(`(?:^|_)PORT$`)
+	portOnly  = regexp.MustCompile(`^\d{2,5}$`)
 )
 
 // EnvValues are the values a dotenv file sets. They stay on the person's computer until Deploy, so
@@ -158,12 +160,26 @@ func EnvValues(content string) map[string]string {
 
 var escaped = regexp.MustCompile(`(?s)\\.`)
 
+// sqliteFile is the path of a database file, without what is written behind it: a file: address may
+// carry a token there. Empty for what is no path.
+func sqliteFile(v string) string {
+	v, _, _ = strings.Cut(v, "?")
+	rest := v
+	if s := scheme.FindString(v); strings.HasPrefix(strings.ToLower(s), "sqlite") || strings.EqualFold(s, "file://") {
+		rest = v[len(s):]
+	}
+	if !sqlitePath.MatchString(v) || strings.Contains(rest, "://") || strings.ContainsAny(rest, "@") {
+		return ""
+	}
+	return v
+}
+
 // keptMark stands for a value that stayed where it was.
 const keptMark = "[kept]"
 
 // NamesOnly is what may be known of a dotenv file that holds values: the names in it, and of the
-// values only what cannot be a secret (a switch, a number, the address of this computer, what kind
-// of database an address is for). It is what a client sends in place of the file, and all the server
+// values only what cannot be a secret and decides the plan: a switch, a port, an address of this
+// computer, the path of a database file, what kind of database an address is for. It is what a client sends in place of the file, and all the server
 // keeps of one that was sent whole.
 func NamesOnly(content string) string {
 	var b strings.Builder
@@ -176,7 +192,9 @@ func NamesOnly(content string) string {
 		case v == "" || v == keptMark || databaseWhich.MatchString(l.Key) && kindOfWord(v) != "":
 		case localHosts.MatchString(v) && !strings.Contains(v, ","):
 		case plainWord.MatchString(v) && !hides(l.Key), webLocal.MatchString(v):
-		case sqlitePath.MatchString(v):
+		case portKey.MatchString(l.Key) && portOnly.MatchString(v):
+		case sqliteFile(v) != "":
+			v = sqliteFile(v)
 		case scheme.MatchString(v) && !strings.HasPrefix(strings.ToLower(v), "http"):
 			at := ""
 			if localURL.MatchString(v) || nearby.MatchString(v) {

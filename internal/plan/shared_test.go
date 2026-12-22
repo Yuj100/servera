@@ -30,6 +30,7 @@ func TestSharedWithTheDashboard(t *testing.T) {
 		Folders map[string]string `json:"folders"`
 		Beside  []beside          `json:"beside"`
 		Keys    map[string]bool   `json:"keys"`
+		Starts  map[string]bool   `json:"starts"`
 		Ignore  []ignore          `json:"ignore"`
 		Env     map[string]string `json:"env"`
 		Values  []values          `json:"values"`
@@ -49,6 +50,9 @@ func TestSharedWithTheDashboard(t *testing.T) {
 	}
 	for k := range v.Keys {
 		v.Keys[k] = HoldsKey([]byte(k))
+	}
+	for k := range v.Starts {
+		v.Starts[k] = StartsAsKey([]byte(k))
 	}
 	for _, c := range v.Ignore {
 		var ig Ignore

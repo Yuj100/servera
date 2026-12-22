@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -143,6 +144,8 @@ func TestWhatStaysAndWhatIsLeft(t *testing.T) {
 		{name: "shop/.env", body: "KEY=very-secret\nPORT=3000\n"},
 		{name: "shop/.env.example", body: "KEY=\n"},
 		{name: "shop/config/server.pem", body: privateKey},
+		{name: "shop/config/deploy", body: privateKey},
+		{name: "shop/config/key.js", body: "const begin = '" + privateKey + "'"},
 		{name: "shop/config/ca.pem", body: "-----BEGIN CERTIFICATE-----\n"},
 		{name: "shop/.npmrc", body: "//registry.npmjs.org/:_authToken=npm_abc\n"},
 		{name: "shop/node_modules/a/index.js", body: "2"},
@@ -164,8 +167,8 @@ func TestWhatStaysAndWhatIsLeft(t *testing.T) {
 		{name: "shop/up/over", link: "a/../../../x", kind: tar.TypeSymlink},
 		{name: "shop/\u202efdp.exe", body: "14"},
 	}
-	stays := []string{".env.example", ".gitignore", "config/ca.pem", "crates/x/Cargo.toml", "docs/target/keep.md", "index.js", "keep.log", "link -> docs/target", "package.json", "run.sh (runs)", "tool (runs)", "web/dist/app.js"}
-	leaves := []string{"secret .env", "secret .npmrc", "secret config/server.pem", "link out", "link up/over", "name \u202efdp.exe", "ignored a.log", "ignored dist/app.js", "installed env", "installed node_modules", "built crates/x/target", "history .git"}
+	stays := []string{".env.example", ".gitignore", "config/ca.pem", "config/key.js", "crates/x/Cargo.toml", "docs/target/keep.md", "index.js", "keep.log", "link -> docs/target", "package.json", "run.sh (runs)", "tool (runs)", "web/dist/app.js"}
+	leaves := []string{"secret .env", "secret .npmrc", "secret config/deploy", "secret config/server.pem", "link out", "link up/over", "name \u202efdp.exe", "ignored a.log", "ignored dist/app.js", "installed env", "installed node_modules", "built crates/x/target", "history .git"}
 	for kind, data := range map[string][]byte{"tar": tarOf(t, items...), "zip": zipOf(t, items...)} {
 		t.Run(kind, func(t *testing.T) {
 			f, err := Read(context.Background(), open(t, data))
@@ -271,12 +274,20 @@ func TestHostileArchivesAreRefused(t *testing.T) {
 		"twice":              {tarOf(t, item{name: "a", body: "1"}, item{name: "./a", body: "2"}), "two files called a"},
 		"file and folder":    {tarOf(t, item{name: "a", body: "1"}, item{name: "a/b", body: "2"}), "a file and a folder"},
 		"too deep":           {tarOf(t, item{name: strings.Repeat("d/", 40) + "x"}, item{name: "y"}), "folders deep"},
+		"endlessly deep":     {tarOf(t, item{name: strings.Repeat("d/", 100_000) + "x"}, item{name: strings.Repeat("e/", 100_000) + "x"}), "is longer than"},
+		"deep, left behind":  {tarOf(t, item{name: "node_modules/" + strings.Repeat("d/", 200) + "x"}), "folders deep"},
+		"endless name":       {tarOf(t, item{name: strings.Repeat("n", 1_000_000)}), "is longer than"},
+		"endless .gitignore": {tarOf(t, item{name: ".gitignore", body: strings.Repeat("a?\n", 6000)}, item{name: "y"}), ".gitignore files have more than"},
 		"bomb":               {tarOf(t, item{name: "a", body: big}), "more than it can be"},
 		"zip bomb":           {zipOf(t, item{name: "a", body: big}), "more than it can be"},
 		"password":           {flag(overlap), "it has a password"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			at := time.Now()
 			_, err := Read(context.Background(), open(t, c.data))
+			if took := time.Since(at); took > 10*time.Second {
+				t.Errorf("it took %s", took)
+			}
 			if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("says %v, should say %q", err, c.says)
 			}
@@ -346,6 +357,32 @@ func TestManyThingsLeftAreCounted(t *testing.T) {
 	}
 	if len(f.Left) != maxListed+1 || total != 250 {
 		t.Errorf("%d things listed for %d files", len(f.Left), total)
+	}
+}
+
+// Sixty thousand pictures in the folders of a shop, and the .gitignore of a large project.
+func TestManyFilesAndManyIgnoreLines(t *testing.T) {
+	var lines strings.Builder
+	for i := range 150 {
+		fmt.Fprintf(&lines, "folder-%d/\n*.end%d\n", i, i)
+	}
+	items := []item{{name: ".gitignore", body: lines.String()}}
+	for i := range 60_000 {
+		items = append(items, item{name: fmt.Sprintf("public/products/%d/large/%d.jpg", i%300, i)})
+	}
+	file := open(t, tarOf(t, items...))
+	at := time.Now()
+	f, err := Read(context.Background(), file)
+	if err != nil || len(f.keep) != 60_001 {
+		t.Fatalf("%v, %d files", err, len(f.keep))
+	}
+	if took := time.Since(at); took > 10*time.Second {
+		t.Errorf("it took %s", took)
+	}
+	stop, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Read(stop, file); !errors.Is(err, context.Canceled) {
+		t.Errorf("a reader that is told to stop says %v", err)
 	}
 }
 

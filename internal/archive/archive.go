@@ -42,10 +42,13 @@ const (
 	maxRead     = 6 << 30 // unpacked, with what is left behind
 	maxFiles    = 100_000
 	maxEntries  = 1_000_000 // node_modules counts here, and nowhere else
-	maxDepth    = 32
+	maxDepth    = 32        // folders in each other, of what stays
+	maxDeep     = 128       // and of what is left behind: node_modules in node_modules
 	maxName     = 1024
-	maxRatio    = 200      // how many bytes one may become
-	freeRatio   = 64 << 20 // below which nobody asks
+	maxNames    = 128 << 20 // all names and links together, which are held in memory
+	maxRules    = 5000      // lines of all its .gitignore files
+	maxRatio    = 200       // how many bytes one may become
+	freeRatio   = 64 << 20  // below which nobody asks
 	maxZipIndex = 32 << 20
 	maxListed   = 100 // things left behind for one reason that are listed one by one
 )
@@ -100,6 +103,7 @@ type reader struct {
 	order   []string
 	data    map[string][]byte
 	held    int
+	names   int
 	keys    map[string]bool // files that hold a private key
 	badName map[string]int
 	hard    []string
@@ -128,6 +132,12 @@ func (r *reader) visit(e entry, body io.Reader) error {
 	default:
 		return refuse("%s is a device or a pipe, not a file", show(name))
 	}
+	if len(e.link) > maxName {
+		e.link = "" // leads nowhere: it stays behind
+	}
+	if r.names += len(name) + len(e.link); r.names > maxNames {
+		return refuse("the names of its files are too long")
+	}
 	e.path = name
 	r.seen[name] = e
 	if !twice {
@@ -136,16 +146,24 @@ func (r *reader) visit(e entry, body io.Reader) error {
 	if e.kind != tar.TypeReg {
 		return nil
 	}
-	want := plan.Reads(name, e.size)
-	private := plan.MayHoldKey(name) && e.size <= 1<<20
-	if !want && !private {
+	if e.size > 1<<20 { // no key, and nothing the planner reads
 		return nil
 	}
-	data, err := io.ReadAll(body)
+	want, private := plan.Reads(name, e.size), plan.MayHoldKey(name)
+	data, err := io.ReadAll(io.LimitReader(body, plan.KeyStart))
 	if err != nil {
 		return err
 	}
-	if private && plan.HoldsKey(data) {
+	key := plan.StartsAsKey(data)
+	if !key && (want || private) {
+		rest, err := io.ReadAll(body)
+		if err != nil {
+			return err
+		}
+		data = append(data, rest...)
+		key = private && plan.HoldsKey(data)
+	}
+	if key {
 		if r.keys == nil {
 			r.keys = map[string]bool{}
 		}
@@ -176,6 +194,12 @@ func clean(name string) (string, error) {
 	if slashed == "." {
 		return "", nil
 	}
+	if len(slashed) > maxName {
+		return "", refuse("the name of %s is longer than %d characters", show(slashed), maxName)
+	}
+	if strings.Count(slashed, "/") > maxDeep {
+		return "", refuse("%s is more than %d folders deep", show(slashed), maxDeep)
+	}
 	return slashed, nil
 }
 
@@ -198,7 +222,7 @@ func show(name string) string {
 // readable reports whether a name can be written into a build and read on a screen: no control
 // characters, none that turn the direction of the text, none that is no text.
 func readable(name string) bool {
-	if !utf8.ValidString(name) || len(name) > maxName {
+	if !utf8.ValidString(name) {
 		return false
 	}
 	for _, part := range strings.Split(name, "/") {
@@ -214,8 +238,13 @@ func readable(name string) bool {
 // check refuses an archive whose names contradict each other: a file that is also a folder, or a
 // file below a link, where it would be written to wherever the link leads.
 func (r *reader) check() error {
+	fine := map[string]bool{}
 	for _, name := range r.order {
-		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		for dir := path.Dir(name); dir != "." && !fine[dir]; dir = path.Dir(dir) {
+			fine[dir] = true
 			above, ok := r.seen[dir]
 			if !ok {
 				continue
@@ -294,10 +323,15 @@ func (r *reader) settle(f *Folder) error {
 		return lists[i] < lists[j]
 	})
 	for _, name := range lists {
-		ignore.Add(name, string(r.data[name]))
+		if ignore.Add(name, string(r.data[name])); ignore.Rules() > maxRules {
+			return refuse("its .gitignore files have more than %d lines", maxRules)
+		}
 	}
 	var tree []plan.File
 	for _, name := range stay {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
 		e := r.seen[name]
 		w := plan.FileLeft(name)
 		switch {

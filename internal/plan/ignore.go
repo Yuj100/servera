@@ -9,11 +9,17 @@ import (
 // Ignore is a folder's .gitignore files: which paths git would not have. The rules are git's: the
 // last line that fits decides, "!" takes a path back, a pattern with a slash in it counts from its
 // own folder, and nothing inside an ignored folder can be taken back.
-type Ignore struct{ rules []ignoreRule }
+type Ignore struct {
+	rules   []ignoreRule
+	folders map[string]bool // what Leaves has said of the folders so far
+}
 
 type ignoreRule struct {
 	base    string // the folder the file is in, "" for the root
 	re      *regexp.Regexp
+	end     string // instead of re, for "*.log": how the name ends
+	name    string // instead of re, for "dist" and "/dist": the name, or the path when it is anchored
+	whole   bool
 	back    bool // "!pattern"
 	dirOnly bool // "pattern/"
 }
@@ -21,6 +27,7 @@ type ignoreRule struct {
 // Add reads one ignore file; file is its path in the folder ("web/.gitignore"). Files must be added
 // from the outermost folder inwards.
 func (ig *Ignore) Add(file, content string) {
+	ig.folders = nil
 	base := path.Dir(file)
 	if base == "." {
 		base = ""
@@ -55,6 +62,16 @@ func ignoreLine(line string) (ignoreRule, bool) {
 	}
 	anchored := strings.Contains(line, "/")
 	line = strings.TrimPrefix(line, "/")
+	// Most lines are a name or an ending: comparing those is a hundred times faster than a pattern,
+	// and a folder may have as many files as lines.
+	switch rest := strings.TrimPrefix(line, "*"); {
+	case !strings.ContainsAny(line, `*?[\`):
+		r.name, r.whole = line, anchored
+		return r, true
+	case !anchored && !strings.ContainsAny(rest, `*?[\`):
+		r.end = rest
+		return r, true
+	}
 	var b strings.Builder
 	b.WriteString("^")
 	if !anchored {
@@ -109,10 +126,25 @@ func ignoreLine(line string) (ignoreRule, bool) {
 	return r, true
 }
 
+func (r *ignoreRule) fits(p string) bool {
+	switch {
+	case r.re != nil:
+		return r.re.MatchString(p)
+	case r.name == "":
+		return strings.HasSuffix(p, r.end)
+	case r.whole || len(p) <= len(r.name):
+		return p == r.name
+	}
+	return strings.HasSuffix(p, r.name) && p[len(p)-len(r.name)-1] == '/'
+}
+
+// Rules is how many there are.
+func (ig *Ignore) Rules() int { return len(ig.rules) }
+
 // Has reports whether the path itself is ignored; what is above it is the caller's to ask first.
 func (ig *Ignore) Has(p string, dir bool) bool {
 	for i := len(ig.rules) - 1; i >= 0; i-- {
-		r := ig.rules[i]
+		r := &ig.rules[i]
 		rel := p
 		if r.base != "" {
 			if !strings.HasPrefix(p, r.base+"/") {
@@ -120,7 +152,7 @@ func (ig *Ignore) Has(p string, dir bool) bool {
 			}
 			rel = p[len(r.base)+1:]
 		}
-		if (!r.dirOnly || dir) && r.re.MatchString(rel) {
+		if (!r.dirOnly || dir) && r.fits(rel) {
 			return !r.back
 		}
 	}
@@ -132,10 +164,21 @@ func (ig *Ignore) Leaves(file string) bool {
 	if len(ig.rules) == 0 {
 		return false
 	}
-	for i, c := range file {
-		if c == '/' && ig.Has(file[:i], true) {
-			return true
-		}
+	return ig.below(dirOf(file)) || ig.Has(file, false)
+}
+
+// below reports whether what is in a folder is ignored with it.
+func (ig *Ignore) below(dir string) bool {
+	if dir == "" {
+		return false
 	}
-	return ig.Has(file, false)
+	is, known := ig.folders[dir]
+	if !known {
+		is = ig.below(dirOf(dir)) || ig.Has(dir, true)
+		if ig.folders == nil {
+			ig.folders = map[string]bool{}
+		}
+		ig.folders[dir] = is
+	}
+	return is
 }

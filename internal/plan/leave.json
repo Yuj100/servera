@@ -35,6 +35,8 @@
     "__MACOSX": "junk",
     ".ssh": "secret",
     ".aws": "secret",
+    ".kube": "secret",
+    ".envs": "secret",
     ".gnupg": "secret"
   },
   "beside": {
@@ -51,14 +53,16 @@
     ".env", ".env.*", "*.env", ".envrc", ".dev.vars", ".dev.vars.*",
     "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
     "*.p12", "*.pfx", "*.keystore", "*.jks", "*.kdbx",
-    ".netrc", "_netrc", ".pgpass", ".htpasswd", "master.key",
-    "*.tfstate", "*.tfstate.backup", "secrets.toml", "local.settings.json"
+    ".netrc", "_netrc", ".pgpass", ".htpasswd", "master.key", "credentials",
+    ".git-credentials", ".pypirc", ".s3cfg", ".boto", ".dockercfg", ".docker/config.json",
+    "*.tfstate", "*.tfstate.backup", "*.tfvars", "*.tfvars.json", "secrets.toml", "local.settings.json"
   ],
   "open": [
     ".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults", ".env.schema",
     ".env.*.example", ".env.*.sample", ".env.*.template", "example.env", "sample.env", "*.example.env", "*.sample.env", "*.pub"
   ],
   "private": {
+    "start": "^\\s*(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|PuTTY-User-Key-File)",
     "files": ["*.pem", "*.key", "*.p8", "*.ppk", "*.json", ".npmrc", ".yarnrc.yml", "*.crt", "*.cer"],
     "marks": ["PRIVATE KEY-----", "PuTTY-User-Key-File", "\"private_key\"", "_authToken=[^$\\s]", "npmAuthToken:\\s*[\"']?[^$\\s\"']"]
   }

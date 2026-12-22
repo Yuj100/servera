@@ -27,9 +27,10 @@ export const MOST = { files: 100_000, bytes: 2 * 1024 ** 3, depth: 32 }
 // ---- what stays --------------------------------------------------------------------------------
 
 const glob = (pattern: string) => new RegExp(`^${pattern.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`, 'i')
+/** Whether a file fits one of the patterns; one with a slash names its folder too. */
 const globs = (patterns: string[]) => {
-  const all = patterns.map(glob)
-  return (name: string) => all.some((re) => re.test(name))
+  const all = patterns.map((p) => ({ re: glob(p), parts: p.split('/').length }))
+  return (path: string) => all.some(({ re, parts }) => re.test(path.split('/').slice(-parts).join('/')))
 }
 const base = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
@@ -40,6 +41,7 @@ const junk = globs(rules.junk)
 const open = globs(rules.open)
 const secret = globs(rules.secret)
 const mayHoldKey = globs(rules.private.files)
+const keyStart = new RegExp(rules.private.start)
 const keyMarks = rules.private.marks.map((m) => new RegExp(m))
 
 /** Why a folder never travels, by its name; undefined when it may. */
@@ -55,10 +57,13 @@ export function besideLeft(path: string, files: string[]): Why | undefined {
 
 /** Why a file stays, by its name. ".env " and ".env." are .env on some computers. */
 export function fileLeft(path: string): Why | undefined {
-  const name = base(path).replace(/[. ]+$/, '')
+  const name = path.replace(/[. ]+$/, '')
   if (junk(name)) return 'junk'
   return !open(name) && secret(name) ? 'secret' : undefined
 }
+
+/** Whether a file is a private key, by how it begins, whatever it is called. */
+export const startsAsKey = (text: string) => keyStart.test(text)
 
 /** Whether what is in such a file is a private key or an access token. */
 export const holdsKey = (text: string) => keyMarks.some((re) => re.test(text))
@@ -164,23 +169,31 @@ function valueOf(text: string): string {
 const WHICH = /^(?:[A-Z0-9]+_)*(?:DB|DATABASE)_(?:CONNECTION|DRIVER|TYPE|ENGINE|CLIENT|DIALECT|PROVIDER|ADAPTER|VENDOR)$/
 const ENGINE = /^(?:postgres.*|pg|pgsql|.*\.postgresql.*|cockroachdb|mysql.*|.*\.mysql|mariadb.*|mongo.*|sqlite.*|better-sqlite3?|.*\.sqlite3|turso|libsql|redis|valkey)$/i
 const HERE = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?|host\.docker\.internal)(?::\d+)?$/i
-const PLAIN = /^(?:true|false|yes|no|on|off|\d{1,6}|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$/i
+const PLAIN = /^(?:true|false|yes|no|on|off|[01]|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$/i
 const HIDES = /passw|passphrase|secret|token|credential|private|dsn|(?:^|_)pass$|(?:^|_)pwd$|(?:^|_)keys?$|api_?key/i
 const PUBLIC = /(?:public|publishable|site)_?key|key_?id$|anon_key/i
 const PAGE = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(?:\/[\w./-]*)?$/i
+const PORT = /(?:^|_)PORT$/
 const FILE = /^file:|^sqlite|\.(?:db|sqlite3?)$|^:memory:$/i
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 const NEAR = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/@\s]*@)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|[a-z0-9_-]+|10\.[\d.]+|192\.168\.[\d.]+)(?::\d+)?(?:[/?#]\S*)?$/i
 
+/** The path of a database file, without what is written behind it: a token may be. */
+const fileOf = (value: string) => {
+  const path = value.replace(/\?[^]*$/, '')
+  return FILE.test(path) && !/:\/\/|@/.test(path.replace(/^(?:sqlite[a-z0-9+.-]*|file):\/\//i, '')) ? path : ''
+}
+
 /**
  * All that leaves this computer of a .env before Deploy: the names in it, and of the values only what
- * cannot be a secret: a switch, a number, an address of this computer, what kind of database an
- * address is for (plan.NamesOnly).
+ * cannot be a secret and decides the plan: a switch, a port, an address of this computer, the path of
+ * a database file, what kind of database an address is for (plan.NamesOnly).
  */
 export function namesOnly(content: string): string {
   const told = (name: string, value: string) => {
     if (!value || (WHICH.test(name) && ENGINE.test(value)) || HERE.test(value)) return value
-    if ((PLAIN.test(value) && (!HIDES.test(name) || PUBLIC.test(name))) || PAGE.test(value) || FILE.test(value)) return value
+    if ((PLAIN.test(value) && (!HIDES.test(name) || PUBLIC.test(name))) || PAGE.test(value) || (PORT.test(name) && /^\d{2,5}$/.test(value))) return value
+    if (fileOf(value)) return fileOf(value)
     const scheme = SCHEME.exec(value)?.[0]
     if (scheme && !/^http/i.test(scheme)) return scheme + (NEAR.test(value) ? 'localhost' : '')
     return '[kept]'
@@ -195,7 +208,11 @@ interface Found {
   body: Blob
 }
 
-const text = (b: Blob) => b.text()
+const changed = (path: string) => new PackError(`${path} changed while it was read. Drop the folder again.`)
+const text = (b: Blob, path: string) =>
+  b.text().catch(() => {
+    throw changed(path)
+  })
 const SMALL = 1 << 20
 
 /** Goes through a folder and keeps what an app is made of. */
@@ -245,13 +262,13 @@ async function read(root: Entry, tell: (files: number) => void, stop?: AbortSign
       const body = why === 'junk' ? undefined : await e.file!()
       if (body && isEnv(path) && body.size <= SMALL) {
         // Its names go with the folder, so that the plan knows them; its values stay.
-        const content = await text(body)
+        const content = await text(body, path)
         for (const [name, value] of readEnv(content)) keep(env, at, base(path), name, value)
         files.push({ path, body: new Blob([namesOnly(content)]) })
       } else if (body && base(path) === 'master.key') {
-        keep(env, at.replace(/(?:^|\/)config$/, ''), '.env', 'RAILS_MASTER_KEY', (await text(body)).trim())
+        keep(env, at.replace(/(?:^|\/)config$/, ''), '.env', 'RAILS_MASTER_KEY', (await text(body, path)).trim())
       }
-      why ??= ignore.has(path, false) ? 'ignored' : body && body.size <= SMALL && mayHoldKey(base(path)) && holdsKey(await text(body)) ? 'secret' : undefined
+      why ??= ignore.has(path, false) ? 'ignored' : body && body.size <= SMALL && (startsAsKey(await text(body.slice(0, 256), path)) || (mayHoldKey(path) && holdsKey(await text(body, path)))) ? 'secret' : undefined
       if (why || !body) {
         if (why && why !== 'junk') left.push({ path, why })
         continue
@@ -319,7 +336,7 @@ async function* tar(files: Found[], tell: (done: number) => void, stop?: AbortSi
       try {
         piece = await body.slice(at, at + PIECE).arrayBuffer()
       } catch {
-        throw new PackError(`${path} changed while it was read. Drop the folder again.`)
+        throw changed(path)
       }
       yield new Uint8Array(piece)
       tell((done += piece.byteLength))

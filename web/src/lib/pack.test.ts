@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import vectors from '../../../internal/plan/vectors.json'
 import { dropped, given, PackError, type Entry } from './dropped'
-import { besideLeft, fileLeft, folderLeft, holdsKey, Ignore, MOST, namesOnly, pack, readEnv } from './pack'
+import { besideLeft, fileLeft, folderLeft, holdsKey, Ignore, MOST, namesOnly, pack, readEnv, startsAsKey } from './pack'
 
 type Folder = { [name: string]: string | Folder }
 
@@ -37,6 +37,7 @@ describe('the rules are the server’s', () => {
   it.each(Object.entries(vectors.folders))('folder %j: %s', (path, why) => expect(folderLeft(path) ?? '').toBe(why))
   it.each(vectors.beside)('$folder beside $files: $why', ({ folder, files, why }) => expect(besideLeft(folder, files) ?? '').toBe(why))
   it.each(Object.entries(vectors.keys))('a key in %j: %s', (text, is) => expect(holdsKey(text)).toBe(is))
+  it.each(Object.entries(vectors.starts))('a key that begins %j: %s', (text, is) => expect(startsAsKey(text)).toBe(is))
   it.each(Object.entries(vectors.env))('of %j', (text, names) => expect(namesOnly(text)).toBe(names))
   it.each(vectors.values)('the values of $env', ({ env, is }) => expect(Object.fromEntries(readEnv(env))).toEqual(is))
   it.each(vectors.ignore)('$files', ({ files, paths }) => {
@@ -67,7 +68,7 @@ describe('pack', () => {
         '.env.local': 'STRIPE_KEY=sk_test_2\n',
         '.env.development': 'STRIPE_KEY=sk_dev\nDEV_ONLY=1\n',
         '.env.example': 'STRIPE_KEY=\n',
-        config: { 'master.key': 'abc\n', 'cert.pem': '-----BEGIN CERTIFICATE-----', 'key.pem': '-----BEGIN PRIVATE KEY-----' },
+        config: { 'master.key': 'abc\n', 'cert.pem': '-----BEGIN CERTIFICATE-----', 'key.pem': '-----BEGIN PRIVATE KEY-----', deploy_key: '-----BEGIN OPENSSH PRIVATE KEY-----' },
         env: { 'pyvenv.cfg': 'x', bin: { python: 'x' } },
         ['a'.repeat(60)]: { ['b'.repeat(60) + '.txt']: 'long' },
         'günlük.txt': 'accents',
@@ -97,6 +98,7 @@ describe('pack', () => {
       '.env.local': 'secret',
       '.env.development': 'secret',
       '.git/': 'history',
+      'config/deploy_key': 'secret',
       'config/key.pem': 'secret',
       'config/master.key': 'secret',
       'debug.log': 'ignored',
@@ -123,7 +125,7 @@ describe('pack', () => {
     const stop = new AbortController()
     stop.abort()
     await expect(pack(folder('a', { b: 'c' }), { signal: stop.signal })).rejects.toThrow()
-    const gone = Object.assign(new File(['x'], 'a.js'), { slice: () => ({ arrayBuffer: () => Promise.reject(new Error('NotReadable')) }) })
+    const gone = Object.assign(new File(['x'], 'a.js'), { slice: () => ({ arrayBuffer: () => Promise.reject(new Error('NotReadable')), text: () => Promise.reject(new Error('NotReadable')) }) })
     await expect(pack({ name: 'a', list: () => Promise.resolve([{ name: 'a.js', file: () => Promise.resolve(gone) }]) })).rejects.toThrow(PackError)
   })
 

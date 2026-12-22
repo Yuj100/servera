@@ -38,10 +38,12 @@ type leaveRules struct {
 	Secret  []string          `json:"secret"`
 	Open    []string          `json:"open"`
 	Private struct {
-		Files []string `json:"files"`
+		Start string   `json:"start"` // a file that begins so is a key, whatever it is called
+		Files []string `json:"files"` // in these one may stand anywhere
 		Marks []string `json:"marks"`
 	} `json:"private"`
 
+	start *regexp.Regexp
 	marks []*regexp.Regexp
 }
 
@@ -49,18 +51,25 @@ var leave = func() (r leaveRules) {
 	if err := json.Unmarshal(leaveJSON, &r); err != nil {
 		panic("plan: leave.json: " + err.Error())
 	}
+	r.start = regexp.MustCompile(r.Private.Start)
 	for _, m := range r.Private.Marks {
 		r.marks = append(r.marks, regexp.MustCompile(m))
 	}
 	return r
 }()
 
-// matches reports whether a file name fits one of the patterns, whatever its case: a computer that
-// does not tell .ENV from .env keeps the same secrets in both.
-func matches(patterns []string, name string) bool {
-	name = strings.ToLower(name)
+// matches reports whether a file fits one of the patterns, whatever its case: a computer that does
+// not tell .ENV from .env keeps the same secrets in both. A pattern with a slash names the folder too.
+func matches(patterns []string, file string) bool {
+	file = strings.ToLower(file)
+	name := path.Base(file)
+	in := path.Base(path.Dir(file)) + "/" + name
 	for _, p := range patterns {
-		if ok, _ := path.Match(strings.ToLower(p), name); ok {
+		of := name
+		if strings.Contains(p, "/") {
+			of = in
+		}
+		if ok, _ := path.Match(strings.ToLower(p), of); ok {
 			return true
 		}
 	}
@@ -99,7 +108,7 @@ func BesideLeft(dir string, siblings []string) string {
 // FileLeft says why a file stays behind by its name; empty when it travels.
 func FileLeft(file string) string {
 	// A name that only looks like another one: ".env " or ".env." is .env on some systems.
-	name := strings.TrimRight(path.Base(file), ". ")
+	name := strings.TrimRight(file, ". ")
 	switch {
 	case matches(leave.Junk, name):
 		return WhyJunk
@@ -110,6 +119,13 @@ func FileLeft(file string) string {
 	}
 	return ""
 }
+
+// KeyStart is how much of a file StartsAsKey wants to see.
+const KeyStart = 256
+
+// StartsAsKey reports whether a file is a private key, by how it begins: people call them deploy_key
+// and prod.txt.
+func StartsAsKey(data []byte) bool { return leave.start.Match(data[:min(len(data), KeyStart)]) }
 
 // MayHoldKey reports whether a file's content decides if it is a secret: a .pem is a certificate or
 // a private key.

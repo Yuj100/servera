@@ -8,7 +8,7 @@ app next-auth-own-env: Next.js, railpack in .
 database Postgres for next-auth-own-env (the .env names one elsewhere)
 AUTH_GITHUB_ID: asked (has one in .env)
 AUTH_GITHUB_SECRET: asked (has one in .env)
+PAGE_SIZE: asked (has one in .env)
 FEATURE_CHAT: optional
 AUTH_SECRET: secret hex:32
 DATABASE_URL: database Postgres {DATABASE_URL} (has one in .env)
-PAGE_SIZE: folder 25

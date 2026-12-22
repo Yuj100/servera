@@ -26,4 +26,5 @@ marked failed, as its end was never heard; the deployment's log says how it ende
 A failed run sends the **Cron run failed** alert (`cron.failed`) to the notification channels and
 webhooks that receive failed deployments ([alerts](alerts.md)).
 
-Through the API: `GET /api/v1/services/{id}/cron-runs?environment=…`, with `limit` for the newest few.
+Through the API: `cronSchedule` in the request that creates a service makes it a cron job from the start,
+and `GET /api/v1/services/{id}/cron-runs?environment=…` lists its runs, with `limit` for the newest few.

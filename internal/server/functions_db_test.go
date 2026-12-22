@@ -156,6 +156,73 @@ func TestFunctionCode(t *testing.T) {
 	}
 }
 
+// What runs on a schedule is created with it: a service that came first and waited for its schedule
+// would run all the time where the second request failed.
+func TestCreateServiceWithItsSchedule(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	ctx := t.Context()
+	owner, workspace, err := store.CreateOwner(ctx, "owner@example.com", "Owner", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, env, err := store.CreateProject(ctx, workspace.ID, "Shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, hash := newToken(tokenPrefix)
+	if _, err := store.CreateAPIToken(ctx, owner.ID, "test", hash, token[:8]); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{store: store, log: slog.New(slog.DiscardHandler)}
+	srv.deployer = &deployer{srv: srv, wake: make(chan struct{}, 1)}
+	srv.hub = newHub(srv)
+	mux := srv.routes()
+	create := func(body string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/projects/"+p.ID.String()+"/services", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	for _, source := range []string{
+		`"source":{"type":"image","image":"alpine:3"}`,
+		`"source":{"type":"repo","repo":"https://github.com/acme/web"}`,
+		// Its own schedule goes before the starter's, and a function with one is not serverless.
+		`"source":{"type":"code","runtime":"python"},"starter":"cron"`,
+		`"source":{"type":"code","runtime":"python"}`,
+	} {
+		code, body := create(`{` + source + `,"cronSchedule":"*/15 * * * *"}`)
+		if code != http.StatusCreated {
+			t.Fatalf("%s: %d %s", source, code, body)
+		}
+		var sv Service
+		if err := json.Unmarshal([]byte(body), &sv); err != nil {
+			t.Fatal(err)
+		}
+		inst, err := store.GetInstance(ctx, sv.ID, env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := inst.Config.Deploy; d.CronSchedule != "*/15 * * * *" || d.Scale != nil {
+			t.Errorf("%s: %+v", source, d)
+		}
+	}
+	// One that is not a schedule creates nothing.
+	if code, body := create(`{"name":"never","source":{"type":"image","image":"alpine:3"},"cronSchedule":"at noon"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a wrong schedule: %d %s", code, body)
+	}
+	services, err := store.ListServices(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(services) != 4 {
+		t.Errorf("%d services, not 4", len(services))
+	}
+}
+
 // A push to the branch of a function whose files are a folder of a repository deploys it, as it
 // does a repository's service; one whose files are its own is not followed (ADR 0067).
 func TestPushDeploysRepositoryFunction(t *testing.T) {

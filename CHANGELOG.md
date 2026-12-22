@@ -64,6 +64,7 @@ How to write an entry:
   another to choose.
 - **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
   change: nothing said that it waited for a deploy, and Discard left it.
+- A service that moves to another server says so from the first step, not only once its data is copied.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

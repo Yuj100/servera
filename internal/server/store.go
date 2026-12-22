@@ -1781,10 +1781,10 @@ func (s *Store) ListDeployments(ctx context.Context, serviceID, envID uuid.UUID,
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Deployment, error) { return scanDeployment(r) })
 }
 
-// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting
-// or on its way: the one that already carries the changes made before it.
+// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting,
+// moving or on its way: the one that already carries the changes made before it.
 func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[uuid.UUID]Deployment, error) {
-	statuses := append(inProgressStatuses(), StatusWaiting)
+	statuses := append(inProgressStatuses(), StatusWaiting, StatusMoving)
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
 		WHERE environment_id=$1 AND status = ANY($2) ORDER BY service_id, created_at DESC`, envID, statuses)
 	if err != nil {

@@ -42,7 +42,7 @@ export function useAskFirst() {
         open={stopping.open}
         onOpenChange={(o) => !o && stopping.close()}
         title={`Stop Asking for ${asked?.name}?`}
-        description="It can then delete databases and their backups, write over data and open a database to the internet without your yes."
+        description="It can then delete databases, write over data and open a database to the internet without your yes."
         confirmLabel="Stop Asking"
         loading={change.isPending}
         onConfirm={() => asked && change.mutate({ tokens: asked.tokens, asks: false })}

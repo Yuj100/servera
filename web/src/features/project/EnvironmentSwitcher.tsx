@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { Environment } from '@/lib/types'
+import { Problems } from './Problems'
 
 export function NewEnvironmentDialog({
   open,
@@ -47,6 +48,7 @@ function NewEnvironmentForm({
   const qc = useQueryClient()
   const create = useMutation({
     mutationFn: () => api.createEnvironment(projectId, { name: name.trim(), from: from || undefined }),
+    meta: { silent: true },
     onSuccess: (env) => {
       void qc.invalidateQueries({ queryKey: keys.project(projectId) })
       onDone()
@@ -67,11 +69,7 @@ function NewEnvironmentForm({
       <Field
         label="Copy from"
         htmlFor="env-from"
-        hint={
-          from
-            ? 'Settings and variables. Volumes start empty, and domains stay where they are.'
-            : 'The services are there, without their settings.'
-        }
+        hint={from ? 'Its services and variables, without data, domains and sealed values' : 'The same services, each still to be set up'}
       >
         <Select id="env-from" value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">Empty environment</option>
@@ -82,6 +80,7 @@ function NewEnvironmentForm({
           ))}
         </Select>
       </Field>
+      {create.isError && <Problems says={[errorMessage(create.error)]} />}
       <DialogFooter>
         <Button variant="ghost" onClick={onDone}>
           Cancel

@@ -103,7 +103,7 @@ func explainChannelError(kind, raw string) *channelProblem {
 		case has("no such host"):
 			return p("The email server's address does not exist", "Check the host.")
 		case has("connection refused"):
-			return p("Nothing answers on this port", "Check the host and the port.")
+			return p("Nothing answers at the email server's address", "Check the host and the port.")
 		case has("deadline exceeded", "timeout"):
 			return p("The email server did not answer in time", "Check the host and the port. Hosting providers often block 25 and 465, while 587 works.")
 		case low == "eof", has("connection reset"):

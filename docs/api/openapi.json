@@ -6201,6 +6201,56 @@
         "x-servera-access": "admin"
       }
     },
+    "/projects/{projectID}/webhooks/check": {
+      "post": {
+        "description": "Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field.",
+        "operationId": "checkWebhook",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWebhookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
     "/scim/v2/{providerID}/Groups": {
       "get": {
         "description": "Authenticated by the provider's SCIM token (Bearer), not by a Servera session or API token. Filters: displayName or externalId eq \"…\".",
@@ -15646,6 +15696,49 @@
         ],
         "type": "object"
       },
+      "CheckWebhookRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environmentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "A value adds or replaces a header. Null removes it. Omitted names stay unchanged.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Required unless webhookId is given.",
+            "type": "string"
+          },
+          "webhookId": {
+            "description": "A saved webhook to check with these changes. Empty fields keep its settings.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Checklist": {
         "properties": {
           "dismissed": {
@@ -16868,6 +16961,10 @@
       },
       "CreateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -20782,6 +20879,9 @@
           "invitedBy": {
             "type": "string"
           },
+          "notMailed": {
+            "type": "boolean"
+          },
           "role": {
             "enum": [
               "owner",
@@ -22226,6 +22326,15 @@
       },
       "NodeContents": {
         "properties": {
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "onlyBackups": {
+            "type": "integer"
+          },
           "others": {
             "items": {
               "$ref": "#/components/schemas/NodeContainer"
@@ -22252,6 +22361,8 @@
           "services",
           "others",
           "volumes",
+          "deleted",
+          "onlyBackups",
           "reported"
         ],
         "type": "object"
@@ -27590,6 +27701,10 @@
       },
       "UpdateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -28252,6 +28367,16 @@
           "lastError": {
             "type": "string"
           },
+          "lastProblem": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelProblem"
+              }
+            ]
+          },
           "lastStatus": {
             "type": "string"
           },
@@ -28279,7 +28404,8 @@
           "lastError",
           "lastDeliveryAt",
           "createdAt",
-          "format"
+          "format",
+          "lastProblem"
         ],
         "type": "object"
       },

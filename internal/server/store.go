@@ -2267,9 +2267,17 @@ func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) er
 	return err
 }
 
+// DeleteNode forgets a server. The backups that were only on it went with it, and no longer count as
+// good ones.
 func (s *Store) DeleteNode(ctx context.Context, id uuid.UUID) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
-	return err
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE backups SET status='failed', location='', offsite_status='none',
+			status_detail='It was only on '||(SELECT name FROM nodes WHERE id=$1)||', which was removed' WHERE `+onlyBackupsSQL, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
+		return err
+	})
 }
 
 // EnsureNodeNetwork returns the routable subnet of an environment's network on a node,

@@ -80,6 +80,14 @@ export function duration(ms: number): string {
 
 const two = (a: number, one: string, b: number, other: string) => (b ? `${a} ${one} ${b} ${other}` : `${a} ${one}`)
 
+/** A clock that runs while something is under way: "0:42", "12:05", "1:02:05". */
+export function stopwatch(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)]
+  const end = String(s % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${end}` : `${m}:${end}`
+}
+
 /** One decimal below ten, none from ten, never ".0". */
 function trim(v: number): string {
   const r = Math.round(v * 10) / 10
@@ -165,6 +173,9 @@ export function plainError(text: string, max = 160): string {
     .trim()
   return plain.length > max ? plain.slice(0, max - 1).trimEnd() + '…' : plain
 }
+
+/** A message of the server as a sentence of its own. */
+export const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** "Today", "Yesterday", or the date: the heading of a day in a list of events. */
 export function dayLabel(iso: string, now: number = Date.now()): string {

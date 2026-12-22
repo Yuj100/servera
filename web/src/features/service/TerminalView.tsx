@@ -2,47 +2,58 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { execURL, fromBase64, toBase64, whyRefused, type End, type ExecMessage, type TerminalMode } from './terminalProtocol'
 import { terminalTheme } from './terminalTheme'
-import { execURL, fromBase64, toBase64, type ExecMessage, type TerminalMode } from './terminalProtocol'
 
-export type { TerminalMode } from './terminalProtocol'
-
-export type TerminalState =
-  | { kind: 'connecting' }
-  | { kind: 'open' }
-  /** noShell: the shell could not start (exit 127 before anything was typed): the image has none. */
-  | { kind: 'ended'; code?: number; noShell?: boolean }
-  | { kind: 'error'; message: string }
+const SHOW_CURSOR = '\x1b[?25h'
+const HIDE_CURSOR = '\x1b[?25l'
+/** Turns off what a program had switched on: the mouse, its colours, its key modes. */
+const TIDY = '\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[!p'
+/** Leaves a program's own screen, for what was there before it. */
+const LEAVE_SCREEN = '\x1b[?1049l'
 
 /** The terminal's colours from the dashboard's own, so it follows the light and dark appearance. */
 function themeFromPage(): ITheme {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string) => css.getPropertyValue(name).trim()
-  const tokens = { bg: v('--bg-subtle'), fg: v('--fg'), fgMuted: v('--fg-muted'), danger: v('--danger'), success: v('--success'), warning: v('--warning') }
+  const tokens = { bg: v('--bg'), fg: v('--fg'), fgMuted: v('--fg-muted'), danger: v('--danger'), success: v('--success'), warning: v('--warning') }
   return terminalTheme(tokens, document.documentElement.dataset.theme !== 'light')
 }
 
 /**
- * One session: a terminal sized to its box, connected to the service's container. A new session is
- * a new component (the parent changes its key), so nothing is reused across reconnects.
+ * A terminal as large as its box, on the service's container. Another `session` starts a new shell under
+ * what is there; another mode or replica starts on a clean screen.
  */
 export default function TerminalView({
   serviceId,
   environmentId,
   mode,
   replica,
-  onState,
+  session,
+  onLive,
+  onEnd,
+  onAgain,
 }: {
   serviceId: string
   environmentId: string
   mode: TerminalMode
   replica: number
-  onState: (s: TerminalState) => void
+  session: number
+  /** The container answered. */
+  onLive: () => void
+  /** `blank` says that there is nothing on the screen to read. */
+  onEnd: (end: End, blank: boolean) => void
+  /** Enter was pressed after the end. */
+  onAgain: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const report = useRef(onState)
+  const terminal = useRef<Terminal | null>(null)
+  const live = useRef(false)
+  const target = useRef('')
+  const written = useRef(false)
+  const calls = useRef({ onLive, onEnd, onAgain })
   useLayoutEffect(() => {
-    report.current = onState
+    calls.current = { onLive, onEnd, onAgain }
   })
 
   useEffect(() => {
@@ -52,7 +63,7 @@ export default function TerminalView({
       cursorBlink: true,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace',
       fontSize: 13,
-      lineHeight: 1.2,
+      lineHeight: 1.25,
       scrollback: 5000,
       theme: themeFromPage(),
       // A program that picks its own colours (a prompt, ls, htop) stays readable on either background.
@@ -62,25 +73,74 @@ export default function TerminalView({
     term.loadAddon(fit)
     term.open(el)
     fit.fit()
+
+    // After the end the keys are the page's again, and Enter starts over: not the Enter of a line that
+    // was still being typed for the shell that is gone.
+    let typed = 0
+    term.attachCustomKeyEventHandler((e) => {
+      const rested = e.timeStamp - typed > 1000
+      if (e.type === 'keydown') typed = e.timeStamp
+      if (live.current) return true
+      if (e.type === 'keydown' && e.key === 'Enter' && rested) calls.current.onAgain()
+      return false
+    })
+
+    const size = new ResizeObserver(() => fit.fit())
+    size.observe(el)
+    const theme = new MutationObserver(() => {
+      term.options.theme = themeFromPage()
+    })
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    terminal.current = term
+    return () => {
+      size.disconnect()
+      theme.disconnect()
+      term.dispose()
+      terminal.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const term = terminal.current
+    if (!term) return
+    if (target.current !== `${mode} ${replica}`) {
+      target.current = `${mode} ${replica}`
+      written.current = false
+      term.reset()
+    }
+    term.write(HIDE_CURSOR)
     term.focus()
 
-    let opened = false
-    let typed = false
-    let finished = false
-    const finish = (s: TerminalState) => {
-      if (finished) return
-      finished = true
-      report.current(s)
-    }
-    report.current({ kind: 'connecting' })
-
-    const ws = new WebSocket(execURL(serviceId, environmentId, mode, replica, term.cols, term.rows))
+    const url = execURL(serviceId, environmentId, mode, replica, term.cols, term.rows)
+    const ws = new WebSocket(url)
+    let answered = false
+    let used = false
+    let over = false
     const send = (m: object) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m))
     }
+    const end = (e: End) => {
+      if (over) return
+      over = true
+      live.current = false
+      // Once what came before it is on the screen.
+      term.write('', () => {
+        if (terminal.current === term) term.write((term.buffer.active.type === 'alternate' ? LEAVE_SCREEN : '') + TIDY + HIDE_CURSOR)
+      })
+      calls.current.onEnd(e, !written.current || e.by === 'no shell')
+    }
+    const print = (bytes: Uint8Array) => {
+      if (!answered) {
+        answered = true
+        // Under what an earlier session wrote, on a line of its own.
+        term.write((written.current && term.buffer.active.cursorX > 0 ? '\r\n' : '') + SHOW_CURSOR)
+        calls.current.onLive()
+      }
+      written.current = true
+      term.write(bytes)
+    }
     ws.onopen = () => {
-      opened = true
-      report.current({ kind: 'open' })
+      live.current = true
       send({ type: 'resize', cols: term.cols, rows: term.rows })
     }
     ws.onmessage = (ev) => {
@@ -90,58 +150,31 @@ export default function TerminalView({
       } catch {
         return
       }
-      if ((m.type === 'stdout' || m.type === 'stderr') && m.data) term.write(fromBase64(m.data))
-      else if (m.type === 'exit') {
-        term.write(`\r\n\x1b[2m[session ended, exit code ${m.code ?? 0}]\x1b[0m\r\n`)
-        finish({ kind: 'ended', code: m.code, noShell: mode === 'shell' && m.code === 127 && !typed })
-      } else if (m.type === 'error') finish({ kind: 'error', message: m.message || 'The terminal could not start.' })
+      if ((m.type === 'stdout' || m.type === 'stderr') && m.data) print(fromBase64(m.data))
+      else if (m.type === 'exit') end(mode === 'shell' && !used && (m.code === 126 || m.code === 127) ? { by: 'no shell' } : { by: 'exit', code: m.code ?? 0 })
+      else if (m.type === 'error') end({ by: 'error', message: m.message || 'The terminal could not start' })
     }
     ws.onclose = () => {
-      if (opened) finish({ kind: 'ended' })
-      // The server answers a refused request (no running deployment, a database client for a
-      // non-admin, a missing replica) before the upgrade, which a browser cannot read.
-      else
-        finish({
-          kind: 'error',
-          message:
-            mode === 'db'
-              ? 'Could not open the database client: it needs a project admin and a running database.'
-              : 'Could not open a shell: the service may not be running, or you may not have access.',
-        })
+      if (live.current) end({ by: 'loss' })
+      else void whyRefused(url).then((message) => end({ by: 'error', message }))
     }
-
-    const input = term.onData((d) => {
-      typed = true
+    const typing = term.onData((d) => {
+      used = true
       send({ type: 'stdin', data: toBase64(d) })
     })
-    const resized = term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
-    const ro = new ResizeObserver(() => {
-      try {
-        fit.fit()
-      } catch {
-        // the box is hidden or has no size yet
-      }
-    })
-    ro.observe(el)
-    const themeWatch = new MutationObserver(() => {
-      term.options.theme = themeFromPage()
-    })
-    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-
+    const resizing = term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
     return () => {
-      finished = true
-      themeWatch.disconnect()
-      ro.disconnect()
-      input.dispose()
-      resized.dispose()
+      over = true
+      live.current = false
+      typing.dispose()
+      resizing.dispose()
       ws.onopen = ws.onmessage = ws.onclose = null
-      if (ws.readyState === WebSocket.OPEN) send({ type: 'eof' })
+      send({ type: 'eof' })
       ws.close()
-      term.dispose()
     }
-  }, [serviceId, environmentId, mode, replica])
+  }, [serviceId, environmentId, mode, replica, session])
 
   // letter-spacing: the page's slight negative tracking (for Inter) made xterm measure a cell
   // narrower than the glyphs it then draws, which cut the last column off.
-  return <div ref={box} className="h-full w-full [letter-spacing:normal]" aria-label="Terminal" />
+  return <div ref={box} aria-label="Terminal" className="h-full [letter-spacing:normal]" />
 }

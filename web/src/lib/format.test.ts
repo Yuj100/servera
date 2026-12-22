@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -46,4 +46,8 @@ test('names a day inside a sentence', () => {
   const now = new Date(2026, 11, 22, 14).getTime()
   const day = (y: number, m: number, d: number) => dayInWords(new Date(y, m, d, 9).toISOString(), now)
   expect([day(2026, 11, 22), day(2026, 11, 21), day(2026, 11, 12), day(2025, 2, 4)]).toEqual(['today', 'yesterday', '12 December', '4 March 2025'])
+})
+
+test('a clock that runs counts minutes, then hours', () => {
+  expect([0, 900, 42_000, 725_400, 3_725_000, -500].map(stopwatch)).toEqual(['0:00', '0:00', '0:42', '12:05', '1:02:05', '0:00'])
 })

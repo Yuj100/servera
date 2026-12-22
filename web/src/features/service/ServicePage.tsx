@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Closer } from '@/components/Closer'
 import { openPlace, servicePlaces, type ServiceTab } from '@/lib/places'
 import { pendingChanges } from '@/lib/pending'
 import { useDeployChanges } from '@/lib/queries'
@@ -12,7 +11,8 @@ import { BackupsTab } from './BackupsTab'
 import { BucketOverview } from './BucketOverview'
 import { BucketTab } from './BucketTab'
 import { ChangesBar } from './ChangesBar'
-import { DeploymentSheet, DeploymentsTab } from './DeploymentsTab'
+import { DeploymentPage } from './DeploymentPage'
+import { DeploymentsTab } from './DeploymentsTab'
 import { LogsTab } from './LogsTab'
 import { OverviewTab } from './OverviewTab'
 import { SettingsTab } from './SettingsTab'
@@ -77,6 +77,9 @@ export function ServicePage({
   const pending = edited || changes.any
   const deploy = useDeployChanges(projectId, environment.id)
   const projectAdmin = useIsProjectAdmin(projectId)
+  // A shell in a database is a superuser's, so the server opens it for project admins only. Nothing
+  // floats over it: the foot of a terminal is where its prompt stands.
+  const shell = terminal && !isBucket && (service.kind !== 'database' || projectAdmin)
   const place = openPlace(servicePlaces(service, config.source.type === 'code'), tab)
   const ctx: ServiceContext = {
     projectId,
@@ -134,7 +137,7 @@ export function ServicePage({
   return (
     <section aria-label={service.name} className="relative h-full">
       {page()}
-      {pending && (
+      {pending && !shell && (
         <ChangesBar
           projectId={projectId}
           environmentId={environment.id}
@@ -147,14 +150,9 @@ export function ServicePage({
           onDiscarded={() => setEdited(false)}
         />
       )}
-      {/* A shell in a database is a superuser's, so the server opens it for project admins only. */}
-      {terminal && !isBucket && (service.kind !== 'database' || projectAdmin) && (
-        <Closer title="Terminal" onClose={() => onTerminalChange(false)}>
-          <TerminalTab ctx={ctx} />
-        </Closer>
-      )}
+      {shell && <TerminalTab ctx={ctx} onClose={() => onTerminalChange(false)} />}
       {deploymentId && !isBucket && (
-        <DeploymentSheet key={deploymentId} ctx={ctx} deploymentId={deploymentId} onClose={() => onDeploymentChange(undefined)} />
+        <DeploymentPage key={deploymentId} ctx={ctx} deploymentId={deploymentId} onOpen={onDeploymentChange} onClose={() => onDeploymentChange(undefined)} />
       )}
     </section>
   )

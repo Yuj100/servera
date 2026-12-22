@@ -40,6 +40,7 @@ export type MyInvitation = Schemas['MyInvitation']
 export type FunctionRuntime = Schemas['FunctionRuntime']
 export type FunctionCode = Schemas['FunctionCode']
 export type CodeFile = Schemas['File']
+export type FunctionAnswer = Schemas['FunctionAnswer']
 
 export type Project = Schemas['Project']
 
@@ -260,7 +261,9 @@ export type Template = Schemas['Template']
 export interface DeploymentLogLine {
   seq: number
   ts: ISODate
-  stream: 'build' | 'stdout' | 'stderr' | 'system' | string
+  stream: 'build' | 'deploy' | string
+  /** What the line says about itself. */
+  level?: 'debug' | 'info' | 'warn' | 'error'
   line: string
 }
 

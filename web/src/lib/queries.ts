@@ -27,6 +27,8 @@ export const keys = {
   functionRuntimes: ['functions', 'runtimes'] as const,
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
+  /** What a function printed for the request that was sent at this moment. */
+  functionTest: (serviceId: string, environmentId: string, sentAt: number) => ['functions', 'test', serviceId, environmentId, sentAt] as const,
   deleted: ['deleted'] as const,
   needs: ['needs'] as const,
   templates: ['templates'] as const,
@@ -74,8 +76,8 @@ export const keys = {
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
   changes: (id: UUID, envId: UUID) => ['service', id, envId, 'changes'] as const,
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
-  /** As many of them as the server lists at once, for the times a database can go back to. */
-  pastDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'past'] as const,
+  /** As many as the server gives, for whoever looks further back. */
+  olderDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'older'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,

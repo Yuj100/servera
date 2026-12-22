@@ -688,7 +688,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		d.fail(dep, err)
 		return
 	}
-	d.logf(dep.ID, "deploy", "Starting %d container(s)", max(cfg.Deploy.Replicas, 1))
+	d.logf(dep.ID, "deploy", "Starting %s", plural(max(cfg.Deploy.Replicas, 1), "container"))
 	if len(dep.ReplicaNodes) > 0 {
 		d.srv.hub.PushAll(ctx) // replicas on several nodes, whose address holders all change
 	} else {
@@ -826,6 +826,41 @@ func (d *deployer) stopPrevious(ctx context.Context, dep Deployment, overtaken [
 	return errors.New("the previous deployment did not stop within 2 minutes")
 }
 
+// checkLine says in the deployment's log what its running containers are waited for. The dashboard
+// tells the time they took to start from the time they took to be ready by this line.
+func checkLine(cfg model.DeployConfig) string {
+	switch {
+	case cfg.HealthcheckPath != "":
+		return "Checking " + cfg.HealthcheckPath
+	case cfg.HealthcheckCommand != "":
+		return "Checking with the health command"
+	}
+	return "Checking that it is ready"
+}
+
+// runningSince says whether all the containers a deployment wants run, and when the last of them
+// started. That time is the node's, whose clock may be off, so it is kept between the deployment's
+// start and now.
+func runningSince(statuses []protocol.WorkloadStatus, want int, begun *time.Time) (at time.Time, all bool) {
+	n := 0
+	for _, w := range statuses {
+		if w.StartedAt.IsZero() || w.State == protocol.StateFailed || w.State == protocol.StateExited {
+			continue
+		}
+		n++
+		if w.StartedAt.After(at) {
+			at = w.StartedAt
+		}
+	}
+	if begun != nil && at.Before(*begun) {
+		at = *begun
+	}
+	if now := time.Now(); at.After(now) {
+		at = now
+	}
+	return at, n >= want
+}
+
 // watch waits for a deploying deployment's containers to become healthy, then switches
 // traffic. It returns when the deployment is active, failed or superseded.
 func (d *deployer) watch(ctx context.Context, dep Deployment) {
@@ -836,14 +871,19 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 	if vols, _ := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); len(vols) > 0 {
 		want = 1
 	}
-	lastDetail := ""
+	lastDetail, checking := "", false
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
 		if err != nil || cur.Status != StatusDeploying {
 			return
 		}
+		statuses := d.srv.hub.WorkloadStatuses(dep.ID)
+		if at, all := runningSince(statuses, want, cur.StartedAt); all && !checking {
+			checking = true
+			_ = d.srv.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: at, Stream: "deploy", Line: checkLine(cfg.Deploy)}})
+		}
 		healthy, failed, detail := 0, false, ""
-		for _, w := range d.srv.hub.WorkloadStatuses(dep.ID) {
+		for _, w := range statuses {
 			switch w.State {
 			case protocol.StateHealthy, protocol.StateIdle: // idle: a serverless instance that answered, then paused
 				healthy++

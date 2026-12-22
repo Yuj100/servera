@@ -214,7 +214,7 @@ export function useDeployed({ projectId, envId, service }: Subject, enabled: boo
   const around = (users.size > 0 ? apps.filter((s) => users.has(s.service.id)) : apps).slice(0, 12)
   const lists = useQueries({
     queries: around.map((s) => ({
-      queryKey: keys.pastDeployments(s.service.id, envId),
+      queryKey: keys.olderDeployments(s.service.id, envId),
       queryFn: () => api.deployments(s.service.id, envId, PAST),
       enabled,
       staleTime: 10_000,

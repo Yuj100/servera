@@ -10,8 +10,8 @@ export function Closer({ title, aside, onClose, children }: { title: ReactNode; 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper]')) return
-      // In a terminal Escape belongs to the program that runs there.
-      if ((e.target as HTMLElement | null)?.closest?.('.xterm')) return
+      // Escape belongs to the program that runs in a terminal, and closes a search field first.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-escape]')) return
       e.stopImmediatePropagation()
       onClose()
     }
@@ -20,7 +20,7 @@ export function Closer({ title, aside, onClose, children }: { title: ReactNode; 
   }, [onClose])
   return (
     <section className="absolute inset-0 z-10 flex flex-col bg-bg animate-closer">
-      <header className="mx-auto flex h-14 w-full shrink-0 items-center gap-2 px-3 sm:px-4">
+      <header className="mx-auto mt-2 flex h-14 w-full shrink-0 items-center gap-2 px-3 sm:px-4">
         <IconButton label="Back" onClick={onClose}>
           <ArrowLeft className="size-[18px]" />
         </IconButton>

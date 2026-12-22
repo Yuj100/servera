@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries'
 import { isInProgress, serves } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
-import { useIsProjectAdmin } from '@/lib/workspace'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 
 export interface ServiceAction {
   id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'terminal' | 'stop' | 'delete'
@@ -29,6 +29,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const navigate = useNavigate()
   const qc = useQueryClient()
   const admin = useIsProjectAdmin(projectId)
+  const canDeploy = useCanDeploy(projectId)
   const redeploy = useRedeploy(projectId, environmentId)
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
@@ -66,8 +67,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
         run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => toast.success(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
       })
     }
-    // A shell in a database is a superuser's, so the server opens it for project admins only.
-    if (up && (service.kind !== 'database' || admin)) {
+    // It opens in a running container, not in an idle or scheduled one's; a shell in a database is a
+    // superuser's, so the server opens it for project admins only.
+    if (state?.is === 'online' && (service.kind === 'database' ? admin : canDeploy)) {
       actions.push({
         id: 'terminal',
         label: 'Terminal',

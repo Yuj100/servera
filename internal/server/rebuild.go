@@ -950,7 +950,7 @@ func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	case !kept:
-		s.fail(w, conflictError{errors.New("going back to the old data was begun: put it back first, or the database would lose its data")})
+		s.fail(w, conflictError{errors.New("the way back to the old data has begun: finish it first, or the database would lose its data")})
 		return
 	}
 	s.audit(r, &t.sv.ProjectID, "database.rebuild.finish", "service", &t.sv.ID, nil)

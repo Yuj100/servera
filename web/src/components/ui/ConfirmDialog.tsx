@@ -67,7 +67,7 @@ export function ConfirmDialog({
           }}
           // Radix gives the focus back to a trigger; a question is asked without one.
           onCloseAutoFocus={(e) => {
-            if (!before.current?.isConnected || before.current === document.body) return
+            if (!before.current || before.current === document.body) return
             e.preventDefault()
             giveFocusBack(before.current)
           }}
@@ -85,11 +85,7 @@ export function ConfirmDialog({
                   {warning && <TriangleAlert className="size-[18px] shrink-0 text-danger" aria-hidden />}
                   {title}
                 </RD.Title>
-                {description ? (
-                  <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>
-                ) : (
-                  <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Confirm'}</RD.Description>
-                )}
+                {description && <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>}
               </div>
               {children}
               {confirmText && (

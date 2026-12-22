@@ -48,7 +48,7 @@ export function DialogContent({
         }}
         // Radix gives the focus back to a trigger; most dialogs here are opened without one.
         onCloseAutoFocus={(e) => {
-          if (!before.current?.isConnected || before.current === document.body) return
+          if (!before.current || before.current === document.body) return
           e.preventDefault()
           giveFocusBack(before.current)
         }}
@@ -71,11 +71,7 @@ export function DialogContent({
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
             <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">{title}</RD.Title>
-            {description ? (
-              <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>
-            ) : (
-              <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</RD.Description>
-            )}
+            {description && <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>}
           </div>
           {!hideClose && (
             <RD.Close

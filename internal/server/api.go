@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/codebundle"
@@ -241,16 +242,21 @@ func (s *Server) routes() http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		authenticated := r.With(s.requireAuth)
-		s.mountDeclared(r, authenticated)
-		// The streams and WebSocket are outside the document (ADR 0046).
+		s.mountDeclared(r.With(compressed), authenticated.With(compressed))
+		// The streams and WebSocket are outside the document (ADR 0046), and go as they are: a stream
+		// would hold on to its compressor for as long as it is open.
 		authenticated.Get("/changes", s.streamChanges)
 		authenticated.Get("/services/{serviceID}/logs", s.runtimeLogs)
 		authenticated.Get("/services/{serviceID}/exec", s.execWS)
 		authenticated.Get("/deployments/{deploymentID}/logs", s.deploymentLogs)
 	})
-	r.Handle("/*", s.web)
+	r.With(compressed).Handle("/*", s.web)
 	return r
 }
+
+// compressed sends JSON and the dashboard's scripts, styles and drawings with gzip to whoever takes it:
+// about a third of their size, which is what a phone waits for. No proxy in front does it for Servera.
+var compressed = middleware.Compress(5, "application/json", "text/javascript", "application/javascript", "text/css", "image/svg+xml")
 
 // form-action allows github.com besides the panel itself: creating the GitHub App is GitHub's
 // manifest flow, a form POST of the manifest to github.com. Without it the browser silently blocks

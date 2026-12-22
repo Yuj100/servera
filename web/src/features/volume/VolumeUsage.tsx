@@ -58,7 +58,7 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
             made={Date.parse(volume.createdAt)}
           >
             {/* A range of nothing is no choice, but the way back from an empty one is. */}
-            {(usage.points.length > 1 || series.isPending || chosen) && (
+            {(usage.points.length > 1 || (series.isPending && !failure) || chosen) && (
               <Segmented
                 label="Time range"
                 value={String(hours)}
@@ -109,25 +109,31 @@ function Chart({ usage, loading, error, onRetry, from, to, name, made, children 
   const grown = Math.round(growth ?? 0)
   const grew = growth === undefined ? undefined : grown === 0 ? `No change ${span}` : `${grown > 0 ? '+' : '−'}${bytes(Math.abs(grown))} ${span}`
 
+  const said = on ? (
+    <>
+      <span className="font-medium text-fg">{bytes(on.v)}</span> {time(on.t)}
+    </>
+  ) : loading ? (
+    <Skeleton className="mt-1 h-3 w-44 animate-appear" />
+  ) : (
+    (grew ?? (points.length === 1 ? `First measured ${since ?? time(points[0].t)}` : !error && `Not measured in the ${name.toLowerCase()}`))
+  )
+
   return (
     <>
-      <header className="flex min-h-9 items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 max-sm:flex-col max-sm:items-start">
-        <div id={says} className="min-h-[21px] text-body text-fg-muted tabular-nums">
-          {on ? (
-            <>
-              <span className="font-medium text-fg">{bytes(on.v)}</span> {time(on.t)}
-            </>
-          ) : loading ? (
-            <Skeleton className="mt-1 h-3 w-44 animate-appear" />
-          ) : (
-            (grew ?? (points.length === 1 ? `First measured ${since ?? time(points[0].t)}` : error ? '' : `Not measured in the ${name.toLowerCase()}`))
+      {(said || children) && (
+        <header className="flex min-h-9 items-center justify-end gap-x-4 gap-y-2 px-5 pt-4 max-sm:flex-col max-sm:items-start">
+          {said && (
+            <div id={says} className="mr-auto min-h-[21px] text-body text-fg-muted tabular-nums">
+              {said}
+            </div>
           )}
-        </div>
-        {children}
-      </header>
+          {children}
+        </header>
+      )}
       <div
         ref={box}
-        className="relative mt-3 touch-pan-y"
+        className={cn('relative touch-pan-y', !error && 'mt-3')}
         style={{ height: drawn || loading ? H + 32 : undefined }}
         onPointerMove={(e) => {
           if (!drawn) return

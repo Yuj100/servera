@@ -46,7 +46,7 @@ describe('from when the data can be brought back', () => {
   })
   it('falls back to the newest good backup', () => {
     expect(says({ list: [backup(5)] })).toMatchObject({ tone: 'success', title: 'Backed up 5 hr ago', facts: ['No test restore yet'] })
-    expect(says({ list: [backup(5)], recovery: recovery({ offsite: false }) }).facts).toEqual(['No test restore yet', 'On this server only'])
+    expect(says({ list: [backup(5)], recovery: recovery({ offsite: false }) }).facts).toEqual(['No test restore yet'])
   })
   it('is not green when the schedule fell behind, is off, or the database is stopped', () => {
     expect(says({ list: [backup(80)] })).toMatchObject({ tone: 'warning', title: 'Backed up 3 days ago' })
@@ -83,9 +83,9 @@ describe('from when the data can be brought back', () => {
 })
 
 describe('where the backups are', () => {
-  it('is said while it is not elsewhere', () => {
+  it('is said while a copy elsewhere is still missing', () => {
     const none = [backup(5, { offsiteStatus: 'none' })]
-    expect(says({ list: none, recovery: recovery({ offsite: false }) }).facts).toContain('On this server only')
+    expect(says({ list: none, recovery: recovery({ offsite: false }) }).facts.join()).not.toMatch(/elsewhere|only/)
     expect(says({ list: none }).facts).toContain('Not copied elsewhere yet')
     expect(says({ list: [...none, backup(29)] }).facts.join()).not.toMatch(/elsewhere|only/)
   })

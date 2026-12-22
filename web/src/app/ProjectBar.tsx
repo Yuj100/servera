@@ -8,7 +8,7 @@ import { environmentAt, openingEnvironment, useCanvas, useProject } from '@/lib/
 import { useCanDeploy } from '@/lib/workspace'
 import type { ProjectSearch } from './router'
 import { Bar, PathStep } from './Bar'
-import { backLink, pathLink, placeLink } from './barStyles'
+import { backLink, givesWay, keeps, pathLink, placeLink } from './barStyles'
 import { EnvironmentPicker, ProjectPicker, ServicePicker } from './ProjectPickers'
 import { usePageTitle } from './usePageTitle'
 import { useShown } from './useShown'
@@ -93,16 +93,17 @@ export function ProjectBar({ projectId }: { projectId: string }) {
         name && (
           <>
             {inside ? (
-              <Link to="/projects/$projectId" {...to} className={pathLink}>
+              <Link to="/projects/$projectId" {...to} style={keeps(name, '5rem')} className={cn(pathLink, env?.preview ? givesWay.next : givesWay.first)}>
                 <span className="truncate">{name}</span>
               </Link>
             ) : (
               <ProjectPicker projectId={projectId} name={name} environments={environments} environment={env} />
             )}
             {/* One environment needs no name: it is the project. On a phone it is in the project's menu. The title of a
-                pull request gives way before the names around it. */}
+                pull request gives way before the names around it, but not its number; where the environment is what is
+                open, it is last. */}
             {env && several && (
-              <span className={cn('hidden items-center', inside ? 'xl:flex' : 'sm:flex', env.preview ? 'min-w-20 shrink-[9999]' : 'min-w-0')}>
+              <span className={cn('hidden items-center', inside ? 'xl:flex' : 'sm:flex', env.preview ? cn('max-xl:shrink-0 xl:min-w-34', givesWay.first) : inside ? cn('min-w-20', givesWay.next) : 'min-w-0')}>
                 <PathStep />
                 <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>

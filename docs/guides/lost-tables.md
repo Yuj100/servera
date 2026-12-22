@@ -28,7 +28,8 @@ all or nothing, the rows are counted on both sides, and a table that has rows is
 The copy is a database like any other, with a page of its own (⋯ → **Open the Copy**). You can look at its
 Data and take what you need, bring the tables back from there, or have your apps
 [use this one](backups.md#the-apps-that-use-a-restored-database) when everything written since then can go.
-It stays until you delete it.
+It stays until you delete it: once the tables are back, its page and the message that says so offer that
+(**Delete…**), and no longer to have your apps use it, which would lose what was written since.
 
 When it was meant, choose ⋯ → **Not a Loss**. Only a person can, never an API token. Say it twice within a
 month of the same tables, a database that a test makes anew every night, and the next time is a line in the

@@ -882,13 +882,13 @@ type listLossesRequest struct {
 
 var lossRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/losses", Access: accessViewer,
-		Description: "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107).",
+		Description: "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, and before while a copy of them is kept, newest first (ADR 0107).",
 		Request:     listLossesRequest{}, Response: []DataLoss{}, Handler: (*Server).listLosses},
 	{Method: http.MethodGet, Path: "/losses/{lossID}", Access: accessSignedIn,
 		Request: lossParams{}, Response: DataLoss{}, Handler: (*Server).getLoss},
 	{Method: http.MethodPost, Path: "/losses/{lossID}/reopen", Access: accessSignedIn, NoAsk: onlyAdds,
 		Description: "Opens the tables again in a copy beside the live database, as it was right before they went. Runs in the background: read copy.state. Asking again while a copy is being made or exists changes nothing. 409 with a sentence when it cannot be done, such as too little disk space. Takes the admin role.",
-		Request:     lossParams{}, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).reopenLoss},
+		Request:     reopenLossRequest{}, OptionalBody: true, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).reopenLoss},
 	{Method: http.MethodGet, Path: "/losses/{lossID}/bring-back", Access: accessSignedIn,
 		Description: "What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready.",
 		Request:     lossParams{}, Response: BackPlan{}, Handler: (*Server).planBringBack},
@@ -909,7 +909,8 @@ func (s *Server) listLosses(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	all, err := s.store.losses(r.Context(), "s.project_id=$1 AND (l.state='open' OR l.noticed_at > now() - make_interval(secs => $2))", project, lossRemembered.Seconds())
+	// A copy that is still there needs to say what it was made for: whether its tables are back.
+	all, err := s.store.losses(r.Context(), "s.project_id=$1 AND (l.state='open' OR c.id IS NOT NULL OR l.noticed_at > now() - make_interval(secs => $2))", project, lossRemembered.Seconds())
 	if err != nil {
 		s.fail(w, err)
 		return

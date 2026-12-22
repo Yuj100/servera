@@ -95,11 +95,24 @@ func (s *Server) noRoom(node uuid.UUID, server, what string, disk, memory int64)
 	return ""
 }
 
+// reopenLossRequest: the zone of whoever asks, which their name for the copy speaks in, is not known here.
+type reopenLossRequest struct {
+	lossParams
+	Name string `json:"name,omitempty" description:"Name of the copy. By default the time in UTC, then the database's name."`
+}
+
 func (s *Server) reopenLoss(w http.ResponseWriter, r *http.Request) {
 	l, err := s.lossFromURL(r, "admin")
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	var in reopenLossRequest
+	if r.ContentLength != 0 {
+		if err := decode(r, &in); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if l.Copy == nil || l.Copy.State == "failed" {
 		if problem := s.copyProblem(r.Context(), l); problem != "" {
@@ -117,14 +130,15 @@ func (s *Server) reopenLoss(w http.ResponseWriter, r *http.Request) {
 		}
 		if tag.RowsAffected() > 0 {
 			s.audit(r, &l.ProjectID, "database.reopen", "service", &l.ServiceID, map[string]any{"lossId": l.ID, "targetTime": l.targetAt, "title": l.Title})
-			go s.makeCopy(l.ID)
+			go s.makeCopy(l.ID, in.Name)
 		}
 	}
 	s.answerLoss(w, r, http.StatusAccepted, l.ID)
 }
 
-// makeCopy makes the copy and waits until the tables can be read in it.
-func (s *Server) makeCopy(id uuid.UUID) {
+// makeCopy makes the copy and waits until the tables can be read in it. One that is made once more keeps
+// its name.
+func (s *Server) makeCopy(id uuid.UUID, name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), copyLimit)
 	defer cancel()
 	l, err := s.store.loss(ctx, id)
@@ -155,6 +169,7 @@ func (s *Server) makeCopy(id uuid.UUID) {
 	}
 	if copied == nil || !s.wasDeployed(ctx, copied.ID, l.EnvironmentID) {
 		if copied != nil { // its data was not complete yet: once more from the beginning
+			name = copied.Name
 			s.discardCopy(ctx, *copied)
 			copied = nil
 		}
@@ -169,7 +184,7 @@ func (s *Server) makeCopy(id uuid.UUID) {
 			return
 		}
 		if err := finish(ctx, func(context.Context) error {
-			_, err := s.recoverBeside(ctx, src, l.EnvironmentID, recoverTo{target: l.targetAt, lsn: l.targetLSN, by: l.copyBy, made: func(sv Service) error {
+			_, err := s.recoverBeside(ctx, src, l.EnvironmentID, recoverTo{target: l.targetAt, lsn: l.targetLSN, name: name, by: l.copyBy, made: func(sv Service) error {
 				copied = &sv
 				_, err := s.store.db.Exec(ctx, `UPDATE data_losses SET copy_service_id=$2 WHERE id=$1`, id, sv.ID)
 				return err
@@ -377,7 +392,7 @@ func (s *Server) recoverLosses(ctx context.Context, started time.Time) {
 	}
 	for _, l := range begun {
 		if l.Copy != nil && l.Copy.State == "preparing" {
-			go s.makeCopy(l.ID)
+			go s.makeCopy(l.ID, "")
 		}
 		if l.BringBack != nil && l.BringBack.State == "running" {
 			go s.bringBack(l, nil, nil, nil)

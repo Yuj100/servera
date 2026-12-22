@@ -189,7 +189,7 @@ function Wrong({
   return (
     <Group>
       {away && (
-        <Row lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove)}>
+        <Row whole lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove)}>
           {/* What can move leaves a server with a public address by itself. */}
           {canMove && behindRouter(n) && !!contents?.services.length && (
             <Button size="sm" onClick={onMove}>
@@ -199,12 +199,12 @@ function Wrong({
         </Row>
       )}
       {found.map((t) => (
-        <Row key={t.id + (t.detail ?? '')} lead={<Dot tone={t.tone} />} title={<Whole>{t.title}</Whole>} note={t.detail}>
+        <Row key={t.id + (t.detail ?? '')} whole lead={<Dot tone={t.tone} />} title={t.title} note={t.detail}>
           {mend(t)}
         </Row>
       ))}
       {paused && (
-        <Row lead={<Dot tone="neutral" />} title={<Whole>Takes no new services</Whole>}>
+        <Row whole lead={<Dot tone="neutral" />} title="Takes no new services">
           <Button size="sm" loading={take.isPending} onClick={() => take.mutate()}>
             Take New Services
           </Button>
@@ -213,9 +213,6 @@ function Wrong({
     </Group>
   )
 }
-
-/** What is wrong is read to its end: on a phone it takes a second line. */
-const Whole = ({ children }: { children: string }) => <span className="whitespace-normal">{children}</span>
 
 interface FreeSpace {
   free: () => void

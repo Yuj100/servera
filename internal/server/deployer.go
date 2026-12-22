@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -220,6 +221,17 @@ func envIDsOfNetworks(names []string) []uuid.UUID {
 		}
 	}
 	return out
+}
+
+// uploadName says what a version that was sent without a word brings.
+func (d *deployer) uploadName(ctx context.Context, dep Deployment) string {
+	ctx, cancel := context.WithTimeout(ctx, nameLimit)
+	defer cancel()
+	last, err := d.srv.store.UploadBefore(ctx, dep.ServiceID, dep.EnvironmentID, &dep.CreatedAt)
+	if err != nil {
+		return ""
+	}
+	return d.srv.uploadChange(ctx, last, filepath.Join(d.srv.uploadDir(), dep.Source.Upload+".tar.gz"))
 }
 
 // applyCodeConfig merges the deploy settings of the source's railway.json/railway.toml into
@@ -593,7 +605,9 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			return
 		}
 		dep.Image = res.Image
-		dep.Source.Message = firstNonEmpty(dep.Source.Message, "Uploaded with servera up")
+		if dep.Source.Message == "" {
+			dep.Source.Message = firstNonEmpty(d.uploadName(ctx, dep), "Uploaded with servera up")
+		}
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}

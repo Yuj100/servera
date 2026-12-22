@@ -683,7 +683,7 @@ export const api = {
   /** Tables that disappeared from the databases of an environment, newest first. */
   losses: (projectId: UUID, environment: UUID) => request<DataLoss[]>('GET', `/projects/${projectId}/losses`, { query: env(environment) }),
   /** Opens them again in a copy beside the database, in the background. */
-  reopenLoss: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/reopen`),
+  reopenLoss: (id: UUID, name: string) => request<DataLoss>('POST', `/losses/${id}/reopen`, { body: { name } satisfies Schemas['ReopenLossRequest'] }),
   /** What bringing them back would do. */
   backPlan: (id: UUID) => request<BackPlan>('GET', `/losses/${id}/bring-back`),
   /** Copies them from the copy into the live database, in the background. */

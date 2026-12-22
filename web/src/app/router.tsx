@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isApiError } from '@/lib/api'
-import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
+import { canvasQuery, environmentAt, lossesQuery, meQuery, projectQuery, setupQuery } from '@/lib/queries'
 import { projectGroup, projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { isEdge, signInOptionsQuery } from '@/lib/signIn'
 import { noteLeaving, stageTransition } from '@/lib/stage'
@@ -314,12 +314,14 @@ export const projectRoute = createRoute({
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
   // A slow answer does not hold the page back.
-  loader: ({ context: { queryClient }, params: { projectId } }) =>
+  loader: ({ context: { queryClient }, params: { projectId }, location }) =>
     Promise.race([
       queryClient
         .ensureQueryData(projectQuery(projectId))
         .then(({ environments }) => {
-          const env = openingEnvironment(environments ?? [])
+          const env = environmentAt(environments ?? [], (location.search as ProjectSearch).env)
+          // A database's page has them above its address: later than the page they would push it down.
+          if (env) void queryClient.prefetchQuery(lossesQuery(projectId, env.id))
           return env && queryClient.ensureQueryData(canvasQuery(projectId, env.id))
         })
         .then(() => undefined, () => undefined),

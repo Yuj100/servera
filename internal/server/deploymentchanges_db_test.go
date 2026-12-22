@@ -140,6 +140,31 @@ func TestDeploymentChanges(t *testing.T) {
 	if !failing() {
 		t.Error("its port is still the wrong one, and it does not say that the last deployment failed")
 	}
+	waits := func(when string, justFailed bool) {
+		t.Helper()
+		var c canvas
+		get("/projects/"+p.ID.String()+"/canvas?environment="+env.ID.String(), &c)
+		if n := c.Services[0]; n.Changes == 0 || n.JustFailed != justFailed {
+			t.Errorf("%s: %d changes wait, those that just failed: %v, want %v", when, n.Changes, n.JustFailed, justFailed)
+		}
+	}
+	waits("nothing was changed since", true)
+	cfg.Networking.Port = 80
+	if err := store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	waits("the port was changed again", false)
+	cfg.Networking.Port = 9999
+	if err := store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertVariablesSealing(ctx, p.ID, env.ID, &sv.ID, map[string]string{"GREETING": "good evening"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waits("a variable was changed", false)
+	if err := store.UpsertVariablesSealing(ctx, p.ID, env.ID, &sv.ID, map[string]string{"GREETING": "hello"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	cfg.Networking.Port = 0
 	if err := store.UpdateInstanceConfig(ctx, sv.ID, env.ID, cfg); err != nil {
 		t.Fatal(err)

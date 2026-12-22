@@ -4354,6 +4354,8 @@ export interface components {
             /** @description The newest deployment, when it failed while an older one still serves. */
             failed?: components["schemas"]["Deployment"];
             idle: boolean;
+            /** @description The changes that wait are those the newest deployment failed with: deploying them as they are would fail again. */
+            justFailed?: boolean;
             /** Format: double */
             memoryMB: number;
             next?: components["schemas"]["Deployment"];

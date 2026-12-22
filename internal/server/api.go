@@ -910,6 +910,7 @@ type canvasService struct {
 	VariablesChanged bool                      `json:"variablesChanged" description:"Whether variables differ from those used for the latest deployment."`
 	Changes          int                       `json:"changes" description:"The number of changes waiting for the next deploy: each setting and variable, shared ones included."`
 	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
+	JustFailed       bool                      `json:"justFailed,omitempty" description:"The changes that wait are those the newest deployment failed with: deploying them as they are would fail again."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
@@ -981,10 +982,6 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, d := range inflight {
 		depIDs = append(depIDs, d.ID)
 	}
-	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	// Attention needs every service's resolved variables, the domains' Cloudflare zones and
 	// whether Cloudflare is connected: each read once for the whole canvas.
 	resolve, err := s.envResolver(ctx, p.ID, envID)
@@ -1004,8 +1001,15 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 			stateOf[st.ServiceID] = st
 		}
 	}
+			if st.State.LastFailed && st.DeploymentID != nil {
+				depIDs = append(depIDs, *st.DeploymentID)
+			}
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
+	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	rebuilds := s.store.SwitchedRebuilds(ctx, envID)
 	updates := map[uuid.UUID]ImageUpdate{}
 	if ups, err := s.store.ImageUpdates(ctx, p.ID, envID); err == nil {
@@ -1059,6 +1063,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						}
 					}
 				}
+						if f := n.Failed; f != nil {
+							n.JustFailed = !variablesChangedSince(vars, sv.ID, hashes[f.ID], f.CreatedAt) && len(changedSections(sv, inst.Config, f.Settings)) == 0
+						}
 				for _, ws := range s.hub.WorkloadStatuses(d.ID) {
 					n.CPU += ws.CPUPercent
 					n.MemoryMB += float64(ws.MemoryBytes) / (1 << 20)

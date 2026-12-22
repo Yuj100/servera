@@ -48,16 +48,24 @@ export function WaitingChanges({
   const says = waiting.length > 0 ? count && pluralize(count, 'change') : ids.length > 0 && 'Not deployed yet'
 
   // It leaves with what was on it.
-  const now = says && !hidden ? { says, review: waiting.length > 0 } : undefined
+  const now =
+    says && !hidden
+      ? {
+          says,
+          review: waiting.length > 0,
+          // What just failed as it is would fail again: the next edit brings Deploy back, and Review has it still.
+          deploy: mayDeploy && !(waiting.length > 0 && waiting.every((s) => s.justFailed)),
+        }
+      : undefined
   const [shown, setShown] = useState(now)
-  if (now && (now.says !== shown?.says || now.review !== shown.review)) setShown(now)
+  if (now && (now.says !== shown?.says || now.review !== shown.review || now.deploy !== shown.deploy)) setShown(now)
   const leaves = !now
 
   const run = () => deploy.run({ services: ids })
   // Shift and Enter deploy what waits, from anywhere but a field.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Enter' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
-    if (leaves || !mayDeploy || deploy.isPending || isTypingTarget(e.target) || overlayOpen()) return
+    if (!now?.deploy || deploy.isPending || isTypingTarget(e.target) || overlayOpen()) return
     e.preventDefault()
     run()
   })
@@ -83,7 +91,7 @@ export function WaitingChanges({
                     Review
                   </Button>
                 )}
-                {mayDeploy && (
+                {shown.deploy && (
                   <Tooltip content="Deploy ⇧↵">
                     <PopoverTrigger asChild>
                       <Button

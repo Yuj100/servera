@@ -15238,6 +15238,10 @@
           "idle": {
             "type": "boolean"
           },
+          "justFailed": {
+            "description": "The changes that wait are those the newest deployment failed with: deploying them as they are would fail again.",
+            "type": "boolean"
+          },
           "memoryMB": {
             "format": "double",
             "type": "number"

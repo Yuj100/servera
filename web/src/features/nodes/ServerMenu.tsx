@@ -194,7 +194,8 @@ function Staying({ names, volumes }: { names: string[]; volumes: NodeVolume[] })
           key={`${v.serviceId}${v.environmentId}`}
           title={
             <>
-              {v.serviceName} <span className="font-normal text-fg-muted">{v.projectName}</span>
+              {v.serviceName}
+              <span className="ml-2 font-normal text-fg-muted">{v.projectName}</span>
             </>
           }
           to={{ to: '/projects/$projectId', params: { projectId: v.projectId }, search: { env: v.environmentId, service: v.serviceId ?? undefined, tab: 'settings', section: 'scale' } }}

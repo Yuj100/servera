@@ -8,8 +8,9 @@ import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { withViewTransition } from '@/lib/motion'
-import { keys } from '@/lib/queries'
+import { keys, useProjects } from '@/lib/queries'
 import type { Environment, Project } from '@/lib/types'
+import { whatStops } from './stops'
 
 interface Props {
   environment: Environment
@@ -78,6 +79,7 @@ export function RenameEnvironmentDialog({ environment, open, onClose, onRenamed 
 export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
   const qc = useQueryClient()
   const { id, name, projectId, preview } = environment
+  const projects = useProjects().data
   const back = useWayBack(name)
   const del = useMutation({
     mutationFn: () => api.deleteEnvironment(projectId, id, name),
@@ -101,7 +103,7 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
       description={
         preview
           ? 'It stops and its data goes, without a backup. The pull request gets a new one when it is reopened.'
-          : `Running databases are backed up once more, then everything in it stops. ${back.says}`
+          : whatStops(projects, projectId, id) + back.says
       }
       confirmLabel="Delete"
       confirmText={preview ? undefined : back.confirmText}

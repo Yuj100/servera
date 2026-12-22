@@ -93,10 +93,10 @@ export function DialogContent({
   )
 }
 
-/** The dialog's actions, at its foot whatever its length: the main one on the right. */
+/** The dialog's actions, at its foot whatever its length: the main one on the right. With nothing over them they stand as close as in a question. */
 export function DialogFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 first:-mt-1 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
       {children}
     </div>
   )

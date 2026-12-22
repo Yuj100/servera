@@ -802,6 +802,10 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name must be 1-60 characters with at least one letter or digit")
 		return
 	}
+	if err := s.environmentNameFree(r.Context(), p.ID, envID, in.Name); err != nil {
+		s.fail(w, err)
+		return
+	}
 	env, err := s.store.RenameEnvironment(r.Context(), envID, in.Name, false)
 	if err != nil {
 		s.fail(w, err)
@@ -809,6 +813,21 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &p.ID, "environment.rename", "environment", &env.ID, map[string]string{"name": env.Name})
 	writeJSON(w, http.StatusOK, env)
+}
+
+// environmentNameFree refuses a name that another environment of the project has: the command line and
+// agents find an environment by its name, and would take, or delete, the first one.
+func (s *Server) environmentNameFree(ctx context.Context, projectID, except uuid.UUID, name string) error {
+	envs, err := s.store.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, e := range envs {
+		if e.ID != except && strings.EqualFold(e.Name, name) {
+			return conflictError{fmt.Errorf("there is already an environment called %s", e.Name)}
+		}
+	}
+	return nil
 }
 
 type createEnvironmentRequest struct {
@@ -837,6 +856,10 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, ErrNotFound)
 			return
 		}
+	}
+	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, strings.TrimSpace(in.Name)); err != nil {
+		s.fail(w, err)
+		return
 	}
 	env, err := s.store.CreateEnvironment(r.Context(), p.ID, strings.TrimSpace(in.Name), in.From)
 	if err != nil {

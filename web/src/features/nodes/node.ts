@@ -91,7 +91,7 @@ export function troubles(n: ClusterNode, told: Told = {}): Trouble[] {
   const soon = row('disk-soon')
   const old = row('version')
   if (soon) out.push({ id: 'disk-soon', tone: 'warning', title: soon.title.replace(`The disk of ${n.name}`, 'The disk'), detail: soon.detail })
-  if (old) out.push({ id: 'version', tone: 'warning', title: 'Runs an older Servera', detail: old.detail })
+  if (old) out.push({ id: 'version', tone: 'warning', title: 'Runs an older Servera', detail: old.detail?.replaceAll('-', '\u2011') })
   return out.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'))
 }
 
@@ -180,7 +180,8 @@ export const takesWork = (n: ClusterNode) => n.online && n.schedulable && !behin
  * lost"): what keeps no data starts on the others, except off a server behind a router.
  */
 export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean): string | undefined {
-  if (!contents?.services.length) return undefined
+  if (!contents?.reported) return undefined
+  if (!contents.services.length) return contents.volumes.length ? undefined : 'Nothing waits for it.'
   if (behindRouter(n) || !canMove) return 'Its services start again when it is back.'
   const keep = contents.services.filter((s) => contents.volumes.some((v) => v.serviceId === s.serviceId && v.environmentId === s.environmentId)).length
   if (keep === 0) return 'Its services start on your other servers.'
@@ -192,11 +193,12 @@ export const updatingNow = (u: UpgradeInfo | undefined) => (u?.nodesRunning ? u.
 
 const order: Record<Tone, number> = { danger: 0, warning: 1, change: 1, neutral: 2, success: 3 }
 
-/** Trouble first, then what is on its way, then by name. */
+/** Trouble first, then what is on its way, then what is held back, then by name. */
 export function inOrder(nodes: ClusterNode[], told?: Told): ClusterNode[] {
   const rank = (n: ClusterNode) => {
     const s = standing(n, told)
-    return order[s.tone] * 2 + (s.word && !s.busy ? 0 : 1)
+    const calm = s.tone === 'success' && !s.word
+    return order[s.tone] * 2 + (s.busy || calm ? 1 : 0)
   }
   return [...nodes].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))
 }

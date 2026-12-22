@@ -44,7 +44,11 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
   const canMove = others.some(takesWork)
   const joining = n.status === 'pending'
   const now = standing(n, told)
+  const away = !n.online && !now.busy
   const contents = useQuery({ queryKey: keys.nodeContents(n.id), queryFn: () => api.nodeContents(n.id), refetchInterval: 10_000, enabled: !joining })
+  // Data is all there is to show of one that is away when nothing else is on it, or when Servera
+  // itself was restarted since and only its volumes are known.
+  const onlyData = away && contents.data?.services.length === 0 && contents.data.volumes.length > 0
   const space = useFreeSpace(n)
   const choose = (m: Measure | null) => {
     setChosen(m)
@@ -99,16 +103,17 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
           <Joining node={n} />
         ) : (
           <>
-            <Wrong node={n} now={now} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
+            <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
             <Meters node={n} answers={now.answers} chosen={chosen} choose={choose} />
             <Takes
               node={n}
               contents={contents.data}
               error={contents.isError ? errorMessage(contents.error) : undefined}
               retry={() => void contents.refetch()}
-              measure={by ?? (diskTrouble ? 'disk' : 'memory')}
+              away={away}
+              measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
               space={space}
-              onFree={diskTrouble ? undefined : free}
+              onFree={diskTrouble || !n.online ? undefined : free}
             />
           </>
         )}
@@ -135,6 +140,7 @@ function Address({ node: n }: { node: ClusterNode }) {
 function Wrong({
   node: n,
   now,
+  away,
   found,
   contents,
   canMove,
@@ -144,6 +150,8 @@ function Wrong({
 }: {
   node: ClusterNode
   now: Standing
+  /** It does not answer, and is not just restarting. */
+  away: boolean
   found: Trouble[]
   contents: NodeContents | undefined
   /** There is a server that can take its services. */
@@ -155,7 +163,6 @@ function Wrong({
   const navigate = useNavigate()
   const qc = useQueryClient()
   const take = useMutation({ mutationFn: () => api.updateNode(n.id, { schedulable: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.nodes }) })
-  const away = !n.online && !now.busy
   const paused = n.online && !n.schedulable
   if (!away && found.length === 0 && !paused) return null
   const mend = (t: Trouble): ReactNode => {
@@ -286,6 +293,7 @@ function Takes({
   contents,
   error,
   retry,
+  away,
   measure,
   space,
   onFree,
@@ -294,9 +302,10 @@ function Takes({
   contents: NodeContents | undefined
   error: string | undefined
   retry: () => void
+  away: boolean
   measure: Measure
   space: FreeSpace
-  /** Offered here unless a problem above offers it already. */
+  /** Offered here while it answers, unless a problem above offers it already. */
   onFree?: () => void
 }) {
   const [all, setAll] = useState(false)
@@ -306,6 +315,8 @@ function Takes({
     return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && 'mt-[42px]')} />
   }
   const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
+  // Said above: nothing waits for it.
+  if (list.length === 0 && away && contents.reported) return null
   const rest = list.filter((t) => t.other === 'rest')
   const named = list.filter((t) => t.other !== 'rest')
   const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
@@ -324,13 +335,13 @@ function Takes({
           value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
         >
           {onFree && (
-            <Button size="sm" loading={space.pending} disabled={!n.online} onClick={onFree}>
+            <Button size="sm" loading={space.pending} onClick={onFree}>
               Free Up Space
             </Button>
           )}
         </Row>
       ))}
-      {list.length === 0 && <EmptyRow>{!n.online ? 'Cannot tell until it is back' : contents.reported ? 'Nothing runs here yet' : 'It has not said yet'}</EmptyRow>}
+      {list.length === 0 && <EmptyRow>{contents.reported ? 'Nothing runs here' : `What runs here shows ${n.online ? 'in a moment' : 'once it is back'}`}</EmptyRow>}
     </Group>
   )
 }

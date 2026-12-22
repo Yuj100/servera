@@ -15,6 +15,14 @@ export const stageStyle = (on = true) => (on ? { viewTransitionName: NAME } : un
 
 const projectIn = (path: string | undefined) => /^\/projects\/([^/]+)\/?$/.exec(path ?? '')?.[1]
 
+let left: string | undefined
+/** The project somebody came home from, by whatever way; none when they came from elsewhere. */
+export const leftProject = () => left
+export function noteLeaving({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }) {
+  if (fromLocation?.pathname === toLocation.pathname) return
+  left = toLocation.pathname === '/' ? /^\/projects\/([^/]+)/.exec(fromLocation?.pathname ?? '')?.[1] : undefined
+}
+
 /** The types of a navigation's view transition; false is no transition. */
 export function stageTransition({ fromLocation, toLocation }: { fromLocation?: { pathname: string }; toLocation: { pathname: string } }): string[] | false {
   if (still()) return false

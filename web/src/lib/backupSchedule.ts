@@ -1,6 +1,6 @@
 // Backup schedules. A schedule is a cron expression in UTC; the presets cover what most people want,
 // and any other expression is still accepted as "custom".
-import { nextRun } from './cron'
+import { describeSchedule, nextRun } from './cron'
 import { clockTime } from './format'
 
 export const SCHEDULE_PRESETS = [
@@ -16,10 +16,13 @@ export function presetOf(cron: string | undefined): SchedulePreset {
   return SCHEDULE_PRESETS.find((p) => p.cron === (cron ?? '').trim())?.id ?? 'custom'
 }
 
-/** "Every day at 06:17" in the time of whoever reads it, "Every 6 hours", "On 0 3 * * 1". */
+/** "Every day at 06:17" in the time of whoever reads it, "Every 6 hours", "Mondays at 03:00 UTC". */
 export function scheduleWords(cron: string | undefined, now = Date.now()): string {
   const id = presetOf(cron)
-  if (id === 'custom') return `On ${cron?.trim()}`
+  if (id === 'custom') {
+    const words = describeSchedule(cron ?? '')
+    return words.charAt(0).toUpperCase() + words.slice(1)
+  }
   const label = SCHEDULE_PRESETS.find((p) => p.id === id)!.label
   const at = id === 'daily' && cron ? nextRun(cron, new Date(now)) : undefined
   return at ? `${label} at ${clockTime(at.toISOString(), { seconds: false })}` : label

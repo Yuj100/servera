@@ -106,7 +106,8 @@ function Body({
   const everyone = [...review.services, ...review.others]
   const chosen = everyone.filter((s) => !out.has(s.id))
   const submit = () => {
-    if (chosen.length === 0 || deploy.isPending) return
+    // Once everything started the dialog is on its way out.
+    if (chosen.length === 0 || deploy.isPending || deploy.started) return
     deploy.run({ services: chosen.map((s) => s.id), message: note?.trim() || undefined }, onClose)
   }
   const choose = (id: string) =>

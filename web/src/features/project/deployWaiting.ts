@@ -6,6 +6,8 @@ export function useDeployWaiting(projectId: string, environmentId: string, onDep
   const { mutate, isPending, reset, error, data } = useDeployChanges(projectId, environmentId, { silent: true })
   return {
     isPending,
+    /** All of it started. */
+    started: !isPending && data?.failed.length === 0,
     problems: isPending ? [] : error ? [errorMessage(error)] : (data?.failed ?? []).map((f) => `${f.name}: ${f.error}`),
     forget: reset,
     /** `done` is only for a deploy where everything started. */

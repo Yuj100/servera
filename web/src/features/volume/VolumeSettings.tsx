@@ -34,7 +34,6 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
         <Row title="Service" value={service.name} onPress={onOpenService} />
         <Row
           title="Server"
-          note={moving?.statusDetail}
           value={
             moving ? (
               <span className="text-warning">

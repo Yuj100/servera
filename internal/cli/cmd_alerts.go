@@ -172,8 +172,8 @@ func monitorCmd() *cobra.Command {
 	var name string
 	var threshold float64
 	var duration int
-	c := &cobra.Command{Use: "monitor", Aliases: []string{"monitors"}, Short: "Alert (through webhooks) when a service metric crosses a threshold"}
-	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the service's monitors", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "alert", Aliases: []string{"alerts", "monitor", "monitors"}, Short: "Be told when something about a service crosses a limit"}
+	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the service's alerts", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -208,7 +208,7 @@ func monitorCmd() *cobra.Command {
 		table(rows)
 		return nil
 	}}
-	add := &cobra.Command{Use: "add METRIC", Short: "Add a monitor: cpu_percent, memory_mb, memory_percent, restarts, http_error_rate, http_p95_ms, http_requests",
+	add := &cobra.Command{Use: "add METRIC", Short: "Add an alert: cpu_percent, memory_mb, memory_percent, restarts, http_error_rate, http_p95_ms, http_requests",
 		Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -226,7 +226,7 @@ func monitorCmd() *cobra.Command {
 			if asJSON {
 				return printJSON(m)
 			}
-			fmt.Printf("Added monitor %s: %s %s %g for %d minute(s)\n", m.ID[:8], m.Metric, m.Comparison, m.Threshold, m.DurationMinutes)
+			fmt.Printf("Added alert %s: %s %s %g for %d minute(s)\n", m.ID[:8], m.Metric, m.Comparison, m.Threshold, m.DurationMinutes)
 			fmt.Println(dim("Alerts are sent to the project's webhooks (servera webhook add URL)."))
 			return nil
 		}}
@@ -235,7 +235,7 @@ func monitorCmd() *cobra.Command {
 	add.Flags().BoolVar(&below, "below", false, "Alert when the value is below the threshold (default: above)")
 	add.Flags().StringVar(&name, "name", "", "Name shown in alerts")
 	_ = add.MarkFlagRequired("threshold")
-	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete a monitor", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	del := &cobra.Command{Use: "delete ID", Aliases: []string{"rm", "remove"}, Short: "Delete an alert", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -248,13 +248,13 @@ func monitorCmd() *cobra.Command {
 		}
 		for _, m := range res.Monitors {
 			if m.ID == args[0] || len(args[0]) >= 8 && strings.HasPrefix(m.ID, args[0]) {
-				if err := confirm("Delete monitor "+m.Name+"?", yes); err != nil {
+				if err := confirm("Delete the alert "+m.Name+"?", yes); err != nil {
 					return err
 				}
 				return tg.client.Do(cmd.Context(), http.MethodDelete, "/monitors/"+m.ID, nil, nil)
 			}
 		}
-		return errors.New("monitor not found")
+		return errors.New("alert not found")
 	}}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	for _, sc := range []*cobra.Command{list, add, del} {

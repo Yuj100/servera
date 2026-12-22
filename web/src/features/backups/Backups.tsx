@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { useIsAdmin } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
+import { sentence } from '@/lib/sentence'
 import type { Backup } from '@/lib/types'
 import { BackupDialog, ImportDialog, TestsDialog } from './Dialogs'
 import { Head } from './Head'
@@ -18,7 +19,7 @@ import { Keeping } from './Keeping'
 import { List, rowsAtFirst } from './List'
 import { MomentDialog, type Ask } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
-import { firstStep, headline, isOwn, reach, sentence, troubleTime, whyNot } from './words'
+import { firstStep, headline, isOwn, reach, troubleTime, whyNot } from './words'
 
 const DAILY = SCHEDULE_PRESETS[0].cron
 
@@ -93,7 +94,7 @@ export function Backups({ subject }: { subject: Subject }) {
   if (backups.isError && !backups.data) {
     return (
       <Page>
-        <ErrorState message={sentence(errorMessage(backups.error))} onRetry={() => void backups.refetch()} />
+        <PageError title="Backups could not be read" message={sentence(errorMessage(backups.error))} onRetry={() => backups.refetch()} />
       </Page>
     )
   }

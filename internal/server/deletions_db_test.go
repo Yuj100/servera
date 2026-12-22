@@ -142,6 +142,9 @@ func TestDeletedComesBack(t *testing.T) {
 			if err != nil || len(list) != 1 || list[0].ID != subject || list[0].Kind != kind || list[0].Services != 1 || list[0].Bytes != 1234 || list[0].DeletedBy != "Owner" {
 				t.Fatalf("deleted: %+v %v", list, err)
 			}
+			if mark := list[0].Mark; (mark != nil) != (kind == deletedService) || mark != nil && mark.Kind != f.service.Kind {
+				t.Errorf("a deleted %s has the mark %+v", kind, mark)
+			}
 			// Days later its data and its image are still there, and its names are free.
 			f.exec(t, `UPDATE volumes SET deleted_at=now() - interval '6 days'`)
 			f.exec(t, `UPDATE deployments SET finished_at=now() - interval '6 days'`)

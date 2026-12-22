@@ -25,6 +25,8 @@ type Attention struct {
 	Tab     string `json:"tab"`
 	Section string `json:"section,omitempty"`
 	Target  string `json:"target,omitempty"`
+	// Idea: nothing is wrong and nothing waits; it is worth doing. Such a one is only in the one list.
+	Idea bool `json:"idea,omitempty" description:"Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out."`
 }
 
 // attentionInput is what the rules look at for one service in one environment.
@@ -118,6 +120,9 @@ func serviceAttention(in attentionInput) []Attention {
 		out = append(out, Attention{Kind: "variables", Title: title,
 			Detail: fmt.Sprintf("%s %s a Railway address, which stops working when the Railway project is removed.", strings.Join(railway, ", "), verb),
 			Tab:    "variables"})
+	}
+	for i, a := range out {
+		out[i].Idea = a.Kind == "source" || a.Kind == "database" && !strings.HasSuffix(a.Title, "no longer supported")
 	}
 	return out
 }

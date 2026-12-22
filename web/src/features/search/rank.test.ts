@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { fit, fold, oneSlip, rank, type Named } from './rank'
+import { fold, oneSlip } from '@/lib/fold'
+import { fit, rank, type Named } from './rank'
 
 const names = (query: string, items: Array<string | Named>) => rank(query, items.map((i) => (typeof i === 'string' ? { name: i } : i))).map((i) => i.name)
 

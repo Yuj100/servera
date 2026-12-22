@@ -1,13 +1,13 @@
 let byKey = false
 /** Whether the last thing pressed was a key. Only then does the focus show where it went. */
 export const pressedKey = () => byKey
-/** The pane around whatever had the focus. */
+/** The pane around whatever had the focus; what is one without looking like it says data-pane. */
 const paneOf = new WeakMap<EventTarget, HTMLElement>()
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', () => (byKey = true), true)
   window.addEventListener('pointerdown', () => (byKey = false), true)
   window.addEventListener('focusin', (e) => {
-    const pane = e.target instanceof Element && e.target.closest<HTMLElement>('.pane')
+    const pane = e.target instanceof Element && e.target.closest<HTMLElement>('.pane, [data-pane]')
     if (pane) paneOf.set(e.target, pane)
   })
 }

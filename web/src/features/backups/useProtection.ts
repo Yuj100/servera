@@ -6,10 +6,11 @@ import { api, errorMessage, isApiError } from '@/lib/api'
 import { dayTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, usePutConfig, useRecovery } from '@/lib/queries'
-import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, Service, ServiceConfig, UUID } from '@/lib/types'
+import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
 import { serves } from '@/lib/status'
 import { useIsProjectAdmin, useWorkspace } from '@/lib/workspace'
 import { normalize } from '../service/normalize'
+import { restoreFailure } from './reasons'
 import { imported, inSentence, isRunning, type Away, type Protection } from './words'
 
 /** What is backed up: a database, or the volume of an app. */
@@ -67,12 +68,20 @@ const useTests = (serviceId: UUID, envId: UUID, enabled: boolean) =>
     refetchInterval: (q) => (q.state.data?.[0]?.status === 'running' ? 3000 : false),
   })
 
-/** Tests a restore now. It is listed a moment after it was accepted. */
+/** Tests a restore now. It is listed a moment after it was accepted, and is under way until then. */
 export function useRunTest({ service, envId }: Subject) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api.runDrill(service.id, envId),
-    onSuccess: () => void setTimeout(() => void qc.invalidateQueries({ queryKey: keys.drills(service.id, envId) }), 500),
+    mutationFn: async () => {
+      const queryKey = keys.drills(service.id, envId)
+      const newest = () => qc.getQueryData<RestoreDrill[]>(queryKey)?.[0]?.id
+      const before = newest()
+      await api.runDrill(service.id, envId)
+      for (let i = 0; i < 20 && newest() === before; i++) {
+        await new Promise((r) => setTimeout(r, 500))
+        await qc.invalidateQueries({ queryKey })
+      }
+    },
   })
 }
 
@@ -131,7 +140,7 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
         return
       }
       // On its page, the top says that it failed and why.
-      if (!here.current || !known?.error) toast.error(`${what} failed: ${errorMessage(err)}`)
+      if (!here.current || !known?.error) toast.error(`${what} failed`, { description: restoreFailure(state.kind, errorMessage(err)).reason })
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.backups(service.id, envId) })

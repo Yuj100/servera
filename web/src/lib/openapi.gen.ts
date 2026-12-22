@@ -1697,6 +1697,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The project's move from Railway; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -4146,6 +4147,8 @@ export interface components {
         };
         Attention: {
             detail?: string;
+            /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
+            idea?: boolean;
             kind: string;
             section?: string;
             tab: string;
@@ -5126,6 +5129,8 @@ export interface components {
             /** Format: date-time */
             keptUntil: string;
             kind: components["schemas"]["DeletedKind"];
+            /** @description Of a service: what its icon is chosen by. */
+            mark?: components["schemas"]["ServiceMark"];
             name: string;
             project: string;
             /** Format: uuid */
@@ -7494,6 +7499,11 @@ export interface components {
             deploy: components["schemas"]["DeployConfig"];
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
+        };
+        ServiceMark: {
+            icon: string;
+            kind: string;
+            template: string;
         };
         ServicePreview: {
             /** Format: date-time */
@@ -11917,7 +11927,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Migration"];
+                    "application/json": components["schemas"]["Migration"] | null;
                 };
             };
             default: {

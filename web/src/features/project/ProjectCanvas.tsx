@@ -121,10 +121,11 @@ export function ProjectCanvas({
       const next = [...new Set([...were.keys(), ...now.keys()])].flatMap((id) => now.get(id) ?? [])
       return next.length === prev.length && next.every((n, i) => n === prev[i]) ? prev : next
     })
-    // One that was added somewhere else is brought into view.
+    // One that was added somewhere else is brought into view. The first one was nowhere before: it is just there.
+    const first = before?.size === 0
     const added = before ? services.filter((s) => !before.has(s.service.id)).map((s) => places.get(s.service.id)!) : []
-    if (added.length > 0 && added.some((p) => !inView(p, flow.current, map.current))) {
-      requestAnimationFrame(() => void flow.current?.fitView({ ...fitting(), duration: map.current?.closest('[inert]') ? 0 : glide(440) }))
+    if (added.length > 0 && (first || added.some((p) => !inView(p, flow.current, map.current)))) {
+      requestAnimationFrame(() => void flow.current?.fitView({ ...fitting(), duration: first || map.current?.closest('[inert]') ? 0 : glide(440) }))
     }
   }, [services, places, setNodes])
 

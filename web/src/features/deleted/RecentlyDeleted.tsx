@@ -10,8 +10,9 @@ import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
-import { bytes, relativeTime, shortDate } from '@/lib/format'
+import { absoluteTime, bytes, pluralize, relativeTime, shortDate } from '@/lib/format'
 import { DOUBLE_CLICK } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Deleted } from '@/lib/types'
@@ -58,6 +59,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       void qc.invalidateQueries({ queryKey: keys.deleted })
     },
   })
+  const daysLeft = (d: Deleted) => Math.floor((Date.parse(d.keptUntil) - list.dataUpdatedAt) / DAY)
   return (
     <>
       <DialogRoot open={open && !asking} onOpenChange={onOpenChange}>
@@ -73,8 +75,8 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
                   key={d.id}
                   item={d}
                   named={!project}
-                  twin={items.some((o) => o !== d && o.kind === d.kind && o.name === d.name && o.projectId === d.projectId)}
-                  left={Date.parse(d.keptUntil) - list.dataUpdatedAt}
+                  twin={items.some((o) => o !== d && o.kind === d.kind && o.name === d.name && (d.kind === 'project' || o.projectId === d.projectId) && daysLeft(o) === daysLeft(d))}
+                  left={daysLeft(d)}
                   busy={putBack.isPending && putBack.variables.id === d.id}
                   disabled={putBack.isPending}
                   onPutBack={(at) => {
@@ -121,8 +123,9 @@ function Row({
 }: {
   item: Deleted
   named: boolean
-  /** Another one of the same name was deleted here too: when tells them apart. */
+  /** Another one has the same name and as long to go: when it was deleted tells them apart. */
   twin: boolean
+  /** Whole days until it is gone for good. */
   left: number
   busy: boolean
   disabled: boolean
@@ -132,24 +135,27 @@ function Row({
   const { icon: Icon, word } = KINDS[item.kind]
   // What is cut is at the end, so what tells it apart goes first.
   const where = [twin && relativeTime(item.deletedAt), named && item.kind !== 'project' && item.project].filter(Boolean).join(', ')
-  // When it goes is worth a word only once it is near.
-  const soon = left < DAY ? 'Last day' : left < 3 * DAY && `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`
+  const time = left < 1 ? 'Last day' : `${pluralize(left, 'day')} left`
+  const tone = left < 3 && 'text-warning'
+  const when = `Deleted ${absoluteTime(item.deletedAt)}`
   return (
     <li className="flex min-h-13 items-center gap-3 max-sm:min-h-15">
       <span className="grid w-6 shrink-0 place-items-center">{item.mark ? <ServiceIcon service={item.mark} size="sm" /> : <Icon className="size-5 stroke-[1.75] text-fg-muted" aria-hidden />}</span>
       <span className="sr-only">{word}</span>
       <span className="flex min-w-0 flex-1 max-sm:flex-col sm:items-baseline sm:gap-2.5">
         <span className="truncate text-body font-medium">{item.name}</span>
-        {(where || soon) && (
-          <span className="min-w-0 truncate text-caption text-fg-subtle sm:shrink-[3]">
-            {/* On a phone the name has the line to itself. */}
-            {soon && <span className="text-warning sm:hidden">{soon}</span>}
-            {soon && where && <span className="sm:hidden">, </span>}
-            {where}
+        <span className="min-w-0 truncate text-caption text-fg-subtle sm:shrink-[3]">
+          {/* On a phone the name has the line to itself. */}
+          <span title={when} className={cn('sm:hidden', tone)}>
+            {time}
           </span>
-        )}
+          {where && <span className="sm:hidden">, </span>}
+          {where}
+        </span>
       </span>
-      {soon && <span className="shrink-0 text-caption text-warning max-sm:hidden">{soon}</span>}
+      <span title={when} className={cn('shrink-0 text-caption max-sm:hidden', tone || 'text-fg-subtle')}>
+        {time}
+      </span>
       <Button size="sm" loading={busy} disabled={disabled} onClick={(e) => onPutBack(e.timeStamp)}>
         Put Back
       </Button>

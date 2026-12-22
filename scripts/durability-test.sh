@@ -219,7 +219,7 @@ CFG=$(api GET "/services/$DB4/config?environment=$ENV" | python3 -c 'import sys,
 api PUT "/services/$DB4/config?environment=$ENV" "$CFG" >/dev/null
 for _ in $(seq 1 60); do [ "$(before_keep)" = 0 ] && break; sleep 5; done
 [ "$(before_keep)" = 0 ] && ok "off-site WAL outside the window was deleted" || fail "$(before_keep) off-site WAL files outside the window remain"
-offsite_wal | grep -q "^$KEEP" && ok "the base backup the window starts from, and what follows, stay" || fail "the window's own WAL was deleted"
+grep -q "^$KEEP" < <(offsite_wal) && ok "the base backup the window starts from, and what follows, stay" || fail "the window's own WAL was deleted"
 
 step "Turning point-in-time recovery off deletes the archive"
 archived() { svc_exec "$DB4" sh -c 'find /var/lib/postgresql/wal-archive -type f | wc -l' 2>/dev/null || echo 0; }

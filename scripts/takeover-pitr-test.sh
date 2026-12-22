@@ -73,9 +73,9 @@ wait_active() { # service [not-this-deployment]
   fail "deployment did not become active ($status)"
 }
 standby() { api GET "/services/$PG/standby?environment=$ENV"; }
-offsite_wal() { docker exec servera-test-sftp sh -c "find / -path '*/wal/$ENV/$PG/*' -type f 2>/dev/null" | sed 's#.*/##; s#\.age$##' | sort; }
+offsite_wal() { docker exec servera-test-sftp sh -c "find / -path '*/wal/$ENV/$PG/*' -type f 2>/dev/null" | sed 's#.*/##; s#\.age$##; s#\.gz$##' | sort; }
 last_shipped() { docker exec servera-db psql -U servera -d servera -Atc "select last_shipped from wal_shipping where service_id='$PG' and environment_id='$ENV'"; }
-standby_archive() { dexec local exec "$(ctr "$SB" local)" sh -c 'ls /var/lib/postgresql/wal-archive' | grep -E '^[0-9A-F]{24}$' || true; }
+standby_archive() { dexec local exec "$(ctr "$SB" local)" sh -c 'ls /var/lib/postgresql/wal-archive' | sed 's#\.gz$##' | grep -E '^[0-9A-F]{24}$' || true; }
 restore() { # target-time → the restored service's marks
   local r rows
   r=$(api POST "/services/$PG/pitr?environment=$ENV" "{\"targetTime\":\"$1\"}" | json 'd["id"]')

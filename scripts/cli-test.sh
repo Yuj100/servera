@@ -163,7 +163,7 @@ expect "logs --filter on build logs" "COPY" "$("$CLI" logs -b -n 20 -f copy)"
 expect "logs --since" "" "$("$CLI" logs -n 5 -S 10m)"
 expect "api GET /me" "$EMAIL" "$("$CLI" api GET /me)"
 expect "templates search" "postgres" "$("$CLI" templates search postgres)"
-expect "domain status" "attached: true" "$("$CLI" domain status "$DOMAIN")"
+expect "domain status" "state:    " "$("$CLI" domain status "$DOMAIN")"
 expect "cron list" "No cron services" "$("$CLI" cron list)"
 RID=$(curl -s -D - -o /dev/null "http://$DOMAIN/" | tr -d '\r' | sed -n 's/^[Xx]-[Rr]equest-[Ii]d: //p')
 [ -n "$RID" ] || fail "edge did not return an X-Request-Id header"

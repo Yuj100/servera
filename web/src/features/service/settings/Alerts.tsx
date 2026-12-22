@@ -211,8 +211,9 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
           ))}
         </Select>
       </Field>
-      <div className="grid grid-cols-3 items-start gap-3">
-        <Field label="Is" htmlFor="alert-comparison">
+      {/* Three beside each other have no room for a number on the narrowest phones. */}
+      <div className="grid grid-cols-2 items-start gap-3 min-[360px]:grid-cols-3">
+        <Field label="Is" htmlFor="alert-comparison" className="max-[359px]:col-span-2">
           <Select id="alert-comparison" value={comparison} onChange={(e) => setComparison(e.target.value as Monitor['comparison'])}>
             <option value="above">Above</option>
             <option value="below">Below</option>

@@ -142,7 +142,7 @@ export function VariableRow({
             </button>
             {copy !== '' && !cell && (
               <OnHover>
-                <CopyButton value={copy} label="Copy Value" />
+                <CopyButton value={copy} label={`Copy ${v.key}`} />
               </OnHover>
             )}
           </>
@@ -204,7 +204,7 @@ function RowMenu({
   return (
     <MenuRoot>
       <MenuTrigger asChild>
-        <IconButton label={`More for ${v.key}`} tooltip={false} size="sm" className="-mr-2">
+        <IconButton label={`More for ${v.key}`} tooltip={false} size="sm" className="-mr-2 max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-top-2 max-sm:after:-bottom-7">
           <Ellipsis className="size-[18px]" />
         </IconButton>
       </MenuTrigger>

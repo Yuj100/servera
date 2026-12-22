@@ -506,7 +506,7 @@ export function ChoiceRow<T extends string>({
               {says}
             </FieldButton>
           </MenuTrigger>
-          <MenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+          <MenuContent align="start" labelledBy={field} className="w-(--radix-dropdown-menu-trigger-width)">
             <MenuChoices value={value} onChange={(v) => v !== value && onPick(v)}>
               {options.map((o) => (
                 <MenuChoice key={o.value} value={o.value} icon={o.icon} hint={o.hint} disabled={o.disabled}>

@@ -31,6 +31,7 @@ export function MenuContent({
   alignOffset,
   side = 'bottom',
   className,
+  labelledBy,
   onCloseAutoFocus,
 }: {
   children: ReactNode
@@ -38,6 +39,8 @@ export function MenuContent({
   alignOffset?: number
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
+  /** The id of its button, where that has one of its own for a label: the menu is named after it. */
+  labelledBy?: string
   /** Call preventDefault() to keep focus where it is, e.g. when an item opened a dialog. */
   onCloseAutoFocus?: (e: Event) => void
 }) {
@@ -56,13 +59,14 @@ export function MenuContent({
         side={side}
         sideOffset={6}
         collisionPadding={8}
+        {...(labelledBy && { 'aria-labelledby': labelledBy })}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus?.(e)
-          if (e.defaultPrevented) return
-          e.preventDefault()
           const button = buttonOf(e.currentTarget as HTMLElement)
+          if (e.defaultPrevented || !button) return
+          e.preventDefault()
           // A dialog that an item opened has the focus already.
-          if (button && !document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
+          if (!document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
         }}
         className={cn(
           'min-w-48',

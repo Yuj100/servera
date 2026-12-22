@@ -52,7 +52,7 @@ type SignInProvider struct {
 	ClientID  string `json:"clientId,omitempty"`
 	HasSecret bool   `json:"hasSecret"`
 	secret    string
-	// AllowedDomains, when set, are the only e-mail domains that may sign in this way.
+	// AllowedDomains, when set, are the only email domains that may sign in this way.
 	AllowedDomains []string `json:"allowedDomains" nullable:"false"`
 	// TrustEmail takes the provider's address as checked when it does not say so (Microsoft Entra
 	// does not); off, such an identity can sign in only once linked.

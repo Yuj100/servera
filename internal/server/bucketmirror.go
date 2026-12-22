@@ -233,7 +233,7 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 	target, err := s.backupTarget(ctx)
 	if err != nil || target == nil {
 		if err == nil {
-			err = errors.New("no off-site backup target is configured (Settings → Backups)")
+			err = errors.New("no storage for copies elsewhere is set up (Settings → Backups)")
 		}
 		return nil, err
 	}
@@ -319,7 +319,7 @@ func (s *Server) restoreBucket(ctx context.Context, b BucketInstance) (int, erro
 	target, err := s.backupTarget(ctx)
 	if err != nil || target == nil {
 		if err == nil {
-			err = errors.New("no off-site backup target is configured")
+			err = errors.New("no storage for copies elsewhere is set up (Settings → Backups)")
 		}
 		return 0, err
 	}
@@ -338,7 +338,7 @@ func (s *Server) restoreBucket(ctx context.Context, b BucketInstance) (int, erro
 		return 0, err
 	}
 	if len(m.Objects) == 0 {
-		return 0, errors.New("the off-site copy of this bucket is empty or does not exist yet")
+		return 0, errors.New("this bucket has no backup yet, or it is empty")
 	}
 	mc, done, err := s.bucketClient(ctx, b, "restore")
 	if err != nil {
@@ -445,7 +445,7 @@ func (s *Server) restoreBucketNow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	tag, err := s.store.db.Exec(r.Context(), `UPDATE bucket_instances SET restore_state='running', restore_detail='Restoring from the off-site copy'
+	tag, err := s.store.db.Exec(r.Context(), `UPDATE bucket_instances SET restore_state='running', restore_detail='Restoring from its backup'
 		WHERE service_id=$1 AND environment_id=$2 AND restore_state<>'running'`, sv.ID, env.ID)
 	if err != nil {
 		s.fail(w, err)

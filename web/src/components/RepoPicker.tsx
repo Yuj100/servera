@@ -203,7 +203,7 @@ export function RepoPicker({
           <ChevronDown className="size-4 shrink-0 text-fg-subtle" />
         </PopoverTrigger>
       )}
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-80">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-80 sm:min-w-104">
         <RepoList value={value} onPick={pick} />
       </PopoverContent>
     </PopoverRoot>

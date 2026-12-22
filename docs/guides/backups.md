@@ -8,7 +8,7 @@ with it, and the recovery kit that opens them.
 |---|---|
 | A backup every day | one to go back to per day, kept 14 days |
 | Point-in-time recovery | any second since a moment, not only the last backup ([Postgres](#point-in-time-recovery-postgres), [MySQL and MariaDB](#point-in-time-recovery-mysql-and-mariadb)) |
-| [Copies elsewhere](#copies-elsewhere) | the backups survive the loss of the whole server; buckets are copied every hour too ([buckets](buckets.md#off-site-copies-and-restore)) |
+| [Copies elsewhere](#copies-elsewhere) | the backups survive the loss of the whole server; buckets are copied every hour too ([buckets](buckets.md#backup-and-restore)) |
 | A [test restore](#test-restores) every week | proof that the newest backup can be brought back, from its copy elsewhere |
 | A backup before every risk | before a restore, an import, an upgrade and a move, and before a database is deleted |
 
@@ -124,7 +124,7 @@ The key that opens the copies is made by Servera and stored encrypted with `SERV
 Settings → Backups → Recovery kit → **Save…** → **Download** gives one text file with the recovery key,
 where `SERVERA_SECRET_KEY` is, where the copies are, and a link to the steps. Keep it somewhere that
 does not depend on the server (a password manager), then press **I've Saved It**; the row then says when
-(revealing the key, and saying it is saved, are written to the audit log). With the key you can open any
+(revealing the key, and saying it is saved, are written to the Activity Log). With the key you can open any
 copy with the standard `age` tool, even without Servera:
 
 ```bash
@@ -203,7 +203,11 @@ binary log on ([ADR 0036](../adr/0036-mysql-point-in-time-recovery.md)):
 - **Each backup records its place in the log** (`--source-data=2` on MySQL, `--master-data=2` on
   MariaDB). The window starts at the oldest such backup, so it reaches as far as backups are kept: a
   database backed up before the log was on can go back to any second from its next backup on
-  (**Back Up Now** makes one at once).
+  (**Back Up Now** makes one at once). When a file of the log is missing, it starts at the first backup
+  after it.
+- **An import starts it anew.** The log does not hold what **Import Data…** brings in, so a new backup
+  is made right after it, and any second from then on can be reached. What was there before is in the
+  backup made before the import.
 
 Backups → **Restore…**, choose the moment, **Restore**. Servera copies the newest writes out of the
 running database first, then:
@@ -240,7 +244,7 @@ backup and:
    from the server's disk, and verifies its SHA-256;
 2. starts a throwaway container of the database's own image, with no network and its own volume;
 3. restores the backup into it with the same tools as a real restore;
-4. counts what came back (tables or collections, and rows or documents; for Redis the RDB file is checked
+4. reads and counts what came back (tables or collections, and rows or documents; for Redis the RDB file is checked
    with `valkey-check-rdb` and its keys counted);
 5. removes the container and its volume.
 

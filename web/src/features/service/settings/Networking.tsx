@@ -5,17 +5,17 @@ import { ActionMenu, ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/comp
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { Field, Input } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
+import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, useDomains, useTCPProxies } from '@/lib/queries'
 import type { Domain, TCPProxy } from '@/lib/types'
 import { asDomain, checkDomain, wholeNumber } from './checks'
-import { DialogForm, NumberField } from './DialogForm'
+import { DialogForm, NumberField, TextField } from './DialogForm'
 import { DomainRow } from './DomainRow'
 import { AddressRow, Anchor, FailedRow, NumberRow } from './fields'
 import { Host } from './Host'
@@ -67,6 +67,7 @@ function Addresses() {
   const [adding, setAdding] = useState<'domain' | 'tcp'>()
   const [removing, setRemoving] = useState<Domain | TCPProxy>()
   const [all, setAll] = useState(false)
+  const phone = useMediaQuery('(max-width: 639px)')
   // The one an address led to stays unfolded.
   const [led, setLed] = useState(target)
   if (target && target !== led) setLed(target)
@@ -145,8 +146,8 @@ function Addresses() {
                   </span>
                 }
                 title={<Host>{portOf(p)}</Host>}
-                note={<span className="sm:hidden">TCP · port {p.applicationPort}</span>}
-                value={<span className="max-sm:hidden">TCP · port {p.applicationPort}</span>}
+                note={phone && `TCP · port ${p.applicationPort}`}
+                value={phone ? undefined : `TCP · port ${p.applicationPort}`}
                 menuLabel={`${portOf(p)}: more`}
                 menu={
                   <>
@@ -194,7 +195,7 @@ function Addresses() {
       </Group>
       <DialogRoot open={adding === 'domain'} onOpenChange={(o) => !o && setAdding(undefined)}>
         <DialogContent title="Add Custom Domain">
-          <DomainForm onAdded={show} onDone={() => setAdding(undefined)} />
+          <DomainForm has={names.map((d) => d.hostname)} onAdded={show} onDone={() => setAdding(undefined)} />
         </DialogContent>
       </DialogRoot>
       <DialogRoot open={adding === 'tcp'} onOpenChange={(o) => !o && setAdding(undefined)}>
@@ -237,37 +238,24 @@ function RemoveDialog({ address, loading, onCancel, onConfirm }: { address: Doma
 
 const checkPort = wholeNumber(1, 65535)
 
-function DomainForm({ onAdded, onDone }: { onAdded: (d: Domain) => void; onDone: () => void }) {
+function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Domain) => void; onDone: () => void }) {
   const { ctx } = useSettings()
   const [text, setText] = useState('')
-  const [left, setLeft] = useState(false)
   const [port, setPort] = useState('')
   const hostname = asDomain(text)
-  const wrong = checkDomain(hostname)
+  const wrong = checkDomain(hostname) ?? (has.includes(hostname) ? 'This service has it already.' : undefined)
+  const add = () =>
+    api.createDomain(ctx.node.service.id, ctx.environment.id, { hostname, targetPort: port ? Number(port) : undefined }).catch((e: unknown) => {
+      throw isApiError(e) && e.message === 'already exists' ? new Error('It is in use already, by another service or in another environment. Remove it there first.') : e
+    })
   return (
     <DialogForm
       submit="Add"
       disabled={!hostname || !!wrong || !!checkPort(port)}
       onDone={onDone}
-      onSubmit={async () => onAdded(await api.createDomain(ctx.node.service.id, ctx.environment.id, { hostname, targetPort: port ? Number(port) : undefined }))}
+      onSubmit={async () => onAdded(await add())}
     >
-      <Field label="Domain" htmlFor="domain-name" error={left ? wrong : undefined}>
-        <Input
-          id="domain-name"
-          placeholder="app.example.com"
-          spellCheck={false}
-          autoComplete="off"
-          autoCapitalize="none"
-          inputMode="url"
-          value={text}
-          aria-invalid={(left && !!wrong) || undefined}
-          onChange={(e) => {
-            setText(e.target.value)
-            setLeft(false)
-          }}
-          onBlur={() => setLeft(true)}
-        />
-      </Field>
+      <TextField label="Domain" inputMode="url" placeholder="app.example.com" value={text} onChange={setText} check={() => wrong} />
       <NumberField label="Port" value={port} onChange={setPort} check={checkPort} placeholder="The one the service listens on" />
     </DialogForm>
   )

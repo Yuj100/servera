@@ -19,7 +19,7 @@ App Store links to.
   the page's script (the canvas, tabs and other moments that play once when they come into view);
 - the privacy and support text inside `build.py`;
 - each template's `compose.yaml` (its description, licence, website, services and secrets) and the
-  "Signing in" table in `docs/guides/new-project.md`, for the template pages; a template is listed
+  table in `docs/guides/template-sign-in.md`, for the template pages; a template is listed
   there before its page says how to sign in;
 - the mark in `web/src/app/mark.ts`, the template gallery from `templates/`, the Mac recording in
   `docs/images/mac-folder-drop.mp4`, and the release from the newest git tag.

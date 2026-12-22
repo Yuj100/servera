@@ -22,12 +22,11 @@ How to write an entry:
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
   ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
 - `install.sh --node-name` names the server.
-
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports. The message after a delete has **Put Back**; later there is
   **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
   delete for good, never an API token. ([guide](docs/guides/deleted.md))
-- **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
+- **Projects you recognise by their shape.** A project's card is a small picture of its map: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
 - **Watch a deploy on the map.** A light travels around the card of a service that builds, and the time
@@ -70,6 +69,7 @@ How to write an entry:
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -84,7 +84,7 @@ How to write an entry:
 - **Observability is now Health, and draws itself**: requests, response time, CPU and memory with a line
   per service, what fails above them, and who changed what below. What you arranged there yourself is
   kept; **Edit** in its ⋯ changes it. ([guide](docs/guides/observability.md))
-- Messages say "server" instead of "node", and sizes and times are written one way everywhere.
+- Messages and guides say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
 - A new notification channel is told what goes wrong and when it works again, not every deployment that
@@ -97,9 +97,18 @@ How to write an entry:
   and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
   about, and show the password while you type it if you want, so nothing asks for it twice. If you
   lost the password or the recovery codes, the page has the command that opens the account again.
+- **Agents, terminals and tokens are one list**, under Settings → You → Agents and Tokens, with when each
+  was last used. **Copy Prompt** sets up any agent in one paste, and the page says when it has signed
+  in. A new token starts with Deploy instead of everything you can do yourself; **Same as yours** is
+  still there. ([guide](docs/guides/agents.md))
+- **People and their invitations are one list** in Settings → People, with how they sign in and the Activity
+  Log under it. The log can be narrowed to one person. ([guide](docs/guides/workspaces.md))
+- **Where you are signed in** has the browsers and the apps together, this one first.
 
 ### Fixed
 
+- Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
+  off, and two settings of a service that change at the same moment both stay.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
@@ -996,7 +1005,7 @@ SAML, group mapping and SCIM.
   whether it takes an import from a URL and point-in-time recovery, so a client need not know each
   template ([guide](docs/guides/api-tokens.md#api-reference)).
 - **The outbound address, said.** A server's page notes that its apps reach the internet from its
-  public address, and the [multi-node guide](docs/guides/multi-node.md#outbound-address) says how to
+  public address, and the [guide to several servers](docs/guides/servers.md#outbound-address) says how to
   keep one for an API that accepts only known addresses.
 
 ### Fixed
@@ -1060,7 +1069,7 @@ SAML, group mapping and SCIM.
   the new Cron run failed alert ([guide](docs/guides/cron-jobs.md), [ADR 0055](docs/adr/0055-cron-runs.md)).
 - **Audit log.** Settings → Audit log lists every change made in the workspace, newest first, by whom
   and to what, with filters by category and person; the installation's administrator can add the
-  installation's own entries ([guide](docs/guides/workspaces.md#audit-log), [ADR 0054](docs/adr/0054-audit-log.md)).
+  installation's own entries ([guide](docs/guides/workspaces.md#activity-log), [ADR 0054](docs/adr/0054-audit-log.md)).
 - **Automatic image updates.** Under a service's image, **Update automatically** takes a newer image of
   its tag by itself inside the days and hours you choose; a database is checked first, as with Update.
   Each new image is tried once ([images guide](docs/guides/images.md#update-automatically),

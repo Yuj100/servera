@@ -84,10 +84,10 @@ const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes()
 const clock = (d: Date) => clockTime(d.toISOString(), { seconds: false })
 
-/** Two times, each a day and a clock. The first day pressed is taken whole; a later one ends the span. */
+/** Two times, each a day and a clock. The first day pressed is taken whole; a later one ends the span. One that ends now goes on with the time. */
 function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void }) {
   const [now] = useState(() => new Date())
-  const [from, setFrom] = useState(() => (isBack(span.from) ? new Date(now.getTime() - backMs(span.from)) : new Date(span.from)))
+  const [from, setFrom] = useState(() => (isBack(span.from) ? new Date(Math.floor((now.getTime() - backMs(span.from)) / 60_000) * 60_000) : new Date(span.from)))
   const [until, setUntil] = useState(() => (span.until ? new Date(span.until) : now))
   const [month, setMonth] = useState(() => new Date(until.getFullYear(), until.getMonth(), 1))
   const [first, setFirst] = useState(true)
@@ -114,7 +114,7 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (valid) onDone({ from: from.toISOString(), until: until.toISOString() })
+        if (valid) onDone({ from: from.toISOString(), until: until === now ? undefined : until.toISOString() })
       }}
     >
       <div className="flex items-center">

@@ -4,13 +4,12 @@ import { useState } from 'react'
 import { EmptyRow, Group } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { Field, Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { bytes } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { Volume } from '@/lib/types'
 import { checkMountPath } from './checks'
-import { DialogForm } from './DialogForm'
+import { DialogForm, TextField } from './DialogForm'
 import { SettingRow } from './fields'
 import { tellPill, useSettings } from './useSettings'
 
@@ -71,7 +70,6 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
   const env = ctx.environment.id
   const qc = useQueryClient()
   const [path, setPath] = useState('')
-  const [left, setLeft] = useState(false)
   const wrong = checkMountPath(path.trim())
   const add = useMutation({
     mutationFn: () => api.createVolume(service.id, env, path.trim()),
@@ -83,23 +81,7 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
   })
   return (
     <DialogForm submit="Add" disabled={!path.trim() || !!wrong} onDone={onDone} onSubmit={() => add.mutateAsync()}>
-      <Field label="Mount path" htmlFor="volume-path" error={left && path ? wrong : undefined}>
-        <Input
-          id="volume-path"
-          className="font-mono"
-          placeholder="/data"
-          spellCheck={false}
-          autoComplete="off"
-          autoCapitalize="none"
-          value={path}
-          aria-invalid={(left && !!path && !!wrong) || undefined}
-          onChange={(e) => {
-            setPath(e.target.value)
-            setLeft(false)
-          }}
-          onBlur={() => setLeft(true)}
-        />
-      </Field>
+      <TextField label="Mount path" mono placeholder="/data" value={path} onChange={setPath} check={checkMountPath} />
     </DialogForm>
   )
 }

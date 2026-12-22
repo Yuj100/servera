@@ -4815,6 +4815,8 @@ export interface components {
             canvasX?: number;
             /** Format: double */
             canvasY?: number;
+            /** @description An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time. */
+            cronSchedule?: string;
             deploy?: boolean;
             files?: components["schemas"]["File"][];
             name?: string;

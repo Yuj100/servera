@@ -23,5 +23,8 @@ describe('describeWindow', () => {
     expect(describeWindow({ startHour: 2, endHour: 5 })).toBe('Every day, 02:00–05:00 UTC')
     expect(describeWindow({ startHour: 22, endHour: 4, days: [0, 6, 1] })).toBe('Mon, Sat, Sun, 22:00–04:00 UTC')
     expect(describeWindow({ startHour: 3, endHour: 3, days: [] })).toBe('Every day')
+    expect(describeWindow({ startHour: 2, endHour: 5, days: [1, 2, 3, 4, 5] })).toBe('Weekdays, 02:00–05:00 UTC')
+    expect(describeWindow({ startHour: 3, endHour: 3, days: [0, 6] })).toBe('Weekends')
+    expect(describeWindow({ startHour: 3, endHour: 3, days: [1, 2, 3, 4, 5, 6] })).toBe('Mon–Sat')
   })
 })

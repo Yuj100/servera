@@ -18,6 +18,7 @@ import { EditorView, highlightActiveLineGutter, keymap, lineNumbers, type Panel 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { codeEditor, share } from '@/lib/codemirror'
+import { changeTo } from './draft'
 import { FindBar } from './FindBar'
 
 export interface CodeEditorHandle {
@@ -119,9 +120,9 @@ export function CodeEditor({
   useEffect(() => {
     const v = view.current
     if (!v || current.current !== path) return
-    if (v.state.doc.toString() !== value) {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: external.of(true) })
-    }
+    const shown = v.state.doc.toString()
+    // Only what differs, so the cursor stays with its words.
+    if (shown !== value) v.dispatch({ changes: changeTo(shown, value), annotations: external.of(true) })
   }, [value, path])
 
   useImperativeHandle(

@@ -149,7 +149,7 @@ function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
             )
           : allowed && (
               <Button variant="primary" className="mt-4" loading={create.isPending || create.isSuccess} onClick={() => create.mutate(ctx.node.service.id)}>
-                Create It Again
+                Create Again
               </Button>
             )}
       </section>

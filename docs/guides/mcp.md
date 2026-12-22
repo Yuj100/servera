@@ -10,7 +10,7 @@ credentials of `servera login`. Design: [ADR 0012](../adr/0012-cli-and-mcp.md).
 
 1. Install the CLI and sign in ([CLI guide](cli.md)):
    `curl -fsSL https://servera.example.com/cli/install.sh | sh`, then
-   `servera login https://servera.example.com`. The dashboard's **Agents** page has these with your
+   `servera login https://servera.example.com`. **Settings → You → Agents and Tokens** has these with your
    address, and a prompt that has an agent do all of it ([AI agents](agents.md)).
 2. Register the server with your agent:
 

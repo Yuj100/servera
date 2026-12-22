@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogClose, DialogFooter } from '@/components/ui/Dialog'
 import { Field, Input, Switch } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import type { Check } from './checks'
 import { useSettings } from './useSettings'
 
@@ -15,21 +16,24 @@ import { useSettings } from './useSettings'
 export function DialogForm({
   submit = 'Save',
   disabled,
-  extra,
+  removal,
   onSubmit,
   onDone,
   children,
 }: {
   submit?: string
   disabled?: boolean
-  /** Another way out, at the other end: "Remove Schedule". */
-  extra?: ReactNode
+  /** Takes away what the dialog sets, at the other end: "Remove Schedule". */
+  removal?: { label: string; run: () => Promise<unknown> }
   onSubmit: () => Promise<unknown>
   onDone: () => void
   children: ReactNode
 }) {
   const { canEdit } = useSettings()
   const send = useMutation({ mutationFn: onSubmit, meta: { silent: true }, onSuccess: onDone })
+  const remove = useMutation({ mutationFn: async () => removal?.run(), meta: { silent: true }, onSuccess: onDone })
+  const busy = send.isPending || remove.isPending
+  const error = send.error ?? remove.error
   if (!canEdit)
     return (
       <div className="flex flex-col gap-5">
@@ -51,25 +55,82 @@ export function DialogForm({
         e.preventDefault()
         // React carries the event to a form around the dialog's trigger.
         e.stopPropagation()
-        if (!disabled) send.mutate()
+        if (disabled || busy) return
+        remove.reset()
+        send.mutate()
       }}
     >
       {children}
-      {send.error && (
+      {error && (
         <p role="alert" className="text-caption break-words text-danger">
-          {errorMessage(send.error)}
+          {errorMessage(error)}
         </p>
       )}
       <DialogFooter>
-        {extra && <span className="mr-auto">{extra}</span>}
+        {removal && (
+          <Button
+            variant="destructive"
+            className="mr-auto"
+            disabled={send.isPending}
+            loading={remove.isPending}
+            onClick={() => {
+              send.reset()
+              remove.mutate()
+            }}
+          >
+            {removal.label}
+          </Button>
+        )}
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>
-        <Button type="submit" variant="primary" disabled={disabled} loading={send.isPending}>
+        <Button type="submit" variant="primary" disabled={disabled || remove.isPending} loading={send.isPending}>
           {submit}
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+/** Text in a dialog. What is wrong with it is said when it is left or Enter is pressed, not while it is typed. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  check,
+  hint,
+  mono,
+  ...input
+}: {
+  label: string
+  value: string
+  onChange: (text: string) => void
+  check?: Check
+  hint?: ReactNode
+  mono?: boolean
+} & Pick<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'inputMode' | 'autoFocus'>) {
+  const id = useId()
+  const [done, setDone] = useState(false)
+  const wrong = done && value.trim() ? check?.(value.trim()) : undefined
+  return (
+    <Field label={label} htmlFor={id} hint={hint} error={wrong}>
+      <Input
+        id={id}
+        spellCheck={false}
+        autoComplete="off"
+        autoCapitalize="none"
+        className={cn(mono && 'font-mono')}
+        value={value}
+        aria-invalid={!!wrong || undefined}
+        onChange={(e) => {
+          onChange(e.target.value)
+          setDone(false)
+        }}
+        onBlur={() => setDone(true)}
+        onKeyDown={(e) => e.key === 'Enter' && setDone(true)}
+        {...input}
+      />
+    </Field>
   )
 }
 

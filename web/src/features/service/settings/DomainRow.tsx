@@ -12,6 +12,7 @@ import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { domainCopy, domainHref, domainState, openHost } from '@/lib/domainState'
 import { absoluteDate, relativeTime } from '@/lib/format'
+import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFlash } from '@/lib/motion'
 import { cloudflareQuery, useIsAdmin } from '@/lib/queries'
 import { rateLimitLabel } from '@/lib/rateLimit'
@@ -54,6 +55,9 @@ export function DomainRow({ d, fresh, onRemove }: { d: Domain; fresh?: boolean; 
   }
   const facts = [d.protected && 'team only', d.rateLimit && rateLimitLabel(d.rateLimit), d.targetPort && `port ${d.targetPort}`].filter(Boolean).join(' · ')
   const alone = facts.charAt(0).toUpperCase() + facts.slice(1)
+  // They stand at the end of the row, unless it has a second line anyway or its name needs the room.
+  const phone = useMediaQuery('(max-width: 639px)')
+  const under = !!facts && (off || unchecked || phone || d.hostname.length > 40)
   const done = () => setAsking(undefined)
   const proxied = d.cloudflare?.created?.some((r) => r.proxied)
   return (
@@ -79,15 +83,16 @@ export function DomainRow({ d, fresh, onRemove }: { d: Domain; fresh?: boolean; 
           )
         }
         note={
-          off || unchecked || facts ? (
+          off || unchecked ? (
             <>
-              {off ? <span className={state.tone === 'danger' ? 'text-danger' : 'text-warning'}>{state.label}</span> : unchecked && state.label}
-              {/* At the end of the row where there is room for it. */}
-              {facts && <span className="sm:hidden">{off || unchecked ? ` · ${facts}` : alone}</span>}
+              {off ? <span className={state.tone === 'danger' ? 'text-danger' : 'text-warning'}>{state.label}</span> : state.label}
+              {facts && ` · ${facts}`}
             </>
+          ) : under ? (
+            alone
           ) : undefined
         }
-        value={facts && <span className="max-sm:hidden">{alone}</span>}
+        value={under ? undefined : alone || undefined}
         menuLabel={`${d.hostname}: more`}
         menu={
           <>

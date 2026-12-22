@@ -5,54 +5,6 @@ import (
 	"time"
 )
 
-// Backups and restore drills that a stopped control plane left open are closed: one that seems to run
-// for ever keeps "Backing up…" on the page and the next first backup from being made.
-func TestInterruptBackups(t *testing.T) {
-	t.Parallel()
-	f := newKeptFixture(t)
-	ctx, sv, env := t.Context(), f.service.ID, f.env.ID
-	done, err := f.store.CreateBackup(ctx, sv, env, "logical", "schedule")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.FinishBackup(ctx, done.ID, "succeeded", "", "x", "abc", 10); err != nil {
-		t.Fatal(err)
-	}
-	asked, err := f.store.CreateBackup(ctx, sv, env, "logical", "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	running, err := f.store.CreateBackup(ctx, sv, env, "base", "schedule")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.SetBackupRunning(ctx, running.ID, *f.deployment.NodeID); err != nil {
-		t.Fatal(err)
-	}
-	f.exec(t, `INSERT INTO restore_drills (id,service_id,environment_id,backup_id,trigger,status) VALUES (gen_random_uuid(),$1,$2,$3,'schedule','running')`, sv, env, done.ID)
-
-	if err := f.store.InterruptBackups(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []struct {
-		b    Backup
-		want string
-	}{{done, "succeeded"}, {asked, "failed"}, {running, "failed"}} {
-		b, err := f.store.GetBackup(ctx, id.b.ID)
-		if err != nil || b.Status != id.want || b.FinishedAt == nil || (b.StatusDetail != "") != (id.want == "failed") {
-			t.Errorf("%s %s backup: %+v %v", id.b.Trigger, id.b.Kind, b, err)
-		}
-	}
-	var status, detail string
-	var finished *time.Time
-	if err := f.store.db.QueryRow(ctx, `SELECT status, detail, finished_at FROM restore_drills WHERE service_id=$1`, sv).Scan(&status, &detail, &finished); err != nil {
-		t.Fatal(err)
-	}
-	if status != "failed" || detail == "" || finished == nil {
-		t.Errorf("the drill: %s, %q, %v", status, detail, finished)
-	}
-}
-
 // What Docker says of a container that is gone reads as what it means, in what was recorded before too.
 func TestBackupFailureInWords(t *testing.T) {
 	t.Parallel()

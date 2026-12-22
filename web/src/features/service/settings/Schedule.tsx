@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ScheduleField } from '@/components/ScheduleField'
-import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
 import { CRON_PRESETS, isSchedule, nextRuns } from '@/lib/cron'
@@ -50,13 +49,7 @@ function ScheduleForm({ onDone }: { onDone: () => void }) {
       disabled={!isSchedule(expr)}
       onDone={onDone}
       onSubmit={() => set(expr.trim())}
-      extra={
-        stored && (
-          <Button variant="destructive" loading={save.isPending && !save.variables} onClick={() => void set('').then(onDone)}>
-            Remove Schedule
-          </Button>
-        )
-      }
+      removal={stored ? { label: 'Remove Schedule', run: () => set('') } : undefined}
     >
       <Field label="Runs" htmlFor="schedule-preset" hint={!custom && nextRuns(expr, opened)}>
         <Select

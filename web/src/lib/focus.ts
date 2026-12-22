@@ -12,6 +12,13 @@ if (typeof window !== 'undefined') {
   })
 }
 
+/** What has the focus, to give it back later; for an item of a menu, which will be gone, its button. */
+export function focused(): Element | null {
+  const at = document.activeElement
+  const menu = at?.closest('[role=menu]')
+  return (menu && document.getElementById(menu.getAttribute('aria-labelledby') ?? '')) || at
+}
+
 /**
  * Gives the focus back to what had it. Its ring shows only to somebody who works with keys, and the page
  * stays where it is. When it is gone, as the row of what was just deleted, Tab goes on in its pane.

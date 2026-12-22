@@ -7,11 +7,11 @@ the control plane ([ADR 0017](../adr/0017-object-storage.md)).
 
 ## Create one
 
-- Dashboard: **Create → Bucket** on the project canvas.
+- Dashboard: **+ → Bucket** in the project.
 - CLI: `servera bucket create Uploads`
 - MCP: `create-bucket`
 
-A bucket is a service on the canvas. **Each environment gets its own bucket and access key**, so
+A bucket is a service on the project's map. **Each environment gets its own bucket and access key**, so
 staging never touches production's files; a new environment gets its buckets when it is created.
 
 ## Use it from a service
@@ -77,7 +77,7 @@ and keys. `servera bucket credentials` prints them as a `.env` block. **Settings
 (`--reset`) issues a new key, revokes the old one immediately and redeploys the services that reference
 the bucket.
 
-## Off-site copies and restore
+## Backup and restore
 
 With [copies elsewhere](backups.md#copies-elsewhere) set up (Settings → Backups), every bucket is
 copied there **every hour**: new and changed objects only, each encrypted with the installation's
@@ -96,7 +96,7 @@ name, keeping the others).
   **⋯ → Back Up as It Is…** when you do not need the rest.
 - **The storage has lost the bucket** (a new disk, a new server): its page says **Down**. **Restore**
   creates it again with the same name and a new key, brings its objects back and redeploys the services
-  that use it. Without a backup, **Create It Again** does the same with an empty one.
+  that use it. Without a backup, **Create Again** does the same with an empty one.
 
 After losing a server, restore the control plane first ([disaster recovery](disaster-recovery.md)): its
 buckets then restore from their backups.
@@ -107,11 +107,11 @@ them belongs in a database too, or in an application-level second write.
 ## Deleting
 
 Deleting a bucket service (or its environment or project) revokes its keys at once. Its data is kept
-for a week, and the bucket [can be put back](deleted.md) with it; its services then get new keys. The
-off-site copy is kept as described above.
+for a week, and the bucket [can be put back](deleted.md) with it; its services then get new keys. Its
+backup is kept as described above.
 
 ## Limits
 
 - Buckets live on the control-plane server's disk (`/var/lib/servera/storage`), not yet replicated
-  across nodes; the hourly off-site copy is the protection against losing that disk.
+  to others; the hourly backup is the protection against losing that disk.
 - No bucket versioning, lifecycle rules or public website hosting yet.

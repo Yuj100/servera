@@ -38,6 +38,19 @@ func (a *Agent) dropInput(id string) {
 	delete(a.inputs, id)
 }
 
+// terminalEnv is what a program with a terminal gets on top of the container's own environment. Most
+// images name no locale, and a shell without one shows a typed "ü" as "\303\274".
+func terminalEnv(own []string) []string {
+	env := []string{"TERM=xterm-256color"}
+	for _, kv := range own {
+		name, value, _ := strings.Cut(kv, "=")
+		if value != "" && (name == "LANG" || name == "LC_ALL" || name == "LC_CTYPE") {
+			return env
+		}
+	}
+	return append(env, "LANG=C.UTF-8")
+}
+
 // execTTY runs an interactive command in a workload container. Output is sent as soon as
 // it is produced (no batching) so shells feel responsive.
 func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req protocol.ExecTTYRequest) (*protocol.ExecResult, error) {
@@ -49,7 +62,15 @@ func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req pro
 	opts := client.ExecCreateOptions{Cmd: req.Cmd, TTY: req.TTY, AttachStdin: true, AttachStdout: true, AttachStderr: true}
 	if req.TTY {
 		// Docker rejects a console size for commands without a terminal.
-		opts.Env = []string{"TERM=xterm-256color"}
+		insp, err := a.docker.ContainerInspect(ctx, req.Container, client.ContainerInspectOptions{})
+		if err != nil {
+			return nil, err
+		}
+		var own []string
+		if insp.Container.Config != nil {
+			own = insp.Container.Config.Env
+		}
+		opts.Env = terminalEnv(own)
 		opts.ConsoleSize = client.ConsoleSize{Height: max(req.Rows, 1), Width: max(req.Cols, 1)}
 	}
 	ex, err := a.docker.ExecCreate(ctx, req.Container, opts)
@@ -124,7 +145,7 @@ func (r *Runtime) RestartDeployment(ctx context.Context, deploymentID string) er
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	timeout := 10
 	for _, c := range res.Items {

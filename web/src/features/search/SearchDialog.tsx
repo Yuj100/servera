@@ -5,10 +5,11 @@ import { Check, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useChoices } from '@/app/useChoices'
 import { overlayClass, sheetClass } from '@/components/ui/Dialog'
+import { DialogOverlay } from '@/components/ui/DialogOverlay'
 import type { ServiceAction } from '@/features/service/serviceActions'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { giveFocusBack } from '@/lib/focus'
+import { focused, giveFocusBack } from '@/lib/focus'
 import { serviceTab } from '@/lib/places'
 import { keys, openingEnvironment, projectQuery, useCanvas, useIsAdmin, useProjects } from '@/lib/queries'
 import { useTheme } from '@/lib/theme'
@@ -21,7 +22,10 @@ import { ServiceDoings } from './ServiceDoings'
 import { useDeeds } from './useDeeds'
 import { readVisits } from './visits'
 
-/** As many rows as the list shows. It is as high whatever is typed, so nothing moves under the eyes. */
+/**
+ * As many rows as the list shows; of the next one half, which says that there are more. It is as high
+ * whatever is typed, so nothing moves under the eyes.
+ */
 const ROWS = 9
 
 /**
@@ -36,6 +40,8 @@ export function SearchDialog({ open, onOpenChange, projectId, environmentId }: {
   const before = useRef<Element | null>(null)
   const giveBack = () => before.current instanceof HTMLElement && giveFocusBack(before.current)
   const choose = ({ does, href, out }: Line, newTab: boolean) => {
+    // On its way out it still lies under the pointer: a double click is one press.
+    if (!open) return
     // Trying again is answered here, and more may follow what is opened in a tab of its own.
     if (does?.do === 'again') return act(does)
     if (href && (newTab || out)) window.open(href, '_blank', 'noopener')
@@ -58,12 +64,12 @@ export function SearchDialog({ open, onOpenChange, projectId, environmentId }: {
     <>
       <RD.Root open={open} onOpenChange={onOpenChange}>
         <RD.Portal>
-          <RD.Overlay className={overlayClass} />
+          <DialogOverlay className={overlayClass} />
           <RD.Content
             aria-describedby={undefined}
             onOpenAutoFocus={(e) => {
               e.preventDefault()
-              before.current = document.activeElement
+              before.current = focused()
               field.current?.focus()
             }}
             onCloseAutoFocus={(e) => {
@@ -154,7 +160,7 @@ function Panel({ field, projectId, environmentId, choose }: { field: RefObject<H
         aria-label="Results"
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
         className={cn(
-          'h-[273px] scroll-pb-2 overflow-y-auto overscroll-contain border-t px-2 pb-2 transition-colors sm:h-[414px] sm:max-h-[calc(82vh-4rem)]',
+          'h-[294px] scroll-pb-2 overflow-y-auto overscroll-contain border-t px-2 pb-2 transition-colors sm:h-[422px] sm:max-h-[calc(82vh-4rem)]',
           // A line only when something lies under the field.
           scrolled ? 'border-border' : 'border-transparent',
         )}
@@ -179,7 +185,7 @@ function Row({ line, gap, chosen, onPointerMove, onChoose }: { line: Line; gap: 
   const Tag = line.href ? 'a' : 'div'
   return (
     <>
-      {gap && <div aria-hidden className="mx-2.5 my-1 h-px bg-border" />}
+      {gap && <div aria-hidden className="mx-2.5 my-1 h-px bg-border sm:my-2" />}
       <Tag
         id={`search-${line.id}`}
         role="option"

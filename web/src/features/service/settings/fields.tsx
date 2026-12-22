@@ -10,6 +10,7 @@ import { Input, Switch } from '@/components/ui/Input'
 import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Spinner } from '@/components/ui/Spinner'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { useUnsaved } from '@/features/variables/useUnsaved'
 import { errorMessage } from '@/lib/api'
 import { settingLabel } from '@/lib/changes'
 import { cn } from '@/lib/cn'
@@ -55,6 +56,7 @@ export function SettingRow({
   problem,
   htmlFor,
   wide,
+  tall,
   value,
   className,
   ...row
@@ -70,6 +72,8 @@ export function SettingRow({
   htmlFor?: string
   /** Its control is a field: in a column of its own, on a phone under the name. */
   wide?: boolean
+  /** What it holds can take several lines: its name stands beside the first. */
+  tall?: boolean
 }) {
   const name = htmlFor ? <label htmlFor={htmlFor}>{title}</label> : <span>{title}</span>
   const opens = !!row.to || !!row.onPress
@@ -84,7 +88,7 @@ export function SettingRow({
                 'block sm:max-w-80 sm:text-right',
                 !wide && `text-right ${opens || row.children ? 'max-w-40' : 'max-w-48'}`,
                 // What the row opens shows it whole; where nothing opens, it is whole here.
-                opens ? 'max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate' : '[overflow-wrap:anywhere] whitespace-normal',
+                opens ? 'max-sm:line-clamp-2 max-sm:text-balance max-sm:whitespace-normal sm:truncate' : '[overflow-wrap:anywhere] whitespace-normal',
               )}
             >
               {value}
@@ -97,7 +101,12 @@ export function SettingRow({
             {waiting && <Dot tone="change" label={waiting} className="animate-pop" />}
           </span>
         }
-        className={cn(wide && 'py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full', className)}
+        className={cn(
+          wide && 'py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
+          // Level with the first line of the field, or of the text where there is none.
+          tall && (htmlFor ? 'sm:items-start sm:[&>span:first-child]:pt-2.5' : 'sm:items-baseline sm:py-4!'),
+          className,
+        )}
       />
       {problem && (
         <p role="alert" className="px-5 pb-3 text-caption break-words text-danger sm:ml-auto sm:w-85 sm:pl-0">
@@ -223,6 +232,7 @@ export function FieldRow({
   const [saving, setSaving] = useState<string | null>(null)
   const [saved, flashSaved] = useFlash(1800)
   const text = draft ?? value
+  useUnsaved(text !== value || saving !== null)
 
   const commit = (typed: string | null) => {
     if (typed === null) return
@@ -286,6 +296,7 @@ export function FieldRow({
         waiting={waiting}
         // On a phone a long one stands under its name.
         wide={value.length > 18}
+        tall={value.length > 18}
         value={
           <span className="flex items-center gap-2 sm:justify-end">
             {icon}
@@ -341,7 +352,7 @@ export function FieldRow({
   const input = long ? <CommandInput {...control} /> : <Input type={type} inputMode={inputMode} {...control} {...(suggestions && comboboxProps(suggest))} />
   const state = saving !== null ? <Spinner className="size-3.5 animate-appear" label="Saving" /> : saved && <Saved />
   return (
-    <SettingRow id={id} title={title} hint={hint} waiting={waiting} problem={problem} htmlFor={field} wide>
+    <SettingRow id={id} title={title} hint={hint} waiting={waiting} problem={problem} htmlFor={field} wide tall={long}>
       <Column>
         {suggestions ? (
           <SuggestPopover suggest={suggest} items={items} label={suggestions.label} mono={suggestions.mono} footer={suggestions.footer}>

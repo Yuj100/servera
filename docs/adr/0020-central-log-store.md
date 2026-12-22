@@ -1,6 +1,7 @@
 # 0020. A central store for runtime logs
 
-- **Status:** Accepted
+- **Status:** Accepted, amended 2026-12-22: a plain line's level comes from what the line says of itself, never
+  from its stream, since most programs log everything to stderr
 - **Date:** 2026-12-08
 
 ## Context

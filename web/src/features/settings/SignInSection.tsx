@@ -83,7 +83,7 @@ export function SignInSection() {
                   <MenuFacts>
                     {[
                       whereOf(p),
-                      p.joinWorkspaceId && `New people join ${workspaces.find((w) => w.id === p.joinWorkspaceId)?.name ?? 'a workspace'} as ${roleLabel(p.joinRole).toLowerCase()}`,
+                      p.joinWorkspaceId && `New people join ${workspaces.find((w) => w.id === p.joinWorkspaceId)?.name ?? 'a workspace'} as ${roleLabel(p.joinRole).toLowerCase()}s`,
                       p.groupMappings.length > 0 && `${pluralize(p.groupMappings.length, 'group gives', 'groups give')} workspaces${p.requireGroup ? ', nobody else signs in' : ''}`,
                       p.scim && 'Adds people through SCIM',
                     ]}

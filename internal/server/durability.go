@@ -161,7 +161,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	_ = s.store.FinishBackup(context.Background(), b.ID, "succeeded", "", res.Location, res.SHA256, res.SizeBytes)
 	if res.BinlogFile != "" {
 		// Where the dump stands in the binary log: replaying starts there (ADR 0036).
-		_, _ = s.store.db.Exec(context.Background(), `UPDATE backups SET binlog_file=$2, binlog_pos=$3 WHERE id=$1`, b.ID, res.BinlogFile, res.BinlogPos)
+		_ = s.store.SetBackupBinlog(context.Background(), b.ID, res.BinlogFile, res.BinlogPos)
 	}
 	if kind == "base" {
 		// The cluster it belongs to: point-in-time recovery reads it with this image and this WAL.
@@ -1171,7 +1171,7 @@ func (s *Server) ownBackupNode(ctx context.Context) (uuid.UUID, bool) {
 func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
 	node, ok := s.ownBackupNode(ctx)
 	if !ok {
-		return nil, errors.New("no node online")
+		return nil, errors.New("no server is online")
 	}
 	now := time.Now().UTC()
 	name := now.Format("20060102T150405Z") + "-" + uuid.NewString() + ".dump"

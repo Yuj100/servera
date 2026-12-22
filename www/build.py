@@ -363,8 +363,10 @@ write("index.md", f"""# Servera
 # --- the template pages ------------------------------------------------------------------------
 # One page per template, made only of what Servera itself knows about it: what it is (written for
 # the template), the services it creates and which become managed databases, the secrets generated
-# for it, where its domain goes, how the first sign-in is protected (docs/guides/new-project.md),
-# and that it is deployed and checked every night. Nothing is copied from the app's own site.
+# for it, where its domain goes, how the first sign-in is protected (SIGN_IN_GUIDE), and that it is
+# deployed and checked every night. Nothing is copied from the app's own site.
+
+SIGN_IN_GUIDE = "docs/guides/template-sign-in.md"
 
 MANAGED = {"postgres": "Postgres", "mysql": "MySQL", "mariadb": "MariaDB", "mongo": "MongoDB",
            "redis": "Redis", "valkey/valkey": "Redis (Valkey)"}
@@ -389,11 +391,10 @@ def services_of(compose: str) -> list[dict]:
 
 
 def sign_ins() -> dict[str, str]:
-    """The guide's "Signing in" table, by template name, as HTML."""
-    guide = (REPO / "docs/guides/new-project.md").read_text()
-    section = guide[guide.index("### Signing in"):]
+    """The table of SIGN_IN_GUIDE, by template name, as HTML."""
+    guide = (REPO / SIGN_IN_GUIDE).read_text()
     rows = {}
-    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", section, re.M):
+    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", guide, re.M):
         if name.strip() in ("Template", "---"):
             continue
         t = html.escape(text.strip())
@@ -540,8 +541,8 @@ write("templates/index.html", frame("templates", f"{len(TEMPLATES)} self-hosted 
 
 # --- what crawlers read ------------------------------------------------------------------------
 
-PAGES = {"": changed("www/src", "templates"), "templates/": changed("templates", "docs/guides/new-project.md"),
-         **{f"templates/{t['key']}/": max(t["changed"], changed("docs/guides/new-project.md")) for t in TEMPLATES},
+PAGES = {"": changed("www/src", "templates"), "templates/": changed("templates", SIGN_IN_GUIDE),
+         **{f"templates/{t['key']}/": max(t["changed"], changed(SIGN_IN_GUIDE)) for t in TEMPLATES},
          "support": changed("www/build.py"), "privacy": changed("www/build.py")}
 write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + "".join(f"  <url><loc>{SITE}/{p}</loc><lastmod>{d}</lastmod></url>\n" for p, d in PAGES.items()) + "</urlset>\n")

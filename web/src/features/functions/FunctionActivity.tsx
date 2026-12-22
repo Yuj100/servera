@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, capital, latency, relativeTime } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
@@ -12,6 +12,7 @@ import { keep } from '@/lib/kept'
 import { stripAnsi } from '@/lib/logStreams'
 import { keys } from '@/lib/queries'
 import type { FunctionCall } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { useCanDeploy } from '@/lib/workspace'
 import { ownWords } from '../service/runs'
@@ -25,7 +26,9 @@ const FIRST = 5
 export function FunctionRequests({ ctx }: { ctx: ServiceContext }) {
   const { service, config } = ctx.node
   const envId = ctx.environment.id
-  const activity = useFunctionActivity(service.id, envId, true).data
+  const answer = useFunctionActivity(service.id, envId, true)
+  const failure = useFailure(answer)
+  const activity = answer.data
   const canTest = useCanDeploy(ctx.projectId) && config.source.mode !== 'worker'
   const navigate = useNavigate()
   const [all, setAll] = useState(false)
@@ -33,6 +36,21 @@ export function FunctionRequests({ ctx }: { ctx: ServiceContext }) {
   const now = useNow(10_000)
   const open = (tab: 'code' | 'logs') => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, tab }) })
 
+  if (failure) {
+    return (
+      <Group>
+        <EmptyRow
+          action={
+            <Button size="sm" onClick={() => void answer.refetch()}>
+              Try Again
+            </Button>
+          }
+        >
+          {errorMessage(failure)}
+        </EmptyRow>
+      </Group>
+    )
+  }
   if (!activity) return <SkeletonRows rows={3} />
   if (!activity.serverless) return null
   const { rows, order: next } = inPlace(asked(activity.recent ?? []), order)

@@ -7,9 +7,6 @@ import { readImage, understand } from '../understand'
 import type { World } from '../world'
 import { composeItems } from './compose'
 
-/** Licences that ask something of who runs the database for others. */
-const TELLING = /^(?:AGPL|SSPL)/
-
 export function databaseView(text: string, w: World): View {
   const named = !!text.trim()
   const items = findDatabases(w.all.databases, text).map((found): Item => {
@@ -18,8 +15,6 @@ export function databaseView(text: string, w: World): View {
       id: `database:${database.key}:${version ?? ''}`,
       mark: <DatabaseMark database={database} />,
       name: named ? [database.name, versionOf(found)].filter(Boolean).join(' ') : database.name,
-      hint: TELLING.test(database.license) ? database.license : undefined,
-      end: !named && versionOf(found),
       act: () => w.create.database(database, version),
     }
   })

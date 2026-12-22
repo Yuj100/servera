@@ -7,6 +7,19 @@ after it, the row says so in amber and the database is listed as needing attenti
 upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
 
+## Licences
+
+| Database | Licence |
+| --- | --- |
+| PostgreSQL | PostgreSQL License |
+| Redis (Valkey) | BSD-3-Clause |
+| Redis | AGPL-3.0 |
+| MySQL, MariaDB | GPL-2.0 |
+| MongoDB | SSPL-1.0 |
+
+The SSPL asks something of whoever offers MongoDB itself to others as a service, not of an app that uses
+it. What the AGPL asks is told under [Redis](#redis-valkey-or-redis-itself).
+
 ## PostgreSQL versions and image
 
 A new PostgreSQL database runs Servera's PostgreSQL image ([ADR 0027](../adr/0027-database-images.md)):
@@ -47,7 +60,7 @@ keeps running as it was, and the deployment's detail says why:
 The start command is fitted to the image too. The libraries the image loads itself (from its
 `postgresql.conf.sample` or its command, such as Citus's `citus`) stay first in
 `shared_preload_libraries`. A declared extension's library is loaded when the image ships the
-extension. A node running an older agent skips the check and says so in the build log.
+extension. A server running an older agent skips the check and says so in the build log.
 
 ## Rebuilds: another image, major or sorting
 

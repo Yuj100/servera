@@ -128,7 +128,7 @@ describe('things', () => {
     expect(top('function', home)).toEqual(['ingest · analytics'])
     expect(top('database', home, 3)).toEqual(['postgres · storefront', 'redis · analytics', 'New Project'])
     expect(top('volume', home)).toEqual(['pgdata · postgres · storefront'])
-    expect(top('environment', map)).toEqual(['staging'])
+    expect(top('environment', map)).toEqual(['staging · Environments'])
     expect(top('server', home, 2)).toEqual(['fsn1-a · Servers', 'Servers'])
     expect(top('backend', home)).toEqual(['api · storefront'])
   })
@@ -369,6 +369,12 @@ describe('nothing typed', () => {
     const changed = node('api', { variablesChanged: true, domains: [{ id: 'd1', hostname: 'api.example.com', kind: 'custom', dns: { state: 'live' } }] as never })
     // What deletes is there for those who type it.
     expect(here({ ...api, services: [changed] })).toEqual(['Deploy 1 Change', 'Open api.example.com', 'Redeploy', 'Terminal', 'Stop…'])
+  })
+
+  test('leads back to the environment one just left once', () => {
+    const { recent, here } = beginning({ ...map, env: STAGING, visits: [{ kind: 'project', id: 'p-storefront' }] }, 9)
+    expect(recent.map(says)[0]).toBe('storefront · production')
+    expect(here.map(says)).not.toContain('production · Environments')
   })
 
   test('fills the list, and no more', () => {

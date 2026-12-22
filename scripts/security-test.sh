@@ -82,7 +82,7 @@ mkdir -p "$WORK/a"
 cd "$WORK/a"
 # To a service that is there already: links of a directory that is planned do not even reach the
 # server's disk (ADR 0106), and the builder must hold on its own.
-{ "$CLI" init --name "bst-a-$NONCE" && "$CLI" add --service a && "$CLI" link --service a; } >"$WORK/a.log" 2>&1 || { cat "$WORK/a.log"; fail "service A is not made"; }
+{ "$CLI" init --name "bst-a-$NONCE" && "$CLI" add --service a && "$CLI" service link a; } >"$WORK/a.log" 2>&1 || { cat "$WORK/a.log"; fail "service A is not made"; }
 ln -s /var/lib/servera/build-canary secret.txt
 ln -s /var/lib/servera node-data
 echo "<h1>a</h1>" >index.html

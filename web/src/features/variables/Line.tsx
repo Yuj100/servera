@@ -38,10 +38,12 @@ export function Line({
     came.current = false
   }, [])
   const down = useRef([0, 0])
+  // The second press of a double click was meant for what stood here before it: Add, which moves down a line.
+  const second = (e: MouseEvent) => e.detail > 1
   const press = (e: MouseEvent<HTMLDivElement>) => {
     const at = e.target as Element
     // A press in the line's menu comes here too.
-    if (!e.currentTarget.contains(at) || at.closest('[data-end], button:not([data-value])')) return
+    if (second(e) || !e.currentTarget.contains(at) || at.closest('[data-end], button:not([data-value])')) return
     // So does the end of a selection. One that was there before says nothing about this press.
     const drawn = e.detail > 0 && Math.hypot(e.clientX - down.current[0], e.clientY - down.current[1]) > 4
     if (drawn && window.getSelection()?.toString()) return
@@ -53,6 +55,7 @@ export function Line({
       role={role}
       data-name={id}
       onPointerDown={(e) => (down.current = [e.clientX, e.clientY])}
+      onMouseDown={(e) => onPress && second(e) && e.preventDefault()}
       onClick={onPress && press}
       className={cn('group min-h-[52px] scroll-mt-4 scroll-mb-(--foot)', onPress && 'cursor-default transition-colors hover:bg-surface-2/70', fresh && 'animate-row-fresh')}
     >

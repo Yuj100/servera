@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { isValidKey, pastedEnv, type ParsedEnv } from '@/lib/dotenv'
 import type { References } from '@/lib/types'
@@ -99,13 +99,23 @@ export function AddRow({
     // One line, or anything once there is a name, is the value it was pasted into.
     if (!env || (e.target === valueRef.current && (name || found.length === 1))) return
     e.preventDefault()
-    if (found.length > 1 || name) return onPaste(env)
-    change({ name: found[0][0], value: found[0][1] })
-    valueRef.current?.focus()
+    if (found.length === 1 && !name) {
+      change({ name: found[0][0], value: found[0][1] })
+      return valueRef.current?.focus()
+    }
+    onPaste(env)
+    nameRef.current?.focus()
+  }
+
+  // The second press of a double click on Add Variable was not meant for the field that came under it.
+  const begun = useRef(false)
+  const onMouseDown = (e: MouseEvent) => {
+    if (e.detail === 1) begun.current = true
+    else if (!begun.current) e.preventDefault()
   }
 
   return (
-    <div ref={row} role="group" aria-label="New variable" onPaste={onEnv}>
+    <div ref={row} role="group" aria-label="New variable" onPaste={onEnv} onMouseDown={onMouseDown}>
       <Line
         role="presentation"
         tight={false}

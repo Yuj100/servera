@@ -175,8 +175,9 @@ var serviceRoutes = []route{
 		Request:     createBackupParams{}, Response: startedBackupResponse{}, Status: http.StatusAccepted,
 		AlternateStatus: http.StatusCreated, AlternateResponse: Backup{}, Handler: (*Server).createBackup},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/import-data", Access: accessAdmin, Ask: askImportData,
-		Description: "Replaces the database with a copy from a connection URL after taking a safety backup.",
-		Request:     importDataRequest{}, Response: protocol.ImportDBResult{}, Handler: (*Server).importData},
+		Description: "Replaces the database with a copy from a connection URL after taking a safety backup. With wait=false it is answered at once, and restore in the service's recovery says how it goes and what it copied.",
+		Request:     importDataRequest{}, Response: protocol.ImportDBResult{},
+		AlternateStatus: http.StatusAccepted, AlternateResponse: restoreStarted{}, Handler: (*Server).importData},
 
 	// Service operations.
 	{Method: http.MethodPost, Path: "/services/{serviceID}/image-update", Access: accessMember, NoAsk: changesBack,

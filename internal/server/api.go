@@ -2514,6 +2514,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 
 type importDataRequest struct {
 	serviceEnvParams
+	Wait      *bool  `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the import goes and what it copied."`
 	SourceURL string `json:"sourceUrl" description:"Connection URL of the database to copy."`
 }
 
@@ -2544,12 +2545,18 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &sv.ProjectID, "database.import", "service", &sv.ID, nil) // the URL holds credentials: not logged
 	var res *protocol.ImportDBResult
-	if err := s.restores.run(r.Context(), sv.ID, env.ID, "import", nil, func(ctx context.Context) (err error) {
+	do := func(ctx context.Context) (err error) {
 		ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 		defer cancel()
-		res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
+		if res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL); err == nil {
+			s.restores.imported(sv.ID, env.ID, res)
+		}
 		return err
-	}); err != nil {
+	}
+	if s.startsRestore(w, r, sv.ID, env.ID, "import", nil, do) {
+		return
+	}
+	if err := s.restores.run(r.Context(), sv.ID, env.ID, "import", nil, do); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

@@ -677,7 +677,7 @@ export const api = {
     request<RecoveryInfo>('GET', `/services/${id}/recovery`, { query: env(environmentId) }),
   /** A new database as this one was at a moment; this one is untouched. */
   pointInTimeRestore: (id: UUID, environmentId: UUID, input: Schemas['PitrRequest']) =>
-    request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: input }),
+    request<Schemas['RestoreStarted']>('POST', `/services/${id}/pitr`, { query: { ...env(environmentId), wait: 'false' }, body: input }),
   /** Points the services that use the database this one was restored from to this one; it waits for their deployment. */
   useInstead: (id: UUID, environmentId: UUID) => request<Schemas['Repointed']>('POST', `/services/${id}/use-instead`, { query: env(environmentId) }),
   /** Tables that disappeared from the databases of an environment, newest first. */
@@ -689,7 +689,7 @@ export const api = {
   /** Copies them from the copy into the live database, in the background. */
   bringBack: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/bring-back`),
   dismissLoss: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/dismiss`),
-  restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
+  restoreBackup: (backupId: UUID) => request<Schemas['RestoreStarted']>('POST', `/backups/${backupId}/restore`, { query: { wait: 'false' } }),
   /** Deletes the backup here and its copy elsewhere. */
   deleteBackup: (backupId: UUID) => request<void>('DELETE', `/backups/${backupId}`),
   /** Where the browser downloads a backup's file, once the first byte was given: what is wrong is said here. */
@@ -700,8 +700,8 @@ export const api = {
   },
   /** Copies a whole Postgres/MongoDB database from a connection URL (a safety backup is taken first). */
   importData: (id: UUID, environmentId: UUID, sourceUrl: string) =>
-    request<Schemas['ImportDBResult']>('POST', `/services/${id}/import-data`, {
-      query: env(environmentId),
+    request<Schemas['RestoreStarted']>('POST', `/services/${id}/import-data`, {
+      query: { ...env(environmentId), wait: 'false' },
       body: { sourceUrl } satisfies Schemas['ImportDataRequest'],
     }),
 

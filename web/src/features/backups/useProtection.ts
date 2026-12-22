@@ -2,15 +2,16 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { api, errorMessage, isApiError } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { useFlash } from '@/lib/motion'
 import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, useChangeConfig, useRecovery } from '@/lib/queries'
-import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
+import type { Backup, BackupConfig, Canvas, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
 import { serves } from '@/lib/status'
 import { useIsProjectAdmin, useWorkspace } from '@/lib/workspace'
 import { normalize } from '../service/normalize'
 import { restoredName } from './moments'
 import { restoreFailure } from './reasons'
+import { follow, type Restore } from './restoring'
 import { imported, inSentence, isRunning, type Away, type Protection } from './words'
 
 /** What is backed up: a database, or the volume of an app. */
@@ -40,18 +41,14 @@ export function useRuns({ state, deployment }: CanvasService): Pick<Subject, 'ru
   return { running: serves(state) && state?.is !== 'asleep', away: lost ? { server: node?.name ?? 'Its server', since: (node as ClusterNode | undefined)?.lastSeenAt ?? null } : undefined }
 }
 
-type Restore = NonNullable<RecoveryInfo['restore']>
-
 interface Asked {
   state: Restore
   /** When the one before it started, by which the server's word of this one is known. */
   before?: string
-  /** Answers with what to say once it is done. */
-  run: () => Promise<() => void>
+  begin: () => Promise<unknown>
+  /** What to say once it is done. */
+  done: (r: Restore) => Promise<() => void>
 }
-
-/** The answer did not come through; what was asked for goes on all the same. */
-const wasCut = (err: unknown) => isApiError(err) && (err.status === 0 || err.status >= 502)
 
 /** What the role in the project lets someone do here; the server decides in the end. */
 export function useMay(projectId: UUID) {
@@ -113,8 +110,7 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   const qc = useQueryClient()
   const navigate = useNavigate()
   const here = useRef(true)
-  // One that this page has no answer to wait for (it was cut off, the page was loaded again, or somebody
-  // else began it): the server's word of it is followed instead.
+  // One that this page did not begin: it was loaded again, or somebody else did.
   const [followed, setFollowed] = useState<string | null>(null)
   const told = useRef<string | null>(null)
   useEffect(() => {
@@ -123,32 +119,28 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   }, [])
 
   const open = (id: UUID) => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service: id } })
-  // Asked anew: an answer already on its way may be from before it ended.
-  const theirs = async () => {
+  // Asked apart from what the page asks for itself, which may break off or still be from before it began.
+  const last = async () => {
     const queryKey = keys.recovery(service.id, envId)
+    const info = await api.recovery(service.id, envId)
     await qc.cancelQueries({ queryKey })
-    return (await qc.fetchQuery({ queryKey, queryFn: () => api.recovery(service.id, envId), staleTime: 0 }).catch(() => undefined))?.restore
+    qc.setQueryData<RecoveryInfo>(queryKey, info)
+    return info.restore
   }
 
   const restore = useMutation({
-    mutationFn: (ask: Asked) => ask.run(),
-    meta: { silent: true },
-    onSuccess: (say) => {
-      // What the page still knows of it may be from while it ran.
-      told.current = qc.getQueryData<RecoveryInfo>(keys.recovery(service.id, envId))?.restore?.startedAt ?? null
-      say()
+    mutationFn: async ({ begin, before, done }: Asked) => {
+      const now = await follow(begin, last, before)
+      told.current = now.startedAt
+      return done(now)
     },
-    onError: async (err, { before, state }) => {
+    meta: { silent: true },
+    onSuccess: (say) => say(),
+    onError: (err, { before, state }) => {
       const what = state.kind === 'import' ? `The import into ${name}` : `The restore of ${name}`
-      const now = await theirs()
-      const known = now && now.startedAt !== before ? now : undefined
-      if (known && !known.finishedAt && wasCut(err)) {
-        setFollowed(known.startedAt)
-        if (!here.current) toast.message(`${what} is still running`, { description: 'Its Backups say how it goes.' })
-        return
-      }
+      const known = qc.getQueryData<RecoveryInfo>(keys.recovery(service.id, envId))?.restore
       // On its page, the top says that it failed and why.
-      if (!here.current || !known?.error) toast.error(`${what} failed`, { description: restoreFailure(state.kind, errorMessage(err)).reason })
+      if (!here.current || !known?.error || known.startedAt === before) toast.error(`${what} failed`, { description: restoreFailure(state.kind, errorMessage(err)).reason })
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.backups(service.id, envId) })
@@ -166,8 +158,8 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
     void qc.invalidateQueries({ queryKey: keys.backups(service.id, envId) })
   }, [over, followed, server, name, qc, projectId, envId, service])
 
-  const start = (kind: Restore['kind'], to: string | undefined, run: Asked['run']) => {
-    restore.mutate({ state: { kind, to, startedAt: new Date().toISOString() }, before: server?.startedAt, run })
+  const start = (kind: Restore['kind'], to: string | undefined, begin: Asked['begin'], done: Asked['done']) => {
+    restore.mutate({ state: { kind, to, startedAt: new Date().toISOString() }, before: server?.startedAt, begin, done })
     // Soon the server lists it too, with the backup it takes first.
     setTimeout(() => {
       void qc.invalidateQueries({ queryKey: keys.recovery(service.id, envId) })
@@ -179,24 +171,26 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
     /** What runs now, by this person or another one. */
     doing: server && !server.finishedAt ? server : asked && server?.startedAt === asked.before ? asked.state : undefined,
     toBackup: (b: Backup) =>
-      start('backup', b.createdAt, async () => {
-        await api.restoreBackup(b.id)
-        return () => void toast.success(`${name} is back to ${inSentence(b.createdAt)}`)
-      }),
+      start('backup', b.createdAt, () => api.restoreBackup(b.id), async () => () => void toast.success(`${name} is back to ${inSentence(b.createdAt)}`)),
     toMoment: (iso: string) =>
-      start('moment', iso, async () => {
-        const db = await api.pointInTimeRestore(service.id, envId, { targetTime: iso, name: restoredName(service.name, iso) })
-        await qc.refetchQueries({ queryKey: keys.canvas(projectId, envId) })
-        return () => {
-          if (here.current) return open(db.id)
-          const action = { label: 'Open', onClick: () => open(db.id) }
-          if (startsLast(service)) toast.message(`${db.name} is starting`, { action })
-          else toast.success(`${db.name} is ready`, { action })
-        }
-      }),
+      start(
+        'moment',
+        iso,
+        () => api.pointInTimeRestore(service.id, envId, { targetTime: iso, name: restoredName(service.name, iso) }),
+        async ({ serviceId }) => {
+          await qc.refetchQueries({ queryKey: keys.canvas(projectId, envId) })
+          return () => {
+            if (here.current && serviceId) return open(serviceId)
+            const action = serviceId ? { label: 'Open', onClick: () => open(serviceId) } : undefined
+            const made = qc.getQueryData<Canvas>(keys.canvas(projectId, envId))?.services.find((c) => c.service.id === serviceId)?.service.name ?? 'The new database'
+            if (startsLast(service)) toast.message(`${made} is starting`, { action })
+            else toast.success(`${made} is ready`, { action })
+          }
+        },
+      ),
     fromUrl: (url: string) =>
-      start('import', undefined, async () => {
-        const { held, doubt } = imported(await api.importData(service.id, envId, url), service.database?.engine)
+      start('import', undefined, () => api.importData(service.id, envId, url), async (r) => {
+        const { held, doubt } = r.imported ? imported(r.imported, service.database?.engine) : {}
         return () => {
           if (doubt) toast.warning(`The data is in ${name}, but not all as it was`, { description: doubt, duration: Infinity })
           else toast.success(`The data is in ${name}`, { description: held })

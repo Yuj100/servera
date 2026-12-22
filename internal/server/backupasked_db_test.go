@@ -26,6 +26,8 @@ func TestBackupsAndRestoresOutliveTheirRequest(t *testing.T) {
 		case protocol.RequestBackup, protocol.RequestRestore:
 			asked <- kind
 			return protocol.BackupResult{Location: "x", SHA256: "abc", SizeBytes: 7}, <-goOn
+		case protocol.RequestImportDB:
+			return protocol.ImportDBResult{Counts: []protocol.ImportCount{{Name: "orders", Source: 5, Target: 5}}}, <-goOn
 		}
 		return nil, nil
 	})
@@ -116,6 +118,24 @@ func TestBackupsAndRestoresOutliveTheirRequest(t *testing.T) {
 	}
 	if st := restore(); st.FinishedAt == nil || st.Error != "the file is damaged" {
 		t.Errorf("how it ended: %+v", st)
+	}
+
+	// So is an import, and what it copied is told where it is followed.
+	w = ask(ctx, http.MethodPost, of+"/import-data"+in+"&wait=false", `{"sourceUrl":"postgres://u:p@db.example.com/shop"}`)
+	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || w.Code != http.StatusAccepted || started.ServiceID != f.service.ID {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	<-asked // what is there now is backed up first
+	goOn <- nil
+	goOn <- nil
+	for range 200 {
+		if restore().FinishedAt != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st := restore(); st.Kind != "import" || st.Error != "" || st.FinishedAt == nil || st.Imported == nil || len(st.Imported.Counts) != 1 || st.Imported.Counts[0].Target != 5 {
+		t.Errorf("how the import ended: %+v", st)
 	}
 
 	// Without a server nothing begins, and that is the answer.

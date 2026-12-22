@@ -911,7 +911,7 @@ func (s *Server) listLosses(w http.ResponseWriter, r *http.Request) {
 	env, service := r.URL.Query().Get("environment"), r.URL.Query().Get("service")
 	out := []DataLoss{}
 	for _, l := range all {
-		if (env == "" || l.EnvironmentID.String() == env) && (service == "" || l.ServiceID.String() == service) {
+		if (env == "" || strings.EqualFold(l.EnvironmentID.String(), env)) && (service == "" || strings.EqualFold(l.ServiceID.String(), service)) {
 			out = append(out, l)
 		}
 	}

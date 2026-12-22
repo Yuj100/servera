@@ -3062,7 +3062,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Replaces the database with a copy from a connection URL after taking a safety backup. */
+        /** @description Replaces the database with a copy from a connection URL after taking a safety backup. With wait=false it is answered at once, and restore in the service's recovery says how it goes and what it copied. */
         post: operations["importData"];
         delete?: never;
         options?: never;
@@ -8202,6 +8202,8 @@ export interface components {
             error?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** @description What an import has copied, once it is done. */
+            imported?: components["schemas"]["ImportDBResult"];
             /**
              * @description A backup put back in place, a new database as it was at a moment, or data copied from another database.
              * @enum {string}
@@ -16860,6 +16862,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description Set to false to be answered at once: the service's recovery says how the import goes and what it copied. */
+                wait?: null | boolean;
             };
             header?: never;
             path: {
@@ -16880,6 +16884,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportDBResult"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStarted"];
                 };
             };
             /** @description Conflict */

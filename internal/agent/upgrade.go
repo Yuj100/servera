@@ -40,7 +40,7 @@ func (r *Runtime) installDir(ctx context.Context) (string, error) {
 			return dir, nil
 		}
 	}
-	return "", errors.New("this node's agent was not started by Servera's installer (no compose project directory): upgrade it with upgrade.sh")
+	return "", errors.New("this server's agent was not started by Servera's installer (no compose project directory): upgrade it with upgrade.sh")
 }
 
 // StartUpgrade starts the upgrader, unless one is running.

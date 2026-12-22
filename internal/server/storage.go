@@ -140,7 +140,7 @@ func (g *garageClient) ensureLayout(ctx context.Context) error {
 		return nil
 	}
 	if len(st.Nodes) == 0 {
-		return errors.New("object storage has no node yet")
+		return errors.New("object storage has no server yet")
 	}
 	n := st.Nodes[0]
 	capacity := int64(1 << 40) // a weight between nodes; the data partition size when known

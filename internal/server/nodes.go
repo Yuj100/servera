@@ -152,7 +152,7 @@ func (s *Server) rotateNodeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if n.Name == s.cfg.BootstrapNodeName {
 		// Its token comes from SERVERA_NODE_TOKEN and is applied again at every start.
-		writeError(w, http.StatusConflict, "the control plane's node takes its token from SERVERA_NODE_TOKEN in /opt/servera/.env: change it there and re-run the installer")
+		writeError(w, http.StatusConflict, "the control plane's server takes its token from SERVERA_NODE_TOKEN in /opt/servera/.env: change it there and re-run the installer")
 		return
 	}
 	tok, hash := newToken("srvnode_")
@@ -293,7 +293,7 @@ func (s *Server) pickNode(ctx context.Context, except uuid.UUID) (uuid.UUID, err
 		}
 	}
 	if len(candidates) == 0 {
-		return uuid.Nil, errors.New("no other schedulable node is online")
+		return uuid.Nil, errors.New("no other server that takes new services is online")
 	}
 	return s.leastLoaded(candidates), nil
 }
@@ -351,7 +351,7 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.hub.Online(target.ID) {
-		writeError(w, http.StatusConflict, "the target node is offline")
+		writeError(w, http.StatusConflict, "the target server is offline")
 		return
 	}
 	// A server the administrator took out of placement (drained, maintenance) stays out of it for
@@ -431,7 +431,7 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 		return nil, errors.New("the server holding the volume is offline; restore from a backup on the target instead")
 	}
 	if target.MeshIndex == nil {
-		return nil, errors.New("the target node has not joined the mesh yet")
+		return nil, errors.New("the target server has not joined the mesh yet")
 	}
 	if moving, err := s.store.MovingDeployment(ctx, sv.ID, envID); err == nil {
 		return nil, fmt.Errorf("it is moving already (%s)", moving.StatusDetail)

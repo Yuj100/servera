@@ -194,6 +194,7 @@ describe('doings', () => {
     const viewer = as('viewer')
     expect(names(viewer, 'add')).not.toContain('Add…')
     expect(names(viewer, 'new project')).not.toContain('New Project')
+    expect(names(viewer, 'compose')).toEqual([])
     // They hold secrets, so nobody who only looks may read them.
     expect(names(as('member'), 'variables')).toEqual(expect.arrayContaining(['Variables', 'Shared Variables']))
     expect(names(viewer, 'variables')).toEqual([])
@@ -220,6 +221,8 @@ describe('doings', () => {
     expect(top('trash', home)).toEqual(['Recently Deleted'])
     expect(top('new', map, 2)).toEqual(['New Environment… · storefront', 'New Project'])
     expect(top('new', home)).toEqual(['New Project'])
+    expect(top('docker compose', map)).toEqual(['Compose File · storefront'])
+    expect(top('railway', home)).toEqual(['Move from Railway · New Project'])
   })
 
   test('deploy what waits, before the place that says it happened', () => {

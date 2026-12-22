@@ -224,7 +224,13 @@ function pages(w: World): Line[] {
   ]
 }
 
-const newProject = page('page:new', 'New Project', 'create add deploy start import railway template', 'add', '/new')
+const newProject = page('page:new', 'New Project', 'create add deploy start template', 'add', '/new')
+/** The ways to begin that have a page of their own. */
+const beginnings = (w: World): Line[] => [
+  newProject,
+  { ...page('page:compose', 'Compose File', 'docker import yaml yml stack', 'add', address('/import/compose', { project: w.projectId })), where: w.projects.find((p) => p.id === w.projectId)?.name ?? newProject.name },
+  { ...page('page:railway', 'Move from Railway', 'import migrate migration', 'add', '/#import'), where: newProject.name },
+]
 
 function always(w: World): Line[] {
   const theme = (t: ThemePreference, name: string): Line =>
@@ -232,9 +238,8 @@ function always(w: World): Line[] {
   return [
     ...pages(w),
     ...SETTINGS_PANES.filter((p) => mayOpen(p, w)).flatMap((p) => paneLines(p, w)),
-    ...(w.role === 'viewer' ? [] : [newProject]),
+    ...(w.role === 'viewer' ? [] : beginnings(w)),
     ...(w.admin ? [page('page:add-server', 'Add Server…', 'new server join node machine', 'add', '/servers#add')] : []),
-    page('page:compose', 'Import from Docker Compose', 'yaml yml file stack', 'add', address('/import/compose', { project: w.projectId })),
     theme('light', 'Light'),
     theme('dark', 'Dark'),
     theme('system', 'Automatic'),

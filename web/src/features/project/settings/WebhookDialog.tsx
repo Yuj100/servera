@@ -154,7 +154,7 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
         {which === 'some' ? (
           <EventTicks catalog={catalog} value={events} onChange={setEvents} />
         ) : (
-          <p className="mt-2 text-caption text-fg-subtle">{which === 'problems' ? 'Crashes, failures and monitors' : 'Also every deployment and recovery'}</p>
+          <p className="mt-2 text-caption text-fg-subtle">{which === 'problems' ? 'Crashes, failures and alerts' : 'Also every deployment and recovery'}</p>
         )}
         {missing && which === 'some' && events.length === 0 && <Missing>Choose at least one event</Missing>}
       </fieldset>

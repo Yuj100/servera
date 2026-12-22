@@ -170,7 +170,7 @@ func (s *Server) emitDrillFailed(d RestoreDrill, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": d.BackupID, "drill": d.ID, "detail": detail}
-		ev.Message = fmt.Sprintf("Restore drill of %s (%s/%s) failed: the latest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("The test restore of %s (%s/%s) failed: the newest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
 		s.dispatch(ctx, ev)
 	}()
 }

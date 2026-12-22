@@ -14,7 +14,10 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
   const environmentId = env ?? openingEnvironment(project.data?.environments ?? [])?.id
   const place = useMemo<Place | undefined>(() => (environmentId ? { projectId, environmentId, env } : undefined), [projectId, environmentId, env])
   const [trip, setTrip] = useState(() => tripFrom(projectId, 'dialog'))
-  useEffect(forgetTrip, [])
+  // It is in place before it is opened: what is told on opening is kept until then.
+  useEffect(() => {
+    if (open) forgetTrip()
+  }, [open])
   const change = (o: boolean) => {
     if (!o) setTrip(undefined)
     onOpenChange(o)

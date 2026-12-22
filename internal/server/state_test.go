@@ -15,7 +15,7 @@ func TestServiceState(t *testing.T) {
 		"first pull of an image":            {stateInput{doing: StatusBuilding, image: true}, ServiceState{Is: "none", Doing: "deploying"}, false, "deploying"},
 		"an image waits its turn":           {stateInput{doing: StatusQueued, image: true}, ServiceState{Is: "none", Doing: "queued"}, false, "queued"},
 		"online":                            {stateInput{live: true, settled: StatusActive}, ServiceState{Is: "online"}, true, "active"},
-		"online, last deployment failed":        {stateInput{live: true, settled: StatusFailed}, ServiceState{Is: "online", LastFailed: true}, true, "active"},
+		"online, last deployment failed":    {stateInput{live: true, settled: StatusFailed}, ServiceState{Is: "online", LastFailed: true}, true, "active"},
 		"online, the next one builds":       {stateInput{live: true, settled: StatusActive, doing: StatusQueued}, ServiceState{Is: "online", Doing: "queued"}, true, "queued"},
 		"online, failed, tried again":       {stateInput{live: true, settled: StatusFailed, doing: StatusDeploying}, ServiceState{Is: "online", Doing: "deploying", LastFailed: true}, true, "deploying"},
 		"first deploy failed":               {stateInput{settled: StatusFailed}, ServiceState{Is: "down"}, false, "failed"},

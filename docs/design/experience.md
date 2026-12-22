@@ -240,7 +240,8 @@ whom. A deploy is the one thing that comes alive on it.
    it what has to be done first (Start, Deploy), **Connect** (a database or a bucket: everything a client
    asks for, a line each with Copy) and a menu (⋯: Redeploy, Stop, Terminal).
 2. **What happened?** Only when it is down or its last deployment failed: the reason in words a person can
-   act on, the lines of the log that show it, and the button to the very thing that mends it.
+   act on, the lines of the log that show it, and the button to the very thing that mends it. A Postgres
+   whose tables disappeared says so in one line here, with **Open Them Again**, then **Bring Them Back…**.
 3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string,
    without the password). The private address shows only where there is no public one. An app from a
    template that made its first account has a row with who to sign in as.

@@ -63,6 +63,11 @@ you, and a way back for a week from every delete.
   with their data, domains and ports, so deleting no longer asks you to type a name. **Put Back** is in
   the message after a delete, and later under **Recently Deleted** on the Projects page, in
   `servera put-back` and for agents. ([guide](docs/guides/deleted.md))
+- **Undo for dropped tables.** A `DROP SCHEMA` in the wrong window, a migration tool pointed at production, a
+  `TRUNCATE`: Servera notices within about two minutes, says when it happened and what else ran then, and opens
+  the tables again in a copy beside the database, as they were right before. From there they go back into the
+  live database, all or nothing. For Postgres with point-in-time recovery, without anything installed in it.
+  `servera db missing` lists them, and agents can see and open them too. ([guide](docs/guides/lost-tables.md))
 - **One answer to "is everything fine?"** One list has what needs a person: a service that is down, a
   domain that does not open, a disk that will be full on Thursday, a backup that failed. Each row leads
   to where it is mended, and leaves by itself. `servera status` shows it in any folder.
@@ -163,6 +168,8 @@ you, and a way back for a week from every delete.
   a browser has six for one address. Now only the tab you look at keeps one.
 - **An open page showed everything as fine** while Servera did not answer. It says so within a second or
   two, and catches up when Servera is back.
+- **Two services whose names begin with the same 20 characters**, such as two databases restored beside the
+  same one, took each other's private address over and over, and neither could be reached for long.
 - **No visitor's request is lost to a deploy.** Each time the edge loaded its routes, with every deploy
   and every domain, a busy server dropped a few requests that had just arrived.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not

@@ -26,8 +26,8 @@ What is broken comes first, then what waits for you. In a project, its own rows 
 
 | Dot | Examples |
 |---|---|
-| Red: broken now | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails |
-| Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A pull request from a fork that runs only when you run it |
+| Red: broken now | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails. [Tables disappeared](lost-tables.md) from a database |
+| Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A Postgres database that has not said for half an hour which tables it has. A pull request from a fork that runs only when you run it |
 
 While nothing needs you there may be **one suggestion** under what was checked: an update is ready, a
 database has a newer image, your account has neither two-step sign-in nor a passkey. Suggestions are not counted, and never
@@ -48,6 +48,7 @@ the installation.
 | Requests that fail (5xx), per service | every 30 seconds: ten or more, and a tenth of all, in the last 10 minutes |
 | Your domains: the DNS record, the certificate and a connection | every 10 minutes |
 | Backups: each schedule, the copy elsewhere, the buckets, the weekly test restore | when they run |
+| Tables of Postgres databases that disappear or are emptied | every minute, and it takes two looks |
 | Disk space | a forecast from the last days, shown when a disk fills up within 14 days |
 | Alerts you set, cron jobs, webhooks and channels that do not deliver | as it happens |
 | Variables, image updates and old database versions | when a project changes, and every 10 minutes |

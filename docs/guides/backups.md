@@ -10,6 +10,7 @@ with it, and the recovery kit that opens them.
 | Point-in-time recovery | any second since a moment, not only the last backup ([Postgres](#point-in-time-recovery-postgres), [MySQL and MariaDB](#point-in-time-recovery-mysql-and-mariadb)) |
 | [Copies elsewhere](#copies-elsewhere) | the backups survive the loss of the whole server; buckets are copied every hour too ([buckets](buckets.md#backup-and-restore)) |
 | A [test restore](#test-restores) every week | proof that the newest backup can be brought back, from its copy elsewhere |
+| [An eye on the tables](lost-tables.md), every minute | when tables disappear from a Postgres database, Servera says so and opens them again |
 | A backup before every risk | before a restore, an import, an upgrade and a move, and before a database is deleted |
 
 ## The Backups page
@@ -170,6 +171,9 @@ deploy, and the first base backup is made a minute later. It is on by default, a
 `backup.pitr` and `backup.pitrDays`.
 
 ### Restoring
+
+When tables disappeared, Servera knows the time by itself: [when tables disappear](lost-tables.md).
+Otherwise:
 
 Backups → **Restore…**, choose the moment, **Restore**. Servera:
 

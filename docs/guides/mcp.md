@@ -68,6 +68,7 @@ way.` A client that gives up earlier can call the tool again after the yes.
 | Account | `whoami`, `list-workspaces`, `get-status` (is everything fine, and [what needs a person](needs.md)) |
 | Projects & environments | `list-projects`, `create-project`, `delete-project`, `list-environments`, `create-environment`, `delete-environment`, `describe-environment`, `environment-status` |
 | Undo | `list-deleted`, `put-back-deleted`: what was deleted and can still be put back, with its data ([guide](deleted.md)). The delete tools say until when |
+| Lost tables | `list-missing-tables`, `reopen-missing-tables` (in a copy), `bring-tables-back` (into the live database, only when a person has said so) ([guide](lost-tables.md)) |
 | Services | `list-services`, `describe-service`, `get-service-config`, `update-service`, `rename-service`, `create-service`, `connect-service-source`, `delete-service`, `move-service`, `list-nodes` |
 | Deployments | `create-deployment`, `deploy-directory`, `list-deployments`, `redeploy`, `restart-service`, `stop-service`, `get-deployment-diagnosis`, `get-logs` |
 | Variables | `list-variables`, `set-variables`, `list-shared-variables`, `set-shared-variables` |

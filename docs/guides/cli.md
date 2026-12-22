@@ -272,6 +272,14 @@ servera postgres pitr -s Postgres --to 15m # restore into a NEW service as of 15
 Each waits for its end, and what was begun goes on when you break the command off. See [Backups and
 point-in-time recovery](backups.md).
 
+When tables disappeared, Servera knows the time ([guide](lost-tables.md)):
+
+```bash
+servera db missing                         # what disappeared, when, and what became of it
+servera db reopen                          # opens it again in a copy beside the database, waits for it
+servera db bring-back                      # copies the tables back into the live database, asks first
+```
+
 ## Everything else
 
 ```bash

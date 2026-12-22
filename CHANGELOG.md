@@ -62,6 +62,8 @@ How to write an entry:
 - **Images of deleted services** stayed on the server for good. They go with the service now.
 - **A service's icon** can go back to the logo of what it runs. Once you had chosen one, there was only
   another to choose.
+- **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
+  change: nothing said that it waited for a deploy, and Discard left it.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

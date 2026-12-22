@@ -26,9 +26,9 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    answered with HTML, only what at least three different addresses opened. That last rule keeps out
    the links meant for one person (a password reset, an invitation). A path that looks like signing out,
    unsubscribing, deleting, confirming or a token is never counted, let alone opened. The agent counts in
-   memory; the control plane saves the counts once an hour (`service_pages`), without queries and
-   without addresses, so a restart does not forget them. Pages are remembered for 30 days and those of
-   the last day come first: a quiet site keeps its list over a weekend.
+   memory; the control plane saves the counts once an hour and whenever a visit is planned
+   (`service_pages`), without queries and without addresses, so a restart does not forget them. Pages are
+   remembered for 30 days and those of the last day come first: a quiet site keeps its list over a weekend.
 3. **How.** The agent beside the new containers asks both versions, straight at the container, as the edge
    would: the host people used, `X-Forwarded-*`, no cookies, `Servera-Check` as the browser's name.
    Redirects are compared, not followed.
@@ -54,7 +54,9 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
     the result is one line in the comment on the pull request.
 
 The step runs once, in `watch`, just before the switch. It keeps no state of its own: a control plane that
-restarts in the middle finds the deployment still starting and opens the pages again.
+restarts in the middle finds the deployment still starting and opens the pages again. So does one whose
+agent restarts. An agent that has just started does not know yet whether the version before serves: the
+visit waits for it, within its thirty seconds, instead of taking "nobody can say" for "nothing serves".
 
 ## What was refused
 

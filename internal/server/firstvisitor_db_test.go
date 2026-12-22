@@ -766,7 +766,7 @@ func TestSavedPages(t *testing.T) {
 	}
 	// What the agents count now and what was saved are one list. A busy test machine may take longer
 	// to answer than a deployment waits.
-	f.agent(t, "1", withPageCheck, []protocol.PageCount{page("/new", 7, 0), page("/pbd", 5, 0)}, same)
+	f.agent(t, "1", withPageCheck, []protocol.PageCount{page("/new", 90, 0), page("/pbd", 5, 0)}, same)
 	f.exec(t, `DELETE FROM service_pages WHERE path='/new'`)
 	var got map[string]int
 	for deadline := time.Now().Add(30 * time.Second); got["/new"] == 0 && time.Now().Before(deadline); {
@@ -779,8 +779,12 @@ func TestSavedPages(t *testing.T) {
 			got[p.Path] = p.Opened
 		}
 	}
-	if got["/new"] != 7 || got["/pbd"] != 80 {
+	if got["/new"] != 90 || got["/pbd"] != 80 {
 		t.Errorf("opened %v", got)
+	}
+	// And they outlive the agent, which may restart during the very visit they were asked for.
+	if got := saved(); got["/new"] != 90 {
+		t.Errorf("not saved when they were asked for: %v", got)
 	}
 }
 

@@ -14,7 +14,8 @@ import (
 )
 
 // Which pages people open (ADR 0105). The agents count them, in memory; they are saved here every
-// hour, by path and without anybody's address, so that a restart does not forget them.
+// hour and whenever a visit is planned, by path and without anybody's address, so that a restart does
+// not forget them.
 
 const (
 	pagesKeptDays = 30
@@ -27,13 +28,17 @@ func pageOf(p protocol.PageCount) openedPage {
 	return openedPage{p.ServiceID, p.EnvironmentID, p.Host, p.Path}
 }
 
-// pagesOpened are a service's pages as the agents count them now, with those saved before.
+// pagesOpened are a service's pages as the agents count them now, with those saved before. What they
+// say is saved: an agent that restarts during the visit has forgotten it, and is asked again.
 func (s *Server) pagesOpened(ctx context.Context, serviceID, envID uuid.UUID) ([]protocol.PageCount, error) {
 	saved, err := s.store.ServicePages(ctx, serviceID, envID)
 	if err != nil {
 		return nil, err
 	}
 	out := s.countedPages(ctx, 2*time.Second, protocol.PagesRequest{ServiceID: serviceID.String(), EnvironmentID: envID.String()})
+	if err := s.store.SavePages(ctx, out); err != nil {
+		s.log.Warn("save the pages people open", "service", serviceID, "err", err)
+	}
 	at := map[openedPage]int{}
 	for i, p := range out {
 		at[pageOf(p)] = i

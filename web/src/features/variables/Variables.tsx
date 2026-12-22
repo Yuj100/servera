@@ -270,15 +270,17 @@ export function Variables({
   const provided = list?.provided ?? []
   const nothing = looking && listed.length === 0 && !provided.some((n) => named(n, find))
   const startAdding = () => setDraft({ name: nothing ? asName(find.trim()).toUpperCase() : '', value: '' })
+  const listMenu = list && (
+    <div ref={pageMenu} className="flex">
+      <ListMenu empty={names.size === 0} shown={shown} onText={() => setText({ from: list, text: asText(list) })} onCopy={() => void copyAll(list)} onShow={() => setShown((s) => !s)} />
+    </div>
+  )
 
   return (
     <>
-      <div className="mb-4 flex h-9 items-center justify-end gap-2">
-        {ready && (rows.length > MANY || find) && <SearchField ref={searchField} value={find} onChange={setFind} />}
-        <div ref={pageMenu} className="flex">
-          <PageMenu disabled={!ready} empty={names.size === 0} shown={shown} onText={() => setText({ from: list!, text: asText(list!) })} onCopy={() => void copyAll(list!)} onShow={() => setShown((s) => !s)} />
-        </div>
-      </div>
+      {(ready ? rows.length > MANY || find : lastTime > MANY) && (
+        <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField ref={searchField} value={find} onChange={setFind} />}</div>
+      )}
       {!ready ? (
         <SkeletonRows rows={lastTime} />
       ) : (
@@ -345,9 +347,12 @@ export function Variables({
           ) : rows.length === 0 ? (
             <EmptyRow
               action={
-                <Button variant="primary" size="sm" onClick={startAdding}>
-                  <span ref={adder}>Add Variable</span>
-                </Button>
+                <>
+                  <Button variant="primary" size="sm" onClick={startAdding}>
+                    <span ref={adder}>Add Variable</span>
+                  </Button>
+                  {listMenu}
+                </>
               }
             >
               No variables yet
@@ -355,7 +360,7 @@ export function Variables({
               <span className="max-sm:hidden">. A .env file can be pasted here.</span>
             </EmptyRow>
           ) : (
-            <ActionRow icon={<Plus />} onPress={startAdding}>
+            <ActionRow icon={<Plus />} onPress={startAdding} end={listMenu}>
               <span ref={adder}>Add Variable</span>
             </ActionRow>
           )}
@@ -436,16 +441,17 @@ function SearchField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement
   )
 }
 
-function PageMenu({ disabled, empty, shown, onText, onCopy, onShow }: { disabled: boolean; empty: boolean; shown: boolean; onText: () => void; onCopy: () => void; onShow: () => void }) {
+/** What can be done with all of them at once. */
+function ListMenu({ empty, shown, onText, onCopy, onShow }: { empty: boolean; shown: boolean; onText: () => void; onCopy: () => void; onShow: () => void }) {
   const { then, onCloseAutoFocus } = useAfterMenu()
   return (
     <MenuRoot>
       <MenuTrigger asChild>
-        <IconButton label="More" tooltip={false} disabled={disabled} className="bg-surface-2 hover:bg-surface-3 disabled:opacity-100">
+        <IconButton label="More for All Variables" tooltip={false} size="sm" className="-mr-2">
           <Ellipsis className="size-[18px]" />
         </IconButton>
       </MenuTrigger>
-      <MenuContent onCloseAutoFocus={onCloseAutoFocus}>
+      <MenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
         <MenuItem icon={<FileText />} onSelect={() => then(onText)}>
           Edit as Text
         </MenuItem>

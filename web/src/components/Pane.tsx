@@ -137,18 +137,42 @@ export function Row({
   )
 }
 
-/** A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the 20 px of the rows' own, so the words line up. */
-export function ActionRow({ icon, children, onPress, danger, disabled }: { icon?: ReactNode; children: ReactNode; onPress: () => void; danger?: boolean; disabled?: boolean }) {
-  return (
+/**
+ * A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the
+ * 20 px of the rows' own, so the words line up. At its `end` is what can be done with the whole list.
+ */
+export function ActionRow({
+  icon,
+  children,
+  onPress,
+  danger,
+  disabled,
+  end,
+}: {
+  icon?: ReactNode
+  children: ReactNode
+  onPress: () => void
+  danger?: boolean
+  disabled?: boolean
+  end?: ReactNode
+}) {
+  const button = (
     <button
       type="button"
       onClick={onPress}
       disabled={disabled}
-      className={cn(row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
+      className={cn(end ? 'flex min-w-0 flex-1 items-center gap-4 pl-5 text-left' : row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
     >
       {icon}
       {children}
     </button>
+  )
+  if (!end) return button
+  return (
+    <div className="relative flex min-h-[52px] items-stretch">
+      {button}
+      <span className="flex shrink-0 items-center pr-5">{end}</span>
+    </div>
   )
 }
 

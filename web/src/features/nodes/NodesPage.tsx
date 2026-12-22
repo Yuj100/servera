@@ -1,6 +1,7 @@
+import { Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Page } from '@/components/Page'
-import { Dot, Group, Row } from '@/components/Pane'
+import { ActionRow, Dot, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
@@ -68,7 +69,7 @@ function ListShape() {
   if (count === 1) return <ServerShape />
   return (
     <Page>
-      <div className="pane mt-[42px] divide-y divide-border animate-appear" role="status" aria-label="Loading">
+      <div className="pane divide-y divide-border animate-appear" role="status" aria-label="Loading">
         <div className="h-9" />
         {Array.from({ length: Math.min(count, 12) }, (_, i) => (
           <div key={i}>
@@ -108,7 +109,7 @@ function Fleet({ list, told, onAdd }: { list: ClusterNode[]; told: Told; onAdd: 
     }
   }, [list, markFresh])
   return (
-    <Group action={<Button size="sm" className="ml-auto" onClick={onAdd}>Add Server</Button>}>
+    <Group>
       {/* Over the meters, wherever the rows have them. */}
       <div aria-hidden className="flex h-9 items-center px-5 text-caption text-fg-subtle">
         <span className="w-6 shrink-0 sm:flex-1" />
@@ -121,6 +122,9 @@ function Fleet({ list, told, onAdd }: { list: ClusterNode[]; told: Told; onAdd: 
       {inOrder(list, told).map((n) => (
         <ServerRow key={n.id} node={n} told={told} phone={phone} fresh={fresh === n.id} />
       ))}
+      <ActionRow icon={<Plus />} onPress={onAdd}>
+        Add Server
+      </ActionRow>
     </Group>
   )
 }

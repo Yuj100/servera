@@ -355,6 +355,17 @@ func (h *Hub) hasFeature(nodeID uuid.UUID, feature string) bool {
 // ErrNodeOffline is returned when a request targets a node without a live agent.
 var ErrNodeOffline = errors.New("the server is offline")
 
+var (
+	errAgentGone      = errors.New(protocol.AgentGone)
+	errAgentRestarted = errors.New(protocol.AgentRestarted)
+)
+
+// cutOff says whether a request ended because its server could not be asked or went away in the middle:
+// nothing is known then of the work itself.
+func cutOff(err error) bool {
+	return errors.Is(err, ErrNodeOffline) || errors.Is(err, errAgentGone) || errors.Is(err, errAgentRestarted)
+}
+
 // handleConnect upgrades an agent connection.
 func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -736,7 +747,13 @@ func (h *Hub) RequestOK(ctx context.Context, nodeID uuid.UUID, kind string, payl
 	if err != nil {
 		return err
 	}
-	if !res.OK {
+	switch {
+	case res.OK:
+	case res.Error == protocol.AgentGone:
+		return errAgentGone
+	case res.Error == protocol.AgentRestarted:
+		return errAgentRestarted
+	default:
 		return errors.New(res.Error)
 	}
 	if out != nil && len(res.Data) > 0 {

@@ -161,6 +161,10 @@ you, and a way back for a week from every delete.
 
 ### Fixed
 
+- **A PostgreSQL database that took no writes after a rebuild or an upgrade broke off.** When the connection to
+  its server dropped or Servera restarted meanwhile, the database stayed read-only for good and was said to run
+  as before. It takes writes again as soon as it can be reached, and until then it says that it does not.
+  ([guide](docs/guides/databases.md#rebuilds-another-image-major-or-sorting))
 - **A service that stayed down after a move broke off.** When its server was away for more than five minutes,
   nothing started it again, and the move said that it ran. It starts now as soon as that server is back. The
   same goes for what was stopped for a deployment that failed.

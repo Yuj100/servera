@@ -107,8 +107,8 @@ export function rebuildState(rb: DBRebuild | null | undefined, now: number): Reb
   }
   if (status === 'failed' && rb.finishedAt && now - new Date(rb.finishedAt).getTime() < TELL) {
     const why = detail.replace(/\.$/, '')
-    // Only where going back failed too does it not run as before, and then it says what to do.
-    const after = /runs as before|going back failed/.test(why) ? undefined : 'The database runs as before.'
+    // Where it takes no writes yet, or going back failed too, it does not run as before, and the reason says so.
+    const after = doc.readOnly || /runs as before|going back failed/.test(why) ? undefined : 'The database runs as before.'
     const text = `The ${upgrades(rb) ? 'upgrade' : 'rebuild'} failed ${relativeTime(rb.finishedAt, now)}: ${why}.`
     return { is: 'failed', text: after ? `${text} ${after}` : text, why: `${sentence(why)}.`, after }
   }

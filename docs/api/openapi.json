@@ -27734,6 +27734,10 @@
           "fromVersion": {
             "type": "string"
           },
+          "readOnly": {
+            "description": "Set while the old data takes no writes although the rebuild failed: why it failed.",
+            "type": "string"
+          },
           "rows": {
             "format": "int64",
             "type": "integer"

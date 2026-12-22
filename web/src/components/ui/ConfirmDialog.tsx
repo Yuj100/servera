@@ -2,6 +2,7 @@ import * as RD from '@radix-ui/react-dialog'
 import { TriangleAlert } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
 import { Input } from './Input'
@@ -65,7 +66,7 @@ export function ConfirmDialog({
           onCloseAutoFocus={(e) => {
             if (!before.current?.isConnected || before.current === document.body) return
             e.preventDefault()
-            before.current.focus({ preventScroll: true })
+            giveFocusBack(before.current)
           }}
           tabIndex={-1}
         >

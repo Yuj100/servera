@@ -1,9 +1,13 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 
 export const MenuRoot = DM.Root
 export const MenuTrigger = DM.Trigger
+
+/** The button that opened a menu. */
+const buttonOf = (menu: Element | null | undefined) => document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
 
 export function MenuContent({
   children,
@@ -27,9 +31,12 @@ export function MenuContent({
         sideOffset={6}
         collisionPadding={8}
         onCloseAutoFocus={(e) => {
-          // A dialog that an item opened has the focus already.
-          if (document.activeElement?.closest('[role="dialog"]')) e.preventDefault()
           onCloseAutoFocus?.(e)
+          if (e.defaultPrevented) return
+          e.preventDefault()
+          const button = buttonOf(e.currentTarget as HTMLElement)
+          // A dialog that an item opened has the focus already.
+          if (button && !document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
         }}
         className={cn(
           'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
@@ -63,11 +70,11 @@ export function MenuItem({
     <DM.Item
       disabled={disabled}
       onSelect={(e) => {
-        const button = (e.currentTarget as HTMLElement | null)?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+        const button = buttonOf((e.currentTarget as HTMLElement).closest('[role="menu"]'))
         // Once the menu has let the focus go: a dialog gives it back to what had it when it opened,
         // which is to be the menu's button and not an item that is gone by then.
         setTimeout(() => {
-          if (button) document.getElementById(button)?.focus({ preventScroll: true })
+          if (button) giveFocusBack(button)
           onSelect?.()
         })
       }}

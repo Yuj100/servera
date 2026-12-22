@@ -72,7 +72,8 @@ export function DialogContent({
             </RD.Close>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
+        {/* What gets the focus is scrolled clear of the foot that lies over it. */}
+        <div className="min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
       </RD.Content>
     </RD.Portal>
   )

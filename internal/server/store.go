@@ -1695,6 +1695,13 @@ func (s *Store) CreateDomain(ctx context.Context, serviceID, envID uuid.UUID, ho
 		VALUES ($1,$2,$3,lower($4),$5,$6,'active') RETURNING `+domainCols, ids.New(), serviceID, envID, host, kind, port))
 }
 
+// ProjectSlugTaken says whether another project was made with the slug.
+func (s *Store) ProjectSlugTaken(ctx context.Context, slug string, projectID uuid.UUID) bool {
+	var taken bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE slug=$1 AND id<>$2 AND deleted_at IS NULL)`, slug, projectID).Scan(&taken)
+	return err != nil || taken // unsure: as taken, so its own slug is used
+}
+
 // HostnameTakenByOther says whether another service has the hostname, in any environment.
 func (s *Store) HostnameTakenByOther(ctx context.Context, host string, serviceID uuid.UUID) bool {
 	var taken bool
@@ -2314,9 +2321,17 @@ func (s *Store) SetNodeSchedulable(ctx context.Context, id uuid.UUID, v bool) er
 	return err
 }
 
+// DeleteNode forgets a server. The backups that were only on it went with it, and no longer count as
+// good ones.
 func (s *Store) DeleteNode(ctx context.Context, id uuid.UUID) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
-	return err
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE backups SET status='failed', location='', offsite_status='none',
+			status_detail='It was only on '||(SELECT name FROM nodes WHERE id=$1)||', which was removed' WHERE `+onlyBackupsSQL, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM nodes WHERE id=$1`, id)
+		return err
+	})
 }
 
 // EnsureNodeNetwork returns the routable subnet of an environment's network on a node,

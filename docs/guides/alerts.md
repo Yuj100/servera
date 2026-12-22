@@ -1,4 +1,4 @@
-# Alerts: notification channels, webhooks and monitors
+# Alerts: notification channels, webhooks and a service's own alerts
 
 Servera tells you when something needs attention:
 
@@ -7,7 +7,7 @@ Servera tells you when something needs attention:
   went offline, a disk is filling up, memory pressure, Servera's own backup failed) and in every
   project, and when it is over.
 - **Project webhooks** send one project's events to a URL.
-- **Monitors** raise events when a service metric crosses a threshold.
+- A service's **alerts** raise events when one of its numbers crosses a limit.
 - **Phones** paired with your account get the events each one chooses, sealed so only the phone
   reads them ([Phones → Notifications](phones.md#notifications)).
 
@@ -96,11 +96,12 @@ Telegram, Slack and webhook delivery, the disk alert and a server going offline 
 
 Dashboard: project → Settings → **Webhooks**. Each webhook has:
 
-- an **address**, and a **name** if you like: without one the list says Slack, Discord or the
-  address's host;
-- the **events** it receives. **Problems** are the crashes, failures and monitors; **Everything** has
+- a **URL**. **Test and Add** sends a test first and says what is wrong when nothing arrives; **Add
+  Anyway** keeps it all the same. The list calls it Slack, Discord or the URL's host, until **Edit…**
+  gives it another **name**;
+- **what it gets**. **Problems** are the crashes, failures and alerts; **Everything** has
   every deployment and recovery too; **Only Some** lets you choose, by group: Deployments, Backups,
-  Databases and Monitors. New webhooks start on Problems;
+  Databases and Alerts. New webhooks start on Problems;
 - the **environments** it covers: all (the default, which includes environments added later) or only
   some;
 - **headers** sent with every request, e.g. `Authorization` for a receiver behind auth. At
@@ -136,7 +137,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 | `deployment.removed` | someone stopped a running deployment |
 | `backup.failed` | a database backup failed, or its copy elsewhere failed |
 | `backup.drill_failed` | a [test restore](backups.md#test-restores) could not restore the latest backup |
-| `monitor.triggered` / `monitor.resolved` | a monitor changed state |
+| `monitor.triggered` / `monitor.resolved` | an [alert of a service](#alerts-of-a-service) was raised, or cleared |
 | `test` | `servera webhook test` / **Send a Test** |
 
 ### Formats
@@ -156,7 +157,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
   }
   ```
 
-  `backup.failed` carries a `backup` object and monitor events a `monitor` object (metric,
+  `backup.failed` carries a `backup` object and a service's alerts a `monitor` object (metric,
   comparison, threshold, value, state) instead of `deployment`.
 
 ### Verifying requests
@@ -198,20 +199,22 @@ SERVERA_ALLOW_PRIVATE_DESTINATIONS=true
 The same setting applies to auto-deploy polling of Git servers on a private network, and to nothing
 else: a compose file's URL and container registries never reach a private address.
 
-## Monitors
+## Alerts of a service
 
 Dashboard: service → Settings → **Alerts** → **Add Alert**; the ⋯ menu of an alert edits, pauses and
 deletes it. CLI and MCP:
 
 ```bash
-servera monitor add memory_percent --threshold 90 --for 10      # 10 minutes above 90%
-servera monitor add http_error_rate --threshold 5 --for 5       # >5% 5xx over 5 minutes
-servera monitor add http_p95_ms --threshold 800 --for 10
-servera monitor add http_requests --threshold 1 --below --for 15 # traffic stopped
-servera monitor add restarts --threshold 2 --for 30
-servera monitor list
-servera monitor delete 01a2b3c4 -y
+servera alert add memory_percent --threshold 90 --for 10      # 10 minutes above 90%
+servera alert add http_error_rate --threshold 5 --for 5       # >5% 5xx over 5 minutes
+servera alert add http_p95_ms --threshold 800 --for 10
+servera alert add http_requests --threshold 1 --below --for 15 # traffic stopped
+servera alert add restarts --threshold 2 --for 30
+servera alert list
+servera alert delete 01a2b3c4 -y
 ```
+
+The API calls an alert a `monitor`, and `servera monitor` still works.
 
 MCP tools: `list-monitors`, `create-monitor`, `update-monitor`, `delete-monitor`.
 
@@ -225,16 +228,16 @@ MCP tools: `list-monitors`, `create-monitor`, `update-monitor`, `delete-monitor`
 | `http_p95_ms` | 95th percentile response time within the window |
 | `http_requests` | requests per minute, averaged over the window |
 
-Monitors are checked every minute by the control plane. Gauges (`cpu_percent`, `memory_*`) must be
+Alerts are checked every minute by the control plane. Gauges (`cpu_percent`, `memory_*`) must be
 over (or under) the threshold at every check for the whole duration; windowed metrics (`http_*`,
-`restarts`) are aggregated over the duration and trigger on the first breach. A monitor resolves
-after two healthy checks in a row, which avoids flapping. When the service is not running, monitors
-have no data and resolve. Monitor state survives control-plane restarts; the breach counters
+`restarts`) are aggregated over the duration and are raised at the first breach. An alert clears
+after two healthy checks in a row, which avoids flapping. When the service is not running, its alerts
+have no data and clear. Their state survives control-plane restarts; the breach counters
 restart from zero.
 
-A monitor without a name is called after what it watches for: "Memory above 90%".
+An alert without a name is called after what it watches for: "Memory above 90%".
 
-Monitors reach whatever hears of the project's events: a
+Alerts reach whatever hears of the project's events: a
 [notification channel](#notification-channels-and-platform-alerts), a [webhook](#webhooks) subscribed
 to `monitor.triggered`, and [phones](phones.md) that take alerts. While none of them does, Settings →
 Alerts says so.

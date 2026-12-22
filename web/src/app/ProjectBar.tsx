@@ -2,7 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { openPlace, servicePlaces, volumePlaces } from '@/lib/places'
-import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import { environmentAt, openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ProjectSearch } from './router'
 import { Bar, PathStep } from './Bar'
@@ -19,7 +19,7 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const search = location.search as ProjectSearch
   const project = useProject(projectId)
   const environments = project.data?.environments ?? []
-  const env = environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
+  const env = environmentAt(environments, search.env)
   const canvas = useCanvas(projectId, env?.id)
   const services = canvas.data?.services ?? []
   const name = project.data?.project.name ?? ''
@@ -35,8 +35,8 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const current = volume ? openPlace(places, search.tab) : node ? openPlace(servicePlaces(node.service, node.config.source.type === 'code'), search.tab) : undefined
   usePageTitle(open ?? (place === 'map' ? name : name && PLACES[place]), open || place !== 'map' ? name : undefined)
 
-  // The environment is part of the address only when it is not the one a project opens on.
-  const to = { params: { projectId }, search: { env: search.env } }
+  // The environment is part of the address only when it is not the one a project opens on, and never once it is gone.
+  const to = { params: { projectId }, search: { env: project.data && !env ? undefined : search.env } }
   const several = environments.length > 1
   return (
     <Bar

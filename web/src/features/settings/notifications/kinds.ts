@@ -43,6 +43,11 @@ export interface Target {
 export function defaultName(kind: ChannelKind, target: Target, taken: string[]): string {
   const label = KINDS.find((k) => k.kind === kind)?.label ?? kind
   const name = { slack: '', discord: '', telegram: target.chatName, email: target.email?.trim(), webhook: hostOf(target.url) }[kind] || label
+  return counted(name, taken)
+}
+
+/** A name nobody has: itself, or with the first number that is free. */
+export function counted(name: string, taken: string[]): string {
   if (!taken.includes(name)) return name
   let n = 2
   while (taken.includes(`${name} ${n}`)) n++

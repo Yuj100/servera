@@ -7,7 +7,8 @@ not given back. Otherwise **Add Address** on its Overview, or **Add Address → 
 in Settings → Networking, adds one, and templates and imports add their own. It is
 `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
 (a project made from one repository), unless another service already has that name; outside
-production the environment follows (`-staging`). It works as soon as the service is deployed. The
+production the environment follows (`-staging`). `<project>` is the project's name when the address is
+made: a rename leaves the addresses there are, and new ones carry the new name. It works as soon as the service is deployed. The
 base domain itself can change, every generated name following it ([Moving to another
 domain](moving-domains.md)). A **custom** domain (`api.example.com`) works once its DNS points at
 Servera; until then Servera says so, shows what the domain points at now, and gives the record to
@@ -19,9 +20,9 @@ the storage gateway, which every bucket's traffic goes through.
 ## What the states mean
 
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
-right after it is added, then every 10 minutes until it is live, and every 6 hours after that. A
-domain that already points here and only waits for its certificate is looked at every minute in its
-first hour, so it shows as live soon after the certificate arrives. **Set Up** beside a domain
+right after it is added and then every 10 minutes. A domain that already points here and only waits for
+its certificate is looked at every minute in its first hour, so it shows as live soon after the
+certificate arrives. **Set Up** beside a domain
 (**Details**, where nothing is to be set up) says what it waits for, and **Check Again** there looks
 right away.
 
@@ -98,8 +99,8 @@ domain, one at a time:
 
 1. **Lower the TTL** of the record (to 60 or 300 seconds) a day ahead, so a move back is quick.
 2. **Start with a domain nobody depends on** (a staging or admin subdomain).
-3. **Change the record** to the one **Set Up** on the domain gives, or with **Set Up with Cloudflare** (above),
-   which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (grey
+3. **Change the record** to the one **Set Up** on the domain gives, or with **Set Up with Cloudflare**
+   (above), which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (grey
    cloud), so the first certificate request reaches the server directly and Servera can see the record.
 4. **Wait for Live.** Check Again, then open the domain once if it says Waiting for certificate.
 5. **Turn the Cloudflare proxy back on** if you want it, with SSL/TLS mode **Full (strict)**: the

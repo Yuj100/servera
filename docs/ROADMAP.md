@@ -106,8 +106,6 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - 🚧 From your own computer to a server ([ADR 0098](adr/0098-from-your-computer-to-a-server.md)):
   ○ **Publish** with one button; ○ connect a real server and make it the home; ○ move everything there
   and switch the computer off
-- ○ Moving from Railway: continuous replication until the switch, for large databases; the files of
-  apps' volumes copied too
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; more
   servers in a tunnel installation, and moving it to a public address
 - ○ Your own computer as a server on Windows: the guide checked, then one click
@@ -302,8 +300,8 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Read a Railway project through Railway's public API: services, sources, build/deploy settings,
   variables and references, domains, volumes, cron, health checks, replicas
 - Recreate it in Servera with a dry-run diff before applying
-- Data migration: Postgres (`pg_dump`/`pg_restore` or logical replication for near-zero downtime),
-  MySQL, Redis, MongoDB, volume contents
+- Data migration: Postgres, MySQL, MariaDB, Redis and MongoDB; ○ continuous replication until the
+  switch, for large databases; ○ the files of apps' volumes
 - Guided DNS cutover and rollback plan
 
 **Exit:** a full Railway project with a database is imported, verified and cut over with minimal downtime.

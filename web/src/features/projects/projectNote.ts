@@ -1,11 +1,14 @@
+import { serviceWords } from '@/lib/words'
 import type { ProjectListItem } from '@/lib/types'
 
 export interface ProjectNote {
   tone: 'success' | 'warning' | 'danger' | 'neutral'
-  /** Words, only when there is something to say. */
-  text?: string
-  /** What the dot alone means, for a screen reader and on hover. */
+  /** How it is, in one word. */
   label: string
+  /** What stands beside the dot, only when there is something to say; the name of the project goes before it. */
+  text?: string
+  /** All of it, where there is room: "api is down in staging". */
+  whole: string
   busy?: boolean
 }
 
@@ -13,28 +16,33 @@ const FAILED = ['failed', 'crashed']
 const BUSY = ['queued', 'building', 'deploying', 'waiting', 'moving']
 
 /**
- * How a project is, in as few words as possible: nothing when it is well, else what is wrong or under
- * way and where. The environment is named when there is more than one to mix up.
+ * How a project is: nothing when it is well, else what is wrong or under way, in a word. Its card says
+ * which service; the environment is named when it is not the one that is drawn there.
  */
 export function projectNote(p: Pick<ProjectListItem, 'environments' | 'preview'>): ProjectNote {
-  const envs = p.environments ?? []
+  // A pull request's preview is listed, never counted for its project.
+  const envs = (p.environments ?? []).filter((e) => !e.preview)
   const services = p.preview ?? []
   const worst = [...envs].sort((a, b) => b.failing - a.failing || b.deploying - a.deploying)[0]
   const at = worst && (worst.failing || worst.deploying) ? worst : envs[0]
-  if (!at || at.services === 0) return { tone: 'neutral', label: 'Empty' }
-  const named = (states: string[]) => {
-    const hit = services.filter((s) => states.includes(s.status))
-    return hit.length === 1 ? hit[0].name : undefined
+  if (!at || at.services === 0) return { tone: 'neutral', label: 'Empty', whole: 'Empty' }
+  const drawn = at === envs[0]
+  const where = drawn ? '' : ` in ${at.name}`
+  /** "api is down", or how many are, when it is not one that the card shows. */
+  const which = (n: number, states: string[], does: string) => {
+    const hit = drawn ? services.filter((s) => states.includes(s.status)) : []
+    return `${n > 1 ? `${n} are` : `${hit.length === 1 ? hit[0].name : '1 service'} is`} ${does}${where}`
   }
-  const where = envs.length > 1 && at !== envs[0] ? ` in ${at.name}` : ''
-  if (at.failing) {
-    const name = named(FAILED)
-    return { tone: 'danger', label: 'Down', text: (at.failing === 1 ? `${name ?? '1 service'} is down` : `${at.failing} are down`) + where }
+  if (at.failing) return { tone: 'danger', label: 'Down', text: `Down${where}`, whole: which(at.failing, FAILED, 'down') }
+  if (at.deploying) return { tone: 'warning', label: 'Deploying', busy: true, text: `Deploying${where}`, whole: which(at.deploying, BUSY, 'deploying') }
+  if (at.running < at.services) {
+    const some = `${at.running} of ${at.services} online`
+    if (services.some((s) => s.state.is === 'unknown')) return { tone: 'neutral', label: serviceWords.unknown.label, text: serviceWords.unknown.label, whole: `${serviceWords.unknown.label}, ${some}` }
+    if (at.running === 0) {
+      const { label } = drawn && services.every((s) => s.state.is === 'none') ? serviceWords.none : serviceWords.stopped
+      return { tone: 'neutral', label, whole: label }
+    }
+    return { tone: 'neutral', label: some, text: some, whole: some }
   }
-  if (at.deploying) {
-    const name = named(BUSY)
-    return { tone: 'warning', label: 'Deploying', busy: true, text: (at.deploying === 1 ? `${name ?? '1 service'} is deploying` : `${at.deploying} are deploying`) + where }
-  }
-  if (at.running === 0) return { tone: 'neutral', label: 'Stopped' }
-  return { tone: 'success', label: at.running < at.services ? `${at.running} of ${at.services} online` : 'Online' }
+  return { tone: 'success', label: 'Online', whole: 'Online' }
 }

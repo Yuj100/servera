@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
-import { AUDIT_KINDS, auditActor, auditSentence } from '@/lib/auditLog'
+import { AUDIT_KINDS, auditActor, auditAlone, auditSentence } from '@/lib/auditLog'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
 import { absoluteTime, clockTime, dayLabel } from '@/lib/format'
@@ -41,6 +41,9 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
   const failure = useFailure(log)
   const days = byDay(log.data?.pages.flatMap((p) => p.entries) ?? [])
   const all = narrowed.who === '' && narrowed.kind === ''
+  // Where one person did everything, who it was says nothing.
+  const [first] = days[0]?.entries ?? []
+  const several = days.some((d) => d.entries.some((e) => whose(e) !== whose(first)))
   return (
     <>
       <BackHeader
@@ -77,14 +80,14 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
           {days.map((d, i) => (
             <Group key={d.label} title={<span className="text-body font-medium text-fg-muted">{d.label}</span>}>
               {d.entries.map((e) => (
-                <LogRow key={e.id} entry={e} onOpen={() => entry.show(e)} />
+                <LogRow key={e.id} entry={e} who={several} onOpen={() => entry.show(e)} />
               ))}
               {i === days.length - 1 &&
                 (log.isFetchNextPageError ? (
                   <Unread title="Older entries" error={log.error} busy={log.isFetchingNextPage} onRetry={log.fetchNextPage} />
                 ) : (
                   log.hasNextPage && (
-                    <ActionRow icon={<span className="w-8" />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
+                    <ActionRow icon={several && <span className="w-8" />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
                       Show Older
                     </ActionRow>
                   )
@@ -108,17 +111,26 @@ function byDay(entries: AuditEntry[]) {
   return days
 }
 
+/** What the marks and the names in the list tell apart. */
+const whose = ({ actor: a }: AuditEntry) => (a.kind === 'token' ? `token ${a.token}` : (a.id ?? a.kind))
+
 /** Who, what, when. A long one wraps: what happened is never cut. */
-function LogRow({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
+function LogRow({ entry: e, who, onOpen }: { entry: AuditEntry; who: boolean; onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       className="flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-3"
     >
-      <ActorMark actor={e.actor} />
+      {who && <ActorMark actor={e.actor} />}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <span className="font-medium">{auditActor(e)}</span> {auditSentence(e)}
+        {who ? (
+          <>
+            <span className="font-medium">{auditActor(e)}</span> {auditSentence(e)}
+          </>
+        ) : (
+          auditAlone(e)
+        )}
         {e.project && e.targetKind !== 'project' && <span className="text-fg-muted"> in {e.project}</span>}
       </span>
       <time dateTime={e.at} title={absoluteTime(e.at)} className="shrink-0 text-fg-muted tabular-nums">

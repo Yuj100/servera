@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dayTime } from '@/lib/format'
 import type { ProjectPreviews, PullRequestPreview, SeedState } from '@/lib/types'
-import { askLine, everyMinutes, factsOf, inOrder, limitChoices, list, missingFor, missingLine, seedProblem, sleepChoices, stateWord, tellsGitHub, viewLabel, withoutApp } from './previews'
+import { askLine, factsOf, inOrder, limitChoices, list, missingFor, missingLine, seedProblem, sleepChoices, stateWord, tellsGitHub, viewLabel, withoutApp } from './previews'
 
 const GITLAB = 'https://gitlab.example.com/acme/billing'
 const previews = (o: Partial<ProjectPreviews> = {}): ProjectPreviews => ({
@@ -59,13 +59,6 @@ it('finds the GitHub accounts without the App, whatever their case', () => {
   const github = { configured: true, installations: [{ account: 'Acme' }] } as Parameters<typeof withoutApp>[1]
   expect(withoutApp(['acme/shop', 'other/site', 'other/api', GITLAB], github)).toEqual(['other'])
   expect(withoutApp(['other/site'], { configured: false })).toEqual([])
-})
-
-it('looks at GitHub every five minutes only without a way in', () => {
-  const github = { app: true, token: false, webhooks: true }
-  expect(everyMinutes({ repos: ['acme/shop'], github })).toBe(5)
-  expect(everyMinutes({ repos: ['acme/shop'], github: { ...github, token: true } })).toBe(1)
-  expect(everyMinutes({ repos: [GITLAB], github })).toBe(1)
 })
 
 it('puts those that wait for a person first', () => {

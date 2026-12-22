@@ -97,8 +97,9 @@ export function MenuItem({
   /** A second line saying what the item does, when its name alone would not. */
   hint?: string
 }) {
-  return (
+  const item = (
     <DM.Item
+      data-danger={danger || undefined}
       disabled={disabled}
       onSelect={(e) => {
         const button = buttonOf((e.currentTarget as HTMLElement).closest('[role="menu"]'))
@@ -126,6 +127,14 @@ export function MenuItem({
         children
       )}
     </DM.Item>
+  )
+  if (!danger) return item
+  // What takes something away stands below a line in every menu: it draws its own, unless there is one or nothing is above it.
+  return (
+    <>
+      <DM.Separator className="mx-2 my-1 hidden h-px bg-border [:not([role=separator],[data-danger])+&]:block" />
+      {item}
+    </>
   )
 }
 

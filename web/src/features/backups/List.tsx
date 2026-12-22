@@ -9,6 +9,7 @@ import { api, errorMessage } from '@/lib/api'
 import { absoluteTime, bytes } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { Backup, RecoveryInfo } from '@/lib/types'
+import { reasonOf } from './reasons'
 import type { Subject } from './useProtection'
 import { inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './words'
 
@@ -57,7 +58,7 @@ export function List({
       a.download = ''
       a.click()
     },
-    onError: (err) => toast.error(`The backup was not downloaded: ${errorMessage(err)}`),
+    onError: (err) => toast.error('The backup was not downloaded', { description: reasonOf(errorMessage(err)) }),
   })
 
   if (own.length === 0 && !early) return null
@@ -124,7 +125,7 @@ const Making = () => <span className="text-warning">Backing up…</span>
 
 /** What is worth a second line: why it failed, what was not copied whole, and that it is only here. */
 function noteOf(b: Backup, copied: boolean, told: boolean): [string?, ('danger' | 'warning')?] {
-  if (b.status === 'failed') return told ? [] : [b.statusDetail || 'The server gave no reason', 'danger']
+  if (b.status === 'failed') return told ? [] : [reasonOf(b.statusDetail), 'danger']
   if (b.status !== 'succeeded') return []
   if (b.statusDetail) return [b.statusDetail, 'warning']
   return copied && (b.offsiteStatus === 'none' || b.offsiteStatus === 'failed') ? ['On this server only'] : []

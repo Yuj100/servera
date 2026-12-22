@@ -124,6 +124,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
   home an arrow back stands in the logo's place. With a service open there is no room for the path: an
   environment that is not the usual one then stands small under the service's name.
 - **A page has no title of its own**: the bar names it.
+- **An address that leads to something deleted** says what is not here and has one button to what is: the
+  map, the environment the project opens on, all projects. It never shows another thing in its place.
 
 **Search** finds every project, service, page and setting, and does what can be done to them. It is
 called Search everywhere, never Find or Command Palette.
@@ -155,13 +157,16 @@ A dot is green, red (something is broken now), amber (something waits) or grey (
 The page is its projects, and nothing else. Each is a grey pane that shows its **map**: the project
 seen from afar, its services where they stand and the lines between them. A project is recognised by
 its shape before its name is read. Under the pane stands one line: the name and the one dot that
-carries colour, with words only when there is something to say ("api is down", "cms is deploying").
-On the map only trouble has a colour: a failed service is red, one that deploys amber; a stopped one
-is faint. A card too small for a name shows the service's mark alone. Pointing at a service names it
-and its state; pressing it goes straight to that service. A project's own picture shows beside its
-name; without one there is none, since the same mark on every card says nothing.
+carries colour, with a word only when there is something to say ("Down", "Deploying", "2 of 6
+online"); the dot is green only when everything runs. The name has the room, and the word leaves first.
+On the map only trouble has a colour: a failed service has a red edge, one that deploys an amber one; a
+stopped one is faint. A card too small for a name shows the service's mark alone. Pointing at a service
+names it and its state; pressing it goes straight to that service. A finger opens the project, and so
+does the keyboard, for which a project is one stop. A project's own picture shows beside its name;
+without one there is none, since the same mark on every card says nothing.
 
-Starred projects stand first, then the ones that changed last. One or two stand in the middle of the
+Starred projects stand first, then the ones that changed last. They keep their places while one looks:
+the order is made new when one comes back. One or two stand in the middle of the
 page; from thirteen on the cards are smaller, so that all are still seen at once, and a phone shows two
 a row. There is nothing to sort or filter: Search is one key away. **Recently Deleted** is a quiet line
 at the foot, only while something is in it.
@@ -187,10 +192,11 @@ whom. A deploy is the one thing that comes alive on it.
 - **A card** has the logo, the name, one line, and its dot. The line is the most important thing to
   know about the service, one of these in this order: what it is doing ("Building · 0:42"), what is
   wrong ("It ran out of memory"), what a person should see to, what waits ("2 changes"), its address.
+  What is only an idea, like a newer image, is in the state control's list and not here.
   A healthy service without an address has only its name. All cards have one height (280 by 80).
 - **The pulse** is a pale shape along the foot of a card: the requests of the last hour. A service
   that answers none has none, and it carries no figure.
-- **A volume** hangs under its service's card as a strip with its size, and opens like a card.
+- **A volume** hangs under its service's card as a strip with its name, and opens like a card.
 - **Connections** come from the services' variables: a reference (`${{Postgres.DATABASE_URL}}`,
   directly or through a shared variable) or a private hostname. A dashed, right-angled line leaves and
   enters on the sides that face each other and ends in an arrowhead on the service used. Pointing at a
@@ -244,10 +250,11 @@ waits for a deploy.
 ### Health
 
 How the environment does over time: requests, response time, CPU and memory, a chart each, two by two.
-Errors come above them, only when there are any. Under them **Activity**: what changed and who
+One that nothing was measured for is left out. Errors come above them, only when there are any, or when
+they cannot be read: silence would say that all is well. Under them **Activity**: what changed and who
 changed it, the last few lines, then **Show More**. One range drives everything, and it is always
-live. Other charts are added, moved and removed under **Edit** in the page's menu
-([guide](../guides/observability.md)).
+live. **Edit** ends the page's bar: there charts are added, moved and removed, and **Default Charts**
+puts the first ones back ([guide](../guides/observability.md)).
 
 Charts draw one line per service in a fixed colour slot (the series palette in `index.css`,
 validated for colour-blind separation), one y axis, a legend, and a crosshair listing every value.
@@ -266,7 +273,8 @@ histogram, grey, with errors in red. A line opens its detail beside the list; ex
 
 With one server, Servers opens that server. With more, a row each: its name, and CPU, memory and disk
 as meters; its state only when it is not simply online. Problems come first. **Add Server** ends the
-list. Meters are neutral and turn red only past 90 %, with the figure red too.
+list. A meter is neutral until something is wrong with what it measures; then it and its figure take the
+colour of that problem, amber or red. A busy processor is no problem, and stays grey.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and
@@ -289,13 +297,13 @@ Servera's own has seven, in this order. The first is open.
 
 A person without administrator rights sees the panes they can use. A project's settings have the
 same form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments**
-(with previews), **Access** (the project's tokens), **Webhooks**. So have a service's: **General**,
+(with previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**,
 **Source**, **Networking**, **Deploy**, **Scale**, **Storage**, **Alerts**. What most services leave
 alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
 shows.
 
-**Agents and Tokens** is one page because an agent is a token with a name: **Copy Prompt** sets up an
-agent, **Create Token** makes a key, and one list shows both with when each was last used.
+**Agents and Tokens** is one list because an agent is a token with a name: each with when it was last
+used, and at its end **New agent**, whose **Copy Prompt** sets one up, and **Create Token**.
 
 Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
 
@@ -353,13 +361,12 @@ Redeploy.
 
 ### Change
 
-A change is applied by **Deploy**. **Save for Later** keeps it: the service turns blue everywhere it
-appears until it is deployed. Review lists every change by service, with its running and its saved
-value, who made it and when, and **Put Back** for each. A value edited and put back is no change.
-Deploy makes them one change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with
-its note. **Discard** restores the running deployment's variables and settings and redeploys
-nothing; shared variables are not discarded from one service, since every service uses them ([ADR
-0018](../adr/0018-deployment-variable-snapshots.md)).
+A change is saved at once and applied by **Deploy**; until then the service is blue everywhere it
+appears. **Review** lists every change by service, with its running and its saved value, who made it
+and when, and **Put Back** for each. A value edited and put back is no change. Deploy makes them one
+change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with its note. **Discard All…**
+restores the running deployment's variables and settings and redeploys nothing; shared variables stay,
+since every service uses them ([ADR 0018](../adr/0018-deployment-variable-snapshots.md)).
 
 ### Domains
 

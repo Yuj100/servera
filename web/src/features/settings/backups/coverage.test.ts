@@ -27,7 +27,7 @@ test('a line says when, and why where that is not what one expects', () => {
   expect(says({})).toEqual(['Today, 06:00', undefined, undefined])
   expect(says({ elsewhere: false })).toEqual(['Today, 06:00', 'On its own server only', undefined])
   expect(says({ elsewhere: false }, false)).toEqual(['Today, 06:00', undefined, undefined])
-  expect(says({ error: 'the disk is full' })).toEqual(['Today, 06:00', 'the disk is full', 'danger'])
+  expect(says({ error: 'the disk is full' })).toEqual(['Today, 06:00', 'The disk is full', 'danger'])
   expect(says({ schedule: undefined })).toEqual(['Today, 06:00', 'No backups are scheduled', undefined])
   expect(says({ schedule: undefined, lastAt: undefined })).toEqual(['None', undefined, undefined])
   expect(says({ running: false, lastAt: ago(80) })[1]).toBe('It does not run, so none are made')

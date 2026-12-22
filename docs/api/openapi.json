@@ -5041,7 +5041,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "",
+        "description": "The project's move from Railway; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -5070,7 +5070,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Migration"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Migration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -6193,6 +6200,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateWebhookResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "admin"
+      }
+    },
+    "/projects/{projectID}/webhooks/check": {
+      "post": {
+        "description": "Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field.",
+        "operationId": "checkWebhook",
+        "parameters": [
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWebhookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
                 }
               }
             }
@@ -14511,6 +14568,10 @@
           "detail": {
             "type": "string"
           },
+          "idea": {
+            "description": "Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out.",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -15669,6 +15730,49 @@
         "required": [
           "updates"
         ],
+        "type": "object"
+      },
+      "CheckWebhookRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "environmentIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "A value adds or replaces a header. Null removes it. Omitted names stay unchanged.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Required unless webhookId is given.",
+            "type": "string"
+          },
+          "webhookId": {
+            "description": "A saved webhook to check with these changes. Empty fields keep its settings.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Checklist": {
@@ -16897,6 +17001,10 @@
       },
       "CreateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -17787,6 +17895,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/DeletedKind"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/ServiceMark",
+            "description": "Of a service: what its icon is chosen by."
           },
           "name": {
             "type": "string"
@@ -20857,6 +20969,9 @@
           "invitedBy": {
             "type": "string"
           },
+          "notMailed": {
+            "type": "boolean"
+          },
           "role": {
             "enum": [
               "owner",
@@ -22301,6 +22416,15 @@
       },
       "NodeContents": {
         "properties": {
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "onlyBackups": {
+            "type": "integer"
+          },
           "others": {
             "items": {
               "$ref": "#/components/schemas/NodeContainer"
@@ -22327,6 +22451,8 @@
           "services",
           "others",
           "volumes",
+          "deleted",
+          "onlyBackups",
           "reported"
         ],
         "type": "object"
@@ -26238,6 +26364,25 @@
         ],
         "type": "object"
       },
+      "ServiceMark": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "template",
+          "icon"
+        ],
+        "type": "object"
+      },
       "ServicePreview": {
         "properties": {
           "at": {
@@ -27688,6 +27833,10 @@
       },
       "UpdateWebhookRequest": {
         "properties": {
+          "checked": {
+            "description": "These settings just passed a check, so the webhook starts out as delivered.",
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -28350,6 +28499,16 @@
           "lastError": {
             "type": "string"
           },
+          "lastProblem": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelProblem"
+              }
+            ]
+          },
           "lastStatus": {
             "type": "string"
           },
@@ -28377,7 +28536,8 @@
           "lastError",
           "lastDeliveryAt",
           "createdAt",
-          "format"
+          "format",
+          "lastProblem"
         ],
         "type": "object"
       },

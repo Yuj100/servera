@@ -10,7 +10,7 @@ import { api, isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
 import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { isEdge, signInOptionsQuery } from '@/lib/signIn'
-import { stageTransition } from '@/lib/stage'
+import { noteLeaving, stageTransition } from '@/lib/stage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
@@ -407,6 +407,8 @@ export const router = createRouter({
   // Without types a browser would run every navigation as a transition, so those go without.
   defaultViewTransition: globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') ? { types: stageTransition } : false,
 })
+
+router.subscribe('onBeforeNavigate', noteLeaving)
 
 declare module '@tanstack/react-router' {
   interface Register {

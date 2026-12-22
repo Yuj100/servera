@@ -56,7 +56,7 @@ const meanings: Array<[RegExp, string]> = [
 ]
 
 /** Why a deployment failed, short enough for a card: the app's own last words, else what happened, or '' when nobody said. */
-export function reasonOf(d: Pick<Deployment, 'statusDetail'> | null | undefined): string {
+export function reasonOf(d: Partial<Pick<Deployment, 'statusDetail'>> | null | undefined): string {
   const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
   if (printed) return firstSentence(printed)
   const said = firstSentence(what)
@@ -87,8 +87,11 @@ export function cardLine(item: CanvasService): CardLine | null {
     const oom = item.replicas?.some((r) => r.oomKilled)
     return { text: (oom ? 'It ran out of memory' : reasonOf(item.deployment)) || word.label, tone: 'danger' }
   }
-  if (state?.lastFailed) return { text: reasonOf(item.failed) || 'Last deploy failed', tone: 'danger' }
-  const need = item.attention?.[0]
+  if (state?.lastFailed) return { text: reasonOf(item.failed) || 'Last deployment failed', tone: 'danger' }
+  // Nobody can say whether the rest is still so.
+  if (state?.is === 'unknown') return { text: word.label, tone: 'quiet' }
+  // What is only worth doing is in the one list, not on the map.
+  const need = item.attention?.find((a) => !a.idea)
   if (need) return { text: need.title, tone: 'warning' }
   const pending = pendingChanges(item)
   if (pending.any) return { text: pluralize(pending.count, 'change'), tone: 'change' }

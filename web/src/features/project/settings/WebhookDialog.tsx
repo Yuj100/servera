@@ -1,4 +1,3 @@
-import { useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
@@ -6,15 +5,18 @@ import { CheckboxMark } from '@/components/ui/Checkbox'
 import { CopyField } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { DoneButton } from '@/components/ui/DoneButton'
 import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
+import { ProblemNote } from '@/components/ui/ProblemNote'
 import { Segmented } from '@/components/ui/Tabs'
 import { ChannelMark } from '@/features/settings/notifications/ChannelMark'
-import { api, errorMessage } from '@/lib/api'
+import { counted } from '@/features/settings/notifications/kinds'
+import { useTested } from '@/features/settings/notifications/useTested'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { Environment, Webhook, WebhookEventInfo } from '@/lib/types'
-import { addressProblem, headersInput, problemsOf, receiverOf, titleOf, whichOf, type HeaderRow, type Which } from './webhooks'
+import { headersInput, problemsOf, receiverOf, titleOf, urlProblem, whichOf, type HeaderRow, type Which } from './webhooks'
 
 interface Props {
   projectId: string
@@ -22,32 +24,36 @@ interface Props {
   catalog: WebhookEventInfo[]
   /** The one to change; none adds one. */
   webhook?: Webhook
+  /** The project's others, which its name must tell it apart from. */
+  others: Webhook[]
   open: boolean
   onClose: () => void
   onSaved: (w: Webhook) => void
 }
 
-/** Adding or changing a webhook: where it goes and what is sent there; for a receiver of one's own, then its secret. */
+/**
+ * Adding or changing a webhook: where it goes and what it gets, tried out on the way in as a channel
+ * of the installation is (ChannelForm); for a receiver of one's own, then its secret.
+ */
 export function WebhookDialog(props: Props) {
   const { webhook, open, onClose, onSaved } = props
-  const [secret, setSecret] = useState('')
+  const [made, setMade] = useState<{ secret: string; arrived: boolean }>()
   const [seen, setSeen] = useState(false)
   const close = () => {
-    setSeen(!!secret)
+    setSeen(!!made)
     onClose()
   }
   return (
     // Left while it was added, it comes back with the secret, which is shown only once.
-    <DialogRoot open={open || (!!secret && !seen)} onOpenChange={(o) => !o && close()}>
+    <DialogRoot open={open || (!!made && !seen)} onOpenChange={(o) => !o && close()}>
       <DialogContent
-        size="lg"
-        title={secret ? 'Copy the Signing Secret' : webhook ? `Edit ${titleOf(webhook)}` : 'Add Webhook'}
-        description={secret && "Each request's X-Servera-Signature is made with it. It is not shown again."}
+        title={made ? 'Copy the Signing Secret' : webhook ? `Edit ${titleOf(webhook)}` : 'Add Webhook'}
+        description={made && `${made.arrived ? 'The test arrived. ' : ''}Each request’s X-Servera-Signature is made with this secret, which is not shown again.`}
       >
-        <DialogStep step={secret ? 'secret' : 'form'}>
-          {secret ? (
+        <DialogStep step={made ? 'secret' : 'form'}>
+          {made ? (
             <>
-              <CopyField value={secret} label="Copy secret" />
+              <CopyField value={made.secret} label="Copy secret" />
               <DialogFooter>
                 <Button variant="primary" onClick={close}>
                   Done
@@ -57,9 +63,9 @@ export function WebhookDialog(props: Props) {
           ) : (
             <WebhookForm
               {...props}
-              onSaved={(w, made) => {
+              onSaved={(w, secret) => {
                 onSaved(w)
-                if (made) setSecret(made)
+                if (secret) setMade({ secret, arrived: !!w.lastDeliveryAt })
                 else onClose()
               }}
             />
@@ -70,74 +76,91 @@ export function WebhookDialog(props: Props) {
   )
 }
 
-function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSaved }: Omit<Props, 'onSaved'> & { onSaved: (w: Webhook, secret?: string) => void }) {
+function WebhookForm({ projectId, environments, catalog, webhook, others, onClose, onSaved }: Omit<Props, 'onSaved'> & { onSaved: (w: Webhook, secret?: string) => void }) {
   const [url, setUrl] = useState('')
   const [name, setName] = useState(webhook?.name ?? '')
-  const [which, setWhich] = useState<Which>(webhook ? whichOf(webhook.events, catalog) : 'problems')
+  const was = webhook && whichOf(webhook.events, catalog)
+  const [which, setWhich] = useState<Which>(was ?? 'problems')
   const [events, setEvents] = useState(webhook?.events ?? problemsOf(catalog))
   /** null: all of them, later ones too. */
   const [only, setOnly] = useState<string[] | null>(webhook?.environmentIds.length ? webhook.environmentIds : null)
   const [headers, setHeaders] = useState<HeaderRow[]>(() => (webhook?.headerNames ?? []).map((n, i) => ({ key: i, name: n, value: '', stored: true })))
-  const [missing, setMissing] = useState(false)
 
-  const receiver = url || !webhook ? receiverOf(url) : webhook.format
+  const typed = url.trim()
+  const receiver = typed || !webhook ? receiverOf(typed) : webhook.format
   const own = environments.filter((e) => !e.preview || only?.includes(e.id))
-  const save = useMutation({
-    mutationFn: async () => {
-      const input = {
-        name: name.trim(),
-        events: which === 'all' ? ['*'] : which === 'problems' ? problemsOf(catalog) : events,
-        environmentIds: only ?? [],
-        headers: headersInput(headers, webhook?.headerNames ?? []),
-      }
-      if (webhook) return { webhook: await api.updateWebhook(webhook.id, { ...input, ...(url.trim() && { url: url.trim() }) }) }
-      return api.createWebhook(projectId, { ...input, url: url.trim() })
-    },
-    // The dialog shows a failure itself.
-    meta: { silent: true },
-    onSuccess: (r) => onSaved(r.webhook, 'secret' in r && r.webhook.format === 'servera' ? r.secret : undefined),
+  // Its URL names it: a second one of the same name has to be told apart.
+  const taken = others.map(titleOf)
+  const title = titleOf({ name: '', format: receiver, url: typed || (webhook?.url ?? '') })
+  const twin = taken.includes(title)
+  const suggested = counted(title, taken)
+  // Where it goes, and what goes along: only what is new, on a change.
+  const target = { ...(typed && { url: typed }), headers: headersInput(headers, webhook?.headerNames ?? []) }
+  const input = {
+    ...target,
+    name: name.trim() || (twin ? suggested : ''),
+    events: which === 'all' ? ['*'] : which === 'problems' ? problemsOf(catalog) : events,
+    environmentIds: only ?? [],
+  }
+  // Only what reaches somewhere is worth a test: a new name saves at once.
+  const reaches = !webhook || !!typed || Object.keys(target.headers).length > 0
+  const tested = useTested({
+    test: () => api.checkWebhook(projectId, { ...target, ...(webhook && { webhookId: webhook.id }) }),
+    save: async (checked): Promise<{ webhook: Webhook; secret?: string }> =>
+      webhook ? { webhook: await api.updateWebhook(webhook.id, { ...input, checked }) } : api.createWebhook(projectId, { ...input, url: typed, checked }),
+    // Slack and Discord read no signature.
+    goesOn: (r) => !!r.secret && r.webhook.format === 'servera',
+    onSaved: (r) => onSaved(r.webhook, r.webhook.format === 'servera' ? r.secret : undefined),
   })
-  const why = save.error ? errorMessage(save.error) : ''
-  const address = addressProblem(why)
+  // What went wrong was about where it went then.
+  const where = JSON.stringify(target)
+  const [tried, setTried] = useState(where)
+  const problem = tried === where ? tested.problem : null
+  const wrong = problem && urlProblem(problem.is.summary)
+  const run = (how: 'test' | 'anyway' | 'plain') => {
+    if (tried !== where) tested.clear()
+    setTried(where)
+    tested.run(how)
+  }
+  const ready = (!!typed || !!webhook) && (which !== 'some' || events.length > 0) && only?.length !== 0
   const setHeader = (key: number, o: Partial<HeaderRow>) => setHeaders((rows) => rows.map((r) => (r.key === key ? { ...r, ...o } : r)))
+
+  const nameField = (!!webhook || twin) && (
+    <Field label="Name" htmlFor="webhook-name">
+      <Input id="webhook-name" maxLength={80} autoComplete="off" placeholder={suggested} value={name} onChange={(e) => setName(e.target.value)} />
+    </Field>
+  )
   return (
     <form
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        const none = (which === 'some' && events.length === 0) || only?.length === 0
-        setMissing(none)
-        if (!none) save.mutate()
+        run(reaches ? 'test' : 'plain')
       }}
     >
-      <Field label="Address" htmlFor="webhook-url" hint={webhook && 'Leave empty to keep it'} error={address}>
+      {webhook && nameField}
+      <Field label="URL" htmlFor="webhook-url" hint={webhook && 'Leave it empty to keep this one.'} error={wrong}>
         <div className="relative">
           <Input
             id="webhook-url"
             type="url"
-            required={!webhook}
             spellCheck={false}
             autoComplete="off"
-            placeholder={webhook ? webhook.url : 'https://'}
-            aria-invalid={!!address || undefined}
+            placeholder={webhook ? webhook.url : 'https://example.com/alerts'}
+            aria-invalid={!!wrong || undefined}
             value={url}
-            onChange={(e) => {
-              setUrl(e.target.value)
-              if (address) save.reset()
-            }}
+            onChange={(e) => setUrl(e.target.value)}
             className="pr-10!"
           />
           {receiver !== 'servera' && <ChannelMark kind={receiver} className="pointer-events-none absolute inset-y-0 right-3.5 my-auto size-4 animate-fade-in" />}
         </div>
       </Field>
-      <Field label="Name" htmlFor="webhook-name">
-        <Input id="webhook-name" maxLength={80} autoComplete="off" placeholder={titleOf({ name: '', format: receiver, url: url || webhook?.url || 'Optional' })} value={name} onChange={(e) => setName(e.target.value)} />
-      </Field>
+      {!webhook && nameField}
 
       <fieldset className="flex flex-col">
-        <legend className="mb-2 text-body font-medium">Events</legend>
+        <legend className="mb-2 text-body font-medium">What it gets</legend>
         <Segmented<Which>
-          label="Events"
+          label="What it gets"
           value={which}
           onChange={(v) => {
             // The ticks start from what was sent until now.
@@ -151,12 +174,7 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
             { value: 'some', label: 'Only Some' },
           ]}
         />
-        {which === 'some' ? (
-          <EventTicks catalog={catalog} value={events} onChange={setEvents} />
-        ) : (
-          <p className="mt-2 text-caption text-fg-subtle">{which === 'problems' ? 'Crashes, failures and monitors' : 'Also every deployment and recovery'}</p>
-        )}
-        {missing && which === 'some' && events.length === 0 && <Missing>Choose at least one event</Missing>}
+        {which === 'some' && <EventTicks catalog={catalog} value={events} onChange={setEvents} />}
       </fieldset>
 
       {(own.length > 1 || only) && (
@@ -181,7 +199,6 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
               ))}
             </div>
           )}
-          {missing && only?.length === 0 && <Missing>Choose at least one environment</Missing>}
         </fieldset>
       )}
 
@@ -219,25 +236,29 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
           ))}
         </div>
       )}
+      {/* Slack and Discord read none. */}
+      {receiver === 'servera' && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-my-2 -ml-3 self-start"
+          onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}
+        >
+          Add Header
+        </Button>
+      )}
 
-      {why && !address && <ErrorState message={why} />}
+      {problem && !wrong && <ProblemNote problem={problem.is} raw={problem.raw} />}
       <DialogFooter>
-        {/* Slack and Discord read none. */}
-        {receiver === 'servera' && (
-          <Button
-            variant="ghost"
-            className="mr-auto -ml-4"
-            onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}
-          >
-            Add Header
+        <Button onClick={onClose}>Cancel</Button>
+        {problem?.raw && (
+          <Button disabled={tested.busy} onClick={() => run('anyway')}>
+            {webhook ? 'Save Anyway' : 'Add Anyway'}
           </Button>
         )}
-        <Button onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" loading={save.isPending}>
-          {webhook ? 'Save' : 'Add'}
-        </Button>
+        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Delivered" loading={tested.busy} disabled={!ready}>
+          {webhook ? (reaches ? 'Test and Save' : 'Save') : 'Test and Add'}
+        </DoneButton>
       </DialogFooter>
     </form>
   )
@@ -295,13 +316,5 @@ function Tick({ on, mixed, strong, title, onChange, children }: { on: boolean; m
       <CheckboxMark checked={on} mixed={mixed} />
       <span className="min-w-0 truncate">{children}</span>
     </button>
-  )
-}
-
-function Missing({ children }: { children: string }) {
-  return (
-    <p role="alert" className="mt-2 text-caption text-danger">
-      {children}
-    </p>
   )
 }

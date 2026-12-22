@@ -61,7 +61,7 @@ func TestNeedsComeAndGo(t *testing.T) {
 		{"a failed deploy, the old version serves",
 			func() { deploy(failed, StatusFailed, "The build failed. See its logs.") },
 			func() { f.exec(t, `DELETE FROM deployments WHERE id=$1`, failed) },
-			"The last deploy of Test Database failed", needWaiting, "deployment", ""},
+			"The last deployment of Test Database failed", needWaiting, "deployment", ""},
 		{"a crash",
 			func() {
 				f.exec(t, `UPDATE deployments SET status='crashed', status_detail='exit code 1'||chr(10)||'stack' WHERE id=$1`, f.deployment.ID)
@@ -101,7 +101,7 @@ func TestNeedsComeAndGo(t *testing.T) {
 				f.exec(t, `INSERT INTO previews (id, project_id, repo, number, title, author, head_ref, base_ref, state) VALUES ($1,$2,'acme/shop',12,'Fix the cart','ada','fix','main','fork')`, preview, f.project.ID)
 			},
 			func() { f.exec(t, `UPDATE previews SET state='dismissed' WHERE id=$1`, preview) },
-			"Pull request #12 waits for your approval", needWaiting, "previews", ""},
+			"Pull request #12 is from a fork", needWaiting, "previews", ""},
 		{"a job whose run failed",
 			func() {
 				f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE service_id=$1`, sid)

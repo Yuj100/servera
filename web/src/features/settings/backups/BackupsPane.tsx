@@ -11,8 +11,10 @@ import { api, errorMessage } from '@/lib/api'
 import { absoluteDate, relativeTime } from '@/lib/format'
 import { useFlash, useFresh } from '@/lib/motion'
 import { keys, useBackupTarget } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
 import type { BackupTarget, ControlPlaneBackup } from '@/lib/types'
-import { moment, sentence } from '../../backups/words'
+import { reasonOf } from '../../backups/reasons'
+import { moment } from '../../backups/words'
 import { coverage, summary } from './coverage'
 import { CoverageDialog } from './CoverageDialog'
 import { DestinationDialog } from './Destination'
@@ -196,10 +198,12 @@ function useOwnBackup() {
   const [fresh, markFresh] = useFresh(2400)
   const create = useMutation({
     mutationFn: api.createControlPlaneBackup,
+    meta: { silent: true },
     onSuccess: (b) => {
       qc.setQueryData<ControlPlaneBackup[]>(keys.controlPlaneBackups, (list) => [b, ...(list ?? []).filter((x) => x.location !== b.location)])
       markFresh(b.location)
     },
+    onError: (err) => toast.error('Servera was not backed up', { description: reasonOf(errorMessage(err)) }),
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.controlPlaneBackups }),
   })
   return { since: create.isPending ? create.submittedAt : null, fresh, start: () => create.mutate() }

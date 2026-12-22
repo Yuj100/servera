@@ -259,7 +259,7 @@ func (s *Server) canAddStandby(ctx context.Context, t *dbTarget) (bool, string) 
 		return false, "the database must be running"
 	}
 	if !s.hub.hasFeature(*t.dep.NodeID, protocol.FeatureSupervised) {
-		return false, "the database's server runs an older agent: upgrade it first"
+		return false, "the database's server runs an older agent: update Servera on it first"
 	}
 	if _, err := s.standbyNode(ctx, *t.dep.NodeID, uuid.Nil); err != nil {
 		return false, err.Error()

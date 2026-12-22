@@ -8,7 +8,7 @@ with it, and the recovery kit that opens them.
 |---|---|
 | A backup every day | one to go back to per day, kept 14 days |
 | Point-in-time recovery | any second since a moment, not only the last backup ([Postgres](#point-in-time-recovery-postgres), [MySQL and MariaDB](#point-in-time-recovery-mysql-and-mariadb)) |
-| [Copies elsewhere](#copies-elsewhere) | the backups survive the loss of the whole server; buckets are copied every hour too ([buckets](buckets.md#off-site-copies-and-restore)) |
+| [Copies elsewhere](#copies-elsewhere) | the backups survive the loss of the whole server; buckets are copied every hour too ([buckets](buckets.md#backup-and-restore)) |
 | A [test restore](#test-restores) every week | proof that the newest backup can be brought back, from its copy elsewhere |
 | A backup before every risk | before a restore, an import, an upgrade and a move, and before a database is deleted |
 
@@ -54,7 +54,8 @@ the copy elsewhere, and fails when there is none or that one is damaged too. A d
 fails instead of ending with a wrong one.
 
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
-says how it ends. A new database whose data could not be brought is removed again.
+says how it ends. A new database whose data could not be brought is removed again. A backup that a restart
+of Servera cuts off is listed as failed, and is made again with the schedule or with **Back Up Now**.
 
 ## How often
 

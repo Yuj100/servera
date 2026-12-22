@@ -2,7 +2,7 @@
 
 API tokens let CI jobs, scripts, the CLI and AI agents (`servera mcp`) use the API as you. Create
 them in the dashboard (Settings → You → **Agents and Tokens**), from a project (project → Settings →
-**Access**, which makes a token for that project only with Read only = `viewer`, Deploy = `member` or
+**Tokens**, which makes a token for that project only with Read only = `viewer`, Deploy = `member` or
 Full = `admin` access), or with the CLI:
 
 ```bash
@@ -17,7 +17,8 @@ The value is shown once; Servera stores only its SHA-256 hash.
 In the dashboard, **Create Token** asks for a name, the access, an expiry and the projects. It starts
 with Deploy, 90 days and all projects; **Same as yours** makes a token that can do everything you can,
 which one that creates projects needs. The token is shown once, also as commands for a terminal and as
-an agent's settings.
+an agent's settings. It offers only what your own role reaches: with nothing but Read only left, there is
+no access to choose.
 
 **Agents and Tokens** lists your tokens by when each was last used. One that ends within a week says
 so; those that have ended are behind **Show … Expired**. The ⋯ menu of each says what it may do and

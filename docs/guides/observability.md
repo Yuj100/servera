@@ -42,9 +42,8 @@ back.
 What is counted (requests, data sent and received) is counted over each step of its chart, which
 says so beside its name: per minute for the last hour, per hour for 7 days.
 
-Requests are counted by the servers' proxies in memory: 24 hours of them, and none from before a
-server's agent restarted. A server that cannot be asked is named above the charts, since its
-requests are missing from them.
+Requests are counted by the servers' proxies, for 24 hours. A server that cannot be asked is named
+above the charts, since its requests are missing from them.
 
 ## API
 

@@ -18,12 +18,15 @@ import (
 
 // AccessLog collects the edge proxy's access log. Caddy writes one JSON object per request
 // to a unix socket the agent listens on; entries are attributed to services through the
-// routes the agent configured. The agent keeps the most recent entries of each service and
-// per-minute metrics for the last day, in memory: HTTP logs are a debugging aid, not an
-// archive, and a restart of the agent starts them afresh.
+// routes the agent configured. The agent keeps the most recent entries of each service in
+// memory: HTTP logs are a debugging aid, not an archive, and a restart of the agent starts them
+// afresh. The counts per minute of the last day, and when each service was last asked for, are kept
+// in a file (accesscounts.go): an update of Servera is no hour without visitors.
 type AccessLog struct {
 	node string
 	log  *slog.Logger
+	file string // where the counts are kept; empty keeps them in memory only
+	save sync.Mutex
 
 	mu        sync.Mutex
 	hosts     map[string]accessTarget
@@ -228,6 +231,7 @@ func (a *AccessLog) prune(ctx context.Context) {
 		case <-t.C:
 		}
 		a.pruneOnce(time.Now().Add(-accessMetricsWindow).Unix())
+		a.saveCounts()
 	}
 }
 

@@ -2,6 +2,9 @@ package agent
 
 import (
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -42,6 +45,53 @@ func TestAccessLogAttributesAndFilters(t *testing.T) {
 	}
 	if m[0].Histogram[0] != 1 || m[0].Histogram[6] != 1 { // 4ms → ≤5 (bucket 0), 300ms → ≤500 (bucket 6)
 		t.Fatalf("histogram: %v", m[0].Histogram)
+	}
+}
+
+// The counts of the last day outlive the agent; the requests themselves do not.
+func TestAccessLogKeepsItsCounts(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "requests.json.gz")
+	start := func() *AccessLog {
+		a := NewAccessLog("", slog.New(slog.DiscardHandler))
+		a.keepCounts(file)
+		a.SetRoutes([]protocol.Route{{Host: "web.example.com", ServiceID: "svc", EnvironmentID: "env"}})
+		return a
+	}
+	now := time.Now()
+	visit := func(a *AccessLog, status int, ago time.Duration) {
+		a.ingest([]byte(fmt.Sprintf(`{"ts":%d,"request":{"host":"web.example.com","method":"GET","uri":"/secret"},"duration":0.02,"status":%d}`, now.Add(-ago).Unix(), status)))
+	}
+	hour := protocol.HTTPSummaryRequest{Since: now.Add(-time.Hour), RecentSince: now.Add(-10 * time.Minute)}
+	a := start() // no file yet
+	visit(a, 200, 30*time.Hour)
+	visit(a, 200, 30*time.Minute)
+	visit(a, 500, time.Minute)
+	a.saveCounts()
+
+	b := start()
+	if got := b.Summary(hour); len(got) != 1 || got[0].Requests != 2 || got[0].Failed != 1 || got[0].RecentRequests != 1 {
+		t.Fatalf("after a restart: %+v", got)
+	}
+	if m := b.Metrics(protocol.HTTPMetricsRequest{ServiceID: "svc", EnvironmentID: "env", Since: now.Add(-48 * time.Hour)}); len(m) != 2 || m[0].Histogram[2] != 1 {
+		t.Errorf("a minute older than a day came back, or its times did not: %+v", m)
+	}
+	if got := b.LastRequests()["svc/env"]; got != now.Add(-time.Minute).Unix() {
+		t.Errorf("last asked for: %d", got)
+	}
+	if got := b.Logs(protocol.HTTPLogsRequest{ServiceID: "svc", EnvironmentID: "env"}); len(got) != 0 {
+		t.Errorf("requests were written to disk: %+v", got)
+	}
+	visit(b, 200, time.Minute) // goes on in the same minute
+	if got := b.Summary(hour); got[0].Requests != 3 || got[0].RecentRequests != 2 {
+		t.Errorf("counting on: %+v", got)
+	}
+
+	// A file that cannot be read starts afresh.
+	if err := os.WriteFile(file, []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := start().Summary(hour); len(got) != 0 {
+		t.Errorf("a broken file: %+v", got)
 	}
 }
 

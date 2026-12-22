@@ -55,7 +55,7 @@ func explainChannelError(kind, raw string) *channelProblem {
 		case has("bot was kicked", "bot is not a member", "user is deactivated"):
 			return p("The bot is no longer in this chat", "Add the bot to the group again.")
 		case has("not enough rights", "have no rights", "need administrator rights"):
-			return p("The bot may not post in this chat", "Let it send messages. In a channel, make it an administrator.")
+			return p("The bot cannot post in this chat", "Let it send messages. In a channel, make it an administrator.")
 		case status == 429:
 			return p("Telegram is limiting how often the bot posts", "Alerts go through again in a moment.")
 		}

@@ -68,7 +68,11 @@ describe('from when the data can be brought back', () => {
     const starting = 'Point-in-time recovery is starting'
     expect(says({ list: [backup(5)], recovery: waiting }).facts).toContain(starting)
     expect(says({ list: [backup(5)], recovery: { ...waiting, archiving: false } }).facts).not.toContain(starting)
-    expect(says({ recovery: waiting }).facts).not.toContain(starting)
+    // The first is made at once then, not in the first night.
+    expect(says({ recovery: waiting }).facts).toEqual([starting])
+    const binlog = { enabled: false, earliest: null, latest: null, shippedAt: null }
+    expect(says({ recovery: recovery({ binlog }) }).facts).toEqual([])
+    expect(says({ recovery: recovery({ binlog: { ...binlog, shippedAt: ago(0) } }) }).facts[0]).toMatch(/^The first one is made /)
   })
   it('says why it reaches back less far than it is set to', () => {
     const gap = { ...pitr, archiving: true, wholeSince: '2026-12-12T13:00:00.000Z' }

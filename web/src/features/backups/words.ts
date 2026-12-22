@@ -170,7 +170,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
   const all = troubles(p, now)
   const can = reach(p)
   const span = anySecond(can, now)
-  const facts = [startFact(p, can), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
+  const facts = [startFact(p), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
 
   const doing = recovery?.restore
   if (doing && !doing.finishedAt) {
@@ -233,9 +233,9 @@ function testFact(drills: Protection['drills'], config: BackupConfig, now: numbe
   return { id: 'test', text: (config.drillIntervalDays ?? 0) < 0 ? 'Restores are not tested' : 'No test restore yet' }
 }
 
-/** Point-in-time recovery that is on but has nothing to start from yet. */
-function startFact({ recovery, running }: Protection, { good }: Reach): Fact | undefined {
-  if (!good || !running || !recovery?.pitr || recovery.earliest || recovery.archiving === false) return undefined
+/** Point-in-time recovery that is on but has nothing to start from yet: that is made at once. */
+function startFact({ recovery, running }: Protection): Fact | undefined {
+  if (!running || !recovery?.pitr || recovery.earliest || recovery.archiving === false) return undefined
   return { id: 'start', text: recovery.wholeSince ? 'Point-in-time recovery starts again: a part of the log is missing' : 'Point-in-time recovery is starting' }
 }
 
@@ -249,6 +249,9 @@ function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | und
   if (from || (good && goodTone(good, p, now) === 'success')) return undefined
   if (!p.config.schedule) return good && { id: 'next', text: 'No backups are scheduled' }
   if (!p.running) return { id: 'next', text: good ? 'The next one is made when it runs again' : 'The first one is made when it runs' }
+  // A new database has its first within minutes, where point-in-time recovery needs one to start from.
+  // Whether MySQL keeps the log for it is known once it was asked.
+  if (!good && (startFact(p) || (p.recovery?.binlog && !p.recovery.binlog.shippedAt && !p.recovery.binlog.error))) return undefined
   const at = nextRun(p.config.schedule, now)
   return at === null ? undefined : { id: 'next', text: `The ${good ? 'next' : 'first'} one is made ${ahead(at, now)}` }
 }

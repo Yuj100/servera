@@ -1693,6 +1693,13 @@ func (s *Store) CreateDomain(ctx context.Context, serviceID, envID uuid.UUID, ho
 		VALUES ($1,$2,$3,lower($4),$5,$6,'active') RETURNING `+domainCols, ids.New(), serviceID, envID, host, kind, port))
 }
 
+// ProjectSlugTaken says whether another project was made with the slug.
+func (s *Store) ProjectSlugTaken(ctx context.Context, slug string, projectID uuid.UUID) bool {
+	var taken bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE slug=$1 AND id<>$2 AND deleted_at IS NULL)`, slug, projectID).Scan(&taken)
+	return err != nil || taken // unsure: as taken, so its own slug is used
+}
+
 // HostnameTakenByOther says whether another service has the hostname, in any environment.
 func (s *Store) HostnameTakenByOther(ctx context.Context, host string, serviceID uuid.UUID) bool {
 	var taken bool

@@ -7,7 +7,8 @@ not given back. Otherwise **Add Address** on its Overview, or **Add Address → 
 in Settings → Networking, adds one, and templates and imports add their own. It is
 `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
 (a project made from one repository), unless another service already has that name; outside
-production the environment follows (`-staging`). It works as soon as the service is deployed. The
+production the environment follows (`-staging`). `<project>` is the project's name when the address is
+made: a rename leaves the addresses there are, and new ones carry the new name. It works as soon as the service is deployed. The
 base domain itself can change, every generated name following it ([Moving to another
 domain](moving-domains.md)). A **custom** domain (`api.example.com`) works once its DNS points at
 Servera; until then Servera says so, shows what the domain points at now, and gives the record to

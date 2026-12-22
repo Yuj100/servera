@@ -5041,7 +5041,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "",
+        "description": "The project's move from Railway; null for a project that was not imported from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -5070,7 +5070,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Migration"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Migration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -14494,6 +14501,10 @@
           "detail": {
             "type": "string"
           },
+          "idea": {
+            "description": "Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out.",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -17762,6 +17773,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/DeletedKind"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/ServiceMark",
+            "description": "Of a service: what its icon is chosen by."
           },
           "name": {
             "type": "string"
@@ -26164,6 +26179,25 @@
           "deploy",
           "networking",
           "backup"
+        ],
+        "type": "object"
+      },
+      "ServiceMark": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "template",
+          "icon"
         ],
         "type": "object"
       },

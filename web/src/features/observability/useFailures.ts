@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { LogRecord, UUID } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { type Failure, failedLines, failedRequests, silentOnes, together } from './failures'
 import { every, seriesQuery, type View } from './view'
 
@@ -35,18 +36,41 @@ async function errorLines({ projectId, envId, hours, names }: View): Promise<Fai
   return failedLines(lines, new Map(total))
 }
 
+export interface Failures {
+  /** Whether everything has answered, or failed once. */
+  settled: boolean
+  failures: Failure[]
+  /** The servers that did not answer. */
+  silent: string[]
+  /** Some of it could not be read, so having nothing here says nothing. */
+  unread: boolean
+  retry: () => Promise<unknown>
+}
+
+/** Why a query has nothing to show, from the first time it fails. */
+const useUnread = (q: { data: unknown; error: unknown; failureReason: unknown }) => !!useFailure({ data: q.data, error: q.error ?? q.failureReason })
+
 /** What went wrong in the span Health shows: requests that failed, errors that were written, servers that do not answer. */
-export function useFailures(view: View, domains: boolean, enabled: boolean): { settled: boolean; failures: Failure[]; silent: string[] } {
+export function useFailures(view: View, domains: boolean, enabled: boolean): Failures {
   const live = { refetchInterval: every(view.hours), placeholderData: keepPreviousData }
   const requests = useQuery({ ...seriesQuery(view, 'requests'), ...live, enabled: domains })
   const errors = useQuery({ ...seriesQuery(view, 'errors'), ...live, enabled: domains })
   const lines = useQuery({ queryKey: keys.failures(view.projectId, view.envId, `${view.hours}h`), queryFn: () => errorLines(view), ...live, enabled })
-  return useMemo(
+  const noRequests = useUnread(requests)
+  const noErrors = useUnread(errors)
+  const noLines = useUnread(lines)
+  const found = useMemo(
     () => ({
-      settled: !lines.isPending && (!domains || (!requests.isPending && !errors.isPending)),
       failures: together(requests.data && errors.data ? failedRequests(requests.data, errors.data) : [], lines.data ?? []),
       silent: silentOnes([...(requests.data?.warnings ?? []), ...(errors.data?.warnings ?? [])]),
     }),
-    [domains, requests.data, requests.isPending, errors.data, errors.isPending, lines.data, lines.isPending],
+    [requests.data, errors.data, lines.data],
   )
+  const unread = noLines || (domains && (noRequests || noErrors))
+  return {
+    ...found,
+    settled: (!lines.isPending || noLines) && (!domains || ((!requests.isPending || noRequests) && (!errors.isPending || noErrors))),
+    unread,
+    retry: () => Promise.all([noLines && lines.refetch(), domains && noRequests && requests.refetch(), domains && noErrors && errors.refetch()]),
+  }
 }

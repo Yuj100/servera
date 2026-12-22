@@ -76,6 +76,9 @@ How to write an entry:
 - **The map answers a mouse, a finger and the keyboard.** A right-click, or a finger held down, opens what
   can be done to a service; on the ground it opens Arrange and Show Everything. The arrow keys go from
   card to card, and Enter comes closer.
+- What watches a service is an alert everywhere: `servera alert` does what `servera monitor` did, which
+  still works, and webhooks name their events that way too. The types they send are the same.
+- New addresses carry the name a project has now, not the one it was made with. The ones there are stay.
 - Domains are checked every ten minutes instead of every six hours.
 - **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.
   They follow by themselves and stay where you read. A line opens beside them with what came before
@@ -83,7 +86,7 @@ How to write an entry:
   **Download…** takes the whole search. ([guide](docs/guides/logs.md))
 - **Observability is now Health, and draws itself**: requests, response time, CPU and memory with a line
   per service, what fails above them, and who changed what below. What you arranged there yourself is
-  kept; **Edit** in its ⋯ changes it. ([guide](docs/guides/observability.md))
+  kept; **Edit** changes it. ([guide](docs/guides/observability.md))
 - Messages and guides say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
@@ -151,6 +154,9 @@ How to write an entry:
 - The page of an offline server no longer lists what already runs on another.
 - **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
   dialog says why and asks once more. The other databases are still backed up.
+- **A link to something that was deleted** showed another environment, or waited for ever. It now says
+  that it is not here and leads to what is.
+- A project with a stopped service had a green dot. It says "2 of 6 online" now.
 - Putting a project back no longer says that what was deleted in it long ago was deleted just now.
 
 ## v0.1.0-rc.41 (2026-12-21)

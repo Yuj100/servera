@@ -481,3 +481,62 @@ func TestDomainSwitchStragglersAndGuards(t *testing.T) {
 		t.Errorf("a refused switch moved: %+v", s.names())
 	}
 }
+
+// New addresses carry a renamed project's present name, never one that was given to somebody else,
+// and asking for one again after a rename does not make a second.
+func TestGeneratedHostAfterARename(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	ctx := t.Context()
+	s := newDomainsServer(t, store, "servera.example.com", "apps.example.com")
+	_, ws, err := store.CreateOwner(ctx, "owner@example.com", "Owner", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := func(p Project, env Environment, name string) string {
+		t.Helper()
+		sv := Service{ID: uuid.New(), Slug: name}
+		return strings.TrimSuffix(s.generatedHost(ctx, sv, p, env, true), ".apps.example.com")
+	}
+	make := func(name string) (Project, Environment) {
+		t.Helper()
+		p, env, err := store.CreateProject(ctx, ws.ID, name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p, env
+	}
+	rename := func(p Project, name string) Project {
+		t.Helper()
+		if err := store.UpdateProject(ctx, p.ID, name, ""); err != nil {
+			t.Fatal(err)
+		}
+		p.Name = name
+		return p
+	}
+	first, env := make("Untitled")
+	if got := host(first, env, "api"); got != "api-untitled" {
+		t.Errorf("before: %s", got)
+	}
+	first = rename(first, "Store")
+	if got := host(first, env, "api"); got != "api-store" {
+		t.Errorf("renamed: %s", got)
+	}
+	// Another project was made with the name it wants: it stays with its own.
+	other, _ := make("Shop")
+	if got := host(rename(first, other.Name), env, "api"); got != "api-untitled" {
+		t.Errorf("renamed to a name that is taken: %s", got)
+	}
+	// The renamed one was there first: the one made with the name gets a number.
+	sv, err := store.CreateService(ctx, NewService{ProjectID: first.ID, Name: "api", Slug: "api", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateDomain(ctx, sv.ID, env.ID, "api-store.apps.example.com", "generated", nil); err != nil {
+		t.Fatal(err)
+	}
+	late, lateEnv := make("Store")
+	if got := host(late, lateEnv, "api"); got != "api-store-2" {
+		t.Errorf("its name was given away: %s", got)
+	}
+}

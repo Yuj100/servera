@@ -34,7 +34,9 @@ import type { ServiceContext } from './ServicePage'
  * did, how to reach it, and how much it uses. Everything else has a place of its own.
  */
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
-  const { service, config, attention, state } = ctx.node
+  const { service, config, state } = ctx.node
+  // What is only worth doing is in the one list, not among what this service needs.
+  const attention = ctx.node.attention?.filter((a) => !a.idea)
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   return (

@@ -1,5 +1,6 @@
 // What Search finds. Nothing here draws or fetches, so all of it can be tested.
 import { domainHref, openHost, primaryDomain } from '@/lib/domainState'
+import { fold } from '@/lib/fold'
 import { GUIDES } from '@/lib/guides'
 import { pendingChanges } from '@/lib/pending'
 import { SETTINGS_PANES, servicePlaces, volumePlaces, type Place, type ProjectPane, type ServiceTab, type SettingsPane } from '@/lib/places'
@@ -10,7 +11,7 @@ import type { ThemePreference } from '@/lib/theme'
 import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig } from '@/lib/types'
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
-import { CALLED, fit, fold, hasWord, rank, typedWords } from './rank'
+import { CALLED, fit, hasWord, rank, typedWords } from './rank'
 import { FIRST_WORDS, INSTALLATION, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 

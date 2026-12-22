@@ -72,13 +72,13 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began building"},
 	{EventDeploymentRemoved, "Deployments", "Stopped", "info", "Someone stopped a running deployment"},
 	{EventBackupFailed, "Backups", "Backup failed", "critical", "A scheduled or manual database backup failed"},
-	{EventDrillFailed, "Backups", "Restore drill failed", "warning", "A backup could not be restored in the weekly drill"},
+	{EventDrillFailed, "Backups", "Test restore failed", "warning", "The newest backup could not be restored in its weekly test"},
 	{EventRebuildFailed, "Databases", "Rebuild failed", "warning", "A database rebuild stopped; the database runs as before"},
 	{EventTakeover, "Databases", "Taken over", "critical", "A database's server was lost and its standby took over automatically"},
 	{EventRebuildSwitched, "Databases", "Rebuilt", "info", "A database runs on its rebuilt data, verified; the old data can be put back until it is finished"},
 	{EventCronFailed, "Deployments", "Cron run failed", "warning", "A cron job exited with an error, or could not start"},
-	{EventMonitorTriggered, "Monitors", "Triggered", "critical", "A monitor crossed its threshold"},
-	{EventMonitorResolved, "Monitors", "Resolved", "info", "A monitor is back within its threshold"},
+	{EventMonitorTriggered, "Alerts", "Alert raised", "critical", "What an alert watches crossed its limit"},
+	{EventMonitorResolved, "Alerts", "Alert cleared", "info", "What an alert watches is back within its limit"},
 }
 
 var allEvents = func() []string {

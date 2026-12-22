@@ -114,7 +114,7 @@ const SAYS: Record<string, Says> = {
   'environment.sync': 'copied another environment into {t}',
   'dashboard.update': 'changed the charts of {t}',
   'preview.create': (d) => `made a preview of ${pull(d)}`,
-  'preview.approve': (d) => `allowed a preview of ${pull(d)}`,
+  'preview.approve': (d) => `ran the fork's ${pull(d)}`,
   'preview.delete': (d) => `removed the preview of ${pull(d)}`,
   'preview.seed': (d) => (d.state === 'failed' ? 'could not fill a preview with data' : 'filled a preview with data'),
   'previews.update': 'changed the previews of {t}',

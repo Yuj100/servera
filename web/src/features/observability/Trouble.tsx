@@ -2,10 +2,12 @@ import type { LinkProps } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ActionRow, Row } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
 import { relativeTime } from '@/lib/format'
 import { useNow } from '@/lib/useNow'
 import type { Failure } from './failures'
 import { Unfold } from './Unfold'
+import type { Failures } from './useFailures'
 import type { View } from './view'
 
 /** As many as say what is wrong without pushing the charts away. */
@@ -16,13 +18,13 @@ const FIRST = 3
  * to it. It opens and closes softly, since it comes while someone looks at what stands under it.
  * `children` stand under it as long as it does.
  */
-export function Trouble({ failures, silent, view, children }: { failures: Failure[]; silent: string[]; view: View; children?: ReactNode }) {
+export function Trouble({ trouble: { failures, silent, unread, retry }, view, children }: { trouble: Failures; view: View; children?: ReactNode }) {
   const [all, setAll] = useState(false)
   const now = useNow(30_000)
-  const any = failures.length + silent.length > 0
+  const any = unread || failures.length + silent.length > 0
   // What it said stays while it closes.
-  const [kept, setKept] = useState({ failures, silent })
-  if (any && (kept.failures !== failures || kept.silent !== silent)) setKept({ failures, silent })
+  const [kept, setKept] = useState({ failures, silent, unread })
+  if (any && (kept.failures !== failures || kept.silent !== silent || kept.unread !== unread)) setKept({ failures, silent, unread })
   const rest = kept.failures.length - FIRST
   // Showing one more takes the room of saying so.
   const shown = all || rest === 1 ? kept.failures : kept.failures.slice(0, FIRST)
@@ -52,9 +54,30 @@ export function Trouble({ failures, silent, view, children }: { failures: Failur
             Show {rest} More
           </ActionRow>
         )}
+        {kept.unread && (
+          <Row title="Errors cannot be read">
+            <Retry onRetry={retry} />
+          </Row>
+        )}
       </section>
       {children}
     </Unfold>
+  )
+}
+
+function Retry({ onRetry }: { onRetry: () => Promise<unknown> }) {
+  const [trying, setTrying] = useState(false)
+  return (
+    <Button
+      size="sm"
+      loading={trying}
+      onClick={() => {
+        setTrying(true)
+        void onRetry().finally(() => setTrying(false))
+      }}
+    >
+      Try Again
+    </Button>
   )
 }
 

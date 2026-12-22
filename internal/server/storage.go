@@ -396,7 +396,9 @@ func (d *deployer) deployBucket(ctx context.Context, dep Deployment, sv Service)
 		b, again, err = d.srv.reprovisionBucket(ctx, b)
 	}
 	if err != nil {
-		d.fail(dep, err)
+		// The answer itself is for the log; the map, the list and the bucket's page show the reason.
+		d.logf(dep.ID, "deploy", "%s", err)
+		d.fail(dep, errors.New(upperFirst(storageReason(err.Error()))))
 		return
 	}
 	switch {

@@ -134,6 +134,18 @@ func TestBucketFollowsItsStorage(t *testing.T) {
 		}
 	}
 	check("before it is made", isNone, "", "")
+	away := httptest.NewServer(http.NotFoundHandler())
+	away.Close()
+	there := f.s.garage
+	f.s.garage = &garageClient{url: away.URL, token: "test", http: away.Client(), layoutOK: true}
+	first := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual"}
+	if err := f.store.CreateDeployment(ctx, &first); err != nil {
+		t.Fatal(err)
+	}
+	f.s.deployer.deployBucket(ctx, first, sv)
+	check("made while the storage is away", isDown, "Uploads is down. The storage here cannot be reached.", "service")
+	f.s.garage = there
+	f.exec(t, `DELETE FROM deployments WHERE id=$1`, first.ID)
 	if err := f.store.CreateBucketInstance(ctx, BucketInstance{ServiceID: sv.ID, EnvironmentID: f.env.ID, BucketName: "uploads-a1", GarageBucketID: "b1", AccessKeyID: "GK", Secret: "s"}); err != nil {
 		t.Fatal(err)
 	}

@@ -96,12 +96,19 @@ function State({ ctx, tone, busy, children, aside, action }: { ctx: ServiceConte
   )
 }
 
+/** Makes the bucket. It is on its way until the storage has it, or until that failed. */
+function useCreate({ projectId, environment, node: { service, state } }: ServiceContext) {
+  const { mutate, isPending, isSuccess } = useDeploy(projectId, environment.id)
+  return { run: () => mutate(service.id), busy: isPending || !!state?.doing || (isSuccess && state?.is !== 'down') }
+}
+
 /** Not in this environment yet: it is there a moment after it is asked for. */
 function Missing({ ctx }: { ctx: ServiceContext }) {
-  const create = useDeploy(ctx.projectId, ctx.environment.id)
+  const create = useCreate(ctx)
   const allowed = useCanDeploy(ctx.projectId)
-  const busy = create.isPending || create.isSuccess || !!ctx.node.state?.doing
-  if (busy) {
+  const { state, deployment } = ctx.node
+  const failed = state?.is === 'down'
+  if (create.busy) {
     return (
       <State ctx={ctx} tone="warning" busy>
         Creating
@@ -111,10 +118,11 @@ function Missing({ ctx }: { ctx: ServiceContext }) {
   return (
     <State
       ctx={ctx}
-      tone="neutral"
+      tone={failed ? 'danger' : 'neutral'}
+      aside={failed && deployment?.statusDetail}
       action={
         allowed && (
-          <Button variant="primary" onClick={() => create.mutate(ctx.node.service.id)}>
+          <Button variant="primary" onClick={create.run}>
             Create Bucket
           </Button>
         )
@@ -128,7 +136,7 @@ function Missing({ ctx }: { ctx: ServiceContext }) {
 /** Its storage was lost, and it with it: its backup, if there is one, brings it back. */
 function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
   const restore = useRestore(ctx)
-  const create = useDeploy(ctx.projectId, ctx.environment.id)
+  const create = useCreate(ctx)
   const allowed = useCanDeploy(ctx.projectId)
   const admin = useIsProjectAdmin(ctx.projectId)
   const { mirroredAt, mirroredObjects = 0 } = b.backup ?? {}
@@ -149,7 +157,7 @@ function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
               </Button>
             )
           : allowed && (
-              <Button variant="primary" className="mt-4" loading={create.isPending || create.isSuccess} onClick={() => create.mutate(ctx.node.service.id)}>
+              <Button variant="primary" className="mt-4" loading={create.busy} onClick={create.run}>
                 Create Again
               </Button>
             )}

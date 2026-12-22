@@ -22,7 +22,23 @@ func TestNeedsComeAndGo(t *testing.T) {
 	s.platform = newPlatformMonitor()
 	ctx := t.Context()
 	sid, eid, node := f.service.ID, f.env.ID, *f.deployment.NodeID
-	f.exec(t, `UPDATE domains SET dns_state='live', dns_checked_at=now(), cert_expires_at=now() + interval '80 days'`)
+	// What a check of the domain found, some time ago.
+	look := func(found DomainDNS, ago time.Duration) {
+		t.Helper()
+		var id uuid.UUID
+		f.one(t, &id, `SELECT id FROM domains WHERE hostname=$1`, keptHost)
+		at := time.Now().Add(ago)
+		found.CheckedAt, found.Found = &at, []string{}
+		if err := s.store.SaveDomainCheck(ctx, id, found); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := func() {
+		t.Helper()
+		ends := time.Now().Add(80 * 24 * time.Hour)
+		look(DomainDNS{State: DNSLive, CertExpiresAt: &ends}, 0)
+	}
+	live()
 	f.exec(t, `UPDATE nodes SET status='online', version='v-test'`)
 	f.exec(t, `UPDATE users SET totp_enabled_at=now()`)
 	if err := s.store.SetSetting(ctx, settingRecoveryKitSaved, recoveryKitSaved{At: time.Now()}); err != nil {
@@ -71,9 +87,31 @@ func TestNeedsComeAndGo(t *testing.T) {
 			},
 			"Test Database is down", needBroken, "deployment", ""},
 		{"a domain that led here",
-			func() { f.exec(t, `UPDATE domains SET dns_state='missing' WHERE hostname=$1`, keptHost) },
-			func() { f.exec(t, `UPDATE domains SET dns_state='live'`) },
+			func() { look(DomainDNS{State: DNSMissing}, 0) },
+			live,
 			keptHost + " does not lead here any more", needBroken, "service", "settings"},
+		{"a domain that led here through a proxy, without a certificate to show",
+			func() {
+				look(DomainDNS{State: DNSLive}, -10*time.Minute)
+				look(DomainDNS{State: DNSElsewhere}, 0)
+			},
+			live,
+			keptHost + " does not lead here any more", needBroken, "service", "settings"},
+		{"a domain that led here and does not answer, twice",
+			func() { look(DomainDNS{State: DNSLive}, -20*time.Minute); look(DomainDNS{State: DNSReady}, 0) },
+			live,
+			keptHost + " does not answer any more", needBroken, "service", "settings"},
+		{"a domain that never led here",
+			func() { f.exec(t, `UPDATE domains SET reached_at=NULL`); look(DomainDNS{State: DNSMissing}, 0) },
+			live,
+			keptHost + " does not lead here yet", needWaiting, "service", "settings"},
+		{"addresses Servera gave, after their record went",
+			func() {
+				f.exec(t, `INSERT INTO domains (id, service_id, environment_id, hostname, kind, status, dns_state, dns_checked_at, reached_at)
+					SELECT gen_random_uuid(), $1, $2, h || '.apps.example.com', 'generated', 'active', 'missing', now(), now() - interval '1 hour' FROM unnest(ARRAY['a','b']) h`, sid, eid)
+			},
+			func() { f.exec(t, `DELETE FROM domains WHERE kind='generated'`) },
+			"2 addresses do not answer", needBroken, "settings", ""},
 		{"a certificate that is not renewed",
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '5 days'`) },
 			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '80 days'`) },

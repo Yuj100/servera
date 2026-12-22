@@ -176,8 +176,72 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 // thirty days before it ends, so one this old means that renewing fails.
 const certSoon = 14 * 24 * time.Hour
 
-// addressNeeds: own domains that lead nowhere, or whose certificate is not renewed. The domain that
-// was reached once and is not any more is broken; one that never was waits to be set up.
+// addressLost is how long a domain that was live may fail its check before it is a row: one check in
+// ten minutes that does not get through is no news, two in a row are.
+const addressLost = 15 * time.Minute
+
+// addressTrouble says what is wrong with a domain, or an empty title. One that was live and is not any
+// more is broken; one that never was waits to be set up.
+func addressTrouble(d Domain, now time.Time) (rank, title, detail, label string) {
+	lost := d.ReachedAt != nil && d.DNS.CheckedAt != nil && d.DNS.CheckedAt.Sub(*d.ReachedAt) > addressLost
+	switch d.DNS.State {
+	case DNSLive:
+		if d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(now) < certSoon {
+			return needWaiting, d.Hostname + "'s certificate is not renewing",
+				"It ends " + d.DNS.CertExpiresAt.UTC().Format("2 January") + ". After that, browsers warn everyone who opens it.", "Open Domain"
+		}
+	case DNSMissing, DNSElsewhere:
+		switch {
+		case d.ReachedAt != nil && d.DNS.State == DNSMissing:
+			return needBroken, d.Hostname + " does not lead here any more", "Its DNS record was removed.", "Set Up"
+		case d.ReachedAt != nil:
+			return needBroken, d.Hostname + " does not lead here any more", "Its DNS record points somewhere else.", "Set Up"
+		case d.DNS.Provider != "":
+			return needWaiting, d.Hostname + " still points at " + d.DNS.Provider, "Create the DNS record shown in its settings.", "Set Up"
+		}
+		return needWaiting, d.Hostname + " does not lead here yet", "Create the DNS record shown in its settings.", "Set Up"
+	case DNSReady:
+		switch {
+		case lost:
+			return needBroken, d.Hostname + " does not answer any more", "It still leads here, but https to it does not get through.", "Open Domain"
+		case d.ReachedAt == nil && now.Sub(d.CreatedAt) > time.Hour:
+			return needWaiting, d.Hostname + " has no certificate yet", "It points here, but https does not work until one is issued.", "Open Domain"
+		}
+	case DNSProxied:
+		if d.ownProxy() && lost {
+			return needBroken, d.Hostname + " does not answer any more", "Cloudflare, which it goes through, cannot reach this server.", "Open Domain"
+		}
+	case DNSError:
+		if d.outOfTunnel() && lost {
+			return needBroken, d.Hostname + " does not answer any more", asSentence(d.DNS.Detail), "Open Domain"
+		}
+	}
+	return "", "", "", "" // working, still being looked at, or behind a proxy nobody can see through
+}
+
+// judged says whether a check can tell if a domain answers: not one nobody has looked at, one whose
+// lookup failed, one behind somebody's own proxy, or one still waiting for its first certificate.
+func (d Domain) judged(now time.Time) bool {
+	switch d.DNS.State {
+	case DNSLive, DNSMissing, DNSElsewhere:
+		return true
+	case DNSReady:
+		return d.ReachedAt != nil || now.Sub(d.CreatedAt) > time.Hour
+	case DNSProxied:
+		return d.ownProxy()
+	case DNSError:
+		return d.outOfTunnel()
+	}
+	return false
+}
+
+// outOfTunnel says that the Cloudflare tunnel does not route the domain (checkTunnelDomain); another
+// error is a lookup that failed, which says nothing about the domain.
+func (d Domain) outOfTunnel() bool {
+	return d.DNS.State == DNSError && d.DNS.Provider == "Cloudflare"
+}
+
+// addressNeeds: domains that lead nowhere, or whose certificate is not renewed.
 func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	rows, err := s.store.db.Query(ctx, `SELECT `+domainCols+` FROM domains`)
 	if err != nil {
@@ -187,44 +251,63 @@ func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSna
 	if err != nil {
 		return err
 	}
+	var given []Domain // by Servera, and not answering
 	for _, d := range domains {
-		if !sc.counts(d.EnvironmentID) || d.DNS.State == DNSLocal || d.DNS.CheckedAt == nil {
+		if !sc.counts(d.EnvironmentID) || d.DNS.CheckedAt == nil {
 			continue
 		}
-		snap.addresses = append(snap.addresses, addressSeen{project: sc.envs[d.EnvironmentID].project, live: d.DNS.State == DNSLive, at: *d.DNS.CheckedAt})
-		if d.Kind != "custom" {
+		if seen := (addressSeen{project: sc.envs[d.EnvironmentID].project, live: d.DNS.State == DNSLive, at: *d.DNS.CheckedAt}); d.judged(sc.now) {
+			snap.addresses = append(snap.addresses, seen)
+		} else if d.DNS.State == DNSError {
+			seen.unseen = true
+			snap.addresses = append(snap.addresses, seen)
+		}
+		rank, title, detail, label := addressTrouble(d, sc.now)
+		if title == "" {
 			continue
 		}
-		open := NeedAction{Label: "Open Domain", Tab: "settings", Section: "networking", Target: d.Hostname}
-		var title, detail, rank string
-		switch {
-		case d.DNS.State == DNSLive && d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(sc.now) < certSoon:
-			rank, title = needWaiting, d.Hostname+"'s certificate is not renewing"
-			detail = "It ends " + d.DNS.CertExpiresAt.UTC().Format("2 January") + ". After that, browsers warn everyone who opens it."
-		case d.DNS.State == DNSReady && sc.now.Sub(d.CreatedAt) > time.Hour:
-			rank, title = needWaiting, d.Hostname+" has no certificate yet"
-			detail = "It points here, but https does not work until one is issued."
-		case d.DNS.State == DNSMissing, d.DNS.State == DNSElsewhere:
-			rank, open.Label = needWaiting, "Set Up"
-			title = d.Hostname + " does not lead here yet"
-			detail = "Create the DNS record shown in its settings."
-			if d.DNS.CertExpiresAt != nil {
-				rank, title = needBroken, d.Hostname+" does not lead here any more"
-				detail = "Its DNS record was removed."
-				if d.DNS.State == DNSElsewhere {
-					detail = "Its DNS record points somewhere else."
-				}
-			} else if d.DNS.Provider != "" {
-				title = d.Hostname + " still points at " + d.DNS.Provider
-			}
-		default:
-			continue // working, still being looked at, or behind a proxy nobody can see through
+		if d.Kind == "generated" {
+			given = append(given, d)
+			continue
 		}
-		row := sc.service("domain", rank, title, d.ServiceID, d.EnvironmentID, open)
+		row := sc.service("domain", rank, title, d.ServiceID, d.EnvironmentID, NeedAction{Label: label, Tab: "settings", Section: "networking", Target: d.Hostname})
 		row.ID, row.Detail = "domain:"+d.ID.String(), detail
 		snap.rows = append(snap.rows, row)
 	}
+	s.givenAddressNeeds(sc, snap, given)
 	return nil
+}
+
+// givenAddressNeeds: addresses Servera gave that do not answer. They hang on one record, so they are one
+// row for those who keep the installation, and one a project for everybody else.
+func (s *Server) givenAddressNeeds(sc *needScope, snap *needsSnapshot, given []Domain) {
+	if len(given) == 0 {
+		return
+	}
+	about := func(ds []Domain) Need {
+		n := Need{Rank: needBroken, Title: ds[0].Hostname + " does not answer", Detail: "It leads here, but https to it does not get through."}
+		if len(ds) > 1 {
+			n.Title, n.Detail = words.Count(len(ds))+" addresses do not answer", "They lead here, but https to them does not get through."
+		}
+		if st := ds[0].DNS.State; st == DNSMissing || st == DNSElsewhere {
+			n.Detail = "The DNS record for *." + s.baseDomain() + " is missing or points somewhere else."
+		}
+		return n
+	}
+	all := about(given)
+	all.ID, all.adminOnly, all.Action = "addresses", true, NeedAction{Label: "Open Domains", Place: "settings", Section: "domains"}
+	snap.rows = append(snap.rows, all)
+	perProject := map[uuid.UUID][]Domain{}
+	for _, d := range given {
+		p := sc.envs[d.EnvironmentID].project
+		perProject[p] = append(perProject[p], d)
+	}
+	for p, ds := range perProject {
+		n := about(ds)
+		n.ID, n.Where, n.ProjectID, n.notAdmin = "addresses:"+p.String(), sc.projects[p].Name, &p, true
+		n.Action = NeedAction{Label: "Open Project", Place: "project", ProjectID: &p}
+		snap.rows = append(snap.rows, n)
+	}
 }
 
 const (

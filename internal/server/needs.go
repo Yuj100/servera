@@ -111,6 +111,7 @@ type needsSnapshot struct {
 type addressSeen struct {
 	project uuid.UUID
 	live    bool
+	unseen  bool // its lookup failed: it counts for nothing, unless every one did
 	at      time.Time
 }
 
@@ -301,10 +302,14 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 		add("services", snap.at, needsStale, "%s online", ofAll(up, all, "service", "services"))
 	}
 
-	var live, addresses int
+	var live, addresses, unseen int
 	var oldest time.Time
 	for _, a := range snap.addresses {
 		if _, ok := v.projects[a.project]; !ok {
+			continue
+		}
+		if a.unseen {
+			unseen++
 			continue
 		}
 		addresses++
@@ -314,6 +319,9 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 		if oldest.IsZero() || a.at.Before(oldest) {
 			oldest = a.at
 		}
+	}
+	if addresses == 0 && unseen > 0 { // no DNS server answers: nobody knows
+		add("addresses", snap.at, 0, "No address could be looked up")
 	}
 	if addresses > 0 {
 		verb := "answer"

@@ -19,7 +19,7 @@ func TestNeedsListState(t *testing.T) {
 	snap := func(rows ...Need) *needsSnapshot {
 		return &needsSnapshot{at: now.Add(-10 * time.Second), rows: rows,
 			services:  map[uuid.UUID][2]int{mine: {3, 3}, theirs: {1, 2}},
-			addresses: []addressSeen{{mine, true, now.Add(-9 * time.Minute)}, {mine, true, now.Add(-time.Minute)}, {theirs, false, now.Add(-time.Minute)}},
+			addresses: []addressSeen{{mine, true, false, now.Add(-9 * time.Minute)}, {mine, true, false, now.Add(-time.Minute)}, {theirs, false, false, now.Add(-time.Minute)}},
 			traffic:   map[uuid.UUID]protocol.HTTPSummary{mine: {Requests: 14310, Failed: 2}},
 			trafficAt: now.Add(-10 * time.Second),
 			backups:   map[uuid.UUID]projectBackups{mine: {databases: 1, newest: &newest}},
@@ -83,6 +83,30 @@ func TestNeedsListState(t *testing.T) {
 	all := facts(snap().listFor(admin, now))
 	if all["services"] != "4 of 5 services online" || all["addresses"] != "2 of 3 addresses answer" || all["disks"] != "No disk fills up within a month" {
 		t.Errorf("an administrator's facts: %v", all)
+	}
+
+	// A lookup that failed says nothing about an address, unless none succeeds.
+	odd := snap()
+	odd.addresses = append(odd.addresses, addressSeen{project: mine, unseen: true, at: now})
+	if got := odd.listFor(member, now); got.State != needsFine || facts(got)["addresses"] != "All 2 addresses answer" {
+		t.Errorf("one lookup that failed: %s %v", got.State, got.Facts)
+	}
+	odd.addresses = []addressSeen{{project: mine, unseen: true, at: now}}
+	if got := odd.listFor(member, now); got.State != needsUnknown {
+		t.Errorf("no lookup succeeds: %s, want unknown", got.State)
+	}
+	// Only what a check can judge counts among the addresses that answer.
+	at, hour := now.Add(-time.Minute), now.Add(-2*time.Hour)
+	for want, ds := range map[bool][]Domain{
+		true: {{DNS: DomainDNS{State: DNSLive}}, {DNS: DomainDNS{State: DNSMissing}}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: hour}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: at, ReachedAt: &hour},
+			{DNS: DomainDNS{State: DNSProxied}, Cloudflare: &DomainCloudflare{Created: []cfRecord{{Proxied: true}}}}, {DNS: DomainDNS{State: DNSError, Provider: "Cloudflare"}}},
+		false: {{DNS: DomainDNS{State: DNSProxied, Provider: "Cloudflare"}}, {DNS: DomainDNS{State: DNSUnchecked}}, {DNS: DomainDNS{State: DNSError}}, {DNS: DomainDNS{State: DNSReady}, CreatedAt: at}, {DNS: DomainDNS{State: DNSLocal}}},
+	} {
+		for _, d := range ds {
+			if d.judged(now) != want {
+				t.Errorf("%+v: judged %v", d.DNS, !want)
+			}
+		}
 	}
 
 	// One old fact is enough not to say it, and so is a list nobody has worked out for a while.

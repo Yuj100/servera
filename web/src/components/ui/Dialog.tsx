@@ -53,6 +53,8 @@ export function DialogContent({
           giveFocusBack(before.current)
         }}
         tabIndex={-1}
+        // Radix asks for a description or for word that there is none.
+        {...(description ? {} : { 'aria-describedby': undefined })}
         className={cn(
           // One dialog for the whole app: its title, what it asks for, and its actions at the end.
           // On a phone it sits near the top and takes the screen's width, so the keyboard never covers

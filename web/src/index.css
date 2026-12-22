@@ -596,6 +596,10 @@
   min-width: 0;
   flex: 1;
 }
+/* Only two lines of words need to keep that far from the dot: a single one has room for an address. */
+.map-card:not([data-trouble]) .map-words {
+  margin-right: -10px;
+}
 .map-name,
 .map-line {
   display: block;

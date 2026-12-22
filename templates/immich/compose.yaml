@@ -1,0 +1,134 @@
+# Immich with its machine learning service, Postgres (with pgvector) and Redis. A Servera template
+# (templates/README.md); `docker compose up` runs it too. Immich's sign-up page makes its first
+# visitor the admin, so the server creates the admin itself before it serves: the page is never
+# open, and the first sign-in is IMMICH_ADMIN_EMAIL with the generated IMMICH_ADMIN_PASSWORD. Then
+# add people under Administration → Users; nobody can sign themselves up. The mobile apps sign in
+# with the service's domain as the server URL.
+#
+# Left out of Immich's own Compose file: its Postgres image with VectorChord (the managed Postgres
+# has pgvector, Immich's documented alternative), hardware acceleration, and /etc/localtime (TZ
+# below sets the time zone).
+x-servera:
+  name: Immich
+  description: Photo and video library with backup from your phone, albums, sharing, faces, places and smart search, on Postgres with pgvector and Redis; needs about 6 GB of memory.
+  category: Media
+  website: https://immich.app
+  license: AGPL-3.0
+  icon: { color: "#4250af" }
+
+services:
+  immich:
+    image: ghcr.io/immich-app/immich-server:v4
+    x-servera: { name: Immich }
+    ports: ["2283:2283"]
+    environment:
+      DB_HOSTNAME: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: immich
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_DATABASE_NAME: immich
+      # The managed Postgres has pgvector, not VectorChord, which Immich would look for first.
+      DB_VECTOR_EXTENSION: pgvector
+      REDIS_HOSTNAME: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # Used for photos whose metadata has no time zone, and for the times of scheduled jobs.
+      TZ: ${TZ:-Etc/UTC}
+      # Read by the admin setup below, not by Immich.
+      IMMICH_ADMIN_EMAIL: ${IMMICH_ADMIN_EMAIL:-admin@example.com}
+      IMMICH_ADMIN_PASSWORD: ${IMMICH_ADMIN_PASSWORD}
+      IMMICH_ADMIN_NAME: ${IMMICH_ADMIN_NAME:-Admin}
+    # Sets Immich up before it serves, then starts it as its image does. While Immich has no admin
+    # (the first start), it runs Immich's API on a port only the container itself reaches, which
+    # migrates the database (a few minutes), and makes IMMICH_ADMIN_EMAIL the admin with
+    # IMMICH_ADMIN_PASSWORD through Immich's own sign-up call; nothing answers on the published port
+    # until then. Immich then serves with IMMICH_ALLOW_SETUP off, which closes that call (and the
+    # restore of a backup before setup) for good. Once there is an admin it changes nothing, so
+    # the password is set once: change it in Immich afterwards, not in the variables.
+    entrypoint:
+      - tini
+      - --
+      - bash
+      - -c
+      - |
+        set -eu
+        export PGPASSWORD="$$DB_PASSWORD"
+        pg() { psql -h "$$DB_HOSTNAME" -p "$$DB_PORT" -U "$$DB_USERNAME" -d "$$DB_DATABASE_NAME" -XqtA -c "$$1"; }
+        tries=0
+        until pg 'SELECT 1' >/dev/null 2>&1; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Admin setup: Postgres did not answer in 5 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        admins() {
+          if [ "$$(pg "SELECT to_regclass('public.\"user\"') IS NOT NULL")" = t ]; then
+            pg 'SELECT count(*) FROM "user" WHERE "isAdmin" AND "deletedAt" IS NULL'
+          else
+            echo 0 # no tables before the first migration
+          fi
+        }
+        if [ "$$(admins)" = 0 ]; then
+          # Job control gives the server a process group of its own, so stopping it stops its
+          # workers too.
+          set -m
+          IMMICH_HOST=127.0.0.1 IMMICH_PORT=3001 IMMICH_WORKERS_INCLUDE=api start.sh &
+          app=$$!
+          set +m
+          tries=0
+          until curl -fsS -m 2 -o /dev/null http://127.0.0.1:3001/api/server/ping 2>/dev/null; do
+            if ! kill -0 "$$app" 2>/dev/null; then echo "Admin setup: Immich stopped before it answered" >&2; exit 1; fi
+            tries=$$((tries + 1))
+            if [ "$$tries" -ge 120 ]; then echo "Admin setup: Immich did not answer in 10 minutes" >&2; exit 1; fi
+            sleep 5
+          done
+          body=$$(node -e 'const e = process.env; process.stdout.write(JSON.stringify({ email: e.IMMICH_ADMIN_EMAIL.trim(), password: e.IMMICH_ADMIN_PASSWORD, name: e.IMMICH_ADMIN_NAME }))')
+          status=$$(curl -sS -m 30 -o /tmp/admin-sign-up -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data "$$body" http://127.0.0.1:3001/api/auth/admin-sign-up) || status=000
+          kill -TERM -- "-$$app" 2>/dev/null || true
+          wait "$$app" 2>/dev/null || true
+          if [ "$$(admins)" = 0 ]; then
+            echo "Admin setup: Immich answered $$status: $$(head -c 500 /tmp/admin-sign-up 2>/dev/null)" >&2
+            exit 1
+          fi
+          rm -f /tmp/admin-sign-up
+          echo "Admin setup: $$IMMICH_ADMIN_EMAIL is the admin"
+        fi
+        export IMMICH_ALLOW_SETUP=false
+        exec start.sh
+    volumes:
+      # Uploaded photos and videos, with the thumbnails and transcodes Immich makes of them.
+      - library:/data
+      - cache:/cache
+    depends_on: [postgres, redis, immich-machine-learning]
+
+  # Faces and smart search. The server finds it by this name, and it downloads its models into
+  # its own volume the first time they are needed.
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v4
+    x-servera: { name: Machine learning }
+    volumes:
+      - model-cache:/cache
+
+  # Postgres 18 with pgvector, which Immich needs for smart search and faces, and the cube and
+  # earthdistance extensions Postgres ships. On Servera it is a managed Postgres 18, whose image
+  # has pgvector too.
+  postgres:
+    image: pgvector/pgvector:pg18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: immich
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: immich
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+    command: valkey-server --requirepass ${REDIS_PASSWORD}
+
+volumes:
+  library:
+  cache:
+  model-cache:
+  postgres:

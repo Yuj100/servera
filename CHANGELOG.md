@@ -22,6 +22,10 @@ How to write an entry:
   a domain of yours, and the dashboard and all apps are open at it, behind any router. Visitors come
   through your own Cloudflare account, and nothing passes through ours. **Stop Publishing…** puts
   everything back. ([guide](docs/guides/your-own-computer.md#publish-it))
+- **Immich template.** A photo and video library with backup from your phone, albums, sharing,
+  faces, places and smart search, in one step: Immich with its machine learning service on
+  Postgres with pgvector and Redis. Its admin is created with a generated password before Immich
+  serves, so its sign-up page is never open to strangers.
 
 ### Changed
 

@@ -439,10 +439,10 @@
       parts.forEach((el) => el.animate([{ opacity: 0, transform: 'translateY(.16em)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: el === why ? 60 : 0, easing: OUT, fill: 'backwards' }));
     };
   };
-  // Counts in the headline. Few units pass in one second of the reader's.
+  // Counts in the headline, past the one, which would be a second and no seconds.
   const tick = async (t, to, step, ms, mid = 0, then = () => {}) => {
     await t(calm.matches ? 500 : 130);
-    for (let i = calm.matches ? to : step; i <= to; i += step) {
+    for (let i = calm.matches ? to : Math.max(2, step); i <= to; i += step) {
       figure = i < 10 ? `\u2007${i}` : `${i}`;
       if (placed === word) head.firstChild.textContent = figure;
       if (mid === i) then();
@@ -840,7 +840,8 @@
     for (const is of [true, false]) b.addEventListener(is ? 'pointerenter' : 'pointerleave', (e) => { if (e.pointerType === 'mouse' && !calm.matches) nudge[way](is); });
   }
 
-  // A plug follows the hand: it sticks a little, comes out, and is drawn in again near its socket.
+  // A plug follows the hand: it sticks a little, comes out, and is drawn in again at its socket. Let
+  // go near it, after bringing it closer, it finds the rest of the way.
   const grip = (c, touch) => {
     let grab = null, dragged = false, snapped = false;
     c.plug.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && c.in) c.peek.go(4); });
@@ -871,18 +872,20 @@
       if (far > reach) { want.x = r.x + ((want.x - r.x) * reach) / far; want.y = r.y + ((want.y - r.y) * reach) / far; }
       c.hand = want;
       c.stir();
-      const near = Math.hypot(want.x - h.x, want.y - h.y);
+      const near = grab.near = Math.hypot(want.x - h.x, want.y - h.y);
       grab.far = Math.max(grab.far, near);
       if (near < 30 && grab.far > 56) { grab = null; snapped = true; c.plug.classList.remove('held'); c.back(); }
     });
     const release = () => {
       if (snapped) { snapped = false; touch?.(); }
       if (!grab) return;
+      const meant = !c.in && grab.near < 110 && grab.far > grab.near + 40;
       grab = null;
       c.plug.classList.remove('held');
       c.hand = null;
       c.pull = { x: 0, y: 0 };
       c.stir();
+      if (meant) touch ? touch() : c.back();
     };
     c.plug.addEventListener('pointerup', release);
     c.plug.addEventListener('pointercancel', release);

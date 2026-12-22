@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { openPlace, servicePlaces, type ServiceTab } from '@/lib/places'
 import type { CanvasService, Environment } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
@@ -66,6 +67,11 @@ export function ServicePage({
   // A shell in a database is a superuser's, so the server opens it for project admins only. Nothing
   // floats over it: the foot of a terminal is where its prompt stands.
   const shell = terminal && !isBucket && (service.kind !== 'database' || projectAdmin)
+  // What its address opens with it is there at once; what is opened later comes up over it.
+  const over = deploymentId ?? (shell ? 'terminal' : undefined)
+  const [arrived, setArrived] = useState(over)
+  if (arrived && arrived !== over) setArrived(undefined)
+  const atOnce = !!arrived
   const place = openPlace(servicePlaces(service, config.source.type === 'code'), tab)
   const ctx: ServiceContext = {
     projectId,
@@ -100,10 +106,11 @@ export function ServicePage({
 
   return (
     <section aria-label={service.name} className="relative h-full">
-      {page()}
-      {shell && <TerminalTab ctx={ctx} onClose={() => onTerminalChange(false)} />}
+      {/* What floats over the page, such as its pill, stays under what comes up over it. */}
+      <div className="isolate h-full">{page()}</div>
+      {shell && <TerminalTab ctx={ctx} atOnce={atOnce} onClose={() => onTerminalChange(false)} />}
       {deploymentId && !isBucket && (
-        <DeploymentPage key={deploymentId} ctx={ctx} deploymentId={deploymentId} onOpen={onDeploymentChange} onClose={() => onDeploymentChange(undefined)} />
+        <DeploymentPage key={deploymentId} ctx={ctx} deploymentId={deploymentId} atOnce={atOnce} onOpen={onDeploymentChange} onClose={() => onDeploymentChange(undefined)} />
       )}
     </section>
   )

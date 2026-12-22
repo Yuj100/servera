@@ -55,7 +55,11 @@ export function ServerRow() {
   if (nodes.isPending) return <Row title={row.title} value={<Skeleton className="h-3 w-24 animate-appear" />} />
   if (nodes.isError) return <FailedRow title={row.title} query={nodes} />
   const names = deploymentNodeNames(latest, nodes.data).join(', ')
-  if (latest?.status === 'moving') return <SettingRow {...row} value={`Moving to ${names || 'another server'}`} note={<Progress detail={latest.statusDetail} />} />
+  if (latest?.status === 'moving') {
+    // Most steps name the server themselves.
+    const said = !!names && !!latest.statusDetail?.includes(names)
+    return <SettingRow {...row} value={said ? 'Moving' : `Moving to ${names || 'another server'}`} note={<Progress detail={latest.statusDetail} />} />
+  }
 
   const before = next && next.nodeId !== deployment?.nodeId ? deploymentNodeNames(deployment, nodes.data).join(', ') : ''
   const problem = move.error ? errorMessage(move.error) : undefined

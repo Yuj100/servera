@@ -48,16 +48,16 @@ describe('a refused session', () => {
 
   it('asks again without the upgrade for the reason', async () => {
     answer(async () => Response.json({ error: 'you do not have permission for this action' }, { status: 403 }))
-    expect(await whyRefused(url)).toBe('you do not have permission for this action')
+    expect(await whyRefused(url)).toEqual({ by: 'refused', message: 'you do not have permission for this action' })
     expect(fetch).toHaveBeenCalledWith('https://servera.example.com/api/v1/services/svc/exec?mode=shell')
   })
 
   it('knows a proxy without WebSockets from a server that is gone', async () => {
     answer(async () => new Response('WebSocket protocol violation', { status: 426 }))
-    expect(await whyRefused(url)).toMatch(/proxy/)
+    expect(await whyRefused(url)).toMatchObject({ by: 'error', message: expect.stringMatching(/proxy/) })
     answer(async () => new Response('<h1>Bad Gateway</h1>', { status: 502 }))
-    expect(await whyRefused(url)).toBe('Servera did not answer')
+    expect(await whyRefused(url)).toEqual({ by: 'error', message: 'Servera did not answer' })
     answer(async () => Promise.reject(new TypeError('Failed to fetch')))
-    expect(await whyRefused(url)).toBe('Servera did not answer')
+    expect(await whyRefused(url)).toEqual({ by: 'error', message: 'Servera did not answer' })
   })
 })

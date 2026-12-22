@@ -60,7 +60,11 @@ export function AccessSection({ projectId }: { projectId: string }) {
                   t.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
                   ) : t.lastUsedAt ? (
-                    <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span>
+                    <span title={absoluteTime(t.lastUsedAt)}>
+                      {/* On a phone the room is for the names. */}
+                      <span className="max-sm:sr-only">Used </span>
+                      {relativeTime(t.lastUsedAt)}
+                    </span>
                   ) : (
                     'Not used yet'
                   )

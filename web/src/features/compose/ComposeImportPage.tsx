@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -26,6 +26,7 @@ import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
+const IMPORT = ['compose-import']
 
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
@@ -101,7 +102,9 @@ export function ComposeImportPage() {
 
   // The last plan that could be read stays on the map while the file is being changed.
   const [plan, setPlan] = useState<ComposePreview>()
-  if (preview.data && preview.data !== plan && content.trim()) setPlan(preview.data)
+  // While it is imported its services already have their names in the project, and it stays as it was.
+  const importing = useIsMutating({ mutationKey: IMPORT }) > 0
+  if (preview.data && preview.data !== plan && content.trim() && !importing) setPlan(preview.data)
   if (!content.trim() && plan) setPlan(undefined)
 
   const replace = (text: string, from?: string) => {
@@ -151,7 +154,8 @@ export function ComposeImportPage() {
     setView('file')
     requestAnimationFrame(() => showLine(editor.current, line))
   }
-  const remarks = useMemo(() => (problem || !plan || plan !== preview.data ? [] : leftOut(content, plan.plan)), [problem, plan, preview.data, content])
+  const current = !problem && (importing || plan === preview.data) ? plan : undefined
+  const remarks = useMemo(() => (current ? leftOut(content, current.plan) : []), [current, content])
 
   const services = plan?.plan.services ?? []
   const variables = useMemo(() => {
@@ -173,6 +177,7 @@ export function ComposeImportPage() {
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
+    mutationKey: IMPORT,
     mutationFn: async () => {
       // The file as it is now, planned again: what is wrong with it is said before anything exists.
       const fresh = await qc.fetchQuery(read(now)).catch(() => undefined)
@@ -203,7 +208,8 @@ export function ComposeImportPage() {
       sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
-      void navigate({ to: '/projects/$projectId', params: { projectId: id } })
+      // Under way until the project is there, so that nothing is pressed again.
+      return navigate({ to: '/projects/$projectId', params: { projectId: id } })
     },
   })
   // That a given project is gone is said with the file already.
@@ -345,6 +351,7 @@ export function ComposeImportPage() {
           variables={variables}
           typed={typed}
           onType={(k, v) => setTyped((prev) => ({ ...prev, [k]: v }))}
+          onSubmit={press}
           asked={asked}
           className="shrink-0 max-md:order-first md:max-h-[60%] md:overflow-y-auto"
         />

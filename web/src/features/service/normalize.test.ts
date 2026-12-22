@@ -44,10 +44,10 @@ describe('what belongs to a source stays with it', () => {
   })
 })
 
-test('a health check by command keeps its time, and none keeps nothing', () => {
+test('the time a new version gets is kept without a check of its own, looking at it afterwards is not', () => {
   const deploy = { healthcheckTimeout: 60, liveness: true, resources: {} }
   expect(normalize(config({ deploy: { ...deploy, healthcheckCommand: 'true' } })).deploy).toMatchObject({ healthcheckTimeout: 60, liveness: true })
   const none = normalize(config({ deploy })).deploy
-  expect(none.healthcheckTimeout).toBeUndefined()
+  expect(none.healthcheckTimeout).toBe(60)
   expect(none.liveness).toBeUndefined()
 })

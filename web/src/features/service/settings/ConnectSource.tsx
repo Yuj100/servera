@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { RepoList } from '@/components/RepoPicker'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { Field, Input } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
 import { checkImage } from './checks'
-import { DialogForm } from './DialogForm'
+import { DialogForm, TextField } from './DialogForm'
 import { useSave, useSettings } from './useSettings'
 
 /** What is asked about a service's source: which one instead, or whether it may go. */
@@ -66,28 +65,10 @@ function UseImage({ onDone }: { onDone: () => void }) {
 /** A dialog's form that asks for an image's name. */
 export function ImageForm({ now = '', submit, onSave, onDone }: { now?: string; submit?: string; onSave: (image: string) => Promise<unknown>; onDone: () => void }) {
   const [text, setText] = useState(now)
-  const [left, setLeft] = useState(false)
   const image = text.trim()
-  const wrong = checkImage(image)
   return (
-    <DialogForm submit={submit} disabled={!image || !!wrong} onDone={onDone} onSubmit={() => onSave(image)}>
-      <Field label="Image" htmlFor="connect-image" error={left ? wrong : undefined}>
-        <Input
-          id="connect-image"
-          spellCheck={false}
-          autoComplete="off"
-          autoCapitalize="none"
-          placeholder="ghcr.io/owner/app:latest"
-          className="font-mono"
-          value={text}
-          aria-invalid={(left && !!wrong) || undefined}
-          onChange={(e) => {
-            setText(e.target.value)
-            setLeft(false)
-          }}
-          onBlur={() => setLeft(true)}
-        />
-      </Field>
+    <DialogForm submit={submit} disabled={!image || !!checkImage(image)} onDone={onDone} onSubmit={() => onSave(image)}>
+      <TextField label="Image" mono placeholder="ghcr.io/owner/app:latest" value={text} onChange={setText} check={checkImage} />
     </DialogForm>
   )
 }
@@ -105,7 +86,7 @@ function DisconnectDialog({ name, open, onClose }: { name: string; open: boolean
         save.reset()
       }}
       title={`Disconnect ${name}?`}
-      description={`${ctx.node.service.name} keeps running. Nothing new can be deployed until it has another source.`}
+      description={ctx.node.deployment?.status === 'active' ? `${ctx.node.service.name} keeps running. Nothing new can be deployed until it has another source.` : 'Nothing can be deployed until it has another source.'}
       confirmLabel="Disconnect"
       danger
       loading={save.isPending}

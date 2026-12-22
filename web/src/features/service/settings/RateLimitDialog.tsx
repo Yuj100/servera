@@ -49,7 +49,7 @@ function LimitForm({ d, onDone }: { d: Domain; onDone: () => void }) {
           <Select id="limit-per" value={per} onChange={(e) => setPer(Number(e.target.value))}>
             {windows.map((w) => (
               <option key={w.seconds} value={w.seconds}>
-                {w.label}
+                {w.label.charAt(0).toUpperCase() + w.label.slice(1)}
               </option>
             ))}
           </Select>

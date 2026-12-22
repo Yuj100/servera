@@ -146,6 +146,7 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey) return
                 e.preventDefault()
+                if (e.detail > 1) return
                 onLeave()
                 router.history.push(path)
               }}

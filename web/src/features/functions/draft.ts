@@ -28,6 +28,16 @@ export function realEdits(saved: CodeFile[], edits: Edits): Edits {
   return Object.fromEntries(Object.entries(edits).filter(([path, content]) => (content === null ? before.has(path) : content !== before.get(path))))
 }
 
+/** The one change that makes `after` of `before`: what they begin and end with alike is left alone. */
+export function changeTo(before: string, after: string): { from: number; to: number; insert: string } {
+  const most = Math.min(before.length, after.length)
+  let from = 0
+  while (from < most && before[from] === after[from]) from++
+  let end = 0
+  while (end < most - from && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
+  return { from, to: before.length - end, insert: after.slice(from, after.length - end) }
+}
+
 /** Why a function cannot have a file of this name (internal/codebundle), or ''. */
 export function pathProblem(path: string, taken: string[]): string {
   const parts = path.split('/')

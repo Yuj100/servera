@@ -128,12 +128,12 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
         }
         {...(folds ? { open, onPress: () => setOpen((o) => !o) } : { className: plain })}
       />
-      {open && <Printed run={r} />}
+      {open && <Printed run={r} mine={mine} />}
     </div>
   )
 }
 
-function Printed({ run: r }: { run: CronRun }) {
+function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
   const navigate = useNavigate()
   const box = useRef<HTMLPreElement>(null)
   const [follow, setFollow] = useState(true)
@@ -141,7 +141,7 @@ function Printed({ run: r }: { run: CronRun }) {
   useLayoutEffect(() => {
     if (follow && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [text, follow])
-  const facts = [r.trigger === 'manual' && `Run by ${r.triggeredByName || 'hand'}`, r.exitCode ? `Exit code ${r.exitCode}` : '', absoluteTime(r.startedAt)].filter(Boolean).join(' · ')
+  const facts = [r.trigger === 'manual' && `Run by ${mine ? 'you' : r.triggeredByName || 'hand'}`, r.exitCode ? `Exit code ${r.exitCode}` : '', absoluteTime(r.startedAt)].filter(Boolean).join(' · ')
   return (
     <div className="animate-fade-in pr-3 pb-4 pl-11 max-sm:pl-5">
       <div className="flex min-h-8 items-center gap-1 text-caption text-fg-muted">

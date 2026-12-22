@@ -177,7 +177,7 @@ function Row({ line, gap, chosen, onPointerMove, onChoose }: { line: Line; gap: 
   const Tag = line.href ? 'a' : 'div'
   return (
     <>
-      {gap && <div role="separator" className="mx-2.5 my-1 h-px bg-border" />}
+      {gap && <div aria-hidden className="mx-2.5 my-1 h-px bg-border" />}
       <Tag
         id={`search-${line.id}`}
         role="option"

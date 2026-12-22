@@ -38,21 +38,16 @@ export function setTheme(next: ThemePreference) {
   changed(next)
 }
 
-function subscribe(l: () => void) {
-  if (listeners.size === 0) {
-    matchMedia('(prefers-color-scheme: light)').addEventListener('change', apply)
-    window.addEventListener('storage', onStorage)
-  }
-  listeners.add(l)
-  return () => {
-    listeners.delete(l)
-    if (listeners.size > 0) return
-    matchMedia('(prefers-color-scheme: light)').removeEventListener('change', apply)
-    window.removeEventListener('storage', onStorage)
-  }
+// The device is followed, and another tab's choice, for as long as the window is open: whether or not
+// anything in it shows the choice.
+if (typeof window !== 'undefined') {
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', apply)
+  window.addEventListener('storage', (e) => e.key === KEY && changed(read()))
 }
 
-/** Another tab has chosen. */
-const onStorage = (e: StorageEvent) => e.key === KEY && changed(read())
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
 
 export const useTheme = () => ({ preference: useSyncExternalStore(subscribe, () => preference), setPreference: setTheme })

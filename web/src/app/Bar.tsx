@@ -112,7 +112,7 @@ function Places({ children, label, level, className }: { children: ReactNode; la
 
 /** Between two names of the path. */
 export const PathStep = () => (
-  <span aria-hidden className="mx-0.5 shrink-0 text-lead text-fg-subtle/60 select-none">
+  <span aria-hidden className="mx-0.5 shrink-0 text-lead text-fg-subtle/60 select-none sm:mx-1">
     /
   </span>
 )

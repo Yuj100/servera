@@ -597,7 +597,7 @@
   flex: 1;
 }
 /* Only two lines of words need to keep that far from the dot: a single one has room for an address. */
-.map[data-distance='near'] .map-card:not([data-trouble]) .map-words {
+.map[data-distance='near'] .map-face:not([data-trouble]) .map-words {
   margin-right: -10px;
 }
 .map-name,
@@ -631,7 +631,8 @@
   white-space: normal;
   text-wrap: balance;
 }
-.map[data-distance='near'] :is(.map-name, .map-line) {
+.map[data-distance='near'] .map-line,
+.map:is([data-distance='near'], [data-distance='middle'], [data-distance='far']) .map-name {
   overflow-wrap: anywhere;
 }
 .map[data-distance='far'] .map-name {
@@ -648,6 +649,10 @@
 .map-fold.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
+}
+/* A map that opens from afar is there as it is, instead of folding its cards together first. */
+.map[data-arriving] :is(.map-face, .map-fold) {
+  transition: none;
 }
 .map-state {
   --size: min(2.4, max(1, 0.8 / var(--zoom)));
@@ -690,8 +695,8 @@
 .map .react-flow__background {
   opacity: clamp(0, 2.5 * var(--zoom) - 1, 1);
 }
-/* Further away only the names are left, and dots where something is the matter; then the names alone,
-   11 px on the screen, and from afar the logos. */
+/* Further away only the names are left, blue where changes wait, and dots where something is the matter;
+   then the names alone, 11 px on the screen, and from afar the logos. */
 .map:is([data-distance='far'], [data-distance='further'], [data-distance='names'], [data-distance='away']) {
   & .map-fold {
     grid-template-rows: 0fr;
@@ -702,10 +707,16 @@
   & .map-pulse {
     display: none;
   }
-  & .map-card[data-trouble='danger'] .map-face {
+  & .map-face[data-waits] .map-name {
+    color: var(--change);
+  }
+  & .map-state {
+    pointer-events: none;
+  }
+  & .map-face[data-trouble='danger'] {
     --rim: var(--failed);
   }
-  & .map-card[data-trouble='warning'] .map-face {
+  & .map-face[data-trouble='warning'] {
     --rim: var(--work);
   }
 }

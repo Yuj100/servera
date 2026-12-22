@@ -81,6 +81,15 @@ export function ProjectCanvas({
       })
   }, [connections, touched, services])
 
+  // Cards are drawn once they are measured, and the map is fitted in the same moment. What that changes on
+  // them was never seen, so it does not fold away before the eyes (data-arriving in index.css).
+  const [arrived, setArrived] = useState(false)
+  const drawn = nodes.some((n) => n.measured)
+  useEffect(() => {
+    if (!drawn) return
+    const seen = setTimeout(() => setArrived(true), 100)
+    return () => clearTimeout(seen)
+  }, [drawn])
   // For the styles (index.css, "The map"). React has no part in it, so zooming draws no card again, and
   // near by, where everything has its own size, it changes nothing at all.
   const tellDistance = useCallback((zoom: number) => {
@@ -255,6 +264,7 @@ export function ProjectCanvas({
             ref={map}
             className="map group/map h-full w-full"
             data-distance="near"
+            data-arriving={!arrived || undefined}
             role="group"
             aria-label="Services"
             onPointerDownCapture={(e) => {

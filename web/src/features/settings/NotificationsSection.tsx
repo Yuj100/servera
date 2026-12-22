@@ -81,7 +81,7 @@ export function NotificationsSection() {
       </Group>
 
       {dialog.channel ? <EditChannel key={dialog.n} {...form} channel={dialog.channel} /> : <AddChannel key={dialog.n} {...form} />}
-      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} />
+      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} settings={d} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}

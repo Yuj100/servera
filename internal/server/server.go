@@ -178,9 +178,12 @@ type Server struct {
 	updates  updateState
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
 	nodeUp nodeUpgrade
-	// autoUp guards the setting of updating by itself: its dialog and the loop both write it (ADR 0104).
-	autoUp  sync.Mutex
-	cfCache cloudflareCache
+	// autoUp guards the setting of updating by itself (ADR 0104) and the start of an update, which a
+	// person, a second one and the window can all ask for at once.
+	autoUp sync.Mutex
+	// ownBackup is since when Servera's own database is being backed up; nil while it is not.
+	ownBackup atomic.Pointer[time.Time]
+	cfCache   cloudflareCache
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
 	// restores are what is being restored now, and how it ended (restoring.go).

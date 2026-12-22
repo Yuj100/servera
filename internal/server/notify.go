@@ -868,6 +868,31 @@ func (s *Server) putSMTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// deleteSMTP forgets the email server, unless a channel would fall silent with it.
+func (s *Server) deleteSMTP(w http.ResponseWriter, r *http.Request) {
+	channels, err := s.store.ListChannels(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var users []string
+	for _, c := range channels {
+		if c.Kind == "email" {
+			users = append(users, c.Name)
+		}
+	}
+	if len(users) > 0 {
+		writeError(w, http.StatusConflict, "the channels that send emails need it, delete them first: "+strings.Join(users, ", "))
+		return
+	}
+	if _, err := s.store.db.Exec(r.Context(), `DELETE FROM settings WHERE key=$1`, settingSMTP); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, nil, "settings.smtp.delete", "settings", nil, nil)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // checkSMTP sends a test through an email server that is not saved yet, to whoever is setting it up.
 func (s *Server) checkSMTP(w http.ResponseWriter, r *http.Request) {
 	var req putSMTPRequest

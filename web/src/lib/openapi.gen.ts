@@ -677,7 +677,8 @@ export interface paths {
         delete: operations["deleteGitConnection"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Replaces the access token once the server took the new one. Webhooks and the workspaces that may use the connection stay. */
+        patch: operations["replaceGitToken"];
         trace?: never;
     };
     "/git/repos": {
@@ -3192,7 +3193,7 @@ export interface paths {
         };
         get: operations["listControlPlaneBackups"];
         put?: never;
-        /** @description Takes a backup of the installation's own database. */
+        /** @description Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made. */
         post: operations["createControlPlaneBackup"];
         delete?: never;
         options?: never;
@@ -3532,7 +3533,8 @@ export interface paths {
         /** @description An empty password keeps the stored password when the host and username match. */
         put: operations["putSMTP"];
         post?: never;
-        delete?: never;
+        /** @description Forgets the email server and its password. Returns 409 with their names while channels send emails through it. */
+        delete: operations["deleteSMTP"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4329,6 +4331,8 @@ export interface components {
             /** Format: date-time */
             lastOffsite?: string;
             logsFailed: number;
+            /** Format: date-time */
+            ownBackupSince?: string;
             volumes: number;
             waiting: number;
         };
@@ -7337,6 +7341,9 @@ export interface components {
         RenameWorkspaceRequest: {
             name: string;
         };
+        ReplaceGitTokenRequest: {
+            token: string;
+        };
         Repointed: {
             /** @description The services whose variables lead to this database now. */
             services: string[];
@@ -9716,6 +9723,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    replaceGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceGitTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnection"];
+                };
             };
             default: {
                 headers: {
@@ -16274,7 +16315,10 @@ export interface operations {
     };
     createControlPlaneBackup: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when. */
+                wait?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16288,6 +16332,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlPlaneBackup"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingResponse"];
                 };
             };
             default: {
@@ -17038,6 +17091,32 @@ export interface operations {
                 "application/json": components["schemas"]["PutSMTPRequest"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSMTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {

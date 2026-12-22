@@ -92,6 +92,11 @@ you, and a way back for a week from every delete.
 - `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
   up, as the dashboard can.
 
+- **A new token for a Git server**, before the old one expires: **Replace Token…** in its menu under
+  Settings → Sources. Its webhooks and workspaces stay. ([guide](docs/guides/git-servers.md))
+- **Remove the email server** at the foot of its dialog, once no channel sends emails.
+  ([guide](docs/guides/alerts.md#the-email-server))
+
 ### Changed
 
 - **Settings have one form.** Servera's own have seven panes, and a project's and a service's look the
@@ -173,6 +178,10 @@ you, and a way back for a week from every delete.
 - **Images of deleted services that stayed on the server for good.** They go with the service now, and removing
   a server says which backups go with it.
 - **An update check that failed, but read as up to date.** It says that it failed.
+- **Back Up Now for Servera itself** goes on when the page is closed, and is on the list when it failed.
+- **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
+- **A server that did not follow an update** was counted like one that did. Its reason is there while the
+  others go on.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

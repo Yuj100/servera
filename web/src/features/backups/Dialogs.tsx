@@ -59,7 +59,7 @@ function InPlace({ open, subject, backup, onClose, onConfirm }: { open: boolean;
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={`Restore ${subject.name} to ${inSentence(backup.createdAt)}?`}
-      description={subject.running || subject.isVolume ? consequence(subject) : `Start ${subject.name} first: a backup is put back into a database that runs.`}
+      description={consequence(subject)}
       confirmLabel="Restore"
       danger
       onConfirm={onConfirm}
@@ -133,7 +133,7 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
   const testing = run.isPending || list[0]?.status === 'running'
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Test Restores" description={`Restores the newest backup into a separate database, counts what is in it and throws it away. ${subject.name} is not touched.`}>
+      <DialogContent title="Test Restores" description="Restores the newest backup into a separate database, counts what is in it and throws it away.">
         {list.length > 0 && (
           <div className="pane divide-y divide-border overflow-hidden">
             {list.slice(0, shown).map((d) => (
@@ -148,7 +148,10 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
                   ) : d.status === 'failed' ? (
                     <span className="text-danger">Failed</span>
                   ) : (
-                    <span title={found(d)}>{d.tables ? `${found(d)}, ${duration(d.durationMs)}` : `Passed, ${duration(d.durationMs)}`}</span>
+                    <>
+                      {d.tables ? found(d) : 'Passed'}
+                      <span className="max-sm:hidden">, {duration(d.durationMs)}</span>
+                    </>
                   )
                 }
               />

@@ -10,7 +10,6 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { useIsAdmin } from '@/lib/queries'
-import type { Backup } from '@/lib/types'
 import { BackupDialog, ImportDialog, TestsDialog, type Ask } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
@@ -131,12 +130,12 @@ export function Backups({ subject }: { subject: Subject }) {
         {says && says.more.length > 0 && (
           <Group>
             {says.more.map((t) => (
-              <Row key={t.id} lead={<Dot tone="danger" />} title={t.words} note={t.reason} tone="danger" value={t.since && when(t.since)} onPress={t.id === 'test' ? () => setOpen('tests') : undefined} />
+              <Row key={t.id} lead={<Dot tone="danger" />} title={t.words} note={t.reason} tone="danger" value={t.since && <span className="max-sm:hidden">{when(t.since)}</span>} onPress={t.id === 'test' ? () => setOpen('tests') : undefined} />
             ))}
           </Group>
         )}
         {backups.data ? (
-          <List subject={subject} list={state.list} early={p.early} recovery={recovery.data} leading={trouble === 'backup'} admin={may.admin} busy={!!doing || busy} onRestore={inPlace ? (b: Backup) => setAsk({ backup: b }) : undefined} />
+          <List subject={subject} list={state.list} early={p.early} recovery={recovery.data} leading={trouble === 'backup'} admin={may.admin} busy={!!doing || busy} onRestore={inPlace ? (b) => setAsk({ backup: b }) : undefined} whyNot={(b) => (isVolume || (beside && Date.parse(b.createdAt) >= Date.parse(can.from!)) ? undefined : stopped)} />
         ) : (
           <SkeletonRows rows={5} />
         )}

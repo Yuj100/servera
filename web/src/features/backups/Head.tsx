@@ -50,10 +50,10 @@ function Says({ h, onTests }: { h: Headline; onTests?: () => void }) {
         <div className="mt-1.5 flex flex-col gap-1.5 pl-[26px] text-body leading-relaxed sm:col-span-2">
           {h.trouble && <p className="break-words whitespace-pre-line text-danger">{h.trouble.reason || 'The server gave no reason.'}</p>}
           {h.facts.length > 0 && (
-            <p className="text-fg-muted">
+            <p className="text-fg-muted max-sm:flex max-sm:flex-col">
               {h.facts.map((f, i) => (
                 <span key={f.id}>
-                  {i > 0 && <span className="px-1.5 text-fg-subtle"> · </span>}
+                  {i > 0 && <span className="px-1.5 text-fg-subtle max-sm:hidden"> · </span>}
                   {f.id === 'test' ? (
                     <button type="button" onClick={onTests} className="rounded-xs text-left transition-colors hover:text-fg">
                       {f.text}

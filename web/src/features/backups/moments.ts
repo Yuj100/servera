@@ -72,9 +72,9 @@ export function daysIn({ from, to }: Span): string[] {
   return out
 }
 
-/** The last whole second before something happened. */
+/** The second before the one something happened in: whatever its fraction, it reads as before it. */
 export function justBefore(iso: string): number {
-  return Math.ceil(new Date(iso).getTime() / SECOND) * SECOND - SECOND
+  return Math.floor(new Date(iso).getTime() / SECOND) * SECOND - SECOND
 }
 
 /** The first whole second of a span, and its last: a database goes back to seconds. */

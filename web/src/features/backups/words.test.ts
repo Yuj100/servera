@@ -13,6 +13,10 @@ const drill = (hours: number, status: RestoreDrill['status'], detail = ''): Rest
   ({ id: `d${n++}`, status, detail, startedAt: ago(hours), finishedAt: status === 'running' ? null : ago(hours) }) as RestoreDrill
 const recovery = (over: Partial<RecoveryInfo> = {}): RecoveryInfo => ({ pitr: false, offsite: true, ...over })
 
+// Without what keeps a day and its time on one line.
+const plain = (text: string) => text.replaceAll('\u00a0', ' ')
+const day = (hours: number) => plain(inSentence(ago(hours), now))
+
 // A schedule whose last run was 5 hours ago.
 const daily = (() => {
   const d = new Date(now - 5 * 3_600_000)
@@ -20,7 +24,7 @@ const daily = (() => {
 })()
 const says = (over: Partial<Protection> = {}) => {
   const h = headline({ list: [], recovery: recovery(), drills: [], config: { schedule: daily }, running: true, ...over }, now)
-  return { ...h, facts: h.facts.map((f) => f.text) }
+  return { ...h, title: plain(h.title), aside: h.aside && plain(h.aside), facts: h.facts.map((f) => plain(f.text)) }
 }
 
 describe('from when the data can be brought back', () => {
@@ -34,7 +38,7 @@ describe('from when the data can be brought back', () => {
     const list = [backup(5)]
     const binlog = { enabled: true, earliest: pitr.earliest!, latest: ago(3), shippedAt: ago(2) }
     const h = says({ list, recovery: { ...pitr, latest: ago(3), binlog }, running: false })
-    expect(h).toMatchObject({ tone: 'neutral', title: `Any second from 12 December, 14:03 to ${inSentence(ago(3), now)}` })
+    expect(h).toMatchObject({ tone: 'neutral', title: `Any second from 12 December, 14:03 to ${day(3)}` })
     // Postgres keeps its log with the data: without a copy elsewhere, only its backups are left.
     expect(reach({ list, recovery: { ...pitr, offsite: false }, running: false }).from).toBeUndefined()
     expect(reach({ list, recovery: { ...pitr, walShipping: { archiveBytes: null, lastError: '', lastShipped: 'x', lastShippedAt: ago(1), updatedAt: ago(1) } }, running: false }).to).toBe(ago(1))
@@ -72,11 +76,11 @@ describe('trouble', () => {
   it('leads, with its reason and what still holds', () => {
     const failed = backup(5, { status: 'failed', statusDetail: 'no space left on device' })
     const h = says({ list: [failed, backup(29)] })
-    expect(h).toMatchObject({ tone: 'danger', title: 'The last backup failed', aside: '5 hr ago', facts: [`The newest good backup is from ${inSentence(ago(29), now)}.`] })
+    expect(h).toMatchObject({ tone: 'danger', title: 'The last backup failed', aside: '5 hr ago', facts: [`The newest good backup is from ${day(29)}.`] })
     expect(h.trouble?.reason).toBe('no space left on device')
     expect(says({ list: [failed] }).facts).toEqual(['There is no good backup yet.'])
     const pitr = recovery({ pitr: true, earliest: new Date(2026, 11, 12, 14, 2, 11).toISOString() })
-    expect(says({ list: [failed], recovery: pitr }).facts).toEqual(['You can go back to any second since 12 December, 14:03.'])
+    expect(says({ list: [failed], recovery: pitr }).facts).toEqual(['You can still go back to any second since 12 December, 14:03.'])
   })
   it('is over once the next one succeeded, and not begun while one runs', () => {
     const failed = backup(29, { status: 'failed' })
@@ -95,8 +99,8 @@ describe('trouble', () => {
   it('says since when the log of changes is not copied, which is not a backup that is missing there', () => {
     const wal = { archiveBytes: null, lastError: 'connect box:22: i/o timeout', lastShipped: 'x', lastShippedAt: ago(4), updatedAt: ago(0) }
     const h = says({ list: [backup(5, { offsiteStatus: 'uploaded', offsiteAt: ago(5) })], recovery: recovery({ walShipping: wal }) })
-    expect(h).toMatchObject({ title: 'Changes are not copied elsewhere', aside: `since ${inSentence(ago(4), now)}`, trouble: { id: 'log' } })
-    expect(h.facts).toEqual([`The newest good backup is from ${inSentence(ago(5), now)}.`])
+    expect(h).toMatchObject({ title: 'Changes are not copied elsewhere', aside: `since ${day(4)}`, trouble: { id: 'log' } })
+    expect(h.facts).toEqual([`The newest good backup is from ${day(5)}.`])
   })
   it('names a failed test and the one that passed', () => {
     expect(says({ list: [backup(5)], drills: [drill(3, 'failed'), drill(192, 'succeeded')] }).facts).toEqual(['One passed 8 days ago.'])

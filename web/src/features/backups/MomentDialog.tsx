@@ -52,7 +52,10 @@ function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: strin
   const now = useClock()
   const span = useMemo(() => wholeSeconds(from, to ? Date.parse(to) : now), [from, to, now])
   const around = useMemo(() => happenings(deployed.services, list, span), [deployed.services, list, span])
-  const [moment, setMoment] = useState(() => firstMoment(around, span))
+  // Until one is chosen, it is the one before the last change, as soon as that is known.
+  const [opened] = useState(span)
+  const [chosen, setMoment] = useState<number | null>(null)
+  const moment = chosen ?? firstMoment(around, opened)
   // What stands in the field while it is written, and is not a moment's own time yet.
   const [typed, setTyped] = useState<string | null>(null)
   const day = dayOf(moment)
@@ -124,7 +127,7 @@ function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: strin
             ))}
           </Select>
         </div>
-        <p id="moment-says" aria-live="polite" className={cn('text-body', wrong ? 'text-danger' : 'text-fg-muted')}>
+        <p id="moment-says" aria-live="polite" className={cn('text-body max-sm:basis-full', wrong ? 'text-danger' : 'text-fg-muted')}>
           {wrong ?? relativeTime(new Date(moment).toISOString(), now)}
         </p>
       </div>
@@ -209,19 +212,21 @@ function Told({ line: l, id, on, lost, opens, closes, onChoose }: { line: Line; 
   const style = { transform: lost ? undefined : `translateY(${CUT}px)` }
   if ('label' in l || 'gap' in l) {
     return (
-      <div role="presentation" className={cn(moves, 'text-caption', 'label' in l ? 'font-medium text-fg-muted' : 'pl-[66px] text-fg-subtle')} style={style}>
+      <div role="presentation" className={cn(moves, 'text-caption', 'label' in l ? 'font-medium text-fg-muted' : 'pl-22 text-fg-subtle')} style={style}>
         {'label' in l ? l.label : 'Deployments before this are not listed'}
       </div>
     )
   }
   const t = momentOfLine(l)!
   const h = 'happening' in l ? l.happening : null
-  const clock = clockTime(h?.at ?? new Date(t).toISOString(), { seconds: false })
-  const end = 'end' in l ? (l.now ? 'Now' : 'The last moment') : 'The first moment'
+  const now = 'end' in l && l.now
+  // To the second, as the moment itself: one of the same minute then stands on the side it belongs to.
+  const clock = now ? '' : clockTime(h?.at ?? new Date(t).toISOString())
+  const end = now ? 'Now' : 'end' in l ? 'The last moment' : 'The first moment'
   const quiet = lost || !h
   return (
-    <div id={id} role="option" aria-selected={on} aria-label={`${clock} ${h ? said(h) : end}`} onClick={() => onChoose(t)} className={cn(moves, 'group -mx-2 cursor-default gap-3 rounded-control px-2 hover:bg-surface-2')} style={style}>
-      <span className={cn('w-9 shrink-0 text-caption tabular-nums', lost ? 'text-fg-subtle' : 'text-fg-muted')}>{clock}</span>
+    <div id={id} role="option" aria-selected={on} aria-label={`${clock} ${h ? said(h) : end}`.trim()} onClick={() => onChoose(t)} className={cn(moves, 'group -mx-2 cursor-default gap-3 rounded-control px-2 hover:bg-surface-2')} style={style}>
+      <span className={cn('w-14 shrink-0 text-caption tabular-nums', lost ? 'text-fg-subtle' : 'text-fg-muted')}>{clock}</span>
       <span aria-hidden className="relative flex w-2 shrink-0 items-center justify-center self-stretch">
         <span className={cn('absolute left-1/2 w-px -translate-x-1/2 bg-border-strong', opens ? 'top-1/2' : 'top-0', closes ? 'bottom-1/2' : 'bottom-0')} />
         <span className={cn('relative size-2 rounded-full ring-4 ring-surface transition-colors duration-panel group-hover:ring-surface-2', !h || h.kind === 'backup' ? 'border-[1.5px] border-fg-subtle bg-surface' : lost ? 'bg-fg-subtle' : 'bg-fg')} />
@@ -248,7 +253,7 @@ const Loading = () => (
     <div role="status" aria-label="Loading" className="animate-appear overflow-hidden px-5 pt-4 sm:px-6">
       {['w-12', 'w-24', 'w-64', 'w-12', 'w-52', 'w-36', 'w-60'].map((w, i) => (
         <div key={i} className="flex h-10 items-center">
-          <Skeleton className={cn('h-3', w, w !== 'w-12' && 'ml-[66px]')} />
+          <Skeleton className={cn('h-3', w, w !== 'w-12' && 'ml-22')} />
         </div>
       ))}
     </div>

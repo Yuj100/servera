@@ -12,7 +12,7 @@ import type { RecoveryInfo } from '@/lib/types'
 import { describeTarget } from '../settings/backups/providers'
 import { Setting } from './Quiet'
 import type { Saving, Subject } from './useProtection'
-import { inSentence } from './words'
+import { ahead } from './words'
 
 const days = (n: number) => pluralize(n, 'day')
 /** The choices of a setting in days, with the one it has though it is none of them. */
@@ -160,7 +160,20 @@ function ElsewhereForAdmins() {
   return (
     <Row
       title="Copies elsewhere"
-      value={target.isError ? 'Cannot be read' : !target.data ? '' : t ? `${describeTarget(t).name}, encrypted` : 'None'}
+      value={
+        target.isError ? (
+          'Cannot be read'
+        ) : !target.data ? (
+          ''
+        ) : t ? (
+          <>
+            {describeTarget(t).name}
+            <span className="max-sm:hidden">, encrypted</span>
+          </>
+        ) : (
+          'None'
+        )
+      }
       to={{ to: '/settings/$pane', params: { pane: 'backups' } }}
     />
   )
@@ -182,7 +195,6 @@ function ScheduleForm({ current, onSave, onClose }: { current: string; onSave: (
   const [now] = useState(() => Date.now())
   const first = nextRun(cron, now)
   const second = first && nextRun(cron, first)
-  const at = (t: number) => inSentence(new Date(t).toISOString(), now)
   return (
     <form
       onSubmit={(e) => {
@@ -193,7 +205,7 @@ function ScheduleForm({ current, onSave, onClose }: { current: string; onSave: (
       <Field
         label="Cron expression, in UTC"
         htmlFor="backup-cron"
-        hint={first ? `Next ${at(first)}${second ? `, then ${at(second)}` : ''} your time` : 'Minute, hour, day, month, weekday: 30 2 * * 1 is Mondays at 02:30'}
+        hint={first ? `Next ${ahead(first, now)}${second ? `, then ${ahead(second, now)}` : ''}, in your time` : 'Minute, hour, day, month, weekday: 30 2 * * 1 is Mondays at 02:30'}
       >
         <Input id="backup-cron" className="font-mono" autoComplete="off" spellCheck={false} placeholder="30 2 * * *" value={cron} onChange={(e) => setCron(e.target.value)} />
       </Field>

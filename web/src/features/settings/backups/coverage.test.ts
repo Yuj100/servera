@@ -20,7 +20,7 @@ const thing = (name: string, x: Partial<BackedUp> = {}): BackedUp => ({
 })
 const says = (x: Partial<BackedUp>, elsewhere = true) => {
   const { value, note, tone } = covered(thing('db', x), elsewhere, NOW)
-  return [value, note, tone]
+  return [value, note?.replaceAll('\u00a0', ' '), tone]
 }
 
 test('a line says when, and why where that is not what one expects', () => {

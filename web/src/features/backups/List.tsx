@@ -25,6 +25,7 @@ export function List({
   admin,
   busy,
   onRestore,
+  whyNot,
 }: {
   subject: Subject
   list: readonly Backup[]
@@ -36,6 +37,8 @@ export function List({
   admin: boolean
   busy: boolean
   onRestore?: (b: Backup) => void
+  /** What keeps a backup from being put back now. */
+  whyNot: (b: Backup) => string | undefined
 }) {
   const [shown, setShown] = useState(FIRST)
   const [deleting, setDeleting] = useState<Backup | null>(null)
@@ -90,7 +93,7 @@ export function List({
                 ) : (
                   <>
                     {onRestore && (
-                      <MenuItem icon={<History />} disabled={busy} onSelect={() => onRestore(b)}>
+                      <MenuItem icon={<History />} disabled={busy || !!whyNot(b)} hint={whyNot(b)} onSelect={() => onRestore(b)}>
                         Restore…
                       </MenuItem>
                     )}

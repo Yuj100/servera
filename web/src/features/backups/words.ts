@@ -18,9 +18,9 @@ export function moment(iso: string, now = Date.now()): string {
   return `${dayLabel(iso, now)}, ${clockTime(iso, { seconds: false })}`
 }
 
-/** The same inside a sentence: "today, 03:17", "12 December, 03:17". */
+/** The same inside a sentence: "today, 03:17", "12 December, 03:17". A line never breaks within it. */
 export function inSentence(iso: string, now = Date.now(), { seconds = false } = {}): string {
-  return `${dayInWords(iso, now)}, ${clockTime(iso, { seconds })}`
+  return `${dayInWords(iso, now)}, ${clockTime(iso, { seconds })}`.replaceAll(' ', '\u00a0')
 }
 
 /** A start, to the minute, never earlier than it is: 14:02:11 is "14:03". */
@@ -227,13 +227,13 @@ function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | und
 }
 
 /** "at 06:17", "tomorrow at 06:17", "on 4 January at 06:17" */
-function ahead(at: number, now: number): string {
+export function ahead(at: number, now: number): string {
   const iso = new Date(at).toISOString()
   const clock = clockTime(iso, { seconds: false })
   const midnight = new Date(now).setHours(24, 0, 0, 0)
   if (at < midnight) return `at ${clock}`
   if (at < new Date(midnight).setHours(24, 0, 0, 0)) return `tomorrow at ${clock}`
-  return `on ${inSentence(iso, now).replace(', ', ' at ')}`
+  return `on ${dayInWords(iso, now)} at ${clock}`
 }
 
 function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fact | undefined {
@@ -252,7 +252,7 @@ function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: nu
     return { id: 'still', text: list.some((b) => b.offsiteStatus === 'uploaded') ? 'This server still has every backup.' : 'The backups are on this server only.' }
   }
   const span = anySecond(can, now)
-  if (span) return { id: 'still', text: `You can go back to ${span.charAt(0).toLowerCase()}${span.slice(1)}.` }
+  if (span) return { id: 'still', text: `You can still go back to ${span.charAt(0).toLowerCase()}${span.slice(1)}.` }
   if (can.good) return { id: 'still', text: `The newest good backup is from ${inSentence(can.good.createdAt, now)}.` }
   return t.id === 'backup' ? { id: 'still', text: 'There is no good backup yet.' } : undefined
 }

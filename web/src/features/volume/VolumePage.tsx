@@ -17,7 +17,7 @@ export function VolumePage({ projectId, environment, node, volume, tab, onClose,
     if (volumes[0].id !== volume.id) {
       return (
         <Page>
-          <Head says={{ tone: 'neutral', title: 'Not backed up', facts: [{ id: 'where', text: `Servera backs up one volume of a service. Of ${service.name}, that is ${volumes[0].name}.` }], more: [] }} />
+          <Head says={{ tone: 'neutral', title: 'Not backed up', facts: [{ id: 'where', text: `Servera backs up one volume of each service. For ${service.name}, it is ${volumes[0].name}.` }], more: [] }} />
         </Page>
       )
     }

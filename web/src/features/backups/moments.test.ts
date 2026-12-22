@@ -43,7 +43,7 @@ describe('a span', () => {
     expect(wholeSeconds(iso(t(20, 1) + 400), t(22, 1) + 900)).toEqual({ from: t(20, 1, 0, 1), to: t(22, 1) })
   })
   it('knows the last second before something', () => {
-    expect(justBefore(iso(t(22, 14, 2, 11) + 300))).toBe(t(22, 14, 2, 11))
+    expect(justBefore(iso(t(22, 14, 2, 11) + 300))).toBe(t(22, 14, 2, 10))
     expect(justBefore(iso(t(22, 14, 2, 11)))).toBe(t(22, 14, 2, 10))
   })
 })
@@ -85,7 +85,7 @@ describe('what happened', () => {
   })
 
   it('stands for a moment: before a deploy, with a backup', () => {
-    expect(momentFor({ id: '', kind: 'deploy', at: iso(t(22, 14, 2, 11) + 300) })).toBe(t(22, 14, 2, 11))
+    expect(momentFor({ id: '', kind: 'deploy', at: iso(t(22, 14, 2, 11) + 300) })).toBe(t(22, 14, 2, 10))
     expect(momentFor({ id: '', kind: 'backup', at: iso(t(22, 14, 2, 11) + 300) })).toBe(t(22, 14, 2, 12))
   })
 

@@ -561,7 +561,7 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "auth.device.confirm", "api_token", &p.Scope.TokenID, map[string]string{"ip": s.clientIP(r)})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "auth.device.confirm", "api_token", &p.Scope.TokenID, p.byToken(map[string]string{"ip": s.clientIP(r)}))
 	writeJSON(w, http.StatusOK, confirmResponse{Until: at.Add(confirmWindow)})
 }
 

@@ -13212,9 +13212,9 @@
           {
             "name": "category",
             "in": "query",
-            "description": "The first part of the actions to keep, such as service, deployment, variables or domain.",
+            "description": "The first part of the actions to keep, such as service, deployment or domain; several with commas between them.",
             "schema": {
-              "description": "The first part of the actions to keep, such as service, deployment, variables or domain.",
+              "description": "The first part of the actions to keep, such as service, deployment or domain; several with commas between them.",
               "type": "string"
             }
           },
@@ -14164,10 +14164,13 @@
             "type": "string"
           },
           "kind": {
-            "description": "user, token (a user's API token), agent or system.",
+            "description": "session or user (the dashboard), device (a paired app), token (a user's API token) or system.",
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "token": {
             "type": "string"
           }
         },
@@ -14193,6 +14196,10 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "person": {
+            "description": "Whose membership, invitation or account it changed: a name, or an email.",
             "type": "string"
           },
           "project": {

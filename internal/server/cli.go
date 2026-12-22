@@ -224,7 +224,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]string{"name": name, "via": via})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, p.byToken(map[string]string{"name": name, "via": via}))
 	s.cli.mu.Lock()
 	l.token, l.approvedBy = tok, &p.UserID
 	s.cli.mu.Unlock()

@@ -138,12 +138,9 @@ func (s *Store) SaveSignInProvider(ctx context.Context, p SignInProvider, secret
 	return mapErr(err)
 }
 
-func (s *Store) DeleteSignInProvider(ctx context.Context, id uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM sign_in_providers WHERE id=$1`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+func (s *Store) DeleteSignInProvider(ctx context.Context, id uuid.UUID) (name string, err error) {
+	err = s.db.QueryRow(ctx, `DELETE FROM sign_in_providers WHERE id=$1 RETURNING name`, id).Scan(&name)
+	return name, mapErr(err)
 }
 
 // IdentityUser is the account an identity is linked to.
@@ -879,7 +876,8 @@ func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.DeleteSignInProvider(r.Context(), id); err != nil {
+	name, err := s.store.DeleteSignInProvider(r.Context(), id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -887,7 +885,7 @@ func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {
 	if ps, _ := s.store.SignInProviders(r.Context()); len(ps) == 0 {
 		_ = s.store.SetSetting(r.Context(), signInPolicySetting, signInPolicy{})
 	}
-	s.audit(r, nil, "signin.provider.delete", "settings", nil, map[string]string{"id": id.String()})
+	s.audit(r, nil, "signin.provider.delete", "settings", nil, map[string]string{"id": id.String(), "name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -968,11 +968,16 @@ func (s *Server) deleteSCIMToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if _, err := s.store.db.Exec(r.Context(), `UPDATE sign_in_providers SET scim_token_hash=NULL WHERE id=$1`, id); err != nil {
+	p, err := s.store.SignInProvider(r.Context(), id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, nil, "signin.scim.token.delete", "settings", nil, map[string]string{"id": id.String()})
+	if _, err := s.store.db.Exec(r.Context(), `UPDATE sign_in_providers SET scim_token_hash=NULL WHERE id=$1`, p.ID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, nil, "signin.scim.token.delete", "settings", nil, map[string]string{"provider": p.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

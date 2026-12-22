@@ -112,7 +112,7 @@ export default function Editor({
       }),
     })
     view.current = v
-    if (window.matchMedia('(hover: hover)').matches) v.focus()
+    if (takesFocus()) v.focus()
     return () => {
       kept.current = v.state
       v.destroy()
@@ -142,6 +142,12 @@ export default function Editor({
 
   return <div ref={host} data-escape={onEscape ? '' : undefined} className={cn('min-h-0', fill && 'h-full [&_.cm-editor]:h-full', className)} />
 }
+
+/**
+ * Whether one can write at once in an editor that comes: with a keyboard at hand, and unless the arrow
+ * keys brought it. They walk on along the choices, so the focus stays with them.
+ */
+const takesFocus = () => window.matchMedia('(hover: hover)').matches && !document.activeElement?.matches('[role="radio"]:focus-visible')
 
 function complete(c: CompletionContext, suggest: ((text: string, pos: number) => Suggestions | null) | undefined) {
   const found = suggest?.(c.state.doc.toString(), c.pos)

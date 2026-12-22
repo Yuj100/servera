@@ -386,12 +386,16 @@ export function useChangeSets(projectId: UUID, envId: UUID, enabled = true) {
   return useQuery({ queryKey: keys.changeSets(projectId, envId), queryFn: () => api.changeSets(projectId, envId), enabled })
 }
 
-/** Deploys reviewed changes together; with no services listed, every service with changes. */
-export function useDeployChanges(projectId: UUID, envId: UUID) {
+/**
+ * Deploys reviewed changes together; with no services listed, every service with changes.
+ * `silent`: the caller shows a failure itself.
+ */
+export function useDeployChanges(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   const showStarted = useShowStarted()
   return useMutation({
     mutationFn: (body: { services?: UUID[]; message?: string }) => api.deployChanges(projectId, envId, body),
+    meta: { silent },
     onSuccess: (res) => {
       showStarted(projectId, envId, res.deployments)
       for (const d of res.deployments) void qc.invalidateQueries({ queryKey: keys.serviceScoped(d.serviceId, envId) })
@@ -401,22 +405,13 @@ export function useDeployChanges(projectId: UUID, envId: UUID) {
 }
 
 /** Puts some of a service's changes back: variables by key, settings by path. */
-export function useDiscardSome(projectId: UUID, envId: UUID) {
+export function useDiscardSome(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const invalidate = useInvalidateService()
   return useMutation({
     mutationFn: (v: { serviceId: UUID; keys?: string[]; paths?: string[] }) =>
       api.discardChanges(v.serviceId, envId, { keys: v.keys, paths: v.paths }),
-    onSuccess: (_d, v) => invalidate(v.serviceId, envId, projectId),
-  })
-}
-
-/** `silent`: the caller shows a failure itself, for several services at once. */
-export function useDiscardChanges(projectId: UUID, envId: UUID, { silent = false } = {}) {
-  const invalidate = useInvalidateService()
-  return useMutation({
-    mutationFn: (serviceId: UUID) => api.discardChanges(serviceId, envId),
     meta: { silent },
-    onSuccess: (_d, serviceId) => invalidate(serviceId, envId, projectId),
+    onSuccess: (_d, v) => invalidate(v.serviceId, envId, projectId),
   })
 }
 

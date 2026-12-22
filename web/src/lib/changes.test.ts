@@ -9,12 +9,13 @@ describe('settings in words', () => {
 
   it('reads values', () => {
     expect(settingValue('deploy.replicas', 3)).toBe('3')
-    expect(settingValue('deploy.drainSeconds', 30)).toBe('30s')
+    expect(settingValue('deploy.drainSeconds', 30)).toBe('30 s')
     expect(settingValue('deploy.resources.memoryMB', 512)).toBe('512 MB')
     expect(settingValue('deploy.startCommand', null)).toBeNull()
     expect(settingValue('deploy.liveness', null)).toBe('off')
     expect(settingValue('deploy.liveness', true)).toBe('on')
     expect(settingValue('source.watchPaths', ['api/**', 'lib/**'])).toBe('api/**, lib/**')
+    expect(settingValue('source.watchPaths', [])).toBeNull()
   })
 
   it('counts each change once', () => {

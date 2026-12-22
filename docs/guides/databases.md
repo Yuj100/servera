@@ -102,9 +102,10 @@ restored or recreated database gets them back.
 - Most are created at once when you install them.
 - Those marked **Loads at start** (pg_cron, TimescaleDB, pgaudit, pg_stat_statements, pg_qualstats,
   pg_stat_kcache, pg_wait_sampling, set_user) need PostgreSQL to load their library when it starts.
-  Installing one is a change to deploy ("Extensions loaded at start" in the changes bar); deploy it,
-  and Servera adds the library to the start command and creates the extension once the deployment is
-  live. pg_cron runs its jobs in the service's database; TimescaleDB's telemetry is off.
+  Installing one is a change to deploy ("Extensions loaded at start" in
+  [Review](changes.md#review)); deploy it, and Servera adds the library to the start command and
+  creates the extension once the deployment is live. pg_cron runs its jobs in the service's database;
+  TimescaleDB's telemetry is off.
 - **Remove** drops the extension and takes it off the list; a library loaded at start leaves with
   the next deploy. PostgreSQL refuses to drop one a table still uses.
 

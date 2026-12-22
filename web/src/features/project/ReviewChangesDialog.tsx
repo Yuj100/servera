@@ -1,37 +1,24 @@
-import { Undo2 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { Link } from '@tanstack/react-router'
+import { ChevronRight, Undo2 } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { changeCount, settingLabel, settingValue } from '@/lib/changes'
+import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { pluralize, relativeTime } from '@/lib/format'
-import { useDeployChanges, useDiscardSome, useEnvironmentChanges } from '@/lib/queries'
-import type { EnvironmentChanges, SettingChange, VariableChange } from '@/lib/types'
+import { absoluteTime, pluralize, relativeTime } from '@/lib/format'
+import { useCanvas, useDiscardSome, useEnvironmentChanges } from '@/lib/queries'
+import { useCanDeploy } from '@/lib/workspace'
+import { useDeployWaiting } from './deployWaiting'
+import { Problems } from './Problems'
+import { authorOf, discardAll, reviewOf, type Review, type ReviewRow } from './review'
 
-type Entry = EnvironmentChanges['services'][number]
-
-const sectionNames: Record<string, string> = {
-  database: 'Extensions loaded at start',
-  backup: 'Point-in-time recovery',
-}
-
-/**
- * Review before deploy (ADR 0056): every change waiting in the environment, service by service,
- * each with what it was and is now and who made it; one can be put back, a service left out of
- * this deploy, and the deploy given a note the history keeps.
- */
-export function ReviewChangesDialog({
-  open,
-  onOpenChange,
-  projectId,
-  environmentId,
-  serviceId,
-  onDeployed,
-}: {
+interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   projectId: string
@@ -39,313 +26,354 @@ export function ReviewChangesDialog({
   /** Only this service's changes. */
   serviceId?: string
   onDeployed?: () => void
-}) {
-  // The body mounts each time the dialog opens, so what was chosen and typed starts afresh.
+}
+
+/**
+ * What waits for a deploy, change by change (ADR 0056): what runs now and what will, who made it and
+ * when. One can be put back, a service left out, and the deploy given a note the history keeps.
+ */
+export function ReviewChangesDialog({ open, onOpenChange, projectId, environmentId, serviceId, onDeployed }: Props) {
+  const canvas = useCanvas(projectId, environmentId)
+  const changes = useEnvironmentChanges(projectId, environmentId, open)
+  const latest = useMemo(() => changes.data && reviewOf(changes.data.services.filter((e) => !serviceId || e.service.id === serviceId)), [changes.data, serviceId])
+  // It leaves with what was on it.
+  const [review, setReview] = useState(latest)
+  if (open && review !== latest) setReview(latest)
+  const service = serviceId && canvas.data?.services.find((s) => s.service.id === serviceId)?.service.name
+  const author = service && review && authorOf(review.services[0]?.rows ?? [])
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      {open && (
-        <ReviewBody
-          onOpenChange={onOpenChange}
-          projectId={projectId}
-          environmentId={environmentId}
-          serviceId={serviceId}
-          onDeployed={onDeployed}
-        />
-      )}
+      <DialogContent title={service ? `Changes to ${service}` : 'Review Changes'} description={author ? <Author {...author} /> : undefined} size="lg">
+        {!review ? (
+          changes.isError ? (
+            <ErrorState message={errorMessage(changes.error)} onRetry={() => void changes.refetch()} />
+          ) : (
+            <Waiting />
+          )
+        ) : (
+          // Mounted with each opening, so what was chosen and typed starts afresh.
+          <Body
+            review={review}
+            current={changes.isSuccess && !changes.isFetching}
+            projectId={projectId}
+            environmentId={environmentId}
+            alone={!!serviceId}
+            onClose={() => onOpenChange(false)}
+            onDeployed={onDeployed}
+          />
+        )}
+      </DialogContent>
     </DialogRoot>
   )
 }
 
-function ReviewBody({
-  onOpenChange,
+function Body({
+  review,
+  current,
   projectId,
   environmentId,
-  serviceId,
+  alone,
+  onClose,
   onDeployed,
 }: {
-  onOpenChange: (open: boolean) => void
+  review: Review
+  /** False while newer changes are on their way. */
+  current: boolean
   projectId: string
   environmentId: string
-  serviceId?: string
+  /** The dialog is about one service, which its title names. */
+  alone: boolean
+  onClose: () => void
   onDeployed?: () => void
 }) {
-  const changes = useEnvironmentChanges(projectId, environmentId)
-  const deploy = useDeployChanges(projectId, environmentId)
-  const [left, setLeft] = useState<Set<string>>(new Set())
-  const [message, setMessage] = useState('')
-  // Set once a change is put back here: when that leaves nothing, the dialog closes by itself.
-  const [putBack, setPutBack] = useState(false)
+  const deploy = useDeployWaiting(projectId, environmentId, onDeployed)
+  const mayDeploy = useCanDeploy(projectId)
+  const [out, setOut] = useState<ReadonlySet<string>>(new Set())
+  const [note, setNote] = useState<string>()
+  const [discarding, setDiscarding] = useState(false)
+  const back = usePutBack(projectId, environmentId, review)
 
-  const services = (changes.data?.services ?? []).filter((e) => !serviceId || e.service.id === serviceId)
-  const chosen = services.filter((e) => !left.has(e.service.id))
-
-  // Everything put back: nothing left to review.
+  // Everything put back: nothing is left to review.
+  const close = useEffectEvent(onClose)
+  const done = back.used && current && review.count === 0
   useEffect(() => {
-    if (putBack && changes.isSuccess && !changes.isFetching && services.length === 0) onOpenChange(false)
-  }, [putBack, changes.isSuccess, changes.isFetching, services.length, onOpenChange])
+    if (done) close()
+  }, [done])
 
+  if (review.count === 0) return <p className="text-body text-fg-muted">Nothing waits for a deploy.</p>
+
+  const everyone = [...review.services, ...review.others]
+  const chosen = everyone.filter((s) => !out.has(s.id))
   const submit = () => {
     if (chosen.length === 0 || deploy.isPending) return
-    deploy.mutate(
-      { services: chosen.map((e) => e.service.id), message: message.trim() || undefined },
-      {
-        onSuccess: (res) => {
-          for (const f of res.failed) toast.error(`${f.name}: ${f.error}`)
-          if (res.deployments.length > 0) {
-            toast.success(
-              res.deployments.length === 1 ? `Deploying ${chosen[0].service.name}` : `Deploying ${res.deployments.length} services`,
-            )
-          }
-          onOpenChange(false)
-          onDeployed?.()
-        },
-      },
-    )
+    deploy.run({ services: chosen.map((s) => s.id), message: note?.trim() || undefined }, onClose)
   }
-
-  const label =
-    chosen.length === 0 || services.length === 1
-      ? 'Deploy'
-      : chosen.length === 1
-        ? `Deploy ${chosen[0].service.name}`
-        : `Deploy ${pluralize(chosen.length, 'Service')}`
+  const choose = (id: string) =>
+    everyone.length > 1 && mayDeploy
+      ? { on: !out.has(id), toggle: () => setOut((was) => new Set(was.has(id) ? [...was].filter((x) => x !== id) : [...was, id])) }
+      : undefined
+  const undo = discardAll(review)
+  const column = mayDeploy && undo.count > 0
 
   return (
-    <DialogContent title={serviceId && services[0] ? `Changes to ${services[0].service.name}` : 'Review changes'} size="lg">
-        {changes.isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-10" />
-            <Skeleton className="h-10" />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-6">
-            {services.map((e) => (
-              <ServiceChanges
-                key={e.service.id}
-                entry={e}
-                projectId={projectId}
-                environmentId={environmentId}
-                selectable={services.length > 1}
-                titled={!serviceId}
-                included={!left.has(e.service.id)}
-                onPutBack={() => setPutBack(true)}
-                onToggle={() =>
-                  setLeft((s) => {
-                    const next = new Set(s)
-                    if (next.has(e.service.id)) next.delete(e.service.id)
-                    else next.add(e.service.id)
-                    return next
-                  })
-                }
-              />
-            ))}
-          </div>
-        )}
-        <form
-          onSubmit={(ev) => {
-            ev.preventDefault()
-            submit()
-          }}
-        >
-          <Input
-            aria-label="Note"
-            className="mt-6"
-            placeholder="What are these changes for? (optional)"
-            maxLength={500}
-            value={message}
-            onChange={(ev) => setMessage(ev.target.value)}
-          />
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <div className="flex flex-col gap-7">
+          {review.services.map((s) => (
+            <Part
+              key={s.id}
+              title={alone ? undefined : s.name}
+              label={s.name}
+              rows={s.rows}
+              choice={choose(s.id)}
+              back={mayDeploy ? (row) => ({ busy: back.busy.has(`${s.id}:${row.id}`), run: () => back.run(s.id, row) }) : undefined}
+              column={column}
+            />
+          ))}
+          {review.shared.length > 0 && (
+            <Part
+              title={
+                <Link
+                  to="/projects/$projectId/settings/$pane"
+                  params={{ projectId, pane: 'variables' }}
+                  search={{ env: environmentId }}
+                  className="inline-flex items-center gap-1 rounded-xs hover:text-fg-muted"
+                >
+                  Shared Variables
+                  <ChevronRight aria-hidden className="size-4 text-fg-subtle" />
+                </Link>
+              }
+              label="Shared Variables"
+              rows={review.shared}
+              column={column}
+            />
+          )}
+          {/* The services that only get the shared ones. */}
+          {!alone && review.others.length > 0 && (
+            <div className="flex flex-col">
+              {review.others.map((s) => (
+                <Part key={s.id} title={s.name} label={s.name} rows={[]} choice={choose(s.id)} />
+              ))}
+            </div>
+          )}
+        </div>
+        {mayDeploy && (
           <DialogFooter>
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="inline-flex items-center rounded-control text-body font-medium text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={chosen.length === 0 || deploy.isPending || changes.isPending}
-              className="inline-flex items-center rounded-control bg-change text-body font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {deploy.isPending ? 'Deploying…' : label}
-            </button>
+            <Problems says={back.problems.length > 0 ? back.problems : deploy.problems} className="mb-1 basis-full" />
+            {note !== undefined && (
+              <div className="mb-1 basis-full animate-expand">
+                <Input autoFocus aria-label="Note" placeholder="What is this deploy for?" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+            )}
+            {undo.count > 0 && (
+              <Button variant="ghost" className="mr-auto -ml-4" onClick={() => setDiscarding(true)}>
+                Discard All…
+              </Button>
+            )}
+            {note === undefined && (
+              <Button variant="ghost" onClick={() => setNote('')}>
+                Add Note
+              </Button>
+            )}
+            <Button type="submit" variant="primary" disabled={chosen.length === 0} loading={deploy.isPending}>
+              Deploy
+            </Button>
           </DialogFooter>
-        </form>
-    </DialogContent>
+        )}
+      </form>
+      {/* Outside the form: its own answer is not a Deploy. */}
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={`Discard ${pluralize(undo.count, 'change')}?`}
+        description={whatDiscardDoes(undo, review)}
+        confirmLabel="Discard"
+        danger
+        loading={back.all}
+        onConfirm={() => void back.runAll(undo.undo).then(() => setDiscarding(false))}
+      />
+    </>
   )
 }
 
-function ServiceChanges({
-  entry,
-  projectId,
-  environmentId,
-  selectable,
-  included,
-  onToggle,
-  onPutBack,
-  titled,
+/** "api and web go back to what runs now. Shared variables stay." */
+function whatDiscardDoes({ undo, kept }: ReturnType<typeof discardAll>, review: Review) {
+  const list = (names: string[]) => new Intl.ListFormat('en').format(names)
+  const own = kept.filter((name) => !review.shared.some((r) => r.name === name))
+  return [
+    `${undo.length > 4 ? `${undo.length} services` : list(undo.map((s) => s.name))} ${undo.length > 1 ? 'go' : 'goes'} back to what runs now.`,
+    review.shared.length > 0 && 'Shared variables stay.',
+    own.length > 0 && `${own.length > 2 ? `The other ${own.length}` : list(own)} cannot be discarded.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** One service, or what its services share: its name, who changed it and when, and the changes. */
+function Part({
+  title,
+  label,
+  rows,
+  choice,
+  back,
+  column,
 }: {
-  entry: Entry
-  projectId: string
-  environmentId: string
-  selectable: boolean
-  included: boolean
-  onToggle: () => void
-  onPutBack: () => void
-  /** False when the dialog's title already names the service. */
-  titled: boolean
+  /** Absent where the dialog's own title says it, and who made the changes. */
+  title?: ReactNode
+  label: string
+  rows: ReviewRow[]
+  /** Whether it is deployed with the rest, where there is more than one. */
+  choice?: { on: boolean; toggle: () => void }
+  back?: (row: ReviewRow) => { busy: boolean; run: () => void }
+  /** Keeps room for Put Back in every row, so what they say ends in one line. */
+  column?: boolean
 }) {
-  const { service, changes: c } = entry
-  const discard = useDiscardSome(projectId, environmentId)
-  const [undoing, setUndoing] = useState<string | null>(null)
-  const putBack = (what: { keys?: string[]; paths?: string[] }, id: string) => {
-    setUndoing(id)
-    discard.mutate(
-      { serviceId: service.id, ...what },
-      { onSuccess: onPutBack, onSettled: () => setUndoing(null) },
-    )
-  }
-  const extraSections = c.settings.filter((s) => s in sectionNames)
-  const count = changeCount(c)
-
-  const header = (
-    <>
-      {selectable && <CheckboxMark checked={included} />}
-      <span className="min-w-0 flex-1 truncate text-lead font-semibold text-fg">{service.name}</span>
-      <span className="shrink-0 text-caption text-fg-muted">{pluralize(count, 'change')}</span>
-    </>
-  )
-
+  const author = authorOf(rows)
+  const name = <h3 className="min-w-0 flex-1 truncate text-lead font-semibold">{title}</h3>
   return (
-    <section aria-label={service.name} className={cn('transition-opacity', !included && 'opacity-50')}>
-      {selectable ? (
-        <div
-          role="checkbox"
-          aria-checked={included}
-          tabIndex={0}
-          onClick={onToggle}
-          onKeyDown={(e) => {
-            if (e.key === ' ' || e.key === 'Enter') {
-              e.preventDefault()
-              onToggle()
-            }
-          }}
-          className="-mx-2 flex cursor-pointer items-center gap-3 rounded-control px-2 py-1.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          {header}
-        </div>
-      ) : (
-        titled && <div className="flex items-center gap-3 py-1.5">{header}</div>
+    <section aria-label={label}>
+      {title && (
+        <header className="flex min-h-9 items-center gap-4">
+          {choice ? (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={choice.on}
+              aria-label={`Deploy ${label}`}
+              onClick={choice.toggle}
+              className="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-xs text-left"
+            >
+              <CheckboxMark checked={choice.on} />
+              {name}
+            </button>
+          ) : (
+            name
+          )}
+          {author && (
+            <span className="max-w-1/2 truncate text-caption text-fg-muted">
+              <Author {...author} />
+            </span>
+          )}
+        </header>
       )}
-      <ul className="mt-1 divide-y divide-border border-y border-border">
-        {c.fields.map((f) => (
-          <Row
-            key={`f:${f.path}`}
-            title={settingLabel(f.path)}
-            change={<ValueChange field={f} />}
-            by={f.by}
-            at={f.at}
-            busy={undoing === `f:${f.path}`}
-            onUndo={() => putBack({ paths: [f.path] }, `f:${f.path}`)}
-          />
-        ))}
-        {extraSections.map((s) => (
-          <Row key={`s:${s}`} title={sectionNames[s]} change={<span className="text-fg-muted">changed</span>} />
-        ))}
-        {c.variables.map((v) => (
-          <Row
-            key={`v:${v.key}`}
-            title={<span className="font-mono text-caption">{v.key}</span>}
-            change={<VariableWord v={v} />}
-            by={v.by}
-            at={v.at}
-            busy={undoing === `v:${v.key}`}
-            onUndo={c.variablesRestorable ? () => putBack({ keys: [v.key] }, `v:${v.key}`) : undefined}
-          />
-        ))}
-        {c.shared.map((v) => (
-          <Row
-            key={`sh:${v.key}`}
-            title={<span className="font-mono text-caption">{v.key}</span>}
-            change={
-              <span className="text-fg-muted">
-                shared, <VariableWord v={v} />
-              </span>
-            }
-            by={v.by}
-            at={v.at}
-          />
+      <ul className={cn('transition-opacity', choice && 'pl-[30px]', choice && !choice.on && 'opacity-40')}>
+        {rows.map((row) => (
+          <Change key={row.id} row={row} signed={row.by !== author?.by} back={row.undo && back?.(row)} column={column} />
         ))}
       </ul>
     </section>
   )
 }
 
-function Row({
-  title,
-  change,
-  by,
-  at,
-  busy,
-  onUndo,
-}: {
-  title: ReactNode
-  change: ReactNode
-  by?: string
-  at?: string
-  busy?: boolean
-  onUndo?: () => void
-}) {
+function Author({ by, at }: { by: string; at?: string }) {
   return (
-    <li className="flex min-h-12 items-center gap-3 py-2 text-body">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-fg">{title}</p>
-        {by && (
-          <p className="mt-0.5 truncate text-caption text-fg-subtle">
-            {by}
-            {at && ` · ${relativeTime(at)}`}
-          </p>
-        )}
-      </div>
-      <div className="flex max-w-[55%] min-w-0 shrink-0 items-center justify-end">{change}</div>
-      <span className="flex w-8 shrink-0 justify-end">
-        {onUndo && (
-          <IconButton label="Put back" size="sm" disabled={busy} onClick={onUndo}>
-            <Undo2 className="size-3.5" />
-          </IconButton>
-        )}
-      </span>
-    </li>
-  )
-}
-
-/** "1 → 3": the running value, then the saved one; a value that is not set says so. */
-function ValueChange({ field }: { field: SettingChange }) {
-  const from = settingValue(field.path, field.from)
-  const to = settingValue(field.path, field.to)
-  const show = (v: string | null, now: boolean) =>
-    v === null ? (
-      <span className="shrink-0 text-fg-subtle italic">not set</span>
-    ) : (
-      <span title={v} className={cn('min-w-0 truncate font-mono text-caption', now ? 'text-fg' : 'text-fg-muted line-through')}>
-        {v}
-      </span>
-    )
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      {show(from, false)}
-      <span aria-label="to" className="shrink-0 text-fg-subtle">
-        →
-      </span>
-      {show(to, true)}
+    <span title={at && absoluteTime(at)}>
+      {by}
+      {at && `, ${relativeTime(at)}`}
     </span>
   )
 }
 
-const words: Record<VariableChange['change'], string> = { added: 'added', edited: 'edited', removed: 'removed' }
+/** A change: its name, then what it was and will be. What does not fit beside the name goes under it. */
+function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean; back?: { busy: boolean; run: () => void }; column?: boolean }) {
+  return (
+    <li className={cn('grid transition-[grid-template-rows,opacity] duration-press', back?.busy ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}>
+      <div className="min-h-0 overflow-hidden border-t border-border [li:first-child>&]:border-t-0">
+        <div className="flex min-h-11 items-start gap-2 text-body">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-0.5 py-[11px]">
+            <span title={row.by && [row.by, row.at && absoluteTime(row.at)].filter(Boolean).join(', ')} className={cn('max-w-full grow wrap-anywhere', row.variable && 'font-mono text-caption')}>
+              {row.name}
+            </span>
+            {row.values ? <Values {...row.values} /> : <span className="shrink-0 text-fg-muted">{row.word}</span>}
+            {signed && row.by && (
+              <span className="basis-full text-caption text-fg-muted">
+                <Author by={row.by} at={row.at} />
+              </span>
+            )}
+          </div>
+          {column && (
+            <span className="mt-1.5 -mr-2 size-8 shrink-0">
+              {back && (
+                <IconButton label="Put Back" size="sm" disabled={back.busy} onClick={back.run}>
+                  <Undo2 className="size-4" />
+                </IconButton>
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
 
-function VariableWord({ v }: { v: VariableChange }) {
-  return <span className={cn(v.change === 'removed' ? 'text-danger' : v.change === 'added' ? 'text-success' : 'text-fg-muted')}>{words[v.change]}</span>
+/** "1 → 3": what runs now, then what will, each on a line of its own where they are long. */
+function Values({ now, next, code }: NonNullable<ReviewRow['values']>) {
+  const say = (value: string | null, className: string) =>
+    value === null ? 'Not set' : <span className={cn(code && 'font-mono text-caption', className)}>{value}</span>
+  return (
+    <span className="max-w-full text-fg-muted wrap-anywhere">
+      <span className="inline-block max-w-full">
+        {say(now, '')}
+        <span aria-label="to" className="text-fg-subtle">
+          {'\u00a0→\u00a0'}
+        </span>
+      </span>
+      <span className="inline-block max-w-full">{say(next, 'text-fg')}</span>
+    </span>
+  )
+}
+
+/** The shape of what comes, once it takes long enough to be noticed. */
+function Waiting() {
+  return (
+    <div className="flex animate-appear flex-col gap-3">
+      <Skeleton className="h-5 w-32" />
+      <Skeleton className="h-9" />
+      <Skeleton className="h-9" />
+    </div>
+  )
+}
+
+/** Puts changes back, one or all. A row leaves when it is pressed, and returns if that fails. */
+function usePutBack(projectId: string, environmentId: string, review: Review) {
+  const { mutateAsync } = useDiscardSome(projectId, environmentId, { silent: true })
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+  const [all, setAll] = useState(false)
+  const [used, setUsed] = useState(false)
+  const [problems, setProblems] = useState<string[]>([])
+  // Gone from the list, so done: the same setting changed again is a new change.
+  const listed = new Set(review.services.flatMap((s) => s.rows.map((r) => `${s.id}:${r.id}`)))
+  if ([...busy].some((id) => !listed.has(id))) setBusy(new Set([...busy].filter((id) => listed.has(id))))
+  return {
+    busy,
+    all,
+    /** Whether anything was put back here. */
+    used,
+    problems,
+    run: (serviceId: string, row: ReviewRow) => {
+      const id = `${serviceId}:${row.id}`
+      setProblems([])
+      setBusy((was) => new Set([...was, id]))
+      mutateAsync({ serviceId, ...row.undo }).then(
+        () => setUsed(true),
+        (err: unknown) => {
+          setBusy((was) => new Set([...was].filter((x) => x !== id)))
+          setProblems([errorMessage(err)])
+        },
+      )
+    },
+    runAll: async (undo: ReturnType<typeof discardAll>['undo']) => {
+      setProblems([])
+      setAll(true)
+      const done = await Promise.allSettled(undo.map(({ serviceId, keys, paths }) => mutateAsync({ serviceId, keys, paths })))
+      setAll(false)
+      setUsed(true)
+      setProblems(done.flatMap((d, i) => (d.status === 'rejected' ? [`${undo[i].name}: ${errorMessage(d.reason)}`] : [])))
+    },
+  }
 }

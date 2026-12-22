@@ -189,8 +189,8 @@ apps people reach come first, the services they call below them, and the databas
 Two services that reference each other do not push the picture down; a level wider than six cards
 wraps, and apps connected to nothing stand in a column beside it. Railway's API does not expose its
 own card positions, but its connection lines come from the same variable references. Drag the cards
-wherever you like afterwards; **Arrange** (the canvas's controls, bottom left) lays any project out
-this way again, with Undo.
+wherever you like afterwards; **Arrange** (a right-click on the map) lays any project out this way
+again, and **Put Back** in its message takes the cards to where they were.
 
 A generated domain outside the main environment gets the environment's name:
 `<service>-<project>-<environment>.<base domain>`.

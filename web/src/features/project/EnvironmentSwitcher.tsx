@@ -1,76 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronsUpDown, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { MenuContent, MenuItem, MenuLabel, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { Environment } from '@/lib/types'
-
-export function EnvironmentSwitcher({
-  projectId,
-  environments,
-  current,
-  onSelect,
-}: {
-  projectId: string
-  environments: Environment[]
-  current: Environment
-  onSelect: (id: string) => void
-}) {
-  const [creating, setCreating] = useState(false)
-  const openingDialog = useRef(false)
-  return (
-    <>
-      <MenuRoot>
-        <MenuTrigger
-          aria-label={`Environment: ${current.name}. Switch environment`}
-          className="inline-flex h-7 items-center gap-1.5 rounded-control bg-surface-2 pr-1.5 pl-2.5 text-body font-medium text-fg transition-colors hover:bg-surface-3 data-[state=open]:bg-surface-3"
-        >
-          <span className="max-w-40 truncate">{current.name}</span>
-          <ChevronsUpDown className="size-3.5 text-fg-muted" />
-        </MenuTrigger>
-        <MenuContent
-          align="start"
-          className="min-w-56"
-          onCloseAutoFocus={(e) => {
-            // Let the dialog keep focus instead of returning it to the menu trigger.
-            if (openingDialog.current) e.preventDefault()
-            openingDialog.current = false
-          }}
-        >
-          <MenuLabel>Environments</MenuLabel>
-          {environments.map((e) => (
-            <MenuItem key={e.id} onSelect={() => onSelect(e.id)}>
-              <span className="flex-1 truncate">{e.name}</span>
-              {e.id === current.id && <Check className="size-3.5 text-accent-text" />}
-            </MenuItem>
-          ))}
-          <MenuSeparator />
-          <MenuItem
-            icon={<Plus />}
-            onSelect={() => {
-              openingDialog.current = true
-              setCreating(true)
-            }}
-          >
-            New environment
-          </MenuItem>
-        </MenuContent>
-      </MenuRoot>
-      <NewEnvironmentDialog
-        open={creating}
-        onOpenChange={setCreating}
-        projectId={projectId}
-        environments={environments}
-        defaultFrom={current.id}
-        onCreated={onSelect}
-      />
-    </>
-  )
-}
 
 export function NewEnvironmentDialog({
   open,
@@ -86,10 +21,7 @@ export function NewEnvironmentDialog({
 }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="New Environment"
-        description="Environments are isolated copies of your services with their own variables, domains and deployments."
-      >
+      <DialogContent title="New Environment">
         {/* Mounted only while open, so its state starts fresh every time. */}
         <NewEnvironmentForm {...form} onDone={() => onOpenChange(false)} />
       </DialogContent>
@@ -137,8 +69,8 @@ function NewEnvironmentForm({
         htmlFor="env-from"
         hint={
           from
-            ? 'Copies service configuration, variables and volumes. Domains and deployments are not copied.'
-            : 'Services appear in an empty environment but have no configuration there yet.'
+            ? 'Settings and variables. Volumes start empty, and domains stay where they are.'
+            : 'The services are there, without their settings.'
         }
       >
         <Select id="env-from" value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -155,7 +87,7 @@ function NewEnvironmentForm({
           Cancel
         </Button>
         <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
-          Create Environment
+          Create
         </Button>
       </DialogFooter>
     </form>

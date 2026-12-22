@@ -41,6 +41,10 @@
   --info-soft: rgb(255 255 255 / 0.08);
   --canvas-dot: rgb(255 255 255 / 0.1);
   --edge: rgb(255 255 255 / 0.32);
+  /* A deploy's own lights, on the map: at work, live, failed. */
+  --work: #ff9f0a;
+  --live: #30d158;
+  --failed: #ff453a;
   /* Chart series, in this fixed order (validated for colour-blind separation, dataviz skill). */
   --series-1: #338ced;
   --series-2: #e76624;
@@ -100,6 +104,9 @@
   --info-soft: rgb(0 0 0 / 0.05);
   --canvas-dot: rgb(0 0 0 / 0.1);
   --edge: rgb(0 0 0 / 0.3);
+  --work: #ff9500;
+  --live: #34c759;
+  --failed: #ff3b30;
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
@@ -192,6 +199,7 @@
   --color-danger: var(--danger);
   --color-danger-strong: var(--danger-strong);
   --color-danger-soft: var(--danger-soft);
+  --color-work: var(--work);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-log-bg: var(--log-bg);
@@ -254,6 +262,7 @@
   --animate-closer: closer 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-farther: farther 220ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-sink: sink 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-confetti: confetti 900ms cubic-bezier(0.16, 0.8, 0.3, 1) forwards;
   --animate-check-draw: check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-label-in: label-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -412,6 +421,9 @@
   from { transform: translateY(6px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes sink {
+  to { transform: translateY(6px); opacity: 0; }
+}
 
 @layer base {
   html,
@@ -421,13 +433,25 @@
   /* The app fills the visible screen, not the one behind the browser's bars: on a phone the
      address bar comes and goes, and a folding phone changes size while it is open, so the layout
      follows the dynamic viewport and never scrolls sideways (ADR 0049). */
-  /* What the end of a page clears: air, and on a phone the places that float there. */
+  /* What the end of a page clears: air, and on a phone the places that float there, and the pill of
+     what waits for a deploy over them (changesPill.ts). Toasts come down as far as these allow. */
   :root {
     --foot: 96px;
+    --toasts: 24px;
+  }
+  @media (max-width: 64rem) {
+    :root:has(.changes-pill) {
+      --toasts: 80px;
+    }
   }
   @media (max-width: 47.99rem) {
     :root {
       --foot: calc(88px + env(safe-area-inset-bottom));
+      --toasts: calc(72px + env(safe-area-inset-bottom));
+    }
+    :root:has(.changes-pill) {
+      --foot: calc(144px + env(safe-area-inset-bottom));
+      --toasts: calc(128px + env(safe-area-inset-bottom));
     }
   }
   #root {
@@ -498,39 +522,340 @@
   }
 }
 
-/* A deploy in progress: a ring of light travels around the service card. */
-@property --ring-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
+/* The map (features/project). --zoom is how near it is, kept on it by Distance (ProjectCanvas.tsx):
+   its cards shrink as it moves away, and what is written on them stays large enough to read. */
+.map {
+  --zoom: 1;
 }
-.node-busy::before {
+.map-card {
+  position: relative;
+  border-radius: var(--radius-card);
+  transition: scale 220ms var(--ease-out-soft);
+}
+.map-card:active {
+  scale: 0.985;
+}
+.map-face {
+  --rim: var(--border);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 80px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px 0 18px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 calc(1px * max(1, 0.8 / var(--zoom))) var(--rim),
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 8px 24px -12px var(--card-shade);
+  transition: box-shadow 220ms var(--ease-out-soft);
+  -webkit-touch-callout: none;
+}
+@media (hover: hover) {
+  .map-card:hover .map-face {
+    --rim: var(--border-strong);
+    box-shadow:
+      0 0 0 calc(1px * max(1, 0.8 / var(--zoom))) var(--rim),
+      0 2px 4px rgb(0 0 0 / 0.05),
+      0 16px 36px -14px var(--card-shade);
+  }
+}
+.map-face:focus-visible,
+.map-volume:focus-visible::after {
+  outline: calc(2px * max(1, 0.8 / var(--zoom))) solid var(--fg);
+  outline-offset: calc(3px * max(1, 0.8 / var(--zoom)));
+}
+/* What is seen of a volume has its ring inside, clear of the card above it. */
+.map-volume:focus-visible {
+  outline: none;
+}
+.map-volume:focus-visible::after {
   content: '';
   position: absolute;
-  inset: -2px;
-  border-radius: 22px;
-  padding: 2px;
-  background: conic-gradient(from var(--ring-angle), transparent 0deg, var(--warning) 70deg, transparent 150deg, transparent 360deg);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: ring-spin 1.8s linear infinite;
+  inset: 20px 0 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  outline-offset: calc(-4px * max(1, 0.8 / var(--zoom)));
+}
+.map-logo {
+  --size: min(2.1, max(1, 0.6 / var(--zoom)));
+  width: calc(32px * var(--size));
+  height: calc(32px * var(--size));
+}
+.map-logo :is(img, span) {
+  width: calc(28px * var(--size));
+  height: calc(28px * var(--size));
+}
+.map-logo svg {
+  width: calc(24px * var(--size));
+  height: calc(24px * var(--size));
+}
+.map-face.is-off .map-logo {
+  opacity: 0.45;
+}
+.map-face.is-off .map-name {
+  color: var(--fg-muted);
+}
+.map-words {
+  min-width: 0;
+  flex: 1;
+}
+.map-name,
+.map-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 16 px, and 13 on the screen at least. */
+.map-name {
+  font-size: calc(16px * max(1, 0.8125 / var(--zoom)));
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* 13 px, and 12 on the screen at least. */
+.map-line {
+  padding-top: 0.25em;
+  font-size: calc(13px * max(1, 0.923 / var(--zoom)));
+  line-height: 1.25;
+}
+/* Near, a long name has two lines; so has what is wrong, and then the name has one. */
+.map[data-distance='near'] :is(.map-name:not(.is-short), .map-line.is-long) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.map-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms var(--ease-out-soft),
+    opacity 160ms ease-out;
+}
+.map-fold.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.map-state {
+  --size: min(2.4, max(1, 0.8 / var(--zoom)));
+  position: relative;
+  display: grid;
+  flex: none;
+  width: calc(16px * var(--size));
+  height: calc(16px * var(--size));
+  place-items: center;
+}
+.map-dot {
+  width: 50%;
+  height: 50%;
+  border-radius: 999px;
+  transition: scale 220ms var(--ease-out-soft);
+}
+.map-volume {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 53px;
+  align-items: center;
+  gap: 8px;
+  margin-top: -20px;
+  padding: 20px 20px 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  font-size: calc(13px * max(1, 0.923 / var(--zoom)));
+  transition: color 160ms var(--ease-out-soft);
+}
+.map-volume:hover {
+  color: var(--fg);
+}
+/* A line is only looked at: the ground under it is what is pressed. */
+.map .react-flow__edge {
   pointer-events: none;
 }
-@keyframes ring-spin {
-  to { --ring-angle: 360deg; }
+/* The ground's dots are for near: from afar the cards stand on nothing but the page. */
+.map .react-flow__background {
+  opacity: clamp(0, 2.5 * var(--zoom) - 1, 1);
+}
+/* Further away only the names are left, and dots where something is the matter; then the names alone,
+   11 px on the screen, and from afar the logos. */
+.map:is([data-distance='far'], [data-distance='names'], [data-distance='away']) {
+  & .map-fold {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  & .map-state:has(> .is-well):not([data-phase]),
+  & .map-volume > *,
+  & .map-pulse {
+    display: none;
+  }
+  & .map-card[data-trouble='danger'] .map-face {
+    --rim: var(--failed);
+  }
+  & .map-card[data-trouble='warning'] .map-face {
+    --rim: var(--work);
+  }
+}
+.map[data-distance='names'] {
+  & .map-face {
+    padding: 0 12px;
+  }
+  & .map-name {
+    font-size: calc(11px / var(--zoom));
+    text-align: center;
+  }
+  & :is(.map-logo, .map-state) {
+    display: none;
+  }
+}
+.map[data-distance='away'] {
+  & .map-face {
+    justify-content: center;
+    padding: 0;
+  }
+  & :is(.map-words, .map-state) {
+    display: none;
+  }
+}
+/* What a card says, on the ground that grows out of it (Approach.tsx): it keeps to its edges. */
+.card-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.card-face > * {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+}
+.card-face > .map-volume {
+  padding-top: 0;
+}
+/* A line that is lit is over the others, never over a card. */
+.map .react-flow__nodes {
+  position: absolute;
+  z-index: 2;
+}
+/* Picked up, it comes a little nearer. */
+.react-flow__node:is(.dragging, .is-held) .map-card {
+  scale: 1.02;
+}
+.react-flow__node:is(.dragging, .is-held) .map-face {
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    0 24px 48px -16px var(--card-shade);
+}
+.react-flow__node.is-new .map-card {
+  animation: map-new 420ms var(--ease-settle);
+}
+@keyframes map-new {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+/* A deploy on its card (DeployRing.tsx): the light, the ring that closes, and the check that takes the
+   dot's place once it has. */
+.deploy-ring {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  color: var(--work);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: calc(2px * max(1, 0.8 / var(--zoom)));
+  pointer-events: none;
+  transition: color 200ms ease-out;
+  animation: fade-in 320ms ease-out;
+}
+.deploy-closing {
+  stroke: var(--live);
+}
+.deploy-ring[data-phase='failed'] {
+  color: var(--failed);
+}
+.deploy-light {
+  animation: deploy-lap linear infinite;
+}
+@keyframes deploy-lap {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+/* Behind an open page there is nobody to see it. */
+:is([inert], .card-face) .deploy-ring {
+  display: none;
+}
+.map-check {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--live);
+  animation: pop 420ms 620ms var(--ease-settle) both;
+}
+.map-check path {
+  animation-delay: 640ms;
+}
+.map-state[data-phase='live'] .map-dot {
+  scale: 0;
+  transition: scale 120ms 560ms ease-in;
+}
+.map-state[data-phase='gone'] .map-check {
+  animation: fade-out 160ms ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deploy-ring,
+  .map-check {
+    display: none;
+  }
+  .map-state[data-phase='live'] .map-dot {
+    scale: 1;
+  }
 }
 
 /* Connections between services: a dashed, right-angled line ending in an arrowhead on the
    service being used. When it touches the selected or hovered service the dashes flow. */
+.connection-line,
+.connection-arrow {
+  /* A colour of its own rather than a see-through one: lines that run together stay as light as one. */
+  --line: color-mix(in srgb, var(--fg) 30%, var(--bg));
+  --thick: max(1, 0.8 / var(--zoom, 1));
+}
 .connection-line {
-  stroke-dasharray: 5 5;
+  stroke: var(--line);
+  stroke-width: calc(1.25px * var(--thick));
+  stroke-dasharray: calc(5px * var(--thick)) calc(5px * var(--thick));
+  transition: stroke 200ms ease-out;
+}
+.connection-arrow {
+  fill: var(--line);
+  scale: var(--thick);
+  transition: fill 200ms ease-out;
 }
 .connection-line.is-active {
+  stroke: var(--fg);
+  stroke-width: calc(1.5px * var(--thick));
   animation: connection-flow 0.8s linear infinite;
 }
+.connection-arrow.is-active {
+  fill: var(--fg);
+}
 @keyframes connection-flow {
-  to { stroke-dashoffset: -10; }
+  to { stroke-dashoffset: calc(10px * var(--thick)); }
 }
 
 /* A project's map on the projects page. */
@@ -557,13 +882,6 @@
 .react-flow {
   --xy-background-color: var(--bg);
   --xy-node-border-radius: var(--radius-card);
-}
-.react-flow__node:focus-visible {
-  outline: none;
-}
-.react-flow__node:focus-visible > div {
-  outline: 2px solid var(--fg);
-  outline-offset: 3px;
 }
 
 .select-chevron {
@@ -747,15 +1065,23 @@ html:active-view-transition-type(project-open, project-close) {
 .agent-mark { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08); }
 [data-theme='dark'] .agent-mark { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
 
-/* The canvas's cards glide to the places Arrange gives them (features/project/ProjectCanvas.tsx). */
+/* The canvas's cards glide to the places Arrange gives them, and one let go on another beside it
+   (features/project/ProjectCanvas.tsx). */
 .canvas-gliding .react-flow__node {
   transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+.is-settling .react-flow__node {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.react-flow__edges {
+  transition: opacity 280ms ease-out;
+}
 .canvas-gliding .react-flow__edges {
   opacity: 0;
+  transition-duration: 100ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .canvas-gliding .react-flow__node {
+  :is(.canvas-gliding, .is-settling) .react-flow__node {
     transition: none;
   }
 }

@@ -13,8 +13,9 @@ type layoutNode struct {
 }
 
 const (
-	layoutColumn = 360.0 // card width (292) and the gap between cards
-	layoutRow    = 250.0 // card height (about 190) and the gap between rows
+	// Even numbers of the map's dots (20), as is half a column: every card stands on them.
+	layoutColumn = 360.0 // a card is 280 wide
+	layoutRow    = 180.0 // and 80 high, 113 with a volume under it
 	// layoutMaxRow cards fit side by side before a level wraps onto a second line.
 	layoutMaxRow = 6
 )

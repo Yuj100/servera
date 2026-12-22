@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { api } from './api'
-import { shortDate } from './format'
+import { pluralize } from './format'
 import { keys } from './queries'
 import type { Deleted } from './types'
 
@@ -16,8 +16,10 @@ export function useWayBack(name: string | undefined): { says: string; confirmTex
   const hours = list.data?.keepHours
   if (hours === 0) return { says: 'It cannot be put back.', confirmText: name }
   if (hours === undefined) return { says: 'You can put it back later.' }
-  return { says: `You can put it back until ${shortDate(new Date(list.dataUpdatedAt + hours * 3_600_000).toISOString())}.` }
+  return { says: `You can put it back for ${span(hours)}.` }
 }
+
+const span = (hours: number) => (hours === 168 ? 'a week' : hours % 24 === 0 ? pluralize(hours / 24, 'day') : pluralize(hours, 'hour'))
 
 /** Ids this page deleted or put back itself: it has said so already. */
 const own = new Set<string>()

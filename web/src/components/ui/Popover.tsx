@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 export const PopoverRoot = RP.Root
 export const PopoverTrigger = RP.Trigger
 export const PopoverClose = RP.Close
+export const PopoverAnchor = RP.Anchor
 
 /** A floating panel with something in it: pickers with search, the one list, small feeds. */
 export function PopoverContent({

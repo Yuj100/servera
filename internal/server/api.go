@@ -1024,14 +1024,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						n.Next = &next
 					}
 					n.VariablesChanged = variablesChangedSince(vars, sv.ID, hashes[base.ID], base.CreatedAt)
-					now, then := configSections(inst.Config), configSections(base.Settings)
-					settingsChanged := !slices.Equal(pgPreloads(inst.Config), pgPreloads(base.Settings))
-					for _, k := range settingsSections {
-						settingsChanged = settingsChanged || now[k] != then[k]
-					}
-					n.SettingsChanged = settingsChanged
+					n.SettingsChanged = len(changedSections(sv, inst.Config, base.Settings)) > 0
 					// Only services with something waiting pay for the detailed count.
-					if n.VariablesChanged || settingsChanged {
+					if n.VariablesChanged || n.SettingsChanged {
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}

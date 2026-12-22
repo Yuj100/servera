@@ -5063,11 +5063,14 @@ export interface components {
             id: unknown;
         };
         DbWriteKeyRequest: {
+            changes?: components["schemas"]["RedisChange"][];
             key: string;
             /** @enum {string} */
-            op: "set" | "create" | "delete" | "expire";
+            op: "set" | "create" | "delete" | "expire" | "edit";
             /** Format: int64 */
             ttl?: number;
+            /** @enum {string} */
+            type?: "hash" | "list" | "set" | "zset";
             value?: string;
         };
         DeleteEnvironmentRequest: {
@@ -7023,6 +7026,13 @@ export interface components {
         RecoveryKitSavedResponse: {
             /** Format: date-time */
             kitSavedAt: string;
+        };
+        RedisChange: {
+            name?: string;
+            /** @enum {string} */
+            op: "set" | "add" | "remove";
+            value?: string;
+            was?: string;
         };
         RedisHealth: {
             findings: components["schemas"]["Finding"][];

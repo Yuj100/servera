@@ -60,12 +60,12 @@ install from an image bundle built on another machine and copied over
 (`--images servera.tar --version vX.Y.Z`, see [Installing](installation.md#servers-without-internet-access-or-a-public-address)).
 
 The installer hardens the host (firewall, unattended security upgrades, SSH keys only), sets up the
-hourly disk health check ([Disks](disks.md)), and prints the **setup token**.
+hourly disk health check ([Disks](disks.md)), and prints the link that creates the owner account.
 
 ## 5. The first ten minutes
 
-1. Open `https://servera.example.com`, create the owner with the setup token. The welcome steps
-   that follow cover the items below; anything skipped stays on Projects as a checklist.
+1. Open that link and create the owner. What you skip below and should not go without, the dashboard
+   says later by itself ([Is everything fine?](needs.md)).
 2. **Settings → Backups → Copies elsewhere → Set Up… → Hetzner Storage Box** (enable SSH support on the
    Storage Box in Robot first; a sub-account limited to one folder is best). Compare the host key's
    fingerprint with Robot's before you trust it ([backups](backups.md#copies-elsewhere)).

@@ -438,7 +438,7 @@ expect "project is gone" "" "$( "$CLI" list | grep "$PROJECT" || true)"
 if "$CLI" list | grep -c "$PROJECT" >/dev/null; then fail "project still listed"; fi
 # A deleted project releases its domains: a new project can take the same host name (a project
 # imported again, a domain moved between projects).
-"$CLI" init "$PROJECT-again" >/dev/null
+"$CLI" init -n "$PROJECT-again" >/dev/null
 "$CLI" add -s again >/dev/null
 "$CLI" domain "$DOMAIN" -s again >/dev/null || fail "the deleted project's domain $DOMAIN is still taken"
 echo "ok: a deleted project's domain can be used again"

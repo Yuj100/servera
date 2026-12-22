@@ -53,9 +53,13 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const running = runs.data?.runs.some((r) => r.status === 'running')
   const runNow = useMutation({
     mutationFn: async () => void (running ? await api.stopCron(service.id, environmentId) : await api.runCron(service.id, environmentId)),
-    // It says so itself: it opens in the list of runs as soon as it is recorded.
-    onSuccess: () => {
-      for (const ms of [200, 1000]) setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), ms)
+    // It says so itself: it opens in the list of runs as soon as it is recorded. Until the list has been
+    // read anew the button waits: a second press would be the opposite of the first.
+    onSuccess: async () => {
+      const read = () => qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) })
+      setTimeout(() => void read(), 1000)
+      await new Promise((done) => setTimeout(done, 200))
+      await read()
     },
   })
 

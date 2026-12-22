@@ -231,17 +231,20 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
   const { ctx } = useSettings()
   const [text, setText] = useState('')
   const [port, setPort] = useState('')
-  const { hostname } = readAddress(text)
+  const { hostname, port: end } = readAddress(text)
+  // That of a whole address is where visitors come to, not where the service listens.
+  const typedPort = /^[a-z]+:\/\//i.test(text.trim()) ? undefined : end
   const wrong = checkDomain(hostname) ?? (has.includes(hostname) ? 'This service has it already.' : undefined)
-  // A port at its end belongs in the field for it.
+  // A port at the end of a pasted address goes to the field for it. One that is typed stays until it is
+  // whole, which nobody knows before Add.
   const type = (typed: string) => {
     const { port: end } = readAddress(typed)
-    if (!end || /^[a-z]+:\/\//i.test(typed.trim())) return setText(typed)
+    if (!end || typed.length <= text.length + 1 || /^[a-z]+:\/\//i.test(typed.trim())) return setText(typed)
     setText(typed.replace(`:${end}`, ''))
     setPort(end)
   }
   const add = () =>
-    api.createDomain(ctx.node.service.id, ctx.environment.id, { hostname, targetPort: port ? Number(port) : undefined }).catch((e: unknown) => {
+    api.createDomain(ctx.node.service.id, ctx.environment.id, { hostname, targetPort: Number(port || typedPort) || undefined }).catch((e: unknown) => {
       throw isApiError(e) && e.message === 'already exists' ? new Error('It is in use already, by another service or in another environment. Remove it there first.') : e
     })
   return (

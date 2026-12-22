@@ -2,7 +2,7 @@ import { useId, useState, type ChangeEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { Form } from '@/components/ui/Form'
+import { Form, Wanted } from '@/components/ui/Form'
 import { Field, Input, Select, Textarea } from '@/components/ui/Input'
 import { addRows, NONE } from './edits'
 import { refusal } from './problem'
@@ -15,7 +15,7 @@ function Expiry({ id, amount, unit, onChange }: { id: string; amount: string; un
   return (
     <div className="flex gap-2">
       {unit !== 'never' && (
-        <Input id={id} aria-label="Amount" inputMode="numeric" className="tabular-nums" required value={amount} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''), unit)} />
+        <Input id={id} aria-label="Amount" inputMode="numeric" className="tabular-nums" value={amount} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''), unit)} />
       )}
       <Select id={unit === 'never' ? id : undefined} aria-label="Unit" value={unit} onChange={(e) => onChange(amount || '1', e.target.value as ExpiryUnit)}>
         {EXPIRY_UNITS.map((u) => (
@@ -27,6 +27,9 @@ function Expiry({ id, amount, unit, onChange }: { id: string; amount: string; un
     </div>
   )
 }
+
+/** Nothing, or none, would keep it for good, which is a choice of its own. */
+const wantsAmount = ({ amount, unit }: { amount: string; unit: ExpiryUnit }) => unit !== 'never' && !Number(amount) && 'Enter how long'
 
 const inMs = (amount: string, unit: ExpiryUnit) => Number(amount) * EXPIRY_UNITS.find((u) => u.value === unit)!.ms
 
@@ -98,7 +101,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
           </Field>
         )
       })}
-      <Field label="Expires after" htmlFor={`${id}e`}>
+      <Field label="Expires after" htmlFor={`${id}e`} wants={wantsAmount(expiry)}>
         <Expiry id={`${id}e`} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
       </Field>
       {write.isError && <ErrorState message={refusal(write.error)} />}
@@ -135,7 +138,9 @@ function SetExpiry({ serviceId, envId, hex, ttl, onClose }: { serviceId: string;
       className="flex flex-col gap-5"
       onSend={() => write.mutate({ op: 'expire', key: hex, ttl: inMs(expiry.amount, expiry.unit) }, { onSuccess: onClose })}
     >
-      <Expiry id={id} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
+      <Wanted wants={wantsAmount(expiry)}>
+        <Expiry id={id} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
+      </Wanted>
       {write.isError && <ErrorState message={refusal(write.error)} />}
       <DialogFooter>
         <DialogCancel onClick={onClose} />

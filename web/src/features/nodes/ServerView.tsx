@@ -309,10 +309,12 @@ function Takes({
   onFree?: () => void
 }) {
   const [all, setAll] = useState(false)
+  // Of a server that is away only the names are known, not what they take.
+  const headed = n.online || measure === 'disk'
   if (!contents) {
     // As many as there will be, where they will be.
     const count = measure === 'disk' ? n.volumes + 1 : n.services
-    return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && 'mt-[42px]')} />
+    return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
   }
   const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
   // Said above: nothing waits for it.
@@ -321,7 +323,7 @@ function Takes({
   const named = list.filter((t) => t.other !== 'rest')
   const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
   return (
-    <Group title={list.length > 0 && (n.online || measure === 'disk') && MEASURES.find((m) => m.id === measure)!.label}>
+    <Group title={list.length > 0 && headed && MEASURES.find((m) => m.id === measure)!.label}>
       {shown.map((t) => (
         <TakerRow key={t.key} taker={t} />
       ))}

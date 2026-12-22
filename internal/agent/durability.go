@@ -141,6 +141,17 @@ for d in $3; do
 done
 echo "$keep"; echo "$n"`
 
+// shipToScript notes beside the shipped files where they went ($2). When they went somewhere else than
+// now, they are taken back into the archive, to be shipped there too: a new storage has none of them,
+// and a base backup copied to it needs the WAL that came after it.
+const shipToScript = `mkdir -p "$1/.shipped" && cd "$1" || exit 1
+was=$(cat .shipped/.to 2>/dev/null)
+[ "$was" = "$2" ] && exit 0
+if [ -n "$was" ]; then
+  for f in .shipped/*; do [ ! -f "$f" ] || [ -e "${f#.shipped/}" ] || mv "$f" "${f#.shipped/}" || exit 1; done
+fi
+printf %s "$2" > .shipped/.to`
+
 // ShipWAL compresses the archive's complete segments, uploads archived WAL to off-site storage
 // (oldest first), moves shipped files to <archive>/.shipped and prunes what is no longer needed:
 // by the recovery window (WindowDays), by age (RetainDays, from older servers) or through a name
@@ -168,6 +179,12 @@ func (r *Runtime) ShipWAL(ctx context.Context, req protocol.ShipWALRequest) (*pr
 	}
 	if out, err := sh(compressWALScript, dir, "3000"); err == nil {
 		res.Compressed, _ = strconv.Atoi(strings.TrimSpace(out))
+	}
+	if req.Offsite != nil {
+		to := sha256.Sum256([]byte(req.Offsite.Place()))
+		if _, err := sh(shipToScript, dir, hex.EncodeToString(to[:8])); err != nil {
+			return nil, err
+		}
 	}
 	out, err := sh(`mkdir -p "$1/.shipped" && ls -1 "$1"`, dir)
 	if err != nil {

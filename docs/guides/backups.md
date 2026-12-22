@@ -102,8 +102,8 @@ Backups of the last 14 days are copied right away, with the logs that point-in-t
 Servera's own newest backup, and everything new as it comes. What fails is tried again every minute, and
 is shown in red here and on the database until it has arrived.
 
-**Changing the storage**: the last 14 days are copied to the new one. What is at the old one stays there,
-but Servera no longer counts on it; set the old one up again and its copies are found again.
+**Changing the storage**: the same goes to the new one. What is at the old one stays there, but Servera no
+longer counts on it; set the old one up again and its copies are found again.
 
 Everything is **encrypted on the server with [age](https://age-encryption.org) before it leaves**.
 The storage only sees ciphertext.

@@ -9,7 +9,7 @@ import { keys, useCancelDeployment, useDeploy, useRedeploy, useSetPublicVariable
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useCanDeploy } from '@/lib/workspace'
-import { imageOf, meantPublic, sameSettings, wasLive, wasStopped } from './deployment'
+import { imageOf, sameSettings, wasLive, wasStopped } from './deployment'
 import type { ServiceContext } from './ServicePage'
 
 /**
@@ -41,13 +41,12 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
     putBack: (d: Deployment) => redeploy.mutate({ id: d.id, rollback: true, serviceId: service.id }, { onSuccess: began }),
     /** One that was held back, as it is and without another look (ADR 0105): nothing is built. */
     anyway: (d: Deployment) => redeploy.mutate({ id: d.id, unchecked: true, serviceId: service.id }, { onSuccess: began }),
-    /** Says once and for good that everybody may read a key; then nothing holds the deployment back any more. */
-    publish: (d: Deployment) => {
-      const names = meantPublic(d)
+    /** Says once and for good that everybody may read a key; what was held back for it goes live. */
+    publish: (names: string[], held?: Deployment) => {
       setPublic.mutateAsync({ names, isPublic: true }).then(
         () => {
           toast(`${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} meant to be public`, { duration: 10_000, action: { label: 'Put Back', onClick: () => setPublic.mutate({ names, isPublic: false }) } })
-          run.anyway(d)
+          if (held) run.anyway(held)
         },
         () => {}, // said in a message of its own
       )
@@ -63,7 +62,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
    * is; `anyway`, whether it was held back and can still go live as it is. `beside` is what already
    * stands as a button next to the menu.
    */
-  const items = (d: Deployment, { newest, anyway, beside }: { newest: boolean; anyway: boolean; beside?: 'redeploy' | 'putBack' | 'cancel' | 'anyway' }): ReactNode => {
+  const items = (d: Deployment, { newest, anyway, beside }: { newest: boolean; anyway: boolean; beside?: 'redeploy' | 'putBack' | 'cancel' | 'anyway' | 'publish' }): ReactNode => {
     const busy = isInProgress(d.status)
     const live = d.status === 'active' || d.status === 'crashed'
     const past = !live && !busy && wasLive(d) && !wasStopped(d)

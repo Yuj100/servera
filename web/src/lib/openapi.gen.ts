@@ -4490,7 +4490,7 @@ export interface components {
             updates: number;
         };
         CheckedLeak: {
-            /** @description The version before shows it too, as far as could be told: it held nothing back. */
+            /** @description The version before shows the same value too: it held nothing back. */
             before?: boolean;
             /** @description The variable that holds it, or .git when the source code can be read. The value is never sent or saved. */
             name: string;
@@ -4506,7 +4506,7 @@ export interface components {
             broken?: boolean;
             /** @description Set when the page is not at the service's busiest address. */
             host?: string;
-            /** @description What the new version printed while a broken page was opened. */
+            /** @description What the new version printed while a broken page was opened. The values of its secrets are replaced by their names. */
             lines?: string[];
             /**
              * Format: int64

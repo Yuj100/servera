@@ -212,6 +212,9 @@ export function meantPublic({ check }: Deployment): string[] {
   return names.length > 2 || names.includes('.git') || check?.pages.some((p) => p.broken) ? [] : names
 }
 
+/** The secrets everybody can read of the version that serves, but for those meant to be public. */
+export const shownSecrets = ({ status, check }: Deployment, isPublic: string[] = []) => (status === 'active' ? (check?.leaks ?? []) : []).filter((l) => !isPublic.includes(l.name))
+
 /** Stopped by a person, and nothing took its place. */
 export const wasStopped = (d: Deployment) => d.status === 'removed' && d.statusDetail === 'stopped by user'
 

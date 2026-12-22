@@ -3000,7 +3000,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Stops exposing the volume to the service. 409 while the service is running. */
+        /** @description Stops exposing the volume to the service. 409 while the service runs with it. */
         delete: operations["deleteVolume"];
         options?: never;
         head?: never;

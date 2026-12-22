@@ -337,6 +337,16 @@ func (v Volume) waits(deployed time.Time) bool {
 	return v.NodeID == nil && v.CreatedAt.After(deployed)
 }
 
+// volumeWaits says whether a volume was added since the last deployment, so that nothing runs with it.
+func (s *Server) volumeWaits(ctx context.Context, id, serviceID, envID uuid.UUID) (bool, error) {
+	dep, err := s.pendingDeployment(ctx, serviceID, envID)
+	if err != nil || dep == nil {
+		return false, err
+	}
+	volumes, err := s.store.ServiceVolumes(ctx, serviceID, envID)
+	return slices.ContainsFunc(volumes, func(v Volume) bool { return v.ID == id && v.waits(dep.CreatedAt) }), err
+}
+
 // countAddedVolumes marks a service whose new volume waits for a deploy, as a changed setting does.
 func (n *canvasService) countAddedVolumes() {
 	running := n.Next

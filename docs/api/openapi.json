@@ -11038,7 +11038,7 @@
     },
     "/services/{serviceID}/volumes/{volumeID}": {
       "delete": {
-        "description": "Stops exposing the volume to the service. 409 while the service is running.",
+        "description": "Stops exposing the volume to the service. 409 while the service runs with it.",
         "operationId": "deleteVolume",
         "parameters": [
           {

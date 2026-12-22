@@ -569,6 +569,25 @@ func (g *gateway) state(name string) string {
 	return ""
 }
 
+// front is where the gateway takes the requests of the function an instance belongs to, "" for a
+// container it does not run.
+func (g *gateway) front(instance string) string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, f := range g.fns {
+		f.mu.Lock()
+		for _, in := range f.insts {
+			if in.name == instance && f.srv != nil {
+				addr := f.addr
+				f.mu.Unlock()
+				return addr
+			}
+		}
+		f.mu.Unlock()
+	}
+	return ""
+}
+
 // statuses reports every function the gateway fronts.
 func (g *gateway) statuses() []protocol.FunctionStatus {
 	g.mu.Lock()

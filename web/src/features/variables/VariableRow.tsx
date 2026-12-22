@@ -97,7 +97,18 @@ export function VariableRow({
       onPress={cell ? undefined : () => onOpen({ what: 'value' })}
       name={
         cell?.what === 'name' ? (
-          <RenameField from={v.key} cell={cell} names={names} onSave={onRename} onEscape={back} onClose={onClose} onRefused={(error, draft) => onRefused({ what: 'name', error, draft })} />
+          <RenameField
+            from={v.key}
+            cell={cell}
+            names={names}
+            onSave={(name, by) => {
+              onRename(name)
+              if (by === 'enter') follow(() => rowOf(name))
+            }}
+            onEscape={back}
+            onClose={onClose}
+            onRefused={(error, draft) => onRefused({ what: 'name', error, draft })}
+          />
         ) : (
           <NameText>{v.key}</NameText>
         )
@@ -364,7 +375,7 @@ function RenameField({
   from: string
   cell: Cell
   names: Set<string>
-  onSave: (name: string) => void
+  onSave: (name: string, by: 'enter' | 'leave') => void
   onEscape: () => void
   onClose: () => void
   onRefused: (why: string, draft: string) => void
@@ -385,7 +396,7 @@ function RenameField({
     const why = refusal(name, '') ?? (names.has(name) ? `${name} exists already` : null)
     if (why) return onRefused(why, name)
     over.current = true
-    onSave(name)
+    onSave(name, by)
   }
   useGone(() => finish('leave'))
   const pressed = usePressed()

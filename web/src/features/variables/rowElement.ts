@@ -1,3 +1,5 @@
+import { overlayOpen } from '@/lib/platform'
+
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The row of a variable on the page. */
@@ -23,8 +25,10 @@ export function follow(row: () => Element | null | undefined) {
   const end = performance.now() + 1000
   const step = () => {
     if (mine !== latest) return
-    const to = document.activeElement === document.body ? row() : null
-    if (to) inRow(to)?.focus({ preventScroll: true, focusVisible: byKey })
+    // Nothing has it, or only what the row stands in: a pane gets it from a question whose row is gone.
+    const to = overlayOpen() ? null : row()
+    const el = to && document.activeElement?.contains(to) ? inRow(to) : null
+    if (el !== document.activeElement) el?.focus({ preventScroll: true, focusVisible: byKey })
     if (performance.now() < end) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)

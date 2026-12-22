@@ -189,7 +189,6 @@ export function Variables({
   const rename = (from: string, to: string) => {
     close(from)
     markFresh([to])
-    follow(() => rowOf(to))
     edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) =>
       notSaved(`${from} was not renamed`, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to)),
     )
@@ -200,9 +199,11 @@ export function Variables({
     const row = rowOf(key)
     // The focus goes on with the row, or to the one that takes its place.
     const next = row?.nextElementSibling ?? row?.previousElementSibling
+    const goOn = () => follow(() => (!left ? rowOf(key) : next?.isConnected ? next : adder.current))
     if (left) await fold(row)
-    follow(() => (!left ? rowOf(key) : next?.isConnected ? next : adder.current))
+    goOn()
     await edit({ remove: [key] })
+    goOn() // a question stood over the list until now
     if (left) toast(`${key} deleted`, { duration: 10_000, action: back ? { label: 'Put Back', onClick: () => void edit(back).catch(refused) } : undefined })
   }
   const remove = (v: Variable) => {

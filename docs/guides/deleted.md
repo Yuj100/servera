@@ -1,4 +1,4 @@
-# Putting deleted things back
+# Recently deleted
 
 What you delete is kept for a week: projects, environments, services and volumes, with their data,
 settings, variables, domains and ports.

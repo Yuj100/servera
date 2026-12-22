@@ -1,4 +1,4 @@
-# The servera CLI
+# The command line
 
 `servera` deploys and operates apps and databases on your Servera installation from a terminal.
 Its commands and flags follow the Railway CLI, so `railway up` becomes `servera up`, `railway
@@ -61,7 +61,8 @@ CLI), check the terminal's name, its address and when it asked, and choose **All
 an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
 sessions, containers). A paired phone approves it too: in the Servera app,
-**Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
+**Settings → You → Agents and Tokens → Approve a Sign-In**, type the code and confirm with Face ID
+([iPhone and Mac apps](phones.md#approve-a-cli-sign-in)).
 
 An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
 <hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
@@ -131,7 +132,7 @@ watching, not the service.
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
-([multi-node guide](multi-node.md)).
+([Several servers](servers.md)).
 
 ## Services, databases, domains, volumes
 

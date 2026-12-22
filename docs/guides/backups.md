@@ -1,4 +1,4 @@
-# Backups and point-in-time recovery
+# Backups
 
 Every database Servera makes is backed up every day, and Postgres and MySQL can go back to any second.
 Two things are left to you: a storage elsewhere, so that losing the server does not lose the backups

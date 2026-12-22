@@ -1,4 +1,4 @@
-# A production server on Hetzner
+# A server at Hetzner
 
 The path from ordering a Hetzner dedicated server to the first project running on it. The general
 steps are in [Installing Servera](installation.md); this guide adds what is specific to Hetzner and
@@ -82,7 +82,7 @@ hourly disk health check ([Disks](disks.md)), and prints the link that creates t
 
 One project at a time, least critical first:
 
-1. **Import from Railway**: every environment, service, variable and domain comes along, and the
+1. **Move from Railway**: every environment, service, variable and domain comes along, and the
    databases with their data ([guide](import-from-railway.md)).
 2. **Check** each service on its generated `*.apps` address. Variables that point at public
    addresses still reach Railway until DNS moves; see the import guide.

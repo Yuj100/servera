@@ -1,4 +1,4 @@
-# Starting a project
+# Put an app online
 
 **+** at the top of any page (⇧⌘K, or the page `/new`) opens one field, with the ways to start under
 it. Type or paste what you have, or pick one. Servera creates the project, deploys what you chose and

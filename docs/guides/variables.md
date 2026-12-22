@@ -1,4 +1,4 @@
-# Variables and references
+# Variables
 
 A service's variables are encrypted at rest and set in its containers at deploy. They are listed
 under **Variables** on the service's page; **shared variables**, which every service of an environment

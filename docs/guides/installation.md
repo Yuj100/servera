@@ -1,6 +1,6 @@
-# Installing Servera on a server
+# Install Servera
 
-Servera runs on one Ubuntu server to start with; more nodes can be added later.
+Servera runs on one Ubuntu server to start with; more can be added later.
 
 ![The first deploy: the install command, the owner account, a template, and the app running](../images/first-deploy.gif)
 
@@ -98,7 +98,7 @@ no longer sends expiry warnings, and Servera renews certificates on its own.
 - **A Mac, a Windows PC or another Linux:** in an Ubuntu virtual machine
   ([Servera on your own computer](your-own-computer.md)).
 - **A machine joining an installation from behind a router:** `--join … --no-public-address`
-  ([multi-node guide](multi-node.md#a-machine-behind-a-router)).
+  ([Several servers](servers.md#a-machine-behind-a-router)).
 
 ### A first server with no public address: Cloudflare Tunnel
 
@@ -210,7 +210,7 @@ and reboots the machine to check that everything comes back on its own.
 `sudo /opt/servera/upgrade.sh` upgrades to the newest release (`--version <tag>` for another, or
 run the installer again): the control-plane database is backed up first, apps keep serving, and the
 upgrade rolls back automatically if the new version is not healthy. Settings → Updates says when a
-new release exists. See [Upgrading Servera](upgrading.md).
+new release exists. See [Updates](upgrading.md).
 
 ## Uninstalling
 

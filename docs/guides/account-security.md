@@ -1,4 +1,4 @@
-# Your account: two-step sign-in, password, where you are signed in
+# Your account
 
 **Settings → You** ([ADR 0034](../adr/0034-account-security.md)). The dashboard controls every
 server, database and secret of the installation, so its sign-in is worth a second step.
@@ -62,7 +62,7 @@ Agents, computers with the CLI and tokens are not in this list: they are under *
 
 ## In the Servera app
 
-The iPhone and Mac apps show the same settings under **Settings → Profile & security**. Changing the
+The iPhone and Mac apps show the same settings under **Settings → You**. Changing the
 password or setting up two-step sign-in first asks for your password, and a code when two-step
 sign-in is on; the app may then change them for ten minutes. The same goes for backups and sign-in
 providers ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)). **Sign Out Everywhere Else**

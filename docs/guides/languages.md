@@ -1,4 +1,4 @@
-# Languages: what runs, and what each needs
+# Languages
 
 Servera builds apps without configuration with [Railpack](builds.md), the builder Railway uses, so
 an app that deploys on Railway deploys here the same way. Every language below is checked end to end
@@ -93,7 +93,7 @@ scripts.
 ## Static sites
 
 - Detected by `index.html` at the root (or a `Staticfile`); served by Caddy on `$PORT`. To serve
-  a folder whatever else the repository holds, set the builder to **Static** and pick the folder
+  a folder whatever else the repository holds, set the builder to **Static files** and pick the folder
   ([builds](builds.md#static-sites)).
 - Single-page apps built with Vite are detected as Node apps and served the same way after the
   build.

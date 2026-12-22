@@ -1,4 +1,4 @@
-# HTTP logs and request metrics
+# Requests
 
 Every request that reaches a service through the edge proxy (Caddy) is recorded: method, path,
 status, response time, size, client IP, user agent and a request ID. From that, Servera shows
@@ -37,20 +37,20 @@ own log line leads straight to the request: `servera logs --http --request-id <i
 
 ## How it works and what is kept
 
-Caddy writes its access log as JSON to a unix socket shared with the node's agent
+Caddy writes its access log as JSON to a unix socket shared with the server's agent
 (`/run/servera-edge/access.sock`); it is not written to the proxy's container log. The agent
 attributes each request to a service through the routes it configured and keeps, **in memory**:
 
 | Data | Kept |
 |---|---|
-| Individual requests | the last 5,000 per service and environment, per node |
+| Individual requests | the last 5,000 per service and environment, per server |
 | Per-minute counts by status class and a latency histogram | 24 hours |
 
-The control plane asks every online node and merges the answers, because any node's edge can
-serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
+The control plane asks every online server and merges the answers, because any server's edge
+can serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
 1, 2.5, 5, 10 s) with linear interpolation, which is precise enough for alerting and trends.
 
-Limits, by design for now: restarting an agent clears its node's HTTP history, and nothing is
+Limits, by design for now: restarting an agent clears its server's HTTP history, and nothing is
 archived. Long-term request storage and alerting on these metrics are part of M7 (observability).
 Caddy's `soft_start` keeps the proxy serving if the agent is down; requests during that time are
 simply not recorded.

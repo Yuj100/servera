@@ -1,4 +1,4 @@
-# Alerts: notification channels, webhooks and monitors
+# Notifications and alerts
 
 Servera tells you when something needs attention:
 
@@ -81,7 +81,7 @@ Platform alerts are checked every minute and announced once when they start and 
 
 | Event | Fires when | Ends when |
 |---|---|---|
-| `node.offline` / `node.online` | a node's agent has been disconnected for 2 minutes | it reconnects |
+| `node.offline` / `node.online` | a server's agent has been disconnected for 2 minutes | it reconnects |
 | `node.disk_low` / `node.disk_ok` | less than 10% or 5 GB free | more than 15% and 7.5 GB free |
 | `node.memory_high` / `node.memory_ok` | more than 95% of memory used for 10 minutes | below 90% twice in a row |
 | `node.raid_degraded` / `node.raid_ok` | a software RAID array runs with fewer disks than it has (a disk failed or is being rebuilt) | every disk is back and in sync ([Disks](disks.md)) |
@@ -90,7 +90,7 @@ Platform alerts are checked every minute and announced once when they start and 
 
 Alerts that are open are in [the list of what needs you](needs.md). Their state is stored, so a restart
 of the control plane does not repeat or lose them. `scripts/notifications-test.sh` proves email,
-Telegram, Slack and webhook delivery, the disk alert and a node going offline and back.
+Telegram, Slack and webhook delivery, the disk alert and a server going offline and back.
 
 ## Webhooks
 

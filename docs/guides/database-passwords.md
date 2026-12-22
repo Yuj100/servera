@@ -1,4 +1,4 @@
-# Rotating a database password
+# Database passwords
 
 Servera can replace the password of a database created from its templates (PostgreSQL, MySQL,
 Redis/Valkey, MongoDB) without manual steps, the equivalent of Railway's *reset database password*.

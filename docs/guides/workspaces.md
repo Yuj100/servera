@@ -1,4 +1,4 @@
-# Workspaces
+# People and workspaces
 
 A workspace holds projects and the people who work on them. An installation starts with one,
 **Personal**, and someone who works alone never needs another or anyone in it: nothing asks. Make
@@ -57,10 +57,9 @@ An installation that only runs [on your own computer](your-own-computer.md) has 
 the link would open nowhere else.
 
 The link is not the only way in for someone who already has an account: their open invitations wait
-at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
-decline button, and signing in through an identity provider joins them on its own
-([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a revoked
-one.
+at the top of the workspace menu, as **Join** and the workspace's name, and signing in through an
+identity provider joins them on its own ([sign-in](sign-in.md)). A declined invitation leaves the
+workspace's list, like a revoked one.
 
 An invitation that waits is in the same list. Its ⋯ menu says when it ends, and has **New Link** (the
 one before stops working) and **Revoke**. A person's ⋯ menu is where owners and admins change their

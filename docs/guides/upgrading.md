@@ -1,4 +1,4 @@
-# Upgrading Servera
+# Updates
 
 Servera releases are versioned container images (`ghcr.io/servera-build/servera-server` and
 `servera-agent`, `linux/amd64` and `linux/arm64`, signed with cosign) built by the release workflow
@@ -128,22 +128,22 @@ Running the installer again (`install.sh --version …`) does the same.
 **From the 0.1.0 release candidates**, run the installer again instead of `upgrade.sh`: their
 upgrade script cannot take over the new stack definition.
 
-## Upgrade worker nodes
+## Upgrade the other servers
 
-On each additional node, after the control plane:
+On each additional server, after the control plane's:
 
 ```bash
 sudo /opt/servera/upgrade.sh --agent-only
 ```
 
-The agent and the node's stack definition are switched; the agent must reconnect within 3 minutes,
+The agent and the server's stack definition are switched; the agent must reconnect within 3 minutes,
 otherwise the previous ones come back. Agents of the previous version keep working with the new
-control plane, so nodes can be upgraded one at a time.
+control plane, so servers can be upgraded one at a time.
 
 **An installation built from source** (`--build`) has no images in a registry: each server builds
 its own, Servera's PostgreSQL images included, tagged with the version it was built from. Upgrade
 every server, the control plane's first, by running the installer again on each with `--build` and
-the same `--ref` (a worker node with its `--join` and `--node-token`). Give a full commit hash rather
+the same `--ref` (an additional server with its `--join` and `--node-token`). Give a full commit hash rather
 than a branch: a branch that moves while the servers build gives them different versions. Until a server is rebuilt, new
 databases cannot be placed on it: it does not have the new version's PostgreSQL images, and
 Servera's own images are never pulled from a public registry.
@@ -182,9 +182,9 @@ The installer does this automatically when `cosign` is installed.
    schema, tests the hand-over to a newer upgrade script, an edge restart (the app may go at most
    3 s without an answer, measured from request to request), an edge recreated outside an
    upgrade, and a rollback.
-3. **Regression**: `scripts/regression.sh` on the dev stack with node 2 and node 3 runs every
+3. **Regression**: `scripts/regression.sh` on the dev stack with a second and a third server runs every
    end-to-end test the release needs, each in the conditions it was written for (two-server tests
-   with node 3 out of placement, takeover with all three, a pause for the sign-in limit), and prints
+   with the third out of placement, takeover with all three, a pause for the sign-in limit), and prints
    one summary. The templates run in CI (`templates.yml`, every night and by hand).
 4. **Release notes**: rename `## Unreleased` in `CHANGELOG.md` to the version and date, with
    **Upgrade notes** when anyone has to do something: an installation that updates itself then leaves

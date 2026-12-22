@@ -93,7 +93,7 @@ as Railway does. Values in the file win over the service settings for that deplo
 
 | Key | Effect |
 |---|---|
-| `build.builder` | `RAILPACK` (also `NIXPACKS`), or `DOCKERFILE` (Railway has no static builder; set **Static** in the service settings) |
+| `build.builder` | `RAILPACK` (also `NIXPACKS`), or `DOCKERFILE` (Railway has no static builder; set **Static files** in the service's Settings → Source → Advanced) |
 | `build.buildCommand`, `build.dockerfilePath` | as in the service's build settings |
 | `deploy.startCommand`, `preDeployCommand` (string or list, joined with `&&`) | as in the deploy settings |
 | `deploy.healthcheckPath`, `healthcheckTimeout` | health check (Servera's own `healthcheckCommand` and `liveness` are set in the dashboard or `servera.ts`) |
@@ -119,8 +119,7 @@ sets up a repository, an image or a new function with its schedule) behaves as o
   never started over it.
 
 **Run Now** on the cron job's overview (or `servera cron run`) starts a run outside the schedule with
-the same rules; its output is in the deployment's logs. The overview and the canvas show a cron job
-as **Scheduled**, with when it runs.
+the same rules; its output is in the deployment's logs. The Overview says when it runs next.
 
 ## servera.json
 

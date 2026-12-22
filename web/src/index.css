@@ -597,7 +597,7 @@
   flex: 1;
 }
 /* Only two lines of words need to keep that far from the dot: a single one has room for an address. */
-.map-card:not([data-trouble]) .map-words {
+.map[data-distance='near'] .map-card:not([data-trouble]) .map-words {
   margin-right: -10px;
 }
 .map-name,
@@ -620,13 +620,21 @@
   font-size: calc(13px * max(1, 0.923 / var(--zoom)));
   line-height: 1.25;
 }
-/* Near, a long name has two lines; so has what is wrong, and then the name has one. */
-.map[data-distance='near'] :is(.map-name:not(.is-short), .map-line.is-long) {
+/* Near, a long name has two lines; so has what is wrong, and then the name has one. Further away it
+   keeps them as long as it is alone on its card and the card is tall enough. */
+.map[data-distance='near'] :is(.map-name:not(.is-short), .map-line.is-long),
+.map[data-distance='middle'] .map-name:has(+ .map-fold:not(.is-open)),
+.map[data-distance='far'] .map-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
   white-space: normal;
+}
+.map[data-distance='near'] :is(.map-name, .map-line) {
+  overflow-wrap: anywhere;
+}
+.map[data-distance='far'] .map-name {
+  line-height: 1.1;
 }
 .map-fold {
   display: grid;
@@ -683,7 +691,7 @@
 }
 /* Further away only the names are left, and dots where something is the matter; then the names alone,
    11 px on the screen, and from afar the logos. */
-.map:is([data-distance='far'], [data-distance='names'], [data-distance='away']) {
+.map:is([data-distance='far'], [data-distance='further'], [data-distance='names'], [data-distance='away']) {
   & .map-fold {
     grid-template-rows: 0fr;
     opacity: 0;

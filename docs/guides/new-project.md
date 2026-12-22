@@ -36,6 +36,7 @@ The first line under the field says what Enter does.
 | `wordpress`, `analytics`, `notion` | deploys the template of that name, or one that does that work |
 | a whole Compose file, or a link to one | imports its services |
 | `every night at 2`, `weekdays at 8`, `*/15 * * * *` | asks what to run, and runs it then |
+| one other word, such as `frobnicator` | runs the image of that name |
 | `a booking page for a barber shop` | copies a prompt for your agent |
 
 The arrow keys move through the list, and Escape goes one step back; on `/new` so does the browser's

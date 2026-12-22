@@ -217,6 +217,8 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
   // What is waited for, while it waits.
   const waits = d.status === 'waiting' || d.status === 'moving' ? waitsFor(d) : ''
   const says = problem?.title ?? word.label
+  // A change is seen; what it says as the page opens is simply there.
+  const [first] = useState(says)
   return (
     <header className="grid max-h-[50%] shrink-0 grid-cols-[36px_1fr] gap-x-2 overflow-y-auto px-3 pt-2 pb-3 sm:px-4">
       <span className="flex h-9 items-center justify-center">
@@ -225,7 +227,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
           <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className="animate-label-in">
+            <span key={says} role="status" className={cn(says !== first && 'animate-label-in')}>
               {says}
             </span>
             {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}

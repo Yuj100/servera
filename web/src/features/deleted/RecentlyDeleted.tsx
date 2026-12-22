@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
 import { bytes, relativeTime, shortDate } from '@/lib/format'
 import { keys } from '@/lib/queries'
@@ -102,15 +103,17 @@ const DAY = 86_400_000
 
 function Row({ item, named, left, busy, disabled, onPutBack, onEnd }: { item: Deleted; named: boolean; left: number; busy: boolean; disabled: boolean; onPutBack: () => void; onEnd: () => void }) {
   const { icon: Icon, word } = KINDS[item.kind]
+  const near = left < 3 * DAY
   return (
     <li className="flex h-13 items-center gap-3">
       <Icon className="size-5 shrink-0 stroke-[1.75] text-fg-muted" aria-label={word} />
       <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
         <span className="truncate text-body font-medium">{item.name}</span>
-        {named && item.kind !== 'project' && <span className="min-w-0 shrink-[3] truncate text-caption text-fg-subtle">{item.project}</span>}
+        {/* A phone has room for one more word, and when it goes is the one that matters. */}
+        {named && item.kind !== 'project' && <span className={cn('min-w-0 shrink-[3] truncate text-caption text-fg-subtle', near && 'max-sm:hidden')}>{item.project}</span>}
       </span>
       {/* When it goes is worth a word only once it is near. */}
-      {left < 3 * DAY && <span className="shrink-0 text-caption text-warning">{left < DAY ? 'Last day' : `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`}</span>}
+      {near && <span className="shrink-0 text-caption text-warning">{left < DAY ? 'Last day' : `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`}</span>}
       <Button size="sm" loading={busy} disabled={disabled} onClick={onPutBack}>
         Put Back
       </Button>

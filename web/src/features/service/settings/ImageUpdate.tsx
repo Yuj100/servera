@@ -19,7 +19,7 @@ function short(d: string) {
 
 /**
  * The tag has a newer image: Update deploys it. A database restarts on it after the checks of ADR
- * 0027, so it asks first. With an update window (ADR 0053) it says when that takes it.
+ * 0027, so it asks first.
  */
 export function NewerImageRow() {
   const { ctx, config, canEdit } = useSettings()
@@ -51,14 +51,9 @@ export function NewerImageRow() {
       <SettingRow
         id="update"
         title="Newer image"
-        hint={`Found ${relativeTime(update.foundAt)}`}
+        hint={`Found ${relativeTime(update.foundAt)}.${auto ? ` It is deployed by itself ${auto === 'now' ? 'within minutes' : `on ${auto}`}.` : ''}`}
         problem={asking ? undefined : problem}
-        value={
-          <>
-            {change}
-            {auto && ` · ${auto === 'now' ? 'within minutes' : auto}`}
-          </>
-        }
+        value={change}
       >
         {canEdit && (
           <Button size="sm" loading={apply.isPending && !asking} onClick={() => (isDatabase ? setAsking(true) : apply.mutate())}>

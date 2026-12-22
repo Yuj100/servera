@@ -1,10 +1,22 @@
 import * as RP from '@radix-ui/react-popover'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 export const PopoverRoot = RP.Root
-export const PopoverTrigger = RP.Trigger
 export const PopoverAnchor = RP.Anchor
+
+/** Opens it, or closes it. A double click is one press. */
+export function PopoverTrigger({ onClick, ...props }: ComponentProps<typeof RP.Trigger>) {
+  return (
+    <RP.Trigger
+      {...props}
+      onClick={(e) => {
+        onClick?.(e)
+        if (e.detail > 1) e.preventDefault()
+      }}
+    />
+  )
+}
 
 /** A floating panel with something in it: pickers with search, the one list, small feeds. */
 export function PopoverContent({

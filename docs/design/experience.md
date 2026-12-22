@@ -121,7 +121,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 - **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state
   control, the account.
 - **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
-  home an arrow back stands in the logo's place.
+  home an arrow back stands in the logo's place. With a service open there is no room for the path: an
+  environment that is not the usual one then stands small under the service's name.
 - **A page has no title of its own**: the bar names it.
 
 **Search** finds every project, service, page and setting, and does what can be done to them. It is

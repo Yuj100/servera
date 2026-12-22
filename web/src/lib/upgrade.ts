@@ -167,7 +167,7 @@ export interface AutoRow {
 export function autoRow(v: VersionInfo, u: UpgradeInfo, now = new Date()): AutoRow {
   const { auto, plan } = u
   if (!auto) return { value: 'Off' }
-  const window = describeWindow(auto.window).replace(/^Mon, Tue, Wed, Thu, Fri\b/, 'Weekdays').replace(/^Sat, Sun\b/, 'Weekends')
+  const window = describeWindow(auto.window)
   const cut = window.search(/, \d/)
   const row: AutoRow = cut < 0 ? { value: window } : { value: window.slice(0, cut), hours: window.slice(cut) }
   if (!v.checkEnabled) return { ...row, note: 'It cannot, because checks for updates are off.', tone: 'warning' }

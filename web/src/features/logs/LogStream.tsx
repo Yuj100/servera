@@ -265,7 +265,7 @@ export function LineShapes({ stacked = false }: { stacked?: boolean }) {
 function Nothing({ searched, chosen, go }: { searched: boolean; chosen: boolean; go: Go }) {
   return (
     <EmptyState
-      className="flex-1 pb-(--foot)"
+      className="flex-1 pb-48"
       title={searched ? 'Nothing matches' : chosen ? 'Nothing was written then' : 'Nothing written yet'}
       action={
         searched ? (
@@ -281,7 +281,7 @@ function Nothing({ searched, chosen, go }: { searched: boolean; chosen: boolean;
 /** The server did not answer, or the search is not one it can read. */
 export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: () => void; onClear?: () => void }) {
   if (onClear && isApiError(error) && error.status >= 400 && error.status < 500) {
-    return <EmptyState className="flex-1 pb-(--foot)" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
+    return <EmptyState className="flex-1 pb-48" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
   }
-  return <PageError className="flex-1 pb-(--foot)" message={errorMessage(error)} onRetry={onRetry} />
+  return <PageError className="flex-1 pb-48" message={errorMessage(error)} onRetry={onRetry} />
 }

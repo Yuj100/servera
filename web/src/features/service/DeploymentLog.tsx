@@ -1,7 +1,6 @@
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/cn'
 import { absoluteTime, clockTime } from '@/lib/format'
-import { still } from '@/lib/motion'
 import type { DeploymentLogLine } from '@/lib/types'
 import { LinesFoot } from '../logs/LinesFoot'
 
@@ -66,13 +65,7 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
               <Lines key={i} lines={shown} from={i * CHUNK} to={Math.min(shown.length, (i + 1) * CHUNK)} needle={needle} />
             ))}
       </div>
-      <LinesFoot
-        away={!follow && shown.length > 0}
-        onNewest={() => {
-          const el = scroller.current
-          el?.scrollTo({ top: el.scrollHeight, behavior: still() ? 'auto' : 'smooth' })
-        }}
-      />
+      <LinesFoot away={!follow && shown.length > 0} onNewest={() => setFollow(true)} />
     </div>
   )
 }

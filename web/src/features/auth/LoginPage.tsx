@@ -7,9 +7,10 @@ import { useSignInOptions } from '@/lib/signIn'
 import { AuthLayout, QuietButton } from './AuthLayout'
 import { DoorForm } from './DoorForm'
 import { useEnter } from './enter'
+import { LockedOut } from './LockedOut'
 import { SecondStep } from './SecondStep'
 import { SignInButtons } from './SignInButtons'
-import { checkEmail, checkPassword } from './words'
+import { checkEmail, checkPassword, troubleOf } from './words'
 
 /** Signing in to a protected domain (ADR 0058) goes on through the server, not the dashboard. */
 const isEdge = (path?: string) => !!path?.startsWith('/api/edge/')
@@ -22,7 +23,9 @@ export function LoginPage() {
   const options = useSignInOptions()
   // Someone who is signed in goes on: they came by an old bookmark, or signed in in another tab.
   const already = useQuery({ queryKey: keys.signedIn, queryFn: () => api.me().catch(() => null), gcTime: 0 })
-  const goesOn = !!already.data && !isEdge(redirect)
+  // Whoever signs in on this page has their own way in, which a second look must not cut short.
+  const [entering, setEntering] = useState(false)
+  const goesOn = !!already.data && !entering && !isEdge(redirect)
   useEffect(() => {
     if (goesOn) void navigate({ href: redirect ?? '/', replace: true })
   }, [goesOn, navigate, redirect])
@@ -32,19 +35,26 @@ export function LoginPage() {
   const [back, setBack] = useState<string>()
   // With providers only, the password is the administrators' way in, folded away.
   const [password, setPassword] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
-  const signedIn = () =>
-    isEdge(redirect)
-      ? // The page is on its way out: whoever waits for this keeps waiting until it is gone.
-        new Promise<void>(() => window.location.assign(redirect!))
-      : enter(redirect ?? '/')
+  const signedIn = async () => {
+    setEntering(true)
+    // The page is on its way out: whoever waits for this keeps waiting until it is gone.
+    if (isEdge(redirect)) return new Promise<void>(() => window.location.assign(redirect!))
+    return enter(redirect ?? '/').catch((err: unknown) => {
+      setEntering(false)
+      throw err
+    })
+  }
 
   // Fetched, not pending: what is typed here outlives a second look when the window gets the focus back.
   if (!options.isFetched || !already.isFetched || goesOn) return <AuthLayout />
+  if (forgot) return <LockedOut lost="password" email={email} onBack={() => setForgot(false)} />
   if (challenge) {
     return (
       <SecondStep
         challenge={challenge}
+        email={email}
         onSignedIn={signedIn}
         onBack={(why) => {
           setBack(why)
@@ -53,7 +63,7 @@ export function LoginPage() {
       />
     )
   }
-  const { providers = [], providersOnly = false } = options.data ?? {}
+  const providersOnly = options.data?.providersOnly ?? false
   return (
     <AuthLayout
       title="Sign In to Servera"
@@ -74,6 +84,10 @@ export function LoginPage() {
             ]}
             button="Sign In"
             trouble={back ? { field: 'password', text: back } : undefined}
+            explain={(err) => {
+              const t = troubleOf(err)
+              return t.field === 'password' ? { ...t, way: { label: 'Forgot it?', go: () => setForgot(true) } } : t
+            }}
             send={async (v) => {
               setEmail(v.email.trim())
               const r = await api.login({ email: v.email.trim(), password: v.password })
@@ -82,10 +96,10 @@ export function LoginPage() {
             }}
           />
         )}
-        {providers.length > 0 && <SignInButtons redirect={redirect ?? '/'} auto={!refused} />}
-        {providersOnly && !password && (
+        {!(providersOnly && password) && <SignInButtons redirect={redirect ?? '/'} auto={!refused} />}
+        {providersOnly && (
           <div className="flex justify-center">
-            <QuietButton onClick={() => setPassword(true)}>Use a Password</QuietButton>
+            <QuietButton onClick={() => setPassword(!password)}>{password ? 'Back' : 'Use a Password'}</QuietButton>
           </div>
         )}
       </div>

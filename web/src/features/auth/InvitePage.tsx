@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { api, isApiError } from '@/lib/api'
 import { keys } from '@/lib/queries'
@@ -9,6 +10,7 @@ import { setCurrentWorkspace } from '@/lib/workspace'
 import { AuthLayout, EmailAddress } from './AuthLayout'
 import { DoorForm } from './DoorForm'
 import { useEnter } from './enter'
+import { once } from './once'
 import { SignInButtons } from './SignInButtons'
 import { checkName, checkNewPassword, troubleOf } from './words'
 
@@ -52,6 +54,7 @@ export function InvitePage({ token }: { token: string }) {
     }
     return troubleOf(err)
   }
+  const [one] = useState(once)
   const joining = useMutation({
     mutationFn: () => join(),
     // The page shows a failure itself.
@@ -107,7 +110,7 @@ export function InvitePage({ token }: { token: string }) {
   if (user && mine) {
     return (
       <AuthLayout title={title} line={line}>
-        <Button variant="primary" size="lg" className="w-full" loading={joining.isPending} onClick={() => joining.mutate()}>
+        <Button variant="primary" size="lg" className="w-full" loading={joining.isPending} onClick={() => void one(() => joining.mutateAsync())}>
           Join
         </Button>
         {joining.isError && (
@@ -125,7 +128,10 @@ export function InvitePage({ token }: { token: string }) {
         title={title}
         line={
           <>
-            {line} You are signed in as <EmailAddress>{user.email}</EmailAddress>.
+            {line}
+            <span className="mt-1 block">
+              You are signed in as <EmailAddress>{user.email}</EmailAddress>.
+            </span>
           </>
         }
       >

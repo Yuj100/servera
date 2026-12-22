@@ -71,8 +71,9 @@ the dashboard.
 
 ## Locked out
 
-On the control plane's server (whoever can run commands there already has the server and its secret
-key, so this opens nothing new):
+The sign-in page has the command with your address in it: **Forgot it?** after a wrong password, and
+**Lost Your Codes?** under **Use a Recovery Code**. It runs on the control plane's server (whoever can
+run commands there already has the server and its secret key, so this opens nothing new):
 
 ```bash
 # Lost the phone and the recovery codes: two-step sign-in off, signed out everywhere.

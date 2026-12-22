@@ -1,14 +1,15 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { OtpInput } from '@/components/ui/OtpInput'
 import { api, errorMessage } from '@/lib/api'
 import { AuthLayout, QuietButton } from './AuthLayout'
 import { DoorForm } from './DoorForm'
+import { LockedOut } from './LockedOut'
 import { troubleOf } from './words'
 
 /** The second step of signing in: six digits that go by themselves, or a recovery code. */
-export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: string; onSignedIn: () => Promise<void>; onBack: (why?: string) => void }) {
-  const [recovery, setRecovery] = useState(false)
+export function SecondStep({ challenge, email, onSignedIn, onBack }: { challenge: string; email: string; onSignedIn: () => Promise<void>; onBack: (why?: string) => void }) {
+  const [by, setBy] = useState<'app' | 'recovery' | 'neither'>('app')
   const [code, setCode] = useState('')
   const send = async (code: string) => {
     await api.loginTwoStep({ challenge, code })
@@ -29,21 +30,8 @@ export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: strin
       ranOut(err)
     },
   })
-  const other = (
-    <div className="mt-6 flex justify-center gap-4">
-      <QuietButton onClick={() => onBack()}>Back</QuietButton>
-      <QuietButton
-        onClick={() => {
-          setRecovery(!recovery)
-          setCode('')
-          verify.reset()
-        }}
-      >
-        {recovery ? 'Use the App’s Code' : 'Use a Recovery Code'}
-      </QuietButton>
-    </div>
-  )
-  if (recovery) {
+  if (by === 'neither') return <LockedOut lost="codes" email={email} onBack={() => onBack()} />
+  if (by === 'recovery') {
     return (
       <AuthLayout title="Use a Recovery Code">
         <DoorForm
@@ -68,10 +56,14 @@ export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: strin
             return t.field === 'code' ? { ...t, text: 'This code is not right, or it was used before.' } : t
           }}
         />
-        {other}
+        <Ways>
+          <QuietButton onClick={() => setBy('app')}>Back</QuietButton>
+          <QuietButton onClick={() => setBy('neither')}>Lost Your Codes?</QuietButton>
+        </Ways>
       </AuthLayout>
     )
   }
+  const trouble = verify.error && troubleOf(verify.error)
   return (
     <AuthLayout title="Enter Your Code" line="Six digits from your authenticator app.">
       <OtpInput
@@ -79,7 +71,7 @@ export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: strin
         autoFocus
         value={code}
         busy={verify.isPending}
-        invalid={verify.isError && code === ''}
+        invalid={trouble?.field === 'code'}
         describedBy="door-code-error"
         onChange={(v) => {
           setCode(v)
@@ -89,9 +81,22 @@ export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: strin
       />
       {/* The line keeps its height, so that a wrong code moves nothing. */}
       <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-balance text-danger">
-        {verify.isError && troubleOf(verify.error).text}
+        {trouble?.text}
       </p>
-      {other}
+      <Ways>
+        <QuietButton onClick={() => onBack()}>Back</QuietButton>
+        <QuietButton
+          onClick={() => {
+            setBy('recovery')
+            setCode('')
+            verify.reset()
+          }}
+        >
+          Use a Recovery Code
+        </QuietButton>
+      </Ways>
     </AuthLayout>
   )
 }
+
+const Ways = ({ children }: { children: ReactNode }) => <div className="mt-6 flex justify-center gap-4">{children}</div>

@@ -43,6 +43,8 @@ describe('the line of a card', () => {
     const next = deployment({ id: 'next' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'deploying' } }))?.since).toBe('2026-01-01T10:00:00Z')
     expect(cardLine(service({ next, state: { is: 'online', doing: 'queued' } }))).toEqual({ text: 'Queued', tone: 'work', since: undefined })
+    const held = { ...next, statusDetail: 'Waiting for Postgres' }
+    expect(cardLine(service({ next: held, state: { is: 'online', doing: 'queued' } }))).toEqual({ text: 'Waiting for Postgres', tone: 'work' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'waiting' } }))).toEqual({ text: 'Waiting for Checks', tone: 'work', since: undefined })
   })
 

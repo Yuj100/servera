@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
 import { CARD_HEIGHT, NODE_WIDTH } from './canvasLayout'
 import type { Moment } from './deployMoment'
+import { LAP, rays } from './light'
 import { MapContext } from './mapContext'
 
 /** The card's edge, a hair outside it, drawn against the clock: a dash that starts at the light's head
@@ -10,20 +11,6 @@ const EDGE = (() => {
   return `M${l + c} ${t}A${c} ${c} 0 0 0 ${l} ${t + c}V${b - c}A${c} ${c} 0 0 0 ${l + c} ${b}H${r - c}A${c} ${c} 0 0 0 ${r} ${b - c}V${t + c}A${c} ${c} 0 0 0 ${r - c} ${t}Z`
 })()
 
-const TAIL = 0.3
-const LAP = 2800
-
-/**
- * A line cannot fade along its length, so the light is many: each shorter and further back than the one
- * below it, adding a little strength. Together they rise softly at the head and trail off behind it.
- */
-const rays = (lines: number) =>
-  Array.from({ length: lines }, (_, i) => {
-    const strength = (i + 0.5) / lines
-    const start = 0.014 * strength
-    const length = TAIL * (1 - strength ** 0.6)
-    return { dash: `0 ${start} ${length} ${1 - start - length}`, opacity: 0.96 / (lines - 0.96 * i) }
-  })
 const fine = rays(20)
 /** From further away, and with many at once: a third of the work, and the same light. */
 const plain = rays(7)

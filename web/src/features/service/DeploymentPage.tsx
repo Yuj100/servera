@@ -7,7 +7,7 @@ import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
-import { PageError } from '@/components/ui/EmptyState'
+import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
 import { LinkButton } from '@/components/ui/LinkButton'
@@ -84,7 +84,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
       <Closer title="" onClose={onClose}>
         {alone.error &&
           (isApiError(alone.error) && alone.error.status === 404 ? (
-            <PageError title="There is no such deployment" className="h-full" />
+            <EmptyState title="This deployment is not here" description="It may have been deleted." action={<Button onClick={onClose}>All Deployments</Button>} className="h-full" />
           ) : (
             <PageError title="This deployment could not be read" message={errorMessage(alone.error)} onRetry={onRetry} className="h-full" />
           ))}
@@ -212,7 +212,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
   const tone = problem ? 'danger' : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)
   // What is waited for, while it waits.
-  const waits = d.status === 'waiting' || d.status === 'moving' ? waitsFor(d) : ''
+  const waits = word.busy ? waitsFor(d) : ''
   const says = problem?.title ?? word.label
   return (
     <header className="grid max-h-[50%] shrink-0 grid-cols-[36px_1fr] gap-x-2 overflow-y-auto px-3 pt-2 pb-3 sm:px-4">
@@ -285,7 +285,7 @@ function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fi
       <FixButton ctx={ctx} d={d} fix={fix} actions={actions} />
       {/* What a running one printed is in the service's log, not in its deployment's. */}
       {d.status === 'crashed' && <Button onClick={logs}>View Logs</Button>}
-      {actions.canDeploy && (
+      {actions.canDeploy && !(fix && 'again' in fix) && (
         <Button loading={actions.pending.again} onClick={() => actions.redeploy(d)}>
           {d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
         </Button>
@@ -300,13 +300,15 @@ const stepInk: Record<Step['state'], string> = { done: 'text-fg', now: 'text-war
 
 /** Its steps and how long each took. A press brings the step's first line up. */
 function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void }) {
+  const over = steps.every((s) => s.state !== 'now' && s.state !== 'later')
   return (
     <ol aria-label="Steps" className="flex flex-wrap items-center gap-x-5 text-body tabular-nums empty:hidden">
       {steps.map((s) => (
         <li key={s.id} aria-current={s.state === 'now' ? 'step' : undefined}>
           <button type="button" disabled={s.seq === undefined} onClick={() => s.seq !== undefined && onShow(s.seq)} className="group -mx-1.5 rounded-xs px-1.5 py-1">
             <span className={cn('font-medium transition-colors', stepInk[s.state])}>{s.label}</span>
-            {!!s.took && s.took >= 100 && <span className="ml-1.5 text-fg-muted transition-colors animate-fade-in group-enabled:group-hover:text-fg">{duration(s.took)}</span>}
+            {/* All at once when it is over: one after the other they would push the steps to come aside. */}
+            {over && !!s.took && s.took >= 100 && <span className="ml-1.5 text-fg-muted transition-colors animate-fade-in group-enabled:group-hover:text-fg">{duration(s.took)}</span>}
           </button>
         </li>
       ))}

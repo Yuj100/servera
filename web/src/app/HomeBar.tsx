@@ -6,6 +6,8 @@ import { usePageTitle } from './usePageTitle'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 const TITLES = { projects: 'Projects', servers: 'Servers', settings: 'Settings' }
+/** Pages of a place that have a name of their own. */
+const PAGES: Record<string, string> = { '/import/compose': 'Compose File', '/import/railway': 'Move from Railway' }
 
 /** The bar outside a project: everything you have, the servers it runs on, and Settings. */
 export function HomeBar() {
@@ -13,7 +15,7 @@ export function HomeBar() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   // Adding a project belongs to Projects, whatever its address.
   const place = path.startsWith('/servers') ? 'servers' : path.startsWith('/settings') ? 'settings' : 'projects'
-  usePageTitle(TITLES[place])
+  usePageTitle(PAGES[path] ?? TITLES[place])
   return (
     <Bar
       level="home"

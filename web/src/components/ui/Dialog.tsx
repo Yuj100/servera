@@ -1,10 +1,12 @@
+import { DialogOverlay } from './DialogOverlay'
 import * as RD from '@radix-ui/react-dialog'
+import { FocusBefore } from './FocusBefore'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 
 export const DialogRoot = RD.Root
-export const DialogTrigger = RD.Trigger
 export const DialogClose = RD.Close
 
 /** What lies behind everything that asks for an answer: the page, dimmed. */
@@ -29,11 +31,13 @@ export function DialogContent({
   hideClose?: boolean
   size?: 'md' | 'lg' | 'xl'
 }) {
+  const before = useRef<HTMLElement | null>(null)
   return (
     <RD.Portal>
-      <RD.Overlay className={overlayClass} />
+      <DialogOverlay className={overlayClass} />
       <RD.Content
         onOpenAutoFocus={(e) => {
+          before.current = document.activeElement as HTMLElement | null
           // Focus the first form field rather than the close button in the header.
           const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
             'input:not([type=hidden]):not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled])',
@@ -43,7 +47,15 @@ export function DialogContent({
           // the moment it opens, and Tab still reaches them.
           ;(field ?? (e.currentTarget as HTMLElement | null))?.focus()
         }}
+        // Radix gives the focus back to a trigger; most dialogs here are opened without one.
+        onCloseAutoFocus={(e) => {
+          if (!before.current || before.current === document.body) return
+          e.preventDefault()
+          giveFocusBack(before.current)
+        }}
         tabIndex={-1}
+        // Radix asks for a description or for word that there is none.
+        {...(description ? {} : { 'aria-describedby': undefined })}
         className={cn(
           // One dialog for the whole app: its title, what it asks for, and its actions at the end.
           // On a phone it sits near the top and takes the screen's width, so the keyboard never covers
@@ -53,15 +65,16 @@ export function DialogContent({
           sheetClass,
           className,
         )}
+        // What takes Escape for itself, such as a field that it empties, says so.
+        onEscapeKeyDown={(e) => {
+          if ((e.target as Element | null)?.closest?.('[data-escape]')) e.preventDefault()
+        }}
       >
+        <FocusBefore note={(el) => (before.current = el)} />
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
-            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>
-            {description ? (
-              <RD.Description className="mt-1.5 text-body leading-relaxed text-fg-muted">{description}</RD.Description>
-            ) : (
-              <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</RD.Description>
-            )}
+            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">{title}</RD.Title>
+            {description && <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>}
           </div>
           {!hideClose && (
             <RD.Close
@@ -72,16 +85,17 @@ export function DialogContent({
             </RD.Close>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
+        {/* What gets the focus is scrolled clear of the foot that lies over it. */}
+        <div className="min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
       </RD.Content>
     </RD.Portal>
   )
 }
 
-/** The dialog's actions, at its foot whatever its length: the main one on the right. */
+/** The dialog's actions, at its foot whatever its length: the main one on the right. With nothing over them they stand as close as in a question. */
 export function DialogFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 first:-mt-1 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
       {children}
     </div>
   )

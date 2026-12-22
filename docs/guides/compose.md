@@ -8,34 +8,38 @@ logs, domain, scaling and backups. Official database images become managed datab
 
 ## Start an import
 
-- **A new project:** New → **Docker Compose**.
-- **An existing project:** Add → **From a Docker Compose File**, or drop a `.yml` file on the
-  project's canvas.
+- **Dashboard:** **+ → Compose File**, or paste the whole file into the field of **+**, or drop it on
+  the window. From the Projects page it makes a new project; in a project it is added to that one. A
+  file that comes over whole is imported at once, or after **Look It Over First**; one that needs a
+  value only you have, or something Servera does not carry over, opens the preview.
 - **CLI:** `servera compose import docker-compose.yml` (below).
 - **MCP:** the `import-compose` tool, with `dryRun` to see the plan first.
 
-The file can be pasted, chosen from your computer or fetched from an `https://` URL. A GitHub page
-link (`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file. Files are at
-most 256 KiB.
+The page has the file on the left and the map of what it becomes on the right; on a phone, **File**
+and **Map** switch between them. Paste the file, choose it, drop it anywhere on the page, or paste
+only a link to it: it is fetched. A GitHub page link
+(`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file. Files are at most
+256 KiB.
 
-## The preview
+## Before you import
 
-Nothing is created until you import. While you edit the file, the right side draws what it becomes,
-as the canvas will look after the import: the same cards in the same places, and a line from each
-service to the services it reaches.
+Nothing is created until you press **Import**. The map follows the file while you edit it: the same
+cards in the same places as after the import, and a line from each service to the services it
+reaches.
 
-- **Each card** shows what the service becomes (an image, a managed database and its version, or a
-  build waiting for its repository) and how it is reached: a **domain**, a **TCP proxy**, or
-  **private**. A number in amber counts the settings that are not carried over.
-- **Click a card** for its details:
-  - whether a database is a managed one or a plain container;
-  - how it is reached from outside;
-  - its port, start command, health check, replicas and limits;
-  - its volumes;
-  - its variables, with the ones that were changed and why;
-  - every setting that is not carried over, with what to do instead.
-- **Variables** the file leaves to a `.env` (`${DB_PASSWORD}`) are listed on the left. **Generate**
-  fills a secret with a random value. Import waits until each variable without a default has one.
+- **Each card** says what the service becomes: the image it runs, or a managed database and its
+  version. In amber it says what needs you: a build waits for its repository, an image was not
+  found, a file or a port stays behind. A globe marks a service that gets a **domain**, a plug one
+  that gets a **TCP proxy**.
+- **Press a card** to see what will be set for it, and to decide two things: whether a database is
+  a managed one or a plain container, and how the service is reached from outside.
+- **Variables** the file leaves to a `.env` (`${DB_PASSWORD}`) stand under the file. A secret that
+  only the file's own services share, such as a new database's password, is generated for you; you
+  can type your own. A value only you have is **Required**; **Generate** fills a secret one with a
+  random text. Those with a default are behind **Change N Defaults**.
+- **A problem in the file** is marked on its line and said under the file; press the sentence to go
+  there.
+- **The project's name** stands beside the button; change it there.
 
 ## What becomes what
 
@@ -54,7 +58,7 @@ service to the services it reaches.
 | a `healthcheck` that calls `http://localhost…/path` | the health check path |
 | `deploy.replicas`, `deploy.resources.limits`, `cpus`, `mem_limit` | replicas, CPU and memory limits |
 | `restart`, `stop_grace_period` | restart policy, drain time |
-| services behind a `profile` | left out, as `docker compose up` leaves them out |
+| services behind a `profile`, and files in `include` | left out; the page says so |
 | `${SERVERA_PUBLIC_DOMAIN}`, `${SERVERA_PRIVATE_DOMAIN}` | the service's own domain and private name (`${{SERVERA_PUBLIC_DOMAIN}}`), never asked for |
 | a service's `x-servera: { name: … }` | the name its card shows |
 | a Postgres `command` of `-c name=value` options | the managed database's start options |
@@ -66,7 +70,7 @@ from the file (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MYSQL_*` an
 its user unless the file names one, as the official image does. A database that let clients in
 without a password (`POSTGRES_HOST_AUTH_METHOD=trust`, a Redis without `requirepass`, a MongoDB
 without a root user) gets one. The other services' connection URLs are given it
-(`redis://default:${{cache.REDIS_PASSWORD}}@cache:6379`). Turn **Managed database** off to keep the
+(`redis://default:${{cache.REDIS_PASSWORD}}@cache:6379`). Turn **Managed Database** off to keep the
 file's image as a plain container instead.
 
 **Connections keep working.** A service keeps its Compose name as its name on the private network,
@@ -75,26 +79,28 @@ is taken in the project and becomes `db-2`), the other services' variables are c
 password another service copied becomes a reference to the database's own variable
 (`${{db.POSTGRES_PASSWORD}}`), so changing it later changes it everywhere.
 
-**Not carried over**, and listed on the service: mounted files (put them in the image, or their
-contents in a variable), the Docker socket, `network_mode`, `privileged`, `cap_add`, devices and
-GPUs, `secrets` and `configs`, `env_file`, healthcheck commands, routing labels and a database's
-own `command`. Every service joins the project's one private network. `user`, `working_dir` and
-`shm_size` are carried, as the service's **User**, **Working directory** and **Shared memory**
-settings; a `user` that is not a name or ID with an optional `:group`, or a relative `working_dir`,
-is listed instead.
+**What stays behind** is listed on the service: mounted files (put them in the image, or their
+contents in a variable), the server's own directories (`/sys`, `/var/run`), the Docker socket,
+`network_mode`, `privileged`, `cap_add`, devices and GPUs, `secrets` and `configs`, `env_file`,
+healthcheck commands, routing labels and a database's own `command`. A volume two services mount is
+one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
+`/etc/timezone` are not needed: set `TZ` to give a service a time zone. Every service joins the
+project's one private network. `user`, `working_dir` and `shm_size` are carried, as the service's
+**User**, **Working directory** and **Shared memory** settings; a `user` that is not a name or ID
+with an optional `:group`, or a relative `working_dir`, is listed instead.
 
 Every image is looked up in its registry while the preview is drawn. One the registry does not
 have, or has only behind a login, is flagged on its service before anything is created: its
-deployment would fail. A file that is not valid YAML says so under the editor, and the line the
-parser stopped at is marked (**Go to Line** jumps there).
+deployment would fail. For a private image, add its registry under
+[Settings → Sources](images.md#private-registries).
 
 **S3 servers.** MinIO and the like become a Servera bucket when the services that use them name one
 bucket (`AWS_S3_BUCKET_NAME`, `S3_BUCKET`…): those services get the bucket's endpoint, key, name
 and region in place of the file's, each rewrite shown in the preview. With two bucket names, or
 none (an app that creates its own buckets), it stays a container and the preview says why. Turn
-**Servera bucket** off to keep the file's image ([ADR 0080](../adr/0080-s3-servers-in-compose-files-become-buckets.md)).
+**Servera Bucket** off to keep the file's image ([ADR 0080](../adr/0080-s3-servers-in-compose-files-become-buckets.md)).
 
-An imported database starts empty. To bring data along, restore a dump from its Backups tab, or
+An imported database starts empty. To bring data along, import it from the running one (its Backups → ⋯ → **Import Data…**), or
 import the project from Railway with its data ([guide](import-from-railway.md)).
 
 ## From the CLI

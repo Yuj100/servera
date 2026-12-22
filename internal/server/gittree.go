@@ -34,6 +34,9 @@ type gitTreeFolder struct {
 type gitTreeResponse struct {
 	Commit  string          `json:"commit"`
 	Folders []gitTreeFolder `json:"folders" nullable:"false"`
+	// Apps are the folders an app can be deployed from, "" for the repository's root: more than one
+	// in a monorepo, where Add asks which.
+	Apps []string `json:"apps" nullable:"false" description:"The folders that hold an app of their own, in path order; an empty string is the root."`
 	// Truncated: the provider listed only part of a very large repository, or Servera kept only
 	// part of it; the folders are those it saw.
 	Truncated bool `json:"truncated"`
@@ -99,7 +102,7 @@ func (s *Server) githubTree(w http.ResponseWriter, r *http.Request) {
 
 // repoTree reads a repository's folders at a branch's head (the default branch when empty), as
 // repoBranches reads its branches: a GitHub repository through the App, the token or anonymously,
-// any other through the workspace's connection on its host.
+// any other through repoReader.
 func (s *Server) repoTree(ctx context.Context, ws uuid.UUID, repo, branch string) (gitTreeResponse, error) {
 	if strings.ContainsAny(branch, "\x00\n\r") || strings.Contains(branch, "..") {
 		return gitTreeResponse{}, validationError{errors.New("branch is not a valid branch name")}
@@ -160,11 +163,11 @@ func (s *Server) repoTree(ctx context.Context, ws uuid.UUID, repo, branch string
 		storeTree(key, t)
 		return t, nil
 	}
-	cred := s.gitCredential(ctx, ws, repo)
-	if cred.conn == nil {
+	conn, name := s.repoReader(ctx, ws, repo)
+	if conn == nil {
 		return gitTreeResponse{}, errRepoUnreadable
 	}
-	t, err := cred.conn.tree(ctx, cred.repo, branch)
+	t, err := conn.tree(ctx, name, branch)
 	if err != nil {
 		return gitTreeResponse{}, errRepoUnreadable
 	}
@@ -306,7 +309,7 @@ func foldersOf(files []string, truncated bool) gitTreeResponse {
 			add(d, ext)
 		}
 	}
-	out := gitTreeResponse{Folders: []gitTreeFolder{}, Truncated: truncated}
+	out := gitTreeResponse{Folders: []gitTreeFolder{}, Apps: appsOf(files), Truncated: truncated}
 	names := make([]string, 0, len(exts))
 	for d := range exts {
 		names = append(names, d)
@@ -336,6 +339,41 @@ func foldersOf(files []string, truncated bool) gitTreeResponse {
 		}
 		out.Folders = append(out.Folders, gitTreeFolder{Path: d, Extensions: es})
 	}
+	return out
+}
+
+// appFiles are the files that make a folder an app, as for a folder dropped on the Mac (ADR 0083).
+var appFiles = map[string]bool{
+	"Dockerfile": true, "package.json": true, "requirements.txt": true, "pyproject.toml": true,
+	"go.mod": true, "Gemfile": true, "composer.json": true, "Cargo.toml": true,
+}
+
+// notApps are folders beside a repository's apps whose package.json or requirements.txt runs
+// tests, tools or examples.
+var notApps = map[string]bool{"e2e": true, "example": true, "examples": true, "scripts": true, "test": true, "tests": true, "tools": true}
+
+// appsOf finds the apps of a repository: its root, every folder of apps/ and services/, one of
+// packages/ with a Dockerfile (the others are libraries), and, when its root is no app, the folders
+// of the root ("frontend" and "backend").
+func appsOf(files []string) []string {
+	found, docker := map[string]bool{}, map[string]bool{}
+	for _, f := range files {
+		f = strings.Trim(f, "/")
+		if dir, name := parentDir(f), path.Base(f); appFiles[name] && !hiddenPath(f) {
+			found[dir] = true
+			docker[dir] = docker[dir] || name == "Dockerfile"
+		}
+	}
+	out := []string{}
+	for dir := range found {
+		switch parent := parentDir(dir); {
+		case dir == "", parent == "apps", parent == "services", parent == "packages" && docker[dir]:
+			out = append(out, dir)
+		case parent == "" && !found[""] && !notApps[dir]:
+			out = append(out, dir)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 

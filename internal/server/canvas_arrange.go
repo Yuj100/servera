@@ -65,7 +65,7 @@ func (s *Server) arrangeCanvas(w http.ResponseWriter, r *http.Request) {
 	for _, sv := range present {
 		before[sv.ID.String()] = canvasPosition{X: sv.CanvasX, Y: sv.CanvasY}
 		pos := layout[sv.ID.String()]
-		if err := s.store.UpdateService(r.Context(), sv.ID, "", "", &pos[0], &pos[1]); err != nil {
+		if err := s.store.UpdateService(r.Context(), sv.ID, "", nil, &pos[0], &pos[1]); err != nil {
 			s.fail(w, err)
 			return
 		}

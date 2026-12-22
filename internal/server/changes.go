@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -89,6 +90,26 @@ func changesBase(d Deployment, inflight map[uuid.UUID]Deployment) *Deployment {
 	return &d
 }
 
+// changedSections names the parts of a service's settings that only a deploy brings into effect.
+func changedSections(sv Service, now, then model.ServiceConfig) []serviceChangeSection {
+	out := []serviceChangeSection{}
+	n, t := configSections(now), configSections(then)
+	for _, k := range settingsSections {
+		if n[k] != t[k] {
+			out = append(out, k)
+		}
+	}
+	// Declared extensions need a deploy only when the libraries loaded at start change (ADR 0027).
+	if !slices.Equal(pgPreloads(now), pgPreloads(then)) {
+		out = append(out, changeDatabase)
+	}
+	// Turning point-in-time recovery on or off changes the start command (ADR 0047).
+	if engineOf(sv.Template) == "postgres" && now.Backup.PITROn() != then.Backup.PITROn() {
+		out = append(out, changeBackup)
+	}
+	return out
+}
+
 func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID) (ServiceChanges, *VariablesSnapshot, error) {
 	out := ServiceChanges{Variables: []VariableChange{}, Shared: []VariableChange{}, Settings: []serviceChangeSection{}, Fields: []SettingChange{}}
 	dep, err := s.pendingDeployment(ctx, sv.ID, envID)
@@ -106,24 +127,21 @@ func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID
 	if err != nil {
 		return out, nil, err
 	}
-	now, then := configSections(inst.Config), configSections(base)
-	for _, k := range settingsSections {
-		if now[k] != then[k] {
-			out.Settings = append(out.Settings, k)
-		}
-	}
+	out.Settings = changedSections(sv, inst.Config, base)
 	out.Fields = settingChanges(base, inst.Config)
-	// Declared extensions need a deploy only when the libraries loaded at start change (ADR 0027).
-	if !slices.Equal(pgPreloads(inst.Config), pgPreloads(base)) {
-		out.Settings = append(out.Settings, changeDatabase)
-	}
-	// Turning point-in-time recovery on or off changes the start command (ADR 0047).
-	if engineOf(sv.Template) == "postgres" && inst.Config.Backup.PITROn() != base.Backup.PITROn() {
-		out.Settings = append(out.Settings, changeBackup)
-	}
 	vars, err := s.store.ListVariables(ctx, envID, nil, true)
 	if err != nil {
 		return out, nil, err
+	}
+	volumes, err := s.store.ServiceVolumes(ctx, sv.ID, envID)
+	if err != nil {
+		return out, nil, err
+	}
+	for _, v := range volumes {
+		if v.waits(dep.CreatedAt) {
+			mount, _ := json.Marshal(v.MountPath)
+			out.Fields = append(out.Fields, SettingChange{Path: volumePath, From: json.RawMessage("null"), To: mount})
+		}
 	}
 	current := snapshotOf(vars, sv.ID)
 	snap, ok, err := s.store.DeploymentVariables(ctx, dep.ID)
@@ -231,6 +249,9 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 					s.fail(w, validationError{errors.New(p + " has not changed")})
 					return
 				}
+				if p == volumePath {
+					continue // no setting: below
+				}
 				if cfg, err = restoreSetting(cfg, base, p); err != nil {
 					s.fail(w, err)
 					return
@@ -241,9 +262,18 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
 			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
 			cfg.Source.AutoUpdate = autoUpdate
+			if slices.Contains(changes.Settings, changeBackup) {
+				cfg.Backup.PITR = base.Backup.PITR
+			}
 			discarded["settings"] = changes.Settings
 		}
 		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if wantSettings && (!targeted || slices.Contains(in.Paths, volumePath)) {
+		if err := s.store.TakeBackVolumes(r.Context(), sv.ID, env.ID, dep.CreatedAt); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -299,4 +329,52 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// volumePath names a volume that was added, among a service's changes: it is no setting, and only a
+// deploy mounts it.
+const volumePath = "volume"
+
+// waits says whether a volume was added after a deployment and is on no server yet.
+func (v Volume) waits(deployed time.Time) bool {
+	return v.NodeID == nil && v.CreatedAt.After(deployed)
+}
+
+// volumeWaits says whether a volume was added since the last deployment, so that nothing runs with it.
+func (s *Server) volumeWaits(ctx context.Context, id, serviceID, envID uuid.UUID) (bool, error) {
+	dep, err := s.pendingDeployment(ctx, serviceID, envID)
+	if err != nil || dep == nil {
+		return false, err
+	}
+	volumes, err := s.store.ServiceVolumes(ctx, serviceID, envID)
+	return slices.ContainsFunc(volumes, func(v Volume) bool { return v.ID == id && v.waits(dep.CreatedAt) }), err
+}
+
+// countAddedVolumes marks a service whose new volume waits for a deploy, as a changed setting does.
+func (n *canvasService) countAddedVolumes() {
+	running := n.Next
+	if running == nil {
+		running = n.Deployment
+	}
+	if running == nil || running.Status == StatusRemoved {
+		return
+	}
+	added := 0
+	for _, v := range n.Volumes {
+		if v.waits(running.CreatedAt) {
+			added++
+		}
+	}
+	if added > 0 && !n.VariablesChanged && !n.SettingsChanged {
+		n.Changes = added // beside other changes it is counted with them
+	}
+	n.SettingsChanged = n.SettingsChanged || added > 0
+}
+
+// TakeBackVolumes removes the volumes a service was given after a deployment. No server holds them, so
+// nothing is lost with them.
+func (s *Store) TakeBackVolumes(ctx context.Context, serviceID, envID uuid.UUID, deployed time.Time) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL AND node_id IS NULL AND created_at > $3`,
+		serviceID, envID, deployed)
+	return err
 }

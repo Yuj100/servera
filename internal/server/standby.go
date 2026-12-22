@@ -48,6 +48,9 @@ func standbyPrepare(floors map[string]int) string {
 		`tmp="$PGDATA.copying"; rm -rf "$tmp"; mkdir -p "$tmp" && chown postgres:postgres "$(dirname "$PGDATA")" "$tmp" && chmod 700 "$tmp"; ` +
 		`PGPASSWORD="$` + standbyPasswordVar + `" gosu postgres pg_basebackup -h ` + host + ` -p 5432 -U ` + replicatorRole +
 		` -D "$tmp" -X stream -S ` + standbySlot + ` -c fast --progress --verbose; ` +
+		// The database may have been restored to a moment by a version that left the settings of that
+		// recovery behind: the standby would stop there too, and start as a second primary.
+		`sed -i -E '/^[[:space:]]*(restore_command|recovery_[a-z_]+)[[:space:]]*=/d' "$tmp/postgresql.auto.conf"; ` +
 		`printf "%s\n" "primary_conninfo = 'host=$` + standbyPrimaryVar + ` port=5432 user=` + replicatorRole +
 		` password=$` + standbyPasswordVar + ` application_name=` + standbySlot + `'" "primary_slot_name = '` + standbySlot + `'" ` +
 		`>> "$tmp/postgresql.auto.conf"; ` +

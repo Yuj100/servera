@@ -45,22 +45,19 @@ export function absoluteTime(iso: string | null | undefined, { seconds = true } 
   return new Date(iso).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' })
 }
 
+// Made once: a log says the time thousands of times, and making a formatter is what costs.
+const CLOCK = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
+const CLOCK_SECONDS = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
 export function clockTime(iso: string, { seconds = true } = {}): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', ...(seconds && { second: '2-digit' }) })
+  return (seconds ? CLOCK_SECONDS : CLOCK).format(d)
 }
 
 /** A day and a time without the year, for an axis or a list of recent moments: "4 Mar, 17:05". */
 export function dayTime(iso: string): string {
   return new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
-
-/** A day alone, its width steady in a column: "04 Mar". */
-export function dayMonth(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString(LOCALE, { day: '2-digit', month: 'short' })
 }
 
 /** The heading of a month in a calendar: "March 2026". */
@@ -79,6 +76,14 @@ export function duration(ms: number): string {
 }
 
 const two = (a: number, one: string, b: number, other: string) => (b ? `${a} ${one} ${b} ${other}` : `${a} ${one}`)
+
+/** A clock that runs while something is under way: "0:42", "12:05", "1:02:05". */
+export function stopwatch(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)]
+  const end = String(s % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${end}` : `${m}:${end}`
+}
 
 /** One decimal below ten, none from ten, never ".0". */
 function trim(v: number): string {
@@ -138,6 +143,9 @@ export function short(n: number): string {
   return Math.abs(n) < 999_500_000 ? `${trim(n / 1_000_000)}M` : `${trim(n / 1_000_000_000)}B`
 }
 
+/** A number with as many decimals as its neighbours on an axis have: "1.0" over "0.5". */
+export const fixed = (v: number, decimals: number): string => v.toFixed(decimals)
+
 /** A coordinate in an SVG path: a tenth of a pixel is as fine as anyone sees. */
 export const px = (v: number): number => Math.round(v * 10) / 10
 
@@ -166,6 +174,9 @@ export function plainError(text: string, max = 160): string {
   return plain.length > max ? plain.slice(0, max - 1).trimEnd() + '…' : plain
 }
 
+/** With a capital at its start. A message that may begin with somebody's name goes through sentence.ts instead. */
+export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** "Today", "Yesterday", or the date: the heading of a day in a list of events. */
 export function dayLabel(iso: string, now: number = Date.now()): string {
   const day = new Date(iso)
@@ -176,6 +187,14 @@ export function dayLabel(iso: string, now: number = Date.now()): string {
   if (diff === 0) return 'Today'
   if (diff === 1) return 'Yesterday'
   return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(day.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/** A day inside a sentence: "today", "yesterday", "12 December", "4 March 2025". */
+export function dayInWords(iso: string, now: number = Date.now()): string {
+  const label = dayLabel(iso, now)
+  if (label === 'Today' || label === 'Yesterday') return label.toLowerCase()
+  const day = new Date(iso)
+  return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(day.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /** The spans a chart or a list can show, and what they are called: on a control, and in a sentence. */

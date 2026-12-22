@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronDown, Plus, Search } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useMarker } from '@/components/ui/useMarker'
+import { useMayAdd } from '@/features/add/useMayAdd'
 import { cn } from '@/lib/cn'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { AccountMenu } from './AccountMenu'
@@ -17,6 +18,7 @@ import { useWindowActions } from './windowActions'
 export function Bar({
   path,
   back,
+  roomy = 'md',
   places,
   label,
   level,
@@ -26,6 +28,8 @@ export function Bar({
   path?: ReactNode
   /** Where there is no room for the whole path, the way back to what this is in, in the mark's place. */
   back?: ReactNode
+  /** The width from which the path has room. */
+  roomy?: 'md' | 'lg'
   places: ReactNode
   /** What the places are of: "Storefront". */
   label: string
@@ -34,6 +38,7 @@ export function Bar({
   projectId?: string
 }) {
   const { search, add } = useWindowActions()
+  const mayAdd = useMayAdd(projectId)
   return (
     <>
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
@@ -44,7 +49,7 @@ export function Bar({
             <Link
               to="/"
               aria-label="All projects"
-              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', !!back && 'max-lg:hidden')}
+              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', !!back && (roomy === 'lg' ? 'max-lg:hidden' : 'max-md:hidden'))}
             >
               <Logo withText={false} />
             </Link>
@@ -57,11 +62,13 @@ export function Bar({
             <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={barButton}>
               <Search />
             </button>
-            <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={barButton}>
-              <Plus />
-            </button>
+            {mayAdd && (
+              <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={barButton}>
+                <Plus />
+              </button>
+            )}
             <StateControl projectId={projectId} />
-            <AccountMenu />
+            <AccountMenu projectId={projectId} />
           </div>
         </div>
       </header>
@@ -109,7 +116,7 @@ function Places({ children, label, level, className }: { children: ReactNode; la
 
 /** Between two names of the path. */
 export const PathStep = () => (
-  <span aria-hidden className="shrink-0 text-lead text-fg-subtle/60 select-none">
+  <span aria-hidden className="mx-0.5 shrink-0 text-lead text-fg-subtle/60 select-none sm:mx-1">
     /
   </span>
 )

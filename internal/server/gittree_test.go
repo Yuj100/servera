@@ -68,6 +68,31 @@ func TestFoldersOf(t *testing.T) {
 	}
 }
 
+func TestAppsOf(t *testing.T) {
+	for name, c := range map[string]struct {
+		files string
+		want  string
+	}{
+		"one app":              {"package.json src/index.ts lib/util/package.json", ""},
+		"nothing recognised":   {"README.md notes/a.txt", "none"},
+		"a workspace":          {"package.json apps/web/package.json apps/api/Dockerfile packages/ui/package.json", ",apps/api,apps/web"},
+		"services":             {"services/mail/go.mod services/mail/cmd/main.go services/web/Gemfile README.md", "services/mail,services/web"},
+		"a package that runs":  {"package.json packages/worker/Dockerfile packages/ui/package.json", ",packages/worker"},
+		"front and back":       {"README.md backend/pyproject.toml frontend/package.json e2e/package.json", "backend,frontend"},
+		"one folder":           {"README.md app/composer.json docs/index.md", "app"},
+		"a root with a site":   {"go.mod web/package.json", ""},
+		"dot folders are left": {".github/package.json app/.tools/go.mod app/go.mod", "app"},
+	} {
+		got := appsOf(strings.Fields(c.files))
+		if joined := strings.Join(got, ","); joined != c.want && !(c.want == "none" && len(got) == 0) || c.want == "" && len(got) != 1 {
+			t.Errorf("%s: apps = %q, want %q", name, got, c.want)
+		}
+	}
+	if tree := foldersOf([]string{"README.md"}, false); tree.Apps == nil {
+		t.Error("apps must never be null")
+	}
+}
+
 func TestFoldersOfKeepsShallowFolders(t *testing.T) {
 	var files []string
 	for i := 0; i < treeMaxFolders+50; i++ {
@@ -116,6 +141,37 @@ func TestConnectionTrees(t *testing.T) {
 	}
 	if m := folderMap(tree); m["web/src"] != "tsx" || len(m) != 3 {
 		t.Errorf("gitlab folders = %v", m)
+	}
+}
+
+// A repository on a public server is read without a connection, and without a token; on any other
+// server nothing is read.
+func TestPublicServers(t *testing.T) {
+	f, c := newFakeGit(t, gitKindGitLab, "")
+	old := publicServers
+	publicServers = []GitConnection{c}
+	defer func() { publicServers = old }()
+	srv := &Server{}
+	repo := c.BaseURL + "/acme/sub/app.git"
+	tree, err := srv.repoTree(t.Context(), uuid.Nil, repo, "")
+	if err != nil || tree.Commit != "beef" || len(folderMap(tree)) != 3 {
+		t.Fatalf("tree = %+v, %v", tree, err)
+	}
+	if def, _, branches, err := srv.repoBranches(t.Context(), uuid.Nil, repo); err != nil || def != "main" || len(branches) != 2 {
+		t.Errorf("branches = %q %v %v", def, branches, err)
+	}
+	for _, a := range f.auth {
+		if a != "" {
+			t.Errorf("a token was sent: %q", a)
+		}
+	}
+	if _, err := srv.repoTree(t.Context(), uuid.Nil, "https://git.example.com/acme/app", ""); !errors.Is(err, errRepoUnreadable) {
+		t.Errorf("a server nobody connected: %v", err)
+	}
+	// Nothing listens there any more: the reason has no token to hide.
+	gone := GitConnection{Kind: gitKindGitea, BaseURL: "http://127.0.0.1:1"}
+	if _, err := gone.api(t.Context(), http.MethodGet, "/x", nil, nil); err == nil || strings.Contains(err.Error(), "<token>") {
+		t.Errorf("an error without a token: %v", err)
 	}
 }
 

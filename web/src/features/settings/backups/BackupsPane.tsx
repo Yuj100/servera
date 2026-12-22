@@ -1,173 +1,231 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Cloud, CloudOff } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { DoneButton } from '@/components/ui/DoneButton'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { Group, Row } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Done } from '@/components/ui/DoneButton'
+import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
-import { absoluteTime, bytes, relativeTime } from '@/lib/format'
+import { absoluteDate, relativeTime } from '@/lib/format'
 import { useFlash, useFresh } from '@/lib/motion'
-import { keys } from '@/lib/queries'
-import type { BackupOverview, ControlPlaneBackup } from '@/lib/types'
-import { Destination } from './Destination'
-import { RecoveryKit } from './RecoveryKit'
-import { Section, listClass } from '@/components/OldPane'
+import { keys, useBackupTarget } from '@/lib/queries'
+import type { BackupTarget, ControlPlaneBackup } from '@/lib/types'
+import { moment, sentence } from '../../backups/words'
+import { coverage, summary } from './coverage'
+import { CoverageDialog } from './CoverageDialog'
+import { DestinationDialog } from './Destination'
+import { copiesNote } from './copies'
+import { ownState } from './own'
+import { OwnBackupsDialog } from './OwnBackupsDialog'
+import { describeTarget } from './providers'
+import { RecoveryKitDialog } from './RecoveryKit'
 
-/** Settings → Backups: is everything copied off this server, where to, the kit, Servera's own database. */
+type What = 'copies' | 'remove' | 'kit' | 'coverage' | 'own'
+
+interface Line {
+  id: What
+  tone?: 'danger' | 'warning'
+  row: ReactElement
+}
+
+/**
+ * Settings → Backups, for the installation's administrators: where copies go, the key that opens them,
+ * what is backed up of everything there is, and Servera's own backup. What is wrong comes first; every
+ * row opens what there is to say or do about it.
+ */
 export function BackupsPane() {
-  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview })
-  return (
-    <div className="flex flex-col gap-10">
-      {overview.isPending ? (
-        <SkeletonRows rows={2} />
-      ) : overview.isError ? (
-        <ErrorState message={errorMessage(overview.error)} onRetry={() => void overview.refetch()} />
-      ) : (
-        <Status o={overview.data} />
-      )}
-      <Section
-        title="Off-site copy"
-        info="Every backup, the Postgres WAL and bucket contents are encrypted on this server with the recovery key, then copied to the destination. The recovery kit holds that key, where Servera's secret key is and how to restore: keep it off this server, since if the server is lost it is the way back."
-      >
-        <div className="-mt-3 flex flex-col">
-          <Destination />
-          <RecoveryKit />
-        </div>
-      </Section>
-      <ServeraDatabase />
-    </div>
-  )
-}
-
-
-/** One line on whether the backups survive the loss of this server, and what they cover. */
-function Status({ o }: { o: BackupOverview }) {
-  const tone = !o.configured || o.failed > 0 ? 'warning' : o.lastOffsite ? 'success' : 'neutral'
-  const line = !o.configured
-    ? 'Backups stay on this server only'
-    : o.failed > 0
-      ? `${o.failed} ${o.failed === 1 ? 'copy' : 'copies'} failed this week`
-      : o.lastOffsite
-        ? 'Copied off this server'
-        : 'Off-site copies start with the next backup'
-  const detail = [
-    o.configured && o.lastOffsite && `latest ${relativeTime(o.lastOffsite)}`,
-    o.configured && o.waiting > 0 && `${o.waiting} waiting`,
-  ].filter(Boolean)
-  const covered = [
-    [o.databases, 'database', 'databases'],
-    [o.volumes, 'volume', 'volumes'],
-    [o.buckets, 'bucket', 'buckets'],
-  ]
-    .filter(([n]) => (n as number) > 0)
-    .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
-  return (
-    <div>
-      <p className="flex items-center gap-2.5 text-title font-semibold tracking-[-0.01em]">
-        <span
-          aria-hidden
-          className={cn(
-            'size-2.5 shrink-0 rounded-full',
-            tone === 'success' ? 'bg-success' : tone === 'warning' ? 'bg-warning' : 'bg-fg-subtle',
-          )}
-        />
-        {line}
-        {detail.length > 0 && <span className="text-lead font-normal text-fg-muted">· {detail.join(' · ')}</span>}
-      </p>
-      <p className="mt-1.5 pl-5 text-body text-fg-muted">
-        {!o.configured ? 'If this server is lost, its backups go with it. ' : ''}
-        {covered.length > 0 ? `Covers ${covered.join(', ')}.` : 'Nothing to back up yet.'}
-      </p>
-    </div>
-  )
-}
-
-/** Servera's own database: backed up every day, the last 14 kept; "Back Up Now" for before a change. */
-function ServeraDatabase() {
-  const list = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups })
+  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data && copiesNote(q.state.data).note ? 5000 : false) })
+  const target = useBackupTarget()
+  const cover = useQuery({ queryKey: keys.backupCoverage, queryFn: api.backupCoverage })
+  // The newest one follows to a new storage within a minute.
+  const own = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups, refetchInterval: (q) => (target.data?.target && ownState(q.state.data ?? []).good?.offsite !== 'uploaded' ? 5000 : false) })
+  const making = useOwnBackup()
+  const [dialog, setDialog] = useState<{ open: boolean; what: What; n: number }>({ open: false, what: 'copies', n: 0 })
+  const [works, flashWorks] = useFlash(2400)
   const qc = useQueryClient()
-  const [done, flashDone] = useFlash()
-  const [all, setAll] = useState(false)
+
+  if (overview.isError || target.isError) {
+    const failed = overview.isError ? overview : target
+    return <PageError title="Backups could not be read" message={sentence(errorMessage(failed.error))} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
+  }
+  if (!overview.data || !target.data || cover.isPending || own.isPending) return <SkeletonRows rows={4} />
+
+  const o = overview.data
+  const t = target.data.target ?? null
+  const place = t && describeTarget(t).name
+  const rows = coverage(cover.data ?? [], !!t)
+  const all = summary(rows)
+  const mine = ownState(own.data ?? [])
+  const show = (what: What) => setDialog((d) => ({ open: true, what, n: d.n + 1 }))
+  const props = (what: What) => ({ open: dialog.open && dialog.what === what, onOpenChange: (open: boolean) => setDialog((d) => ({ ...d, open })) })
+
+  const copies = t && copiesNote(o)
+  const lines: Line[] = [
+    t
+      ? {
+          id: 'copies',
+          tone: copies?.tone,
+          row: (
+            <Row
+              title="Copies elsewhere"
+              note={copies?.note}
+              tone={copies?.tone}
+              value={
+                <Value>
+                  {works ? (
+                    <Done>Connected</Done>
+                  ) : (
+                    <>
+                      <span className="min-w-0 truncate">{place}</span>
+                      {o.lastOffsite && <span className="shrink-0 max-sm:hidden">, {relativeTime(o.lastOffsite)}</span>}
+                    </>
+                  )}
+                </Value>
+              }
+              onPress={() => show('copies')}
+            />
+          ),
+        }
+      : {
+          id: 'copies',
+          tone: 'warning',
+          row: (
+            <Row title="Copies elsewhere" note="Losing a server would lose its backups too" tone="warning">
+              <Button size="sm" variant="primary" onClick={() => show('copies')}>
+                Set Up…
+              </Button>
+            </Row>
+          ),
+        },
+    t && !o.kitSavedAt
+      ? {
+          id: 'kit',
+          tone: 'warning',
+          row: (
+            <Row title="Recovery kit" note="Not saved yet" tone="warning">
+              <Button size="sm" variant="primary" onClick={() => show('kit')}>
+                Save…
+              </Button>
+            </Row>
+          ),
+        }
+      : { id: 'kit', row: <Row title="Recovery kit" value={o.kitSavedAt ? `Saved ${absoluteDate(o.kitSavedAt)}` : 'Not saved'} onPress={() => show('kit')} /> },
+    cover.isError
+      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={() => void cover.refetch()} /> }
+      : {
+          id: 'coverage',
+          tone: all.tone,
+          row: (
+            <Row
+              title={all.title}
+              note={all.note}
+              tone={all.tone}
+              value={
+                <>
+                  {all.value}
+                  {/^(All|Both|\d)/.test(all.value) && <span className="max-sm:hidden"> backed up</span>}
+                </>
+              }
+              onPress={rows.length > 0 ? () => show('coverage') : undefined}
+            />
+          ),
+        },
+    own.isError
+      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={() => void own.refetch()} /> }
+      : {
+          id: 'own',
+          tone: mine.note ? 'danger' : undefined,
+          row: (
+            <Row
+              title="Servera’s own backup"
+              note={mine.note}
+              tone="danger"
+              value={making.since ? <span className="text-warning">Backing up…</span> : mine.good ? moment(mine.good.createdAt) : 'None yet'}
+              onPress={() => show('own')}
+            />
+          ),
+        },
+  ]
+  const wrong = (l: Line) => l.tone === 'danger'
+
+  return (
+    <>
+      <Group>
+        {[...lines.filter(wrong), ...lines.filter((l) => !wrong(l))].map(({ id, row }) => (
+          <div key={id}>{row}</div>
+        ))}
+      </Group>
+      <DestinationDialog
+        key={`copies ${dialog.what === 'copies' ? dialog.n : ''}`}
+        {...props('copies')}
+        current={t}
+        trouble={copies?.tone && o.failedReason}
+        onSaved={() => {
+          flashWorks()
+          for (const k of [keys.backupTarget, keys.backupOverview, keys.backupCoverage, keys.controlPlaneBackups]) void qc.invalidateQueries({ queryKey: k })
+        }}
+        onRemove={() => show('remove')}
+      />
+      {t && <RemoveDialog {...props('remove')} target={t} />}
+      <RecoveryKitDialog key={`kit ${dialog.what === 'kit' ? dialog.n : ''}`} {...props('kit')} savedAt={o.kitSavedAt} target={t} />
+      <CoverageDialog key={`coverage ${dialog.what === 'coverage' ? dialog.n : ''}`} {...props('coverage')} title={titleOf(all.title)} rows={rows} />
+      <OwnBackupsDialog {...props('own')} list={own.data ?? []} elsewhere={!!t} making={making.since} fresh={making.fresh} onBackUp={making.start} />
+    </>
+  )
+}
+
+/** "Databases, volumes and buckets", as a dialog's title. */
+const titleOf = (words: string) => words.replace(/\b(volumes|buckets)\b/g, (w) => w.charAt(0).toUpperCase() + w.slice(1))
+
+/** A value as long as a storage's name: it gives way before the title does. */
+const Value = ({ children }: { children: ReactNode }) => <span className="flex max-w-[46vw] sm:max-w-96">{children}</span>
+
+const Unread = ({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) => (
+  <Row title={title} note={sentence(errorMessage(error))} tone="danger">
+    <Button size="sm" onClick={onRetry}>
+      Try Again
+    </Button>
+  </Row>
+)
+
+/** One more backup of Servera's own database, watched from the row and from its dialog alike. */
+function useOwnBackup() {
+  const qc = useQueryClient()
   const [fresh, markFresh] = useFresh(2400)
   const create = useMutation({
     mutationFn: api.createControlPlaneBackup,
     onSuccess: (b) => {
-      if (b.error) toast.error(b.error)
-      else {
-        flashDone()
-        markFresh(b.location)
-      }
-      void qc.invalidateQueries({ queryKey: keys.controlPlaneBackups })
+      qc.setQueryData<ControlPlaneBackup[]>(keys.controlPlaneBackups, (list) => [b, ...(list ?? []).filter((x) => x.location !== b.location)])
+      markFresh(b.location)
     },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.controlPlaneBackups }),
   })
-  const rows = list.data ? (all ? list.data : list.data.slice(0, 5)) : []
-
-  return (
-    <Section
-      title="Servera’s database"
-      info={
-        <>
-          Projects, settings and encrypted variables, backed up every day; the last 14 are kept. Restoring them on a new server
-          also needs <span className="font-mono">SERVERA_SECRET_KEY</span>, which the recovery kit tells you where to find.
-        </>
-      }
-      action={
-        <DoneButton size="sm" loading={create.isPending} done={done} doneLabel="Backed Up" onClick={() => create.mutate()}>
-          Back Up Now
-        </DoneButton>
-      }
-    >
-      {list.isPending ? (
-        <SkeletonRows rows={2} />
-      ) : list.isError ? (
-        <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
-      ) : list.data.length === 0 ? (
-        <p className="text-body text-fg-muted">The first backup runs within a day.</p>
-      ) : (
-        <ul className={listClass}>
-          {rows.map((b) => (
-            <li
-              key={b.location}
-              className={cn('flex items-center gap-3 px-3 py-3 text-body transition-colors hover:bg-surface-2/60', fresh === b.location && 'animate-row-fresh')}
-            >
-              <time dateTime={b.createdAt} title={absoluteTime(b.createdAt)} className="w-28 shrink-0">
-                {relativeTime(b.createdAt)}
-              </time>
-              <span className="min-w-0 flex-1 truncate text-caption text-danger" title={b.error}>
-                {b.error}
-              </span>
-              <span className="text-caption text-fg-muted tabular-nums">{bytes(b.sizeBytes)}</span>
-              <Offsite backup={b} />
-            </li>
-          ))}
-          {list.data.length > 5 && (
-            <li>
-              <button type="button" onClick={() => setAll((a) => !a)} className="px-3 py-2 text-caption font-medium text-fg-muted hover:text-fg">
-                {all ? 'Show fewer' : `Show all ${list.data.length}`}
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
-    </Section>
-  )
+  return { since: create.isPending ? create.submittedAt : null, fresh, start: () => create.mutate() }
 }
 
-function Offsite({ backup: b }: { backup: ControlPlaneBackup }) {
-  const [label, icon, tone] =
-    b.offsite === 'uploaded'
-      ? ['Copied off-site', <Cloud key="c" className="size-3.5" />, 'text-success']
-      : b.offsite === 'failed'
-        ? [b.error || 'The off-site copy failed', <Cloud key="c" className="size-3.5" />, 'text-danger']
-        : ['On this server only', <CloudOff key="c" className="size-3.5" />, 'text-fg-subtle']
+function RemoveDialog({ open, onOpenChange, target }: { open: boolean; onOpenChange: (open: boolean) => void; target: BackupTarget }) {
+  const qc = useQueryClient()
+  const { name } = describeTarget(target)
+  const remove = useMutation({
+    mutationFn: api.deleteBackupTarget,
+    onSuccess: () => {
+      onOpenChange(false)
+      toast.success(`${name} removed`)
+      for (const k of [keys.backupTarget, keys.backupOverview]) void qc.invalidateQueries({ queryKey: k })
+    },
+  })
   return (
-    <Tooltip content={label}>
-      <span tabIndex={0} aria-label={label} className={cn('inline-flex w-5 justify-center', tone)}>
-        {icon}
-      </span>
-    </Tooltip>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Remove ${name}?`}
+      description="New backups then stay on your own servers. The copies that are there already are not deleted."
+      confirmLabel="Remove"
+      danger
+      loading={remove.isPending}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }

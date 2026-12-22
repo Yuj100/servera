@@ -52,6 +52,29 @@ func TestSMTPValidate(t *testing.T) {
 	}
 }
 
+func TestProblemEvents(t *testing.T) {
+	problems := problemEvents()
+	for _, e := range phoneCatalog() {
+		if e.Severity != "info" && !slices.Contains(problems, e.Type) {
+			t.Errorf("%s (%s) is not told to a channel for problems", e.Type, e.Severity)
+		}
+	}
+	// It is over: told as well. All as it was asked to go: not told.
+	for _, e := range []string{EventNodeOnline, EventNodeDiskOK, EventDeploymentRecovered, EventMonitorResolved} {
+		if !slices.Contains(problems, e) {
+			t.Errorf("%s is not told to a channel for problems", e)
+		}
+	}
+	for _, e := range routineEvents {
+		if slices.Contains(problems, e) {
+			t.Errorf("%s is told to a channel for problems", e)
+		}
+	}
+	if len(channelEvents()) != len(problems)+len(routineEvents) {
+		t.Errorf("%d events, of which %d problems and %d routine", len(channelEvents()), len(problems), len(routineEvents))
+	}
+}
+
 func TestExplainChannelError(t *testing.T) {
 	cases := []struct{ kind, raw, want string }{
 		{"telegram", `telegram: 400 Bad Request: {"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`, "The bot cannot see this chat"},
@@ -61,6 +84,22 @@ func TestExplainChannelError(t *testing.T) {
 		{"slack", `404 Not Found: no_service`, "This Slack webhook no longer exists"},
 		{"discord", `404 Not Found: {"message": "Unknown Webhook", "code": 10015}`, "This Discord webhook was deleted"},
 		{"email", `535 5.7.8 Username and Password not accepted`, "The email server refused the sign-in"},
+		{"email", `535 5.7.8 Username and Password not accepted. For more information, go to https://support.google.com/mail/?p=BadCredentials a1-2 - gsmtp`, "Google refused the sign-in"},
+		{"email", `535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.`, "Microsoft 365 does not let this account send"},
+		{"email", `unencrypted connection`, "The password would be sent unencrypted"},
+		{"email", `530 5.7.0 Must issue a STARTTLS command first`, "The email server wants an encrypted connection"},
+		{"email", `tls: first record does not look like a TLS handshake`, "This port does not start with TLS"},
+		{"email", `the SMTP server does not offer STARTTLS; set tls to "tls" or, for a local relay, "none"`, "The email server does not offer encryption on this port"},
+		{"email", `tls: failed to verify certificate: x509: certificate signed by unknown authority`, "The email server's certificate is not trusted"},
+		{"email", `dial tcp: lookup smtp.example.com: no such host`, "The email server's address does not exist"},
+		{"email", `dial tcp 192.0.2.1:465: i/o timeout`, "The email server did not answer in time"},
+		{"email", `EOF`, "The email server closed the connection"},
+		{"email", `550 5.1.1 The email account that you tried to reach does not exist`, "The email server would not deliver to this address"},
+		{"telegram", `telegram: Post api.telegram.org: context deadline exceeded (Client.Timeout exceeded while awaiting headers)`, "Servera cannot reach Telegram"},
+		{"discord", `Post discord.com: tls: failed to verify certificate: x509: certificate is valid for blocked.example.com, not discord.com`, "Servera cannot reach Discord"},
+		{"discord", `404 Not Found: no page of discord.com: gone`, "This Discord webhook was deleted"},
+		{"slack", `Post hooks.slack.com: dial tcp: lookup hooks.slack.com: no such host`, "Servera cannot reach Slack"},
+		{"slack", `Post chat.example.com: dial tcp 192.0.2.1:443: connect: connection refused`, "Nothing answers at that address"},
 		{"webhook", `Post example.com: dial tcp: lookup example.com: no such host`, "The address does not exist"},
 		{"webhook", `503 Service Unavailable: down`, "The receiver failed while taking the message"},
 		{"webhook", `something odd happened`, "Something odd happened"},

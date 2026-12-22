@@ -13,22 +13,24 @@ type layoutNode struct {
 }
 
 const (
-	layoutColumn = 360.0 // card width (292) and the gap between cards
-	layoutRow    = 250.0 // card height (about 190) and the gap between rows
+	// Even numbers of the map's dots (20), as is half a column: every card stands on them.
+	layoutColumn = 360.0 // a card is 280 wide
+	layoutRow    = 180.0 // and 80 high, 113 with a volume under it
 	// layoutMaxRow cards fit side by side before a level wraps onto a second line.
 	layoutMaxRow = 6
 )
 
 // layeredLayout arranges cards so connections read top to bottom, whatever the project: a
-// service sits below the services that use it, so the apps people reach come first and the
+// service sits below the services that use it, a worker beside the app it works for, and the
 // databases they share are at the bottom. edges are [user, used] pairs. Returns the top-left
 // corner of each card.
 //
 // It is a small Sugiyama layout:
 //  1. Cycles (two services that reference each other) are broken with Eades, Lin and Smyth's
 //     greedy order, so no service is pushed down once per cycle it is in.
-//  2. Each service gets the level below its lowest user (longest path); every database goes to
-//     one bottom level. Apps connected to nothing stand in a column beside the graph.
+//  2. Each service gets the level below its lowest user (longest path), one that nobody uses the
+//     level above what it uses; every database goes to one bottom level. Apps connected to nothing
+//     stand in a column beside the graph.
 //  3. Within a level, cards are ordered by the average position of their neighbours, sweeping
 //     down and up a few times, which keeps lines short and seldom crossed.
 //  4. A level wider than layoutMaxRow wraps onto more lines; every line is centred.
@@ -126,6 +128,23 @@ func layeredLayout(nodes []layoutNode, edges [][2]string) map[string][2]float64 
 		case !linked[n.ID]:
 			level[n.ID] = 0
 		}
+	}
+	// A service nobody uses comes down to right above the first thing it uses: its lines are short,
+	// and none runs behind another card.
+	uses, inUse := map[string][]string{}, map[string]bool{}
+	for _, e := range es {
+		uses[e.from] = append(uses[e.from], e.to)
+		inUse[e.to] = true
+	}
+	for _, n := range nodes {
+		if n.Database || inUse[n.ID] || len(uses[n.ID]) == 0 {
+			continue
+		}
+		above := bottom
+		for _, u := range uses[n.ID] {
+			above = min(above, level[u]-1)
+		}
+		level[n.ID] = above
 	}
 	// Levels without a card (when no app sits right above the databases) close up.
 	used := map[int]bool{}

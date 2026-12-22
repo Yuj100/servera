@@ -19,12 +19,13 @@ Per-language notes (versions, start commands, frameworks) are in the [languages 
 
 ## Static sites
 
-Pick **Static** (Settings → Build → Builder, or `builder: "static"` in `servera.ts`) for a site that
-is already HTML, CSS and JS in the repository: a hand-written site, documentation generated and
-committed, a landing page in a repository that also holds other code. Railpack serves such a site
-on its own only when it finds `index.html` at the root, a `public/` folder or a `Staticfile`, and
-not when the repository also has a `package.json` or another language's files; **Static** always
-serves the folder you choose ([ADR 0048](../adr/0048-static-builder.md)).
+Pick **Static files** (Settings → Source → Advanced → **Builder**, or `builder: "static"` in
+`servera.ts`) for a site that is already HTML, CSS and JS in the repository: a hand-written site,
+documentation generated and committed, a landing page in a repository that also holds other code.
+Railpack serves such a site on its own only when it finds `index.html` at the root, a `public/`
+folder or a `Staticfile`, and not when the repository also has a `package.json` or another
+language's files; **Static files** always serves the folder you choose
+([ADR 0048](../adr/0048-static-builder.md)).
 
 - **Directory to serve** (`staticDir`): relative to the root directory, for example `public` or
   `docs/site`. Left empty, it is `public` when the source has that folder, and otherwise the root

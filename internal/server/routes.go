@@ -149,7 +149,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/volumes", Access: accessMember,
 		Request: createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
 	{Method: http.MethodDelete, Path: "/services/{serviceID}/volumes/{volumeID}", Access: accessAdmin,
-		Description: "Stops exposing the volume to the service. 409 while the service is running.",
+		Description: "Stops exposing the volume to the service. 409 while the service runs with it.",
 		Request:     deleteVolumeRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteVolume},
 
 	// Backups and data import.
@@ -223,7 +223,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/credentials", Access: accessAdmin,
 		Request: serviceEnvParams{}, Response: resetBucketCredentialsResponse{}, Handler: (*Server).resetBucketCredentials},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/mirror", Access: accessAdmin,
-		Request: serviceEnvParams{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
+		Request: mirrorBucketRequest{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/restore", Access: accessAdmin,
 		Request: serviceEnvParams{}, Status: http.StatusAccepted, Handler: (*Server).restoreBucketNow},
 

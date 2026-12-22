@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Command } from 'cmdk'
 import { Check, ChevronDown, GitBranch, Loader2, Lock, RefreshCw } from 'lucide-react'
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { GitProviderMark } from '@/components/GitProviderMark'
+import { FieldButton } from '@/components/ui/FieldButton'
+import { Input } from '@/components/ui/Input'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
@@ -15,7 +17,8 @@ import { keys } from '@/lib/queries'
 import { useGitHubRepos, useWorkspace } from '@/lib/workspace'
 
 // Every place that picks a repository picks it here: the same list, search, loading rows and
-// messages, whether it opens from a field (RepoPicker) or fills a palette of its own (RepoOptions).
+// messages, whether it opens from a field (RepoPicker), fills a dialog (RepoList) or a palette of its
+// own (RepoOptions).
 
 const rowClass =
   'flex h-10 cursor-pointer items-center gap-3 rounded-control px-2.5 text-lead text-fg-muted outline-none select-none data-[selected=true]:bg-surface-2 data-[selected=true]:text-fg'
@@ -128,10 +131,10 @@ function RepoSkeleton() {
 }
 
 /** Below a repository list: where Git servers are connected, and a fresh look at their repositories. */
-export function RepoFooter() {
+export function RepoFooter({ dialog }: { dialog?: boolean }) {
   const repos = useGitHubRepos()
   return (
-    <div className="flex h-10 items-center justify-between border-t border-border px-4 text-caption text-fg-muted">
+    <div className={cn('flex h-10 items-center justify-between text-caption text-fg-muted', dialog ? 'mt-2 -mb-2' : 'border-t border-border px-4')}>
       <Link to="/settings/$pane" params={{ pane: 'sources' }} className="transition-colors hover:text-fg">
         Git servers
       </Link>
@@ -143,48 +146,65 @@ export function RepoFooter() {
   )
 }
 
+/** The list with its search, for a popover, or a dialog that asks for nothing else. */
+export function RepoList({ dialog, ...options }: { dialog?: boolean } & Pick<ComponentProps<typeof RepoOptions>, 'value' | 'busy' | 'onPick'>) {
+  const [q, setQ] = useState('')
+  const search = { autoFocus: true, value: q, onValueChange: setQ, placeholder: "Search, or paste a repository's address" }
+  return (
+    <Command filter={paletteFilter} label="Repositories" loop onKeyDown={keep}>
+      {dialog ? (
+        <Command.Input {...search} asChild>
+          <Input />
+        </Command.Input>
+      ) : (
+        <Command.Input {...search} className={searchClass} />
+      )}
+      {/* In a dialog it keeps its height, whatever is found. */}
+      <Command.List className={cn('overflow-y-auto', dialog ? '-mx-2.5 mt-3 h-80' : 'max-h-80 p-1.5')}>
+        <RepoOptions query={q} {...options} />
+      </Command.List>
+      <RepoFooter dialog={dialog} />
+    </Command>
+  )
+}
+
 /** A field that opens the repository list, searched as you type. */
 export function RepoPicker({
   id,
   value,
   onChange,
   defaultOpen = false,
+  trigger,
 }: {
   id?: string
   value: string
   onChange: (repo: string, defaultBranch?: string) => void
   /** Open at once, for a form whose first question is the repository. */
   defaultOpen?: boolean
+  /** What opens the list, where that is not a form's field: a FieldButton. */
+  trigger?: ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const [q, setQ] = useState('')
   const repos = useGitHubRepos()
   const current = repos.data?.find((r) => same(repoSource(r), value))
-  // Each opening starts from the whole list.
-  const toggle = (o: boolean) => {
-    setOpen(o)
-    if (!o) setQ('')
-  }
   const pick = (repo: string, branch?: string) => {
     onChange(repo, branch)
-    toggle(false)
+    setOpen(false)
   }
   return (
-    <PopoverRoot open={open} onOpenChange={toggle}>
-      <PopoverTrigger id={id} aria-label="Repository" className={fieldClass}>
-        <GitProviderMark provider={current?.provider ?? repoProvider(value)} className={cn('size-5 shrink-0', !value && 'text-fg-subtle')} />
-        <span className={cn('min-w-0 flex-1 truncate text-lead', !value && 'text-fg-subtle')}>{value ? repoLabel(value) : 'Choose a repository'}</span>
-        {current?.private && <Lock className="size-3.5 shrink-0 text-fg-subtle" aria-label="Private" />}
-        <ChevronDown className="size-4 shrink-0 text-fg-subtle" />
-      </PopoverTrigger>
+    <PopoverRoot open={open} onOpenChange={setOpen}>
+      {trigger ? (
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      ) : (
+        <PopoverTrigger id={id} aria-label="Repository" className={fieldClass}>
+          <GitProviderMark provider={current?.provider ?? repoProvider(value)} className={cn('size-5 shrink-0', !value && 'text-fg-subtle')} />
+          <span className={cn('min-w-0 flex-1 truncate text-lead', !value && 'text-fg-subtle')}>{value ? repoLabel(value) : 'Choose a repository'}</span>
+          {current?.private && <Lock className="size-3.5 shrink-0 text-fg-subtle" aria-label="Private" />}
+          <ChevronDown className="size-4 shrink-0 text-fg-subtle" />
+        </PopoverTrigger>
+      )}
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-80">
-        <Command filter={paletteFilter} label="Repositories" loop onKeyDown={keep}>
-          <Command.Input autoFocus value={q} onValueChange={setQ} placeholder="Search, or paste a repository's address" className={searchClass} />
-          <Command.List className="max-h-80 overflow-y-auto p-1.5">
-            <RepoOptions query={q} value={value} onPick={pick} />
-          </Command.List>
-          <RepoFooter />
-        </Command>
+        <RepoList value={value} onPick={pick} />
       </PopoverContent>
     </PopoverRoot>
   )
@@ -194,7 +214,7 @@ export function RepoPicker({
  * The repository's branches, read from its Git server, the default one first and marked. A branch
  * is never typed: until the repository is chosen there is nothing to pick, and when its branches
  * cannot be read (no access, no network) it builds the default branch, or the one already set.
- * `field` looks like the other fields of a form; `inline` sits in a settings row.
+ * `field` looks like the other fields of a form; `inline` like those of a settings row.
  */
 export function BranchPicker({
   id,
@@ -219,21 +239,23 @@ export function BranchPicker({
     staleTime: 60_000,
     retry: false,
   })
-  const triggerClass =
-    variant === 'field'
-      ? cn(fieldClass, 'disabled:cursor-default disabled:hover:shadow-[inset_0_0_0_1px_var(--border-strong)]')
-      : 'flex h-11 min-w-0 flex-1 items-center gap-3 rounded-control px-1 text-left outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-accent/30 disabled:cursor-default'
-  const textClass = cn('min-w-0 flex-1 truncate', variant === 'field' ? 'text-lead' : 'text-subtitle')
-  const icon = variant === 'field' && <GitBranch className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+  const field = variant === 'field'
+  const icon = <GitBranch className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+  const formClass = cn(fieldClass, 'disabled:cursor-default disabled:hover:shadow-[inset_0_0_0_1px_var(--border-strong)]')
   if (!isRepoRef(name) || branches.isError) {
+    const text = value || (isRepoRef(name) ? 'Default branch' : 'Choose a repository first')
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <button type="button" id={id} aria-label="Branch" disabled className={triggerClass}>
-          {icon}
-          <span className={cn(textClass, value ? 'font-mono' : 'text-fg-subtle')}>
-            {value || (isRepoRef(name) ? 'Default branch' : 'Choose a repository first')}
-          </span>
-        </button>
+        {field ? (
+          <button type="button" id={id} aria-label="Branch" disabled className={formClass}>
+            {icon}
+            <span className={cn('min-w-0 flex-1 truncate text-lead', value ? 'font-mono' : 'text-fg-subtle')}>{text}</span>
+          </button>
+        ) : (
+          <FieldButton id={id} aria-label="Branch" disabled noChevron empty={!value}>
+            {value ? <span className="font-mono">{text}</span> : text}
+          </FieldButton>
+        )}
         {branches.isError && <p className="text-caption text-fg-muted">Its branches could not be read: {errorMessage(branches.error)}</p>}
       </div>
     )
@@ -244,20 +266,28 @@ export function BranchPicker({
   const sorted = def ? [def, ...list.filter((b) => b !== def)] : list
   return (
     <PopoverRoot open={open} onOpenChange={setOpen}>
-      <PopoverTrigger id={id} aria-label="Branch" disabled={branches.isPending} className={triggerClass}>
-        {icon}
-        {branches.isPending ? (
-          <Skeleton className="h-3 w-24" />
-        ) : (
-          <span className={cn(textClass, 'font-mono', !shown && 'text-fg-subtle')}>{shown || 'Choose a branch'}</span>
-        )}
-        <ChevronDown className="ml-auto size-4 shrink-0 text-fg-subtle" />
-      </PopoverTrigger>
-      <PopoverContent className={variant === 'field' ? 'w-[var(--radix-popover-trigger-width)] min-w-64' : 'w-80'}>
+      {field ? (
+        <PopoverTrigger id={id} aria-label="Branch" disabled={branches.isPending} className={formClass}>
+          {icon}
+          {branches.isPending ? (
+            <Skeleton className="h-3 w-24" />
+          ) : (
+            <span className={cn('min-w-0 flex-1 truncate font-mono text-lead', !shown && 'text-fg-subtle')}>{shown || 'Choose a branch'}</span>
+          )}
+          <ChevronDown className="ml-auto size-4 shrink-0 text-fg-subtle" />
+        </PopoverTrigger>
+      ) : (
+        <PopoverTrigger asChild>
+          <FieldButton id={id} aria-label={`Branch: ${shown}`} disabled={branches.isPending && !value} empty={!shown}>
+            {shown ? <span className="font-mono">{shown}</span> : branches.isPending ? null : 'Choose a branch'}
+          </FieldButton>
+        </PopoverTrigger>
+      )}
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-64">
         <Command filter={paletteFilter} label="Branches" loop onKeyDown={keep}>
           <Command.Input autoFocus placeholder="Find a branch" className={searchClass} />
           <Command.List className="max-h-80 overflow-y-auto p-1.5">
-            <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">No branch matches</Command.Empty>
+            <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">{branches.isPending ? 'Reading its branches…' : 'No branch matches'}</Command.Empty>
             {sorted.map((b) => (
               <Command.Item
                 key={b}
@@ -270,7 +300,7 @@ export function BranchPicker({
               >
                 <GitBranch className="size-4 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-mono text-body">{b}</span>
-                {b === def && <span className="shrink-0 rounded-xs bg-surface-3 px-1.5 py-0.5 text-micro font-medium text-fg-muted">default</span>}
+                {b === def && <span className="shrink-0 text-caption text-fg-subtle">default</span>}
                 <Check className={cn('size-4 shrink-0 text-fg', b !== shown && 'invisible')} aria-hidden />
               </Command.Item>
             ))}

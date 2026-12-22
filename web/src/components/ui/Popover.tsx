@@ -1,10 +1,10 @@
 import * as RP from '@radix-ui/react-popover'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 export const PopoverRoot = RP.Root
 export const PopoverTrigger = RP.Trigger
-export const PopoverClose = RP.Close
+export const PopoverAnchor = RP.Anchor
 
 /** A floating panel with something in it: pickers with search, the one list, small feeds. */
 export function PopoverContent({
@@ -13,6 +13,7 @@ export function PopoverContent({
   side = 'bottom',
   className,
   focusPanel = false,
+  onKeyDown,
 }: {
   children: ReactNode
   /** Focus the panel itself on opening, not its first button: for panels that are read before they are used. */
@@ -20,10 +21,12 @@ export function PopoverContent({
   align?: 'start' | 'center' | 'end'
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
+  onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
 }) {
   return (
     <RP.Portal>
       <RP.Content
+        onKeyDown={onKeyDown}
         align={align}
         side={side}
         sideOffset={8}

@@ -647,6 +647,7 @@ const (
 	RequestUpgradeStatus = "upgrade_status"
 	RequestOffsiteUpload = "offsite_upload"
 	RequestDeleteBackup  = "delete_backup"
+	RequestReadBackup    = "read_backup"
 	RequestShipWAL       = "ship_wal"
 	RequestPITR          = "pitr_prepare"
 	RequestVolumeReceive = "volume_receive"
@@ -1079,6 +1080,22 @@ type DeleteBackupRequest struct {
 	OffsiteKey string          `json:"offsiteKey,omitempty"`
 }
 
+// ReadBackupRequest reads a piece of a backup's local file: a download goes through the control
+// plane, which asks for the next piece only once the person's browser has taken the last.
+type ReadBackupRequest struct {
+	Location string `json:"location"`
+	Offset   int64  `json:"offset"`
+	Length   int    `json:"length"` // at most ReadBackupMax
+}
+
+// ReadBackupMax keeps a piece well under the largest message of an agent's connection.
+const ReadBackupMax = 4 << 20
+
+type ReadBackupResult struct {
+	Size int64  `json:"size"` // of the whole file
+	Data []byte `json:"data"` // empty past its end
+}
+
 // ShipWALRequest copies archived WAL segments of a Postgres container off-site and
 // prunes local segments older than RetainDays.
 type ShipWALRequest struct {
@@ -1106,6 +1123,9 @@ type ShipWALResult struct {
 	// round; OffsitePruneError why that stopped early (ADR 0047, off-site amendment).
 	OffsitePruned     int    `json:"offsitePruned,omitempty"`
 	OffsitePruneError string `json:"offsitePruneError,omitempty"`
+	// WholeSince is set when a part of the WAL after the oldest base backup is missing: no base backup
+	// from before this moment leads up to now.
+	WholeSince *time.Time `json:"wholeSince,omitempty"`
 }
 
 // PITRRequest prepares a new, empty Postgres volume so that the database starts by
@@ -1120,7 +1140,8 @@ type PITRRequest struct {
 	BaseLocation string      `json:"baseLocation"`
 	BaseSHA256   string      `json:"baseSha256"`
 	BaseOffsite  *OffsiteRef `json:"baseOffsite,omitempty"`
-	// WAL: from the source container's archive if it is running, plus off-site segments.
+	// WAL: from the source container's archive if it is running, and what is missing there from
+	// off-site storage.
 	SourceContainer  string          `json:"sourceContainer,omitempty"`
 	SourceArchiveDir string          `json:"sourceArchiveDir"`
 	WALOffsite       *offsite.Target `json:"walOffsite,omitempty"`
@@ -1133,6 +1154,10 @@ type PITRRequest struct {
 
 type PITRResult struct {
 	WALSegments int `json:"walSegments"`
+	// Short: a part of the WAL is missing and the new database ends before the target, at Reached, the
+	// last change it holds, when that is known.
+	Short   bool       `json:"short,omitempty"`
+	Reached *time.Time `json:"reached,omitempty"`
 }
 
 // Result ends a request.

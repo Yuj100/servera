@@ -1,35 +1,50 @@
-# Observability
+# Health
 
-Every environment has a dashboard of its own: **Observability** in the project's rail. It shows the
-services of the selected environment side by side, on one time range (15 minutes to 7 days), and
-refreshes every 15 seconds while **Live** is on.
+**Health** in a project shows how the services of the selected environment do over time: requests,
+response time, CPU and memory, a line per service, always live. Without a domain nobody requests
+anything, so such an environment has CPU and memory only. The range, 1 hour to 7 days, is for the
+whole page and stands in its address, so a link opens on the same one.
 
-An empty environment offers **Start with a Simple Dashboard** (usage, error logs, CPU, memory,
-network egress, disk, HTTP requests and latency) or **Add a Block**. Each block can be edited,
-made full width, moved and removed from its ⋯ menu; the dashboard is saved for everyone in the
-workspace who opens the environment.
+- **Point at a chart**, or go through it with ← and →, for every value of that moment, highest
+  first. The other charts mark the same moment.
+- **The names above the charts** light their lines when pointed at. Press one to see that service
+  alone, and others to see them with it.
+- **Errors** stand above the charts when the range has any: for each service the requests that
+  failed and the last error it wrote. A row leads to those lines in [Logs](logs.md).
+- **Activity**, below, is what changed in the environment and who changed it: deployments, and
+  changes [deployed together](changes.md#deploy). Press one to open its deployment; where its line
+  cannot say all that was changed, it lists the changes first.
 
-## Blocks
+A service keeps its colour in every chart, by its place in the project. Beyond the eighth, lines are
+grey until their service is chosen.
 
-| Block | What it shows | Source |
+## Other charts
+
+**Edit** in the page's ⋯ puts other things there, for everyone in the workspace who opens the
+environment. **Add** has them all; drag one to where it belongs. The ⋯ of each has **Edit…** (its
+name, what it shows and for which services), **Full Width**, **Move Up**, **Move Down** and
+**Remove**. Every step is saved as it is made. **Default Charts** in the page's ⋯ puts the first four
+back.
+
+| | What it shows | Source |
 |---|---|---|
-| Resource Usage | vCPU and memory in use now, volume space, and egress, HTTP requests and 5xx rate over the range | the series below |
-| CPU Usage | vCPU per service (1 = one full core) | per-minute samples, 7 days |
-| Memory Usage | memory per service, without the reclaimable page cache | per-minute samples, 7 days |
-| Network Egress / Ingress | bytes each service sent / received per step | container network counters, per minute, 7 days |
-| Disk Usage | space used on each volume | measured every 5 minutes on each node, 7 days |
-| HTTP Requests | requests through the edge proxy per service | edge access logs, 24 hours |
-| HTTP 5xx Rate | share of responses that were server errors | edge access logs, 24 hours |
-| HTTP Latency | 95th percentile response time | edge access logs, 24 hours |
-| HTTP Logs | recent requests, optionally only 2xx, 4xx or 5xx | edge access logs |
-| Logs | the services' recent output in the range, optionally a search text or errors only, with a link to the same search in Logs | the log store (ADR 0020) |
+| Requests | requests through the services' domains | edge access logs, 24 hours |
+| Response time | the time 95 of 100 requests stayed under | edge access logs, 24 hours |
+| Failed requests | the share answered with a server error (5xx) | edge access logs, 24 hours |
+| CPU | 100 % is all of one core | samples each minute, 7 days |
+| Memory | without the page cache, which the system takes back when it needs it | samples each minute, 7 days |
+| Disk | the space used on each volume | measured every 5 minutes, 7 days |
+| Data sent, Data received | what a service moved over the network | samples each minute, 7 days |
+| Usage | how many services are online, and what they use together | the ones above |
+| Logs | the newest lines, all or only errors, or those a [search](logs.md#search) finds | [the log store](logs.md) |
+| Latest requests | the newest requests, all or only 2xx, 4xx or 5xx | edge access logs |
 
-Every block can be limited to some services; by default it covers all of them. A service keeps its
-colour in every block (its place in the project), so the same line is the same service everywhere.
+What is counted (requests, data sent and received) is counted over each step of its chart, which
+says so beside its name: per minute for the last hour, per hour for 7 days.
 
-"Errors only" keeps lines that say error, fatal, panic, exception or critical, and lines written to
-stderr that do not name a calmer level (`LOG:`, `INFO`, `WARN`…): PostgreSQL, for one, writes its
-routine log to stderr.
+Requests are counted by the servers' proxies in memory: 24 hours of them, and none from before a
+server's agent restarted. A server that cannot be asked is named above the charts, since its
+requests are missing from them.
 
 ## API
 
@@ -37,10 +52,16 @@ routine log to stderr.
 GET /api/v1/projects/{id}/observability?environment=&metric=cpu|memory|egress|ingress|disk|requests|errors|latency&since=1h&services=id,id
 GET /api/v1/projects/{id}/observability/usage?environment=&since=1h
 GET /api/v1/projects/{id}/observability/http-logs?environment=&services=&status=5xx&since=1h&limit=200
+GET /api/v1/projects/{id}/activity?environment=&before=
 GET /api/v1/projects/{id}/dashboard?environment=
 PUT /api/v1/projects/{id}/dashboard?environment=   {"blocks": [...]}
 ```
 
 A series answer holds the steps' start times and, per service (or volume), one value per step;
 `null` means nothing was measured then (the service was not running). Steps are one minute up to
-3 hours, 5 minutes up to 12 hours, 15 minutes up to 48 hours, and one hour beyond.
+3 hours, 5 minutes up to 12 hours, 15 minutes up to 48 hours, and one hour beyond. CPU is in cores.
+`warnings` names the servers that could not be asked.
+
+Activity comes 30 at a time, newest first; `before` is the `at` of the last one. Each is a
+`changeSet` or a `deployment` that belongs to none. A dashboard without blocks is one nobody
+arranged: Health draws its own charts then.

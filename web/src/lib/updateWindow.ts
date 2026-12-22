@@ -28,6 +28,13 @@ export function localHint(w: UpdateWindow): string | null {
   return `${at(w.startHour)}–${at(w.endHour)} your time`
 }
 
+/** "Every day, 02:00–05:00 UTC", "Mon, Sat, 22:00–04:00 UTC"; without the hours when it is open all day. */
+export function describeWindow(w: UpdateWindow): string {
+  const days = DAYS.filter(([d]) => w.days?.includes(d)).map(([, , name]) => name.slice(0, 3))
+  const when = days.length === 0 ? 'Every day' : days.join(', ')
+  return w.startHour === w.endHour ? when : `${when}, ${hh(w.startHour)}–${hh(w.endHour)} UTC`
+}
+
 /** When the window opens next, for a pending update: "Wednesday 02:00 UTC". */
 export function nextWindow(w: UpdateWindow, now = new Date()): string {
   for (let i = 0; i < 8 * 24; i++) {

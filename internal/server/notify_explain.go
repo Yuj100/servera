@@ -14,6 +14,10 @@ type channelProblem struct {
 	Fix     string `json:"fix,omitempty"`
 }
 
+// serviceHosts are the addresses the services' messages go to. Slack's format is also understood by
+// receivers of one's own, so the kind of a channel does not say which address it has.
+var serviceHosts = map[string]string{"api.telegram.org": "Telegram", "hooks.slack.com": "Slack", "discord.com": "Discord"}
+
 var httpStatusRe = regexp.MustCompile(`^(\d{3}) `)
 
 // explainChannelError turns the error a channel's last delivery returned into a channelProblem. It
@@ -55,7 +59,7 @@ func explainChannelError(kind, raw string) *channelProblem {
 		case has("bot was kicked", "bot is not a member", "user is deactivated"):
 			return p("The bot is no longer in this chat", "Add the bot to the group again.")
 		case has("not enough rights", "have no rights", "need administrator rights"):
-			return p("The bot may not post in this chat", "Let it send messages. In a channel, make it an administrator.")
+			return p("The bot cannot post in this chat", "Let it send messages. In a channel, make it an administrator.")
 		case status == 429:
 			return p("Telegram is limiting how often the bot posts", "Alerts go through again in a moment.")
 		}
@@ -83,13 +87,42 @@ func explainChannelError(kind, raw string) *channelProblem {
 	case "email":
 		switch {
 		case has("set up smtp"):
-			return p("The email server is not set up", "Set it up under Email below.")
+			return p("The email server is not set up", "Set it up in Settings → Notifications.")
+		case has("gsmtp") && has("534", "535"):
+			return p("Google refused the sign-in", "It wants an app password, made at https://myaccount.google.com/apppasswords, instead of the account's own.")
+		case has("smtpclientauthentication"):
+			return p("Microsoft 365 does not let this account send", "Turn on Authenticated SMTP for it in the Microsoft 365 admin center.")
+		case has("unencrypted connection"):
+			return p("The password would be sent unencrypted", "Choose STARTTLS or TLS. A local relay without encryption needs no username.")
+		case has("must issue a starttls"):
+			return p("The email server wants an encrypted connection", "Choose STARTTLS.")
+		case has("does not look like a tls handshake"):
+			return p("This port does not start with TLS", "Choose STARTTLS, or use port 465.")
+		case has("x509", "certificate"):
+			return p("The email server's certificate is not trusted", "Use the name its certificate is made out to as the host.")
+		case has("no such host"):
+			return p("The email server's address does not exist", "Check the host.")
+		case has("connection refused"):
+			return p("Nothing answers on this port", "Check the host and the port.")
+		case has("deadline exceeded", "timeout"):
+			return p("The email server did not answer in time", "Check the host and the port. Hosting providers often block 25 and 465, while 587 works.")
+		case low == "eof", has("connection reset"):
+			return p("The email server closed the connection", "Check the port and its security.")
 		case has("535", "534", "530 ", "authentication", "auth "):
 			return p("The email server refused the sign-in", "Check the username and password of the email server.")
 		case has("starttls"):
 			return p("The email server does not offer encryption on this port", "Use port 465 with TLS, or STARTTLS on 587.")
 		case has("550", "551", "553", "mailbox", "recipient", "relay"):
 			return p("The email server would not deliver to this address", "Check the address, and that the server may send to other domains.")
+		}
+	}
+
+	// A service's own address is right and up: when it cannot be reached, the way there is closed.
+	if status == 0 {
+		for host, name := range serviceHosts {
+			if has(" " + host + ":") {
+				return p("Servera cannot reach "+name, "The network Servera's own server is on may block it.")
+			}
 		}
 	}
 

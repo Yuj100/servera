@@ -60,6 +60,11 @@ type NodeVolume struct {
 	EnvironmentName string     `json:"environmentName"`
 	ServiceID       *uuid.UUID `json:"serviceId"`
 	ServiceName     string     `json:"serviceName"`
+	ServiceKind     string     `json:"serviceKind"`
+	ServiceTemplate string     `json:"serviceTemplate"`
+	ServiceIcon     string     `json:"serviceIcon"`
+	SourceType      string     `json:"sourceType"`
+	Repo            string     `json:"repo,omitempty"`
 }
 
 // NodeContents is what GET /nodes/{nodeID}/services returns.
@@ -96,23 +101,58 @@ func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeConten
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
-		ids := make([]uuid.UUID, 0, len(st.Workloads))
-		for _, wl := range st.Workloads {
-			if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-				ids = append(ids, id)
-			}
-		}
-		deps, err := s.deploymentServices(ctx, ids)
+		services, others, err := s.servicesOn(ctx, nodeID, st.Workloads)
 		if err != nil {
 			return out, err
 		}
-		out.Services, out.Others = groupWorkloads(st.Workloads, deps)
+		out.Services, out.Others = services, others
 	}
 	vols, err := s.nodeVolumes(ctx, nodeID)
 	if err != nil {
 		return out, err
 	}
 	out.Volumes = vols
+	return out, nil
+}
+
+// servicesOn sorts what a server reported by service. One that is away goes on having what it said
+// last: what was started on another server since is no longer on it.
+func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, ws []protocol.WorkloadStatus) ([]NodeService, []NodeContainer, error) {
+	ids := make([]uuid.UUID, 0, len(ws))
+	for _, w := range ws {
+		if id, err := uuid.Parse(w.DeploymentID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if !s.hub.Online(nodeID) && len(ids) > 0 {
+		ended, err := s.store.endedDeployments(ctx, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		ws = slices.DeleteFunc(slices.Clone(ws), func(w protocol.WorkloadStatus) bool { return ended[w.DeploymentID] })
+	}
+	deps, err := s.deploymentServices(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, others := groupWorkloads(ws, deps)
+	return services, others, nil
+}
+
+// endedDeployments are those of the given that have ended: replaced, moved, stopped or failed.
+func (s *Store) endedDeployments(ctx context.Context, ids []uuid.UUID) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM deployments WHERE id = ANY($1) AND NOT status = ANY($2)`, ids, inUseStatuses())
+	if err != nil {
+		return nil, err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ended))
+	for _, id := range ended {
+		out[id.String()] = true
+	}
 	return out, nil
 }
 
@@ -209,11 +249,14 @@ func worseState(current, next string) string {
 }
 
 func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolume, error) {
-	rows, err := s.store.db.Query(ctx, `SELECT v.id, v.name, v.mount_path, v.used_bytes, p.id, p.name, e.id, e.name, sv.id, coalesce(sv.name,'')
+	rows, err := s.store.db.Query(ctx, `SELECT v.id, v.name, v.mount_path, v.used_bytes, p.id, p.name, e.id, e.name, sv.id, coalesce(sv.name,''),
+		coalesce(sv.kind,''), coalesce(sv.template,''), coalesce(sv.icon,''),
+		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo','')
 		FROM volumes v
 		JOIN projects p ON p.id=v.project_id AND p.deleted_at IS NULL
 		JOIN environments e ON e.id=v.environment_id AND e.deleted_at IS NULL
 		LEFT JOIN services sv ON sv.id=v.service_id AND sv.deleted_at IS NULL
+		LEFT JOIN service_instances si ON si.service_id=sv.id AND si.environment_id=e.id
 		WHERE v.node_id=$1 AND v.deleted_at IS NULL
 		ORDER BY v.used_bytes DESC, v.name`, nodeID)
 	if err != nil {
@@ -221,7 +264,8 @@ func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolum
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (NodeVolume, error) {
 		var v NodeVolume
-		err := r.Scan(&v.ID, &v.Name, &v.MountPath, &v.UsedBytes, &v.ProjectID, &v.ProjectName, &v.EnvironmentID, &v.EnvironmentName, &v.ServiceID, &v.ServiceName)
+		err := r.Scan(&v.ID, &v.Name, &v.MountPath, &v.UsedBytes, &v.ProjectID, &v.ProjectName, &v.EnvironmentID, &v.EnvironmentName, &v.ServiceID, &v.ServiceName,
+			&v.ServiceKind, &v.ServiceTemplate, &v.ServiceIcon, &v.SourceType, &v.Repo)
 		return v, err
 	})
 }

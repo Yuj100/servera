@@ -20,9 +20,9 @@ export function useMarker<T extends HTMLElement>() {
       if (!on) return void (placed = false)
       // It appears where it belongs and travels only from one to another.
       marker.style.transitionProperty = placed ? 'translate, width, opacity' : 'none'
-      const x = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft - row.clientLeft
-      marker.style.translate = `${x}px 0`
-      marker.style.width = `${on.getBoundingClientRect().width}px`
+      // As it is laid out, not as it is seen: a dialog that is still growing shows it smaller.
+      marker.style.translate = `${on.offsetLeft}px 0`
+      marker.style.width = `${on.offsetWidth}px`
       placed = placed || row.offsetWidth > 0
     }
     place()

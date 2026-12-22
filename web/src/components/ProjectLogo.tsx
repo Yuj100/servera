@@ -5,11 +5,10 @@ const SIZES = {
   sm: 'size-5 rounded-xs',
   md: 'size-6 rounded-xs',
   lg: 'size-8 rounded-control',
-  xl: 'size-16 rounded-card',
 } as const
 
 /**
- * A project's own logo, left of its name wherever the name appears. Without one there is nothing:
+ * A project's own picture, left of its name wherever the name appears. Without one there is nothing:
  * the same mark beside every name would say nothing (experience.md, "Projects").
  */
 export function ProjectLogo({ logo, size = 'md', className }: { logo?: string; size?: keyof typeof SIZES; className?: string }) {

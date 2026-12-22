@@ -60,8 +60,8 @@ lists what is done (✅) and what remains.
 - ✅ Railway importer: plan preview and import of every environment, each with its own services and branches (services, settings, variables with
   references, domains, volumes, databases with their credentials) + database data import from a URL
   ([guide](guides/import-from-railway.md))
-- ✅ Database tab: browse and edit Postgres, MySQL and MariaDB tables, MongoDB documents and Redis
-  keys, read-only queries by default, health findings with fixes, Postgres extensions
+- ✅ Data of a database: browse and edit Postgres, MySQL and MariaDB tables, MongoDB documents and
+  Redis keys, read-only queries by default, health findings with fixes, Postgres extensions
   ([guide](guides/databases.md), [ADR 0026](adr/0026-database-browser.md)); ✅ PgBouncer connection pooling
   ([ADR 0062](adr/0062-connection-pooling.md));
   🚧 high availability: Postgres with a standby and automatic takeover (beta), MySQL and MongoDB next
@@ -70,15 +70,15 @@ lists what is done (✅) and what remains.
   images with ~95 extensions, built, tested and signed per release; ✅ version choice and a stable
   collation for new databases; ✅ declared extensions (loaded at start when needed, created after each
   deploy, in `servera.ts` too); ✅ rebuilds (image family, major upgrade, collation) with verification,
-  Roll Back and Finish, and image updates; ✅ custom images with compatibility checks; ✅ Valkey bundle with data checks; ✅ MySQL and MariaDB LTS releases with in-place upgrades and data checks; ✅ pinned images, image updates and the version catalog with end-of-support warnings ([ADR 0029](adr/0029-pinned-images-and-version-catalog.md)); ○ MongoDB
+  Put Back and Finish, and image updates; ✅ custom images with compatibility checks; ✅ Valkey bundle with data checks; ✅ MySQL and MariaDB LTS releases with in-place upgrades and data checks; ✅ pinned images, image updates and the version catalog with end-of-support warnings ([ADR 0029](adr/0029-pinned-images-and-version-catalog.md)); ○ MongoDB
   versions
 - ✅ Moving from Railway: the move kept with the project, verified data copies of Postgres, MySQL,
-  MariaDB, Redis and MongoDB (rows counted on both sides), a guided cutover (pause Railway's apps, last copy, DNS through Cloudflare, certificates)
+  MariaDB, Redis and MongoDB (rows counted on both sides), a guided switch (pause Railway's apps, last copy, DNS through Cloudflare, certificates)
   with Move Back ([ADR 0025](adr/0025-moving-from-railway.md)); ○ continuous replication until the
   switch for large databases; ○ automated volume copy of apps
 - ✅ Dashboard: projects, Railway-style canvas, service panel (deployments, live build/runtime logs, a terminal into the container,
   variables with references suggested as they are typed, metrics, settings, domains, volumes, backups, data import),
-  environments, shared variables, connection lines between services, undeployed-change states, observability dashboards per environment, a central searchable log store per environment, nodes, ⌘K palette, Railway import wizard, dark/light themes
+  environments, shared variables, connection lines between services, undeployed-change states, observability dashboards per environment, a central searchable log store per environment, nodes, ⌘K palette, Railway import, dark/light themes
 - ✅ Off-site backups (SFTP / S3, age-encrypted) with recovery key, continuous WAL archiving and
   point-in-time recovery for Postgres into a new service ([backups guide](guides/backups.md))
 - ✅ Daily control-plane database backups and a tested disaster-recovery runbook
@@ -89,14 +89,15 @@ lists what is done (✅) and what remains.
   commit statuses, repository listing ([GitHub guide](guides/github.md)); ✅ check runs and GitHub
   deployments with View deployment, opt-in failed build logs for private repositories
   ([ADR 0064](adr/0064-github-deployments.md))
-- ✅ Starting a project from one palette: a GitHub repository (the GitHub App's, or a pasted URL), a
-  database, a template, a Docker image, a bucket, an import from Railway or an empty project
+- ✅ One list that starts everything, for a new project and in one: a repository (by name or link,
+  with the account connected on the way), a database, a template, an image, a function, a cron job, a
+  bucket, a Compose file, a move from Railway, or a prompt for an agent
   ([guide](guides/new-project.md))
 - ✅ Templates: n8n, Uptime Kuma, Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden,
   NocoDB and GlitchTip with the databases they need, wired by references
   ([ADR 0030](adr/0030-stacks.md)); ✅ each a Compose file in `templates/`, tested on every change
   ([ADR 0040](adr/0040-templates-as-compose-files.md)); ✅ from the CLI (`servera add -t`) and the
-  MCP tools; ✅ a larger catalog (71 apps, AI apps among them: Dify, Langflow, LiteLLM, LocalAI…);
+  MCP tools; ✅ a larger catalog (79 apps, AI apps among them: Dify, Langflow, LiteLLM, LocalAI…);
   ○ save a project as a template
 - ✅ Pull request previews: an environment per open pull request of the same repository, empty
   databases with new passwords, its own domains, deleted on close; webhook and polling, a limit,
@@ -153,8 +154,8 @@ lists what is done (✅) and what remains.
 - ✅ HTTP logs with request IDs, request/error-rate/latency metrics ([guide](guides/http-logs.md))
 - ✅ Webhooks (Slack, Discord, signed JSON) for deploy, crash, OOM, backup and monitor events, with
   names, custom headers and per-environment scope, and metric monitors ([alerts guide](guides/alerts.md))
-- ✅ Project settings pages: environments (add, rename, delete), project-only tokens for CI and AI
-  agents, a Danger Zone for services and the project ([experience design](design/experience.md))
+- ✅ Project settings pages: environments (add, rename, delete) and previews, project-only tokens for
+  CI and AI agents, webhooks, deleting the project ([experience design](design/experience.md))
 - ✅ Database password rotation with dependent redeploys ([guide](guides/database-passwords.md))
 - ✅ File browse/download for services and volumes from the CLI
 - ✅ Config as code: typed `servera.ts` (or `servera.json`) and `railway.json` ([guide](guides/config-as-code.md))
@@ -171,7 +172,7 @@ lists what is done (✅) and what remains.
 - ✅ Overlap and draining as two settings, as on Railway ([ADR 0060](adr/0060-overlap-and-draining.md))
 - ✅ Wildcard domains, each name with its own certificate ([guide](guides/domains.md#wildcards), [ADR 0061](adr/0061-wildcard-domains.md))
 - ✅ An audit log for workspace admins, with the installation's own entries for its administrator
-  ([workspaces guide](guides/workspaces.md#audit-log), [ADR 0054](adr/0054-audit-log.md))
+  ([workspaces guide](guides/workspaces.md#activity-log), [ADR 0054](adr/0054-audit-log.md))
 - ✅ Automatic image updates in a window, once per image ([images guide](guides/images.md#update-automatically),
   [ADR 0053](adr/0053-automatic-image-updates.md))
 - ✅ Health checks by path or command, and Keep checking after deploy with restarts by the restart
@@ -180,7 +181,7 @@ lists what is done (✅) and what remains.
   them out ([variables guide](guides/variables.md#sealed-variables), [ADR 0051](adr/0051-sealed-variables.md))
 - ✅ Private container registries per workspace or namespace, used for every pull and the update check
   ([images guide](guides/images.md#private-registries), [ADR 0050](adr/0050-private-registries.md))
-- ✅ Automated restore drills (weekly, off-site copy first, alert on failure) ([backups](guides/backups.md#restore-drills))
+- ✅ Automatic test restores (weekly, from the copy elsewhere first, alert on failure) ([backups](guides/backups.md#test-restores))
 - ✅ Stored metrics history (7 days) for nodes and services
 - ✅ Notification channels (Slack, Discord, Telegram, email, webhook) and platform alerts
 - ✅ Signed multi-arch release images, CLI release binaries, upgrades with database backup and automatic
@@ -234,13 +235,13 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
   push and commit statuses ([guide](guides/git-servers.md), [ADR 0044](adr/0044-gitlab-gitea-forgejo.md))
 - ✅ Merge request previews and Wait for CI on GitLab, Gitea and Forgejo
   ([ADR 0045](adr/0045-previews-and-ci-on-every-git-host.md))
-- ✅ 25 or more templates: 71 today, 40 of them from contributors, and more open for them
+- ✅ 25 or more templates: 79 today, 40 of them from contributors, and more open for them
   ([templates/README.md](../templates/README.md))
 - ✅ Sign-in through an identity provider (OIDC) and GitHub for teams ([guide](guides/sign-in.md),
   [ADR 0065](adr/0065-sign-in-with-an-identity-provider.md)); ✅ SAML, SCIM, group mapping
   ([ADR 0073](adr/0073-groups-scim-and-saml.md))
 - ✅ GitHub organizations: the one-click app can be made for other accounts, an existing one made
-  public from Settings → Git, and an account that installs it by itself waits for approval
+  public from Settings → Sources, and an account that installs it by itself waits for approval
   ([guide](guides/github.md#set-up-one-click), [ADR 0042](adr/0042-workspaces.md))
 - ✅ Functions: code as a service's source, in Bun, Node, Python, Deno, Go and PHP, scaling to zero
   and out with requests ([ADR 0067](adr/0067-functions.md)): ✅ phase 1, functions
@@ -411,8 +412,8 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Design system based on the reference designs (to be provided)
 - Project canvas, service panels, deployments, variables, domains, metrics, logs, settings
 - Real-time updates, keyboard navigation, accessibility (WCAG 2.2 AA)
-- Onboarding: first project from a GitHub repo in under two minutes (✅ the new-project palette
-  deploys a repository, an image or a template in one step); ✅ welcome steps after setup and a
+- Onboarding: first project from a GitHub repo in under two minutes (✅ a new installation begins
+  with the field that deploys a repository, an image or a template in one step); ✅ welcome steps after setup and a
   setup checklist on Projects, read from the real state
 - ✅ Brand mark, favicon and app icons, with the opening animation and loader ([ADR 0024](adr/0024-brand-mark.md))
 - ○ GitHub as "Connect GitHub": one button that creates this installation's private GitHub App
@@ -465,8 +466,10 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
   ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ One-click upgrades from the dashboard ([ADR 0022](adr/0022-one-click-upgrades.md)): upgrader
   container started by the agent, progress that survives the restart, owner password and the
-  release's own images by digest, worker nodes upgraded one at a time; ○ later, optional automatic
-  patch upgrades in a maintenance window
+  release's own images by digest, the other servers upgraded one at a time
+- ✅ Servera updates itself, when asked to: within the series it runs, in a window, and never past a
+  release that asks for a person ([guide](guides/upgrading.md#let-servera-update-itself),
+  [ADR 0104](adr/0104-servera-updates-itself-in-a-window.md))
 - Operator documentation
 
 **Exit:** a clean Ubuntu VM goes from zero to a working Servera in one command; upgrade and DR drills pass.

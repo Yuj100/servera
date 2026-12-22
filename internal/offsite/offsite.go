@@ -76,6 +76,19 @@ func Open(ctx context.Context, t Target) (Store, error) {
 	return nil, fmt.Errorf("unknown backup target type %q", t.Type)
 }
 
+// Place names where a target keeps its files, without its secrets: another password or port leads to
+// the same ones.
+func (t Target) Place() string {
+	folder := "/" + strings.Trim(t.Prefix, "/")
+	if t.SFTP != nil {
+		return "sftp://" + t.SFTP.User + "@" + strings.ToLower(t.SFTP.Host) + folder
+	}
+	if t.S3 != nil {
+		return "s3://" + strings.ToLower(t.S3.Endpoint) + "/" + t.S3.Bucket + folder
+	}
+	return ""
+}
+
 // Validate checks a target for obvious mistakes before it is saved.
 func (t Target) Validate() error {
 	switch t.Type {

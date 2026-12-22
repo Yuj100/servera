@@ -46,10 +46,12 @@ export function CopyField({
     >
       <input
         id={id}
+        // "Copy the token" names the field too, unless it has a label of its own.
+        aria-label={id ? undefined : label.replace(/^Copy ?(the )?/, '') || undefined}
         readOnly
         value={shown ? value : '•'.repeat(Math.min(value.length, 32))}
         onFocus={(e) => shown && e.currentTarget.select()}
-        className="min-w-0 flex-1 bg-transparent font-mono text-body text-fg outline-none"
+        className="min-w-0 flex-1 bg-transparent font-mono text-body text-ellipsis text-fg outline-none"
       />
       {secret && (
         <button
@@ -82,14 +84,15 @@ export function CodeBlock({
   wrap?: boolean
 }) {
   return (
-    <div className="overflow-hidden rounded-card bg-[var(--field)]">
-      <div className="flex h-10 items-center gap-2 pr-1.5 pl-4">
+    <div className="pane overflow-hidden">
+      <div className="flex h-10 items-center gap-2 pr-1.5 pl-5">
         {tabs ?? <span className="text-caption font-medium text-fg-muted">{title}</span>}
         <span className="flex-1" />
         <CopyInline value={copyValue ?? code} label={`Copy ${title ?? 'snippet'}`} />
       </div>
-      <pre className={cn('px-4 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'overflow-x-auto')}>
-        {code}
+      <pre className={cn('px-5 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'whitespace-pre-wrap' : 'overflow-x-auto')}>
+        {/* A command goes on at a space, not after the hyphens of "--version". */}
+        {wrap ? code.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="inline-block max-w-full break-all">{w}</span> : w)) : code}
       </pre>
     </div>
   )
@@ -106,7 +109,7 @@ export function CodeTabs<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <div className="-ml-2 flex gap-1" role="tablist">
+    <div className="-ml-2.5 flex gap-1" role="tablist">
       {tabs.map(([id, label]) => (
         <button
           key={id}

@@ -1,36 +1,40 @@
 # Logs
 
-**Logs** in a project's rail shows every service of the selected environment in one stream. Lines
-are kept centrally (ADR 0020): they outlive redeploys and are searchable over the whole retention
-period, 7 days by default (`SERVERA_LOG_RETENTION=720h` keeps 30).
+**Logs** in a project shows every service of the selected environment in one stream; **Logs** in a
+service shows that one. Lines are kept centrally (ADR 0020): they outlive redeploys and are
+searchable over the whole retention period, 7 days by default (`SERVERA_LOG_RETENTION=720h` keeps
+30). The same store feeds the lines someone put on [Health](observability.md), `servera logs` and
+the MCP `get-logs` tool.
 
-The same store feeds a service's **Logs** tab in the inspector (its history across deploys, then
-new lines live, with **Open in Logs** for the full search), the dashboard's Logs block, and
-`servera logs` / the MCP `get-logs` tool.
+A service with a domain also has its **Requests** here: see [HTTP logs](http-logs.md).
 
 ## Reading
 
-- The **histogram** shows how many lines each step of the range holds, by level: errors red,
-  warnings amber, info blue, debug grey. Hover for counts; click a bar to narrow the range to it.
-- **Rows** show the time, the service and the message; the fields of structured (JSON) lines
-  follow the message as `name: value`. Errors are tinted red.
-- **Click a row** for its detail beside the list: the message, a table of its fields, Servera
-  metadata (service, deployment, replica, stream, environment, project) and the raw JSON. Step
-  through lines with ↑ ↓, widen the panel, **View in Context** (the lines its service wrote just
-  before and after it, whatever the search), **Copy Log as JSON** and **Copy Permalink**.
-- **Load older lines** pages back through the range; the edges of the range are marked.
-- **Live** (the green pause button) follows new lines every two seconds while a quick range is
-  selected; scroll up and the list stops following until you return to the bottom.
+- **The newest line is the last one**, and new ones follow by themselves. Scroll up and the list
+  stays where you read, with older lines coming as you go; **Newest** brings you back.
+- **A line** says the time, in a project the service, and the message; the fields of structured
+  (JSON) lines follow as `name=value`. A red bar marks an error and what belongs to it.
+- **Press a line** for all of it beside the list: its fields, its level, the deployment and replica
+  that wrote it, and the lines its service wrote just before and after. A stack trace, or anything
+  else a program wrote over several lines at once, opens as one. Pressing a field finds the lines
+  that say the same, or leaves them out. ↑ and ↓ go from line to line, Escape closes. ⋯ copies a link
+  to the line, or the line as JSON.
+- **The bars** above show how much was written when, errors in red. Press one to go into it, or drag
+  over some.
+- **⋯** has the rest: **Download…**, **Wrap Lines**, and what a line shows besides its message
+  (**Service**, **Replica** where something runs more than once, **Fields**). A service's logs lead
+  to the same place in all of them with **Show All Services**.
 
 ## Range
 
-Quick ranges (5 minutes to 30 days) move with the clock; **From** and **Until** fix a window in
-your time zone.
+Logs begin with the last hour. Where little is written they look further back by themselves, up to
+30 days, and the control says how far. Choose the last hour, 6 hours, 24 hours or 7 days there, or
+**Custom…** for two days and times in your time zone; ✕ leaves the range again.
 
 ## Search
 
-Press `/` to focus the search; Enter runs it. Typing `@` suggests tags, the fields seen in recent
-structured lines, and the values of `@service` and `@level`.
+Press `/` to get to the search; it runs as you type. Typing `@` suggests what can be asked for: the
+tags below, the fields seen in recent structured lines, and their values.
 
 | Query | Finds |
 |---|---|
@@ -40,6 +44,7 @@ structured lines, and the values of `@service` and `@level`.
 | `@level:error` | a level: `debug`, `info`, `warn`, `error` |
 | `@deployment:3f2a` | a deployment, by id or its beginning |
 | `@replica:api-1` | a replica (container), by name or its beginning |
+| `@stream:stderr` | where it was written: `stdout` or `stderr` |
 | `@route:/api/*` | a field of structured lines; `*` is a wildcard |
 | `@userId:` | lines that have the field at all |
 | `-@level:info` / `-healthcheck` | not |
@@ -48,22 +53,26 @@ structured lines, and the values of `@service` and `@level`.
 
 ## Levels
 
-A structured line's level comes from its `level`, `severity`, `lvl` or `levelname` field (pino's
-numbers too). A plain line is an **error** when it says error, fatal, panic, exception or critical,
-or was written to stderr without naming a calmer level (PostgreSQL writes its routine `LOG:` lines
-to stderr); a **warning** when it says warn or warning; **debug** when it says debug or trace;
-otherwise **info**.
+A line's level is the one it gives itself. A structured line has it in its `level`, `severity`,
+`lvl` or `levelname` field (pino's numbers and MongoDB's letters too). A plain line has it where
+its logger wrote it: `ERROR`, `[error]`, `level=error`, `error:`, or **Error** as its first word;
+the name of a failure at the head of a message (`TypeError: …`, `panic:`, `Traceback`) counts too.
+A line that names no level is **info**.
 
-## Export
+The stream says nothing about it: PostgreSQL, MySQL, nginx and many others write their whole log to
+stderr. The word alone is not enough either: `GET /error 200` and `Error handler registered` are no
+errors.
 
-The download button saves the lines on screen as plain text, JSON (one object per line) or CSV, or
-copies them in the same formats.
+## Download
+
+**Download…** in ⋯ saves every line of the search and range, the newest 50,000 of them at most, as
+plain text, JSON (one object per line) or CSV, or copies them.
 
 ## API
 
 ```
 GET /api/v1/projects/{id}/logs?environment=&q=&from=15m&until=&limit=200&before=<cursor>&after=<cursor>
-GET /api/v1/projects/{id}/logs/histogram?environment=&q=&from=&until=
+GET /api/v1/projects/{id}/logs/histogram?environment=&q=&from=&until=&steps=60
 GET /api/v1/projects/{id}/logs/attributes?environment=
 GET /api/v1/projects/{id}/logs/{logId}/context?environment=&n=50
 GET /api/v1/services/{id}/logs?environment=&tail=200[&follow=false]

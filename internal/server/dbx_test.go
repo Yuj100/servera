@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -212,6 +213,102 @@ func TestReadOnlyRefused(t *testing.T) {
 	} {
 		if got := readOnlyRefused(splitSQL(sql)); got != want {
 			t.Errorf("%q: %q, want %q", sql, got, want)
+		}
+	}
+}
+
+func TestRowsOrder(t *testing.T) {
+	columns := []string{"id", "status", "total"}
+	for _, c := range []struct {
+		name string
+		q    rowsQuery
+		pk   []string
+		want string
+	}{
+		{"by the key when nothing is asked", rowsQuery{}, []string{"id"}, ` order by "id"`},
+		{"the key settles equal values", rowsQuery{Sort: "status"}, []string{"id"}, ` order by "status", "id"`},
+		{"downwards, without NULL first", rowsQuery{Sort: "total", Desc: true}, []string{"id"}, ` order by "total" desc nulls last, "id"`},
+		{"the key itself once", rowsQuery{Sort: "id", Desc: true}, []string{"id"}, ` order by "id" desc nulls last`},
+		{"a table without a key", rowsQuery{Sort: "status"}, nil, ` order by "status"`},
+		{"a table without a key, unsorted", rowsQuery{}, nil, ``},
+	} {
+		got, err := c.q.order(columns, c.pk, pgIdent, " desc nulls last")
+		if err != nil || got != c.want {
+			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
+	if _, err := (rowsQuery{Sort: "nope"}).order(columns, nil, pgIdent, ""); err == nil {
+		t.Error("a column the table does not have was taken")
+	}
+}
+
+func TestRedisRefusal(t *testing.T) {
+	for out, want := range map[string]string{
+		`error:"WRONGTYPE Operation against a key holding the wrong kind of value"`: "WRONGTYPE Operation against a key holding the wrong kind of value",
+		`error:"ERR unknown command 'SETT', with args beginning with: 'a' "`:        "ERR unknown command 'SETT', with args beginning with: 'a' ",
+		"(error) NOAUTH Authentication required.":                                   "NOAUTH Authentication required.",
+		"ERR max number of clients reached":                                         "ERR max number of clients reached",
+		// Answers, not refusals: a value that reads like one is quoted.
+		`"error:\"no\""`:                   "",
+		`"ERR hello"`:                      "",
+		`[1,error:"ERR inner","x"]`:        "",
+		"# Server\r\nredis_version:8.2.13": "",
+		"error: not from the server":       "",
+		"":                                 "",
+	} {
+		if got := redisRefusal(out); got != want {
+			t.Errorf("%q: got %q, want %q", out, got, want)
+		}
+	}
+}
+
+func TestPerSecond(t *testing.T) {
+	for v, want := range map[float64]string{0: "0/s", 0.02: "<0.1/s", 0.5: "0.5/s", 2: "2/s", 9.84: "9.8/s", 12.4: "12/s", 1530: "1530/s"} {
+		if got := perSecond(v); got != want {
+			t.Errorf("%v: got %q, want %q", v, got, want)
+		}
+	}
+}
+
+func TestRedisWords(t *testing.T) {
+	for said, want := range map[string]string{
+		"ERR a key with this name exists":                                                                                  "a key with this name exists",
+		"OOM command not allowed when used memory > 'maxmemory'.":                                                          "command not allowed when used memory > 'maxmemory'.",
+		"(error) LOADING Valkey is loading the dataset in memory":                                                          "Valkey is loading the dataset in memory",
+		"exec /bin/sh: argument list too long":                                                                             "exec /bin/sh: argument list too long",
+		"ERR value is no integer script: " + strings.Repeat("6d", 20) + ", on @user_script:1.":                             "value is no integer",
+		"ERR Error running script (call to f_" + strings.Repeat("6d", 20) + "): @user_script:4: -READONLY You can't write": "You can't write",
+	} {
+		if got := redisWords(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
+func TestRedisEdit(t *testing.T) {
+	many := make([]RedisChange, 501)
+	for i := range many {
+		many[i] = RedisChange{Op: "add", Value: strconv.Itoa(i)}
+	}
+	for _, c := range []struct {
+		kind    string
+		changes []RedisChange
+		ok      bool
+	}{
+		{"hash", []RedisChange{{Op: "set", Name: "plan", Value: "pro"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "3", Was: "x"}, {Op: "add", Value: "y"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "-1", Was: "x"}}, false},
+		{"zset", []RedisChange{{Op: "set", Name: "ada", Value: "-inf"}, {Op: "remove", Name: "ken"}}, true},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "many"}}, false},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "nan"}}, false},
+		{"stream", []RedisChange{{Op: "add", Value: "x"}}, false},
+		{"set", []RedisChange{{Op: "rename", Name: "x"}}, false},
+		{"set", nil, false},
+		{"set", many, false},
+		{"set", many[1:], true},
+	} {
+		if _, err := redisEdit(c.kind, c.changes); (err == nil) != c.ok {
+			t.Errorf("%s %+v: %v", c.kind, c.changes[:min(len(c.changes), 2)], err)
 		}
 	}
 }

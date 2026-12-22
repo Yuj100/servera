@@ -221,14 +221,20 @@ func (c GitConnection) api(ctx context.Context, method, path string, body, out a
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.Kind == gitKindGitLab {
+	switch {
+	case c.token == "": // publicServers
+	case c.Kind == gitKindGitLab:
 		req.Header.Set("PRIVATE-TOKEN", c.token)
-	} else {
+	default:
 		req.Header.Set("Authorization", "token "+c.token)
 	}
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
-		return nil, errors.New(strings.ReplaceAll(netguard.Redact(err), c.token, "<token>"))
+		text := netguard.Redact(err)
+		if c.token != "" {
+			text = strings.ReplaceAll(text, c.token, "<token>")
+		}
+		return nil, errors.New(text)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -266,7 +272,7 @@ func (c GitConnection) whoami(ctx context.Context) (string, error) {
 	}
 	if _, err := c.api(ctx, http.MethodGet, "/user", nil, &u); err != nil {
 		if gitStatusIs(err, http.StatusUnauthorized) || gitStatusIs(err, http.StatusForbidden) {
-			return "", validationError{errors.New("the server refused the token: check it has not expired and has the scopes the guide names")}
+			return "", validationError{errors.New("the server refused the token: check that it has not expired and has the scopes it needs")}
 		}
 		return "", validationError{c.unreachable(err)}
 	}
@@ -290,9 +296,9 @@ func (c GitConnection) unreachable(err error) error {
 	case gitStatusIs(err, http.StatusNotFound):
 		return fmt.Errorf("%s has no %s API: check the address and the kind of server", c.BaseURL, kind)
 	case strings.Contains(msg, "no such host"):
-		return fmt.Errorf("%s: the installation cannot find this host name", c.BaseURL)
+		return fmt.Errorf("Servera cannot find %s: check the address", c.BaseURL)
 	case strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline exceeded"):
-		return fmt.Errorf("%s did not answer in 20 seconds: check the address, and that the installation can reach it", c.BaseURL)
+		return fmt.Errorf("%s did not answer in 20 seconds: check the address, and that Servera can reach it", c.BaseURL)
 	case strings.Contains(msg, "connection refused"):
 		return fmt.Errorf("%s refused the connection: check the address and its port", c.BaseURL)
 	case strings.Contains(msg, "certificate"):
@@ -547,6 +553,27 @@ func (s *Server) gitCredential(ctx context.Context, workspace uuid.UUID, repo st
 		}
 	}
 	return gitCred{}
+}
+
+// publicServers hold public repositories that anyone may read, as GitHub does. On any other server
+// Servera reads nothing without a connection: it cannot know what answers there.
+var publicServers = []GitConnection{
+	{Kind: gitKindGitLab, BaseURL: "https://gitlab.com"},
+	{Kind: gitKindGitea, Flavor: "forgejo", BaseURL: "https://codeberg.org"},
+}
+
+// repoReader is what reads a repository outside GitHub, and the repository's path there: the
+// workspace's connection, or a public server's API without a token.
+func (s *Server) repoReader(ctx context.Context, workspace uuid.UUID, repo string) (*GitConnection, string) {
+	if cred := s.gitCredential(ctx, workspace, repo); cred.conn != nil {
+		return cred.conn, cred.repo
+	}
+	for _, c := range publicServers {
+		if path, ok := c.repoPath(repo); ok {
+			return &c, path
+		}
+	}
+	return nil, ""
 }
 
 // privateConn is a connection whose server is on a private network, with the installation.

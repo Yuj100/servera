@@ -2,36 +2,37 @@
 <section class="screen first">
   <div class="voice">
     <h1 id="say"><span>Go ahead.</span> <span>Break it.</span></h1>
-    <p id="why">An open-source alternative to Railway, on your own servers, with a way back.</p>
+    <p id="why">Your apps and databases on your own servers, with a way back. <span>An open-source alternative to Railway.</span></p>
   </div>
   <p class="sr" id="told" role="status"></p>
   <div class="room">
     <div class="stage" id="stage">
-      <p class="sr">An example: a small company on three servers of its own. A shop runs on frankfurt, its Postgres database on paris, and a standby of the database on helsinki.</p>
+      <p class="sr">An example: a small company on three servers of its own. A shop runs on frankfurt, its Postgres database on paris, and a standby of the database on helsinki, where Servera itself runs too.</p>
       {{STILL}}
       <div class="pane p"><i></i><b>paris</b><em>Cannot reach</em></div>
       <div class="pane s"><i></i><b>frankfurt</b><em>Cannot reach</em></div>
-      <div class="pane b"><i></i><b>helsinki</b><em>Cannot reach</em></div>
+      <div class="pane b"><i></i><b>helsinki{{MARK}}</b><em>Cannot reach</em></div>
 
       <div class="folk" aria-hidden="true"></div>
 
-      <div class="unit next" aria-hidden="true"><div class="card"><s></s>{{GITHUB}}<p><b>shop</b><em>Building</em></p><i></i></div></div>
-      <div class="unit s"><div class="card"><s></s>{{GITHUB}}<p><b>shop</b><em>shop.example.com</em></p><i></i></div></div>
-      <div class="unit p"><div class="card"><s></s>{{PG}}<p><b>postgres</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
-      <div class="unit b"><div class="card"><s></s>{{PG2}}<p><b><span>postgres-</span>standby</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
+      <div class="unit next" aria-hidden="true"><div class="card"><s aria-hidden="true"></s>{{GITHUB}}<p><b>shop</b><em>Building</em></p><i></i></div></div>
+      <div class="unit s"><div class="card"><s aria-hidden="true"></s>{{GITHUB}}<p><b>shop</b><em>shop.example.com</em></p><i></i></div></div>
+      <div class="unit p"><div class="card"><s aria-hidden="true"></s>{{PG}}<p><b>postgres</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
+      <div class="unit b"><div class="card"><s aria-hidden="true"></s>{{PG2}}<p><b><span>postgres-</span>standby</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
 
       <div class="us" aria-hidden="true">{{MARK}}</div>
       <div class="agent" aria-hidden="true"><svg viewBox="0 0 20 22"><path d="M2 1.6 17.6 12.2l-7.4 1.2-4.6 6.2z"/></svg><span></span></div>
 
       <div class="pill">
-        <!-- The ways to break it, a line each: its key in home.js, its name, its name on a phone, and
-             the answer in words, for a page without the script and for index.md. A line taken out
+        <!-- The ways to break it, a line each: its key in home.js, its name, its name on a phone, the
+             answer in words, for a page without the script and for index.md, and the guide that
+             proves it. The words in [ ] lead to that guide once it is written. A line taken out
              takes that way off the page, and home.js needs no change. -->
         {{WAYS
-        ship   | Ship a broken version | Ship a bug   | Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
-        delete | Delete the database   | Delete DB    | What you delete is kept for seven days, with its data. Put Back, and every row is there.
-        agent  | Let an agent loose    | Run an agent | It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
-        plug   | Pull the plug         | Unplug       | The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.
+        ship   | Ship a broken version | Ship a bug   | Servera is the [first visitor]: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before. | first-visitor
+        delete | Delete the database   | Delete DB    | What you delete is [kept for seven days], with its data. Put Back, and every row is there. | deleted
+        agent  | Let an agent loose    | Run an agent | It has to ask you. Deleting a database [waits for a person’s yes], on a phone or a screen. | ask-first
+        plug   | Pull the plug         | Unplug       | The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a [72-hour test]. No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on. | high-availability#measured
         }}
         {{LINE}}
       </div>
@@ -79,25 +80,29 @@
   </div>
 </section>
 <section class="facts">
-  <p>Deploy from Git, an image, a Compose file or one of <a href="/templates/">{{COUNT}}&nbsp;templates</a>. Every week a test <a href="{{DOCS}}/guides/backups#test-restores">restores your database backups</a>. A&nbsp;whole project <a href="{{DOCS}}/guides/import-from-railway">moves in from Railway</a>, with its data.</p>
+  {{PRODUCT}}
+  <p>Every week a test <a href="{{DOCS}}/guides/backups#test-restores">restores your database backups</a>. Deploy from Git, an image, a Compose file or one of <a href="/templates/">{{COUNT}}&nbsp;templates</a>. A&nbsp;project <a href="{{DOCS}}/guides/import-from-railway">moves in from Railway</a>, with its databases.</p>
   <p>Pay for your servers. <span>No meter, no paid tier.</span></p>
 </section>
 <section class="screen last" id="start">
   <div class="voice">
     <h2><span>Now plug</span> <span>in yours.</span></h2>
-    <p>One line, on Ubuntu 24.04 or 26.04 with 2 GB of memory.</p>
+    <p>On a fresh Ubuntu 24.04 or 26.04 server with 2 GB of memory.</p>
   </div>
   <div class="room">
     <div class="stage" id="yard" data-loose="{{LOOSE}}">
       {{LAST}}
       <div class="pane s off"><i></i><b>your server</b></div>
-      <div class="unit s"><div class="card busy"><s></s>{{MARK}}<p><b>Servera</b><em class="busy">Waiting for you</em></p><i></i></div></div>
+      <div class="unit s"><div class="card busy"><s aria-hidden="true"></s>{{MARK}}<p><b>Servera</b><em class="busy">Waiting for you</em></p><i></i></div></div>
       <div class="pill">
         {{LINE}}
       </div>
       <button type="button" class="plug s" aria-label="Plug in your server"></button>
     </div>
   </div>
-  <p class="else">No server? <a href="{{MAC}}">The Mac app</a> turns your Mac into one.</p>
+  <div class="else">
+    <p>Read <a href="{{GITHUB_URL}}/blob/main/scripts/get.sh">the script</a>, and <a href="{{DOCS}}/guides/installation#what-it-changes-on-your-server">what it changes on your server</a>.</p>
+    <p>No server? <a href="{{MAC}}">Download the Mac app</a> (macOS&nbsp;26): it turns your Mac into one.</p>
+  </div>
 </section>
 </main>

@@ -10,6 +10,8 @@
   const OUT = 'cubic-bezier(.22,1,.36,1)';
   const NAME = { p: 'paris', s: 'frankfurt', b: 'helsinki' };
   const KEYS = ['p', 's', 'b'];
+  // Servera itself runs on helsinki. While that one is gone the apps go on, and nothing is decided.
+  const HOST = 'b';
   const svg = (tag, attrs, into) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
     if (tag === 'svg') el.setAttribute('aria-hidden', 'true');
@@ -24,7 +26,7 @@
     constructor(el, keys) { Object.assign(this, { el, keys, pane: {}, pill: {} }); }
     measure() {
       const c = getComputedStyle(this.el), n = (k) => parseFloat(c.getPropertyValue(`--${k}`)) || 0;
-      for (const k of ['W', 'H', 'top', 'pad', 'card', 'drop', 'gap', 'push', 'sky', 'plug']) this[k] = n(k);
+      for (const k of ['W', 'H', 'top', 'pad', 'card', 'drop', 'gap', 'push', 'sky', 'plug', 'rise']) this[k] = n(k);
       for (const k of this.keys) this.pane[k] = { x: n(`${k}x`), y: n(`${k}y`), w: n(`${k}w`), h: n(`${k}h`) };
       this.pill = { x: n('lx'), y: n('ly'), w: n('lw'), h: n('lh') };
       this.u = this.el.getBoundingClientRect().width / this.W;
@@ -174,7 +176,10 @@
       return this.curve;
     }
     place() { this.drawn().forEach((q, i) => Object.assign(this.p[i], { x: q.x, y: q.y, vx: 0, vy: 0 })); }
-    floor(x) { const l = this.scene.pill; return x > l.x + 8 && x < l.x + l.w - 8 ? l.y : this.scene.H - 6; }
+    floor(x) {
+      const l = this.scene.pill, rise = this.scene.el.classList.contains('won') ? this.scene.rise : 0;
+      return x > l.x + 8 && x < l.x + l.w - 8 ? l.y - rise : this.scene.H - 6;
+    }
 
     step(dt) {
       const { p } = this;
@@ -264,9 +269,12 @@
       this.peek.set(0);
       this.p.slice(0, 2).forEach((q) => { q.vx = vx; q.vy = vy; });
       this.stir();
-      if (calm.matches) for (let i = 0; i < 700; i++) this.step(1 / 180);
+      this.settle();
       this.power(this.k, false);
     }
+    // The pill grows, and what lies on it rises with it.
+    lift() { this.stir(); this.settle(); }
+    settle() { if (calm.matches) for (let i = 0; i < 700; i++) this.step(1 / 180); }
     // Back into its server: below it first, then up. A play that does it (who) goes on by itself;
     // after a hand, or a play that has ended meanwhile, Servera answers.
     async back(who) {
@@ -379,7 +387,7 @@
   // --- what is true now ------------------------------------------------------------------------
 
   const on = { p: true, s: true, b: true };
-  const now = { db: 'p', copy: 'b', copying: null, old: null, synced: true, deleted: false, answers: true, shop: true, waits: false, held: 0, orders: 48231 };
+  const now = { db: 'p', copy: 'b', copying: null, old: null, synced: true, deleted: false, answers: true, auto: true, shop: true, waits: false, held: 0, orders: 48231 };
   const databaseUp = () => !now.deleted && now.answers && on[now.db];
   const shopUp = () => now.shop && on[shop.pane];
 
@@ -434,10 +442,10 @@
     front.classList.toggle('off', now.deleted || !on[now.db] || !on[shop.pane]);
     back.classList.toggle('off', now.deleted || !now.copy || !now.synced || !on[now.db] || !on[now.copy]);
     if (now.shop) waiting(shop, on[shop.pane] && (now.waits || !databaseUp()) ? (small(shop) ? 'Waiting' : 'Waiting for postgres') : '', address());
-    for (const k of now.deleted ? [] : [now.db, now.copy]) if (k) waiting(unit[k], on[k] && alone ? (small(unit[k]) ? 'Waiting' : 'Needs one more server') : '', '');
+    for (const k of now.deleted ? [] : [now.db, now.copy]) if (k) waiting(unit[k], on[k] && alone && now.auto ? (small(unit[k]) ? 'Waiting' : 'Needs one more server') : '', '');
     if (now.deleted) return;
     place(now.db);
-    if (!now.copy && !now.copying && databaseUp() && on[free]) place(free, '', 'Add Standby', () => run((t) => addStandby(t, free)));
+    if (!now.copy && !now.copying && databaseUp() && on[free] && on[HOST]) place(free, '', 'Add Standby', () => run((t) => addStandby(t, free)));
     else place(free);
   };
 
@@ -445,14 +453,22 @@
 
   const head = document.getElementById('say'), why = document.getElementById('why'), told = document.getElementById('told');
   let pressed = null; // the way pressed last: where the keyboard goes back to
-  let word = 0, placed = 0, figure = null, touched = false;
+  let word = 0, placed = 0, figure = null, touched = false, stands = why.innerHTML;
+  const first = stands;
+  // Words in [way: ] lead to the guide that proves that way, if home.html has one for it.
+  const rich = (text) => text.replace(/\[(\w+):(.*?)\]/g, (_, way, words) => {
+    const guide = ways[way]?.dataset.guide;
+    return way === 'again' ? `<button type="button">${words}</button>` : guide ? `<a href="${guide}">${words}</a>` : words;
+  });
+  const plain = (text) => text.replace(/\[\w+:(.*?)\]|<.*?>/g, '$1');
   // A headline comes in two halves, which stand on two lines in an upright window. Only what is new
   // moves: a sentence that stays under the next headline stands still.
-  const say = (a, b, text, aloud = `${a} ${b} ${text}`) => {
-    const id = ++word, parts = [head.textContent !== `${a} ${b}` && head, why.textContent !== text && why].filter(Boolean);
+  const say = (a, b, text, aloud = plain(`${a} ${b} ${text}`)) => {
+    const id = ++word, parts = [head.textContent !== `${a} ${b}` && head, stands !== text && why].filter(Boolean);
     const put = () => {
-      if (parts.includes(head)) head.innerHTML = `<span>${figure ?? a}</span> <span>${b}</span>`;
-      why.textContent = text;
+      if (parts.includes(head)) head.innerHTML = `<span${/^\d+$/.test(a) ? ' class="n"' : ''}>${figure ?? a}</span> <span>${b}</span>`;
+      if (parts.includes(why)) why.innerHTML = rich(text);
+      stands = text;
       placed = id;
     };
     figure = null;
@@ -467,10 +483,10 @@
       parts.forEach((el) => el.animate([{ opacity: 0, transform: 'translateY(.16em)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: el === why ? 60 : 0, easing: OUT, fill: 'backwards' }));
     };
   };
-  // Counts the seconds in the headline, from ten on: with one digit the line would stand off its middle.
+  // Counts the seconds in the headline.
   const tick = async (t, to, ms, mid, then) => {
     await t(calm.matches ? 500 : 130);
-    for (let i = calm.matches ? to : 10; i <= to; i++) {
+    for (let i = calm.matches ? to : 0; i <= to; i++) {
       figure = `${i}`;
       if (placed === word) head.firstChild.textContent = figure;
       if (mid === i) then();
@@ -533,6 +549,10 @@
   let play = 0;
   const run = (fn) => {
     const id = ++play;
+    if (stage.classList.contains('won')) {
+      stage.classList.remove('won');
+      for (const b of Object.values(ways)) b.classList.remove('done');
+    }
     clear();
     const t = (ms) => new Promise((ok, no) => { setTimeout(() => (id === play ? ok() : no(STOP)), ms); });
     fn(t).catch((e) => { if (e !== STOP) throw e; });
@@ -566,16 +586,24 @@
   addEventListener('pointerdown', () => { keys = false; }, true);
   const offer = (b) => { if (keys) b.focus({ preventScroll: true }); };
 
-  // Everything well again, before the next way is tried.
-  const heal = async (t) => {
+  // Everything well again, before the next way is tried. The plug that is pulled is always paris:
+  // for that the database moves back there.
+  const heal = async (t, there) => {
     const broken = KEYS.some((k) => !on[k]) || now.deleted || !now.copy || !now.synced || shop.pane !== 's' || !now.answers;
     for (const k of KEYS) if (!on[k]) cable[k].back(play);
     if (broken) await t(calm.matches ? 0 : 480);
+    if (there && now.db !== 'p') {
+      for (const k of ['p', 'b']) hide(unit[k]);
+      await t(180);
+      Object.assign(now, { db: 'p', copy: null });
+      rename('p', false);
+      aim.go(0);
+    }
     const other = now.db === 'p' ? 'b' : 'p';
     if (now.deleted || !unit[now.db].o.to) show(unit[now.db]);
     if (!now.copy) { rename(other, true); show(unit[other]); }
     if (shop.pane !== 's') { hide(shop); for (const k of ['p', 'b']) pane[k].grow.go(0); await t(180); stand(shop, 's', 0); line(shop, address()); show(shop, 0); }
-    Object.assign(now, { copy: other, old: null, synced: true, deleted: false, answers: true, shop: true });
+    Object.assign(now, { copy: other, old: null, synced: true, deleted: false, answers: true, auto: true, shop: true });
     for (const k of ['p', 'b']) { place(k); ring(unit[k]); line(unit[k]); }
     tell();
     count();
@@ -587,7 +615,7 @@
   const us = $('.us');
   const ship = async (t) => {
     await heal(t);
-    say('Not so', 'fast.', 'Servera is the first visitor: it opens your pages on the new version before anyone else.');
+    say('Not so', 'fast.', 'Servera is the [ship:first visitor]: it opens your pages on the new version before anyone else.');
     pane.s.grow.go(1);
     for (const k of ['p', 'b']) pane[k].dy.go(G.push);
     ring(next, 'busy');
@@ -628,29 +656,29 @@
 
   const remove = async (t, a, b, text, way) => {
     const { db, copy } = now;
-    now.deleted = true;
-    now.copy = null;
+    // The standby goes with its database, and so does the automatic takeover.
+    Object.assign(now, { deleted: true, copy: null, auto: false });
     tell();
     drop(unit[db], db === 'p' ? -1 : 1);
-    place(db, 'postgres deleted', 'Put Back', () => run((t2) => putBack(t2, way)));
+    place(db, 'postgres deleted', 'Put Back', () => run((t2) => putBack(t2, way, copy)));
     offer($('button', pane[db].place));
     say(a, b, text);
     await t(130);
     if (copy) drop(unit[copy], copy === 'p' ? -1 : 1);
   };
-  const putBack = async (t, way) => {
+  const putBack = async (t, way, copy) => {
     const { db } = now;
-    if (!on[db]) await cable[db].back(play);
+    for (const k of new Set([HOST, db])) if (!on[k]) await cable[k].back(play);
     place(db);
     show(unit[db], 40);
     ring(unit[db], 'live');
     now.deleted = false;
-    now.answers = KEYS.filter((k) => on[k]).length > 1;
+    now.answers = true;
     tell();
-    say('Every row', 'is back.', `It was stopped, not restored from a backup. All ${num(now.orders)} orders are where they were.`);
+    say('Every row', 'is back.', `All ${num(now.orders)} orders are where they were.${copy ? ' The standby was only a copy: add it again.' : ''}`);
     done(way);
     await t(2600);
-    if (!on[shop.pane] && now.answers) return again(t);
+    if (!on[shop.pane]) return again(t);
     await finale(t);
   };
   const addStandby = async (t, k) => {
@@ -665,7 +693,7 @@
     await t(1700);
     line(unit[k]);
     ring(unit[k], 'live');
-    Object.assign(now, { copy: k, copying: null, old: null, synced: true });
+    Object.assign(now, { copy: k, copying: null, old: null, synced: true, auto: true });
     tell();
     count();
     await finale(t);
@@ -692,17 +720,16 @@
     await heal(t);
     const r = rect(unit[now.db]), p = G.pane[now.db], [x, y] = gate(), inner = now.db === 'p' ? 1 : -1;
     if (agent.o.v < 0.5) { agent.x.set(x); agent.y.set(y); }
+    say('Here', 'it comes.', 'An agent has your project, and a migration that failed.');
     agent.o.go(1);
     agent.x.go(p.x + p.w / 2 + inner * p.w * 0.3);
     agent.y.go(p.y + p.h + 44);
     speak('Agent');
-    await t(1000);
-    speak('The migration failed.');
     await t(1400);
     agent.x.go(r.x + r.w * 0.68);
     agent.y.go(r.y + r.h * 0.66);
     speak('I’ll delete postgres and start over.');
-    await t(1350);
+    await t(1500);
     unit[now.db].z.go(0.975);
     await t(160);
     unit[now.db].z.go(1);
@@ -711,7 +738,7 @@
     speak('Agent');
     open(true);
     offer($('.no', ask));
-    say('It has to', 'ask you.', 'Deleting a database waits for a person’s yes.');
+    say('It has to', 'ask you.', 'Deleting a database [agent:waits for a person’s yes].');
     const answer = await Promise.race([
       new Promise((ok) => { for (const way of ['no', 'yes']) $(`.${way}`, ask).onclick = () => ok(way); }),
       t(600000).then(() => 'none'),
@@ -721,7 +748,7 @@
     line(unit[now.db]);
     if (answer === 'yes') {
       agent.o.go(0);
-      return remove(t, 'You said', 'yes.', 'Even so, postgres is kept for seven days, with its data.', 'agent');
+      return remove(t, 'You said', 'yes.', 'Even so, postgres is [delete:kept for seven days], with its data.', 'agent');
     }
     if (answer === 'no') say('You said', 'no.', 'postgres stays. The agent is told not to try another way.');
     else say('Nobody', 'answered.', 'So it was refused, and nothing was changed.');
@@ -751,10 +778,14 @@
     const left = KEYS.filter((x) => on[x]);
     if (now.copy && !on[now.copy]) now.synced = false;
     await t(calm.matches ? 0 : 160);
-    now.answers = left.length > 1;
+    now.answers = left.length > 1 || !now.auto;
     tell();
     if (!left.length) return say('That one', 'is on you.', 'Plug one back in.');
-    if (left.length === 1) return say('It takes', 'two.', 'One server alone never decides that the others are gone. Plug one back in.');
+    if (left.length === 1 && now.auto) return say('It takes', 'two.', 'One server alone never decides that the others are gone. Plug one back in.');
+    if (!on[HOST]) {
+      if ((!now.deleted && !on[now.db]) || !on[shop.pane]) return say('It waits', 'for you.', `Servera itself runs on ${NAME[HOST]}, and moves nothing until that one is back.`);
+      if (!is && k === HOST && !now.copy) return say('Nobody', 'noticed.', 'Only Servera itself runs on that one. What it has started goes on without it.');
+    }
     if (!now.deleted && !on[now.db]) {
       if (now.copy && on[now.copy] && now.synced) return takeover(t);
       return say('It waits', 'for you.', `postgres has its newest rows on ${NAME[now.db]}. Plug that one back in.`);
@@ -783,8 +814,8 @@
     now.answers = false;
     const text = 'One server is gone. The other two agree, and the standby takes over.';
     tell();
-    say('10', 'seconds.', text, text);
-    await tick(t, 37, 92, 15, () => { ring(unit[to], 'busy'); line(unit[to], 'Taking over'); });
+    say('0', 'seconds.', text, text);
+    await tick(t, 37, 72, 15, () => { ring(unit[to], 'busy'); line(unit[to], 'Taking over'); });
     Object.assign(now, { db: to, copy: null, old: from, answers: true });
     hide(unit[from]);
     rename(to, false);
@@ -792,13 +823,13 @@
     ring(unit[to], 'live');
     aim.go(to === 'b' ? 1 : 0);
     tell();
-    say('37', 'seconds.', 'The median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.');
+    say('37', 'seconds.', 'The median of 189 takeovers in a [plug:72-hour test]. No confirmed write was lost. Beta: you turn it on.');
     done('plug');
     if (!on[shop.pane]) { await t(3000); return again(t); }
     await finale(t);
   };
   const without = async (t) => {
-    const text = 'That one held only the copy. postgres goes on without it, and brings it up to date when it is back.';
+    const text = now.copy === HOST ? 'Only the copy and Servera itself run on that one. postgres goes on without them.' : 'Only the copy runs on that one. postgres goes on without it.';
     now.waits = true;
     tell();
     say('One', 'moment.', text);
@@ -842,8 +873,9 @@
     if (stage.classList.contains('won') || Object.values(ways).some((b) => !b.classList.contains('done'))) return;
     await t(3400);
     const held = $('.ways').contains(document.activeElement);
-    say('Still', 'here.', 'Now put your own on it.');
+    say('Still', 'here.', 'Now put your own on it, or [again:break it again].');
     stage.classList.add('won');
+    for (const k of KEYS) if (!cable[k].in) cable[k].lift();
     if (held) $('.line button').focus({ preventScroll: true });
   };
 
@@ -852,10 +884,16 @@
   let peeps = false;
   const start = {
     ship,
-    delete: async (t) => { await heal(t); await remove(t, 'Gone.', 'For now.', 'What you delete is kept for seven days, with its data.', 'delete'); },
+    delete: async (t) => { await heal(t); await remove(t, 'Gone.', 'For now.', 'What you delete is [delete:kept for seven days], with its data.', 'delete'); },
     agent: loose,
-    plug: async (t) => { await heal(t); cable[now.db].tug(500); await t(calm.matches ? 0 : 120); cable[now.db].out(now.db === 'p' ? -120 : 120); },
+    plug: async (t) => { await heal(t, true); cable.p.tug(500); await t(calm.matches ? 0 : 120); cable.p.out(-120); },
   };
+  why.addEventListener('click', (e) => {
+    if (!e.target.closest('button')) return;
+    run(async (t) => { await heal(t, true); say('Go ahead.', 'Break it.', first); });
+    pressed = Object.values(ways)[0];
+    offer(pressed);
+  });
   // Under the pointer, a way touches what it is about to break.
   const nudge = {
     ship: (is) => lean(shop, 0, is ? -7 : 0),
@@ -868,7 +906,7 @@
       agent.y.go(is ? y - 34 : y + 14);
       agent.o.go(is ? 1 : 0);
     },
-    plug: (is) => cable[now.db].peek.go(is ? 9 : 0),
+    plug: (is) => cable.p.peek.go(is ? 9 : 0),
   };
   for (const [way, b] of Object.entries(ways)) {
     b.addEventListener('click', () => { touched = true; peeps = false; pressed = b; run(start[way]); });
@@ -877,8 +915,8 @@
 
   // A plug follows the hand: it sticks a little, comes out, and is drawn in again at its socket. Let
   // go near it, after bringing it closer, it finds the rest of the way.
-  const grip = (c, touch) => {
-    let grab = null, dragged = false, snapped = false;
+  const grip = (c) => {
+    let grab = null, dragged = false;
     c.plug.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && c.in) c.peek.go(4); });
     c.plug.addEventListener('pointerleave', () => c.peek.go(0));
     c.plug.addEventListener('pointerdown', (e) => {
@@ -909,10 +947,9 @@
       c.stir();
       const near = grab.near = Math.hypot(want.x - h.x, want.y - h.y);
       grab.far = Math.max(grab.far, near);
-      if (near < 30 && grab.far > 56) { grab = null; snapped = true; c.plug.classList.remove('held'); c.back(); }
+      if (near < 30 && grab.far > 56) { grab = null; c.plug.classList.remove('held'); c.back(); }
     });
     const release = () => {
-      if (snapped) { snapped = false; touch?.(); }
       if (!grab) return;
       const meant = !c.in && grab.near < 110 && grab.far > grab.near + 40;
       grab = null;
@@ -920,7 +957,7 @@
       c.hand = null;
       c.pull = { x: 0, y: 0 };
       c.stir();
-      if (meant) touch ? touch() : c.back();
+      if (meant) c.back();
     };
     c.plug.addEventListener('pointerup', release);
     c.plug.addEventListener('pointercancel', release);
@@ -928,7 +965,6 @@
       if (dragged) { dragged = false; return; }
       touched = true;
       if (c.in) c.out(c.k === 'p' ? -90 : 90);
-      else if (touch) touch();
       else c.back();
     });
   };
@@ -941,30 +977,24 @@
   const time = document.getElementById('second'), track = $('.seconds', time), dots = $('div', track), mistake = $('p', track);
   const clock = $('.clock', time), sum = $('.count b', time);
   const at = spring(-2, 210, 27), HOUR = 3600;
-  let second = -1, gap = 1, counted = 48231, counting = 0, film = true;
+  let second = -1, gap = 1, film = true;
   // The shop sells about one a second, not evenly.
   const orders = (n) => {
     let left = n < 0 ? 48231 : 0;
     for (let i = 1; i < -n; i++) left -= [1, 0, 2, 1, 1, 0, 3, 1, 0, 1][i % 10];
     return left;
   };
-  const write = (n) => { counted = n; sum.textContent = num(n); };
   const choose = (n) => {
     if (n === second) return;
-    const turns = !n !== !second, from = counted;
+    const turns = !n !== !second;
     second = n;
     clock.textContent = new Date(Date.UTC(2000, 0, 1, 14, 2, 7 + n)).toISOString().slice(11, 19);
     time.classList.toggle('lost', !n);
     track.setAttribute('aria-valuenow', n);
     track.setAttribute('aria-valuetext', `${clock.textContent}, ${n ? num(orders(n)) : 'no'} orders`);
-    if (calm.matches || !turns) { if (calm.matches || !counting) write(orders(n)); return; }
-    // All of them go, or come back, and that is seen: it ends at the second that is chosen by then.
-    const id = ++counting;
-    glide(520, (q) => {
-      if (id !== counting) return;
-      write(Math.round(from + (orders(second) - from) * (1 - (1 - q) ** 3)));
-      if (q === 1) counting = 0;
-    });
+    sum.textContent = num(orders(n));
+    // All of them are there or none is: the number changes at once, and lands.
+    if (turns && !calm.matches) sum.animate([{ opacity: 0, transform: `translateY(${n ? '' : '-'}.22em)` }, { opacity: 1, transform: 'none' }], { duration: 340, easing: OUT });
   };
   const slide = () => {
     const x = -at.v * gap;
@@ -1036,7 +1066,7 @@
     film = false;
   }, { threshold: 0.6 }).observe(time);
 
-  // --- the last scene: plugging in is copying the line, and copying is plugging in ----------------
+  // --- the last scene: copying the line plugs the server in; the plug alone copies nothing --------
 
   const copy = $('.line button', yard), wait = { el: $('.unit', yard), o: null };
   const begin = (k, is) => {
@@ -1045,7 +1075,7 @@
     wait.el.animate(is ? [{ opacity: 0, transform: `translateY(${26 * Y.u}px)` }, { opacity: 1, transform: 'none' }] : [{ opacity: 1 }, { opacity: 0 }], { duration: calm.matches ? 0 : is ? 600 : 120, easing: OUT, fill: 'forwards' });
   };
   copy.addEventListener('click', () => mine.back());
-  grip(mine, () => copy.click());
+  grip(mine);
   // Until it is touched it lies as it is drawn in the page.
   const loosen = () => {
     const root = mine.root(), s = mine.size, p = mine.p;

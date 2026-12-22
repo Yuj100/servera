@@ -136,7 +136,7 @@ def nav(place: str = "", path: str = "") -> str:
 
 
 FOOTER = f"""<footer><div class="wrap">
-  <span>Free and open source, under Apache 2.0.</span>
+  <span>Open source, Apache 2.0. Public preview, <a href="{GITHUB_URL}/blob/main/CHANGELOG.md">{VERSION}</a></span>
   <div class="fl"><a href="/templates/">Templates</a><a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a><a href="/support">Support</a><a href="/privacy">Privacy</a></div>
 </div></footer>"""
 
@@ -215,7 +215,7 @@ write("support/index.html", frame("support", "Support · Servera", "Help with Se
 </main>"""))
 
 write("404.html", frame("404", "Not found · Servera", "Nothing lives at this address.", """
-<main class="nowhere"><h1><a href="/">a way back.</a></h1></main>
+<main class="nowhere"><h1>Nothing here but <a href="/">a way back.</a></h1></main>
 """))
 
 # --- the home page -----------------------------------------------------------------------------
@@ -352,15 +352,30 @@ curl, _, shell = INSTALL.partition(" | ")
 LINE = (f'<div class="line"><code><span>{curl}</span> <span>| {shell}</span></code>'
         f'<button type="button" data-copy="{INSTALL}" aria-label="Copy the install line"><span><i>Copy</i><i>Copied</i></span></button></div>')
 
+# The product itself, in the reader's light or dark and for the width of the window.
+PRODUCT = ("<picture>" + "".join(
+    f'<source srcset="/product{phone}-{look}.webp" width="{w}" height="{h}" media="{narrow}(prefers-color-scheme:{look})">'
+    for phone, narrow, w, h in (("-phone", "(max-width:600px) and ", 390, 640), ("", "", 1120, 752)) for look in ("light", "dark"))
+    + '<img src="/product-light.webp" width="1120" height="752" loading="lazy" decoding="async" alt="The backups of a Postgres database '
+    'in Servera: any second since 16 December can be restored, and the last test restore passed two days ago."></picture>')
+
 home = re.sub(r"\s*<!--.*?-->", "", (SRC / "home.html").read_text(), flags=re.S)
 # The ways to break the map: what the pill says, and the answers in words.
-WAYS = {key: rest for key, *rest in (re.split(r"\s*\|\s*", row.strip()) for row in
-                                     re.search(r"\{\{WAYS\n(.*?)\n\s*\}\}", home, re.S)[1].splitlines())}
+WAYS, UNWRITTEN = {}, []
+for row in re.search(r"\{\{WAYS\n(.*?)\n\s*\}\}", home, re.S)[1].splitlines():
+    key, name, short, answer, guide = re.split(r"\s*\|\s*", row.strip())
+    link = f"{DOCS}/guides/{guide}"
+    if not (REPO / "docs/guides" / f"{guide.split('#')[0]}.md").exists():
+        link = ""
+        UNWRITTEN.append(f"“{name}”: docs/guides/{guide}.md")
+    WAYS[key] = name, short, re.sub(r"\[(.*?)\]", rf'<a href="{link}">\1</a>' if link else r"\1", answer), link
 home = re.sub(r"\{\{WAYS.*?\}\}", lambda _: '<div class="ways" role="group" aria-label="Ways to break it">' + "".join(
-    f'<button type="button" data-way="{key}"><span>{name}</span><span>{short}</span></button>' for key, (name, short, _) in WAYS.items()) + "</div>", home, count=1, flags=re.S)
+    f'<button type="button" data-way="{key}"' + f' data-guide="{link}"' * bool(link) + f'><span>{name}</span><span>{short}</span></button>'
+    for key, (name, short, _, link) in WAYS.items()) + "</div>", home, count=1, flags=re.S)
 home = re.sub(r"\{\{WITH (\w+)\}\}(.*?)\{\{/WITH\}\}", lambda m: m[2] if m[1] in WAYS else "", home, flags=re.S)
-home = home.replace("{{ANSWERS}}", "\n    ".join(f"<div><dt>{name}.</dt><dd>{answer}</dd></div>" for name, _, answer in WAYS.values()))
+home = home.replace("{{ANSWERS}}", "\n    ".join(f"<div><dt>{name}.</dt><dd>{answer}</dd></div>" for name, _, answer, _ in WAYS.values()))
 for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": scope_svg(PG, "a"), "PG2": scope_svg(PG, "b"), "DOCS": DOCS, "MAC": MAC,
+                   "GITHUB_URL": GITHUB_URL, "PRODUCT": PRODUCT,
                    "COUNT": str(len(TEMPLATES)), "STILL": STILL, "LAST": LAST, "LINE": LINE,
                    "LOOSE": " ".join(f"{x:g},{y:g}" for x, y in LOOSE)}.items():
     home = home.replace("{{" + key + "}}", value)
@@ -392,7 +407,7 @@ def sections(page: str) -> str:
     title, back = re.search(r'<section class="screen time".*?<h2>(.*?)</h2>\s*<p>(.*?)</p>', page, re.S).groups()
     facts = re.findall(r"<p>(.*?)</p>", re.search(r'<section class="facts">(.*?)</section>', page, re.S)[1], re.S)
     out = "## What breaks, and what happens\n\n"
-    out += "\n".join(f"- **{plain(name)}.** {plain(answer)}" for name, _, answer in WAYS.values())
+    out += "\n".join(f"- **{plain(name)}.** {plain(answer)}" for name, _, answer, _ in WAYS.values())
     out += f"\n- **{plain(title)}** {plain(back)}\n\n"
     return out + "\n\n".join(plain(p) for p in facts) + "\n\n"
 
@@ -402,7 +417,7 @@ write("index.md", f"""# Servera
 {DESCRIPTION}
 
 - License: Apache 2.0, without a paid tier. Source: {GITHUB_URL}
-- Current release: {VERSION}
+- A public preview. Current release: {VERSION}
 - Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `{INSTALL}`
 - Without a server: Servera for Mac turns the Mac itself into one ({DOCS}/guides/your-own-computer). Download: {MAC}
 - Documentation: {DOCS}
@@ -831,3 +846,6 @@ for t in TEMPLATES:
         picture(f"templates/{t['key']}/index.html", f"og/templates/{t['key']}.png", css)
 
 print("built", PUBLIC, f"({COUNT} templates, {VERSION})")
+if UNWRITTEN:
+    print("\nNOT READY TO GO OUT. The home page shows what this repository has no guide for:\n  " + "\n  ".join(UNWRITTEN)
+          + "\nMerge it, or take its line out of WAYS in www/src/home.html (www/README.md, Before it goes out).", file=sys.stderr)

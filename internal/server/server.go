@@ -253,11 +253,14 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.bootstrapNode(ctx); err != nil {
 		return err
 	}
-	go s.deployer.run(ctx)
-	// A run this control plane started before it stopped has no end to hear any more.
+	// A run or a backup this control plane started before it stopped has no end to hear any more.
 	if err := s.store.InterruptCronRuns(ctx); err != nil {
 		s.log.Warn("close interrupted cron runs", "err", err)
 	}
+	if err := s.store.InterruptBackups(ctx); err != nil {
+		s.log.Warn("close interrupted backups", "err", err)
+	}
+	go s.deployer.run(ctx)
 	go s.runScheduler(ctx)
 	go s.runAutoDeploy(ctx)
 	go s.runGitHooks(ctx)

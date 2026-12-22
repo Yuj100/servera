@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -132,9 +133,16 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 		return b, err
 	}
 	_ = s.store.SetBackupRunning(ctx, b.ID, *dep.NodeID)
+	failed := func(err error) (Backup, error) {
+		err = errors.New(backupFailure(err.Error()))
+		_ = s.store.FinishBackup(context.Background(), b.ID, "failed", err.Error(), "", "", 0)
+		b.Status, b.StatusDetail = "failed", err.Error()
+		s.emitBackupFailed(b, err.Error())
+		return b, err
+	}
 	env, err := s.store.DeploymentEnv(ctx, dep.ID)
 	if err != nil {
-		return b, err
+		return failed(err)
 	}
 	ext := map[string]string{"postgres": "dump", "postgres-base": "base.tar.gz", "mysql": "sql.gz", "mongo": "archive.gz", "redis": "rdb"}[engine]
 	// The full backup id makes the name unique; a time prefix alone is not (UUIDv7 prefixes are timestamps).
@@ -148,10 +156,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	defer cancel()
 	var res protocol.BackupResult
 	if err := s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestBackup, req, nil, &res); err != nil {
-		_ = s.store.FinishBackup(context.Background(), b.ID, "failed", err.Error(), "", "", 0)
-		b.Status, b.StatusDetail = "failed", err.Error()
-		s.emitBackupFailed(b, err.Error())
-		return b, err
+		return failed(err)
 	}
 	_ = s.store.FinishBackup(context.Background(), b.ID, "succeeded", "", res.Location, res.SHA256, res.SizeBytes)
 	if res.BinlogFile != "" {
@@ -172,6 +177,18 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
 	}
 	return s.store.GetBackup(context.Background(), b.ID)
+}
+
+// noContainer is what Docker answers for a container that is gone, stopped or starting over.
+var noContainer = regexp.MustCompile(`(?i)no such container|container \S+ is (not running|restarting)`)
+
+// backupFailure is why a backup of a database failed, in words that say something to whoever reads
+// them: its container's name is Servera's own.
+func backupFailure(why string) string {
+	if noContainer.MatchString(why) {
+		return "the database was not running on its server"
+	}
+	return why
 }
 
 // scheduledBackup runs a service's scheduled backups. Postgres gets a logical dump

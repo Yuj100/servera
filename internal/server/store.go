@@ -2384,6 +2384,7 @@ func scanBackup(r pgx.Row) (Backup, error) {
 	var b Backup
 	err := r.Scan(&b.ID, &b.ServiceID, &b.EnvironmentID, &b.Kind, &b.Trigger, &b.Status, &b.StatusDetail, &b.Location, &b.SizeBytes, &b.SHA256, &b.CreatedAt, &b.FinishedAt,
 		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix)
+	b.StatusDetail = backupFailure(b.StatusDetail) // one recorded before it was put into words
 	return b, mapErr(err)
 }
 
@@ -2486,6 +2487,16 @@ func (s *Store) FinishBackup(ctx context.Context, id uuid.UUID, status, detail, 
 func (s *Store) SetBackupRunning(ctx context.Context, id, nodeID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `UPDATE backups SET status='running', node_id=$2 WHERE id=$1`, id, nodeID)
 	return err
+}
+
+// InterruptBackups closes the backups and the restore drills a control plane that stopped left open:
+// how they ended was never heard, and one that is running keeps the next first backup from being made.
+func (s *Store) InterruptBackups(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `UPDATE backups SET status='failed', finished_at=now(),
+		status_detail='Servera restarted while it was being made' WHERE status IN ('pending','running')`)
+	_, derr := s.db.Exec(ctx, `UPDATE restore_drills SET status='failed', finished_at=now(),
+		detail='Servera restarted while it ran' WHERE status='running'`)
+	return errors.Join(err, derr)
 }
 
 func (s *Store) GetBackup(ctx context.Context, id uuid.UUID) (Backup, error) {

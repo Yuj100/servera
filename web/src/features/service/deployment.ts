@@ -299,12 +299,14 @@ export function brokenNow(rows: Deployment[]): Deployment | undefined {
   return last && problemOf(last) ? last : undefined
 }
 
-/** Stopped by a person, and nothing took its place. */
-export const wasStopped = (d: Deployment) => d.status === 'removed' && d.statusDetail === 'stopped by user'
+const BY_HAND = 'stopped by user'
 
-/** Its word: "Live", "Building", "Failed"; "Stopped" when a person stopped the service. An image is not built. */
-export const wordOf = (d: Deployment): Word =>
-  wasStopped(d) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && d.config.source.type === 'image' && !d.source.commit ? 'deploying' : d.status)
+/** Stopped by a person, and nothing took its place since: it is still the service's own, `current`. */
+export const isStopped = (d: Deployment, current: Pick<Deployment, 'id'> | null | undefined) => d.status === 'removed' && d.statusDetail === BY_HAND && d.id === current?.id
+
+/** Its word: "Live", "Building", "Failed"; "Stopped" while the service is stopped with it. An image is not built. */
+export const wordOf = (d: Deployment, current?: Pick<Deployment, 'id'> | null): Word =>
+  isStopped(d, current) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && d.config.source.type === 'image' && !d.source.commit ? 'deploying' : d.status)
 
 /** What else its word leaves open: "Cancelled for a newer one", "Removed, live for 20 hr", or when it crashed. */
 export function asideOf(d: Deployment, now = Date.now()): string {
@@ -314,7 +316,7 @@ export function asideOf(d: Deployment, now = Date.now()): string {
   if (d.status === 'skipped') return /newer commit/i.test(why) ? 'for a newer commit' : ''
   if (d.status !== 'removed') return ''
   if (why.startsWith('moving to ')) return `to move to ${why.slice(10)}`
-  if (why && !wasStopped(d) && !why.startsWith('replaced by a newer')) return why
+  if (why && why !== BY_HAND && !why.startsWith('replaced by a newer')) return why
   return d.liveAt ? `live for ${duration(Date.parse(d.updatedAt) - Date.parse(d.liveAt))}` : ''
 }
 

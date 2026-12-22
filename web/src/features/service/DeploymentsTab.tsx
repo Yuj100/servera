@@ -9,7 +9,7 @@ import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { absoluteTime, dayTime, relativeTime, stopwatch } from '@/lib/format'
+import { absoluteTime, relativeTime, stopwatch } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { scrolling } from '@/lib/motion'
 import { keys, useDeployments } from '@/lib/queries'
@@ -18,7 +18,7 @@ import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { brokenNow, canGoAnyway, imageOf, problemOf, reasonOf, runningSince, titleOf, waitsFor, wasStopped, whoOf, wordOf } from './deployment'
+import { brokenNow, canGoAnyway, imageOf, isStopped, problemOf, reasonOf, runningSince, titleOf, waitsFor, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
 import { usePeople } from './usePeople'
@@ -27,7 +27,6 @@ import { usePeople } from './usePeople'
 const FIRST = 30
 /** How many more come with each press, as many as the server gives at a time. */
 const PAGE = 100
-const DAY = 86_400_000
 
 /** Every deployment of the service, newest first: what was deployed, and when (experience.md, "Deployments"). */
 export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (id: string) => void }) {
@@ -63,12 +62,6 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
     for (const d of rows) ways.set(titleOf(d, by(d), rows), (ways.get(titleOf(d, by(d), rows)) ?? new Set()).add(whoOf(d, by(d))))
     return (d: Deployment) => ways.get(titleOf(d, by(d), rows))!.size > 1
   }, [rows])
-  // Of several from one day long past only the clock tells which was which.
-  const crowded = useMemo(() => {
-    const days = new Map<string, number>()
-    for (const d of rows) if (now - Date.parse(d.createdAt) > DAY) days.set(relativeTime(d.createdAt, now), (days.get(relativeTime(d.createdAt, now)) ?? 0) + 1)
-    return (d: Deployment) => (days.get(relativeTime(d.createdAt, now)) ?? 0) > 1
-  }, [rows, now])
   const person = usePeople(ctx.projectId, rows)
   const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: scrolling() }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
@@ -127,7 +120,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
             title={titleOf(d, person(d), rows)}
             who={told(d) ? whoOf(d, person(d)) : undefined}
             broken={d === broken}
-            when={crowded(d) ? dayTime(d.createdAt) : relativeTime(d.createdAt, now)}
+            stopped={isStopped(d, ctx.node.deployment)}
             now={now}
             fresh={!!there && !there.has(d.id) && Date.parse(d.createdAt) > now - 60_000}
             menu={actions.items(d, { newest: d === live, anyway: canGoAnyway(d, rows) })}
@@ -153,20 +146,21 @@ interface RowProps {
   who: string | undefined
   /** It failed, and nothing has mended that yet. */
   broken: boolean
-  when: string
+  /** The service is stopped, and this is the one that starts again. */
+  stopped: boolean
   now: number
   fresh: boolean
   menu: ReactNode
   onOpen: () => void
 }
 
-function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOpen }: RowProps) {
+function DeploymentRow({ d, title, who, broken, stopped, now, fresh, menu, onOpen }: RowProps) {
   const phone = useMediaQuery('(max-width: 639px)')
   const reason = reasonOf(d)
   const tone = !broken ? undefined : problemOf(d)?.held ? 'warning' : 'danger'
   // Why it failed, what it waits for, or else who made it.
   const said = reason ?? ((isInProgress(d.status) && waitsFor(d)) || who)
-  const when = <When d={d} at={at} now={now} failed={!!reason} />
+  const when = <When d={d} stopped={stopped} now={now} failed={!!reason} />
   return (
     <div className={cn(fresh && 'animate-expand')}>
       <Row
@@ -200,22 +194,15 @@ function Mark({ d, tone }: { d: Deployment; tone?: 'danger' | 'warning' }) {
   return <span className="size-2" />
 }
 
-/** "Live · 48 min ago", "Building · 0:42": when it was deployed, after its word where the word says something. */
-function When({ d, at, now, failed }: { d: Deployment; at: string; now: number; failed: boolean }) {
-  const word = wordOf(d)
-  if (word.busy) {
-    return (
-      <span className="text-warning">
-        {word.label} · {stopwatch(now - runningSince(d))}
-      </span>
-    )
-  }
+/** "Live · 48 min ago", "Building · 0:42": how long ago it was deployed, after its word where the word says something. */
+function When({ d, stopped, now, failed }: { d: Deployment; stopped: boolean; now: number; failed: boolean }) {
+  const word = wordOf(d, stopped ? d : undefined)
   const live = d.status === 'active'
-  const says = live || (!failed && ['cancelled', 'skipped'].includes(d.status)) || wasStopped(d)
+  const says = word.busy || live || stopped || (!failed && ['cancelled', 'skipped'].includes(d.status))
   return (
-    <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
+    <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)} className={cn(word.busy && 'text-warning')}>
       {says && <span className={cn(live && 'text-fg')}>{word.label} · </span>}
-      {at}
+      {word.busy ? stopwatch(now - runningSince(d)) : relativeTime(d.createdAt, now)}
     </time>
   )
 }

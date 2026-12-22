@@ -58,10 +58,13 @@ export function PathMenu(menu: Menu) {
   return groups.flat().length > LONG ? <LongMenu {...menu} groups={groups} /> : <ShortMenu {...menu} groups={groups} />
 }
 
+/** Marks stand before the names only when most have one: of a column that is empty nearly all the way down nobody sees what it is for. */
+const marked = (items: PathItem[]) => items.some((i) => i.icon) && items.filter((i) => i.icon).length * 2 >= items.length
+
 const name = (tight?: boolean) => cn(pathMenu, tight && 'max-lg:px-1 max-sm:text-body max-lg:[&>svg:last-child]:hidden')
 
 function ShortMenu({ label, groups, current, actions = [], tight, children }: Menu) {
-  const icons = groups.flat().some((i) => i.icon)
+  const icons = marked(groups.flat())
   return (
     <MenuRoot>
       <MenuTrigger aria-label={label} className={name(tight)}>
@@ -141,7 +144,7 @@ function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'la
   const typed = query.trim() !== ''
   const shown = typed ? rank(query, items) : items
   const all = typed ? shown : [...items, ...actions]
-  const icons = items.some((i) => i.icon)
+  const icons = marked(items)
 
   const choose = (item: PathItem, beside = false) => {
     if (!beside) onLeave()

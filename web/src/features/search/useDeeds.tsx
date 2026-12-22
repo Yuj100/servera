@@ -25,6 +25,12 @@ export function useDeeds(projectId: string | undefined, env: string | undefined)
   const signOut = useSignOut()
   const [asking, setAsking] = useState<Asking | null>(null)
   const [service, setService] = useState<{ n: number; deed: Extract<Deed, { do: 'service' }> } | null>(null)
+  // What was asked in a project does not wait for the next one.
+  const [over, setOver] = useState(projectId)
+  if (over !== projectId) {
+    setOver(projectId)
+    setAsking(null)
+  }
 
   const project = useQuery({ ...projectQuery(projectId ?? ''), enabled: !!projectId })
   const environments = project.data?.environments ?? []

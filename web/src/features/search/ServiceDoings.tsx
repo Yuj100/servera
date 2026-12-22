@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useServiceActions, type ServiceAction } from '@/features/service/serviceActions'
 import { canvasQuery, openingEnvironment, projectQuery } from '@/lib/queries'
 import type { CanvasService, UUID } from '@/lib/types'
@@ -17,18 +17,21 @@ function useService(at: ServiceAt) {
   return { node, environmentId, settled: project.isError || canvas.isError || (canvas.isSuccess && !node) }
 }
 
-/** Does one thing to a service, once, the way its own page does; the questions it asks are drawn here. */
+/**
+ * Does one thing to a service the way its own page does; the questions it asks are drawn here. Once, also
+ * when the service goes and comes back: what was deleted and put back is not to be deleted again.
+ */
 export function DoToService({ deed }: { deed: ServiceDeed }) {
   const { node, environmentId } = useService(deed.at)
-  return node && environmentId ? <Do projectId={deed.at.projectId} environmentId={environmentId} node={node} action={deed.action} /> : null
+  const doneRef = useRef(false)
+  return node && environmentId ? <Do projectId={deed.at.projectId} environmentId={environmentId} node={node} action={deed.action} doneRef={doneRef} /> : null
 }
 
-function Do({ projectId, environmentId, node, action }: { projectId: UUID; environmentId: UUID; node: CanvasService; action: ServiceAction['id'] }) {
+function Do({ projectId, environmentId, node, action, doneRef }: { projectId: UUID; environmentId: UUID; node: CanvasService; action: ServiceAction['id']; doneRef: RefObject<boolean> }) {
   const { actions, dialogs } = useServiceActions(projectId, environmentId, node)
-  const done = useRef(false)
   useEffect(() => {
-    if (done.current) return
-    done.current = true
+    if (doneRef.current) return
+    doneRef.current = true
     actions.find((a) => a.id === action)?.run()
   })
   return dialogs

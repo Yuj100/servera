@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowDownToLine, ArrowUpRight, GitPullRequest, HardDrive, Plus } from 'lucide-react'
+import { GitPullRequest, HardDrive, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { ServiceIcon } from '@/components/ServiceIcon'
@@ -97,9 +97,9 @@ export function EnvironmentPicker({ projectId, environments, current }: { projec
   const { preview } = current
 
   const actions: PathItem[] = [
-    ...(preview ? [{ id: 'pull-request', name: 'Open Pull Request', icon: <ArrowUpRight />, href: preview.url, newTab: true }] : []),
-    ...(role === 'viewer' ? [] : [{ id: 'sync', name: `Sync ${preview ? 'This Environment' : current.name} From…`, icon: <ArrowDownToLine />, onSelect: () => setDialog('sync') }]),
-    ...(role === 'owner' || role === 'admin' ? [{ id: 'new', name: 'New Environment…', icon: <Plus />, onSelect: () => setDialog('new') }] : []),
+    ...(preview ? [{ id: 'pull-request', name: 'Open Pull Request', href: preview.url, newTab: true }] : []),
+    ...(role === 'viewer' ? [] : [{ id: 'sync', name: `Sync ${preview ? 'This Environment' : current.name} From…`, onSelect: () => setDialog('sync') }]),
+    ...(role === 'owner' || role === 'admin' ? [{ id: 'new', name: 'New Environment…', onSelect: () => setDialog('new') }] : []),
   ]
   return (
     <>
@@ -112,7 +112,7 @@ export function EnvironmentPicker({ projectId, environments, current }: { projec
           environments.filter((e) => !e.preview).map((e) => ({ id: e.id, name: e.name, href: to(e.id) })),
           environments
             .filter((e) => e.preview)
-            .map((e) => ({ id: e.id, name: `#${e.preview!.number} ${e.preview!.title}`, words: `${e.name} ${e.preview!.headRef}`, icon: <GitPullRequest />, href: to(e.id) })),
+            .map((e) => ({ id: e.id, name: `#${e.preview!.number} ${e.preview!.title}`, words: `${e.name} ${e.preview!.headRef}`, href: to(e.id) })),
         ]}
         actions={actions}
       >

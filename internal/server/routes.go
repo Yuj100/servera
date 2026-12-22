@@ -56,13 +56,6 @@ type route struct {
 	Handler   func(*Server, http.ResponseWriter, *http.Request)
 }
 
-func (rt route) status() int {
-	if rt.Status == 0 {
-		return http.StatusOK
-	}
-	return rt.Status
-}
-
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
 	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes,
@@ -87,9 +80,10 @@ var serviceRoutes = []route{
 
 	// Service config.
 	{Method: http.MethodGet, Path: "/services/{serviceID}/config", Access: accessViewer,
-		Request: serviceEnvParams{}, Response: model.ServiceConfig{}, Handler: (*Server).getConfig},
+		Description: "The header X-Servera-Settings names these settings, to be sent back when they are saved.",
+		Request:     serviceEnvParams{}, Response: model.ServiceConfig{}, Handler: (*Server).getConfig},
 	{Method: http.MethodPut, Path: "/services/{serviceID}/config", Access: accessMember,
-		Description: "Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups.",
+		Description: "Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups. Saves all settings. Send back the header X-Servera-Settings they were read with, and what somebody else changed since is not undone: the answer is then 412.",
 		Request:     putConfigRequest{}, Response: model.ServiceConfig{}, Handler: (*Server).putConfig},
 
 	// Functions (ADR 0067).
@@ -158,8 +152,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/backups", Access: accessViewer,
 		Request: serviceEnvParams{}, Response: []Backup{}, Handler: (*Server).listBackups},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/backups", Access: accessMember,
-		Description: "Starts a background backup, or returns the completed backup with wait=true.",
-		Request:     serviceWaitParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
+		Description: "Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed.",
+		Request:     createBackupParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
 		AlternateStatus: http.StatusCreated, AlternateResponse: Backup{}, Handler: (*Server).createBackup},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/import-data", Access: accessAdmin,
 		Description: "Replaces the database with a copy from a connection URL after taking a safety backup.",
@@ -238,7 +232,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/database/rows", Access: accessMember,
 		Request: dbRowsRequest{}, Response: RowsPage{}, Handler: (*Server).dbRows},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/rows", Access: accessAdmin,
-		Request: dbApplyRowsRequest{}, Response: dbApplyRowsResponse{}, Handler: (*Server).dbApplyRows},
+		Description: "All of the changes are saved, or none.",
+		Request:     dbApplyRowsRequest{}, Response: dbApplyRowsResponse{}, AlternateStatus: http.StatusConflict, AlternateResponse: rowsChanged{}, Handler: (*Server).dbApplyRows},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/query", Access: accessMember,
 		Description: "The result shape depends on the database engine. Enabling writes needs the project's admin.",
 		Request:     dbQueryRequest{}, Response: dbQueryResponse{}, Handler: (*Server).dbQuery},

@@ -69,6 +69,7 @@ type Agent struct {
 	runtime    *Runtime
 	shipper    *logShipper
 	edge       *Edge
+	edgeKept   string // the start of the edge's container that keepEdgeConnections has seen
 	builder    *Builder
 	access     *AccessLog
 
@@ -396,6 +397,9 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		a.edge.Wildcard = ds.Wildcard // the free name's certificate, on the edge it points at (ADR 0094)
 		a.access.SetRoutes(ds.Routes)
 		certs := tcpCertHosts(ds.Proxies)
+		if kerr := a.keepEdgeConnections(actx); kerr != nil {
+			a.log.Warn("keep the edge's waiting connections across a reload", "err", kerr)
+		}
 		if eerr := a.edge.Apply(actx, ds.Routes, certs...); eerr != nil {
 			err = errors.Join(err, eerr)
 		} else {

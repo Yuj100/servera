@@ -1,10 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -69,6 +73,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "you do not have permission for this action")
 	case errors.Is(err, ErrNodeOffline):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, errStale):
+		writeError(w, http.StatusPreconditionFailed, err.Error())
 	default:
 		var ve validationError
 		if errors.As(err, &ve) {
@@ -106,12 +112,41 @@ var errForbidden = errors.New("forbidden")
 var errOthersImage = errors.New("this image was built by Servera for another service; deploy that service's source instead")
 
 func decode(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<20))
+	var raw bytes.Buffer
+	if err := decodeAny(r, v, &raw); err != nil {
+		return err
+	}
+	if hasZeroByte(raw.Bytes()) {
+		return validationError{errors.New("the text has a zero byte in it, which nothing here can keep: copy it again as plain text")}
+	}
+	return nil
+}
+
+// decodeData is decode for what goes into somebody's own database, which may hold any byte.
+func decodeData(r *http.Request, v any) error { return decodeAny(r, v, io.Discard) }
+
+func decodeAny(r *http.Request, v any, seen io.Writer) error {
+	dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(nil, r.Body, 4<<20), seen))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return validationError{fmt.Errorf("invalid request body: %w", err)}
 	}
 	return nil
+}
+
+// hasZeroByte says whether a string in valid JSON has \u0000 in it. PostgreSQL's text cannot hold it, and
+// neither can a variable of a container.
+func hasZeroByte(raw []byte) bool {
+	for i := 0; i < len(raw)-5; i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		if string(raw[i+1:i+6]) == "u0000" {
+			return true
+		}
+		i++ // what is escaped is no beginning of another one
+	}
+	return false
 }
 
 func chiParam(r *http.Request, name string) string { return chi.URLParam(r, name) }
@@ -1152,7 +1187,8 @@ type createServiceRequest struct {
 	// A function's first files (source.type code, ADR 0067): these, or the runtime's starter.
 	Files   []codebundle.File `json:"files,omitempty"`
 	Starter string            `json:"starter,omitempty" enum:"http,webhook,cron," description:"Without files, the runtime's starter to begin from: http (the default), webhook or cron."`
-	// CronSchedule comes with the service, not after it: one that exists without it would run all the time.
+	// StartCommand and CronSchedule come with the service, not after it: one that exists without its schedule would run all the time.
+	StartCommand string `json:"startCommand,omitempty" description:"What an app runs instead of its image's own command."`
 	CronSchedule string `json:"cronSchedule,omitempty" description:"An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time."`
 	// NodeID: the server it runs on from its first deployment, instead of the one placement picks
 	// (ADR 0091); a server behind a router (a Mac, ADR 0088) takes work only this way or by a move.
@@ -1219,6 +1255,9 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if in.StartCommand != "" {
+			ns.Config.Deploy.StartCommand = in.StartCommand
+		}
 		if in.CronSchedule != "" {
 			ns.Config.Deploy.CronSchedule = in.CronSchedule
 		}
@@ -1237,6 +1276,12 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 	if ns.Name, err = givenName(ns.Name, serviceNameMax); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if strings.TrimSpace(in.Name) != "" { // a name nobody chose is made free instead
+		if err := s.serviceNameFree(r.Context(), p.ID, uuid.Nil, ns.Name); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if in.NodeID != nil {
 		if _, err := s.chosenNode(r, *in.NodeID); err != nil {
@@ -1351,7 +1396,10 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Name = strings.TrimSpace(in.Name); in.Name != "" {
-		if in.Name, err = givenName(in.Name, serviceNameMax); err != nil {
+		if in.Name, err = givenName(in.Name, serviceNameMax); err == nil {
+			err = s.serviceNameFree(r.Context(), sv.ProjectID, sv.ID, in.Name)
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -1448,8 +1496,27 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	w.Header().Set(settingsHeader, configTag(inst.Config))
 	writeJSON(w, http.StatusOK, inst.Config)
 }
+
+// settingsHeader names one state of a service's settings. Who saves all of them sends it back, and does
+// not undo what somebody else changed in between. Not an ETag: a proxy that compresses rewrites those.
+const settingsHeader = "X-Servera-Settings"
+
+func configTag(cfg model.ServiceConfig) string {
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16])
+}
+
+func stale(r *http.Request, cfg model.ServiceConfig) bool {
+	tag := r.Header.Get(settingsHeader)
+	return tag != "" && tag != configTag(cfg)
+}
+
+// errStale is a change made from settings that are not the current ones any more (412).
+var errStale = errors.New("somebody changed these settings in the meantime: read them again")
 
 type putConfigRequest struct {
 	serviceEnvParams
@@ -1492,7 +1559,13 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "connection pooling is for Postgres databases")
 		return
 	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	if _, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(now *model.ServiceConfig) error {
+		if stale(r, *now) {
+			return errStale
+		}
+		*now = cfg
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1720,6 +1793,10 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 	if _, err := s.store.MovingDeployment(ctx, serviceID, envID); err == nil {
 		return Deployment{}, conflictError{errors.New("it is moving to another server: deploy it once the move is done")}
 	}
+	// Its data is on its way too: it would start empty, and write into what is being brought.
+	if sv, err := s.store.GetService(ctx, serviceID); err == nil && sv.RestoringTo != nil && trigger != "restore" {
+		return Deployment{}, errDataComing
+	}
 	d := Deployment{ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, TriggeredBy: by, Config: inst.Config, NodeID: inst.NodeID}
 	if cs != nil {
 		d.ChangeSetID, d.ChangeMessage = &cs.ID, cs.Message
@@ -1927,6 +2004,9 @@ type redeployRequest struct {
 // redeploy deploys the exact same commit/image and config again (also used for rollback).
 func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	old, sv, err := s.deploymentFromURL(r, routeAccess(r))
+	if err == nil && sv.RestoringTo != nil {
+		err = errDataComing
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2170,6 +2250,18 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := s.store.CreateDomain(r.Context(), sv.ID, env.ID, host, kind, in.TargetPort)
+	if errors.Is(err, ErrConflict) {
+		if has, _ := s.store.ListDomains(r.Context(), sv.ID, env.ID); slices.ContainsFunc(has, func(d Domain) bool { return strings.EqualFold(d.Hostname, host) }) {
+			writeError(w, http.StatusConflict, "This service has it already.")
+			return
+		}
+		if !s.store.HostnameTakenByOther(r.Context(), host, sv.ID) {
+			writeError(w, http.StatusConflict, "This service has it already, in another environment.")
+			return
+		}
+		writeError(w, http.StatusConflict, "Another service has it already.")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2247,7 +2339,7 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasPrefix(in.MountPath, "/") || strings.Contains(in.MountPath, "..") || in.MountPath == "/" {
-		writeError(w, http.StatusUnprocessableEntity, "mountPath must be an absolute path")
+		writeError(w, http.StatusUnprocessableEntity, "the folder starts with a slash: /data")
 		return
 	}
 	existing, _ := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)
@@ -2272,6 +2364,9 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bs, err := s.store.ListBackups(r.Context(), sv.ID, env.ID)
+	if err == nil {
+		err = s.store.withVolumes(r.Context(), sv.ID, env.ID, bs)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2288,17 +2383,35 @@ type pendingResponse struct {
 	Status string `json:"status" enum:"pending"`
 }
 
+type createBackupParams struct {
+	serviceWaitParams
+	Volume *uuid.UUID `query:"volume" json:"-" description:"Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup."`
+}
+
 func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	run := func(ctx context.Context) (Backup, error) { return s.runBackup(ctx, sv.ID, env.ID, "manual") }
 	if engineOf(sv.Template) == "" {
-		// An app's volume is backed up (ADR 0035).
-		if _, err := s.serviceVolume(r.Context(), sv.ID, env.ID); err != nil {
+		// An app's volumes are backed up (ADR 0035).
+		var only *uuid.UUID
+		if v := r.URL.Query().Get("volume"); v != "" {
+			id, err := uuid.Parse(v)
+			if err != nil {
+				s.fail(w, validationError{errors.New("this service has no such volume")})
+				return
+			}
+			only = &id
+		}
+		if _, err := s.volumesToBackUp(r.Context(), sv.ID, env.ID, only); err != nil {
 			writeError(w, http.StatusConflict, err.Error())
 			return
+		}
+		run = func(ctx context.Context) (Backup, error) {
+			return s.runVolumeBackups(ctx, sv, env.ID, only, "manual")
 		}
 	} else if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
 		writeError(w, http.StatusConflict, "the database is not running")
@@ -2308,14 +2421,14 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("wait") != "true" {
 		// Large databases take minutes: run in the background, the backup list shows progress.
 		go func() {
-			if _, err := s.runBackup(context.Background(), sv.ID, env.ID, "manual"); err != nil {
+			if _, err := run(context.Background()); err != nil {
 				s.log.Warn("manual backup failed", "service", sv.ID, "err", err)
 			}
 		}()
 		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 		return
 	}
-	b, err := s.runBackup(r.Context(), sv.ID, env.ID, "manual")
+	b, err := run(r.Context())
 	if err != nil && b.ID == uuid.Nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

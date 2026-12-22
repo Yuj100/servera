@@ -4,6 +4,10 @@ A volume is storage that survives deploys and restarts: a database's data, or wh
 a directory such as `/data`. A database gets one when it is created; an app gets one from Settings →
 Scale → **Volume**, with the path to mount it at.
 
+An image that declares where it keeps its data (`VOLUME /app/data` in its Dockerfile) brings the volume
+along: a service of one replica that never had a volume gets it with its next deployment, and the
+deployment's log says so. Delete the volume if the app needs none; it is not made again.
+
 ## The volume's page
 
 The strip under a service's card on the map, and the row in its Settings → Scale, open the volume's
@@ -39,11 +43,13 @@ Backups, encrypted and [copied elsewhere](backups.md#copies-elsewhere).
 - **Restore…** replaces the volume's contents with a backup. What the volume holds now is backed up
   first (*Before a restore*), the app stops while the files are put back and starts again after, on
   the same deployment. Owners, modes and times are kept; the archive's checksum is verified first,
-  from the server's copy or the one elsewhere.
+  from the server's copy or the one elsewhere. The backup is unpacked beside the files, which stay
+  until all of it is there: a restore that is cut off changes nothing. The disk needs room for both
+  meanwhile, and a restore that would not fit is refused before the app stops.
 - **Download** and **Delete…**, behind ⋯ on a backup, give its `.tar.gz` and remove it.
 
-**One volume of each service is backed up**: its first. The Backups of any other volume say so and name
-the one that is.
+**An app with several volumes** has each backed up and restored on its own, on one schedule. **Back Up
+Now** takes the volume it is pressed on.
 
 Each backup is a full copy: a volume of 20 GB kept 7 days takes about 7 times its compressed size on
 the server, and as much elsewhere. Volume backups need an agent of the same release: a server with an

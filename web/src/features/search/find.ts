@@ -209,8 +209,8 @@ function volumeParts(w: World): Line[] {
 
 function projectParts(p: Host, far: boolean, w: World): Line[] {
   const env = p.id === w.projectId ? w.env : undefined
-  const line = (e: Entry, glyph: Glyph, path: string, near = p.near): Line =>
-    part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, of: [p.name], icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
+  const line = (e: Entry & { at?: string }, glyph: Glyph, path: string, near = p.near): Line =>
+    part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, of: [p.name], icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) + (e.at ? `#${e.at}` : '') })
   const { map, logs, health, settings } = PROJECT_PLACES
   const role = roleIn(w.projects.find((x) => x.id === p.id), w)
   const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || role !== 'viewer')
@@ -220,7 +220,7 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
     line(health, 'health', '/health', p.near + PLACE),
     line(settings, 'settings', '/settings/general', p.near + PLACE - 1),
     // Its own name comes before that of a service nobody named.
-    ...panes.flatMap((pane) => PROJECT[pane].filter((e) => mayDo(e, { role })).map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
+    ...panes.flatMap((pane) => PROJECT[pane].filter((e) => mayDo(e, { role })).map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' && !e.at ? PLACE - 1 : 0)))),
   ]
 }
 

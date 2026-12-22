@@ -122,3 +122,29 @@ func noOverlap(t *testing.T, p map[string][2]float64) {
 		seen[xy] = id
 	}
 }
+
+func TestFreePlace(t *testing.T) {
+	at := func(x, y float64) [2]float64 { return [2]float64{x, y} }
+	db := at(360, 0)
+	full := [][2]float64{at(0, 0), db, at(720, 0), at(1080, 0), at(0, 180), at(360, 180), at(720, 180), at(1080, 180)}
+	for name, c := range map[string]struct {
+		taken [][2]float64
+		near  *[2]float64
+		want  [2]float64
+	}{
+		"the first card":                         {nil, nil, at(0, 0)},
+		"the next in the line":                   {[][2]float64{at(0, 0), db}, nil, at(720, 0)},
+		"a line of its own after four":           {full[:4], nil, at(0, 180)},
+		"a gap, never under a card":              {[][2]float64{at(-400, 60), at(-40, 60), at(900, 60), at(1500, 100)}, nil, at(320, 60)},
+		"beside its database":                    {[][2]float64{at(0, 0), db}, &db, at(720, 0)},
+		"on its other side":                      {[][2]float64{at(0, 180), db, at(720, 0)}, &db, at(0, 0)},
+		"under it, before two cards away":        {[][2]float64{at(0, 0), db, at(720, 0)}, &db, at(360, 180)},
+		"nearest where all around it is taken":   {full, &db, at(360, 360)},
+		"not above or left of what is there":     {[][2]float64{at(0, 0), at(360, 0), at(0, 180)}, &[2]float64{0, 0}, at(360, 180)},
+		"beside a card moved off the usual rows": {[][2]float64{at(20, 40)}, &[2]float64{20, 40}, at(380, 40)},
+	} {
+		if got := freePlace(c.taken, c.near); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

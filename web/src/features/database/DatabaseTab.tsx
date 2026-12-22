@@ -71,7 +71,7 @@ function Data({ ctx, engine }: { ctx: ServiceContext; engine: DatabaseEngine }) 
   const { service } = ctx.node
   const envId = ctx.environment.id
   const canEdit = useIsProjectAdmin(ctx.projectId)
-  const place = useDataPlace(service.id)
+  const place = useDataPlace(service.id, engine === 'redis' ? 'keys' : 'tables')
   const held = useHeldEdits(service.id, envId)
   const catalog = useCatalog(service.id, envId, engine)
   const { view, go } = place

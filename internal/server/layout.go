@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"math"
 	"slices"
 )
 
@@ -321,4 +322,46 @@ func greedyOrder(nodes []layoutNode, edges func(yield func(from, to string))) []
 	}
 	slices.Reverse(tail)
 	return append(head, tail...)
+}
+
+// freePlace is where a new card goes: beside the one it comes from (its sides first, then the lines
+// nearest to it), or the first free place read from the top left, on a map as wide as it is or four
+// cards wide (freePlaces in canvasLayout.ts). Never above or left of what is there.
+func freePlace(taken [][2]float64, near *[2]float64) [2]float64 {
+	if len(taken) == 0 {
+		return [2]float64{}
+	}
+	left, top, right := taken[0][0], taken[0][1], taken[0][0]
+	for _, t := range taken {
+		left, top, right = min(left, t[0]), min(top, t[1]), max(right, t[0])
+	}
+	right = max(right, left+3*layoutColumn)
+	free := func(p [2]float64) bool {
+		return !slices.ContainsFunc(taken, func(t [2]float64) bool {
+			return math.Abs(t[0]-p[0]) < 300 && math.Abs(t[1]-p[1]) < 133 // a card, its volume and a dot between
+		})
+	}
+	if near != nil {
+		for away := 1; ; away++ {
+			for i := range away + 1 {
+				down := i
+				if away > 1 {
+					down = (i + 1) % (away + 1) // two cards away on the same line is further than diagonally
+				}
+				for _, d := range [][2]int{{away - down, down}, {down - away, down}, {away - down, -down}, {down - away, -down}} {
+					p := [2]float64{near[0] + float64(d[0])*layoutColumn, near[1] + float64(d[1])*layoutRow}
+					if p[0] >= left && p[0] <= right && p[1] >= top && free(p) {
+						return p
+					}
+				}
+			}
+		}
+	}
+	for y := top; ; y += layoutRow {
+		for x := left; x <= right; x += layoutColumn {
+			if p := [2]float64{x, y}; free(p) {
+				return p
+			}
+		}
+	}
 }

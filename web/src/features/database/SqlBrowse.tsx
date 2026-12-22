@@ -24,7 +24,7 @@ import { spanOf, type GridColumn, type GridEditing, type GridHandle, type GridRo
 import type { HeldEdits } from './held'
 import { LoadingRows } from './Loading'
 import { NameList } from './NameList'
-import { tableId, useNarrow, type DataPlace } from './place'
+import { firstTable, tableId, useNarrow, type DataPlace } from './place'
 import { refusal } from './problem'
 import { RowPage, type FieldEditing } from './RowPage'
 import { cutOf, duplicate, keyOf, laid, newRows, newRowView, PAGE, plain, rowView, toJSON, toSheet, wholeOf } from './rowView'
@@ -54,7 +54,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
   const narrow = useNarrow()
   const tables = useQuery({ queryKey: keys.dbTables(serviceId, envId), queryFn: () => api.dbTables(serviceId, envId) })
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
-  const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
+  const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? firstTable(tables.data)))
   const edited = useMemo(() => new Set(Object.keys(held.edits)), [held.edits])
 
   if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
@@ -131,7 +131,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     if (index < added.length) return setNew(t, added[index].id, name, value)
     const s = stored(index)
     const key = s && keyOf(columns!, s.cells)
-    return key ? setCell(t, key, name, value, was === undefined ? s.cells[col] : was) : t
+    return key ? setCell(t, key, name, value, was === undefined && !cutOf(s.page, s.at)?.has(col) ? s.cells[col] : was) : t
   }
   const set = (index: number, col: number, value: string | null, was?: string | null) => {
     const c = columns![col]

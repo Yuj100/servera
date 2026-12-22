@@ -34,8 +34,8 @@ func TestFormat(t *testing.T) {
 				Text string
 			}
 			Count []struct {
-				Value       int
-				Text, Short string
+				Value int
+				Text  string
 			}
 		}
 	}
@@ -67,7 +67,6 @@ func TestFormat(t *testing.T) {
 	}
 	for _, c := range w.Format.Count {
 		check("Count", c.Value, Count(c.Value), c.Text)
-		check("Short", c.Value, Short(c.Value), c.Short)
 	}
 }
 

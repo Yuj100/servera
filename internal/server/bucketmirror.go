@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
@@ -268,11 +269,17 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 			msg = err.Error()
 			s.log.Warn("buckets: off-site copy failed", "bucket", b.BucketName, "err", err)
 		}
-		_, _ = s.store.db.Exec(ctx, `UPDATE bucket_instances SET mirrored_at=CASE WHEN $3='' THEN now() ELSE mirrored_at END,
+		_ = s.store.inPlace(ctx, target.Place(), func(tx pgx.Tx, still bool) error {
+			if !still {
+				return nil // it went to the storage before the one that is set now
+			}
+			_, err := tx.Exec(ctx, `UPDATE bucket_instances SET mirrored_at=CASE WHEN $3='' THEN now() ELSE mirrored_at END,
 			mirror_error=$3, mirror_objects=CASE WHEN $3='' THEN $4 ELSE mirror_objects END,
 			restore_state=CASE WHEN $3='' AND restore_state='failed' THEN '' ELSE restore_state END,
 			restore_detail=CASE WHEN $3='' AND restore_state='failed' THEN '' ELSE restore_detail END WHERE service_id=$1 AND environment_id=$2`,
-			b.ServiceID, b.EnvironmentID, msg, stats.Objects)
+				b.ServiceID, b.EnvironmentID, msg, stats.Objects)
+			return err
+		})
 		if err != nil && only != nil {
 			return nil, err
 		}

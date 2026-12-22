@@ -3,7 +3,7 @@
 # Valkey, MySQL, MariaDB and MongoDB:
 #   Postgres: a write is refused while read-only and runs with writes allowed; tables, a filtered
 #   and sorted page with NULL told apart from ''; staged changes applied in one transaction, and a
-#   batch with a stale row refused whole; health findings; extensions installed and removed.
+#   batch with a stale row or value refused whole; health findings; extensions installed and removed.
 #   Redis: keys found with SCAN by pattern; a hash read by field; a key created, expired, deleted;
 #   a writing command refused while read-only; health.
 #   MySQL and MariaDB: a write refused while read-only, DDL included; tables, a filtered page with
@@ -84,6 +84,9 @@ api POST "$PGB/rows?$E" '{"table":"public.customers","changes":[{"op":"update","
 expect "update, delete and insert applied" "$(api POST "$PGB/query?$E" "$(q "select string_agg(id || ':' || name || ':' || coalesce(email, 'NULL') || ':' || plan, ',' order by id) from customers where id in (2, 3, 41)")" | json 'd["rows"][0][0]')" "2:Ada:NULL:free,41:Grace:NULL:free"
 expect "a batch with a row that is gone is refused" "$(status POST "$PGB/rows?$E" '{"table":"public.customers","changes":[{"op":"update","key":{"id":"4"},"values":{"name":"Changed"}},{"op":"delete","key":{"id":"3"}}]}')" "409"
 expect "and nothing of it was saved" "$(api POST "$PGB/query?$E" "$(q 'select name from customers where id = 4')" | json 'd["rows"][0][0]')" "Customer 4"
+expect "a value somebody changed meanwhile is not overwritten" "$(status POST "$PGB/rows?$E" '{"table":"public.customers","changes":[{"op":"update","key":{"id":"4"},"values":{"name":"Mine"},"was":{"name":"Older"}}]}')" "409"
+expect "and is told" "$(json '(d["code"], d["rows"][0]["values"])' <"$WORK/body")" "('row_changed', {'name': 'Customer 4'})"
+expect "it is once it is what was read" "$(api POST "$PGB/rows?$E" '{"table":"public.customers","changes":[{"op":"update","key":{"id":"4"},"values":{"name":"Mine"},"was":{"name":"Customer 4"}}]}' | json 'd["applied"]')" "1"
 
 step "Postgres: health and extensions"
 expect "findings are a list" "$(api GET "$PGB/health?$E" | json 'type(d["findings"]).__name__')" "list"
@@ -137,6 +140,8 @@ create table notes (body text)" w)" >/dev/null
   expect "an update that changes nothing is still one row" "$(api POST "$B/rows?$E" '{"table":"app.customers","changes":[{"op":"update","key":{"id":"2"},"values":{"name":"Alan T."}}]}' | json 'd["applied"]')" "1"
   expect "a batch with a row that is gone is refused" "$(status POST "$B/rows?$E" '{"table":"app.customers","changes":[{"op":"update","key":{"id":"4"},"values":{"name":"Changed"}},{"op":"delete","key":{"id":"3"}}]}')" "409"
   expect "and nothing of it was saved" "$(api POST "$B/query?$E" "$(q 'select name from customers where id = 4')" | json 'd["rows"][0][0]')" "Grace"
+  expect "a value somebody changed meanwhile is not overwritten" "$(status POST "$B/rows?$E" '{"table":"app.customers","changes":[{"op":"update","key":{"id":"4"},"values":{"name":"Mine"},"was":{"name":"grace"}}]}')" "409"
+  expect "and is told" "$(json '(d["code"], d["rows"][0]["values"])' <"$WORK/body")" "('row_changed', {'name': 'Grace'})"
   expect "a table without a key is not edited" "$(status POST "$B/rows?$E" '{"table":"app.notes","changes":[{"op":"delete","key":{"body":"x"}}]}')" "422"
 
   step "$name: health"

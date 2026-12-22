@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,7 +27,7 @@ func deleteCmd() *cobra.Command {
 	for _, sc := range c.Commands() {
 		if sc.Name() == "delete" {
 			c.RemoveCommand(sc)
-			sc.Use, sc.Short = "delete", "Delete the linked (or given) project; databases get a final backup first"
+			sc.Use, sc.Short = "delete [PROJECT]", "Delete the linked (or given) project; databases get a final backup first"
 			sc.Aliases = nil
 			return sc
 		}
@@ -89,47 +90,6 @@ func cronListCmd() *cobra.Command {
 	return c
 }
 
-func templatesSearchCmd() *cobra.Command {
-	var asJSON bool
-	c := &cobra.Command{Use: "search [QUERY]", Short: "Search templates", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
-		cl, err := apiClient()
-		if err != nil {
-			return err
-		}
-		var ts []map[string]any
-		if err := cl.Do(cmd.Context(), http.MethodGet, "/templates", nil, &ts); err != nil {
-			return err
-		}
-		query := ""
-		if len(args) == 1 {
-			query = strings.ToLower(args[0])
-		}
-		out := []map[string]any{}
-		for _, t := range ts {
-			raw, _ := json.Marshal(t)
-			if query == "" || strings.Contains(strings.ToLower(string(raw)), query) {
-				out = append(out, t)
-			}
-		}
-		if asJSON {
-			return printJSON(out)
-		}
-		rows := [][]string{{dim("TEMPLATE"), dim("NAME"), dim("DESCRIPTION")}}
-		for _, t := range out {
-			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), words.Cut(fmt.Sprint(t["description"]), 60)})
-		}
-		if len(out) == 0 {
-			fmt.Printf("No template matches %q\n", query)
-			return nil
-		}
-		table(rows)
-		fmt.Println(dim("Deploy one with: servera deploy -t <template>"))
-		return nil
-	}}
-	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	return c
-}
-
 func domainStatusCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
@@ -144,9 +104,7 @@ func domainStatusCmd() *cobra.Command {
 		printDomainStatus(res)
 		return nil
 	}}
-	c.Flags().StringVar(&t.project, "project", "", "Project ID or name (defaults to linked project)")
-	c.Flags().StringVarP(&t.environment, "environment", "e", "", "Environment ID or name")
-	c.Flags().StringVarP(&t.service, "service", "s", "", "Service ID or name")
+	addTargetFlags(c, &t, true)
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
 }
@@ -166,21 +124,41 @@ func pitrStatusCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(out)
 		}
-		fmt.Printf("Service:        %s\n", tg.service.Service.Name)
-		fmt.Printf("PITR enabled:   %v\n", out["pitr"])
-		if e, ok := out["earliest"]; ok && e != nil {
-			fmt.Printf("Earliest point: %v\n", e)
-		}
-		if w, ok := out["walShipping"]; ok && w != nil {
-			raw, _ := json.Marshal(w)
-			fmt.Printf("WAL shipping:   %s\n", raw)
-		}
-		fmt.Printf("Off-site:       %v\n", out["offsite"])
+		fmt.Print(recoveryText(out, time.Local))
 		return nil
 	}}
 	addTargetFlags(c, &t, true)
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
+}
+
+// recoveryText is what `servera postgres pitr status` says of the server's answer.
+func recoveryText(r map[string]any, zone *time.Location) string {
+	at := func(v any) (string, bool) {
+		s, _ := v.(string)
+		t, err := time.Parse(time.RFC3339, s)
+		return t.In(zone).Format("2 Jan 15:04"), err == nil
+	}
+	state := "off"
+	if r["pitr"] == true {
+		state = "on"
+		if from, ok := at(r["earliest"]); ok {
+			state += ", back to " + from
+		} else {
+			state += ", from its first full copy"
+		}
+	}
+	away := "no"
+	if r["offsite"] == true {
+		away = "yes"
+	}
+	out := "Point-in-time recovery: " + state + "\nCopies elsewhere: " + away + "\n"
+	if w, _ := r["walShipping"].(map[string]any); w != nil && r["pitr"] == true {
+		if e, _ := w["lastError"].(string); e != "" {
+			out += "The last changes were not copied: " + words.Why(e).String() + "\n"
+		}
+	}
+	return out
 }
 
 // apiCmd calls the Servera REST API directly (the counterpart of `railway api`).

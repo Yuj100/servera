@@ -168,7 +168,7 @@ func TestDeletedComesBack(t *testing.T) {
 			if len(back.Notes) != 0 || !slices.Equal(back.Live, []uuid.UUID{f.deployment.ID}) {
 				t.Errorf("restored: %+v", back)
 			}
-			if n := f.s.startAgain(ctx, back.Live, f.owner.ID); n != 1 {
+			if n := f.s.startAgain(ctx, back.id, back.Live, &f.owner.ID); n != 1 {
 				t.Errorf("started %d", n)
 			}
 			f.asRunning(t)
@@ -376,7 +376,7 @@ func TestDeletedTwice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := f.s.startAgain(ctx, back.Live, f.owner.ID); n != 0 {
+		if n := f.s.startAgain(ctx, back.id, back.Live, &f.owner.ID); n != 0 {
 			t.Errorf("env first %v: %d deployments started while half of it is deleted", envFirst, n)
 		}
 		var open int
@@ -490,6 +490,16 @@ func TestDeletedAPI(t *testing.T) {
 	if rec := call(admin, http.MethodPost, at+"/restore", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("restored what is gone: %d", rec.Code)
 	}
+	// Removed for good, a project takes along what was deleted in it before.
+	other, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "Older", Kind: "database", Template: "postgres", VolumeMount: "/data"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE volumes SET node_id=$2 WHERE service_id=$1`, other.ID, f.deployment.NodeID)
+	if rec := call("", http.MethodDelete, "/services/"+other.ID.String(), `{"confirmName":"Older"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete the other: %d %s", rec.Code, rec.Body.String())
+	}
+	before := f.due(t)
 	// Who deleted a project is its workspace's to know afterwards.
 	if rec := call("", http.MethodDelete, "/projects/"+f.project.ID.String(), `{"confirmName":"Test Project"}`); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete project: %d %s", rec.Code, rec.Body.String())
@@ -498,6 +508,12 @@ func TestDeletedAPI(t *testing.T) {
 	f.one(t, &scoped, `SELECT workspace_id IS NOT NULL FROM audit_log WHERE action='project.delete'`)
 	if !scoped {
 		t.Error("the workspace's audit log does not say who deleted the project")
+	}
+	if rec := call("", http.MethodDelete, "/deleted/"+f.project.ID.String(), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove the project for good: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := f.due(t); n != before+1 {
+		t.Errorf("%d volumes due after removing the project for good, want %d", n, before+1)
 	}
 }
 
@@ -540,4 +556,76 @@ func TestDeletedBucketComesBack(t *testing.T) {
 	if len(calls) != 2 {
 		t.Errorf("a restored bucket: %q", calls)
 	}
+}
+
+// Servera stops between putting something back and starting it: the next start finishes it, once, and
+// leaves alone what somebody deployed meanwhile.
+func TestRestoreIsFinishedAfterARestart(t *testing.T) {
+	t.Parallel()
+	for _, deployed := range []bool{false, true} {
+		f := newKeptFixture(t)
+		ctx := t.Context()
+		if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.store.Restore(ctx, f.service.ID); err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if deployed {
+			d := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, Trigger: "manual"}
+			if err := f.store.CreateDeployment(ctx, &d); err != nil {
+				t.Fatal(err)
+			}
+			want = 0
+		}
+		if err := f.store.ForgetOver(ctx); err != nil { // the hourly round comes in between
+			t.Fatal(err)
+		}
+		f.s.finishRestores(ctx)
+		f.s.finishRestores(ctx)
+		var n int
+		f.one(t, &n, `SELECT count(*) FROM deployments WHERE service_id=$1 AND trigger='undelete'`, f.service.ID)
+		if n != want {
+			t.Errorf("deployed meanwhile %v: started %d times, want %d", deployed, n, want)
+		}
+		if err := f.store.ForgetOver(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if f.one(t, &n, `SELECT count(*) FROM deletions`); n != 0 {
+			t.Errorf("%d records of what is back are left", n)
+		}
+	}
+}
+
+// What was deleted for good is remembered only until its data is gone from the server.
+func TestDeletionsAreForgotten(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO need_snoozes (user_id, need_id, until) VALUES ($1, 'over', now() - interval '1 hour'), ($1, 'hidden', now() + interval '1 day')`, f.owner.ID)
+	left := func(want, names, snoozes int) {
+		t.Helper()
+		if err := f.store.ForgetOver(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var a, b, c int
+		f.one(t, &a, `SELECT count(*) FROM deletions`)
+		f.one(t, &b, `SELECT coalesce(sum(jsonb_array_length(domains) + jsonb_array_length(tcp_proxies)), 0) FROM deletions`)
+		f.one(t, &c, `SELECT count(*) FROM need_snoozes`)
+		if a != want || b != names || c != snoozes {
+			t.Errorf("%d deletions with %d names and %d snoozes, want %d, %d and %d", a, b, c, want, names, snoozes)
+		}
+	}
+	left(1, 2, 1)
+	f.exec(t, `UPDATE deletions SET gone_at=now()`)
+	left(1, 0, 1) // its volume still has to be removed
+	if n := f.due(t); n != 1 {
+		t.Errorf("%d volumes to remove, want 1", n)
+	}
+	f.exec(t, `UPDATE volumes SET purged_at=now() WHERE deletion_id IS NOT NULL`)
+	left(0, 0, 1)
 }

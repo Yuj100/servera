@@ -22,7 +22,7 @@ import type { GridHandle } from './grid'
 import { LoadingLines, LoadingRows } from './Loading'
 import { docId, plainValue, readFilter, readOrder, readSort, tooLarge } from './mongoDocs'
 import { NameList } from './NameList'
-import { tableId, useNarrow, type DataPlace } from './place'
+import { firstTable, tableId, useNarrow, type DataPlace } from './place'
 import { readProblem, refusal } from './problem'
 import { Refused } from './Refused'
 import { ShapeButton } from './ShapeButton'
@@ -47,7 +47,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
   const narrow = useNarrow()
   const tables = useQuery({ queryKey: keys.dbTables(serviceId, envId), queryFn: () => api.dbTables(serviceId, envId) })
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
-  const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
+  const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? firstTable(tables.data)))
 
   if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {

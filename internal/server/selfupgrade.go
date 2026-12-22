@@ -223,16 +223,19 @@ func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, fmt.Sprintf("the newest release is %s", latest.Version))
 		return
 	}
+	server, agent, err := s.releaseImages(r.Context(), latest)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	// From here until the plan is kept nobody else starts one.
+	s.autoUp.Lock()
+	defer s.autoUp.Unlock()
 	if s.upgradeUnderWay(r.Context()) {
 		writeError(w, http.StatusConflict, "an update is already running")
 		return
 	}
 	if s.waitsForWork(w, r) {
-		return
-	}
-	server, agent, err := s.releaseImages(r.Context(), latest)
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	s.audit(r, nil, "system.upgrade", "system", nil, map[string]string{"from": s.cfg.Version, "to": latest.Version})
@@ -260,9 +263,13 @@ func (s *Server) runUpgrader(ctx context.Context, cp uuid.UUID, p UpgradePlan, s
 	defer cancel()
 	req := protocol.StartUpgradeRequest{Version: p.Version, ServerImage: server, AgentImage: agent}
 	if err := s.hub.RequestOK(ctx, cp, protocol.RequestStartUpgrade, req, nil, nil); err != nil {
-		now := time.Now().UTC()
-		p.Phase, p.FinishedAt, p.Detail = planFailed, &now, err.Error()
-		s.savePlan(ctx, p)
+		// Only its own plan failed: by now another may have taken its place.
+		var cur UpgradePlan
+		if gerr := s.store.GetSetting(context.WithoutCancel(ctx), upgradePlanKey, &cur); gerr != nil || cur.StartedAt.Equal(p.StartedAt) {
+			now := time.Now().UTC()
+			p.Phase, p.FinishedAt, p.Detail = planFailed, &now, err.Error()
+			s.savePlan(ctx, p)
+		}
 		return err
 	}
 	return nil
@@ -529,15 +536,16 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "every server runs "+s.cfg.Version)
 		return
 	}
+	s.autoUp.Lock()
+	defer s.autoUp.Unlock()
+	if s.upgradeUnderWay(r.Context()) {
+		writeError(w, http.StatusConflict, "an update is already running")
+		return
+	}
 	if s.waitsForWork(w, r) {
 		return
 	}
 	s.nodeUp.mu.Lock()
-	if s.nodeUp.running {
-		s.nodeUp.mu.Unlock()
-		writeError(w, http.StatusConflict, "the servers are being updated")
-		return
-	}
 	s.nodeUp.running, s.nodeUp.version, s.nodeUp.current, s.nodeUp.done = true, s.cfg.Version, "", nil
 	s.nodeUp.mu.Unlock()
 	s.audit(r, nil, "system.upgrade_nodes", "system", nil, map[string]string{"to": s.cfg.Version})

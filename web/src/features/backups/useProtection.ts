@@ -3,13 +3,13 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api, errorMessage, isApiError } from '@/lib/api'
-import { dayTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
-import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, usePutConfig, useRecovery } from '@/lib/queries'
+import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, useChangeConfig, useRecovery } from '@/lib/queries'
 import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
 import { serves } from '@/lib/status'
 import { useIsProjectAdmin, useWorkspace } from '@/lib/workspace'
 import { normalize } from '../service/normalize'
+import { restoredName } from './moments'
 import { restoreFailure } from './reasons'
 import { imported, inSentence, isRunning, type Away, type Protection } from './words'
 
@@ -22,6 +22,8 @@ export interface Subject {
   /** What a sentence calls it: "postgres", "uploads". */
   name: string
   isVolume: boolean
+  /** Which volume it is; its service can have others. */
+  volumeId?: UUID
   /** Backups are only made of what runs. */
   running: boolean
   /** Its server does not answer. */
@@ -89,11 +91,11 @@ export function useRunTest({ service, envId }: Subject) {
  * A backup made by hand. It is in the list from the moment it is asked for, though the server lists
  * it a little later; how it ends is said by the list and by the top of the page.
  */
-function useBackUp({ service, envId }: Subject) {
+function useBackUp({ service, envId, volumeId }: Subject) {
   const [asked, setAsked] = useState<{ at: number; base: boolean; before: ReadonlySet<UUID> } | null>(null)
   const backups = useBackups(service.id, envId, !!asked)
-  const create = useCreateBackup(service.id, envId)
-  if (asked && backups.data?.some((b) => !asked.before.has(b.id) && (b.kind === 'base') === asked.base)) setAsked(null)
+  const create = useCreateBackup(service.id, envId, volumeId)
+  if (asked && backups.data?.some((b) => !asked.before.has(b.id) && (!volumeId || b.volumeId === volumeId) && (b.kind === 'base') === asked.base)) setAsked(null)
   useEffect(() => {
     if (!asked) return
     const t = setTimeout(() => setAsked(null), 20_000)
@@ -183,7 +185,7 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
       }),
     toMoment: (iso: string) =>
       start('moment', iso, async () => {
-        const db = await api.pointInTimeRestore(service.id, envId, { targetTime: iso, name: `${service.name} (${dayTime(iso)})` })
+        const db = await api.pointInTimeRestore(service.id, envId, { targetTime: iso, name: restoredName(service.name, iso) })
         await qc.refetchQueries({ queryKey: keys.canvas(projectId, envId) })
         return () => {
           if (here.current) return open(db.id)
@@ -216,7 +218,8 @@ export function useProtection(s: Subject) {
   const tests = useTests(s.service.id, s.envId, !s.isVolume)
   const restoring = useRestoring(s, recovery.data?.restore)
   const { doing } = restoring
-  const list = useMemo(() => backups.data ?? [], [backups.data])
+  const { volumeId } = s
+  const list = useMemo(() => (backups.data ?? []).filter((b) => !volumeId || b.volumeId === volumeId), [backups.data, volumeId])
   const state: Protection = {
     list,
     recovery: doing ? { pitr: false, offsite: true, ...recovery.data, restore: doing } : recovery.data,
@@ -268,7 +271,7 @@ export function useDeployed({ projectId, envId, service }: Subject, enabled: boo
 
 /** Changes one thing about how it is backed up. It applies at once, and its row says so. */
 export function useSaveBackup({ projectId, envId, service, config }: Subject) {
-  const put = usePutConfig(projectId, service.id, envId)
+  const put = useChangeConfig(projectId, service.id, envId)
   const qc = useQueryClient()
   const [on, flash] = useFlash()
   const [draft, setDraft] = useState<Partial<BackupConfig>>({})
@@ -286,7 +289,7 @@ export function useSaveBackup({ projectId, envId, service, config }: Subject) {
     save: (key: keyof BackupConfig, patch: Partial<BackupConfig>, then?: () => void) => {
       setDraft((d) => ({ ...d, ...patch }))
       setLast(key)
-      put.mutate(normalize({ ...config, backup: { ...backup, ...patch } }), {
+      put.mutate((now) => normalize({ ...now, backup: { ...now.backup, ...patch } }), {
         onSuccess: () => {
           flash()
           void qc.invalidateQueries({ queryKey: keys.recovery(service.id, envId) })

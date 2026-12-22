@@ -102,12 +102,15 @@ export class ApiError extends Error {
   readonly status: number
   /** Names the error where clients tell it apart (`final_backup_failed`); the message may change, the code does not. */
   readonly code?: string
+  /** All that the answer said, for an error that says more than why (`row_changed`). */
+  readonly body?: unknown
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 
@@ -151,14 +154,18 @@ function buildUrl(path: string, query?: Query): string {
   return qs ? `${url}?${qs}` : url
 }
 
-let unauthorizedHandler: (() => void) | null = null
+type Unauthorized = (asked: { who: boolean }) => Promise<boolean>
+let unauthorizedHandler: Unauthorized | null = null
 
-/** Registers a callback for 401 responses (the session expired or was revoked). */
-export function onUnauthorized(fn: () => void) {
+/**
+ * Registers what a 401 leads to (the session expired or was revoked); true once the same person has signed in
+ * again. `who`: the question was who is signed in, which has its answer.
+ */
+export function onUnauthorized(fn: Unauthorized) {
   unauthorizedHandler = fn
 }
 
-async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string>; answered?: (headers: Headers) => void } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   let body: string | Blob | undefined
   if (opts.blob) {
@@ -175,6 +182,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
   } catch {
     throw new ApiError(0, AWAY)
   }
+  opts.answered?.(res.headers)
   if (res.status === 204) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
@@ -191,13 +199,21 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
         ? data.error
         : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
-    if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) unauthorizedHandler()
-    throw new ApiError(res.status, msg, code)
+    if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) {
+      const who = method === 'GET' && path === '/me'
+      const back = unauthorizedHandler({ who })
+      // The server did nothing yet: what was asked for is asked again, and nobody has to do it twice.
+      if (!who && (await back)) return request(method, path, opts)
+    }
+    throw new ApiError(res.status, msg, code, data)
   }
   return data as T
 }
 
 const env = (environmentId: UUID) => ({ environment: environmentId })
+
+/** Names the state of a service's settings they were read in. */
+const SETTINGS_HEADER = 'X-Servera-Settings'
 
 export const api = {
   // setup & auth
@@ -448,8 +464,27 @@ export const api = {
   wakeService: (id: UUID, environmentId: UUID) => request<void>('POST', `/services/${id}/wake`, { query: env(environmentId) }),
   putPooling: (id: UUID, environmentId: UUID, pooling: Schemas['PoolingConfig']) =>
     request<Schemas['PoolingConfig']>('PUT', `/services/${id}/pooling`, { query: env(environmentId), body: pooling }),
-  putConfig: (id: UUID, environmentId: UUID, config: Schemas['PutConfigRequest']) =>
-    request<ServiceConfig>('PUT', `/services/${id}/config`, { query: env(environmentId), body: config }),
+  /**
+   * Changes a service's settings. They are saved whole, so when somebody changed another one in the
+   * meantime (412), they are read and changed again: nothing of theirs is undone.
+   */
+  changeConfig: async (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => {
+    const path = `/services/${id}/config`
+    const query = env(environmentId)
+    for (;;) {
+      let state: string | null = null
+      const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
+      try {
+        return await request<ServiceConfig>('PUT', path, {
+          query,
+          body: change(now) satisfies Schemas['PutConfigRequest'],
+          headers: state ? { [SETTINGS_HEADER]: state } : undefined,
+        })
+      } catch (err) {
+        if (!isApiError(err) || err.status !== 412) throw err
+      }
+    }
+  },
   variables: (id: UUID, environmentId: UUID) =>
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>
@@ -597,6 +632,7 @@ export const api = {
   telegramLookup: (input: Schemas['TelegramLookupRequest']) =>
     request<Schemas['TelegramLookup']>('POST', '/settings/notifications/telegram', { body: input }),
   putSMTP: (input: Schemas['PutSMTPRequest']) => request<void>('PUT', '/settings/smtp', { body: input }),
+  deleteSMTP: () => request<void>('DELETE', '/settings/smtp'),
   /** Sends a test to your own address with an email server not saved yet. */
   checkSMTP: (input: Schemas['PutSMTPRequest']) => request<Schemas['CheckChannelResponse']>('POST', '/settings/smtp/check', { body: input }),
   tcpProxies: (id: UUID, environmentId: UUID) =>
@@ -618,8 +654,8 @@ export const api = {
   backups: (id: UUID, environmentId: UUID) =>
     request<Backup[]>('GET', `/services/${id}/backups`, { query: env(environmentId) }),
   /** Starts a logical backup in the background (202); the backup list shows progress. */
-  createBackup: (id: UUID, environmentId: UUID) =>
-    request<BackupAccepted>('POST', `/services/${id}/backups`, { query: env(environmentId) }),
+  createBackup: (id: UUID, environmentId: UUID, volume?: UUID) =>
+    request<BackupAccepted>('POST', `/services/${id}/backups`, { query: { ...env(environmentId), volume } }),
   /** Starts a Postgres base backup (physical, for point-in-time recovery) in the background. */
   createBaseBackup: (id: UUID, environmentId: UUID) =>
     request<BackupAccepted>('POST', `/services/${id}/base-backups`, { query: env(environmentId) }),
@@ -657,7 +693,8 @@ export const api = {
   backupCoverage: () => request<BackedUp[]>('GET', '/settings/backups/coverage'),
   sftpHostKey: (input: { host: string; port: number }) => request<SFTPHostKey>('POST', '/settings/backup-target/host-key', { body: input }),
   controlPlaneBackups: () => request<ControlPlaneBackup[]>('GET', '/settings/control-plane-backups'),
-  createControlPlaneBackup: () => request<ControlPlaneBackup>('POST', '/settings/control-plane-backups'),
+  /** Starts one more in the background; the overview says since when it is being made. */
+  createControlPlaneBackup: () => request<BackupAccepted>('POST', '/settings/control-plane-backups', { query: { wait: 'false' } }),
 
   // GitHub App
   github: () => request<GitHubStatus>('GET', '/github'),
@@ -682,6 +719,7 @@ export const api = {
   gitConnections: () => request<GitConnection[]>('GET', '/git/connections'),
   createGitConnection: (input: Schemas['CreateGitConnectionRequest']) =>
     request<GitConnection>('POST', '/git/connections', { body: input }),
+  replaceGitToken: (id: UUID, token: string) => request<GitConnection>('PATCH', `/git/connections/${id}`, { body: { token } satisfies Schemas['ReplaceGitTokenRequest'] }),
   deleteGitConnection: (id: UUID) => request<void>('DELETE', `/git/connections/${id}`),
   setWorkspaceGitHub: (id: UUID, accounts: string[]) =>
     request<void>('PUT', `/workspaces/${id}/github`, { body: { accounts } satisfies Schemas['SetWorkspaceGitHubRequest'] }),

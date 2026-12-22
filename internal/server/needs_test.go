@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -121,5 +122,46 @@ func TestNeedsListState(t *testing.T) {
 	// Nothing is installed yet: that is fine too, and nothing is claimed.
 	if got := (&needsSnapshot{at: now}).listFor(member, now); got.State != needsFine || len(got.Facts) != 0 {
 		t.Errorf("an empty installation: %s with %v", got.State, got.Facts)
+	}
+}
+
+// A server that does not say how its requests go is not passed over: its last word stands for a few
+// minutes, growing old, and then nobody knows.
+func TestTrafficOfASilentServer(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	a, b := uuid.New(), uuid.New()
+	online := []uuid.UUID{a, b}
+	said := func(ids ...uuid.UUID) map[uuid.UUID]json.RawMessage {
+		out := map[uuid.UUID]json.RawMessage{}
+		for _, id := range ids {
+			out[id] = json.RawMessage(`[{"requests":3}]`)
+		}
+		return out
+	}
+	known, at, unread := trafficNow(now, online, said(a), nil)
+	if len(known) != 1 || !unread {
+		t.Errorf("one never answered: %v, unread %v", known, unread)
+	}
+	known, at, unread = trafficNow(now, online, said(a, b), known)
+	if len(known) != 2 || !at.Equal(now) || unread {
+		t.Errorf("both answered: %v at %v, unread %v", known, at, unread)
+	}
+	later := now.Add(4 * time.Minute)
+	again, at, unread := trafficNow(later, online, said(a), known)
+	if len(again) != 2 || !at.Equal(now) || unread {
+		t.Errorf("silent for a while: %v at %v, unread %v", again, at, unread)
+	}
+	if _, _, unread = trafficNow(now.Add(11*time.Minute), online, said(a), again); !unread {
+		t.Error("silent for long: still taken for known")
+	}
+	if gone, _, unread := trafficNow(later, online[:1], said(a), known); len(gone) != 1 || unread {
+		t.Errorf("one that is not connected any more: %v, unread %v", gone, unread)
+	}
+
+	p := uuid.New()
+	v := needsViewer{projects: map[uuid.UUID]string{p: "owner"}}
+	snap := &needsSnapshot{at: now, addresses: []addressSeen{{p, true, false, now}}, trafficAt: now, trafficUnread: true}
+	if got := snap.listFor(v, now); got.State != needsUnknown {
+		t.Errorf("with a server that says nothing: %s, want unknown", got.State)
 	}
 }

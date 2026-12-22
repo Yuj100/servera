@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Release, UpgradeInfo, VersionInfo } from './types'
-import { autoRow, justUpgraded, laggingWhy, lastUpgrade, phaseOf, reasonOf, reloads, series, serversOf, standing, unreachableWhy } from './upgrade'
+import { autoRow, justUpgraded, laggingWhy, lastUpgrade, leftBehind, phaseOf, reasonOf, reloads, series, serversOf, standing, unreachableWhy } from './upgrade'
 
 const now = Date.parse('2026-12-16T10:05:00Z')
 const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
@@ -94,6 +94,17 @@ test('names the reason a server stayed behind, from this run or the last', () =>
   expect(laggingWhy(u({ plan: last }), 'hel1-b')).toBe('It was offline.')
   expect(laggingWhy(u({ plan: last }), 'nbg1-c')).toBe('')
   expect(laggingWhy(u({ plan: last, nodesDone: [{ node: 'hel1-b', ok: false, detail: 'its agent did not come back on the new version within 15 minutes' }] }), 'hel1-b')).toBe('It did not come back within 15 minutes.')
+})
+
+test('says of a server that did not follow, while the others still go on', () => {
+  const on = (...nodesDone: UpgradeInfo['nodesDone']) => leftBehind(u({ nodesRunning: true, nodesDone }))
+  expect(on({ node: 'nbg1-a', ok: true })).toBeUndefined()
+  expect(on({ node: 'nbg1-a', ok: true }, { node: 'hel1-b', ok: false, detail: 'the server is offline' })).toEqual({ why: 'hel1-b was offline.', tone: 'warning' })
+  expect(on({ node: 'a', ok: false, detail: 'the server is offline' }, { node: 'b', ok: false, detail: 'its agent did not come back on the new version within 15 minutes' })).toEqual({
+    why: 'a was offline. b did not come back within 15 minutes.',
+    tone: 'danger',
+  })
+  expect(on({ node: 'a', ok: false, detail: 'its agent cannot update itself yet: run upgrade.sh --agent-only' })?.why).toBe('a: Its agent is too old to update itself.')
 })
 
 test('greets an upgrade once it carried every server', () => {

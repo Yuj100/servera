@@ -15,6 +15,13 @@ FROM caddy:${CADDY_VERSION}-builder-alpine AS build
 ARG RATELIMIT_VERSION=v0.1.1-0.20260612195517-5625512f24f6
 ARG ACMEDNS_VERSION=v0.7.0
 COPY streamguard /src/streamguard
+# Go's HTTP server drops a request it has just read when it is shutting down, and Caddy shuts the old one
+# down with every new configuration (ADR 0109). With this line it answers the request first. Only this
+# compiler may build: another one, fetched on the way, would not have the change.
+ENV GOTOOLCHAIN=local
+RUN f="$(go env GOROOT)/src/net/http/server.go" && at='c.setState(c.rwc, StateActive, runHooks)' && \
+      sed -i "/$at/,/return/ s/if c.server.shuttingDown() {/if c.server.shuttingDown() \&\& err != nil {/" "$f" && \
+      [ "$(grep -c 'if c.server.shuttingDown() && err != nil {' "$f")" = 1 ]
 RUN xcaddy build \
       --with github.com/mholt/caddy-ratelimit@${RATELIMIT_VERSION} \
       --with github.com/caddy-dns/acmedns@${ACMEDNS_VERSION} \

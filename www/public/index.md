@@ -10,7 +10,7 @@ An open-source alternative to Railway: your apps and databases on your own serve
 
 ## What breaks, and what happens
 
-- **Ship a broken version.** Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
+- **Ship a broken version.** Servera is the [first visitor](https://docs.servera.build/guides/first-visitor): it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
 - **Delete the database.** What you delete is [kept for seven days](https://docs.servera.build/guides/deleted), with its data. Put Back, and every row is there.
 - **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
 - **Pull the plug.** The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a [72-hour test](https://docs.servera.build/guides/high-availability#measured). No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on.

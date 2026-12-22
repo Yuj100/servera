@@ -5,7 +5,7 @@ import { relativeTime } from '@/lib/format'
 import { CHOICES, choiceName, type Choice } from '../choices'
 import { find, inShort, isCertain, versionOf, type Found } from '../find'
 import { ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
-import { readSchedule } from '../schedule'
+import { readSchedule, type Schedule } from '../schedule'
 import type { Item, View } from '../steps'
 import { understand } from '../understand'
 import type { World } from '../world'
@@ -41,7 +41,7 @@ function choiceItem(key: Choice, w: World): Item {
 function foundItems(f: Found, text: string, w: World): Item[] {
   switch (f.is) {
     case 'choice':
-      return [{ ...choiceItem(f.choice, w), hint: f.choice === 'cron' ? readSchedule(text)?.name : undefined }]
+      return [{ ...choiceItem(f.choice, w), hint: f.choice === 'cron' ? hourOf(readSchedule(text)) : undefined }]
     case 'repo':
       return [
         {
@@ -69,6 +69,8 @@ function foundItems(f: Found, text: string, w: World): Item[] {
       return [promptItem(text, w)]
   }
 }
+
+const hourOf = (s: Schedule | null) => (s ? `${s.name}${s.utc ? ' UTC' : ''}` : undefined)
 
 /** The one row that hands the work over; once it was pressed it says what to do with it. */
 export function promptItem(wish: string, w: World): Item {

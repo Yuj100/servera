@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,10 +66,8 @@ func findBucket(ctx context.Context, tg *target, ref string) (CanvasService, err
 		}
 		return CanvasService{}, fmt.Errorf("several buckets; name one: %s", strings.Join(names, ", "))
 	}
-	for _, b := range bs {
-		if strings.EqualFold(b.Service.Name, ref) || b.Service.ID == ref || strings.EqualFold(b.Service.Slug, ref) {
-			return b, nil
-		}
+	if b, err := pickService(bs, ref); b != nil || err != nil {
+		return *cmp.Or(b, &CanvasService{}), err
 	}
 	for _, b := range bs { // the S3 bucket name
 		if info, err := getBucket(ctx, tg, b); err == nil && info.Bucket == ref {
@@ -319,7 +318,7 @@ func registerBucketTools(s *mcp.Server) {
 		return out, nil
 	}, destructive)
 
-	tool(s, "delete-bucket", "Delete a bucket service in every environment: its keys stop working at once. It can be put back for a week (put-back-deleted) and gets new keys then.", func(ctx context.Context, in bucketIn) (any, error) {
+	tool(s, "delete-bucket", "Delete a bucket service in every environment: its keys stop working at once. Usually it can be put back (put-back-deleted) and gets new keys then; the answer says until when.", func(ctx context.Context, in bucketIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
@@ -328,6 +327,9 @@ func registerBucketTools(s *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"deleted": b.Service.Name}, tg.client.Do(ctx, http.MethodDelete, "/services/"+b.Service.ID, map[string]string{"confirmName": b.Service.Name}, nil)
+		if err := tg.client.Do(ctx, http.MethodDelete, "/services/"+b.Service.ID, map[string]string{"confirmName": b.Service.Name}, nil); err != nil {
+			return nil, err
+		}
+		return deletedAnswer(ctx, tg.client, b.Service.ID, b.Service.Name), nil
 	}, destructive)
 }

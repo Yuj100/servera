@@ -1,14 +1,15 @@
 import { changeCount, settingIsCode, settingLabel, settingValue } from '@/lib/changes'
+import { wholeReference } from '@/lib/references'
 import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
 
 /** One change that waits for a deploy, as Review shows it. */
 export interface ReviewRow {
   id: string
   name: string
-  /** A variable: its name is code, and its values are secrets, so only what happened to it is said. */
+  /** A variable: its name is code, and its values are secrets, so only what happened to it is said, or where it leads. */
   variable?: boolean
   word?: string
-  /** A setting: what runs now, and what will. Null is not set. */
+  /** A setting, or what a reference leads to: what runs now, and what will. Null is not set. */
   values?: { now: string | null; next: string | null; code: boolean }
   by?: string
   at?: string
@@ -37,7 +38,22 @@ const words: Record<VariableChange['change'], string> = { added: 'Added', edited
 /** Parts of a configuration the server names only as a whole. */
 const sections: Record<string, string> = { database: 'Extensions loaded at start', backup: 'Point-in-time recovery' }
 
-export function reviewOf(changes: EnvironmentChanges['services']): Review {
+type Named = { name: string; slug: string }
+
+/** A variable that leads somewhere else now: to which service, and to which of its variables where that is another one too. */
+function ledTo({ from, to }: VariableChange, services: Named[]): ReviewRow['values'] {
+  const [was, is] = [from, to].map((v) => wholeReference(v ?? ''))
+  if (!was || !is) return undefined
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const nameOf = (scope: string) => (same(scope, 'shared') ? 'Shared' : (services.find((s) => same(s.name, scope)) ?? services.find((s) => same(s.slug, scope)))?.name ?? scope)
+  const say = ({ scope, key }: typeof was) => (!scope ? key : was.key === is.key ? nameOf(scope) : `${nameOf(scope)} ${key}`)
+  const [now, next] = [say(was), say(is)]
+  // The same place, written in another way.
+  return now === next ? undefined : { now, next, code: false }
+}
+
+/** `services` are those of the environment, whose names a reference is said with. */
+export function reviewOf(changes: EnvironmentChanges['services'], named: Named[] = []): Review {
   const services: ReviewService[] = []
   const others: Review['others'] = []
   const shared = new Map<string, ReviewRow>()
@@ -52,12 +68,13 @@ export function reviewOf(changes: EnvironmentChanges['services']): Review {
         at: f.at,
         undo: { paths: [f.path] },
       })),
-      ...c.settings.filter((s) => s in sections).map((s) => ({ id: `section:${s}`, name: sections[s], word: 'Changed' })),
+      ...c.settings.filter((s) => s in sections).map((s) => ({ id: `section:${s}`, name: sections[s], word: 'Changed', undo: { paths: [s] } })),
       ...c.variables.map((v) => ({
         id: `variable:${v.key}`,
         name: v.key,
         variable: true,
         word: words[v.change],
+        values: ledTo(v, named),
         by: v.by,
         at: v.at,
         // A deployment from before its variables were kept has nothing to go back to.
@@ -65,7 +82,7 @@ export function reviewOf(changes: EnvironmentChanges['services']): Review {
       })),
     ]
     for (const v of c.shared) {
-      if (!shared.has(v.key)) shared.set(v.key, { id: `shared:${v.key}`, name: v.key, variable: true, word: words[v.change], by: v.by, at: v.at })
+      if (!shared.has(v.key)) shared.set(v.key, { id: `shared:${v.key}`, name: v.key, variable: true, word: words[v.change], values: ledTo(v, named), by: v.by, at: v.at })
     }
     if (rows.length > 0) services.push({ id: service.id, name: service.name, rows })
     else if (changeCount(c) > 0) others.push({ id: service.id, name: service.name })

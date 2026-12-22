@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -371,7 +372,11 @@ func projectCmd() *cobra.Command {
 	}}
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	var t targetFlags
-	del := &cobra.Command{Use: "delete", Aliases: []string{"rm", "remove"}, Short: "Delete a project (databases get a final backup first)", RunE: func(cmd *cobra.Command, _ []string) error {
+	var skip bool
+	del := &cobra.Command{Use: "delete [PROJECT]", Aliases: []string{"rm", "remove"}, Short: "Delete a project (databases get a final backup first)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&t.project, args); err != nil {
+			return err
+		}
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {
 			return err
@@ -379,7 +384,7 @@ func projectCmd() *cobra.Command {
 		if err := confirm(fmt.Sprintf("Delete project %s and stop all its services?", tg.project.Name), yes); err != nil {
 			return err
 		}
-		if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID, map[string]string{"confirmName": tg.project.Name}, nil); err != nil {
+		if err := deleteNamed(cmd.Context(), tg.client, "/projects/"+tg.project.ID, tg.project.Name, skip, "add --skip-final-backup"); err != nil {
 			return err
 		}
 		fmt.Println("Deleted", tg.project.Name+putBackHint(cmd.Context(), tg.client, tg.project.ID, tg.project.Name))
@@ -387,6 +392,7 @@ func projectCmd() *cobra.Command {
 	}}
 	addTargetFlags(del, &t, false)
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
+	skipBackup(del, &skip)
 	c.AddCommand(list, linkCmd(), del)
 	return c
 }
@@ -648,14 +654,14 @@ func (n *Needs) elsewhere(project string) (here func(Need) bool, others string) 
 	here = func(r Need) bool { return project == "" || r.ProjectID == "" || r.ProjectID == project }
 	count := 0
 	for _, r := range n.Rows {
-		if !here(r) {
+		if !here(r) && (r.Rank == "broken" || r.Rank == "waiting") { // as the headline counts
 			count++
 		}
 	}
 	if count == 0 {
 		return here, ""
 	}
-	return here, words.Count(count) + " of them in other projects"
+	return here, words.Count(count) + " in other projects"
 }
 
 // needsScreen draws the one list (ADR 0101): what needs someone, or else what was checked. Rows keep
@@ -664,9 +670,13 @@ func needsScreen(n *Needs, project string, now time.Time) string {
 	out := []string{tui.Word(words.Needs(n.State, n.Count))}
 	tone := map[string]string{"broken": "danger", "waiting": "warning"}
 	here, others := n.elsewhere(project)
+	first := 0
 	for i, r := range n.Rows {
 		if !here(r) {
 			continue
+		}
+		if first == 0 {
+			first = i + 1
 		}
 		facts := []string{}
 		if r.Where != "" {
@@ -682,8 +692,8 @@ func needsScreen(n *Needs, project string, now time.Time) string {
 	if others != "" {
 		out = append(out, "", tui.Muted.Render(others))
 	}
-	if len(n.Rows) > 0 {
-		out = append(out, "", tui.Note("Open one where it is fixed:", "servera open 1"))
+	if first > 0 {
+		out = append(out, "", tui.Note("Open one where it is fixed:", fmt.Sprintf("servera open %d", first)))
 	}
 	if n.Count == 0 && len(n.Facts) > 0 {
 		out = append(out, "")
@@ -735,8 +745,8 @@ func needsText(n *Needs, project string, now time.Time) string {
 func openCmd() *cobra.Command {
 	var t targetFlags
 	var printOnly bool
-	c := &cobra.Command{Use: "open [number]", Short: "Open the project in the dashboard, or a row of `servera status`", Args: takes(0, 1, ""),
-		Example: "  servera open      # the linked project\n  servera open 2    # where the second thing that needs you is fixed",
+	c := &cobra.Command{Use: "open [number]", Short: "Open the project, a service or a row of `servera status` in the dashboard", Args: takes(0, 1, ""),
+		Example: "  servera open      # the linked project\n  servera open -s api\n  servera open 2    # where the second thing that needs you is fixed",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			u, err := pageToOpen(cmd.Context(), t, args)
 			if err != nil {
@@ -749,18 +759,29 @@ func openCmd() *cobra.Command {
 			openBrowser(u)
 			return nil
 		}}
-	addTargetFlags(c, &t, false)
+	addTargetFlags(c, &t, true)
 	c.Flags().BoolVar(&printOnly, "print", false, "Print the URL instead of opening it")
 	return c
 }
 
 func pageToOpen(ctx context.Context, t targetFlags, args []string) (string, error) {
 	if len(args) == 0 {
-		tg, err := resolve(ctx, t, false)
+		tg, err := resolve(ctx, t, t.service != "")
 		if err != nil {
 			return "", err
 		}
-		return tg.cfg.URL + "/projects/" + tg.project.ID, nil
+		at := url.Values{}
+		if t.environment != "" || t.service != "" {
+			at.Set("env", tg.env.ID)
+		}
+		if tg.service != nil {
+			at.Set("service", tg.service.Service.ID)
+		}
+		u := tg.cfg.URL + "/projects/" + tg.project.ID
+		if len(at) > 0 {
+			u += "?" + at.Encode()
+		}
+		return u, nil
 	}
 	cl, err := apiClient()
 	if err != nil {

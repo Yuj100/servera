@@ -3,7 +3,7 @@ import type { ComposePlan, ComposePreview, FunctionRuntime, GitHubRepo, GitHubSt
 import type { Step, View } from '../steps'
 import type { World } from '../world'
 import { databaseView, imageView, templateView } from './catalogue'
-import { cronView, languageView, promptView, starterView, whenView } from './code'
+import { commandView, cronView, languageView, promptView, starterView, whenView } from './code'
 import { composeView } from './compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './git'
 import { promptItem, startView } from './start'
@@ -240,10 +240,27 @@ describe('functions and cron jobs', () => {
     expect(rows(cronView('shop', w))).toEqual(['acme/shop'])
     expect(cronView('two words', w)).toMatchObject({ items: [], note: { text: 'Nothing here is called “two words”' } })
     expect(cronView('busy', world({ repos: { pending: true } }))).toMatchObject({ items: [], waiting: true, note: undefined })
+    void press(cronView('busybox:1.37', w), 'busybox:1.37')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'command', image: 'busybox:1.37' })
     const at: At<'when'> = { at: 'when', job: { is: 'image', image: 'busybox:1.37' } }
     expect(rows(whenView('', at, w))).toHaveLength(4)
     expect(rows(whenView('weekdays at 8', at, w))).toEqual(['Weekdays at 08:00'])
     expect(whenView('soon', at, w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
+  })
+  it('asks an image’s command, and takes its own', () => {
+    const w = world()
+    const at: At<'command'> = { at: 'command', image: 'alpine:3' }
+    void press(commandView('', at, w), 'The Image’s Own Command')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'image', image: 'alpine:3', command: undefined } })
+    expect(rows(commandView(' echo hi ', at, w))).toEqual(['Run echo hi'])
+    void press(commandView(' echo hi ', at, w), 'echo hi')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'image', image: 'alpine:3', command: 'echo hi' } })
+  })
+  it('names UTC only for what is written for cron', () => {
+    const at: At<'when'> = { at: 'when', job: { is: 'image', image: 'busybox:1.37' } }
+    expect(whenView('weekdays at 8', at, world()).items[0].hint).toBeUndefined()
+    expect(whenView('0 8 * * 1-5', at, world()).items[0].hint).toMatch(/^UTC/)
+    expect(startView('every night at 2 utc', world()).items[0].hint).toBe('Daily at 02:00 UTC')
   })
   it('has the hour that was said at the start ready', () => {
     const at: At<'when'> = { at: 'when', job: { is: 'image', image: 'busybox:1.37' } }

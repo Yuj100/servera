@@ -176,7 +176,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
               ) : i.notMailed ? (
                 <span className="text-warning">Not mailed</span>
               ) : (
-                <span className="max-sm:sr-only">Invited</span>
+                'Invited'
               )
             }
             menuLabel={`More for ${i.email}`}

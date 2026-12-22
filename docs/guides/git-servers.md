@@ -28,8 +28,9 @@ Settings → Sources → **Add Source**:
 4. With more than one workspace, tick the workspaces that may use it (all by default). Change it
    later with **Workspaces…** in its ⋯ menu; see [Workspaces](workspaces.md#github).
 
-The server is then a line of the list: its account, and where. To use a new token, remove the
-connection and add it again.
+The server is then a line of the list: its account, and where. Before a token expires, or when it did,
+make a new one there and give it to **Replace Token…** in the ⋯ menu. It is checked as the first one
+was; the webhooks and the workspaces stay. The API's `PATCH /api/v1/git/connections/{id}` does the same.
 
 Remove it with **Remove…** in its ⋯ menu: Servera deletes the webhooks it made there. What runs
 keeps running; services building its private repositories cannot build again until a connection

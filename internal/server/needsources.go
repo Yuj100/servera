@@ -422,21 +422,25 @@ const (
 	requestsNeedNodes = 5 * time.Second
 )
 
-// requestNeeds: services that answer visitors with errors. It asks every server for its counts; one
-// that runs an older version, without them, is left out.
+// nodeTraffic is what a server last counted, and when.
+type nodeTraffic struct {
+	at   time.Time
+	list []protocol.HTTPSummary
+}
+
+// requestNeeds: services that answer visitors with errors. It asks every connected server for its
+// counts. For one that does not answer, or runs a version without them, what it said last stands for a
+// few minutes; then nobody knows how its requests go, and the list says so.
 func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	ctx, cancel := context.WithTimeout(ctx, requestsNeedNodes)
 	defer cancel()
+	online := s.hub.OnlineNodes()
 	answers, _ := s.askAllNodes(ctx, protocol.RequestHTTPSummary, protocol.HTTPSummaryRequest{Since: sc.now.Add(-time.Hour), RecentSince: sc.now.Add(-recentRequests)})
+	s.needs.traffic, snap.trafficAt, snap.trafficUnread = trafficNow(sc.now, online, answers, s.needs.traffic)
 	type target struct{ service, env uuid.UUID }
 	sums := map[target]protocol.HTTPSummary{}
-	for _, raw := range answers {
-		var list []protocol.HTTPSummary
-		if json.Unmarshal(raw, &list) != nil {
-			continue
-		}
-		snap.trafficAt = sc.now
-		for _, h := range list {
+	for _, node := range s.needs.traffic {
+		for _, h := range node.list {
 			sid, err1 := uuid.Parse(h.ServiceID)
 			eid, err2 := uuid.Parse(h.EnvironmentID)
 			if err1 != nil || err2 != nil || !sc.counts(eid) {
@@ -463,6 +467,28 @@ func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSna
 	return nil
 }
 
+// trafficNow takes the servers' answers over what they said before. at is the age of the oldest count
+// among them; unread says that one of them has none that is recent enough.
+func trafficNow(now time.Time, online []uuid.UUID, answers map[uuid.UUID]json.RawMessage, before map[uuid.UUID]nodeTraffic) (known map[uuid.UUID]nodeTraffic, at time.Time, unread bool) {
+	known = map[uuid.UUID]nodeTraffic{}
+	for _, id := range online {
+		var list []protocol.HTTPSummary
+		have, ok := before[id]
+		if raw, answered := answers[id]; answered && json.Unmarshal(raw, &list) == nil {
+			have, ok = nodeTraffic{now, list}, true
+		}
+		if !ok || now.Sub(have.at) > recentRequests {
+			unread = true
+			continue
+		}
+		known[id] = have
+		if at.IsZero() || have.at.Before(at) {
+			at = have.at
+		}
+	}
+	return known, at, unread
+}
+
 func addSummary(a, b protocol.HTTPSummary) protocol.HTTPSummary {
 	a.Requests += b.Requests
 	a.Failed += b.Failed
@@ -476,12 +502,16 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, sv.kind = 'database' AND sv.standby_of IS NULL, coalesce(i.config->'backup'->>'schedule', ''),
 		EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'),
 		good.at, coalesce(last.status, ''), coalesce(last.status_detail, ''), last.at,
-		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at, drill.node_id
+		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at, drill.node_id,
+		v.id, CASE WHEN v.several THEN v.name ELSE '' END
 		FROM service_instances i JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
+		-- An app has a row for each of its volumes; a database's backups are its own.
+		LEFT JOIN LATERAL (SELECT id, name, count(*) OVER () > 1 AS several FROM volumes
+			WHERE sv.kind <> 'database' AND service_id = i.service_id AND environment_id = i.environment_id AND deleted_at IS NULL) v ON true
 		LEFT JOIN LATERAL (SELECT max(coalesce(finished_at, created_at)) AS at FROM backups b
-			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status = 'succeeded') good ON true
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND (v.id IS NULL OR b.volume_id = v.id) AND b.status = 'succeeded') good ON true
 		LEFT JOIN LATERAL (SELECT status, status_detail, coalesce(finished_at, created_at) AS at FROM backups b
-			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status IN ('succeeded', 'failed')
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND (v.id IS NULL OR b.volume_id = v.id) AND b.status IN ('succeeded', 'failed')
 			ORDER BY created_at DESC LIMIT 1) last ON true
 		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at, (SELECT node_id FROM backups b WHERE b.id = r.backup_id) AS node_id,
 			(SELECT max(finished_at) FROM restore_drills g WHERE g.service_id = i.service_id AND g.environment_id = i.environment_id AND g.status = 'succeeded') AS passed
@@ -495,8 +525,9 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	var database, live bool
 	var schedule, last, lastDetail, drill, drillDetail string
 	var goodAt, lastAt, passedAt, drillAt *time.Time
-	var drillNode *uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt, &drillNode}, func() error {
+	var drillNode, volume *uuid.UUID
+	var volumeName string
+	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt, &drillNode, &volume, &volumeName}, func() error {
 		if !sc.counts(env) {
 			return nil
 		}
@@ -511,18 +542,27 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			return nil
 		}
 		name := sc.services[service].Name
+		if volumeName != "" {
+			name += "'s " + volumeName
+		}
+		add := func(row Need) {
+			if volumeName != "" {
+				row.ID += ":" + volume.String()
+			}
+			snap.rows = append(snap.rows, row)
+		}
 		open := NeedAction{Label: "Open Backups", Tab: "backups"}
 		switch {
 		case last == "failed":
 			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
 			row.Detail, row.Since = words.Plain(lastDetail), *lastAt
-			snap.rows = append(snap.rows, row)
+			add(row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.
 			if sch, err := parser.Parse(schedule); err == nil && sch.Next(sch.Next(goodAt.UTC())).Add(2*time.Hour).Before(sc.now) {
 				row := sc.service("backup-late", needWaiting, "The last backup of "+name+" is from "+words.Ago(*goodAt, sc.now), service, env, open)
 				row.Since = sch.Next(goodAt.UTC())
-				snap.rows = append(snap.rows, row)
+				add(row)
 			}
 		}
 		if drill == "failed" {
@@ -684,13 +724,17 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	return err
 }
 
+func mirrorDetail(a protocol.RAIDArray) string {
+	return fmt.Sprintf("%s runs on %d of %d disks: the next one that fails takes the data with it.", a.Name, a.Active, a.Devices)
+}
+
 // metricText writes a monitor's value with its unit.
 func metricText(metric string, v float64) string {
 	switch metric {
 	case "cpu_percent":
 		return fmt.Sprintf("%.0f%% CPU", v)
 	case "memory_mb":
-		return fmt.Sprintf("%.0f MB of memory", v)
+		return words.Bytes(v*(1<<20)) + " of memory"
 	case "memory_percent":
 		return fmt.Sprintf("%.0f%% of its memory", v)
 	case "restarts":
@@ -698,9 +742,9 @@ func metricText(metric string, v float64) string {
 	case "http_error_rate":
 		return fmt.Sprintf("%.1f%% failed requests", v)
 	case "http_p95_ms":
-		return fmt.Sprintf("%.0f ms for 95%% of requests", v)
+		return words.Latency(v) + " for 95% of requests"
 	}
-	return fmt.Sprintf("%.0f requests a minute", v)
+	return words.Count(int(math.Round(v))) + " requests a minute"
 }
 
 // attentionNeeds: what a service's settings say needs someone (attention.go). Reading them opens a
@@ -723,27 +767,42 @@ func (s *Server) attentionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		have, ok := s.needs.attention[id]
 		s.needs.mu.Unlock()
 		if !ok || dirty[id] || sc.now.Sub(have.at) > attentionEvery {
-			have = projectAttention{at: sc.now}
-			for env, e := range sc.envs {
-				if e.project != id || e.preview {
-					continue
+			fresh, err := s.readAttention(ctx, sc, p)
+			if err != nil {
+				// What was true before still stands for as long as it would have, and it is read again the
+				// next time.
+				s.log.Warn("needs: read a project's settings", "project", id, "err", err)
+				s.needs.touch(id)
+				if !ok || sc.now.Sub(have.at) > attentionEvery {
+					snap.unread = append(snap.unread, id)
 				}
-				list, _, _, err := s.environmentServices(ctx, p, env)
-				if err != nil {
-					s.log.Warn("needs: read a project's settings", "project", id, "err", err)
-					continue
-				}
-				for _, n := range list {
-					have.rows = append(have.rows, attentionRows(sc, n, env)...)
-				}
+			} else {
+				have = fresh
+				s.needs.mu.Lock()
+				s.needs.attention[id] = have
+				s.needs.mu.Unlock()
 			}
-			s.needs.mu.Lock()
-			s.needs.attention[id] = have
-			s.needs.mu.Unlock()
 		}
 		snap.rows = append(snap.rows, have.rows...)
 	}
 	return nil
+}
+
+func (s *Server) readAttention(ctx context.Context, sc *needScope, p Project) (projectAttention, error) {
+	out := projectAttention{at: sc.now}
+	for env, e := range sc.envs {
+		if e.project != p.ID || e.preview {
+			continue
+		}
+		list, _, _, err := s.environmentServices(ctx, p, env)
+		if err != nil {
+			return out, err
+		}
+		for _, n := range list {
+			out.rows = append(out.rows, attentionRows(sc, n, env)...)
+		}
+	}
+	return out, nil
 }
 
 func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
@@ -858,7 +917,7 @@ func (s *Server) serverNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			}
 			for _, ar := range st.Capacity.Storage.Arrays {
 				if a, ok := alerts[key+"raid:"+ar.Name]; ok {
-					r := row("raid", needWaiting, "A mirrored disk of "+n.Name+" is missing", fmt.Sprintf("%s runs on %d of %d disks: the next one that fails takes the data with it.", ar.Name, ar.Active, ar.Devices), "Open Server")
+					r := row("raid", needWaiting, "A mirrored disk of "+n.Name+" is missing", mirrorDetail(ar), "Open Server")
 					r.ID, r.Since = r.ID+":"+ar.Name, a.Since
 				}
 			}

@@ -43,7 +43,7 @@ export function Backups({ subject }: { subject: Subject }) {
   const [backup, setBackup] = useState<Backup | null>(null)
 
   // One that had no backups yet has no list to wait for.
-  const lastTime = useRowsLastTime(`backups.${service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
+  const lastTime = useRowsLastTime(`backups.${subject.volumeId ?? service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
 
   const supports = service.database
   const can = reach(state)

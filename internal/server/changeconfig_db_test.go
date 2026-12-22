@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -74,5 +75,43 @@ func TestChangeInstanceConfig(t *testing.T) {
 	}
 	if _, err := store.ChangeInstanceConfig(ctx, p.ID, env.ID, func(*model.ServiceConfig) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a service that is not there answers %v", err)
+	}
+}
+
+// Who saves settings that were read before somebody else saved other ones is told to read again, and
+// undoes nothing. A client that does not say what it read saves as before.
+func TestPutConfigRefusesStaleSettings(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	call := f.signedIn(t)
+	ctx := t.Context()
+	path := "/services/" + f.service.ID.String() + "/config?environment=" + f.env.ID.String()
+	read := call(ctx, "GET", path, "")
+	state := read.Header().Get(settingsHeader)
+	if read.Code != 200 || state == "" {
+		t.Fatalf("read answers %d, state %q", read.Code, state)
+	}
+	put := func(state string, replicas int, start string) int {
+		t.Helper()
+		var cfg model.ServiceConfig
+		if err := json.Unmarshal(read.Body.Bytes(), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		cfg.Deploy.Replicas, cfg.Deploy.StartCommand = replicas, start
+		raw, _ := json.Marshal(cfg)
+		return call(ctx, "PUT", path, string(raw), settingsHeader, state).Code
+	}
+	if got := put(state, 3, ""); got != 200 {
+		t.Fatalf("the first save answers %d", got)
+	}
+	if got := put(state, 1, "./run"); got != 412 {
+		t.Fatalf("a save of settings that are not current answers %d, want 412", got)
+	}
+	inst, err := f.store.GetInstance(ctx, f.service.ID, f.env.ID)
+	if err != nil || inst.Config.Deploy.Replicas != 3 || inst.Config.Deploy.StartCommand != "" {
+		t.Errorf("after the refused save: %+v (%v)", inst.Config.Deploy, err)
+	}
+	if got := put("", 2, "./run"); got != 200 {
+		t.Errorf("a client that names no state answers %d", got)
 	}
 }

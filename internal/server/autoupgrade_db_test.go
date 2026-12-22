@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -253,6 +254,11 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 			}
 		}
 	}
+	ran := func(ago time.Duration, status string) {
+		exec(`INSERT INTO cron_runs (id, service_id, environment_id, trigger, status, started_at) VALUES ($1,$2,$3,'schedule',$4,now()-$5::interval)`,
+			uuid.New(), sv.ID, env.ID, status, ago.String())
+	}
+	noRuns := func() { exec(`DELETE FROM cron_runs`) }
 	for _, c := range []struct {
 		starts, ends func()
 		says         string
@@ -263,6 +269,12 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 		{copying("running"), copying("done"), "the move of shop from Railway"},
 		{func() { f.s.restores.by = map[string]*RestoreState{key: {Kind: "moment"}} }, func() { f.s.restores.by = nil }, "the restore of web"},
 		{func() { f.s.restores.by = map[string]*RestoreState{key: {Kind: "import"}} }, func() { f.s.restores.by = nil }, "the import into web"},
+		{func() { now := time.Now(); f.s.ownBackup.Store(&now) }, func() { f.s.ownBackup.Store(nil) }, "the backup of Servera itself"},
+		{func() {
+			ran(5*time.Minute, cronRunning)
+			ran(time.Hour, cronSucceeded)
+			ran(7*time.Minute, cronSkipped)
+		}, noRuns, "the run of web"},
 	} {
 		c.starts()
 		f.look(t, night)
@@ -277,6 +289,16 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 		if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 0 {
 			t.Fatalf("after %s: %q %v", c.says, under, err)
 		}
+	}
+	// What would hold updates back for ever does not: a job that takes hours, and one that is on its
+	// next run within minutes.
+	for _, runs := range [][2]time.Duration{{time.Hour, 25 * time.Hour}, {30 * time.Second, 90 * time.Second}} {
+		ran(runs[0], cronRunning)
+		ran(runs[1], cronFailed)
+		if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 0 {
+			t.Errorf("runs from %v ago hold an update back: %q %v", runs, under, err)
+		}
+		noRuns()
 	}
 
 	f.s.updates.releases[0].Notes = "### Upgrade notes\n\n- Save your keys first.\n"
@@ -404,5 +426,77 @@ func TestPutAutoUpgrade(t *testing.T) {
 	}
 	if i := f.s.autoUpgradeInfo(ctx); i == nil || i.Next != "v0.4.3" {
 		t.Errorf("turned on again, the release it failed at gets another try: %+v", i)
+	}
+}
+
+// Two presses, or a press as the window opens, start one update; and what the second try runs into does
+// not end the first.
+func TestOneUpdateAtATime(t *testing.T) {
+	t.Parallel()
+	f := newAutoFixture(t)
+	ctx := t.Context()
+	u, _, err := f.s.store.CreateOwner(ctx, "owner@example.com", "Owner", hashPassword("correct horse battery"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.accountLimiter = newLimiter(10, time.Minute)
+	f.turnOn(t, autoUpgrade{Window: &model.UpdateWindow{}})
+	// All have read the release's images before the first goes on.
+	var read sync.WaitGroup
+	read.Add(4)
+	var reads atomic.Int32
+	images := f.s.updates.releases[0].ImagesURL
+	together := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reads.Add(1) <= 4 {
+			read.Done()
+		}
+		read.Wait()
+		res, err := http.Get(images)
+		if err != nil {
+			return
+		}
+		defer res.Body.Close()
+		_, _ = io.Copy(w, res.Body)
+	}))
+	t.Cleanup(together.Close)
+	f.s.updates.releases[0].ImagesURL = together.URL
+	var wg sync.WaitGroup
+	codes := make(chan int, 4)
+	for range 4 {
+		wg.Go(func() {
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/system/upgrade", strings.NewReader(`{"version":"v0.4.3","password":"correct horse battery"}`))
+			w := httptest.NewRecorder()
+			f.s.startUpgrade(w, r.WithContext(context.WithValue(ctx, userKey, &Principal{Kind: "session", UserID: u.ID})))
+			codes <- w.Code
+		})
+	}
+	wg.Go(func() { f.look(t, night) })
+	wg.Wait()
+	close(codes)
+	accepted := 0
+	for c := range codes {
+		if c == http.StatusAccepted {
+			accepted++
+		} else if c != http.StatusConflict {
+			t.Errorf("answered %d", c)
+		}
+	}
+	for range 100 {
+		if f.starts() > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if p := f.plan(t); f.starts() != 1 || accepted > 1 || p.Phase != planServera {
+		t.Fatalf("%d started, %d accepted, plan %+v", f.starts(), accepted, p)
+	}
+
+	f.set(func() { f.fail = errors.New("an update is already running") })
+	late := UpgradePlan{Version: "v0.4.3", StartedAt: time.Now().Add(-time.Minute), Phase: planServera}
+	if err := f.s.runUpgrader(ctx, f.cp.ID, late, "", ""); err == nil {
+		t.Error("the refusal was not reported")
+	}
+	if p := f.plan(t); p.Phase != planServera {
+		t.Errorf("it ended the update that runs: %+v", p)
 	}
 }

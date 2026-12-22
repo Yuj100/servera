@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Recovery from a lost node (ADR 0031). A node whose agent has been disconnected for longer than
@@ -72,9 +74,9 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 			// Whether the node was lost is the alert's stored state, not this process's memory: a
 			// control plane restarted while a node was away must still close the alert when it
 			// returns (setPlatformAlert does nothing when the alert is not raised).
-			back := fmt.Sprintf("🟢 %s is back. The services that moved away stay where they run now; it removed its old copies of them.", n.Name)
+			back := fmt.Sprintf("%s answers again. The services that moved away stay where they run now; it removed its old copies of them.", n.Name)
 			if !n.Public {
-				back = fmt.Sprintf("🟢 %s is back, and the services on it run again.", n.Name) // nothing moved off it (ADR 0085)
+				back = fmt.Sprintf("%s answers again, and the services on it run again.", n.Name) // nothing moved off it (ADR 0085)
 			}
 			s.setPlatformAlert(ctx, "node:"+n.ID.String()+":lost", false, EventNodeOnline, back, &n)
 			continue
@@ -200,7 +202,7 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 	rc.mu.Unlock()
 	s.log.Warn("node lost", "node", lost.Name, "moved", len(moved), "with volumes", len(stuck), "failed", len(failed))
 	var b strings.Builder
-	fmt.Fprintf(&b, "🔴 %s is lost: disconnected for more than %s.", lost.Name, s.cfg.NodeLostAfter)
+	fmt.Fprintf(&b, "%s does not answer: nothing was heard from it for %s.", lost.Name, words.Duration(s.cfg.NodeLostAfter))
 	if len(moved) > 0 {
 		fmt.Fprintf(&b, "\nRunning again elsewhere: %s.", strings.Join(moved, ", "))
 	}
@@ -255,7 +257,7 @@ func (s *Server) awaitNode(ctx context.Context, rc *recovery, lost Node, deps []
 	}
 	s.log.Warn("server without a public address is away", "node", lost.Name, "services", len(down))
 	var b strings.Builder
-	fmt.Fprintf(&b, "🔴 %s is offline: disconnected for more than %s. It has no public address, so nothing moves off it.", lost.Name, s.cfg.NodeLostAfter)
+	fmt.Fprintf(&b, "%s does not answer: nothing was heard from it for %s. It has no public address, so nothing moves off it.", lost.Name, words.Duration(s.cfg.NodeLostAfter))
 	if len(down) > 0 {
 		fmt.Fprintf(&b, "\nDown until it is back: %s.", strings.Join(down, ", "))
 	} else {

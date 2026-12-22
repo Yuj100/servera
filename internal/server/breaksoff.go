@@ -15,13 +15,22 @@ import (
 // control plane and does not go on afterwards, as a deploy does. An update waits for it (ADR 0104).
 func (s *Server) brokenOff(ctx context.Context) ([]string, error) {
 	out := s.restores.running(ctx, s.store)
-	// A backup that says it runs since yesterday was left behind by a restart: it does not.
+	if s.ownBackup.Load() != nil {
+		out = append(out, "the backup of Servera itself")
+	}
+	// A backup that says it runs since yesterday was left behind by a restart: it does not. A cron job
+	// that takes long, or starts again within minutes, would stop updates for ever: it is waited for less
+	// long than the shortest window, an hour, and not at all when the run before it began just before.
 	rows, err := s.store.db.Query(ctx, `
 		SELECT 'the restore of ' || sv.name FROM bucket_instances b JOIN services sv ON sv.id = b.service_id WHERE b.restore_state = 'running'
 		UNION ALL SELECT 'the rebuild of ' || sv.name FROM rebuilds r JOIN services sv ON sv.id = r.service_id WHERE r.status = 'running'
 		UNION ALL SELECT 'the move of ' || sv.name || ' to another server' FROM deployments d JOIN services sv ON sv.id = d.service_id WHERE d.status = 'moving'
 		UNION ALL SELECT 'the backup of ' || sv.name FROM backups b JOIN services sv ON sv.id = b.service_id
-			WHERE b.status IN ('pending', 'running') AND b.created_at > now() - interval '1 day'`)
+			WHERE b.status IN ('pending', 'running') AND b.created_at > now() - interval '1 day'
+		UNION ALL SELECT 'the run of ' || sv.name FROM cron_runs c JOIN services sv ON sv.id = c.service_id
+			WHERE c.status = 'running' AND c.started_at > now() - interval '50 minutes' AND NOT EXISTS (
+				SELECT 1 FROM cron_runs e WHERE e.service_id = c.service_id AND e.environment_id = c.environment_id AND e.status <> 'skipped'
+					AND e.started_at < c.started_at AND e.started_at > c.started_at - interval '10 minutes')`)
 	if err != nil {
 		return nil, err
 	}

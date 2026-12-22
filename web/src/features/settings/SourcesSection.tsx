@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, Users } from 'lucide-react'
+import { GitBranch, KeyRound, ListChecks, Pencil, Plus, Settings2, Trash2, Users } from 'lucide-react'
 import { DisconnectIcon, LeaveIcon } from '@/components/ui/acts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
+import { useDialog } from '@/lib/dialog'
 import { useGitHubReturn } from '@/lib/githubReturn'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
@@ -24,6 +25,7 @@ import { NameLine } from './NameLine'
 import { AddSource } from './sources/AddSource'
 import { newAccount, rememberAccounts } from './sources/github'
 import { ChangeRegistry } from './sources/RegistryForm'
+import { ReplaceToken } from './sources/ServerForm'
 import { WorkspacesDialog } from './sources/WorkspacesDialog'
 
 const FIRST = 12
@@ -53,6 +55,7 @@ export function SourcesSection() {
   const [adding, setAdding] = useState({ open: false, n: 0 })
   const [changing, setChanging] = useState<{ open: boolean; registry: RegistryCredential; n: number } | null>(null)
   const [sharing, setSharing] = useState<{ open: boolean; source: Source; n: number } | null>(null)
+  const renewing = useDialog<GitConnection>()
   const [asking, setAsking] = useState<Asking | null>(null)
   const [all, setAll] = useState(false)
   const [fresh, markFresh] = useFresh(2400)
@@ -130,6 +133,7 @@ export function SourcesSection() {
               onApprove={(account) => approve.mutate(account)}
               onWorkspaces={workspaces.length > 1 ? () => setSharing((x) => ({ open: true, source: s, n: (x?.n ?? 0) + 1 })) : undefined}
               onChange={(registry) => setChanging((x) => ({ open: true, registry, n: (x?.n ?? 0) + 1 }))}
+              onReplaceToken={renewing.show}
               onRemove={setAsking}
             />
           </div>
@@ -173,6 +177,9 @@ export function SourcesSection() {
           onSaved={(id) => markFresh(`registry-${id}`)}
         />
       )}
+      {renewing.item && (
+        <ReplaceToken key={`token-${renewing.key}`} server={renewing.item} open={renewing.open} onOpenChange={(o) => !o && renewing.close()} onSaved={() => markFresh(`git-${renewing.item?.id}`)} />
+      )}
       {sharing?.source.account && (
         <WorkspacesDialog
           key={`share-${sharing.n}`}
@@ -199,6 +206,7 @@ function SourceRow({
   onApprove,
   onWorkspaces,
   onChange,
+  onReplaceToken,
   onRemove,
 }: {
   s: Source
@@ -210,6 +218,7 @@ function SourceRow({
   onApprove: (account: string) => void
   onWorkspaces?: () => void
   onChange: (r: RegistryCredential) => void
+  onReplaceToken: (c: GitConnection) => void
   onRemove: (a: Asking) => void
 }) {
   const app = status?.app
@@ -250,6 +259,9 @@ function SourceRow({
     const c = s.of.server
     menu = (
       <>
+        <MenuItem icon={<KeyRound />} onSelect={() => onReplaceToken(c)}>
+          Replace Token…
+        </MenuItem>
         {share}
         <MenuLink icon={<LeaveIcon />} href={c.baseUrl}>
           Open {serverAddress(c.baseUrl).replace(/^http:\/\//, '')}

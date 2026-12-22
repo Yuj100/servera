@@ -1,6 +1,7 @@
 // The log of a deployment as it is written, and what every log line needs before it is shown.
 import { useEffect, useState } from 'react'
 import { streamUrls } from './api'
+import { useSignIns } from './session'
 import type { Deployment, DeploymentLogLine, UUID } from './types'
 
 const MAX_LINES = 10_000
@@ -43,13 +44,13 @@ interface Keyed<T> {
 export function useDeploymentLogs(deploymentId: UUID | null): DeploymentLogsResult {
   const initial: DeploymentLogsResult = { lines: [], deployment: null, state: 'connecting' }
   const [data, setData] = useState<Keyed<DeploymentLogsResult>>({ key: '', value: initial })
-  const key = deploymentId ?? ''
+  const key = `${deploymentId ?? ''} ${useSignIns()}`
 
   useEffect(() => {
     if (!deploymentId) return
     // Updates for an older stream are ignored; the first update for this one starts fresh.
     const update = (fn: (v: DeploymentLogsResult) => DeploymentLogsResult) =>
-      setData((prev) => ({ key: deploymentId, value: fn(prev.key === deploymentId ? prev.value : initial) }))
+      setData((prev) => ({ key, value: fn(prev.key === key ? prev.value : initial) }))
     let lastSeq = 0
     let ended = false
     const es = new EventSource(streamUrls.deploymentLogs(deploymentId), { withCredentials: true })
@@ -79,7 +80,7 @@ export function useDeploymentLogs(deploymentId: UUID | null): DeploymentLogsResu
     }
     return () => es.close()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deploymentId])
+  }, [key])
 
   return data.key === key ? data.value : initial
 }

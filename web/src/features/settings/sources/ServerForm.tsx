@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogFooter } from '@/components/ui/Dialog'
+import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
 import { PickList, Tick } from '@/components/ui/PickList'
 import { Ext } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
 import { gitConnectionsQuery, keys } from '@/lib/queries'
-import { typedServer } from '@/lib/sources'
+import { serverAddress, typedServer } from '@/lib/sources'
 import type { GitConnection } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 
@@ -53,9 +53,7 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
       <Field label="Address" htmlFor="git-base" hint={http ? 'Without HTTPS the token travels unprotected: only for a server on your own network.' : undefined}>
         <Input id="git-base" inputMode="url" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder={token.example} value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
-      <Field label="Access token" htmlFor="git-token" hint={<>{base ? <Ext href={base + token.page}>Create one</Ext> : 'Create one there'} {token.needs}.</>}>
-        <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={secret} aria-invalid={!!create.error} onChange={(e) => setSecret(e.target.value)} />
-      </Field>
+      <TokenField kind={kind} base={base} value={secret} onChange={setSecret} invalid={!!create.error} />
       {workspaces.length > 1 && (
         <Field label="Workspaces that may use it" className="-mb-2">
           <PickList label="Workspaces that may use it">
@@ -73,5 +71,52 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+function TokenField({ kind, base, value, onChange, invalid }: { kind: ServerKind; /** The server's address, where the token is made. */ base: string; value: string; onChange: (v: string) => void; invalid: boolean }) {
+  const { page, needs } = TOKEN[kind]
+  return (
+    <Field label="Access token" htmlFor="git-token" hint={<>{base ? <Ext href={base + page}>Create one</Ext> : 'Create one there'} {needs}.</>}>
+      <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={value} aria-invalid={invalid} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  )
+}
+
+/** A new token for a server that is connected, since they expire: its webhooks and workspaces stay. */
+export function ReplaceToken({ server, open, onOpenChange, onSaved }: { server: GitConnection; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
+  const qc = useQueryClient()
+  const [secret, setSecret] = useState('')
+  const replace = useMutation({
+    mutationFn: () => api.replaceGitToken(server.id, secret.trim()),
+    meta: { silent: true }, // shown in the form
+    onSuccess: (c) => {
+      qc.setQueryData(gitConnectionsQuery.queryKey, (list) => list?.map((x) => (x.id === c.id ? c : x)))
+      void qc.invalidateQueries({ queryKey: keys.gitConnections })
+      onOpenChange(false)
+      onSaved()
+    },
+  })
+  return (
+    <DialogRoot open={open} onOpenChange={onOpenChange}>
+      <DialogContent title={<span className="break-words">Replace Token for {serverAddress(server.baseUrl)}</span>}>
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            replace.mutate()
+          }}
+        >
+          <TokenField kind={server.flavor ?? server.kind} base={server.baseUrl} value={secret} onChange={setSecret} invalid={!!replace.error} />
+          {replace.error && <ErrorState message={errorMessage(replace.error)} />}
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={replace.isPending} disabled={!secret.trim()}>
+              Replace
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </DialogRoot>
   )
 }

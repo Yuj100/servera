@@ -1,6 +1,7 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import { sentence } from './sentence'
 import type {
   AccountSecurity,
   GitConnection,
@@ -127,8 +128,8 @@ export function finalBackupFailure(err: unknown): string | null {
 
 /** A human-readable message for any thrown value. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  if (typeof err === 'string') return err
+  if (err instanceof Error) return sentence(err.message)
+  if (typeof err === 'string') return sentence(err)
   return 'Something went wrong'
 }
 

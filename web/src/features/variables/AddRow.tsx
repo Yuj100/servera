@@ -4,7 +4,7 @@ import { isValidKey, pastedEnv, type ParsedEnv } from '@/lib/dotenv'
 import type { References } from '@/lib/types'
 import { Line, nameField, Note } from './Line'
 import { asName, refusal } from './model'
-import { hold } from './rowElement'
+import { hold, show } from './rowElement'
 import { useGone } from './useGone'
 import { usePressed } from './usePressed'
 import { ValueField } from './ValueField'
@@ -52,7 +52,11 @@ export function AddRow({
   const valueRef = useRef<HTMLTextAreaElement>(null)
   // Opened with a name (someone looked for it, or the server refused it) it goes on at the value.
   const [named] = useState(!!name)
-  useLayoutEffect(() => (named ? valueRef : nameRef).current?.focus(), [named])
+  useLayoutEffect(() => {
+    ;(named ? valueRef : nameRef).current?.focus({ preventScroll: true })
+    // On a phone it is two fields high, and its end may reach under what floats there.
+    show(row.current)
+  }, [named])
 
   const exists = taken.has(name)
   const why = exists ? `${name} exists already` : name ? refusal(name, value) : null
@@ -115,7 +119,8 @@ export function AddRow({
   }
 
   return (
-    <div ref={row} role="group" aria-label="New variable" onPaste={onEnv} onMouseDown={onMouseDown}>
+    // The hairline is this box's, so the height is too: 52 px with it, like every row.
+    <div ref={row} role="group" aria-label="New variable" onPaste={onEnv} onMouseDown={onMouseDown} className="min-h-[52px] scroll-mb-(--foot) *:min-h-0">
       <Line
         role="presentation"
         tight={false}

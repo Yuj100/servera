@@ -8,7 +8,6 @@ import { arrive } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { changesPill } from '@/features/project/changesPill'
-import { atEdge, BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage, isApiError } from '@/lib/api'
@@ -19,6 +18,7 @@ import { useMediaQuery } from '@/lib/mediaQuery'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys, useProject } from '@/lib/queries'
 import type { ComposeChoice, ComposePreview, ComposeRequest } from '@/lib/types'
+import { useWayBack } from '@/lib/wayBack'
 import { useWorkspace } from '@/lib/workspace'
 import { COMPOSE_HANDOFF, missingImage } from './composeText'
 import { EXAMPLE } from './example'
@@ -298,6 +298,7 @@ function Import({ projectId }: { projectId?: string }) {
     if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
     void navigate(from)
   })
+  useWayBack(() => void navigate(from))
   // Pasted anywhere, it is the file.
   const onPaste = useEffectEvent((e: ClipboardEvent) => {
     const text = e.clipboardData?.getData('text/plain')
@@ -351,7 +352,6 @@ function Import({ projectId }: { projectId?: string }) {
       }}
     >
       <h1 className="sr-only">Compose File</h1>
-      <BackArrow to={from} className={cn(atEdge, 'transition-opacity', begun && 'pointer-events-none invisible opacity-0')} />
       {/* Under the bar, and like it: what scrolls fades as it comes near. */}
       {begun && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-center bg-linear-to-b from-bg from-70% to-transparent pt-1 animate-fade-in *:pointer-events-auto md:hidden">

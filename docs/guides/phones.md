@@ -1,7 +1,9 @@
 # iPhone and Mac apps
 
-The Servera app for iPhone, iPad and Mac ([servera-build/ios](https://github.com/servera-build/ios))
-shows your projects and how their services are doing; on the Mac it does what the dashboard does.
+Your projects on your iPhone, iPad and Mac: how they are doing, what they print, and what needs you. On
+the Mac the app also [turns the Mac into a server](your-own-computer.md) and deploys
+[a folder you drop on it](drop-a-folder.md). Its code is in
+[servera-build/ios](https://github.com/servera-build/ios).
 
 ## Install
 

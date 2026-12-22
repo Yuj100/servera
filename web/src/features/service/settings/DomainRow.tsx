@@ -71,7 +71,7 @@ export function DomainRow({ d, fresh, onRemove }: { d: Domain; fresh?: boolean; 
             <Dot
               tone={state.tone}
               label={d.dns.certExpiresAt ? `${state.label}, certificate until ${absoluteDate(d.dns.certExpiresAt)}` : state.label}
-              className={cn(state.busy && 'animate-pulse-dot')}
+              className={cn('is-now', state.busy && 'animate-pulse-dot')}
             />
           </span>
         }

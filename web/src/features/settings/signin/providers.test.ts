@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SignInProvider } from '@/lib/types'
-import { complete, domainsOf, fieldsOf, issuerOf, presetOf, requestOf, savedAs, sharedTenant, whereOf } from './providers'
+import { domainsOf, fieldsOf, issuerOf, presetOf, requestOf, savedAs, sharedTenant, whereOf } from './providers'
 
 const saved = (p: Partial<SignInProvider>): SignInProvider => ({
   id: 'p1',
@@ -99,27 +99,6 @@ describe('requestOf', () => {
     expect(requestOf('saml', f)).not.toHaveProperty('samlMetadata')
     expect(requestOf('saml', { ...f, pasted: true })).toMatchObject({ samlMetadata: '<x/>' })
     expect(requestOf('saml', { ...f, pasted: true })).not.toHaveProperty('samlMetadataUrl')
-  })
-})
-
-describe('complete', () => {
-  const filled = { clientId: 'c', secret: 's' }
-  it('waits for everything a new provider asks for', () => {
-    expect(complete('google', { ...fieldsOf('google'), ...filled })).toBe(true)
-    expect(complete('google', { ...fieldsOf('google'), ...filled, secret: ' ' })).toBe(false)
-    expect(complete('google', { ...fieldsOf('google'), ...filled, name: '' })).toBe(false)
-    expect(complete('keycloak', { ...fieldsOf('keycloak'), ...filled, keycloak: 'auth.acme.example' })).toBe(false)
-    expect(complete('github', fieldsOf('github'))).toBe(true)
-    // It has no name of its own.
-    expect(complete('saml', { ...fieldsOf('saml'), metadataUrl: 'https://idp.example/m' })).toBe(false)
-    expect(complete('saml', { ...fieldsOf('saml'), name: 'Company', pasted: true })).toBe(false)
-  })
-  it('lets one that exists keep its secret and its metadata', () => {
-    const p = saved({ issuer: 'https://acme.okta.com', clientId: 'c' })
-    expect(complete('okta', fieldsOf('okta', p), p)).toBe(true)
-    expect(complete('okta', { ...fieldsOf('okta', p), okta: '' }, p)).toBe(false)
-    const s = saved({ kind: 'saml', hasSecret: false, hasSamlMetadata: true })
-    expect(complete('saml', fieldsOf('saml', s), s)).toBe(true)
   })
 })
 

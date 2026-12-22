@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
-import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { Steps } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
@@ -59,9 +60,7 @@ export function RebuildDialog({ ctx, info, readAt, open, onOpenChange }: { ctx: 
       >
         {held ? (
           <DialogFooter>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
+            <DialogCancel />
             <Button
               variant="primary"
               onClick={() => {
@@ -108,13 +107,8 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
       qc.setQueryData<DBVersionInfo>(keys.dbVersion(service.id, envId), (i) => i && { ...i, rebuild: rb })
     },
   })
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    start.mutate()
-  }
   return (
-    <form onSubmit={submit}>
+    <Form onSend={() => start.mutate()}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-4">
           {info.targets.length > 0 && (
@@ -133,8 +127,8 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
             </Choices>
           )}
           {own && (
-            <Field label="Image" htmlFor="rebuild-image" hint="Built on the official PostgreSQL image, with every extension this database uses.">
-              <Input id="rebuild-image" autoFocus required value={image} onChange={(e) => setImage(e.target.value)} placeholder="ghcr.io/acme/postgres:18" spellCheck={false} autoComplete="off" className="font-mono" />
+            <Field label="Image" htmlFor="rebuild-image" wants={!image.trim() && 'Enter an image'} hint="Built on the official PostgreSQL image, with every extension this database uses.">
+              <Input id="rebuild-image" autoFocus value={image} onChange={(e) => setImage(e.target.value)} placeholder="ghcr.io/acme/postgres:18" spellCheck={false} autoComplete="off" className="font-mono" />
             </Field>
           )}
         </div>
@@ -154,14 +148,12 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
         {start.error && <ErrorState message={errorMessage(start.error)} />}
       </div>
       <DialogFooter>
-        <DialogClose asChild>
-          <Button>Cancel</Button>
-        </DialogClose>
-        <Button type="submit" variant="primary" loading={start.isPending} disabled={own && !image.trim()}>
+        <DialogCancel />
+        <Button type="submit" variant="primary" loading={start.isPending}>
           {!own && version !== info.major ? 'Upgrade' : 'Rebuild'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -174,9 +166,7 @@ function Progress({ state, info, onAgain }: { state: RebuildState; info: PGVersi
         <ErrorState message={state.why} />
         {state.after && <p className="mt-2 text-body text-fg-muted">{state.after}</p>}
         <DialogFooter>
-          <DialogClose asChild>
-            <Button>Close</Button>
-          </DialogClose>
+          <DialogCancel>Close</DialogCancel>
           <Button variant="primary" onClick={onAgain}>
             Try Again
           </Button>
@@ -191,9 +181,7 @@ function Progress({ state, info, onAgain }: { state: RebuildState; info: PGVersi
         {steps(size, over ? `${pluralize(doc.tables, 'table')} and ${pluralize(doc.rows, 'row')}, the same on both sides.` : undefined)}
       </Steps>
       <DialogFooter>
-        <DialogClose asChild>
-          <Button variant={over ? 'primary' : 'secondary'}>{over ? 'Done' : 'Close'}</Button>
-        </DialogClose>
+        <DialogCancel variant={over ? 'primary' : 'secondary'}>{over ? 'Done' : 'Close'}</DialogCancel>
       </DialogFooter>
     </>
   )

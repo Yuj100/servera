@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { FormError } from '@/components/ui/FormError'
 import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input, Select } from '@/components/ui/Input'
@@ -104,7 +104,7 @@ function GroupsForm({ provider, onSaved, onCancel }: { provider: SignInProvider;
       )}
       <FormError error={save.error} />
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
+        <DialogCancel onClick={onCancel} />
         <Button type="submit" variant="primary" loading={save.isPending}>
           Save
         </Button>

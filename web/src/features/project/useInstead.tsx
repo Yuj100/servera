@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { PageError } from '@/components/ui/EmptyState'
-import { errorMessage, isApiError } from '@/lib/api'
+import { isApiError } from '@/lib/api'
 import { openingEnvironment, useProject } from '@/lib/queries'
 import type { UUID } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
@@ -19,7 +19,7 @@ export function useInstead(projectId: UUID, envId: string | undefined): ReactNod
   const error = failure ?? project.error
   if (isApiError(error) && error.status === 404) return <Gone what="project" action="All Projects" onAction={() => void navigate({ to: '/', replace: true })} />
   if (!data) {
-    return failure && <PageError className="h-full" title="This project could not open" message={errorMessage(failure)} onRetry={() => project.refetch()} />
+    return failure && <PageError page error={failure} onRetry={() => project.refetch()} />
   }
   if (!envId || data.environments.some((e) => e.id === envId)) return null
   // It may have been made a moment ago: the list that is on its way knows.

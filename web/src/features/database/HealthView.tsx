@@ -13,8 +13,9 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { api } from '@/lib/api'
 import { keys, useDatabaseAction } from '@/lib/queries'
 import type { DatabaseEngine, DBFinding } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import type { ServiceContext } from '../service/ServicePage'
-import { Reload, TopLine } from './DataFrame'
+import { overLine, Reload, TopLine } from './DataFrame'
 import { factsOf, listOf, toSee, type Health } from './health'
 import { HealthList, UnusedIndexes } from './HealthLists'
 import type { DataPlace } from './place'
@@ -44,6 +45,7 @@ export function HealthView({
   const envId = ctx.environment.id
   const health = useQuery({ queryKey: keys.dbHealth(id, envId), queryFn: () => api.dbHealth(id, envId), refetchInterval: 30_000 })
   const again = useMutation({ mutationFn: () => health.refetch() })
+  const failure = useFailure(health)
   const h = health.data
   const list = h && listOf(h, place.open)
   const close = () => place.go({ view: 'health' })
@@ -60,8 +62,8 @@ export function HealthView({
             <Numbers h={h} place={place} />
           </Groups>
         </Page>
-      ) : health.isError ? (
-        <PageError className="h-full" title="The health could not be read" error={health.error} message={refusal(health.error)} onRetry={() => void health.refetch()} />
+      ) : failure ? (
+        <PageError page className={overLine} error={failure} message={refusal(failure)} onRetry={() => health.refetch()} />
       ) : (
         <Page>
           <Groups>

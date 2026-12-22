@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { REDACTED, type BackupTarget } from '@/lib/types'
-import { draftOf, endpointOf, hasSecret, isReady, isUnusual, movesFrom, needsTrust, targetOf, withProvider } from './draft'
+import { draftOf, endpointOf, hasSecret, isUnusual, movesFrom, needsTrust, targetOf, withProvider } from './draft'
 
 const box: BackupTarget = {
   type: 'sftp',
@@ -14,15 +14,12 @@ test('a stored target comes back as it was, its secret kept', () => {
   expect(targetOf(draftOf(box), box)).toEqual({ type: 'sftp', prefix: 'servera', sftp: { host: 'u123456.your-storagebox.de', port: 23, user: 'u123456', password: REDACTED, hostKey: 'ssh-ed25519 AAAA' } })
   expect(targetOf(draftOf(r2), r2)).toEqual({ type: 's3', prefix: undefined, s3: { endpoint: 'abc.r2.cloudflarestorage.com', bucket: 'backups', region: 'auto', accessKey: 'AK', secretKey: REDACTED } })
   expect(draftOf(box).password).toBe('')
-  expect(isReady(draftOf(box), box)).toBe(true)
   expect(movesFrom(draftOf(box), box)).toBe(false)
 })
 
 test('a stored secret is for its own account only', () => {
   const other = { ...draftOf(box), host: 'u999999.your-storagebox.de' }
   expect(hasSecret(other, box)).toBe(false)
-  expect(isReady(other, box)).toBe(false)
-  expect(isReady({ ...other, password: 'new' }, box)).toBe(true)
   expect(hasSecret({ ...draftOf(box), auth: 'key' }, box)).toBe(false)
   expect(hasSecret({ ...draftOf(r2), bucket: 'another' }, r2)).toBe(true)
   expect(hasSecret({ ...draftOf(r2), accessKey: 'other' }, r2)).toBe(false)

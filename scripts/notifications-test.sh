@@ -99,7 +99,7 @@ docker logs servera-test-hook 2>/dev/null | grep -c 'X-Servera-Signature' >/dev/
 step "Disk alert (threshold 99%)"
 disk_alert_everywhere() {
   curl -sf "http://127.0.0.1:18025/api/v1/search?query=disk" | json 'd["messages_count"]' | grep -cv '^0$' >/dev/null &&
-    docker logs servera-test-telegram 2>/dev/null | grep -c 'running out of disk' >/dev/null &&
+    docker logs servera-test-telegram 2>/dev/null | grep -c 'is almost full' >/dev/null &&
     docker logs servera-test-hook 2>/dev/null | grep -c 'node.disk_low' >/dev/null
 }
 wait_for "node.disk_low reached email, telegram and webhooks" 180 disk_alert_everywhere

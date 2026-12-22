@@ -4,8 +4,9 @@ import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Switch } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { TokenField } from '@/features/railway/TokenField'
@@ -76,12 +77,7 @@ function Plan({ projectId, environment, env, leads, onDone, onCancel }: Omit<Pro
   })
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        start.mutate()
-      }}
-    >
+    <Form onSend={() => start.mutate()}>
       {plan.isPending ? (
         <SkeletonRows rows={4} />
       ) : plan.isError ? (
@@ -110,12 +106,12 @@ function Plan({ projectId, environment, env, leads, onDone, onCancel }: Omit<Pro
         </p>
       )}
       <DialogFooter aside={steps.length > 0 && !p?.blocker && <p className="text-caption text-fg-muted">If it fails, Railway goes on as before</p>}>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={start.isPending} disabled={!p || !!p.blocker || (needsToken && !token.trim())}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="primary" loading={start.isPending} disabled={!p || !!p.blocker}>
           {leads ? 'Switch' : pause ? 'Pause and Copy' : 'Copy'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 

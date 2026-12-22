@@ -1,11 +1,17 @@
 # Databases
 
-Settings → **Version** shows the release a database runs and, when you point at it, **how
-long that release is supported**: the date its security fixes end, from the
-[version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before that date, and
-after it, the row says so in amber and the database is listed as needing attention, with the way to
-upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
-see [images](images.md).
+**+ → Database** makes a PostgreSQL, MySQL, MariaDB, Redis or MongoDB with its volume, a password and a
+[backup every day](backups.md). An app beside it reaches it with a
+[variable](variables.md#references) such as `${{Postgres.DATABASE_URL}}`. What is in it is under **Data**
+([below](#browse-query-and-check)).
+
+## How long a version is supported
+
+Settings → **Version** shows the release a database runs and, when you point at it, the date its security
+fixes end, from the [version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before
+that date, and after it, the row says so in amber and the database is in the
+[list of what needs you](needs.md), with the way to upgrade. Patch releases of the one it runs are offered
+as an update ([images](images.md)).
 
 ## Licenses
 
@@ -97,7 +103,7 @@ language's rules (a glibc locale such as `en_US.UTF-8`, as Railway imports do), 
 choose to keep it. Databases on the Alpine image already sort by code point, whatever their locale
 says (musl has no language rules), so the order is unchanged.
 
-Each cluster has its own WAL: the previous cluster's archive and its off-site WAL stay under their
+Each cluster has its own WAL: the previous cluster's archive and its copy elsewhere stay under their
 own prefix, and point-in-time recovery picks the base backup of the cluster that ran at the time you
 ask for. For a very large database (hundreds of GB) the copy takes a while, during which writes wait;
 plan it for a quiet hour.

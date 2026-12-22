@@ -50,7 +50,7 @@ function MenuAtPointer({ asked, open, onClose, children }: MenuAt & { children: 
 
 /** A right-click on a card: what can be done to its service now, as its page's ⋯ has it. */
 export function CardMenu({ projectId, environmentId, node, ...at }: MenuAt & { projectId: string; environmentId: string; node: CanvasService }) {
-  const { actions, dialogs } = useServiceActions(projectId, environmentId, node, { shown: true })
+  const { actions, dialogs } = useServiceActions(projectId, environmentId, node)
   const danger = actions.findIndex((a) => a.danger)
   return (
     <>

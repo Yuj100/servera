@@ -15,6 +15,7 @@ import { relativeTime } from '@/lib/format'
 import { isRepoRef, repoLabel, repoName, repoProvider, repoSource } from '@/lib/github'
 import { paletteFilter } from '@/lib/paletteFilter'
 import { keys } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { useGitHubRepos, useWorkspace } from '@/lib/workspace'
 
 // Every place that picks a repository picks it here: the same list, search, loading rows and
@@ -52,6 +53,7 @@ export function RepoOptions({
   onPick: (repo: string, defaultBranch?: string) => void
 }) {
   const repos = useGitHubRepos()
+  const failure = useFailure(repos)
   const list = useMemo(() => [...(repos.data ?? [])].sort((a, b) => b.pushedAt.localeCompare(a.pushedAt)), [repos.data])
   const typed = repoName(query)
   const custom = isRepoRef(typed) && !list.some((r) => same(repoSource(r), typed))
@@ -70,9 +72,9 @@ export function RepoOptions({
           {trailing(typed)}
         </Command.Item>
       )}
-      {repos.isPending ? (
+      {repos.isPending && !failure ? (
         <RepoSkeleton />
-      ) : repos.isError && !repos.data ? (
+      ) : failure ? (
         // Never listed. A refresh that fails keeps the list it had.
         <p className="px-2.5 py-3 text-caption leading-relaxed text-fg-muted">
           <Link to="/settings/$pane" params={{ pane: 'sources' }} className="font-medium text-fg underline-offset-2 hover:underline">

@@ -5,9 +5,10 @@ import { useState } from 'react'
 import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
@@ -183,16 +184,14 @@ function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCan
     },
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate()
-      }}
+      onSend={() => save.mutate()}
     >
       <Field
         label="API token"
         htmlFor="cf-token"
+        wants={!token.trim() && 'Paste the token'}
         hint={
           <>
             <Ext href={newToken}>Create one in Cloudflare</Ext> with Zone Read and DNS Edit, for the domains you use here.
@@ -203,11 +202,11 @@ function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCan
       </Field>
       {save.error && <ErrorState message={errorMessage(save.error)} />}
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!token.trim()} loading={save.isPending}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="primary" loading={save.isPending}>
           {replacing ? 'Replace' : 'Connect'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

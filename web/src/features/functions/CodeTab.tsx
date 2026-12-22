@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, FilePlus2, Search, Trash2 } from 'lucide-react'
 import { LeaveIcon, RenameIcon } from '@/components/ui/acts'
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
@@ -42,7 +43,7 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const envId = ctx.environment.id
   const code = useQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId) })
   const failure = useFailure(code)
-  if (failure) return <PageError className="h-full" title="The code could not be read" error={failure} onRetry={() => void code.refetch()} />
+  if (failure) return <PageError page error={failure} onRetry={() => code.refetch()} />
   if (!code.data) {
     return (
       <div role="status" aria-label="Loading" className="h-full pt-15">
@@ -373,21 +374,18 @@ function NameForm({ from, taken, onName, onCancel }: { from?: string; taken: str
   const problem = path && path !== from ? pathProblem(path, taken.filter((t) => t !== from)) : ''
   // While a name is being typed it may end with the / of its folder.
   const typing = path.endsWith('/') && !pathProblem(path.slice(0, -1), [])
-  const go = (e: FormEvent) => {
-    e.preventDefault()
-    if (path && path !== from && !problem) onName(path)
-  }
+  const go = () => (path === from ? onCancel() : onName(path))
   return (
-    <form onSubmit={go} className="flex flex-col gap-5">
-      <Field label="Name" htmlFor="file-name" error={typing ? undefined : problem}>
+    <Form onSend={go} className="flex flex-col gap-5">
+      <Field label="Name" htmlFor="file-name" error={typing ? undefined : problem} wants={path ? problem : 'Enter a name'}>
         <Input id="file-name" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!problem && !typing} placeholder="lib/db.ts" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="font-mono" />
       </Field>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!path || path === from || !!problem}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="primary">
           {from ? 'Rename' : 'Add File'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

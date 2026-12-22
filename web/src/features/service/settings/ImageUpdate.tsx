@@ -34,7 +34,7 @@ export function NewerImageRow() {
     meta: { silent: true },
     onSuccess: () => {
       setAsking(false)
-      toast.success(`Deploying the newest image of ${service.name}`)
+      toast(`Deploying the newest image of ${service.name}`)
       void qc.invalidateQueries({ queryKey: keys.imageUpdates(ctx.projectId, envId) })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(ctx.projectId) })
     },

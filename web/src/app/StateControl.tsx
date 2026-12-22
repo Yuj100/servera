@@ -5,6 +5,7 @@ import { StatusDot } from '@/components/ui/StatusDot'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
+import { useAway } from '@/lib/answers'
 import { api } from '@/lib/api'
 import { whyUnread } from '@/lib/away'
 import { cn } from '@/lib/cn'
@@ -12,6 +13,7 @@ import { relativeTime } from '@/lib/format'
 import { needPath, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
 import { keys, useNeeds } from '@/lib/queries'
 import type { Need, NeedFact, NeedsList } from '@/lib/types'
+import { cutRow } from './cutRow'
 
 /**
  * How everything is, in a dot and a few words, at the end of every page's bar (experience.md, "The
@@ -23,7 +25,9 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
   // Asked again after a failure, it is not new: it stays failed until something answers. Without a network
   // nobody is asked, and what was true before proves nothing.
   const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline())
-  const failed = !online || needs.isError || (needs.isPending && needs.errorUpdateCount > 0)
+  // The rest of the page may have noticed first.
+  const away = useAway()
+  const failed = !online || away || needs.isError || (needs.isPending && needs.errorUpdateCount > 0)
   const pending = needs.isPending && !failed
   const word = stateWord(needs.data, failed)
   const trouble = word.tone === 'danger' || word.tone === 'warning'
@@ -56,17 +60,17 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
             All fine
           </span>
         ) : (
-          <span key={word.label} className={cn('whitespace-nowrap tabular-nums animate-label-in', !trouble && roomy)}>
-            {/* Without room the dot says that all is well; a number says how many need someone. */}
+          <span key={word.label} className={cn('whitespace-nowrap tabular-nums animate-label-in', !trouble && !failed && roomy)}>
+            {/* Without room the dot says that all is well, and a number how many need someone; that nobody can say has its words everywhere. */}
             {trouble && <span className="sm:hidden md:max-lg:inline">{needs.data?.count}</span>}
-            <span className={roomy}>{word.label}</span>
+            <span className={failed ? undefined : roomy}>{word.label}</span>
           </span>
         )}
       </PopoverTrigger>
       <PopoverContent align="end" focusPanel label={word.label} onKeyDown={steer} className="flex max-h-[min(560px,var(--radix-popover-content-available-height))]! w-[460px] flex-col">
         {failed ? (
           <div className="flex min-h-[52px] items-center justify-between gap-4 py-2.5 pr-3 pl-5">
-            <p className="text-body">{online ? whyUnread(needs.error) : 'This device is offline'}</p>
+            <p className="text-body">{online ? (needs.error ? whyUnread(needs.error) : 'Servera did not answer') : 'This device is offline'}</p>
             {online && (
               <Button size="sm" loading={needs.isFetching} onClick={() => void needs.refetch()}>
                 Try Again
@@ -102,7 +106,7 @@ function List({ list, projectId, onLeave }: { list: NeedsList; projectId?: strin
   )
   if (list.state === 'needs') {
     return (
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+      <ul ref={cutRow} className="fade-below relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
         {troubles(list, projectId).map(row)}
       </ul>
     )

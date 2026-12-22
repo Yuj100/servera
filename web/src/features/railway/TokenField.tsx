@@ -1,11 +1,12 @@
 import { Input } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
+import { useWants } from '@/components/ui/wants'
 
 /** The token that reads a Railway account, with the place to make one, and what becomes of it. */
 export function TokenField({
   value,
   onChange,
-  error,
+  error: given,
   note,
   autoFocus,
 }: {
@@ -15,8 +16,10 @@ export function TokenField({
   note: string
   autoFocus?: boolean
 }) {
+  const { at, said } = useWants(!value.trim() && 'Paste the token')
+  const error = given ?? said
   return (
-    <div className="flex flex-col gap-2">
+    <div {...at} className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3 text-body">
         <label htmlFor="railway-token" className="font-medium">
           Railway token

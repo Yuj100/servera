@@ -89,7 +89,7 @@ export function ServerRow() {
         value={latest?.nodeId ?? ''}
         shown={names}
         placeholder="Chosen when it is deployed"
-        options={nodes.data.map((n) => ({ value: n.id, label: n.name, icon: <Dot tone={n.online ? 'success' : 'neutral'} />, ...about(n, admin) }))}
+        options={nodes.data.map((n) => ({ value: n.id, label: n.name, icon: <Dot tone={n.online ? 'success' : 'neutral'} className="is-now" />, ...about(n, admin) }))}
         onPick={(id) => {
           setTo(nodes.data.find((n) => n.id === id))
           setAsking(true)

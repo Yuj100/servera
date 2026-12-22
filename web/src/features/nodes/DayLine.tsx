@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn'
 import { bytes, clockTime, cores, dayTime, percent, px, RANGES } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
-import { clockMarks, moments, pieces, scaleTop, usualStep, type Moment } from './day'
+import { clockMarks, drawn, moments, pieces, scaleTop, usualStep, type Moment } from './day'
 import { MEASURES, usage, type Measure } from './node'
 
 const CHOICES = RANGES.filter((r) => r.hours !== 6).map((r) => ({ value: `${r.hours}h`, label: r.label, hours: r.hours, says: r.name.toLowerCase() }))
@@ -49,8 +49,9 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
   const { hours, says } = CHOICES.find((c) => c.value === range)!
   const history = useQuery({ queryKey: keys.nodeMetrics(n.id, range), queryFn: () => api.nodeMetrics(n.id, range), refetchInterval: 60_000 })
   const list = moments(history.data?.points ?? [], measure)
-  const to = history.dataUpdatedAt
-  const from = to - hours * 3_600_000
+  const step = usualStep(list)
+  const read = history.dataUpdatedAt
+  const [from, to] = drawn(list, step, read - hours * 3_600_000, read)
   const x = (t: number) => ((t - from) / (to - from)) * W
   const top = scaleTop(list)
   const label = MEASURES.find((m) => m.id === measure)!.label
@@ -58,7 +59,7 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
   return (
     <div className="px-5 pt-4 pb-4">
       <div className="flex min-h-9 items-center justify-between gap-4">
-        <p className="flex min-w-0 gap-x-1 text-body tabular-nums max-sm:flex-col max-sm:text-caption">
+        <p className="flex min-w-0 gap-x-1 text-body tabular-nums max-sm:flex-wrap max-sm:text-caption">
           {(at ? then(n, measure, at, hours) : now(n, measure, answers)).map((word, i) => (
             <span key={i} className={cn('truncate', i > 0 && 'text-fg-muted')}>
               {word}
@@ -86,7 +87,7 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
             <line key={s} x1={0} x2={W} y1={y(s, 1)} y2={y(s, 1)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
           ))}
           <g key={`${measure}${range}${history.isPending}`} className="animate-fade-in">
-            {pieces(list, usualStep(list)).map((p) => {
+            {pieces(list, step).map((p) => {
               const line = p.map((m, i) => `${i ? 'L' : 'M'}${px(x(m.at))},${px(y(m.value, top))}`).join(' ')
               return (
                 <g key={p[0].at}>

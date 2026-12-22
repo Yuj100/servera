@@ -238,7 +238,9 @@ the running container. A database opens with its own client, as `servera connect
 beside it. The same rules apply: any member can open a shell in an app, while a database's shell and
 client both need a project admin, and each session is written to the Activity Log. When a service runs
 more than one replica, you choose which one. A session that ended says why; **Reconnect** opens a new
-one under what is on the screen. Going back ends the session.
+one under what is on the screen. Going back ends the session, and so do Control, Shift and Escape
+together, since Escape alone belongs to the program. A touch screen has a row with Escape, Tab, Control
+and the arrows. A function or a service that sleeps stays awake while its terminal is open.
 
 ## Backups and point-in-time recovery
 

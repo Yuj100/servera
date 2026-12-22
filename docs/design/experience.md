@@ -97,6 +97,9 @@ A project                Services · Logs · Health · Settings
   a volume               Usage · Backups · Settings
 ```
 
+A place that a person may not see is not offered: a viewer has no Data and no Variables. Where only one
+place is left, as with a database's volume, the bar has no words.
+
 A project's card grows into its map, and a service's card into its page. A deployment and a terminal
 are one step closer still. **Back** (the arrow, Escape, the browser's button, the name before it in
 the bar) returns to where the thing stands. Nothing lies half over something else: no panel beside
@@ -136,8 +139,9 @@ cards or charts stand side by side, and the whole window for lines and tables.
 ### The state control
 
 A dot and a few words: **All fine**, **2 need you**, **Cannot check** ([ADR
-0101](../adr/0101-one-state-one-list.md)). It replaces every other sign of attention: there is no
-bell, no triangle, no dot on a tab, no banner and no checklist.
+0101](../adr/0101-one-state-one-list.md)). On a phone and a tablet it is the dot, with the number while
+there is trouble. It replaces every other sign of attention: there is no bell, no triangle, no dot on a
+tab, no banner and no checklist.
 
 It opens the one list. A row is a dot, one sentence ("api is down") and a quiet line (why, which
 project, since when); choosing it leads to where it is mended. What is broken comes first, then what
@@ -202,7 +206,8 @@ whom. A deploy is the one thing that comes alive on it.
   enters on the sides that face each other and ends in an arrowhead on the service used. Pointing at a
   service lights its lines and sets them flowing.
 - **What waits for a deploy** is one pill at the foot of the window: "2 changes", **Review**,
-  **Deploy**. It stands at the same place in a service, for that service alone.
+  **Deploy**. It stands at the same place in a service, for that service alone. After a failed deploy,
+  when nothing was changed since, it has no Deploy: that would only fail again.
 - **Arranging, showing everything and adding** are in the map's own menu (a right-click) and in
   Search. The zoom is a small pill at the bottom left, there only while the pointer is over the map.
 - **From further away** a card says less, in letters that can still be read: its logo and name, then
@@ -220,22 +225,25 @@ whom. A deploy is the one thing that comes alive on it.
 2. **What happened?** Only when it is down or its last deploy failed: the reason in words a person can
    act on, the lines of the log that show it, and the button to the very thing that mends it.
 3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string and
-   **Connect**). The private address shows only where there is no public one.
-4. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its figure
-   now, and its line of the last day in the text's colour. The range is changed in Health.
+   **Connect**). The private address shows only where there is no public one. An app from a template
+   that made its first account has a row with who to sign in as.
+4. **How much does it use?** Requests a minute (where it has a domain), CPU and memory: each a word, its
+   figure now, a dash while nobody can say, and its line of the last day in the text's colour. The range
+   is changed in Health.
 
 Its server, replicas, image and past deployments are in Settings and Deployments.
 
-**Deployments** is one list, newest first: what was deployed (the commit's subject or the image) and
-when. The live one has the green dot and "Live"; one in flight is amber with its running time; a
-failed one is red with its reason. Every row has the same menu: Redeploy, Put This One Back, Cancel.
-Opening one comes a step closer: what was deployed, its steps with their duration, and its log. Who
-deployed it and how long each part took are only there.
+**Deployments** is one list, newest first: what was deployed (the commit's subject, the image, or what
+was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
+flight is amber with its running time; a failed one says its reason, in red until a newer one is live.
+Every row has the same menu: Redeploy, Put This One Back, Cancel. Opening one comes a step closer: what
+was deployed, its steps with their duration, and its log. Who deployed it and how long each part took
+are only there.
 
 **Logs** is lines: time and message, as wide as the window, with a red bar at the left of an error.
 The level comes from the line itself, never from the stream it was written to. It follows new lines
 by itself and stops while someone reads further up. Apps with a domain switch between **Output** and
-**Requests**; downloading is in the menu.
+**Requests**; downloading is in the menu. An opened line and an opened request have an address.
 
 **Variables** is a list of names and values; values are masked and a click shows one. A reference
 shows where it leads: the mark and name of the service it comes from, or the globe of the shared
@@ -245,7 +253,9 @@ showing). The ones Servera provides are one folded row.
 **Settings** has the form of all settings (below). A field that was changed raises the pill of what
 waits for a deploy.
 
-**Terminal** opens from the service's menu and from ⌘K, a step closer over the page.
+**Terminal** opens from the service's menu and from ⌘K, a step closer over the page. Every key is the
+program's, so Control, Shift and Escape together leave it. On a touch screen a row above the keyboard
+has Escape, Tab, Control and the arrows. A screen reader can read its lines.
 
 ### Health
 
@@ -295,12 +305,12 @@ Servera's own has seven, in this order. The first is open.
 | **People** | Members and invitations, the workspace's name and picture; **Sign-In** › and **Activity Log** › |
 | **Updates** | The version, what is new, when it may update itself |
 
-A person without administrator rights sees the panes they can use. A project's settings have the
-same form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments**
-(with previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**,
-**Source**, **Networking**, **Deploy**, **Scale**, **Storage**, **Alerts**. What most services leave
-alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
-shows.
+A person without administrator rights sees the panes they can use. A project's settings have the same
+form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments** (with
+previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**, **Source**,
+**Networking**, **Running** (commands, health check, restarts), **Scale** (with its server and its
+volume), **Alerts**. What most services leave alone is folded under **Advanced** at the end of its pane;
+a value that differs from its default always shows.
 
 **Agents and Tokens** is one list because an agent is a token with a name: each with when it was last
 used, and at its end **New agent**, whose **Copy Prompt** sets one up, and **Create Token**.
@@ -316,8 +326,9 @@ Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
 - **What a pane rarely needs** (steps for a token, a matrix of workspaces, a history) is in the dialog
   that opens from its row.
 
-Adding or changing something happens in a dialog; forms open filled with what is stored (write-only
-secrets stay empty, with a hint that empty keeps them).
+Adding or changing something happens in a dialog, whose button can always be pressed: what is wrong then
+says so at its field; forms open filled with what is stored (write-only secrets stay empty, with a hint
+that empty keeps them).
 
 ### Phones and tablets
 

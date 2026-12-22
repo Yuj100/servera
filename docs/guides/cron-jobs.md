@@ -1,6 +1,6 @@
 # Cron jobs
 
-A service with a **cron schedule** (Settings → Deploy → Advanced → **Cron schedule**) does not stay
+A service with a **cron schedule** (Settings → Running → Advanced → **Cron schedule**) does not stay
 up: it runs its start command (or its image's own command) on the schedule, in UTC, and exits. A run
 that comes due while the last one still runs is skipped, never started over it. **Run Now** on its
 Overview runs it at once.

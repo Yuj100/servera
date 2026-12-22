@@ -397,7 +397,7 @@ func (s *Server) enableMariaDBBinlog(ctx context.Context, svc Service, envID uui
 			return nil
 		}
 		if cfg.Deploy.StartCommand != "" {
-			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Deploy)")}
+			return validationError{errors.New("this database has its own start command: add --log-bin=binlog --server-id=1 --binlog-format=ROW to it (Settings → Running)")}
 		}
 		cfg.Deploy.StartCommand = mariadbBinlogCommand
 		return nil

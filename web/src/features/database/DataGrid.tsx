@@ -158,8 +158,11 @@ export function DataGrid({
       }
       if (s.col > 0) {
         const pinned = gutter + widths[0]
-        if (lefts[s.col] - pinned < el.scrollLeft) el.scrollLeft = lefts[s.col] - pinned
-        else if (lefts[s.col] + widths[s.col] + 20 > el.scrollLeft + el.clientWidth) el.scrollLeft = lefts[s.col] + widths[s.col] + 20 - el.clientWidth
+        const start = lefts[s.col] - pinned
+        // Of a column wider than the window its beginning shows.
+        const end = Math.min(start, lefts[s.col] + widths[s.col] + 20 - el.clientWidth)
+        if (start < el.scrollLeft) el.scrollLeft = start
+        else if (end > el.scrollLeft) el.scrollLeft = end
       } else el.scrollLeft = 0
     },
     [gutter, lefts, rowHeight, widths],
@@ -177,10 +180,11 @@ export function DataGrid({
       const whole = !rowAt(row)?.cut?.has(col)
       const el = box.current
       if (!edit?.can(row, col) || !whole || !el) return onOpen?.(row)
+      reveal({ row, col })
       // Near the end of the window an editor grows the other way.
       setEditing({ row, col, text, flip: col > 0 && lefts[col] + 480 > el.scrollLeft + el.clientWidth })
     },
-    [edit, lefts, onOpen, rowAt],
+    [edit, lefts, onOpen, reveal, rowAt],
   )
 
   useImperativeHandle(
@@ -382,6 +386,7 @@ export function DataGrid({
                 <button
                   type="button"
                   tabIndex={-1}
+                  title={c.type && `${c.name} ${c.type}`}
                   disabled={!head}
                   className={cn(
                     'flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 text-caption transition-colors focus-visible:outline-none',

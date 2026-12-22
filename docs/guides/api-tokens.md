@@ -59,9 +59,9 @@ A token limited to projects can still deploy any GitHub repository the installat
 GitHub App or `SERVERA_GITHUB_TOKEN`), which an agent needs to add services. Give the installation
 access only to the repositories you deploy.
 
-A member can open a shell in a database's container, so the database browser's read-only mode and
-its admin-only writes guard against mistakes, not against a member: give an agent `viewer` when it
-must not touch data.
+A member can open a shell in an app's container, and an app knows the password of its database: that
+only admins write in the database browser guards against mistakes, not against a member. Give an agent
+`viewer` when it must not touch data.
 
 No API token, restricted or not, can read the backup recovery key or change where backups go:
 those need a signed-in session in the dashboard.

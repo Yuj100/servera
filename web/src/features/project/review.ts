@@ -32,7 +32,7 @@ export interface Review {
   count: number
 }
 
-const words: Record<VariableChange['change'], string> = { added: 'Added', edited: 'Edited', removed: 'Removed' }
+const words: Record<VariableChange['change'], string> = { added: 'Added', edited: 'Edited', removed: 'Deleted' }
 
 /** Parts of a configuration the server names only as a whole. */
 const sections: Record<string, string> = { database: 'Extensions loaded at start', backup: 'Point-in-time recovery' }

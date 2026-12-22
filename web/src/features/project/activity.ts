@@ -84,7 +84,7 @@ export function listed(all: string[], most = 3): string {
   return `${all.slice(0, most - 1).join(', ')} and ${all.length - most + 1} more`
 }
 
-const DID = { added: 'Added', edited: 'Changed', removed: 'Removed' }
+const DID = { added: 'Added', edited: 'Changed', removed: 'Deleted' }
 
 /** What was changed, for changes nobody left a note with. */
 function changed(summary: ChangeSet['summary']): Pick<Happening, 'title' | 'whole'> {

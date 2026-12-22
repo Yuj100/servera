@@ -289,7 +289,7 @@ const (
 )
 
 // settlePlan closes a plan that failed on the other servers once they all run its version anyway
-// (Upgrade Servers, or upgrade.sh --agent-only, after the server that failed came back): the
+// (Update Servers, or upgrade.sh --agent-only, after the server that failed came back): the
 // warning that not every server runs it would otherwise stay after it stopped being true.
 func (s *Server) settlePlan(ctx context.Context, p UpgradePlan, nodes []Node) UpgradePlan {
 	if p.Phase != planFailed || canonicalVersion(p.Version) != canonicalVersion(s.cfg.Version) || len(nodes) == 0 {

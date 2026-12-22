@@ -17,7 +17,7 @@ export function News({ releases, before = true }: { releases: Release[]; before?
   return (
     <>
       {before && news.before.length > 0 && (
-        <Group title="Before you upgrade">
+        <Group title="Before you update">
           {news.before.map((text) => (
             <div key={text} className="px-5 py-4">
               <Markdown text={text} />

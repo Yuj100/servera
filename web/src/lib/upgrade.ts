@@ -1,7 +1,7 @@
 import type { Release, UpgradeInfo, UpgradeNode, UpgradePlan, VersionInfo } from './types'
 import { duration, plainError, relativeTime } from './format'
 import { sentence } from './sentence'
-import { describeWindow, nextWindow } from './updateWindow'
+import { nextWindow } from './updateWindow'
 
 /** Versions are said without the "v" of their tag: "0.2.0". */
 export const plain = (version = '') => version.replace(/^v/, '')
@@ -107,7 +107,7 @@ export function reasonOf(detail: string): string {
   if (/backup (failed|is empty|is not readable)/i.test(detail)) return 'The backup before it failed, so nothing was changed.'
   if (/rolled back|went back/i.test(detail)) return 'The new version did not start, so it went back.'
   if (/is offline/i.test(detail)) return 'It was offline.'
-  if (/cannot run the upgrader/i.test(detail)) return 'Its agent is too old to upgrade itself.'
+  if (/cannot (run the upgrader|update itself)/i.test(detail)) return 'Its agent is too old to update itself.'
   if (/did not come back/i.test(detail)) return 'It did not come back within 15 minutes.'
   const text = plainError(detail, 240).trim()
   return text && `${sentence(text)}${/[.!?…]$/.test(text) ? '' : '.'}`
@@ -155,33 +155,28 @@ export function lastUpgrade(u: UpgradeInfo, now = Date.now()): string {
 }
 
 export interface AutoRow {
-  /** The days, or the release it takes next and its day. */
-  value: string
-  /** The hours, which a phone has no room for. */
-  hours?: string
+  /** The release it takes next and its day, beside the switch. */
+  next?: string
   note?: string
   tone?: 'warning' | 'danger'
 }
 
-/** The row of updating by itself (ADR 0104): when it goes next, or its window, and what it leaves to a person. */
+/** The row of updating by itself (ADR 0104): what it takes next and when, and what it leaves to a person. */
 export function autoRow(v: VersionInfo, u: UpgradeInfo, now = new Date()): AutoRow {
   const { auto, plan } = u
-  if (!auto) return { value: 'Off' }
-  const window = describeWindow(auto.window).replace(/^Mon, Tue, Wed, Thu, Fri\b/, 'Weekdays').replace(/^Sat, Sun\b/, 'Weekends')
-  const cut = window.search(/, \d/)
-  const row: AutoRow = cut < 0 ? { value: window } : { value: window.slice(0, cut), hours: window.slice(cut) }
-  if (!v.checkEnabled) return { ...row, note: 'It cannot, because checks for updates are off.', tone: 'warning' }
+  if (!auto) return {}
+  if (!v.checkEnabled) return { note: 'It cannot, because checks for updates are off.', tone: 'warning' }
   if (auto.next) {
-    const [day, ...hours] = nextWindow(auto.window, now).split(' ')
-    return day === 'now' ? { value: `${plain(auto.next)}, in a few minutes` } : { value: `${plain(auto.next)}, ${day}`, hours: ` ${hours.join(' ')}` }
+    const [day] = nextWindow(auto.window, now).split(' ')
+    return { next: `${plain(auto.next)}, ${day === 'now' ? 'in a few minutes' : day}` }
   }
   // One that failed is the head's to say, for as long as it says it.
-  if (standing(v, u, now.getTime()).is === 'failed') return row
-  if (auto.asks) return { ...row, note: `${plain(auto.asks)} waits for you: read “Before you upgrade” first.`, tone: 'warning' }
+  if (standing(v, u, now.getTime()).is === 'failed') return {}
+  if (auto.asks) return { note: `${plain(auto.asks)} waits for you: read “Before you update” first.`, tone: 'warning' }
   if (plan?.auto && plan.phase === 'failed' && !same(plan.version, v.current)) {
-    return { ...row, note: `${plain(plan.version)} failed ${relativeTime(plan.finishedAt ?? plan.startedAt, now.getTime())}.`, tone: 'danger' }
+    return { note: `${plain(plan.version)} failed ${relativeTime(plan.finishedAt ?? plan.startedAt, now.getTime())}.`, tone: 'danger' }
   }
-  return row
+  return {}
 }
 
 /** Why nobody can say whether there is a newer release, from what the check ran into. */

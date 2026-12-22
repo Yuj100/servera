@@ -1,4 +1,4 @@
-// An image update's window (ADR 0053): when a newer image of the tag is applied by itself, in UTC.
+// When something updates by itself, in UTC: a service's image (ADR 0053), or Servera (ADR 0104).
 import type { UpdateWindow } from './types'
 
 // The week as the calendar reads it here, Monday first; the values are the server's (0 is Sunday).
@@ -28,10 +28,11 @@ export function localHint(w: UpdateWindow): string | null {
   return `${at(w.startHour)}–${at(w.endHour)} your time`
 }
 
-/** "Every day, 02:00–05:00 UTC", "Mon, Sat, 22:00–04:00 UTC"; without the hours when it is open all day. */
+/** "Every day, 02:00–05:00 UTC", "Weekdays, …", "Mon, Sat, 22:00–04:00 UTC"; without the hours when it is open all day. */
 export function describeWindow(w: UpdateWindow): string {
   const days = DAYS.filter(([d]) => w.days?.includes(d)).map(([, , name]) => name.slice(0, 3))
-  const when = days.length === 0 ? 'Every day' : days.join(', ')
+  const chosen = days.join(', ')
+  const when = days.length === 0 ? 'Every day' : chosen === 'Mon, Tue, Wed, Thu, Fri' ? 'Weekdays' : chosen === 'Sat, Sun' ? 'Weekends' : chosen
   return w.startHour === w.endHour ? when : `${when}, ${hh(w.startHour)}–${hh(w.endHour)} UTC`
 }
 

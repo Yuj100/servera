@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Check, Copy, Ellipsis } from 'lucide-react'
+import { useMemo } from 'react'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -13,19 +14,20 @@ import { keys } from '@/lib/queries'
 import type { LogRecord } from '@/lib/types'
 import { Around, Detail, FactRow, Facts, Message } from './Detail'
 import { asJSON } from './exportLines'
-import { exactTime, factsOf, lineOf, replicaName } from './line'
+import { exactTime, factsOf, firstLines, lineOf, messageOf, replicaName } from './line'
 import { filterFor } from './query'
 
 const LEVEL = { error: 'Error', warn: 'Warning', info: 'Info', debug: 'Debug' }
-/** How many of its service's lines are shown before and after it. */
+/** How many of its service's messages are shown before and after it, and the lines read to find them. */
 const NEAR = 5
+const READ = 50
 
-/** One stored line: what it says, its fields, where it was written, and what came around it. */
+/** One message: what it says, its fields, where it was written, and what came around it. */
 export function LineDetail({
   projectId,
   envId,
   id,
-  record,
+  message: listed,
   service,
   replicas,
   link,
@@ -38,8 +40,8 @@ export function LineDetail({
   projectId: string
   envId: string
   id: number
-  /** The line itself, when the list has it. */
-  record?: LogRecord
+  /** The message this line is part of, as far as the list has it. */
+  message: LogRecord[]
   /** The one service whose lines the list shows. */
   service?: string
   /** Something here runs more than once. */
@@ -55,8 +57,8 @@ export function LineDetail({
 }) {
   const context = useQuery({
     queryKey: keys.logContext(projectId, envId, id),
-    queryFn: () => api.logContext(projectId, envId, id, NEAR),
-    enabled: around || !record,
+    queryFn: () => api.logContext(projectId, envId, id, READ),
+    enabled: around || !listed.length,
     // Of the newest line more is still to come.
     refetchInterval: (q) => {
       const lines = q.state.data?.entries
@@ -64,8 +66,11 @@ export function LineDetail({
     },
     retry: (n, e) => n < 2 && !(isApiError(e) && e.status === 404),
   })
-  const near = context.data?.entries ?? []
-  const r = record ?? near.find((l) => l.id === id)
+  const near = useMemo(() => context.data?.entries ?? [], [context.data])
+  // Among the lines of its service alone it is whole; the list may have lines of others in between.
+  const alone = useMemo(() => messageOf(near, id), [near, id])
+  const message = alone.length > listed.length ? alone : listed
+  const r = message[0]
 
   if (!r || (service && r.serviceId !== service)) {
     const gone = !!r || !!context.data || (isApiError(context.error) && context.error.status === 404)
@@ -77,11 +82,13 @@ export function LineDetail({
   }
 
   const line = lineOf(r)
-  const text = stripAnsi(r.message)
+  const text = message.map((l) => stripAnsi(l.message)).join('\n').trimEnd()
   const facts = factsOf(r)
+  const firsts = firstLines(near.map(lineOf))
+  const here = firsts.findIndex((l) => l.key === line.key)
   return (
     <Detail label="Line" title={exactTime(r.ts)} actions={<Actions text={text} record={r} link={link} projectId={projectId} envId={envId} />} onClose={onClose}>
-      {line.text && <Message>{text.replace(/^ (?=\S)/, '')}</Message>}
+      {(line.text || message.length > 1) && <Message>{text.replace(/^ (?=\S)/, '')}</Message>}
       {facts.length > 0 && (
         <Facts>
           {facts.map((f) => (
@@ -96,10 +103,10 @@ export function LineDetail({
         {replicas && r.replica && <FactRow name="Replica" value={replicaName(r.replica)} filter={filterFor('replica', r.replica)} onFilter={onFilter} />}
         {r.stream !== 'stdout' && <FactRow name="Stream" value={r.stream} filter={`@stream:${r.stream}`} onFilter={onFilter} />}
       </Facts>
-      {around && near.length > 1 && (
+      {around && firsts.length > 1 && here >= 0 && (
         <Around
           title="Before and After"
-          lines={near.map(lineOf)}
+          lines={firsts.slice(Math.max(0, here - NEAR), here + NEAR + 1)}
           current={line.key}
           onOpen={(key) => onOpen(Number(key))}
           action={
@@ -130,7 +137,7 @@ function Actions({ text, record, link, projectId, envId }: { text: string; recor
         </MenuTrigger>
         <MenuContent>
           <MenuItem onSelect={() => void copyText(link, 'Link')}>Copy Link</MenuItem>
-          <MenuItem onSelect={() => void copyText(JSON.stringify(asJSON(record, { project: projectId, environment: envId }), null, 2), 'Line')}>Copy as JSON</MenuItem>
+          <MenuItem onSelect={() => void copyText(JSON.stringify({ ...asJSON(record, { project: projectId, environment: envId }), message: text }, null, 2), 'Line')}>Copy as JSON</MenuItem>
         </MenuContent>
       </MenuRoot>
     </>

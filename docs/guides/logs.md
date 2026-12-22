@@ -15,9 +15,10 @@ A service with a domain also has its **Requests** here: see [HTTP logs](http-log
 - **A line** says the time, in a project the service, and the message; the fields of structured
   (JSON) lines follow as `name=value`. A red bar marks an error and what belongs to it.
 - **Press a line** for all of it beside the list: its fields, its level, the deployment and replica
-  that wrote it, and the lines its service wrote just before and after. Pressing a field finds the
-  lines that say the same, or leaves them out. ↑ and ↓ go from line to line, Escape closes. ⋯ copies
-  a link to the line, or the line as JSON.
+  that wrote it, and the lines its service wrote just before and after. A stack trace, or anything
+  else a program wrote over several lines at once, opens as one. Pressing a field finds the lines
+  that say the same, or leaves them out. ↑ and ↓ go from line to line, Escape closes. ⋯ copies a link
+  to the line, or the line as JSON.
 - **The bars** above show how much was written when, errors in red. Press one to go into it, or drag
   over some.
 - **⋯** has the rest: **Download…**, **Wrap Lines**, and what a line shows besides its message

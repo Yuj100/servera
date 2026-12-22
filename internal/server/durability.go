@@ -1013,7 +1013,13 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, &sv.ProjectID, "database.pitr", "service", &sv.ID, map[string]string{"targetTime": in.TargetTime.UTC().Format(time.RFC3339)})
 	var nsv Service
 	err = s.restores.run(r.Context(), sv.ID, env.ID, "moment", &in.TargetTime, func(ctx context.Context) (err error) {
-		nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, in.Name, &uid)
+		if nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, in.Name, &uid); err != nil && nsv.ID != uuid.Nil {
+			// Its data did not come: beside the database, it would be taken for the restored one.
+			if derr := s.store.SoftDeleteService(ctx, nsv.ID, nil); derr != nil {
+				s.log.Error("remove the database of a failed restore", "service", nsv.ID, "err", derr)
+			}
+			s.announceService(ctx)
+		}
 		return err
 	})
 	if err != nil {

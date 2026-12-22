@@ -139,7 +139,7 @@ you, and a way back for a week from every delete.
 - **`servera redeploy` waits until the deployment is live.** It exits with 1 when it is not, and
   `--detach` returns at once. The agent tools that deploy wait too, for up to 50 seconds.
 - `servera templates` lists what the dashboard offers, apps and databases, with the command that adds it.
-  Its `--json` has other field names than before; that of every other command is unchanged.
+  Its `--json` has other field names than before; every other command keeps the ones it had.
 - **The command line, the messages and the guides speak as the dashboard does.** A deployment is Live, not
   `active`, a server is no node, and a failure says "It was not running on its server" instead of what
   Docker answered. Old command names still work.
@@ -159,7 +159,6 @@ you, and a way back for a week from every delete.
 - **A container that Docker could not start** made its deployment wait for minutes and then blamed the
   app's health. It fails at once and says what Docker said.
 - **An app without an address** when it needed a while before it answered for the first time.
-- **Put back, but not started,** when Servera itself restarted at that moment.
 - **An app that listens on another port** than its address leads to says so on its Overview, with the port it
   does listen on, and **Use Port 3000** mends it.
 - **Put This One Back** takes back the variables and the saved settings too, so the next deploy does not
@@ -185,8 +184,8 @@ you, and a way back for a week from every delete.
   reached.
 - **Changes that nobody was told of.** Setting the overlap to 0, letting a function scale to zero and adding
   a volume to a running service now wait for a deploy like any other change, and can be discarded.
-- **Settings that undid each other.** What two people change in one service at the same moment both stays,
-  and adding an extension to a PostgreSQL database no longer turns its connection pooling off.
+- **Settings that undid each other.** When two people change one service at the same moment, both changes
+  stay, and adding an extension to a PostgreSQL database no longer turns its connection pooling off.
 - **Pages that hung while Servera or the network was away.** The dashboard says that it cannot reach
   Servera and opens the page when it is back. What you press without a network is refused at once,
   not done hours later.

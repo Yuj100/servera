@@ -65,10 +65,10 @@ you named; only add a tenant whose accounts you control.
 
 ### Another OpenID Connect provider
 
-Authentik, GitLab, Auth0, Zitadel and the rest: pick **Another with OpenID Connect**. Register
-Servera there as a web application (sometimes called a confidential client) with the redirect URI,
-and give Servera its **issuer**: the address that comes before `/.well-known/openid-configuration`
-in the provider's discovery URL, such as `https://gitlab.com` or
+Authentik, GitLab, Auth0, Zitadel and the rest: pick **OpenID Connect**. Register Servera
+there as a web application (sometimes called a confidential client) with the redirect URI, and give
+Servera its **issuer**: the address that comes before `/.well-known/openid-configuration` in the
+provider's discovery URL, such as `https://gitlab.com` or
 `https://auth.example.com/application/o/servera/`.
 
 The secret is stored encrypted and never shown again; leave it empty when you edit the provider to
@@ -76,7 +76,7 @@ keep it.
 
 ### SAML 2.0
 
-For an identity provider that speaks SAML rather than OpenID Connect, pick **Another with SAML**:
+For an identity provider that speaks SAML rather than OpenID Connect, pick **SAML**:
 
 1. Add Servera to the identity provider as a SAML application (in ADFS, a relying party trust).
    Give it Servera's **entity ID** (`https://<your panel>/api/v1/auth/saml/metadata`, which is

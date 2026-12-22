@@ -83,6 +83,8 @@ for _ in $(seq 1 30); do docker exec servera-test-railway-pg pg_isready -U postg
 sleep 2
 source_sql "CREATE TABLE orders(id int primary key, total int); INSERT INTO orders SELECT g, g * 10 FROM generate_series(1, 1234) g;"
 wait_server
+# Only the stand-in for Cloudflare knows the domain, and the cutover waits until the name leads here.
+docker exec -u 0 servera-server sh -c 'echo "203.0.113.10 api.example.com" >> /etc/hosts'
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
 api PUT /settings/cloudflare '{"token":"good-token"}' >/dev/null
 ok "ready"

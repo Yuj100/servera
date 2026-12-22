@@ -13,7 +13,7 @@ import type { Builder, ServiceConfig } from '@/lib/types'
 import { githubReposQuery, useWorkspace } from '@/lib/workspace'
 import { checkInside, checkStaticDir } from './checks'
 import { isSet, withValue, type Edit, type SettingPath } from './config'
-import { ConnectDialog, DisconnectDialog } from './ConnectSource'
+import { SourceDialogs, type Asked } from './ConnectSource'
 import { Advanced, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, TextRow, type Option } from './fields'
 import { FunctionSource } from './FunctionSource'
 import { ImageSource } from './ImageSource'
@@ -25,41 +25,38 @@ import { WatchPathsRow } from './WatchPaths'
 /** Where the code or the image comes from, and how it becomes a deployment. */
 export function Source() {
   const { config } = useSettings()
-  switch (config.source.type) {
-    case 'code':
-      return <FunctionSource />
-    case 'repo':
-      return <RepoSource />
-    case 'image':
-      return <ImageSource />
-    default:
-      return <NoSource />
-  }
-}
-
-/** Nothing is connected: what can be. Files deployed from someone's computer need nothing more. */
-function NoSource() {
-  const { ctx, config, canEdit } = useSettings()
-  const [connecting, setConnecting] = useState<'repo' | 'image' | null>(null)
-  const uploaded = !!(ctx.node.next ?? ctx.node.deployment)?.source.upload
+  const [asked, ask] = useState<Asked | null>(null)
+  const { type } = config.source
+  if (type === 'code') return <FunctionSource />
   return (
     <>
-      <Group>
-        <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />
-        {canEdit && <Row lead={<GitReposMark className="size-5!" />} title="Use a Repository…" onPress={() => setConnecting('repo')} />}
-        {canEdit && <Row lead={<DockerMark className="size-5!" />} title="Use an Image…" onPress={() => setConnecting('image')} />}
-        {uploaded && <Advanced rows={[rootDirectory(config), build(config)]} />}
-      </Group>
-      <ConnectDialog kind={connecting} onClose={() => setConnecting(null)} />
+      {type === 'repo' ? <RepoSource ask={ask} /> : type === 'image' ? <ImageSource ask={ask} /> : <NoSource ask={ask} />}
+      <SourceDialogs asked={asked} onClose={() => ask(null)} />
     </>
   )
 }
 
-function RepoSource() {
+type Ask = (asked: Asked) => void
+
+/** Nothing is connected: what can be. Files deployed from someone's computer need nothing more. */
+function NoSource({ ask }: { ask: Ask }) {
+  const { ctx, config, canEdit } = useSettings()
+  const uploaded = !!(ctx.node.next ?? ctx.node.deployment)?.source.upload
+  return (
+    <Group>
+      <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />
+      {canEdit && <Row lead={<GitReposMark className="size-5!" />} title="Use a Repository…" onPress={() => ask({ kind: 'repo' })} />}
+      {canEdit && <Row lead={<DockerMark className="size-5!" />} title="Use an Image…" onPress={() => ask({ kind: 'image' })} />}
+      {uploaded && <Advanced rows={[rootDirectory(config), build(config)]} />}
+    </Group>
+  )
+}
+
+function RepoSource({ ask }: { ask: Ask }) {
   const { config } = useSettings()
   return (
     <Group>
-      <RepositoryRow />
+      <RepositoryRow ask={ask} />
       <BranchRow />
       <SwitchRow path="source.autoDeploy" />
       {config.source.autoDeploy && <SwitchRow path="source.waitForCI" hint="A push whose checks fail is not deployed." />}
@@ -75,12 +72,11 @@ const build = (config: ServiceConfig) => ({ id: 'build.builder', brings: BUILD, 
 /** A repository's own page: GitHub's, or that of the server it is on. */
 const pageOf = (repo: string) => (repoProvider(repo) === 'github' ? `https://github.com/${repo}` : repo.replace(/\.git$/, ''))
 
-function RepositoryRow() {
-  const { ctx, config, canEdit } = useSettings()
+function RepositoryRow({ ask }: { ask: Ask }) {
+  const { config, canEdit } = useSettings()
   const qc = useQueryClient()
   const save = useSave()
   const { current: workspace } = useWorkspace()
-  const [asking, setAsking] = useState<'image' | 'disconnect' | null>(null)
   const field = useId()
   const waiting = useWaiting(['source.repo'])
   const repo = repoName(config.source.repo)
@@ -114,17 +110,15 @@ function RepositoryRow() {
           <MenuItem icon={<ExternalLink />} onSelect={() => window.open(pageOf(repo), '_blank', 'noopener,noreferrer')}>
             {provider === 'git' ? 'Open Repository' : `Open on ${GIT_PROVIDER_NAMES[provider]}`}
           </MenuItem>
-          <MenuItem icon={<Package />} onSelect={() => setAsking('image')}>
+          <MenuItem icon={<Package />} onSelect={() => ask({ kind: 'image' })}>
             Use an Image Instead…
           </MenuItem>
           <MenuSeparator />
-          <MenuItem icon={<Unlink />} danger onSelect={() => setAsking('disconnect')}>
+          <MenuItem icon={<Unlink />} danger onSelect={() => ask({ kind: 'disconnect', name: repoLabel(repo) })}>
             Disconnect…
           </MenuItem>
         </FieldMenu>
       </Column>
-      <ConnectDialog kind={asking === 'image' ? 'image' : null} onClose={() => setAsking(null)} />
-      <DisconnectDialog name={repoLabel(repo)} open={asking === 'disconnect'} onOpenChange={(o) => !o && setAsking(null)} service={ctx.node.service.name} />
     </SettingRow>
   )
 }

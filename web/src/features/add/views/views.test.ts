@@ -27,6 +27,7 @@ function world(more: Partial<World> = {}): World {
     admin: true,
     workspace: 'Acme',
     workspaceId: 'w',
+    begun: '',
     all: catalogue,
     ready: true,
     patient: true,
@@ -66,6 +67,10 @@ describe('what is typed', () => {
     expect(rows(startView('', world())).at(-2)).toBe('Empty Project')
     expect(rows(startView('', world({ home: false }))).at(-2)).toBe('Empty Service')
   })
+  it('says so when a link leads to nothing that can be added', () => {
+    expect(startView('https://example.com', world())).toMatchObject({ items: [], note: { text: expect.stringMatching(/^This is not a link/) as string } })
+    expect(startView('https://github.com/acme/shop', world()).note).toBeUndefined()
+  })
   it('waits for the repositories only when they could answer it better', () => {
     const w = world({ repos: { pending: true }, all: { ...catalogue, repos: [] } })
     expect(startView('shop', w)).toMatchObject({ waiting: true, items: [] })
@@ -83,7 +88,13 @@ describe('a Git repository', () => {
     expect(rows(gitView('', step, world()))).toEqual(['acme/shop', 'acme/api', 'Connect Another Account…'])
     expect(rows(gitView('', step, world({ admin: false })))).toEqual(['acme/shop', 'acme/api'])
     expect(rows(gitView('api', step, world()))).toEqual(['acme/api'])
-    expect(gitView('nothing', step, world())).toMatchObject({ items: [], note: { text: 'None of your repositories is called “nothing”' } })
+  })
+  it('leads on to another account when none has what is typed', () => {
+    expect(rows(gitView('nothing', step, world()))).toEqual(['Connect Another Account…'])
+    expect(gitView('nothing', step, world({ admin: false }))).toMatchObject({ items: [], note: { text: 'None of your repositories is called “nothing”' } })
+    const none = world({ repos: { data: [], pending: false } })
+    expect(rows(gitView('shop', step, none))).toEqual(['Connect an Account…'])
+    expect(gitView('shop', step, none).note?.text).toBe('This is not a link to a repository')
   })
   it('takes a link whatever is connected', () => {
     for (const w of [world(), world({ repos: { data: [], pending: false } }), world({ repos: { pending: true } }), world({ repos: { pending: false, error: 'No' } })])
@@ -97,7 +108,7 @@ describe('a Git repository', () => {
   it('shows no way to connect before it knows which one', () => {
     const asking = world({ repos: { data: [], pending: false }, github: { pending: true } })
     expect(gitView('', step, asking)).toMatchObject({ waiting: true, items: [] })
-    expect(connectView(asking)).toMatchObject({ waiting: true, items: [] })
+    expect(connectView('', asking)).toMatchObject({ waiting: true, items: [] })
   })
   it('says why it cannot list them, and how a trip to GitHub went', () => {
     const failed = gitView('', step, world({ repos: { pending: false, error: 'GitHub answered 503' } }))
@@ -107,13 +118,15 @@ describe('a Git repository', () => {
     expect(gitView('shop', step, world({ trip: 'It failed' })).note).toEqual({ text: 'It failed', bad: true })
   })
   it('goes on with GitHub from wherever its app stands', () => {
-    const first = (status: GitHubStatus) => connectView(world({ github: { data: status, pending: false } })).items[0]
+    const first = (status: GitHubStatus) => connectView('', world({ github: { data: status, pending: false } })).items[0]
     expect(first(github({ installations: [] })).name).toBe('Choose Repositories on GitHub')
     expect(first(github({ workspaces: [{ id: 'w', accounts: [] }] })).name).toBe('Choose the Accounts of Acme…')
     expect(first(github())).toMatchObject({ name: 'Another GitHub Account', href: 'https://github.com/settings/apps/x/advanced' })
     expect(first(github({ app: { public: true } })).href).toBeUndefined()
     // An installation that uses a token of its own has no app to install.
     expect(first(github({ app: undefined })).name).toBe('GitLab…')
+    expect(rows(connectView('forg', world()))).toEqual(['Connect Gitea or Forgejo…'])
+    expect(connectView('bitbucket', world())).toMatchObject({ items: [], note: { text: 'Nothing here is called “bitbucket”' } })
   })
   it('asks which app of a repository with several', () => {
     const w = world()
@@ -123,6 +136,7 @@ describe('a Git repository', () => {
     expect(rows(appsView('/services/mail/', at, w))).toEqual(['services/mail'])
     expect(rows(appsView('', { ...at, use: { for: 'cron' } }, w))).toEqual(['apps/api', 'apps/web', 'The Whole Repository'])
     expect(rows(appsView('', { ...at, apps: ['', 'worker'] }, w))).toEqual(['All 2 Apps', 'The Whole Repository', 'worker'])
+    expect(appsView('', at, w).ask).toBe('Which app of platform?')
     void press(appsView('', at, w), 'apps/web')
     expect(w.begin).toHaveBeenCalledWith({ repo: 'acme/platform', branch: 'next', rootDir: 'apps/web' }, { for: 'app' })
   })
@@ -170,6 +184,7 @@ describe('databases, templates and images', () => {
       ['8', 'SSPL-1.0'],
     ])
     expect(rows(databaseView('postgres', world()))).toEqual(['PostgreSQL 18', 'PostgreSQL 17'])
+    expect(rows(databaseView('mongo', world()))).toEqual(['MongoDB 8'])
   })
   it('has templates under their categories until one is looked for', () => {
     expect(templateView('', world()).items.map((i) => i.heading)).toEqual(['Publishing', 'Productivity'])
@@ -199,15 +214,32 @@ describe('functions and cron jobs', () => {
     expect(w.go).toHaveBeenLastCalledWith({ at: 'when', job: { is: 'function', runtime: bun } })
     expect(rows(starterView('', { at: 'starter', runtime: bun }, w))).toEqual(['HTTP API', 'Webhook Receiver', 'Cron Job…', 'From a Repository…'])
   })
+  it('hands any other work to an agent, in the language that was chosen', () => {
+    const copyPrompt = vi.fn()
+    void press(starterView('resize images', { at: 'starter', runtime: bun }, world({ copyPrompt })), 'Copy a Prompt for Your Agent')
+    expect(copyPrompt).toHaveBeenCalledWith('a Bun function: resize images')
+  })
   it('asks what runs, then when', () => {
     const w = world()
     expect(rows(cronView('', w))).toEqual(['A New Function…', 'acme/shop', 'acme/api'])
     expect(rows(cronView('', world({ repos: { data: [], pending: false } })))).toEqual(['A New Function…', 'A Git Repository…'])
     expect(rows(cronView('busybox:1.37', w))).toEqual(['busybox:1.37'])
+    expect(rows(cronView('busybox', w))).toEqual(['busybox'])
+    expect(rows(cronView('shop', w))).toEqual(['acme/shop'])
+    expect(cronView('two words', w)).toMatchObject({ items: [], note: { text: 'Nothing here is called “two words”' } })
+    expect(cronView('busy', world({ repos: { pending: true } }))).toMatchObject({ items: [], waiting: true, note: undefined })
     const at: At<'when'> = { at: 'when', job: { is: 'image', image: 'busybox:1.37' } }
     expect(rows(whenView('', at, w))).toHaveLength(4)
     expect(rows(whenView('weekdays at 8', at, w))).toEqual(['Weekdays at 08:00'])
     expect(whenView('soon', at, w)).toMatchObject({ items: [], note: { text: expect.any(String) as string } })
+  })
+  it('has the hour that was said at the start ready', () => {
+    const at: At<'when'> = { at: 'when', job: { is: 'image', image: 'busybox:1.37' } }
+    const w = world({ begun: 'every night at 2' })
+    expect(startView('every night at 2', w).items).toMatchObject([{ name: 'Cron Job', hint: 'Daily at 02:00' }])
+    expect(rows(whenView('', at, w))).toEqual(['Daily at 02:00', 'Every 15 minutes', 'Hourly', 'Daily at 03:00', 'Mondays at 03:00'])
+    expect(rows(whenView('', at, world({ begun: 'daily' })))).toHaveLength(4)
+    expect(rows(whenView('hourly', at, w))).toEqual(['Hourly'])
   })
 })
 
@@ -218,7 +250,7 @@ describe('a Compose file', () => {
     expect(rows(composeView(text, world({ compose: plan(false) })))).toEqual(['Import 2 Services', 'Look It Over First…'])
     expect(rows(composeView(text, world({ compose: plan(true) })))).toEqual(['Import 2 Services…'])
     expect(rows(composeView('', world()))).toEqual(['Choose a File…', 'Write One…'])
-    expect(composeView('hello', world()).note?.text).toMatch(/no Compose file/)
+    expect(composeView('hello', world()).note?.text).toMatch(/neither a Compose file/)
   })
   it('is looked over first when something in it would be left behind', () => {
     const leaving = (what: string, why = '') => {

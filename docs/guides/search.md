@@ -15,6 +15,7 @@ One field finds everything you can open, and does what you can do.
 - The first row is ready: Enter takes it. ↑ and ↓ move, and ⌘Enter (Ctrl+Enter) opens the row in a new
   tab while Search stays.
 - What is open comes before what is elsewhere, so in a service `memory` means that service's memory.
+- `restart` alone may mean several services. Then no row is ready, and the first Enter only picks one.
 - A small typing mistake is forgiven when nothing else fits.
 - Before you type, it lists what you opened last and what can be done where you are. What you opened
   is remembered in this browser only.

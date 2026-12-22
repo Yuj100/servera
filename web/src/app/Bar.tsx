@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronDown, Plus, Search } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { useMarker } from '@/components/ui/useMarker'
+import { useMayAdd } from '@/features/add/useMayAdd'
 import { cn } from '@/lib/cn'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { AccountMenu } from './AccountMenu'
@@ -37,6 +38,7 @@ export function Bar({
   projectId?: string
 }) {
   const { search, add } = useWindowActions()
+  const mayAdd = useMayAdd(projectId)
   return (
     <>
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
@@ -60,9 +62,11 @@ export function Bar({
             <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={barButton}>
               <Search />
             </button>
-            <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={barButton}>
-              <Plus />
-            </button>
+            {mayAdd && (
+              <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={barButton}>
+                <Plus />
+              </button>
+            )}
             <StateControl projectId={projectId} />
             <AccountMenu projectId={projectId} />
           </div>

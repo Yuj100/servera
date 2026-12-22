@@ -59,4 +59,6 @@ until the new deployment went live: pressing Deploy looked like nothing had happ
   set; the Activity popover lists sets with their note, author and changes, and a deployment shows
   its note.
 - The canvas counts each setting and variable once, as the review does.
+- A volume added since the deployment is listed with the settings, as `volume` with its mount path, because
+  only a deploy mounts it. Putting it back removes it; one that a server has already is no change.
 - An edit made outside Servera's API (a database restore of the control plane) is not attributed.

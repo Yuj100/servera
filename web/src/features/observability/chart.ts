@@ -54,7 +54,8 @@ function decimalsOf(step: number): number {
   return 6
 }
 
-const SIZES = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+/** What the values of an axis are called, and from a thousand on, and from a thousand of those. */
+const NAMES: Record<Unit, string[]> = { count: [''], percent: ['%'], bytes: [' B', ' KB', ' MB', ' GB', ' TB', ' PB'], ms: [' ms', ' s'] }
 
 /**
  * The y axis for values up to `max`: it begins at zero, steps by round numbers in the unit it is read
@@ -62,29 +63,23 @@ const SIZES = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
  */
 export function axisOf(max: number, unit: Unit): Axis {
   const reach = Math.max(max, LEAST[unit])
+  const names = NAMES[unit]
   let size = 1
-  let name = unit === 'percent' ? '%' : unit === 'ms' ? ' ms' : ''
-  if (unit === 'bytes') {
-    let i = 0
-    // 1,000 MB and more read as gigabytes, which begin at 1,024.
-    while (reach / size > 1000 && i < SIZES.length - 1) {
-      size *= 1024
-      i++
-    }
-    name = ` ${SIZES[i]}`
-  }
-  let step = stepOf(reach / size, unit === 'count')
-  if (unit === 'ms' && step * Math.ceil(reach / step - 1e-9) >= 1000) {
-    size = 1000
-    name = ' s'
+  let i = 0
+  let step = stepOf(reach, unit === 'count')
+  const stepsNow = () => Math.max(1, Math.ceil(reach / size / step - 1e-9))
+  // An axis that would reach 1,000 MB is one of gigabytes, and one of 1,000 ms one of seconds.
+  while (i < names.length - 1 && step * stepsNow() >= 1000) {
+    size *= unit === 'bytes' ? 1024 : 1000
+    i++
     step = stepOf(reach / size, false)
   }
-  const steps = Math.max(1, Math.ceil(reach / size / step - 1e-9))
+  const steps = stepsNow()
   const decimals = decimalsOf(step)
   const word = (v: number) => (decimals && v ? fixed(v, decimals) : unit === 'count' && step * steps >= 10_000 ? short(v) : count(v))
   return {
     top: steps * step * size,
-    ticks: Array.from({ length: steps + 1 }, (_, i) => ({ at: i * step * size, label: word(i * step) + (i === steps ? name : '') })),
+    ticks: Array.from({ length: steps + 1 }, (_, n) => ({ at: n * step * size, label: word(n * step) + (n === steps ? names[i] : '') })),
   }
 }
 

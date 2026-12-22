@@ -141,8 +141,8 @@ func TestBackupOfHalfRestoredBucket(t *testing.T) {
 		err     error
 		kept    int
 	}{
-		{"failed", false, errRestoring, 3},
-		{"running", true, errRestoring, 3},
+		{"failed", false, errHalfRestored, 3},
+		{"running", true, errHalfRestored, 3},
 		{"failed", true, nil, 1},
 	} {
 		if _, err := f.store.db.Exec(ctx, `UPDATE bucket_instances SET restore_state=$2 WHERE service_id=$1`, sv.ID, c.restore); err != nil {

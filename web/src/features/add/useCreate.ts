@@ -68,12 +68,19 @@ export function useCreate({ place, workspaceId, done }: { place?: Place; workspa
       for (const [i, { schedule, ...input }] of things.entries()) {
         const name = freeName(input.name, names)
         names.push(name)
-        const service = await api.createService(projectId, { ...input, name, canvasX: free.x + i * (NODE_WIDTH + 60), canvasY: free.y })
-        if (schedule) {
-          const config = await api.config(service.id, environmentId)
-          await api.putConfig(service.id, environmentId, { ...config, deploy: { ...config.deploy, cronSchedule: schedule } })
+        try {
+          const service = await api.createService(projectId, { ...input, name, canvasX: free.x + i * (NODE_WIDTH + 60), canvasY: free.y })
+          if (schedule) {
+            const config = await api.config(service.id, environmentId)
+            await api.putConfig(service.id, environmentId, { ...config, deploy: { ...config.deploy, cronSchedule: schedule } })
+          }
+          made.push(service)
+        } catch (err) {
+          // What is there already is deployed and shown; nothing is made twice by trying again.
+          if (!made.length) throw err
+          toast.error(`Only ${made.length} of ${things.length} services were created: ${errorMessage(err)}`)
+          break
         }
-        made.push(service)
       }
       return made
     }

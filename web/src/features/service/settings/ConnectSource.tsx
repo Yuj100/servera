@@ -1,55 +1,54 @@
 import { useState } from 'react'
-import { BranchPicker, RepoPicker } from '@/components/RepoPicker'
+import { RepoList } from '@/components/RepoPicker'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
 import { checkImage } from './checks'
 import { DialogForm } from './DialogForm'
-import { useSave } from './useSettings'
+import { useSave, useSettings } from './useSettings'
 
-/** Another source for the service: it is what the next deployment is made of. */
-export function ConnectDialog({ kind, onClose }: { kind: 'repo' | 'image' | null; onClose: () => void }) {
-  // Kept while the dialog closes, so it does not turn into the other one.
-  const [shown, setShown] = useState(kind)
-  if (kind && kind !== shown) setShown(kind)
+/** What is asked about a service's source: which one instead, or whether it may go. */
+export type Asked = { kind: 'repo' | 'image' } | { kind: 'disconnect'; name: string }
+
+/**
+ * Another source for the service, or none: it is what the next deployment is made of. The pane is that
+ * of the new source as soon as one is picked, so the dialogs stand beside it: they say what went wrong.
+ */
+export function SourceDialogs({ asked, onClose }: { asked: Asked | null; onClose: () => void }) {
+  // Kept while the dialog closes, so it does not turn into another one.
+  const [shown, setShown] = useState(asked)
+  if (asked && asked !== shown) setShown(asked)
   return (
-    <DialogRoot open={kind !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={shown === 'image' ? 'Use an Image' : 'Use a Repository'}>
-        {shown === 'image' ? <UseImage onDone={onClose} /> : <RepoForm onDone={onClose} />}
-      </DialogContent>
-    </DialogRoot>
+    <>
+      <DialogRoot open={asked?.kind === 'repo' || asked?.kind === 'image'} onOpenChange={(o) => !o && onClose()}>
+        <DialogContent title={shown?.kind === 'image' ? 'Use an Image' : 'Use a Repository'}>
+          {shown?.kind === 'image' ? <UseImage onDone={onClose} /> : <UseRepository onDone={onClose} />}
+        </DialogContent>
+      </DialogRoot>
+      <DisconnectDialog name={shown?.kind === 'disconnect' ? shown.name : ''} open={asked?.kind === 'disconnect'} onClose={onClose} />
+    </>
   )
 }
 
-function RepoForm({ onDone }: { onDone: () => void }) {
+/** The one that is picked is the source, on its default branch; another branch is chosen in the pane. */
+function UseRepository({ onDone }: { onDone: () => void }) {
   const save = useSave()
-  const [repo, setRepo] = useState('')
-  const [branch, setBranch] = useState('')
+  const [picked, setPicked] = useState<string>()
+  const pick = (repo: string, branch = '') => {
+    if (save.isPending) return
+    setPicked(repo)
+    save.mutate((c) => ({ ...c, source: { ...c.source, type: 'repo', repo, branch, image: '', autoDeploy: true } }), { onSuccess: onDone })
+  }
   return (
-    <DialogForm
-      submit="Use Repository"
-      disabled={!repo}
-      onDone={onDone}
-      onSubmit={() => save.mutateAsync((c) => ({ ...c, source: { ...c.source, type: 'repo', repo, branch, image: '', autoDeploy: true } }))}
-    >
-      <Field label="Repository" htmlFor="connect-repo">
-        <RepoPicker
-          id="connect-repo"
-          value={repo}
-          defaultOpen
-          onChange={(r, b) => {
-            setRepo(r)
-            setBranch(b ?? '')
-          }}
-        />
-      </Field>
-      {repo && (
-        <Field label="Branch" htmlFor="connect-branch">
-          <BranchPicker id="connect-branch" variant="field" repo={repo} value={branch} onChange={setBranch} />
-        </Field>
+    <>
+      <RepoList dialog busy={save.isPending ? picked : undefined} onPick={pick} />
+      {save.error && (
+        <p role="alert" className="mt-3 text-caption break-words text-danger">
+          {errorMessage(save.error)}
+        </p>
       )}
-    </DialogForm>
+    </>
   )
 }
 
@@ -94,24 +93,26 @@ export function ImageForm({ now = '', submit, onSave, onDone }: { now?: string; 
 }
 
 /** Asks before a service is left without a source. What was set for the old one goes with it. */
-export function DisconnectDialog({ name, service, open, onOpenChange }: { name: string; service: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+function DisconnectDialog({ name, open, onClose }: { name: string; open: boolean; onClose: () => void }) {
+  const { ctx } = useSettings()
   const save = useSave()
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => {
-        onOpenChange(o)
-        if (!o) save.reset()
+        if (o) return
+        onClose()
+        save.reset()
       }}
       title={`Disconnect ${name}?`}
-      description={`${service} keeps running. Nothing new can be deployed until it has another source.`}
+      description={`${ctx.node.service.name} keeps running. Nothing new can be deployed until it has another source.`}
       confirmLabel="Disconnect"
       danger
       loading={save.isPending}
       onConfirm={() =>
         save.mutate(
           (c) => ({ ...c, source: { ...c.source, type: '', repo: '', branch: '', image: '', autoDeploy: false, waitForCI: undefined, rootDir: undefined, watchPaths: undefined } }),
-          { onSuccess: () => onOpenChange(false) },
+          { onSuccess: onClose },
         )
       }
     >

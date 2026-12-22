@@ -47,10 +47,10 @@ export interface Item {
   name: string
   /** Before the name and quieter: whose repository it is. */
   of?: string
-  /** After the name and quieter. */
+  /** A word or two after the name, quieter: what tells it from another. */
   hint?: string
-  /** The hint of a small screen, where nothing stands beside the list. */
-  small?: string
+  /** What it is, in a few words: after the name, or under it on a phone. A card beside the list says it instead. */
+  about?: string
   /** At the row's end. */
   end?: ReactNode
   /** What is wrong with it, on a line of its own. */
@@ -79,8 +79,8 @@ export interface View {
   note?: { text: string; bad?: boolean }
   /** What is typed is not shown. */
   secret?: boolean
-  /** On a wide surface, what the row in view is. */
-  beside?: (id: string) => ReactNode
+  /** All there is to know about the row in view: beside the list, where there is room and a pointer. */
+  card?: (id: string) => ReactNode
   /** Work for an agent. */
   agent?: boolean
 }

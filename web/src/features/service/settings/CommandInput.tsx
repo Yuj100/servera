@@ -11,7 +11,7 @@ export const CommandInput = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribut
       spellCheck={false}
       autoComplete="off"
       autoCapitalize="none"
-      className={cn('block max-h-50 min-h-10 resize-none leading-5! wrap-anywhere [field-sizing:content]', className)}
+      className={cn('block max-h-95 min-h-10 resize-none leading-5! wrap-anywhere [field-sizing:content]', className)}
       onKeyDown={(e) => {
         onKeyDown?.(e)
         // Enter saves, as in any field; a command of several lines is pasted, or typed with Shift.

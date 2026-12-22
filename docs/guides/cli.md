@@ -85,9 +85,13 @@ servera link                 # or: pick an existing project, environment and ser
 servera link -p shop -e production -s api   # non-interactive
 servera service link worker  # change only the service
 servera environment link staging
-servera status               # what is linked, and the state of every service
+servera status               # every service here, and what needs you
+servera open 2               # open the second thing that needs you, where it is fixed
 servera unlink
 ```
+
+`servera status` works without a link too: it then shows [what needs you](needs.md) across the whole
+installation.
 
 Links are stored per directory and apply to subdirectories. Every command also accepts
 `-p/--project`, `-e/--environment` and `-s/--service` (IDs or names) to target something else.

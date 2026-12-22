@@ -70,7 +70,8 @@ An agent that finds these files knows how the project is deployed, and so does t
   ```markdown
   ## Deploying
   This project runs on Servera (https://servera.example.com). Use the servera MCP tools or the CLI:
-  - `servera up` deploys this directory; `servera logs` and `servera status` show how it runs.
+  - `servera up` deploys this directory; `servera logs` shows its output, and `servera status` says
+    whether everything is fine and what needs someone.
   - Infrastructure is in servera.ts: change it there, then `servera config apply`.
   - Never print or commit secrets; variables hold them.
   ```

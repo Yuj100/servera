@@ -30,12 +30,22 @@ How to write an entry:
 - **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
+- **One answer to "is everything fine?"** Servera keeps one list of what needs a person: a service that is
+  down, a domain that does not open, a disk that will be full on Thursday, a backup that failed. Each
+  row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
+  any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
+  ([guide](docs/guides/needs.md))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
 
 ### Changed
 
 - A service that runs well says "Online" everywhere, as servers and projects do.
+- A service whose last deploy failed while the one before it still answers is no longer shown as
+  broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
+  project look broken either.
+- Domains are checked every ten minutes instead of every six hours.
+- Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could

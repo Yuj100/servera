@@ -21,8 +21,8 @@ var deploymentStatusTable = []struct {
 	{StatusBuilding, []string{"inProgress", "beforeStart", "inUse", "retiredOnDelete", "shownAsDeploying"}},
 	{StatusDeploying, []string{"inProgress", "liveOrStarting", "running", "inUse", "retiredOnDelete", "shownAsDeploying"}},
 	{StatusActive, []string{"liveOrStarting", "current", "running", "inUse", "retiredOnDelete"}},
-	{StatusFailed, []string{"ended", "shownAsFailing"}},
-	{StatusCrashed, []string{"current", "running", "inUse", "retiredOnDelete", "ended", "shownAsFailing"}},
+	{StatusFailed, []string{"ended"}},
+	{StatusCrashed, []string{"current", "running", "inUse", "retiredOnDelete", "ended"}},
 	{StatusRemoved, []string{"ended"}},
 	{StatusCancelled, []string{"ended"}},
 	{StatusSkipped, nil},
@@ -38,7 +38,6 @@ var deploymentStatusSets = map[string]func() []DeploymentStatus{
 	"retiredOnDelete":  retiredOnDeleteStatuses,
 	"ended":            endedStatuses,
 	"shownAsDeploying": shownAsDeployingStatuses,
-	"shownAsFailing":   shownAsFailingStatuses,
 }
 
 func TestDeploymentStatusSets(t *testing.T) {

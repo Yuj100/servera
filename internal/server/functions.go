@@ -591,8 +591,8 @@ func (s *Server) getFunctionActivity(w http.ResponseWriter, r *http.Request) {
 
 // idleFunctions are an environment's serverless functions that run no instance now, by service,
 // from their gateways' reports.
-func (s *Server) idleFunctions(envID uuid.UUID) map[string]bool {
-	out := map[string]bool{}
+func (s *Server) idleFunctions(envID uuid.UUID) map[[2]uuid.UUID]bool {
+	out := map[[2]uuid.UUID]bool{}
 	if s.hub == nil {
 		return out
 	}
@@ -602,8 +602,10 @@ func (s *Server) idleFunctions(envID uuid.UUID) map[string]bool {
 			continue
 		}
 		for _, f := range st.Functions {
-			if f.EnvironmentID == envID.String() && f.Running == 0 && f.Starting == 0 {
-				out[f.ServiceID] = true
+			sid, err1 := uuid.Parse(f.ServiceID)
+			eid, err2 := uuid.Parse(f.EnvironmentID)
+			if err1 == nil && err2 == nil && (envID == uuid.Nil || eid == envID) && f.Running == 0 && f.Starting == 0 {
+				out[[2]uuid.UUID{sid, eid}] = true
 			}
 		}
 	}

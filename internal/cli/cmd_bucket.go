@@ -10,6 +10,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Buckets are services of kind "bucket" (ADR 0017): S3-compatible object storage with one bucket
@@ -149,7 +151,7 @@ func bucketCmd() *cobra.Command {
 				objects = fmt.Sprint(*i.Objects)
 			}
 			if i.SizeBytes != nil {
-				size = humanBytes(int(*i.SizeBytes))
+				size = words.Bytes(float64(int(*i.SizeBytes)))
 			}
 			rows = append(rows, []string{i.Service, firstNonEmpty(i.Bucket, dim("not created in this environment")), objects, size})
 		}

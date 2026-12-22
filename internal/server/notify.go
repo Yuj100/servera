@@ -22,6 +22,7 @@ import (
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- notification channels --------------------------------------------------------------------
@@ -409,9 +410,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 		pm.mu.Unlock()
 		key := "node:" + n.ID.String() + ":offline"
 		if off && time.Since(since) >= offlineAfter {
-			s.setPlatformAlert(ctx, key, true, EventNodeOffline, fmt.Sprintf("🔴 Node %s is offline: its agent has not been connected for %s. Services on it may be down.", n.Name, time.Since(since).Round(time.Second)), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeOffline, fmt.Sprintf("🔴 %s is offline: it has not answered for %s. Services on it may be down.", n.Name, time.Since(since).Round(time.Second)), &n)
 		} else if online {
-			s.setPlatformAlert(ctx, key, false, EventNodeOnline, fmt.Sprintf("🟢 Node %s is back online.", n.Name), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeOnline, fmt.Sprintf("🟢 %s is back online.", n.Name), &n)
 		}
 		st, ok := s.hub.NodeStatus(n.ID)
 		if !online || !ok {
@@ -424,9 +425,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 			key := "node:" + n.ID.String() + ":disk"
 			const gb = 1 << 30
 			if pct < diskLowPct || c.DiskFree < 5*gb {
-				s.setPlatformAlert(ctx, key, true, EventNodeDiskLow, fmt.Sprintf("🔴 Node %s is running out of disk: %.1f%% free (%s of %s). Backups, builds and databases fail when it is full.", n.Name, pct, humanSize(c.DiskFree), humanSize(c.DiskBytes)), &n)
+				s.setPlatformAlert(ctx, key, true, EventNodeDiskLow, fmt.Sprintf("🔴 %s is running out of disk: %.1f%% free (%s of %s). Backups, builds and databases fail when it is full.", n.Name, pct, words.Bytes(float64(c.DiskFree)), words.Bytes(float64(c.DiskBytes))), &n)
 			} else if pct > diskLowPct*1.5 && c.DiskFree > 7.5*gb {
-				s.setPlatformAlert(ctx, key, false, EventNodeDiskOK, fmt.Sprintf("🟢 Disk space on node %s is fine again: %.1f%% free.", n.Name, pct), &n)
+				s.setPlatformAlert(ctx, key, false, EventNodeDiskOK, fmt.Sprintf("🟢 Disk space on %s is fine again: %.1f%% free.", n.Name, pct), &n)
 			}
 		}
 		// Memory: above 95% for 10 consecutive minutes; clear below 90% twice.
@@ -447,9 +448,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 			high, okCount := pm.memoryHigh[n.ID], pm.memoryOK[n.ID]
 			pm.mu.Unlock()
 			if high >= need {
-				s.setPlatformAlert(ctx, key, true, EventNodeMemoryHigh, fmt.Sprintf("🔴 Node %s has used %.0f%% of its memory for %d minutes; the kernel may start killing containers.", n.Name, pct, need), &n)
+				s.setPlatformAlert(ctx, key, true, EventNodeMemoryHigh, fmt.Sprintf("🔴 %s has used %.0f%% of its memory for %d minutes; the kernel may start killing containers.", n.Name, pct, need), &n)
 			} else if okCount >= 2 {
-				s.setPlatformAlert(ctx, key, false, EventNodeMemoryOK, fmt.Sprintf("🟢 Memory on node %s is back to %.0f%%.", n.Name, pct), &n)
+				s.setPlatformAlert(ctx, key, false, EventNodeMemoryOK, fmt.Sprintf("🟢 Memory on %s is back to %.0f%%.", n.Name, pct), &n)
 			}
 		}
 		if c.Storage != nil {
@@ -469,9 +470,9 @@ func (s *Server) checkStorage(ctx context.Context, n Node, h *protocol.StorageHe
 			if a.Sync != "" {
 				sync = " (" + a.Sync + ")"
 			}
-			s.setPlatformAlert(ctx, key, true, EventNodeRAIDDegraded, fmt.Sprintf("🔴 RAID array %s on node %s is degraded: %d of %d disks active%s. Its data now lives on fewer disks than it should; replace the failed disk before another one fails.", a.Name, n.Name, a.Active, a.Devices, sync), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeRAIDDegraded, fmt.Sprintf("🔴 RAID array %s on %s is degraded: %d of %d disks active%s. Its data now lives on fewer disks than it should; replace the failed disk before another one fails.", a.Name, n.Name, a.Active, a.Devices, sync), &n)
 		} else {
-			s.setPlatformAlert(ctx, key, false, EventNodeRAIDOK, fmt.Sprintf("🟢 RAID array %s on node %s has all %d disks again.", a.Name, n.Name, a.Devices), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeRAIDOK, fmt.Sprintf("🟢 RAID array %s on %s has all %d disks again.", a.Name, n.Name, a.Devices), &n)
 		}
 	}
 	for _, d := range h.Disks {
@@ -481,19 +482,11 @@ func (s *Server) checkStorage(ctx context.Context, n Node, h *protocol.StorageHe
 			name += " (" + d.Model + ")"
 		}
 		if !d.Passed || d.Problem != "" {
-			s.setPlatformAlert(ctx, key, true, EventNodeDiskFailing, fmt.Sprintf("🔴 Disk %s on node %s shows signs of failing: %s. Check that backups are current and plan to replace it.", name, n.Name, d.Problem), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeDiskFailing, fmt.Sprintf("🔴 Disk %s on %s shows signs of failing: %s. Check that backups are current and plan to replace it.", name, n.Name, d.Problem), &n)
 		} else {
-			s.setPlatformAlert(ctx, key, false, EventNodeDiskHealthy, fmt.Sprintf("🟢 Disk %s on node %s reports healthy again.", name, n.Name), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeDiskHealthy, fmt.Sprintf("🟢 Disk %s on %s reports healthy again.", name, n.Name), &n)
 		}
 	}
-}
-
-func humanSize(b uint64) string {
-	const gb = 1 << 30
-	if b >= gb {
-		return fmt.Sprintf("%.1f GB", float64(b)/gb)
-	}
-	return fmt.Sprintf("%d MB", b>>20)
 }
 
 // ---- Settings API -------------------------------------------------------------------------------

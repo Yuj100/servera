@@ -249,7 +249,7 @@ func (d *deployer) checkRedisImage(ctx context.Context, dep *Deployment, cfg *mo
 	probe, err := d.srv.redisProbe(ctx, nodeID, protocol.RedisProbeRequest{Image: dep.Image, Volume: vols[0].DockerName()})
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			d.logf(dep.ID, "build", "warning: %v; upgrade the node to have images checked before they replace a database", errProbeUnsupported)
+			d.logf(dep.ID, "build", "warning: %v; update the server to have images checked before they replace a database", errProbeUnsupported)
 			return nil
 		}
 		return fmt.Errorf("check the image: %w", err)

@@ -63,7 +63,7 @@ func TestTableAlignsColouredCells(t *testing.T) {
 			t.Errorf("CPU column moved: %q (header at %d)", l, at)
 		}
 	}
-	if !strings.Contains(lines[2], "● Running") || !strings.Contains(lines[3], "● Crashed") {
+	if !strings.Contains(lines[2], "● Live") || !strings.Contains(lines[3], "● Crashed") {
 		t.Errorf("states say no word: %q", out)
 	}
 }

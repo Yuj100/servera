@@ -9,6 +9,7 @@ import (
 
 	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Attention is something about a service that works but needs a person: a domain that does not
@@ -96,7 +97,7 @@ func serviceAttention(in attentionInput) []Attention {
 	}
 	if rb := in.rebuild; rb != nil && rb.Status == "switched" && rb.Step == "" && rb.SwitchedAt != nil && in.now.Sub(*rb.SwitchedAt) > rebuildWait {
 		out = append(out, Attention{Kind: "database", Title: "A rebuild waits to be finished",
-			Detail: fmt.Sprintf("The data from before the rebuild (%s) still takes space on the volume. Finish the rebuild, or Roll Back.", humanBytes(rb.Doc.SizeBytes)),
+			Detail: fmt.Sprintf("The data from before the rebuild (%s) still takes space on the volume. Finish the rebuild, or Roll Back.", words.Bytes(float64(rb.Doc.SizeBytes))),
 			Tab:    "settings", Section: "database"})
 	}
 	if in.service.Kind == "database" {
@@ -153,7 +154,7 @@ func databaseImageAttention(in attentionInput) []Attention {
 	if in.newerBuild != "" {
 		major, _, _ := strings.Cut(imageTag(in.newerBuild), "-")
 		out = append(out, Attention{Kind: "database", Title: "A newer build of PostgreSQL " + major + " is available",
-			Detail: "This version of Servera brings it: usually security and bug fixes, and newer extensions. Update it from Settings → Database; the database restarts for a few seconds.",
+			Detail: "This version of Servera brings it: usually security and bug fixes, and newer extensions. The database restarts for a few seconds.",
 			Tab:    "settings", Section: "database"})
 	}
 	u := in.update
@@ -166,7 +167,7 @@ func databaseImageAttention(in attentionInput) []Attention {
 			change = fmt.Sprintf("%s (%s → %s)", tag, u.CurrentVersion, u.LatestVersion)
 		}
 		out = append(out, Attention{Kind: "database", Title: "A newer image is available",
-			Detail: fmt.Sprintf("%s: usually security and bug fixes. Update it from Settings → Database, at a moment that suits you.", change),
+			Detail: fmt.Sprintf("%s: usually security and bug fixes. The database restarts for a few seconds.", change),
 			Tab:    "settings", Section: "database"})
 	}
 	engine, version := imageRelease(in.service.Template, tag)

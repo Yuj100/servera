@@ -19,6 +19,7 @@ import (
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Rebuilds move a Postgres database to another image, major or collation (ADR 0027): the database
@@ -409,7 +410,7 @@ func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequ
 	}
 	if info.FreeBytes > 0 && info.FreeBytes < info.NeedBytes {
 		return Rebuild{}, validationError{fmt.Errorf("the volume has %s free; the rebuild needs about %s (the data, copied once). Grow the volume or free space first",
-			humanBytes(info.FreeBytes), humanBytes(info.NeedBytes))}
+			words.Bytes(float64(info.FreeBytes)), words.Bytes(float64(info.NeedBytes)))}
 	}
 	if t.sv.Kind != "database" || engineOf(t.sv.Template) != "postgres" {
 		return Rebuild{}, validationError{errors.New("rebuilds are for Postgres databases")}

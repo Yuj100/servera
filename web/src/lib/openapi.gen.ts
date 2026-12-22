@@ -1153,6 +1153,40 @@ export interface paths {
         patch: operations["updateMonitor"];
         trace?: never;
     };
+    "/needs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everything that needs a person, for the one asking: their projects, and the installation for administrators. A row leaves by itself when it is no longer true. The facts say what was checked, and when. */
+        get: operations["getNeeds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/needs/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Hides a row for 30 days, for you. Returns 409 for a row about something broken or waiting on you. */
+        post: operations["snoozeNeed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/nodes": {
         parameters: {
             query?: never;
@@ -4141,6 +4175,8 @@ export interface components {
             cpuPercent: number;
             deployment: null | components["schemas"]["Deployment"];
             domains: components["schemas"]["Domain"][];
+            /** @description The newest deployment, when it failed while an older one still serves. */
+            failed?: components["schemas"]["Deployment"];
             idle: boolean;
             /** Format: double */
             memoryMB: number;
@@ -4149,6 +4185,7 @@ export interface components {
             service: components["schemas"]["Service"];
             /** @description Whether settings differ from those deployed, including libraries loaded at startup. */
             settingsChanged: boolean;
+            state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
             variablesChanged: boolean;
             volumes: components["schemas"]["Volume"][];
@@ -5237,10 +5274,15 @@ export interface components {
         };
         EnvironmentSummary: {
             deploying: number;
+            /** @description Services that are down. One whose newest deployment failed while the one before it serves is not. */
             failing: number;
             /** Format: uuid */
             id: string;
+            lastFailed: number;
             name: string;
+            /** @description A pull request's preview: listed, never counted for its project. */
+            preview?: boolean;
+            /** @description Services that serve, a scheduled, idle or sleeping one included. */
             running: number;
             services: number;
         };
@@ -5988,6 +6030,70 @@ export interface components {
             service: string;
             to: string;
         };
+        Need: {
+            action: components["schemas"]["NeedAction"];
+            detail?: string;
+            /** @description Stays the same while the condition lasts. */
+            id: string;
+            /** Format: uuid */
+            projectId?: string;
+            /**
+             * @description broken: visitors or data are affected now. waiting: nothing is broken yet, but it will be, or something waits for a person. idea: worth doing, never counted.
+             * @enum {string}
+             */
+            rank: "broken" | "waiting" | "idea";
+            /** Format: date-time */
+            since: string;
+            /** @description It can be hidden for 30 days (POST /needs/snooze). */
+            snoozable: boolean;
+            title: string;
+            /** @description The project, and the environment when the project has more than one. */
+            where?: string;
+        };
+        NeedAction: {
+            /** Format: uuid */
+            deploymentId?: string;
+            /** Format: uuid */
+            environmentId?: string;
+            label: string;
+            /** Format: uuid */
+            nodeId?: string;
+            /**
+             * @description The screen the button opens.
+             * @enum {string}
+             */
+            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings";
+            /** Format: uuid */
+            projectId?: string;
+            section?: string;
+            /** Format: uuid */
+            serviceId?: string;
+            tab?: string;
+            target?: string;
+            /** @description The same place in the dashboard. */
+            url: string;
+        };
+        NeedFact: {
+            /** Format: date-time */
+            at: string;
+            fresh: boolean;
+            /** @enum {string} */
+            id: "services" | "addresses" | "requests" | "backups" | "disks";
+            text: string;
+        };
+        NeedsList: {
+            /** Format: date-time */
+            checkedAt: null | string;
+            /** @description Rows that are broken or waiting. */
+            count: number;
+            facts: components["schemas"]["NeedFact"][];
+            rows: components["schemas"]["Need"][];
+            /**
+             * @description fine: nothing needs a person, and every fact was checked recently. needs: Count rows do. unknown: Servera cannot tell now.
+             * @enum {string}
+             */
+            state: "fine" | "needs" | "unknown";
+        };
         NetworkingConfig: {
             aliases?: string[];
             port?: number;
@@ -6479,15 +6585,18 @@ export interface components {
             description: string;
             /** @description Environment summaries, oldest first. */
             environments: components["schemas"]["EnvironmentSummary"][] | null;
+            /** @description Services that are down. */
             failing: number;
             /** @description Starred by the user asking. */
             favorite: boolean;
             githubBuildLogs: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Services that serve although their newest deployment failed. */
+            lastFailed: number;
             logo?: string;
             name: string;
-            /** @description The project's services with their latest deployments. */
+            /** @description The project's services as its card draws them. */
             preview: components["schemas"]["ServicePreview"][] | null;
             running: number;
             services: number;
@@ -7107,10 +7216,25 @@ export interface components {
             name: string;
             repo?: string;
             sourceType: string;
+            state: components["schemas"]["ServiceState"];
             status: string;
             template: string;
             trigger?: string;
             volume: boolean;
+        };
+        ServiceState: {
+            /**
+             * @description What a newer deployment is doing, if one is on its way.
+             * @enum {string}
+             */
+            doing?: "waiting" | "moving" | "queued" | "building" | "deploying";
+            /**
+             * @description How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server does not answer.
+             * @enum {string}
+             */
+            is: "none" | "online" | "scheduled" | "idle" | "asleep" | "down" | "stopped" | "unknown";
+            /** @description The newest deployment failed; the one before it still serves. */
+            lastFailed?: boolean;
         };
         ServiceSyncItems: {
             /** @description Variables to copy, or remove when the source has none. */
@@ -7234,6 +7358,10 @@ export interface components {
             /** @enum {string} */
             tls?: "starttls" | "tls" | "none" | "";
             username?: string;
+        };
+        SnoozeNeedRequest: {
+            /** @description The row's id. */
+            id: string;
         };
         SourceConfig: {
             autoDeploy: boolean;
@@ -10093,6 +10221,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Monitor"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getNeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeedsList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    snoozeNeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeNeedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeedsList"];
                 };
             };
             default: {

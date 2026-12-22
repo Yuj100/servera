@@ -995,7 +995,7 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	for _, v := range vols {
 		if v.NodeID != nil {
 			if !s.hub.Online(*v.NodeID) {
-				return uuid.Nil, fmt.Errorf("%w: the node holding this service's volume is offline", errNoNodeOnline)
+				return uuid.Nil, fmt.Errorf("%w: the server holding this service's volume is offline", errNoNodeOnline)
 			}
 			return *v.NodeID, nil
 		}

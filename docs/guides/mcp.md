@@ -60,7 +60,7 @@ ask before running them. Deleting a project, environment or service also needs `
 
 | Area | Tools |
 |---|---|
-| Account | `whoami`, `list-workspaces`, `get-status` |
+| Account | `whoami`, `list-workspaces`, `get-status` (is everything fine, and [what needs a person](needs.md)) |
 | Projects & environments | `list-projects`, `create-project`, `delete-project`, `list-environments`, `create-environment`, `delete-environment`, `describe-environment`, `environment-status` |
 | Undo | `list-deleted`, `put-back-deleted`: what was deleted in the last week, with its data ([guide](deleted.md)) |
 | Services | `list-services`, `describe-service`, `get-service-config`, `update-service`, `rename-service`, `create-service`, `connect-service-source`, `delete-service`, `move-service`, `list-nodes` |

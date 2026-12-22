@@ -221,10 +221,6 @@ func shownAsDeployingStatuses() []DeploymentStatus {
 	return []DeploymentStatus{StatusWaiting, StatusMoving, StatusQueued, StatusBuilding, StatusDeploying}
 }
 
-func shownAsFailingStatuses() []DeploymentStatus {
-	return []DeploymentStatus{StatusFailed, StatusCrashed}
-}
-
 // sqlIn writes a set into a query as `IN ('queued','building')`. A query passes its set as a
 // parameter (`status = ANY($1)`), but pgx prepares every query, and Postgres may run a prepared
 // statement on a generic plan, made without the parameter's value: it cannot use the partial index
@@ -797,8 +793,11 @@ type ServicePreview struct {
 	Icon       string    `json:"icon"`
 	SourceType string    `json:"sourceType"`
 	// Repo is a repository source's address, so the card shows its provider's mark (ADR 0044).
-	Repo    string     `json:"repo,omitempty"`
-	Status  string     `json:"status"` // latest deployment, any environment; "" if never deployed
+	Repo string `json:"repo,omitempty"`
+	// State is how it is in the environment the project opens with, else in the first that has it.
+	State ServiceState `json:"state"`
+	// Status is the state as a deployment's status, for apps from before State.
+	Status  string     `json:"status"`
 	Trigger string     `json:"trigger,omitempty"`
 	At      *time.Time `json:"at,omitempty"`
 	// Where it stands on the project's canvas: the card draws the project as its canvas has it.
@@ -808,17 +807,16 @@ type ServicePreview struct {
 	Volume bool `json:"volume"`
 }
 
-// ProjectPreviews returns, per project, its services with their latest deployment.
+// ProjectPreviews returns, per project, its services as its card draws them; withStates says how each is.
 func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePreview {
 	out := map[uuid.UUID][]ServicePreview{}
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
 		coalesce(src.type, ''), coalesce(src.repo, ''),
-		coalesce(d.status, ''), coalesce(d.trigger, ''), d.created_at, sv.canvas_x, sv.canvas_y,
+		sv.canvas_x, sv.canvas_y,
 		EXISTS (SELECT 1 FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL)
 		FROM services sv
 		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
 			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
-		LEFT JOIN LATERAL (SELECT status, trigger, created_at FROM deployments WHERE service_id=sv.id ORDER BY created_at DESC LIMIT 1) d ON true
 		WHERE sv.deleted_at IS NULL ORDER BY sv.created_at`)
 	if err != nil {
 		return out
@@ -827,40 +825,33 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Status, &p.Trigger, &p.At, &p.CanvasX, &p.CanvasY, &p.Volume) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volume) == nil {
 			out[id] = append(out[id], p)
 		}
 	}
 	return out
 }
 
-// EnvironmentSummary is one environment of a project on the projects page: how many services
-// it has and how their latest deployments there stand.
+// EnvironmentSummary is one environment of a project on the projects page: how many services it has
+// and how they are (ADR 0101).
 type EnvironmentSummary struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	Services  int       `json:"services"`
-	Running   int       `json:"running"`
+	Running   int       `json:"running" description:"Services that serve, a scheduled, idle or sleeping one included."`
 	Deploying int       `json:"deploying"`
-	Failing   int       `json:"failing"`
+	Failing   int       `json:"failing" description:"Services that are down. One whose newest deployment failed while the one before it serves is not."`
+	// LastFailed counts the services that serve although their newest deployment failed.
+	LastFailed int  `json:"lastFailed"`
+	Preview    bool `json:"preview,omitempty" description:"A pull request's preview: listed, never counted for its project."`
 }
 
-// ProjectEnvironments summarises every live environment of every project, oldest first.
+// ProjectEnvironments lists every live environment of every project, oldest first, still without
+// their services' states.
 func (s *Store) ProjectEnvironments(ctx context.Context) map[uuid.UUID][]EnvironmentSummary {
 	out := map[uuid.UUID][]EnvironmentSummary{}
-	rows, err := s.db.Query(ctx, `SELECT e.project_id, e.id, e.name,
-		count(i.service_id),
-		count(*) FILTER (WHERE d.status='active'),
-		count(*) FILTER (WHERE d.status = ANY($1)),
-		count(*) FILTER (WHERE d.status = ANY($2))
-		FROM environments e
-		LEFT JOIN (service_instances si JOIN services sv ON sv.id=si.service_id AND sv.deleted_at IS NULL) i
-			ON i.environment_id=e.id
-		LEFT JOIN LATERAL (SELECT status FROM deployments
-			WHERE service_id=i.service_id AND environment_id=e.id ORDER BY created_at DESC LIMIT 1) d ON true
-		WHERE e.deleted_at IS NULL
-		GROUP BY e.project_id, e.id, e.name, e.created_at
-		ORDER BY e.created_at`, shownAsDeployingStatuses(), shownAsFailingStatuses())
+	rows, err := s.db.Query(ctx, `SELECT e.project_id, e.id, e.name, EXISTS (SELECT 1 FROM previews p WHERE p.environment_id=e.id)
+		FROM environments e WHERE e.deleted_at IS NULL ORDER BY e.created_at`)
 	if err != nil {
 		return out
 	}
@@ -868,35 +859,8 @@ func (s *Store) ProjectEnvironments(ctx context.Context) map[uuid.UUID][]Environ
 	for rows.Next() {
 		var pid uuid.UUID
 		var e EnvironmentSummary
-		if rows.Scan(&pid, &e.ID, &e.Name, &e.Services, &e.Running, &e.Deploying, &e.Failing) == nil {
+		if rows.Scan(&pid, &e.ID, &e.Name, &e.Preview) == nil {
 			out[pid] = append(out[pid], e)
-		}
-	}
-	return out
-}
-
-// ProjectStates counts, per project, the services whose latest deployment is running, in
-// progress, or failed/crashed, across live environments.
-func (s *Store) ProjectStates(ctx context.Context) map[uuid.UUID][3]int {
-	out := map[uuid.UUID][3]int{}
-	rows, err := s.db.Query(ctx, `SELECT sv.project_id,
-		count(*) FILTER (WHERE d.status='active'),
-		count(*) FILTER (WHERE d.status = ANY($1)),
-		count(*) FILTER (WHERE d.status = ANY($2))
-		FROM (SELECT DISTINCT ON (service_id, environment_id) service_id, environment_id, status FROM deployments
-			ORDER BY service_id, environment_id, created_at DESC) d
-		JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL
-		JOIN environments e ON e.id=d.environment_id AND e.deleted_at IS NULL
-		GROUP BY sv.project_id`, shownAsDeployingStatuses(), shownAsFailingStatuses())
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id uuid.UUID
-		var c [3]int
-		if rows.Scan(&id, &c[0], &c[1], &c[2]) == nil {
-			out[id] = c
 		}
 	}
 	return out
@@ -1639,7 +1603,7 @@ func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+domainCols+` FROM domains WHERE dns_checked_at IS NULL
 		OR (dns_state = 'ready' AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
 		OR (dns_state <> 'live' AND dns_checked_at < now() - interval '10 minutes')
-		OR (dns_state = 'live' AND dns_checked_at < now() - interval '6 hours')
+		OR (dns_state = 'live' AND dns_checked_at < now() - interval '10 minutes')
 		ORDER BY dns_checked_at NULLS FIRST LIMIT 50`)
 	if err != nil {
 		return nil, err

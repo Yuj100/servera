@@ -1,0 +1,259 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Things go wrong one at a time. Each gives exactly one row, in its words and rank and with the
+// screen that ends it, and the row leaves by itself once it is mended.
+func TestNeedsComeAndGo(t *testing.T) {
+	f := newKeptFixture(t)
+	s := f.s
+	s.platform = newPlatformMonitor()
+	ctx := t.Context()
+	sid, eid, node := f.service.ID, f.env.ID, *f.deployment.NodeID
+	f.exec(t, `UPDATE domains SET dns_state='live', dns_checked_at=now(), cert_expires_at=now() + interval '80 days'`)
+	f.exec(t, `UPDATE nodes SET status='online', version='v-test'`)
+	f.exec(t, `UPDATE users SET totp_enabled_at=now()`)
+	if err := s.store.SetSetting(ctx, settingRecoveryKitSaved, recoveryKitSaved{At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO need_snoozes (user_id, need_id, until) SELECT $1, n, now() + interval '1 day' FROM unnest(ARRAY['offsite','no-channel']) n`, f.owner.ID)
+
+	list := func() NeedsList {
+		t.Helper()
+		if err := s.collectNeeds(ctx); err != nil {
+			t.Fatal(err)
+		}
+		v := needsViewer{user: f.owner.ID, admin: true, projects: map[uuid.UUID]string{f.project.ID: "owner"}, snoozed: map[string]bool{"offsite": true, "no-channel": true}}
+		return s.needs.latest().listFor(v, time.Now())
+	}
+	if got := list(); len(got.Rows) != 0 || got.State != needsFine {
+		t.Fatalf("before anything breaks: %s %+v", got.State, got.Rows)
+	}
+
+	failed := uuid.New()
+	deploy := func(id uuid.UUID, status DeploymentStatus, detail string) {
+		f.exec(t, `INSERT INTO deployments (id, service_id, environment_id, node_id, status, status_detail, trigger, config, created_at, updated_at, finished_at)
+			SELECT $1, service_id, environment_id, node_id, $3, $4, 'manual', config, now(), now(), now() FROM deployments WHERE id=$2`, id, f.deployment.ID, status, detail)
+	}
+	drill, monitor, preview, cronRun, badBackup := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	alert := func(kind string) string { return "node:" + node.String() + ":" + kind }
+	for _, c := range []struct {
+		name  string
+		wreck func()
+		mend  func()
+		title string
+		rank  string
+		place string
+		tab   string
+	}{
+		{"a failed deploy, the old version serves",
+			func() { deploy(failed, StatusFailed, "The build failed. See its logs.") },
+			func() { f.exec(t, `DELETE FROM deployments WHERE id=$1`, failed) },
+			"The last deploy of Test Database failed", needWaiting, "deployment", ""},
+		{"a crash",
+			func() {
+				f.exec(t, `UPDATE deployments SET status='crashed', status_detail='exit code 1'||chr(10)||'stack' WHERE id=$1`, f.deployment.ID)
+			},
+			func() {
+				f.exec(t, `UPDATE deployments SET status='active', status_detail='' WHERE id=$1`, f.deployment.ID)
+			},
+			"Test Database is down", needBroken, "deployment", ""},
+		{"a domain that led here",
+			func() { f.exec(t, `UPDATE domains SET dns_state='missing' WHERE hostname=$1`, keptHost) },
+			func() { f.exec(t, `UPDATE domains SET dns_state='live'`) },
+			keptHost + " does not lead here any more", needBroken, "service", "settings"},
+		{"a certificate that is not renewed",
+			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '5 days'`) },
+			func() { f.exec(t, `UPDATE domains SET cert_expires_at=now() + interval '80 days'`) },
+			keptHost + "'s certificate is not renewing", needWaiting, "service", "settings"},
+		{"a backup that failed",
+			func() {
+				f.exec(t, `INSERT INTO backups (id, service_id, environment_id, kind, trigger, status, status_detail, created_at, finished_at) VALUES ($1,$2,$3,'logical','schedule','failed','No space left on device',now(),now())`, badBackup, sid, eid)
+			},
+			func() { f.exec(t, `DELETE FROM backups WHERE id=$1`, badBackup) },
+			"The last backup of Test Database failed", needWaiting, "service", "backups"},
+		{"a restore test that failed",
+			func() {
+				f.exec(t, `INSERT INTO restore_drills (id, service_id, environment_id, trigger, status, detail, finished_at) VALUES ($1,$2,$3,'schedule','failed','pg_restore: could not read',now())`, drill, sid, eid)
+			},
+			func() { f.exec(t, `UPDATE restore_drills SET status='succeeded' WHERE id=$1`, drill) },
+			"The last test restore of Test Database failed", needWaiting, "service", "backups"},
+		{"a monitor",
+			func() {
+				f.exec(t, `INSERT INTO monitors (id, project_id, service_id, environment_id, name, metric, threshold, state, last_value, state_changed_at) VALUES ($1,$2,$3,$4,'Memory above 80%','memory_percent',80,'alerting',91.4,now())`, monitor, f.project.ID, sid, eid)
+			},
+			func() { f.exec(t, `UPDATE monitors SET state='ok' WHERE id=$1`, monitor) },
+			"Memory above 80%", needWaiting, "health", ""},
+		{"a pull request from a fork",
+			func() {
+				f.exec(t, `INSERT INTO previews (id, project_id, repo, number, title, author, head_ref, base_ref, state) VALUES ($1,$2,'acme/shop',12,'Fix the cart','ada','fix','main','fork')`, preview, f.project.ID)
+			},
+			func() { f.exec(t, `UPDATE previews SET state='dismissed' WHERE id=$1`, preview) },
+			"Pull request #12 waits for your approval", needWaiting, "previews", ""},
+		{"a job whose run failed",
+			func() {
+				f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE service_id=$1`, sid)
+				f.exec(t, `INSERT INTO cron_runs (id, service_id, environment_id, trigger, status, finished_at) VALUES ($1,$2,$3,'schedule','failed',now())`, cronRun, sid, eid)
+			},
+			func() { f.exec(t, `UPDATE cron_runs SET status='succeeded' WHERE id=$1`, cronRun) },
+			"The last run of Test Database failed", needWaiting, "service", "deployments"},
+		{"a server that is away",
+			func() {
+				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))
+				s.platform.offlineSeen[node] = time.Now().Add(-time.Hour)
+			},
+			func() {
+				f.exec(t, `UPDATE platform_alerts SET state='ok'`)
+				delete(s.platform.offlineSeen, node)
+			},
+			"test-node does not answer", needBroken, "server", ""},
+		{"a server short of memory",
+			func() {
+				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴')`, alert("memory"))
+			},
+			func() { f.exec(t, `UPDATE platform_alerts SET state='ok'`) },
+			"test-node is short of memory", needWaiting, "server", ""},
+		{"a disk that fills up",
+			func() {
+				f.exec(t, `INSERT INTO metric_samples (ts, kind, target_id, disk_free, disk_total)
+					SELECT now() - make_interval(hours => h), 'node', $1, (20 + h) * 1000000000::bigint, 200000000000 FROM generate_series(0, 72) h`, node)
+				s.needs.disksAt = time.Time{}
+			},
+			func() { f.exec(t, `DELETE FROM metric_samples`); s.needs.disksAt = time.Time{} },
+			"The disk of test-node is full in about 1 day", needWaiting, "server", ""},
+		{"Servera's own backup",
+			func() {
+				_ = s.store.SetSetting(ctx, settingControlPlaneBackups, []controlPlaneBackup{{Error: "no node online", CreatedAt: time.Now()}})
+			},
+			func() {
+				_ = s.store.SetSetting(ctx, settingControlPlaneBackups, []controlPlaneBackup{{CreatedAt: time.Now()}})
+			},
+			"Servera's own backup failed", needWaiting, "settings", ""},
+	} {
+		c.wreck()
+		got := list()
+		if len(got.Rows) != 1 {
+			t.Errorf("%s: %d rows, want one: %+v", c.name, len(got.Rows), got.Rows)
+		} else {
+			r := got.Rows[0]
+			if r.Title != c.title || r.Rank != c.rank || r.Action.Place != c.place || r.Action.Tab != c.tab {
+				t.Errorf("%s: %q (%s, %s/%s), want %q (%s, %s/%s)", c.name, r.Title, r.Rank, r.Action.Place, r.Action.Tab, c.title, c.rank, c.place, c.tab)
+			}
+			if r.Action.Label == "" || !strings.HasPrefix(r.Action.URL, "https://servera.test/") || r.Since.IsZero() || time.Since(r.Since) < -time.Minute {
+				t.Errorf("%s: button %q to %q, since %s", c.name, r.Action.Label, r.Action.URL, r.Since)
+			}
+			if got.State != needsNeeds || got.Count != 1 {
+				t.Errorf("%s: %s, count %d", c.name, got.State, got.Count)
+			}
+		}
+		c.mend()
+		if got := list(); len(got.Rows) != 0 {
+			t.Errorf("%s: still there after it was mended: %+v", c.name, got.Rows)
+		}
+	}
+}
+
+// The list keeps when a row was first true over a restart, and a preview's trouble is not on it.
+func TestNeedsMemoryAndPreviews(t *testing.T) {
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	rows := []Need{{ID: "x"}}
+	if err := f.store.rememberNeeds(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE needs SET first_seen = now() - interval '3 days'`)
+	again := []Need{{ID: "x"}, {ID: "y", Since: time.Now().Add(-time.Hour)}}
+	if err := f.store.rememberNeeds(ctx, again); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(again[0].Since); d < 71*time.Hour || d > 73*time.Hour {
+		t.Errorf("x is %s old, want three days", d)
+	}
+	if d := time.Since(again[1].Since); d < 59*time.Minute || d > 61*time.Minute {
+		t.Errorf("y keeps its own time: %s", d)
+	}
+	if err := f.store.rememberNeeds(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE needs SET last_seen = now() - interval '2 hours'`)
+	if err := f.store.rememberNeeds(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	f.one(t, &left, `SELECT count(*) FROM needs`)
+	if left != 0 {
+		t.Errorf("%d rows remembered that ended two hours ago", left)
+	}
+
+	f.exec(t, `INSERT INTO previews (id, project_id, repo, number, head_ref, base_ref, state, environment_id) VALUES ($1,$2,'acme/shop',3,'x','main','active',$3)`, uuid.New(), f.project.ID, f.env.ID)
+	f.exec(t, `UPDATE deployments SET status='crashed' WHERE id=$1`, f.deployment.ID)
+	if err := f.s.collectNeeds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.s.needs.latest().rows {
+		if strings.HasPrefix(r.ID, "down:") {
+			t.Errorf("a preview that crashed is on the list: %+v", r)
+		}
+	}
+	states, err := f.s.instanceStates(ctx, &f.project.ID)
+	if err != nil || len(states) != 1 || !states[0].Preview || states[0].State.Is != isDown {
+		t.Errorf("states %+v %v, want one preview that is down", states, err)
+	}
+}
+
+// Over the API: the owner's list, and what may be hidden.
+func TestNeedsAPI(t *testing.T) {
+	f := newKeptFixture(t)
+	call := func(method, path, body string) (int, NeedsList) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(context.WithValue(t.Context(), userKey, &Principal{UserID: f.owner.ID, Kind: "session"}))
+		rec := httptest.NewRecorder()
+		if method == http.MethodGet {
+			f.s.getNeeds(rec, req)
+		} else {
+			f.s.snoozeNeed(rec, req)
+		}
+		var l NeedsList
+		_ = json.Unmarshal(rec.Body.Bytes(), &l)
+		return rec.Code, l
+	}
+	code, l := call(http.MethodGet, "/needs", "")
+	if code != http.StatusOK || l.State != needsNeeds {
+		t.Fatalf("%d %+v", code, l)
+	}
+	ids := map[string]bool{}
+	for _, r := range l.Rows {
+		ids[r.ID] = r.Snoozable
+	}
+	if !ids["offsite"] {
+		t.Fatalf("a database without a copy elsewhere: %v", ids)
+	}
+	if code, l = call(http.MethodPost, "/needs/snooze", `{"id":"offsite"}`); code != http.StatusOK {
+		t.Fatalf("snooze: %d", code)
+	}
+	for _, r := range l.Rows {
+		if r.ID == "offsite" {
+			t.Error("still there after Not Now")
+		}
+	}
+	f.exec(t, `UPDATE deployments SET status='crashed' WHERE id=$1`, f.deployment.ID)
+	if err := f.s.collectNeeds(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ = call(http.MethodPost, "/needs/snooze", `{"id":"down:`+f.service.ID.String()+`:`+f.env.ID.String()+`"}`); code != http.StatusConflict {
+		t.Errorf("hiding what is broken: %d, want 409", code)
+	}
+	if code, _ = call(http.MethodPost, "/needs/snooze", `{"id":"nothing"}`); code != http.StatusNotFound {
+		t.Errorf("hiding what is not there: %d, want 404", code)
+	}
+}

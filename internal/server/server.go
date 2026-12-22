@@ -150,6 +150,7 @@ type Server struct {
 	cli            *cliLogins
 	monitors       *monitorTracker
 	platform       *platformMonitor
+	needs          needsKeeper // the one list of what needs a person (ADR 0101)
 	web            http.Handler
 	loginLimiter   *limiter
 	// lastReqs is when each service was last asked for, from the agents (ADR 0066).
@@ -287,6 +288,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runMetricsSampler(ctx)
 	go s.runLogWriter(ctx)
 	go s.runPlatformMonitor(ctx)
+	go s.runNeeds(ctx)
 	go s.runPhoneSweep(ctx)
 	go s.runLiveActivities(ctx)
 	go s.runRecovery(ctx)

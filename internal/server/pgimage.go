@@ -137,7 +137,7 @@ func (s *Server) pgProbe(ctx context.Context, nodeID uuid.UUID, req protocol.PGP
 }
 
 // errProbeUnsupported marks an agent too old to run the image check.
-var errProbeUnsupported = errors.New("the node's agent cannot check images yet")
+var errProbeUnsupported = errors.New("this server cannot check images yet")
 
 // checkPostgresImage refuses an image that cannot open the database's data (see above).
 // The start command is fitted to the image too: the libraries a custom image loads itself are
@@ -154,7 +154,7 @@ func (d *deployer) checkPostgresImage(ctx context.Context, dep *Deployment, cfg 
 	probe, err := d.srv.pgProbe(ctx, nodeID, protocol.PGProbeRequest{Image: dep.Image, Volume: v.DockerName(), MountPath: v.MountPath, PGData: env["PGDATA"]})
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			d.logf(dep.ID, "build", "warning: %v; upgrade the node to have images checked before they replace a database", errProbeUnsupported)
+			d.logf(dep.ID, "build", "warning: %v; update the server to have images checked before they replace a database", errProbeUnsupported)
 			return nil
 		}
 		return fmt.Errorf("check the image: %w", err)

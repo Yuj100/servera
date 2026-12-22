@@ -2995,6 +2995,74 @@
         "x-servera-access": "member"
       }
     },
+    "/needs": {
+      "get": {
+        "description": "Everything that needs a person, for the one asking: their projects, and the installation for administrators. A row leaves by itself when it is no longer true. The facts say what was checked, and when.",
+        "operationId": "getNeeds",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeedsList"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/needs/snooze": {
+      "post": {
+        "description": "Hides a row for 30 days, for you. Returns 409 for a row about something broken or waiting on you.",
+        "operationId": "snoozeNeed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeNeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeedsList"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/nodes": {
       "get": {
         "description": "Instance admins receive capacity and workload details. Tokens limited to projects or a role cannot list nodes.",
@@ -14652,6 +14720,10 @@
             },
             "type": "array"
           },
+          "failed": {
+            "$ref": "#/components/schemas/Deployment",
+            "description": "The newest deployment, when it failed while an older one still serves."
+          },
           "idle": {
             "type": "boolean"
           },
@@ -14675,6 +14747,9 @@
             "description": "Whether settings differ from those deployed, including libraries loaded at startup.",
             "type": "boolean"
           },
+          "state": {
+            "$ref": "#/components/schemas/ServiceState"
+          },
           "variablesChanged": {
             "description": "Whether variables differ from those used for the latest deployment.",
             "type": "boolean"
@@ -14690,6 +14765,7 @@
           "service",
           "config",
           "deployment",
+          "state",
           "domains",
           "volumes",
           "cpuPercent",
@@ -18479,16 +18555,25 @@
             "type": "integer"
           },
           "failing": {
+            "description": "Services that are down. One whose newest deployment failed while the one before it serves is not.",
             "type": "integer"
           },
           "id": {
             "format": "uuid",
             "type": "string"
           },
+          "lastFailed": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
+          "preview": {
+            "description": "A pull request's preview: listed, never counted for its project.",
+            "type": "boolean"
+          },
           "running": {
+            "description": "Services that serve, a scheduled, idle or sleeping one included.",
             "type": "integer"
           },
           "services": {
@@ -18501,7 +18586,8 @@
           "services",
           "running",
           "deploying",
-          "failing"
+          "failing",
+          "lastFailed"
         ],
         "type": "object"
       },
@@ -21162,6 +21248,192 @@
         ],
         "type": "object"
       },
+      "Need": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/NeedAction"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Stays the same while the condition lasts.",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "rank": {
+            "description": "broken: visitors or data are affected now. waiting: nothing is broken yet, but it will be, or something waits for a person. idea: worth doing, never counted.",
+            "enum": [
+              "broken",
+              "waiting",
+              "idea"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "snoozable": {
+            "description": "It can be hidden for 30 days (POST /needs/snooze).",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "where": {
+            "description": "The project, and the environment when the project has more than one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rank",
+          "title",
+          "since",
+          "action",
+          "snoozable"
+        ],
+        "type": "object"
+      },
+      "NeedAction": {
+        "properties": {
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "place": {
+            "description": "The screen the button opens.",
+            "enum": [
+              "deployment",
+              "service",
+              "project",
+              "previews",
+              "health",
+              "server",
+              "servers",
+              "settings"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "url": {
+            "description": "The same place in the dashboard.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "place",
+          "url"
+        ],
+        "type": "object"
+      },
+      "NeedFact": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "id": {
+            "enum": [
+              "services",
+              "addresses",
+              "requests",
+              "backups",
+              "disks"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at",
+          "fresh"
+        ],
+        "type": "object"
+      },
+      "NeedsList": {
+        "properties": {
+          "checkedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "description": "Rows that are broken or waiting.",
+            "type": "integer"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/NeedFact"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Need"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "fine: nothing needs a person, and every fact was checked recently. needs: Count rows do. unknown: Servera cannot tell now.",
+            "enum": [
+              "fine",
+              "needs",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "count",
+          "rows",
+          "facts",
+          "checkedAt"
+        ],
+        "type": "object"
+      },
       "NetworkingConfig": {
         "properties": {
           "aliases": {
@@ -22932,6 +23204,7 @@
             ]
           },
           "failing": {
+            "description": "Services that are down.",
             "type": "integer"
           },
           "favorite": {
@@ -22945,6 +23218,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "lastFailed": {
+            "description": "Services that serve although their newest deployment failed.",
+            "type": "integer"
+          },
           "logo": {
             "type": "string"
           },
@@ -22952,7 +23229,7 @@
             "type": "string"
           },
           "preview": {
-            "description": "The project's services with their latest deployments.",
+            "description": "The project's services as its card draws them.",
             "items": {
               "$ref": "#/components/schemas/ServicePreview"
             },
@@ -22992,6 +23269,7 @@
           "running",
           "deploying",
           "failing",
+          "lastFailed",
           "preview",
           "environments",
           "favorite",
@@ -25179,6 +25457,9 @@
           "sourceType": {
             "type": "string"
           },
+          "state": {
+            "$ref": "#/components/schemas/ServiceState"
+          },
           "status": {
             "type": "string"
           },
@@ -25199,10 +25480,48 @@
           "template",
           "icon",
           "sourceType",
+          "state",
           "status",
           "canvasX",
           "canvasY",
           "volume"
+        ],
+        "type": "object"
+      },
+      "ServiceState": {
+        "properties": {
+          "doing": {
+            "description": "What a newer deployment is doing, if one is on its way.",
+            "enum": [
+              "waiting",
+              "moving",
+              "queued",
+              "building",
+              "deploying"
+            ],
+            "type": "string"
+          },
+          "is": {
+            "description": "How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server does not answer.",
+            "enum": [
+              "none",
+              "online",
+              "scheduled",
+              "idle",
+              "asleep",
+              "down",
+              "stopped",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "lastFailed": {
+            "description": "The newest deployment failed; the one before it still serves.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is"
         ],
         "type": "object"
       },
@@ -25633,6 +25952,18 @@
         },
         "required": [
           "configured"
+        ],
+        "type": "object"
+      },
+      "SnoozeNeedRequest": {
+        "properties": {
+          "id": {
+            "description": "The row's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },

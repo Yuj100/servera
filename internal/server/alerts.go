@@ -751,7 +751,7 @@ type Monitor struct {
 var monitorMetrics = map[string]string{
 	"cpu_percent":     "CPU usage in % of one core, summed over replicas",
 	"memory_mb":       "memory usage in MB, summed over replicas",
-	"memory_percent":  "memory usage in % of the memory limit (or of the node's memory without a limit)",
+	"memory_percent":  "memory usage in % of the memory limit (or of the server's memory without a limit)",
 	"restarts":        "container restarts within the window",
 	"http_error_rate": "share of 5xx responses in % within the window",
 	"http_p95_ms":     "95th percentile response time in ms within the window",

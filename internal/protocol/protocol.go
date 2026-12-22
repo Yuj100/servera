@@ -669,6 +669,7 @@ const (
 	RequestRestoreDrill = "restore_drill" // restore a backup into a throwaway container and verify it
 	RequestHTTPLogs     = "http_logs"     // recent edge access log entries of a service
 	RequestHTTPMetrics  = "http_metrics"  // per-minute request metrics of a service
+	RequestHTTPSummary  = "http_summary"  // how many requests every service got, and how many failed
 	RequestExecCapture  = "exec_capture"  // a command in a running container, its output captured (database browser)
 	RequestPGRebuild    = "pg_rebuild"    // copy a running Postgres into a new data directory on its volume (ADR 0027)
 	RequestPGProbe      = "pg_probe"      // read a Postgres image's major and the clusters on a volume (ADR 0027)
@@ -757,6 +758,24 @@ type HTTPMetricBucket struct {
 	Status        [6]int    `json:"status"` // by class: [1]=1xx … [5]=5xx
 	DurationSumMS float64   `json:"durationSumMs"`
 	Histogram     []int     `json:"histogram"` // len(HTTPLatencyBoundsMS)+1
+}
+
+// HTTPSummaryRequest asks for the requests of every service since Since, and among them those since
+// RecentSince. An agent from before it answers with an error.
+type HTTPSummaryRequest struct {
+	Since       time.Time `json:"since"`
+	RecentSince time.Time `json:"recentSince"`
+}
+
+// HTTPSummary counts one service's requests on one node; a request failed when it was answered with
+// a 5xx status.
+type HTTPSummary struct {
+	ServiceID      string `json:"serviceId"`
+	EnvironmentID  string `json:"environmentId"`
+	Requests       int    `json:"requests"`
+	Failed         int    `json:"failed"`
+	RecentRequests int    `json:"recentRequests"`
+	RecentFailed   int    `json:"recentFailed"`
 }
 
 // ImportDBRequest copies a whole database from a source URL (e.g. a Railway public

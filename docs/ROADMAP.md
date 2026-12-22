@@ -399,6 +399,9 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - ✅ Monitors and alerts through project webhooks and installation-wide channels: Slack, Discord, Telegram,
   email, signed webhooks ([alerts](guides/alerts.md))
 - ✅ Platform alerts: node offline, disk low, memory pressure, failed control-plane backup
+- ✅ One state for a service and one list of what needs a person, for the dashboard, the apps, the CLI
+  and agents ([ADR 0101](adr/0101-one-state-one-list.md), [guide](guides/needs.md)); ◐ its place on
+  every screen
 - Platform self-monitoring: control plane, agents, edge, disks, RAID, backups
 
 **Exit:** a crashing service, a full disk or a failed backup raises an alert within a minute.

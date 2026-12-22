@@ -504,12 +504,12 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 type projectListItem struct {
 	Project
 	Services int `json:"services"`
-	// The state at a glance, from each service's latest deployment in every environment:
-	// running, in progress, and failed or crashed (the dashboard's sidebar and overview).
-	Running   int              `json:"running"`
-	Deploying int              `json:"deploying"`
-	Failing   int              `json:"failing"`
-	Preview   []ServicePreview `json:"preview" description:"The project's services with their latest deployments."`
+	// The state at a glance, over every environment that is not a pull request's preview (ADR 0101).
+	Running    int              `json:"running"`
+	Deploying  int              `json:"deploying"`
+	Failing    int              `json:"failing" description:"Services that are down."`
+	LastFailed int              `json:"lastFailed" description:"Services that serve although their newest deployment failed."`
+	Preview    []ServicePreview `json:"preview" description:"The project's services as its card draws them."`
 	// Each environment with its own counts, for "production · 4/4 online".
 	Environments []EnvironmentSummary `json:"environments" description:"Environment summaries, oldest first."`
 	Favorite     bool                 `json:"favorite" description:"Starred by the user asking."`
@@ -527,16 +527,29 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	if sc := principal(r.Context()).Scope; sc != nil && sc.Projects != nil {
 		ps = slices.DeleteFunc(ps, func(p Project) bool { return !sc.allowsProject(p.ID) })
 	}
-	states := s.store.ProjectStates(r.Context())
+	states, err := s.instanceStates(r.Context(), nil)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	envs := s.store.ProjectEnvironments(r.Context())
 	favorites := s.store.FavoriteProjects(r.Context(), principal(r.Context()).UserID)
 	previews := s.store.ProjectPreviews(r.Context())
+	withStates(previews, envs, states, s.store.openingEnvironments(r.Context()))
 	links := s.projectLinks(r.Context(), ps)
 	out := make([]projectListItem, 0, len(ps))
 	for _, p := range ps {
 		svcs, _ := s.store.ListServices(r.Context(), p.ID)
-		st := states[p.ID]
-		out = append(out, projectListItem{Project: p, Services: len(svcs), Running: st[0], Deploying: st[1], Failing: st[2], Preview: previews[p.ID], Environments: envs[p.ID], Favorite: favorites[p.ID], Connections: links[p.ID]})
+		item := projectListItem{Project: p, Services: len(svcs), Preview: previews[p.ID], Environments: envs[p.ID], Favorite: favorites[p.ID], Connections: links[p.ID]}
+		for _, e := range envs[p.ID] {
+			if !e.Preview {
+				item.Running += e.Running
+				item.Deploying += e.Deploying
+				item.Failing += e.Failing
+				item.LastFailed += e.LastFailed
+			}
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -858,7 +871,11 @@ type canvasService struct {
 	Deployment *Deployment         `json:"deployment"`
 	// Next is a newer deployment on its way while Deployment still serves: the card shows it
 	// building or deploying, and the changes it carries no longer wait (ADR 0056).
-	Next             *Deployment               `json:"next,omitempty"`
+	Next *Deployment `json:"next,omitempty"`
+	// State is how the service is, decided in one place (ADR 0101); Failed the newest deployment when
+	// it failed and Deployment, from before it, still serves.
+	State            ServiceState              `json:"state"`
+	Failed           *Deployment               `json:"failed,omitempty" description:"The newest deployment, when it failed while an older one still serves."`
 	Domains          []Domain                  `json:"domains" nullable:"false"`
 	Volumes          []Volume                  `json:"volumes" nullable:"false"`
 	CPU              float64                   `json:"cpuPercent"`
@@ -896,35 +913,40 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, ErrNotFound)
 		return
 	}
-	svcs, err := s.store.ListServices(r.Context(), p.ID)
+	out, present, vars, err := s.environmentServices(r.Context(), p, envID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	latest, err := s.store.LatestDeployments(r.Context(), envID)
+	writeJSON(w, http.StatusOK, canvas{Services: out, Connections: serviceConnections(present, vars)})
+}
+
+// environmentServices are an environment's services with what the canvas shows of each, the services
+// themselves, and the environment's variables.
+func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.UUID) ([]canvasService, []Service, []Variable, error) {
+	svcs, err := s.store.ListServices(ctx, p.ID)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
-	domains, err := s.store.EnvironmentDomains(r.Context(), envID)
+	latest, err := s.store.LatestDeployments(ctx, envID)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
-	vols, err := s.store.ListVolumes(r.Context(), envID)
+	domains, err := s.store.EnvironmentDomains(ctx, envID)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
-	vars, err := s.store.ListVariables(r.Context(), envID, nil, true)
+	vols, err := s.store.ListVolumes(ctx, envID)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
-	inflight, err := s.store.InFlightDeployments(r.Context(), envID)
+	vars, err := s.store.ListVariables(ctx, envID, nil, true)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
+	}
+	inflight, err := s.store.InFlightDeployments(ctx, envID)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	depIDs := make([]uuid.UUID, 0, len(latest)+len(inflight))
 	for _, d := range latest {
@@ -933,44 +955,57 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 	for _, d := range inflight {
 		depIDs = append(depIDs, d.ID)
 	}
-	hashes, err := s.store.DeploymentVarsHashes(r.Context(), depIDs)
+	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
 	// Attention needs every service's resolved variables, the domains' Cloudflare zones and
 	// whether Cloudflare is connected: each read once for the whole canvas.
-	resolve, err := s.envResolver(r.Context(), p.ID, envID)
+	resolve, err := s.envResolver(ctx, p.ID, envID)
 	if err != nil {
-		s.fail(w, err)
-		return
+		return nil, nil, nil, err
 	}
-	s.withCloudflareZones(r.Context(), domains)
+	s.withCloudflareZones(ctx, domains)
 	s.withLocalHosts(domains)
-	cf, _ := s.cloudflare(r.Context())
+	cf, _ := s.cloudflare(ctx)
+	states, err := s.instanceStates(ctx, &p.ID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	stateOf := map[uuid.UUID]instanceState{}
+	for _, st := range states {
+		if st.EnvironmentID == envID {
+			stateOf[st.ServiceID] = st
+		}
+	}
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
-	rebuilds := s.store.SwitchedRebuilds(r.Context(), envID)
+	rebuilds := s.store.SwitchedRebuilds(ctx, envID)
 	updates := map[uuid.UUID]ImageUpdate{}
-	if ups, err := s.store.ImageUpdates(r.Context(), p.ID, envID); err == nil {
+	if ups, err := s.store.ImageUpdates(ctx, p.ID, envID); err == nil {
 		for _, u := range ups {
 			updates[u.ServiceID] = u
 		}
 	}
-	asleep, _ := s.store.AsleepInstances(r.Context())
+	asleep, _ := s.store.AsleepInstances(ctx)
 	idle := s.idleFunctions(envID)
 	for _, sv := range svcs {
 		n := canvasService{Service: sv, Domains: []Domain{}, Volumes: []Volume{}, Replicas: []protocol.WorkloadStatus{}}
 		_, n.Asleep = asleep[[2]uuid.UUID{sv.ID, envID}]
-		n.Idle = idle[sv.ID.String()]
-		inst, err := s.store.GetInstance(r.Context(), sv.ID, envID)
+		n.Idle = idle[[2]uuid.UUID{sv.ID, envID}]
+		inst, err := s.store.GetInstance(ctx, sv.ID, envID)
 		if errors.Is(err, ErrNotFound) {
 			continue // the service does not exist in this environment
 		} else if err != nil {
-			s.fail(w, err)
-			return
+			return nil, nil, nil, err
 		}
 		n.Config = inst.Config
+		n.State = stateOf[sv.ID].State
+		if st := stateOf[sv.ID]; st.State.LastFailed && st.State.Doing == "" && st.DeploymentID != nil {
+			if d, err := s.store.GetDeployment(ctx, *st.DeploymentID); err == nil {
+				n.Failed = &d
+			}
+		}
 		present = append(present, sv)
 		for i := range latest {
 			if latest[i].ServiceID == sv.ID {
@@ -997,7 +1032,7 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 					n.SettingsChanged = settingsChanged
 					// Only services with something waiting pay for the detailed count.
 					if n.VariablesChanged || settingsChanged {
-						if c, _, err := s.serviceChanges(r.Context(), sv, envID); err == nil {
+						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
 					}
@@ -1026,7 +1061,7 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 			in.rebuild = &rb
 		}
 		if sv.Kind == "database" {
-			if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, envID); err == nil {
+			if dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil {
 				in.image = dep.Image
 				if sv.Template == "postgres" {
 					in.newerBuild = s.newerPostgresBuild(dep.Image)
@@ -1045,7 +1080,7 @@ func (s *Server) canvas(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, n)
 	}
-	writeJSON(w, http.StatusOK, canvas{Services: out, Connections: serviceConnections(present, vars)})
+	return out, present, vars, nil
 }
 
 // ---- services -------------------------------------------------------------------------

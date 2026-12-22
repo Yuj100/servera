@@ -39,9 +39,9 @@ func (s *Server) askAllNodes(ctx context.Context, kind string, payload any) (map
 			defer mu.Unlock()
 			switch {
 			case err != nil:
-				problems = append(problems, fmt.Sprintf("node %s: %v", id, err))
+				problems = append(problems, fmt.Sprintf("server %s: %v", id, err))
 			case !res.OK:
-				problems = append(problems, fmt.Sprintf("node %s: %s", id, res.Error))
+				problems = append(problems, fmt.Sprintf("server %s: %s", id, res.Error))
 			default:
 				out[id] = res.Data
 			}

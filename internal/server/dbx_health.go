@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Health for MySQL, MariaDB and MongoDB (ADR 0026): the same verdicts-then-numbers report as
@@ -253,7 +255,7 @@ func (s *Server) mongoHealth(ctx context.Context, t *dbTarget) (*EngineHealth, e
 		)
 	}
 	if r.Cache.Max > 0 {
-		h.Numbers = append(h.Numbers, HealthNumber{Label: "Cache", Value: fmt.Sprintf("%s of %s", humanBytes(int64(r.Cache.Used)), humanBytes(int64(r.Cache.Max))), Hint: "WiredTiger's memory for data and indexes"})
+		h.Numbers = append(h.Numbers, HealthNumber{Label: "Cache", Value: fmt.Sprintf("%s of %s", words.Bytes(float64(r.Cache.Used)), words.Bytes(float64(r.Cache.Max))), Hint: "WiredTiger's memory for data and indexes"})
 	}
 	sortObjects(h.Objects)
 	h.Findings = connectionFinding(h)

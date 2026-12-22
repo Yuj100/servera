@@ -32,6 +32,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- up --------------------------------------------------------------------------------------------------
@@ -79,9 +80,9 @@ func upCmd() *cobra.Command {
 				return err
 			}
 			if verbose {
-				info("Archive: %d files, %s, sha256 %x\n", files, humanBytes(len(archive)), sha256.Sum256(archive))
+				info("Archive: %d files, %s, sha256 %x\n", files, words.Bytes(float64(len(archive))), sha256.Sum256(archive))
 			}
-			info("Uploading %d files (%s) to %s/%s …\n", files, humanBytes(len(archive)), tg.project.Name, tg.service.Service.Name)
+			info("Uploading %d files (%s) to %s/%s …\n", files, words.Bytes(float64(len(archive))), tg.project.Name, tg.service.Service.Name)
 			d, err := uploadArchive(ctx, tg, archive, message)
 			if err != nil {
 				return err
@@ -331,16 +332,6 @@ func walkFiles(dir string, honourIgnore bool) ([]string, error) {
 		return nil
 	})
 	return files, err
-}
-
-func humanBytes(n int) string {
-	switch {
-	case n > 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n > 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d B", n)
 }
 
 // followBuild streams a deployment's build and deploy logs until it reaches a final state.
@@ -653,7 +644,7 @@ func printHTTPLog(e httpLogEntry, asJSON bool) {
 		st = green(st)
 	}
 	fmt.Printf("%s %-6s %s %s %s %s\n", dim(e.TS.Local().Format("2006-01-02 15:04:05.000")), e.Method, st, e.Path,
-		dim(fmt.Sprintf("%.0fms %s", e.DurationMS, humanBytes(int(e.Bytes)))), dim(e.RequestID))
+		dim(fmt.Sprintf("%.0fms %s", e.DurationMS, words.Bytes(float64(int(e.Bytes))))), dim(e.RequestID))
 }
 
 // followHTTPLogs prints matching requests oldest first; when streaming it polls for new ones.
@@ -1165,7 +1156,7 @@ func backupCmd() *cobra.Command {
 		for _, b := range bs {
 			size, _ := b["sizeBytes"].(float64)
 			rows = append(rows, []string{fmt.Sprint(b["id"]), fmt.Sprint(b["kind"]), fmt.Sprint(b["trigger"]), statusColor(fmt.Sprint(b["status"])),
-				fmt.Sprint(b["offsiteStatus"]), humanBytes(int(size)), ago(fmt.Sprint(b["createdAt"]))})
+				fmt.Sprint(b["offsiteStatus"]), words.Bytes(float64(int(size))), ago(fmt.Sprint(b["createdAt"]))})
 		}
 		table(rows)
 		return nil
@@ -1186,7 +1177,7 @@ func backupCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(b)
 		}
-		fmt.Printf("Backup %s: %s (%s)\n", b["id"], b["status"], humanBytes(int(b["sizeBytes"].(float64))))
+		fmt.Printf("Backup %s: %s (%s)\n", b["id"], b["status"], words.Bytes(float64(int(b["sizeBytes"].(float64)))))
 		return nil
 	}}
 	create.Flags().BoolVar(&base, "base", false, "Physical base backup for point-in-time recovery (Postgres)")

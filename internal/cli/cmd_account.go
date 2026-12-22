@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 func loginCmd() *cobra.Command {
@@ -438,31 +440,30 @@ func unlinkCmd() *cobra.Command {
 func statusCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
-	c := &cobra.Command{Use: "status", Short: "Show the linked project's services and their state", RunE: func(cmd *cobra.Command, _ []string) error {
-		tg, err := resolve(cmd.Context(), t, false)
+	c := &cobra.Command{Use: "status", Short: "Show the linked project's services, and everything that needs you", RunE: func(cmd *cobra.Command, _ []string) error {
+		ctx := cmd.Context()
+		tg, err := resolve(ctx, t, false)
+		if errors.Is(err, errNotLinked) && t.environment == "" {
+			return installationStatus(ctx, asJSON)
+		}
 		if err != nil {
 			return err
 		}
-		svcs, err := tg.client.Canvas(cmd.Context(), tg.project.ID, tg.env.ID)
+		svcs, err := tg.client.Canvas(ctx, tg.project.ID, tg.env.ID)
 		if err != nil {
 			return err
 		}
+		needs := tg.client.Needs(ctx)
 		if asJSON {
-			return printJSON(map[string]any{"project": tg.project, "environment": tg.env, "services": svcs})
+			return printJSON(map[string]any{"project": tg.project, "environment": tg.env, "services": svcs, "needs": needs})
 		}
 		// Which server each service runs on: a person's Mac or a machine behind a router matters now.
 		servers := map[string]string{}
 		var ns []struct{ ID, Name string }
-		if tg.client.Do(cmd.Context(), http.MethodGet, "/nodes", nil, &ns) == nil && len(ns) > 1 {
+		if tg.client.Do(ctx, http.MethodGet, "/nodes", nil, &ns) == nil && len(ns) > 1 {
 			for _, n := range ns {
 				servers[n.ID] = n.Name
 			}
-		}
-		state := func(s CanvasService) string {
-			if s.Deployment == nil {
-				return "not deployed"
-			}
-			return s.Deployment.Status
 		}
 		server := func(s CanvasService) string {
 			if s.Deployment == nil {
@@ -485,7 +486,7 @@ func statusCmd() *cobra.Command {
 			head = append(head, "DOMAIN", "CPU", "MEMORY")
 			rows := [][]string{}
 			for _, s := range svcs {
-				row := []string{tui.Title.Render(s.Service.Name), tui.Status(state(s))}
+				row := []string{tui.Title.Render(s.Service.Name), tui.Word(s.word())}
 				if len(servers) > 0 {
 					row = append(row, tui.Muted.Render(server(s)))
 				}
@@ -493,31 +494,37 @@ func statusCmd() *cobra.Command {
 				if d := domain(s); d != "" {
 					dom = tui.Link.Render(d)
 				}
-				row = append(row, dom, fmt.Sprintf("%.1f%%", s.CPU), fmt.Sprintf("%.0f MB", s.MemoryMB))
+				row = append(row, dom, words.Percent(s.CPU), words.Bytes(s.MemoryMB*(1<<20)))
 				rows = append(rows, row)
 			}
 			show(tui.Header(tg.project.Name, tg.env.Name, hostOf(tg.client.URL)))
 			if len(rows) == 0 {
 				show(tui.Note("No services yet:", "servera up"))
-				return nil
+			} else {
+				show(tui.Table(head, rows))
 			}
-			show(tui.Table(head, rows))
+			if needs != nil {
+				show("\n" + needsScreen(needs, tg.project.ID, time.Now()))
+			}
 			return nil
 		}
 		fmt.Printf("Project: %s\nEnvironment: %s\n\n", tg.project.Name, tg.env.Name)
-		head := []string{"SERVICE", "STATUS"}
+		head := []string{"SERVICE", "STATE"}
 		if len(servers) > 0 {
 			head = append(head, "SERVER")
 		}
 		rows := [][]string{append(head, "DOMAIN", "CPU", "MEMORY")}
 		for _, s := range svcs {
-			row := []string{s.Service.Name, state(s)}
+			row := []string{s.Service.Name, s.word().Label}
 			if len(servers) > 0 {
 				row = append(row, server(s))
 			}
-			rows = append(rows, append(row, domain(s), fmt.Sprintf("%.1f%%", s.CPU), fmt.Sprintf("%.0f MB", s.MemoryMB)))
+			rows = append(rows, append(row, domain(s), words.Percent(s.CPU), words.Bytes(s.MemoryMB*(1<<20))))
 		}
 		table(rows)
+		if needs != nil {
+			fmt.Print("\n" + needsText(needs, tg.project.ID, time.Now()))
+		}
 		return nil
 	}}
 	addTargetFlags(c, &t, false)
@@ -525,25 +532,178 @@ func statusCmd() *cobra.Command {
 	return c
 }
 
+// installationStatus is `servera status` where no project is linked: the one list, on its own.
+func installationStatus(ctx context.Context, asJSON bool) error {
+	cl, err := apiClient()
+	if err != nil {
+		return err
+	}
+	needs := cl.Needs(ctx)
+	switch {
+	case needs == nil:
+		return errNotLinked
+	case asJSON:
+		return printJSON(map[string]any{"needs": needs})
+	case forPeople():
+		ui()
+		show(tui.Header("Servera", hostOf(cl.URL)))
+		show(needsScreen(needs, "", time.Now()))
+	default:
+		fmt.Print(needsText(needs, "", time.Now()))
+	}
+	return nil
+}
+
+// word is the service's state in words. A server from before the state sends a deployment's status.
+func (s CanvasService) word() words.Word {
+	if s.State.Is == "" {
+		is, doing := "none", ""
+		if s.Deployment != nil {
+			switch d := s.Deployment.Status; d {
+			case "active":
+				is = "online"
+			case "failed", "crashed":
+				is = "down"
+			case "removed":
+				is = "stopped"
+			default:
+				doing = d
+			}
+		}
+		return words.Service(is, doing, false)
+	}
+	return words.Service(s.State.Is, s.State.Doing, s.State.LastFailed)
+}
+
+// elsewhere counts the rows of other projects: in a linked directory they are named, not listed.
+func (n *Needs) elsewhere(project string) (here func(Need) bool, others string) {
+	here = func(r Need) bool { return project == "" || r.ProjectID == "" || r.ProjectID == project }
+	count := 0
+	for _, r := range n.Rows {
+		if !here(r) {
+			count++
+		}
+	}
+	if count == 0 {
+		return here, ""
+	}
+	return here, words.Count(count) + " more in other projects"
+}
+
+// needsScreen draws the one list (ADR 0101): what needs someone, or else what was checked. Rows keep
+// their number in the whole list, which `servera open` takes.
+func needsScreen(n *Needs, project string, now time.Time) string {
+	out := []string{tui.Word(words.Needs(n.State, n.Count))}
+	tone := map[string]string{"broken": "danger", "waiting": "warning"}
+	here, others := n.elsewhere(project)
+	for i, r := range n.Rows {
+		if !here(r) {
+			continue
+		}
+		facts := []string{}
+		if r.Where != "" {
+			facts = append(facts, r.Where)
+		}
+		facts = append(facts, words.Ago(r.Since, now))
+		at := fmt.Sprintf("%*d  ", len(fmt.Sprint(len(n.Rows))), i+1)
+		out = append(out, "", tui.Subtle.Render(at)+tui.Word(words.Word{Label: r.Title, Tone: tone[r.Rank]})+"  "+tui.Muted.Render(strings.Join(facts, " · ")))
+		if r.Detail != "" {
+			out = append(out, strings.Repeat(" ", len(at)+2)+tui.Muted.Render(r.Detail))
+		}
+	}
+	if others != "" {
+		out = append(out, "", tui.Muted.Render(others))
+	}
+	if len(n.Rows) > 0 {
+		out = append(out, "", tui.Note("Open one where it is fixed:", "servera open 1"))
+	}
+	if n.Count == 0 && len(n.Facts) > 0 {
+		out = append(out, "")
+		for _, f := range n.Facts {
+			mark := tui.Success.Render("✓")
+			if !f.Fresh {
+				mark = tui.Muted.Render("?")
+			}
+			out = append(out, mark+" "+tui.Text.Render(f.Text)+"  "+tui.Muted.Render(words.Ago(f.At, now)))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// needsText is the same for a script or an agent reading the command's output.
+func needsText(n *Needs, project string, now time.Time) string {
+	here, others := n.elsewhere(project)
+	out := words.Needs(n.State, n.Count).Label + "\n"
+	for _, r := range n.Rows {
+		if !here(r) {
+			continue
+		}
+		out += fmt.Sprintf("- [%s] %s", r.Rank, r.Title)
+		if r.Where != "" {
+			out += " (" + r.Where + ")"
+		}
+		out += ", " + words.Ago(r.Since, now) + "\n"
+		if r.Detail != "" {
+			out += "  " + r.Detail + "\n"
+		}
+		out += "  " + r.Action.Label + ": " + r.Action.URL + "\n"
+	}
+	if others != "" {
+		out += "- " + others + "\n"
+	}
+	for _, f := range n.Facts {
+		old := ""
+		if !f.Fresh {
+			old = " (checked " + words.Ago(f.At, now) + ")"
+		}
+		out += "- " + f.Text + old + "\n"
+	}
+	return out
+}
+
 func openCmd() *cobra.Command {
 	var t targetFlags
 	var printOnly bool
-	c := &cobra.Command{Use: "open", Short: "Open the project in the dashboard", RunE: func(cmd *cobra.Command, _ []string) error {
-		tg, err := resolve(cmd.Context(), t, false)
-		if err != nil {
-			return err
-		}
-		u := tg.cfg.URL + "/projects/" + tg.project.ID
-		if printOnly || !isTTY(os.Stdout) {
-			fmt.Println(u)
+	c := &cobra.Command{Use: "open [number]", Short: "Open the project in the dashboard, or a row of `servera status`", Args: cobra.MaximumNArgs(1),
+		Example: "  servera open      # the linked project\n  servera open 2    # where the second thing that needs you is fixed",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			u, err := pageToOpen(cmd.Context(), t, args)
+			if err != nil {
+				return err
+			}
+			if printOnly || !isTTY(os.Stdout) {
+				fmt.Println(u)
+				return nil
+			}
+			openBrowser(u)
 			return nil
-		}
-		openBrowser(u)
-		return nil
-	}}
+		}}
 	addTargetFlags(c, &t, false)
 	c.Flags().BoolVar(&printOnly, "print", false, "Print the URL instead of opening it")
 	return c
+}
+
+func pageToOpen(ctx context.Context, t targetFlags, args []string) (string, error) {
+	if len(args) == 0 {
+		tg, err := resolve(ctx, t, false)
+		if err != nil {
+			return "", err
+		}
+		return tg.cfg.URL + "/projects/" + tg.project.ID, nil
+	}
+	cl, err := apiClient()
+	if err != nil {
+		return "", err
+	}
+	needs := cl.Needs(ctx)
+	if needs == nil || len(needs.Rows) == 0 {
+		return "", errors.New("nothing needs you")
+	}
+	n, err := strconv.Atoi(args[0])
+	if err != nil || n < 1 || n > len(needs.Rows) {
+		return "", fmt.Errorf("give a number from 1 to %d, as `servera status` lists them", len(needs.Rows))
+	}
+	return needs.Rows[n-1].Action.URL, nil
 }
 
 func docsCmd() *cobra.Command {

@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- environments -----------------------------------------------------------------------------------
@@ -926,14 +927,5 @@ func ago(ts string) string {
 	if err != nil {
 		return ts
 	}
-	d := time.Since(t)
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	return words.Ago(t, time.Now())
 }

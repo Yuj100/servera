@@ -97,7 +97,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	var res protocol.VolumeTransferResult
 	src, ok := s.copyableNode(ctx, from)
 	if !ok {
-		return res, errors.New("the node holding the image is offline or cannot copy images")
+		return res, errors.New("the server holding the image is offline or cannot copy images")
 	}
 	dst, ok := s.copyableNode(ctx, to)
 	if !ok {

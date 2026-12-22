@@ -726,7 +726,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if base.NodeID != nil && *base.NodeID != node {
 		req.BaseLocation = "" // the local file is on another node: use the off-site copy
 		if req.BaseOffsite == nil {
-			return nsv, errors.New("the base backup is on another node and has no off-site copy; configure off-site storage or restore on that node")
+			return nsv, errors.New("the base backup is on another server and has no off-site copy; configure off-site storage or restore on that server")
 		}
 	}
 	if dep, err := s.store.ActiveDeployment(ctx, src.ID, envID); err == nil && dep.NodeID != nil && *dep.NodeID == node && sameCluster {

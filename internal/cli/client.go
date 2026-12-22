@@ -332,10 +332,16 @@ type CanvasService struct {
 		} `json:"deploy"`
 	} `json:"config"`
 	Deployment *Deployment `json:"deployment"`
-	Domains    []Domain    `json:"domains"`
-	CPU        float64     `json:"cpuPercent"`
-	MemoryMB   float64     `json:"memoryMB"`
-	Replicas   []struct {
+	// State is how it is (ADR 0101); empty from a server before it.
+	State struct {
+		Is         string `json:"is"`
+		Doing      string `json:"doing"`
+		LastFailed bool   `json:"lastFailed"`
+	} `json:"state"`
+	Domains  []Domain `json:"domains"`
+	CPU      float64  `json:"cpuPercent"`
+	MemoryMB float64  `json:"memoryMB"`
+	Replicas []struct {
 		Name     string `json:"name"`
 		State    string `json:"state"`
 		Restarts int    `json:"restarts"`
@@ -347,6 +353,45 @@ type LogLine struct {
 	Stream string    `json:"stream"`
 	Line   string    `json:"line"`
 	Source string    `json:"source,omitempty"`
+}
+
+// Needs is the one list of what needs a person, and what was checked (ADR 0101).
+type Needs struct {
+	State string     `json:"state"` // fine, needs or unknown
+	Count int        `json:"count"`
+	Rows  []Need     `json:"rows"`
+	Facts []NeedFact `json:"facts"`
+}
+
+type Need struct {
+	ID     string    `json:"id"`
+	Rank   string    `json:"rank"`
+	Title  string    `json:"title"`
+	Detail string    `json:"detail,omitempty"`
+	Where  string    `json:"where,omitempty"`
+	Since  time.Time `json:"since"`
+	// ProjectID is empty for a row about the installation.
+	ProjectID string `json:"projectId,omitempty"`
+	Action    struct {
+		Label string `json:"label"`
+		URL   string `json:"url"`
+	} `json:"action"`
+}
+
+type NeedFact struct {
+	ID    string    `json:"id"`
+	Text  string    `json:"text"`
+	At    time.Time `json:"at"`
+	Fresh bool      `json:"fresh"`
+}
+
+// Needs returns nil from a server that does not keep the list yet.
+func (c *Client) Needs(ctx context.Context) *Needs {
+	var out Needs
+	if c.Do(ctx, http.MethodGet, "/needs", nil, &out) != nil || out.State == "" {
+		return nil
+	}
+	return &out
 }
 
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {

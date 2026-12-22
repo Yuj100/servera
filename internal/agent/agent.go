@@ -488,6 +488,11 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data = a.access.Metrics(p)
 		}
+	case protocol.RequestHTTPSummary:
+		var p protocol.HTTPSummaryRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data = a.access.Summary(p)
+		}
 	case protocol.RequestLogs:
 		var p protocol.LogsRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {

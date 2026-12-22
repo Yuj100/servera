@@ -103,6 +103,9 @@ type target struct {
 	service *CanvasService
 }
 
+// errNotLinked: neither the directory nor a flag says which project is meant.
+var errNotLinked = errors.New("no linked project: run `servera link` or pass --project")
+
 // resolve finds the project, environment and (if needService) service from flags or the
 // directory's link. A single non-database service is chosen automatically.
 func resolve(ctx context.Context, t targetFlags, needService bool) (*target, error) {
@@ -125,7 +128,7 @@ func resolve(ctx context.Context, t targetFlags, needService bool) (*target, err
 	case linked:
 		out.project = Project{ID: link.ProjectID, Name: link.ProjectName}
 	default:
-		return nil, errors.New("no linked project: run `servera link` or pass --project")
+		return nil, errNotLinked
 	}
 	envRef := t.environment
 	if envRef == "" && linked && link.ProjectID == out.project.ID {

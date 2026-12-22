@@ -1,0 +1,61 @@
+# Is everything fine?
+
+Servera answers that question in one place. A dot and a few words stand at the end of the bar on every
+page, in the dashboard and the apps:
+
+| It says | It means |
+|---|---|
+| **All fine** | Nothing is broken, nothing waits for you, and all of it was checked in the last minutes |
+| **2 need you** | Two things are broken or will break without you |
+| **Cannot check** | Servera cannot say. A server does not answer, or a check is too old |
+
+Open it and you see the list. When it is empty you see what was checked instead: services, addresses,
+requests, backups and disks.
+
+## The list
+
+Every row is one thing that is true now: what it is, since when, and a button that leads to where it is
+fixed. When it is fixed, the row leaves by itself. There is nothing to mark as read.
+
+| Group | Examples | Counted |
+|---|---|---|
+| **Broken now** | A service is down. A server does not answer. An address does not open. One request in ten fails | yes |
+| **Waiting for you** | A disk that will be full within days. A backup that failed. A variable that points at nothing. A deploy from a fork that waits for approval | yes |
+| **Worth doing** | An update is ready. A database has a newer image. Your account has no second step | no |
+
+**Not Now** hides a suggestion for 30 days, only for you. What is broken, or stops a project from
+working, cannot be put aside.
+
+You see what concerns you: the projects you can open and, if you are an administrator, the servers and
+the installation.
+
+## What is watched
+
+| | How often |
+|---|---|
+| Services, servers, disks, memory, RAID and disk health | as it happens, at most 30 seconds later |
+| Requests that fail (5xx), per service | every 30 seconds: ten or more, and a tenth of all, in the last 10 minutes |
+| Your domains: the DNS record, the certificate and a connection | every 10 minutes |
+| Backups: each schedule, the off-site copy, the weekly test restore | when they run |
+| Disk space | a forecast from the last days, shown when a disk fills up within 14 days |
+| Alerts you set, cron jobs, webhooks and channels that do not deliver | as it happens |
+| Variables, image updates and old database versions | when a project changes, and every 10 minutes |
+
+Pull-request previews are left out: a preview that crashed is not your installation being down.
+
+Servera checks itself from the inside. If the line to your server is cut, it cannot tell you; the
+dashboard and the apps say **Cannot reach** then. To be woken when nobody is looking, add a
+[notification channel](alerts.md).
+
+## From a terminal, a script or an agent
+
+```bash
+servera status          # this project's services, then the list
+servera open 2          # opens where the second row is fixed
+servera status --json   # the same for a script: services and needs
+```
+
+Agents get it from the `get-status` tool ([MCP](mcp.md)). The API answers `GET /api/v1/needs`; the change
+stream says `needs` when it changed. `POST /api/v1/needs/snooze` is Not Now.
+
+Why it works this way: [ADR 0101](../adr/0101-one-state-one-list.md).

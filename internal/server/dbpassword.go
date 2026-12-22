@@ -114,7 +114,7 @@ func rotateCommand(template, newPassword string) ([]string, string) {
 // stdin, and returns its combined output and exit code.
 func (s *Server) execInDeployment(ctx context.Context, sv Service, dep Deployment, cmd []string, stdin string) (string, int, error) {
 	if dep.NodeID == nil {
-		return "", -1, errors.New("the deployment is not placed on a node")
+		return "", -1, errors.New("the deployment is not placed on a server")
 	}
 	var mu sync.Mutex
 	var out strings.Builder

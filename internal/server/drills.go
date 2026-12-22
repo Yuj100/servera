@@ -137,7 +137,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 		}
 		nodeID = online[0]
 	default:
-		return nil, errors.New("the node holding the backup is offline and there is no off-site copy")
+		return nil, errors.New("the server holding the backup is offline and there is no off-site copy")
 	}
 	image := ""
 	if dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil && dep.Image != "" {

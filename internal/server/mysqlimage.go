@@ -16,6 +16,7 @@ import (
 	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // MySQL and MariaDB databases (ADR 0027) upgrade in place: a newer server converts the data when
@@ -115,7 +116,7 @@ func (d *deployer) checkMySQLImage(ctx context.Context, dep *Deployment, cfg *mo
 	probe, err := d.srv.mysqlProbe(ctx, nodeID, protocol.MySQLProbeRequest{Image: dep.Image, Volume: vols[0].DockerName()})
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			d.logf(dep.ID, "build", "warning: %v; upgrade the node to have images checked before they replace a database", errProbeUnsupported)
+			d.logf(dep.ID, "build", "warning: %v; update the server to have images checked before they replace a database", errProbeUnsupported)
 			return nil
 		}
 		return fmt.Errorf("check the image: %w", err)
@@ -142,7 +143,7 @@ func (d *deployer) checkMySQLImage(ctx context.Context, dep *Deployment, cfg *mo
 	if err != nil {
 		return fmt.Errorf("the backup before the upgrade failed, so the database was not upgraded: %w. It keeps running as it is", err)
 	}
-	d.logf(dep.ID, "build", "Backed up (%s); upgrading", humanBytes(b.SizeBytes))
+	d.logf(dep.ID, "build", "Backed up (%s); upgrading", words.Bytes(float64(b.SizeBytes)))
 	return nil
 }
 

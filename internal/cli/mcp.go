@@ -25,6 +25,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/docs"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // The MCP server mirrors the tools of Railway's MCP server so agents that know one can drive
@@ -271,7 +272,7 @@ func NewMCPServer() *mcp.Server {
 		return out, nil
 	}, readOnly)
 
-	tool(s, "environment-status", "Deployment status of every service in an environment.", func(ctx context.Context, in projectIn) (any, error) {
+	tool(s, "environment-status", "How every service in an environment is: its state in words (Online, Down, Building…), and its latest deployment's status and reason.", func(ctx context.Context, in projectIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
@@ -281,12 +282,12 @@ func NewMCPServer() *mcp.Server {
 			return nil, err
 		}
 		type st struct {
-			Service, Kind, Status, Detail, DeploymentID string
-			Domains                                     []string
+			Service, Kind, State, Status, Detail, DeploymentID string
+			Domains                                            []string
 		}
 		out := []st{}
 		for _, sv := range svcs {
-			x := st{Service: sv.Service.Name, Kind: sv.Service.Kind, Status: "not deployed"}
+			x := st{Service: sv.Service.Name, Kind: sv.Service.Kind, State: sv.word().Label, Status: "not deployed"}
 			if d := sv.Deployment; d != nil {
 				x.Status, x.Detail, x.DeploymentID = d.Status, d.StatusDetail, d.ID
 			}
@@ -1223,7 +1224,7 @@ func NewMCPServer() *mcp.Server {
 		return nil, fmt.Errorf("node %q not found", in.Node)
 	})
 
-	tool(s, "get-status", "Health of the installation: control plane reachability and node status.", func(ctx context.Context, _ empty) (any, error) {
+	tool(s, "get-status", "Is everything fine? Everything that needs a person (what is broken now, what will break, what is worth doing), each with since when and where it is fixed; what was checked and when; and the servers. Start here when asked how things are.", func(ctx context.Context, _ empty) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
@@ -1235,6 +1236,9 @@ func NewMCPServer() *mcp.Server {
 		} else {
 			resp.Body.Close()
 			out["controlPlane"] = resp.Status
+		}
+		if n := cl.Needs(ctx); n != nil {
+			out["state"], out["needs"], out["facts"] = words.Needs(n.State, n.Count).Label, n.Rows, n.Facts
 		}
 		var ns []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/nodes", nil, &ns); err == nil {

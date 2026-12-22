@@ -1,0 +1,101 @@
+package server
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/protocol"
+)
+
+// "All fine" is said only when nothing needs a person and everything was checked recently.
+func TestNeedsListState(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	mine, theirs, me, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	member := needsViewer{user: me, projects: map[uuid.UUID]string{mine: "member"}, snoozed: map[string]bool{}}
+	admin := needsViewer{user: me, admin: true, projects: map[uuid.UUID]string{mine: "admin", theirs: "admin"}, snoozed: map[string]bool{"idea": true, "down": true}}
+	newest := now.Add(-2 * time.Hour)
+	snap := func(rows ...Need) *needsSnapshot {
+		return &needsSnapshot{at: now.Add(-10 * time.Second), rows: rows,
+			services:  map[uuid.UUID][2]int{mine: {3, 3}, theirs: {1, 2}},
+			addresses: []addressSeen{{mine, true, now.Add(-9 * time.Minute)}, {mine, true, now.Add(-time.Minute)}, {theirs, false, now.Add(-time.Minute)}},
+			traffic:   map[uuid.UUID]protocol.HTTPSummary{mine: {Requests: 14310, Failed: 2}},
+			trafficAt: now.Add(-10 * time.Second),
+			backups:   map[uuid.UUID]projectBackups{mine: {databases: 1, newest: &newest}},
+			disks:     []diskForecast{{name: "home"}}, disksAt: now.Add(-5 * time.Minute)}
+	}
+	row := func(id, rank string, set func(*Need)) Need {
+		n := Need{ID: id, Rank: rank, Title: id}
+		if set != nil {
+			set(&n)
+		}
+		return n
+	}
+	in := func(p uuid.UUID) func(*Need) { return func(n *Need) { n.ProjectID = &p } }
+
+	for name, c := range map[string]struct {
+		snap   *needsSnapshot
+		viewer needsViewer
+		state  string
+		count  int
+		rows   int
+	}{
+		"nothing":                         {snap(), member, "fine", 0, 0},
+		"something is down":               {snap(row("down", needBroken, in(mine))), member, "needs", 1, 1},
+		"another workspace's trouble":     {snap(row("down", needBroken, in(theirs))), member, "fine", 0, 0},
+		"an idea is not counted":          {snap(row("idea", needIdea, in(mine))), member, "fine", 0, 1},
+		"the installation, for a member":  {snap(row("disk", needWaiting, func(n *Need) { n.adminOnly = true })), member, "fine", 0, 0},
+		"the installation, for its admin": {snap(row("disk", needWaiting, func(n *Need) { n.adminOnly = true })), admin, "needs", 1, 1},
+		"an approval, for a member":       {snap(row("pr", needWaiting, func(n *Need) { in(mine)(n); n.projectAdm = true })), member, "fine", 0, 0},
+		"an approval, for its admin":      {snap(row("pr", needWaiting, func(n *Need) { in(mine)(n); n.projectAdm = true })), admin, "needs", 1, 1},
+		"the server says it better":       {snap(row("away", needBroken, func(n *Need) { in(mine)(n); n.notAdmin = true })), admin, "fine", 0, 0},
+		"somebody else's account":         {snap(row("two-step", needIdea, func(n *Need) { n.user = &other })), admin, "fine", 0, 0},
+		"hidden for a month":              {snap(row("idea", needIdea, func(n *Need) { in(mine)(n); n.Snoozable = true })), admin, "fine", 0, 0},
+		"what is broken cannot be hidden": {snap(row("down", needBroken, in(mine))), admin, "needs", 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := c.snap.listFor(c.viewer, now)
+			if got.State != c.state || got.Count != c.count || len(got.Rows) != c.rows {
+				t.Errorf("%s, count %d, %d rows; want %s, %d, %d", got.State, got.Count, len(got.Rows), c.state, c.count, c.rows)
+			}
+		})
+	}
+
+	facts := func(l NeedsList) map[string]string {
+		out := map[string]string{}
+		for _, f := range l.Facts {
+			out[f.ID] = f.Text
+		}
+		return out
+	}
+	want := map[string]string{"services": "All 3 services online", "addresses": "All 2 addresses answer",
+		"requests": "2 of 14,310 requests in the last hour failed", "backups": "Newest backup 2 hr ago"}
+	got := facts(snap().listFor(member, now))
+	if len(got) != len(want) {
+		t.Errorf("facts %v, want %v", got, want)
+	}
+	for id, text := range want {
+		if got[id] != text {
+			t.Errorf("%s: %q, want %q", id, got[id], text)
+		}
+	}
+	all := facts(snap().listFor(admin, now))
+	if all["services"] != "4 of 5 services online" || all["addresses"] != "2 of 3 addresses answer" || all["disks"] != "No disk fills up within a month" {
+		t.Errorf("an administrator's facts: %v", all)
+	}
+
+	// One old fact is enough not to say it, and so is a list nobody has worked out for a while.
+	old := snap()
+	old.addresses[0].at = now.Add(-time.Hour)
+	if got := old.listFor(member, now); got.State != needsUnknown {
+		t.Errorf("with an old fact: %s, want unknown", got.State)
+	}
+	if got := snap().listFor(member, now.Add(10*time.Minute)); got.State != needsUnknown {
+		t.Errorf("with an old list: %s, want unknown", got.State)
+	}
+	// Nothing is installed yet: that is fine too, and nothing is claimed.
+	if got := (&needsSnapshot{at: now}).listFor(member, now); got.State != needsFine || len(got.Facts) != 0 {
+		t.Errorf("an empty installation: %s with %v", got.State, got.Facts)
+	}
+}

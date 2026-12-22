@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // process is a few steps redrawn in place while they run, and the lines the current one prints
@@ -159,7 +160,7 @@ func upForPeople(ctx context.Context, tg *target, dir, message string, honourIgn
 		return err
 	}
 	p.label(0, "Packed")
-	p.detail(0, fmt.Sprintf("%s, %s", plural(files, "file"), humanBytes(len(archive))))
+	p.detail(0, fmt.Sprintf("%s, %s", plural(files, "file"), words.Bytes(float64(len(archive)))))
 	p.at(1, "")
 	d, err := uploadArchive(ctx, tg, archive, message)
 	if err != nil {

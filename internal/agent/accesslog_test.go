@@ -93,3 +93,28 @@ func TestAccessLogWildcardAndPrune(t *testing.T) {
 		t.Fatalf("expected 0 recent rings after pruning removed services, got %d", remaining)
 	}
 }
+
+// The summary counts a service's requests over the whole span and over its last minutes, and leaves
+// out a service nobody visited.
+func TestAccessLogSummary(t *testing.T) {
+	a := NewAccessLog("", nil)
+	a.SetRoutes([]protocol.Route{{Host: "busy.example.com", ServiceID: "busy", EnvironmentID: "env"}, {Host: "quiet.example.com", ServiceID: "quiet", EnvironmentID: "env"}})
+	now := time.Now()
+	visit := func(host string, status, times int, ago time.Duration) {
+		for range times {
+			a.ingest([]byte(fmt.Sprintf(`{"ts":%d,"request":{"host":%q,"method":"GET","uri":"/"},"duration":0.01,"status":%d}`, now.Add(-ago).Unix(), host, status)))
+		}
+	}
+	visit("busy.example.com", 200, 5, 3*time.Hour)
+	visit("busy.example.com", 200, 49, 40*time.Minute)
+	visit("busy.example.com", 500, 1, 40*time.Minute)
+	visit("busy.example.com", 500, 9, time.Minute)
+	visit("busy.example.com", 404, 1, time.Minute)
+	visit("quiet.example.com", 200, 3, 3*time.Hour)
+
+	got := a.Summary(protocol.HTTPSummaryRequest{Since: now.Add(-time.Hour), RecentSince: now.Add(-5 * time.Minute)})
+	want := protocol.HTTPSummary{ServiceID: "busy", EnvironmentID: "env", Requests: 60, Failed: 10, RecentRequests: 10, RecentFailed: 9}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("summary = %+v, want only %+v", got, want)
+	}
+}

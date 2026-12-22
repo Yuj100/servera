@@ -72,7 +72,7 @@ func (s *Server) checkNodes(ctx context.Context, rc *recovery) {
 			// Whether the node was lost is the alert's stored state, not this process's memory: a
 			// control plane restarted while a node was away must still close the alert when it
 			// returns (setPlatformAlert does nothing when the alert is not raised).
-			back := fmt.Sprintf("🟢 Node %s is back. The services that moved away stay where they run now; it removed its old copies of them.", n.Name)
+			back := fmt.Sprintf("🟢 %s is back. The services that moved away stay where they run now; it removed its old copies of them.", n.Name)
 			if !n.Public {
 				back = fmt.Sprintf("🟢 %s is back, and the services on it run again.", n.Name) // nothing moved off it (ADR 0085)
 			}
@@ -200,12 +200,12 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 	rc.mu.Unlock()
 	s.log.Warn("node lost", "node", lost.Name, "moved", len(moved), "with volumes", len(stuck), "failed", len(failed))
 	var b strings.Builder
-	fmt.Fprintf(&b, "🔴 Node %s is lost: disconnected for more than %s.", lost.Name, s.cfg.NodeLostAfter)
+	fmt.Fprintf(&b, "🔴 %s is lost: disconnected for more than %s.", lost.Name, s.cfg.NodeLostAfter)
 	if len(moved) > 0 {
 		fmt.Fprintf(&b, "\nRunning again elsewhere: %s.", strings.Join(moved, ", "))
 	}
 	if len(stuck) > 0 {
-		fmt.Fprintf(&b, "\nStill down, their data is on that node: %s. Bring the node back, or restore their latest backup on another node.", strings.Join(stuck, ", "))
+		fmt.Fprintf(&b, "\nStill down, their data is on that server: %s. Bring the server back, or restore their latest backup on another one.", strings.Join(stuck, ", "))
 	}
 	if len(failed) > 0 {
 		fmt.Fprintf(&b, "\nCould not be moved: %s.", strings.Join(failed, "; "))

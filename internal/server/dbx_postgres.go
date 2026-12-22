@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Postgres for the database browser: every request is one psql script fed on stdin, read-only
@@ -715,7 +717,7 @@ func pgFindings(h *PGHealth) []Finding {
 			title = "1 index is never used"
 		}
 		out = append(out, Finding{Level: "info", Title: title,
-			Detail: fmt.Sprintf("%s that every write still maintains. Check before dropping: an index used rarely (monthly reports) shows here too.", humanBytes(bytes))})
+			Detail: fmt.Sprintf("%s that every write still maintains. Check before dropping: an index used rarely (monthly reports) shows here too.", words.Bytes(float64(bytes)))})
 	}
 	if !h.StatementsInstalled || !strings.Contains(h.Preload, "pg_stat_statements") {
 		out = append(out, Finding{Level: "info", Title: "Query statistics are off",
@@ -742,18 +744,6 @@ func humanSeconds(s int64) string {
 		return fmt.Sprintf("%d minutes", s/60)
 	}
 	return fmt.Sprintf("%d hours", s/3600)
-}
-
-func humanBytes(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
-	}
-	return fmt.Sprintf("%d bytes", n)
 }
 
 // ---- actions and extensions -----------------------------------------------------------------------

@@ -1,0 +1,774 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/robfig/cron/v3"
+
+	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
+)
+
+// What needs a person (ADR 0101): one function per source, each adding rows. A row says one thing
+// in one sentence and carries the button that leads to where it ends; what has no such button is
+// not a row.
+
+// needScope is what rows are written with: the names of things, and which environments count.
+type needScope struct {
+	now      time.Time
+	projects map[uuid.UUID]Project
+	services map[uuid.UUID]Service
+	envs     map[uuid.UUID]needEnvironment
+	live     map[uuid.UUID]int // project: environments that are not a pull request's preview
+}
+
+type needEnvironment struct {
+	id, project uuid.UUID
+	name        string
+	preview     bool
+}
+
+// where names a project, and the environment when there is more than one to mix up.
+func (sc *needScope) where(env uuid.UUID) string {
+	e := sc.envs[env]
+	p := sc.projects[e.project].Name
+	if sc.live[e.project] > 1 {
+		return p + " · " + e.name
+	}
+	return p
+}
+
+// counts reports whether an environment's troubles belong on the list: a pull request's preview is
+// its author's concern, and is reported on the pull request.
+func (sc *needScope) counts(env uuid.UUID) bool {
+	e, ok := sc.envs[env]
+	return ok && !e.preview
+}
+
+// service starts a row about a service: its kind, its place in the list and the screen it opens.
+func (sc *needScope) service(kind, rank, title string, service, env uuid.UUID, a NeedAction) Need {
+	project := sc.envs[env].project
+	if a.Place == "" {
+		a.Place = "service"
+	}
+	a.ProjectID, a.EnvironmentID, a.ServiceID = &project, &env, &service
+	return Need{ID: kind + ":" + service.String() + ":" + env.String(), Rank: rank, Title: title, Where: sc.where(env), ProjectID: &project, Action: a}
+}
+
+func (s *Server) needScope(ctx context.Context) (*needScope, error) {
+	sc := &needScope{now: time.Now(), projects: map[uuid.UUID]Project{}, services: map[uuid.UUID]Service{}, envs: map[uuid.UUID]needEnvironment{}, live: map[uuid.UUID]int{}}
+	rows, err := s.store.db.Query(ctx, `SELECT id, workspace_id, name, slug FROM projects WHERE deleted_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	var p Project
+	if _, err := pgx.ForEachRow(rows, []any{&p.ID, &p.WorkspaceID, &p.Name, &p.Slug}, func() error { sc.projects[p.ID] = p; return nil }); err != nil {
+		return nil, err
+	}
+	rows, err = s.store.db.Query(ctx, `SELECT id, project_id, name, kind, template FROM services WHERE deleted_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	var sv Service
+	if _, err := pgx.ForEachRow(rows, []any{&sv.ID, &sv.ProjectID, &sv.Name, &sv.Kind, &sv.Template}, func() error { sc.services[sv.ID] = sv; return nil }); err != nil {
+		return nil, err
+	}
+	rows, err = s.store.db.Query(ctx, `SELECT e.id, e.project_id, e.name, EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = e.id)
+		FROM environments e JOIN projects p ON p.id = e.project_id AND p.deleted_at IS NULL WHERE e.deleted_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	var e needEnvironment
+	_, err = pgx.ForEachRow(rows, []any{&e.id, &e.project, &e.name, &e.preview}, func() error {
+		sc.envs[e.id] = e
+		if !e.preview {
+			sc.live[e.project]++
+		}
+		return nil
+	})
+	return sc, err
+}
+
+// lookForNeeds asks every source once.
+func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
+	sc, err := s.needScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := &needsSnapshot{at: sc.now, services: map[uuid.UUID][2]int{}, traffic: map[uuid.UUID]protocol.HTTPSummary{}, backups: map[uuid.UUID]projectBackups{}}
+	for _, source := range []func(context.Context, *needScope, *needsSnapshot) error{
+		s.serviceNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
+	} {
+		if err := source(ctx, sc, snap); err != nil {
+			return nil, err
+		}
+	}
+	for i := range snap.rows {
+		snap.rows[i].Action.URL = s.needURL(snap.rows[i].Action)
+	}
+	return snap, nil
+}
+
+// serviceNeeds: services that are down, whose last deploy failed, or whose server is away.
+func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	states, err := s.instanceStates(ctx, nil)
+	if err != nil {
+		return err
+	}
+	type place struct{ project, env uuid.UUID }
+	away := map[place][]string{}
+	for _, n := range states {
+		if !sc.counts(n.EnvironmentID) || n.State.Is == isNone {
+			continue
+		}
+		c := snap.services[n.ProjectID]
+		if n.State.serves() {
+			c[0]++
+		}
+		if n.State.Is != isStopped {
+			c[1]++
+		}
+		snap.services[n.ProjectID] = c
+		name := sc.services[n.ServiceID].Name
+		var row Need
+		switch {
+		case n.State.Is == isUnknown:
+			k := place{n.ProjectID, n.EnvironmentID}
+			away[k] = append(away[k], name)
+			continue
+		case n.State.Doing != "": // a newer deployment is on its way: it decides
+			continue
+		case n.State.Is == isDown:
+			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
+			row.Detail = asSentence(firstSentence(n.Reason))
+		case n.State.LastFailed:
+			row = sc.service("deploy-failed", needWaiting, "The last deploy of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
+			row.Detail = "The version before it is still online."
+		default:
+			continue
+		}
+		if n.FailedAt != nil {
+			row.Since = *n.FailedAt
+		}
+		snap.rows = append(snap.rows, row)
+	}
+	for k, names := range away {
+		title := names[0] + " cannot be reached"
+		if len(names) > 1 {
+			title = words.Plural(len(names), "service", "services") + " cannot be reached"
+		}
+		p, e := k.project, k.env
+		snap.rows = append(snap.rows, Need{ID: "unreachable:" + e.String(), Rank: needBroken, Title: title, Detail: "The server they run on does not answer.",
+			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
+	}
+	return nil
+}
+
+// certSoon is how close to its end a certificate has to be before it is a row. The edge renews one
+// thirty days before it ends, so one this old means that renewing fails.
+const certSoon = 14 * 24 * time.Hour
+
+// addressNeeds: own domains that lead nowhere, or whose certificate is not renewed. The domain that
+// was reached once and is not any more is broken; one that never was waits to be set up.
+func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	rows, err := s.store.db.Query(ctx, `SELECT `+domainCols+` FROM domains`)
+	if err != nil {
+		return err
+	}
+	domains, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Domain, error) { return scanDomain(r) })
+	if err != nil {
+		return err
+	}
+	for _, d := range domains {
+		if !sc.counts(d.EnvironmentID) || d.DNS.State == DNSLocal || d.DNS.CheckedAt == nil {
+			continue
+		}
+		snap.addresses = append(snap.addresses, addressSeen{project: sc.envs[d.EnvironmentID].project, live: d.DNS.State == DNSLive, at: *d.DNS.CheckedAt})
+		if d.Kind != "custom" {
+			continue
+		}
+		open := NeedAction{Label: "Open Domain", Tab: "settings", Section: "networking", Target: d.Hostname}
+		var title, detail, rank string
+		switch {
+		case d.DNS.State == DNSLive && d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(sc.now) < certSoon:
+			rank, title = needWaiting, d.Hostname+"'s certificate is not renewing"
+			detail = "It ends " + d.DNS.CertExpiresAt.UTC().Format("2 January") + ". After that, browsers warn everyone who opens it."
+		case d.DNS.State == DNSReady && sc.now.Sub(d.CreatedAt) > time.Hour:
+			rank, title = needWaiting, d.Hostname+" has no certificate yet"
+			detail = "It points here, but https does not work until one is issued."
+		case d.DNS.State == DNSMissing, d.DNS.State == DNSElsewhere:
+			rank, open.Label = needWaiting, "Set Up"
+			title = d.Hostname + " does not lead here yet"
+			detail = "Create the DNS record shown in its settings."
+			if d.DNS.CertExpiresAt != nil {
+				rank, title = needBroken, d.Hostname+" does not lead here any more"
+				detail = "Its DNS record was removed."
+				if d.DNS.State == DNSElsewhere {
+					detail = "Its DNS record points somewhere else."
+				}
+			} else if d.DNS.Provider != "" {
+				title = d.Hostname + " still points at " + d.DNS.Provider
+			}
+		default:
+			continue // working, still being looked at, or behind a proxy nobody can see through
+		}
+		row := sc.service("domain", rank, title, d.ServiceID, d.EnvironmentID, open)
+		row.ID, row.Detail = "domain:"+d.ID.String(), detail
+		snap.rows = append(snap.rows, row)
+	}
+	return nil
+}
+
+const (
+	recentRequests    = 10 * time.Minute
+	failingRequests   = 10  // fewer failures than this in recentRequests are not a row
+	failingShare      = 0.1 // nor is a smaller share
+	requestsNeedNodes = 5 * time.Second
+)
+
+// requestNeeds: services that answer visitors with errors. It asks every server for its counts; one
+// that runs an older version, without them, is left out.
+func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	ctx, cancel := context.WithTimeout(ctx, requestsNeedNodes)
+	defer cancel()
+	answers, _ := s.askAllNodes(ctx, protocol.RequestHTTPSummary, protocol.HTTPSummaryRequest{Since: sc.now.Add(-time.Hour), RecentSince: sc.now.Add(-recentRequests)})
+	type target struct{ service, env uuid.UUID }
+	sums := map[target]protocol.HTTPSummary{}
+	for _, raw := range answers {
+		var list []protocol.HTTPSummary
+		if json.Unmarshal(raw, &list) != nil {
+			continue
+		}
+		snap.trafficAt = sc.now
+		for _, h := range list {
+			sid, err1 := uuid.Parse(h.ServiceID)
+			eid, err2 := uuid.Parse(h.EnvironmentID)
+			if err1 != nil || err2 != nil || !sc.counts(eid) {
+				continue
+			}
+			k := target{sid, eid}
+			sums[k] = addSummary(sums[k], h)
+			p := sc.envs[eid].project
+			snap.traffic[p] = addSummary(snap.traffic[p], h)
+		}
+	}
+	for k, h := range sums {
+		if h.RecentFailed < failingRequests || float64(h.RecentFailed) < failingShare*float64(h.RecentRequests) {
+			continue
+		}
+		name := sc.services[k.service].Name
+		if name == "" {
+			continue
+		}
+		row := sc.service("requests", needBroken, "Requests to "+name+" fail", k.service, k.env, NeedAction{Label: "See Requests", Tab: "logs", Section: "http", Target: "5xx"})
+		row.Detail = fmt.Sprintf("%s of %s in the last 10 minutes.", words.Count(h.RecentFailed), words.Plural(h.RecentRequests, "request", "requests"))
+		snap.rows = append(snap.rows, row)
+	}
+	return nil
+}
+
+func addSummary(a, b protocol.HTTPSummary) protocol.HTTPSummary {
+	a.Requests += b.Requests
+	a.Failed += b.Failed
+	a.RecentRequests += b.RecentRequests
+	a.RecentFailed += b.RecentFailed
+	return a
+}
+
+// backupNeeds: backups that fail or stopped coming, and backups that could not be restored.
+func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, sv.kind = 'database' AND sv.standby_of IS NULL, coalesce(i.config->'backup'->>'schedule', ''),
+		EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'),
+		good.at, coalesce(last.status, ''), coalesce(last.status_detail, ''), last.at,
+		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at
+		FROM service_instances i JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
+		LEFT JOIN LATERAL (SELECT max(coalesce(finished_at, created_at)) AS at FROM backups b
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status = 'succeeded') good ON true
+		LEFT JOIN LATERAL (SELECT status, status_detail, coalesce(finished_at, created_at) AS at FROM backups b
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status IN ('succeeded', 'failed')
+			ORDER BY created_at DESC LIMIT 1) last ON true
+		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at,
+			(SELECT max(finished_at) FROM restore_drills g WHERE g.service_id = i.service_id AND g.environment_id = i.environment_id AND g.status = 'succeeded') AS passed
+			FROM restore_drills r WHERE r.service_id = i.service_id AND r.environment_id = i.environment_id AND r.status <> 'running'
+			ORDER BY started_at DESC LIMIT 1) drill ON true`)
+	if err != nil {
+		return err
+	}
+	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+	var service, env uuid.UUID
+	var database, live bool
+	var schedule, last, lastDetail, drill, drillDetail string
+	var goodAt, lastAt, passedAt, drillAt *time.Time
+	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt}, func() error {
+		if !sc.counts(env) {
+			return nil
+		}
+		project := sc.envs[env].project
+		b := snap.backups[project]
+		if database && live {
+			b.databases++
+		}
+		b.newest, b.drill = later(b.newest, goodAt), later(b.drill, passedAt)
+		snap.backups[project] = b
+		name := sc.services[service].Name
+		open := NeedAction{Label: "Open Backups", Tab: "backups"}
+		switch {
+		case last == "failed":
+			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
+			row.Detail, row.Since = asSentence(firstSentence(lastDetail)), *lastAt
+			snap.rows = append(snap.rows, row)
+		case schedule != "" && live && goodAt != nil:
+			// Two runs in a row that never happened: the scheduler, or the server, was not there.
+			if sch, err := parser.Parse(schedule); err == nil && sch.Next(sch.Next(goodAt.UTC())).Add(2*time.Hour).Before(sc.now) {
+				row := sc.service("backup-late", needWaiting, "The last backup of "+name+" is from "+words.Ago(*goodAt, sc.now), service, env, open)
+				row.Since = sch.Next(goodAt.UTC())
+				snap.rows = append(snap.rows, row)
+			}
+		}
+		if drill == "failed" {
+			row := sc.service("drill-failed", needWaiting, "The last test restore of "+name+" failed", service, env, open)
+			row.Detail, row.Since = asSentence(firstSentence(drillDetail)), *drillAt
+			snap.rows = append(snap.rows, row)
+		}
+		return nil
+	})
+	return err
+}
+
+func later(a, b *time.Time) *time.Time {
+	if a == nil || b != nil && b.After(*a) {
+		if b == nil {
+			return nil
+		}
+		t := *b
+		return &t
+	}
+	return a
+}
+
+// watchNeeds: what people asked Servera to watch (monitors), scheduled jobs whose last run failed,
+// webhooks that take nothing, and pull requests that wait for an approval.
+func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	rows, err := s.store.db.Query(ctx, `SELECT `+monitorCols+` FROM monitors WHERE enabled AND state = 'alerting'`)
+	if err != nil {
+		return err
+	}
+	monitors, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Monitor, error) { return scanMonitor(r) })
+	if err != nil {
+		return err
+	}
+	for _, m := range monitors {
+		if !sc.counts(m.EnvironmentID) {
+			continue
+		}
+		row := sc.service("monitor", needWaiting, m.Name, m.ServiceID, m.EnvironmentID, NeedAction{Label: "Open Health", Place: "health"})
+		row.ID = "monitor:" + m.ID.String()
+		if m.LastValue != nil {
+			row.Detail = fmt.Sprintf("%s is at %s.", sc.services[m.ServiceID].Name, metricText(m.Metric, *m.LastValue))
+		}
+		if m.StateChangedAt != nil {
+			row.Since = *m.StateChangedAt
+		}
+		snap.rows = append(snap.rows, row)
+	}
+
+	rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (r.service_id, r.environment_id) r.service_id, r.environment_id, r.status, coalesce(r.finished_at, r.started_at)
+		FROM cron_runs r JOIN service_instances i ON i.service_id = r.service_id AND i.environment_id = r.environment_id
+			AND coalesce(i.config->'deploy'->>'cronSchedule', '') <> ''
+		JOIN services sv ON sv.id = r.service_id AND sv.deleted_at IS NULL
+		WHERE r.status IN ('succeeded', 'failed') ORDER BY r.service_id, r.environment_id, r.started_at DESC`)
+	if err != nil {
+		return err
+	}
+	var service, env, id, project uuid.UUID
+	var status, text string
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&service, &env, &status, &at}, func() error {
+		if status == cronFailed && sc.counts(env) {
+			row := sc.service("cron", needWaiting, "The last run of "+sc.services[service].Name+" failed", service, env, NeedAction{Label: "See Run", Tab: "deployments", Section: "runs"})
+			row.Since = at
+			snap.rows = append(snap.rows, row)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	rows, err = s.store.db.Query(ctx, `SELECT id, project_id, url_hint, coalesce(last_delivery_at, updated_at) FROM webhooks WHERE enabled AND last_error <> ''`)
+	if err != nil {
+		return err
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &project, &text, &at}, func() error {
+		if p, ok := sc.projects[project]; ok {
+			pid := project
+			snap.rows = append(snap.rows, Need{ID: "webhook:" + id.String(), Rank: needWaiting, Title: "A webhook does not take messages", Detail: text, Where: p.Name, Since: at,
+				ProjectID: &pid, projectAdm: true, Action: NeedAction{Label: "Open Webhooks", Place: "project", Section: "webhooks", ProjectID: &pid}})
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	var number int
+	var author string
+	rows, err = s.store.db.Query(ctx, `SELECT id, project_id, number, title, author, updated_at FROM previews WHERE state IN ('fork', 'approval')`)
+	if err != nil {
+		return err
+	}
+	_, err = pgx.ForEachRow(rows, []any{&id, &project, &number, &text, &author, &at}, func() error {
+		if p, ok := sc.projects[project]; ok {
+			pid := project
+			snap.rows = append(snap.rows, Need{ID: "preview:" + id.String(), Rank: needWaiting, Title: fmt.Sprintf("Pull request #%d waits for your approval", number),
+				Detail: fmt.Sprintf("%s, by %s. Its code runs only after you allow it.", text, author), Where: p.Name, ProjectID: &pid, projectAdm: true,
+				Action: NeedAction{Label: "Review", Place: "previews", ProjectID: &pid}})
+		}
+		return nil
+	})
+	return err
+}
+
+// metricText writes a monitor's value with its unit.
+func metricText(metric string, v float64) string {
+	switch metric {
+	case "cpu_percent":
+		return fmt.Sprintf("%.0f%% CPU", v)
+	case "memory_mb":
+		return fmt.Sprintf("%.0f MB of memory", v)
+	case "memory_percent":
+		return fmt.Sprintf("%.0f%% of its memory", v)
+	case "restarts":
+		return words.Plural(int(v), "restart", "restarts")
+	case "http_error_rate":
+		return fmt.Sprintf("%.1f%% failed requests", v)
+	case "http_p95_ms":
+		return fmt.Sprintf("%.0f ms for 95%% of requests", v)
+	}
+	return fmt.Sprintf("%.0f requests a minute", v)
+}
+
+// attentionNeeds: what a service's settings say needs someone (attention.go). Reading them opens a
+// project's variables, so a project is read again only after a change in it, or every ten minutes.
+func (s *Server) attentionNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	s.needs.mu.Lock()
+	dirty := s.needs.dirty
+	s.needs.dirty = nil
+	if s.needs.attention == nil {
+		s.needs.attention = map[uuid.UUID]projectAttention{}
+	}
+	for id := range s.needs.attention {
+		if _, ok := sc.projects[id]; !ok {
+			delete(s.needs.attention, id)
+		}
+	}
+	s.needs.mu.Unlock()
+	for id, p := range sc.projects {
+		s.needs.mu.Lock()
+		have, ok := s.needs.attention[id]
+		s.needs.mu.Unlock()
+		if !ok || dirty[id] || sc.now.Sub(have.at) > attentionEvery {
+			have = projectAttention{at: sc.now}
+			for env, e := range sc.envs {
+				if e.project != id || e.preview {
+					continue
+				}
+				list, _, _, err := s.environmentServices(ctx, p, env)
+				if err != nil {
+					s.log.Warn("needs: read a project's settings", "project", id, "err", err)
+					continue
+				}
+				for _, n := range list {
+					have.rows = append(have.rows, attentionRows(sc, n, env)...)
+				}
+			}
+			s.needs.mu.Lock()
+			s.needs.attention[id] = have
+			s.needs.mu.Unlock()
+		}
+		snap.rows = append(snap.rows, have.rows...)
+	}
+	return nil
+}
+
+func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
+	var out []Need
+	seen := map[string]int{}
+	for _, a := range n.Attention {
+		rank, label := needIdea, "Open Settings"
+		title := a.Title
+		switch a.Kind {
+		case "domain":
+			continue // addressNeeds
+		case "variables":
+			rank, label = needWaiting, "Open Variables"
+			title += " in " + n.Service.Name
+		case "source":
+			title, label = n.Service.Name+" has nothing to run yet", "Connect"
+		case "database":
+			label = "Open Database"
+			switch {
+			case strings.HasSuffix(a.Title, "is available"):
+				title, label = n.Service.Name+" can be updated", "Update"
+			case strings.HasSuffix(a.Title, "no longer supported"):
+				title, rank = n.Service.Name+": "+a.Title, needWaiting
+			case strings.HasPrefix(a.Title, "A rebuild"):
+				title = "The rebuild of " + n.Service.Name + " waits to be finished"
+			default:
+				title = n.Service.Name + ": " + a.Title
+			}
+		}
+		row := sc.service("attention-"+a.Kind, rank, title, n.Service.ID, env, NeedAction{Label: label, Tab: a.Tab, Section: a.Section, Target: a.Target})
+		if i := seen[a.Kind]; i > 0 {
+			row.ID += fmt.Sprintf(":%d", i)
+		}
+		seen[a.Kind]++
+		row.Detail, row.Snoozable = a.Detail, rank == needIdea
+		out = append(out, row)
+	}
+	return out
+}
+
+// diskForecast is when a server's disk is full if it keeps filling the way it did this week.
+type diskForecast struct {
+	node uuid.UUID
+	name string
+	days *float64 // nil: it does not fill up
+}
+
+// serverNeeds: servers that are away, full, failing or on an older version.
+func (s *Server) serverNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	nodes, err := s.store.ListNodes(ctx)
+	if err != nil {
+		return err
+	}
+	alerts := map[string]platformAlert{}
+	list, err := s.store.activeAlerts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range list {
+		alerts[a.Key] = a
+	}
+	if err := s.forecastDisks(ctx, nodes, sc.now); err != nil {
+		return err
+	}
+	snap.disks, snap.disksAt = s.needs.disks, s.needs.disksAt
+	apart := map[string]bool{}
+	for _, n := range nodes {
+		if n.Status == "pending" {
+			continue
+		}
+		id := n.ID
+		row := func(kind, rank, title, detail, label string) *Need {
+			snap.rows = append(snap.rows, Need{ID: "server-" + kind + ":" + id.String(), Rank: rank, Title: title, Detail: detail, adminOnly: true,
+				Action: NeedAction{Label: label, Place: "server", NodeID: &id}})
+			return &snap.rows[len(snap.rows)-1]
+		}
+		key := "node:" + id.String() + ":"
+		if a, ok := alerts[key+"offline"]; ok {
+			var services int
+			_ = s.store.db.QueryRow(ctx, `SELECT count(DISTINCT service_id) FROM deployments WHERE node_id = $1 AND status = 'active'`, id).Scan(&services)
+			detail := "Nothing runs on it."
+			if services > 0 {
+				detail = words.Plural(services, "service", "services") + " on it cannot be reached."
+			}
+			row("away", needBroken, n.Name+" does not answer", detail, "Open Server").Since = a.Since
+			continue // nothing else about it is known
+		}
+		st, known := s.hub.NodeStatus(id)
+		if a, ok := alerts[key+"disk"]; ok && known {
+			rank := needWaiting
+			if st.Capacity.DiskFree < 1<<30 {
+				rank = needBroken
+			}
+			row("disk", rank, "The disk of "+n.Name+" is almost full", words.Bytes(float64(st.Capacity.DiskFree))+" left. Backups, builds and databases fail when it is full.", "Free Up Space").Since = a.Since
+		} else if i := slices.IndexFunc(snap.disks, func(d diskForecast) bool { return d.node == id }); i >= 0 && snap.disks[i].days != nil && *snap.disks[i].days < forecastRowUnder {
+			row("disk-soon", needWaiting, fmt.Sprintf("The disk of %s is full in about %s", n.Name, words.Plural(int(math.Max(1, math.Round(*snap.disks[i].days))), "day", "days")),
+				"If it keeps filling the way it did this week.", "Free Up Space")
+		}
+		if a, ok := alerts[key+"memory"]; ok {
+			row("memory", needWaiting, n.Name+" is short of memory", "Apps are stopped when it runs out.", "Open Server").Since = a.Since
+		}
+		if known && st.Capacity.Storage != nil {
+			for _, d := range st.Capacity.Storage.Disks {
+				if a, ok := alerts[key+"smart:"+d.Device]; ok {
+					r := row("disk-failing", needWaiting, "A disk in "+n.Name+" shows signs of failing", asSentence(d.Device+": "+d.Problem), "Open Server")
+					r.ID, r.Since = r.ID+":"+d.Device, a.Since
+				}
+			}
+			for _, ar := range st.Capacity.Storage.Arrays {
+				if a, ok := alerts[key+"raid:"+ar.Name]; ok {
+					r := row("raid", needWaiting, "A mirrored disk of "+n.Name+" is missing", fmt.Sprintf("%s runs on %d of %d disks: the next one that fails takes the data with it.", ar.Name, ar.Active, ar.Devices), "Open Server")
+					r.ID, r.Since = r.ID+":"+ar.Name, a.Since
+				}
+			}
+		}
+		for _, other := range s.meshUnreachable(n, nodes, sc.now) {
+			pair := []string{n.Name, other}
+			slices.Sort(pair)
+			if k := strings.Join(pair, "/"); !apart[k] {
+				apart[k] = true
+				r := row("mesh", needBroken, pair[0]+" and "+pair[1]+" cannot reach each other", "Services on one do not reach those on the other.", "Open Server")
+				r.ID = "server-mesh:" + k
+			}
+		}
+		if n.Version != "" && releaseCheckable(n.Version) && releaseCheckable(s.cfg.Version) && newer(s.cfg.Version, n.Version) && s.hub.Online(id) {
+			r := row("version", needWaiting, n.Name+" runs an older Servera", canonicalVersion(n.Version)+", the others "+canonicalVersion(s.cfg.Version)+".", "Update")
+			r.Action = NeedAction{Label: "Update", Place: "settings", Section: "updates"}
+		}
+	}
+	return nil
+}
+
+func (s *Store) activeAlerts(ctx context.Context) ([]platformAlert, error) {
+	rows, err := s.db.Query(ctx, `SELECT key, message, since FROM platform_alerts WHERE state = 'alerting'`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (platformAlert, error) {
+		var a platformAlert
+		err := r.Scan(&a.Key, &a.Message, &a.Since)
+		return a, err
+	})
+}
+
+// forecastDisks works out when each server's disk is full, from the last week. It speaks only after
+// a day of measurements that lie roughly on a line: a disk that jumps up and down says nothing.
+func (s *Server) forecastDisks(ctx context.Context, nodes []Node, now time.Time) error {
+	if now.Sub(s.needs.disksAt) < forecastEvery {
+		return nil
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT target_id, coalesce(regr_slope(disk_free, extract(epoch FROM ts)), 0), coalesce(regr_r2(disk_free, extract(epoch FROM ts)), 0),
+		extract(epoch FROM max(ts) - min(ts))::float8, (array_agg(disk_free ORDER BY ts DESC))[1]
+		FROM metric_samples WHERE kind = 'node' AND disk_free IS NOT NULL AND ts > now() - interval '7 days' GROUP BY target_id`)
+	if err != nil {
+		return err
+	}
+	var out []diskForecast
+	var id uuid.UUID
+	var slope, fit, span float64
+	var free int64
+	if _, err := pgx.ForEachRow(rows, []any{&id, &slope, &fit, &span, &free}, func() error {
+		i := slices.IndexFunc(nodes, func(n Node) bool { return n.ID == id })
+		if i < 0 {
+			return nil
+		}
+		d := diskForecast{node: id, name: nodes[i].Name}
+		if slope < 0 && fit > 0.6 && span > 24*3600 {
+			days := float64(free) / -slope / (24 * 3600)
+			d.days = &days
+		}
+		out = append(out, d)
+		return nil
+	}); err != nil {
+		return err
+	}
+	s.needs.disks, s.needs.disksAt = out, now
+	return nil
+}
+
+// installationNeeds: how the installation itself is kept: its version, its copies elsewhere, the
+// recovery kit, and whether anybody is told when something breaks.
+func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	add := func(kind, rank, title, detail, label, section string, snooze bool) *Need {
+		snap.rows = append(snap.rows, Need{ID: kind, Rank: rank, Title: title, Detail: detail, adminOnly: true, Snoozable: snooze || rank == needIdea,
+			Action: NeedAction{Label: label, Place: "settings", Section: section}})
+		return &snap.rows[len(snap.rows)-1]
+	}
+	if v := s.versionInfo(); v.UpdateAvailable && v.Latest != nil {
+		id := "update:" + v.Latest.Version
+		if v.MustUpdate {
+			add(id, needWaiting, "Servera needs an update", "Version "+strings.TrimPrefix(v.Latest.Version, "v")+" fixes a security issue, or this one is far behind.", "Update", "updates", false).Since = v.Latest.PublishedAt
+		} else {
+			add(id, needIdea, "Servera "+strings.TrimPrefix(v.Latest.Version, "v")+" is out", "", "See What's New", "updates", true).Since = v.Latest.PublishedAt
+		}
+	}
+
+	target, err := s.backupTarget(ctx)
+	if err != nil {
+		return err
+	}
+	var databases int
+	for _, b := range snap.backups {
+		databases += b.databases
+	}
+	if target == nil && databases > 0 {
+		add("offsite", needWaiting, "Your backups are only on your server", "Losing the server would lose them too.", "Set Up Copies", "backups", true)
+	}
+	if target != nil {
+		var failed int
+		var since *time.Time
+		if err := s.store.db.QueryRow(ctx, `SELECT count(*), min(created_at) FROM backups WHERE offsite_status = 'failed' AND created_at > now() - interval '7 days'
+			AND created_at > coalesce((SELECT max(offsite_at) FROM backups WHERE offsite_status = 'uploaded'), '-infinity')`).Scan(&failed, &since); err != nil {
+			return err
+		}
+		if failed > 0 {
+			add("offsite-failed", needWaiting, "Backups do not reach your other storage", words.Plural(failed, "copy", "copies")+" failed since the last one that worked.", "Open Backups", "backups", false).Since = *since
+		}
+		var kit recoveryKitSaved
+		if s.store.GetSetting(ctx, settingRecoveryKitSaved, &kit) != nil {
+			add("recovery-kit", needWaiting, "Nobody has saved the recovery kit", "Without it, the copies of your backups cannot be opened.", "Save It", "backups", true)
+		}
+	}
+	var own []controlPlaneBackup
+	if s.store.GetSetting(ctx, settingControlPlaneBackups, &own) == nil && len(own) > 0 && own[0].Error != "" {
+		add("own-backup", needWaiting, "Servera's own backup failed", asSentence(firstSentence(own[0].Error)), "Open Backups", "backups", false).Since = own[0].CreatedAt
+	}
+
+	channels, err := s.store.ListChannels(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range channels {
+		if !c.Enabled || c.LastError == "" {
+			continue
+		}
+		detail := ""
+		if c.LastProblem != nil {
+			detail = asSentence(c.LastProblem.Summary)
+		}
+		n := add("channel:"+c.ID.String(), needWaiting, "Messages to "+c.Name+" do not arrive", detail, "Open Notifications", "notifications", false)
+		if c.LastDeliveryAt != nil {
+			n.Since = *c.LastDeliveryAt
+		}
+	}
+	if len(channels) == 0 && len(sc.projects) > 0 && !s.exists(ctx, `SELECT 1 FROM device_notifications`) {
+		add("no-channel", needIdea, "Nobody is told when something breaks", "Get a message by email, Slack, Discord or Telegram, or on your phone.", "Set Up", "notifications", true)
+	}
+	return nil
+}
+
+// accountNeeds: a second step for the administrators who sign in with a password only. On a
+// computer nobody else reaches there is no one to keep out.
+func (s *Server) accountNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	if s.private() || len(sc.projects) == 0 {
+		return nil
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT id FROM users WHERE admin AND totp_enabled_at IS NULL`)
+	if err != nil {
+		return err
+	}
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {
+		user := id
+		snap.rows = append(snap.rows, Need{ID: "two-step:" + user.String(), Rank: needIdea, Title: "Your account has no second step", Detail: "With it, a stolen password is not enough to sign in.",
+			user: &user, Snoozable: true, Action: NeedAction{Label: "Turn On", Place: "settings", Section: "you"}})
+		return nil
+	})
+	return err
+}
+
+// asSentence is a reason as a full sentence, short enough for a row.
+func asSentence(s string) string {
+	if s = sentence(s); s == "" || strings.HasSuffix(s, ".") || strings.HasSuffix(s, "…") {
+		return s
+	}
+	return s + "."
+}

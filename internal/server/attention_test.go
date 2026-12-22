@@ -115,7 +115,7 @@ func TestRebuildAttention(t *testing.T) {
 		t.Fatalf("a fresh rebuild is listed: %+v", got)
 	}
 	got := serviceAttention(attentionInput{service: db, rebuild: switched(8 * 24 * time.Hour), now: now})
-	if len(got) != 1 || got[0].Kind != "database" || got[0].Section != "database" || !strings.Contains(got[0].Detail, "3.0 GB") {
+	if len(got) != 1 || got[0].Kind != "database" || got[0].Section != "database" || !strings.Contains(got[0].Detail, "3 GB") {
 		t.Fatalf("an old rebuild: %+v", got)
 	}
 	rolling := switched(8 * 24 * time.Hour)

@@ -303,6 +303,32 @@ func (a *AccessLog) Metrics(req protocol.HTTPMetricsRequest) []protocol.HTTPMetr
 	return out
 }
 
+// Summary counts the requests of every service that got any since req.Since.
+func (a *AccessLog) Summary(req protocol.HTTPSummaryRequest) []protocol.HTTPSummary {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	since, recent := req.Since.Truncate(time.Minute), req.RecentSince.Truncate(time.Minute)
+	out := []protocol.HTTPSummary{}
+	for k, buckets := range a.buckets {
+		s := protocol.HTTPSummary{ServiceID: k.service, EnvironmentID: k.env}
+		for _, b := range buckets {
+			if b.Minute.Before(since) {
+				continue
+			}
+			s.Requests += b.Requests
+			s.Failed += b.Status[5]
+			if !b.Minute.Before(recent) {
+				s.RecentRequests += b.Requests
+				s.RecentFailed += b.Status[5]
+			}
+		}
+		if s.Requests > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // entryRing keeps the last accessRecentPerService entries.
 type entryRing struct {
 	buf  []protocol.HTTPLogEntry

@@ -4,13 +4,14 @@
 package tui
 
 import (
-	"fmt"
 	"image/color"
 	"io"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // The dashboard's tokens (web/src/index.css), set for a light or dark terminal by Init.
@@ -48,27 +49,35 @@ func Dark() bool { return dark }
 // TERM=dumb, a pipe).
 func Println(w io.Writer, s string) { _, _ = lipgloss.Fprintln(w, s) }
 
-// Status is a state as the dashboard says it: a dot and a word, never colour alone.
-func Status(s string) string {
-	word := map[string]string{
-		"active": "Running", "moving": "Moving", "queued": "Queued", "building": "Building",
-		"deploying": "Deploying", "failed": "Failed", "crashed": "Crashed", "removed": "Stopped",
-		"stopped": "Stopped", "succeeded": "Succeeded", "running": "Running", "pending": "Pending",
-		"not deployed": "Not deployed", "paused": "Paused", "live": "Live", "error": "Error", "online": "Online", "offline": "Offline", "skipped": "Skipped",
-	}[s]
-	if word == "" {
-		word = strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):]
-	}
+// Word is a state as every screen of Servera says it: a dot and a word, never colour alone.
+func Word(w words.Word) string {
 	dot := Muted
-	switch s {
-	case "active", "succeeded", "online", "running", "live":
+	switch w.Tone {
+	case "success":
 		dot = Success
-	case "failed", "crashed", "offline", "error":
+	case "danger":
 		dot = Danger
-	case "moving", "queued", "building", "deploying", "pending":
+	case "warning":
 		dot = Warning
 	}
-	return dot.Render("●") + " " + Text.Render(word)
+	return dot.Render("●") + " " + Text.Render(w.Label)
+}
+
+// Status is a state by its name in the API: a deployment's, a backup's, a server's, a run's.
+func Status(s string) string {
+	if w, ok := words.Deployment(s); ok {
+		return Word(w)
+	}
+	w := words.Word{Label: strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):], Tone: "neutral"}
+	switch s {
+	case "succeeded", "online", "running", "live":
+		w.Tone = "success"
+	case "offline", "error":
+		w.Tone = "danger"
+	case "pending":
+		w.Tone = "warning"
+	}
+	return Word(w)
 }
 
 // Table draws rows under a header with the dashboard's hairline. Widths count what shows, so
@@ -152,14 +161,4 @@ func Box(lines []string, width int) string {
 }
 
 // Bytes is a size the way the dashboard writes it.
-func Bytes(n float64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", n/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", n/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", n/(1<<10))
-	}
-	return fmt.Sprintf("%.0f B", n)
-}
+func Bytes(n float64) string { return words.Bytes(n) }

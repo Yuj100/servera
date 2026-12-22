@@ -16,6 +16,7 @@ import (
 
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Node management: joining nodes, cordoning, draining, and moving services between nodes.
@@ -260,11 +261,11 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.db.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM deployments WHERE (node_id=$1 OR $1 = ANY(replica_nodes)) AND status = ANY($2))
 		+ (SELECT count(*) FROM volumes WHERE node_id=$1 AND deleted_at IS NULL)`, n.ID, inUseStatuses()).Scan(&busy)
 	if busy > 0 {
-		writeError(w, http.StatusConflict, "the node still runs services or holds volumes; drain it and move its databases first")
+		writeError(w, http.StatusConflict, "the server still runs services or holds volumes; drain it and move its databases first")
 		return
 	}
 	if n.Name == s.cfg.BootstrapNodeName {
-		writeError(w, http.StatusConflict, "the node running the control plane cannot be removed")
+		writeError(w, http.StatusConflict, "the server Servera runs on cannot be removed")
 		return
 	}
 	if err := s.store.DeleteNode(r.Context(), n.ID); err != nil {
@@ -424,10 +425,10 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	}
 	source := *vol.NodeID
 	if source == target.ID {
-		return nil, errors.New("the service is already on that node")
+		return nil, errors.New("the service is already on that server")
 	}
 	if !s.hub.Online(source) {
-		return nil, errors.New("the node holding the volume is offline; restore from a backup on the target instead")
+		return nil, errors.New("the server holding the volume is offline; restore from a backup on the target instead")
 	}
 	if target.MeshIndex == nil {
 		return nil, errors.New("the target node has not joined the mesh yet")
@@ -448,7 +449,7 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 	}
 	if st, ok := s.hub.NodeStatus(target.ID); ok {
 		if free := int64(st.Capacity.DiskFree); free > 0 && free < vol.UsedBytes+vol.UsedBytes/10+moveSpare {
-			return nil, fmt.Errorf("%s has %s free, and the data to move is %s: make room there first", target.Name, humanBytes(free), humanBytes(vol.UsedBytes))
+			return nil, fmt.Errorf("%s has %s free, and the data to move is %s: make room there first", target.Name, words.Bytes(float64(free)), words.Bytes(float64(vol.UsedBytes)))
 		}
 	}
 	dep, settings, err := s.moveDeployment(ctx, sv, envID, inst)
@@ -567,9 +568,9 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 	copying := func(sent int64) string {
 		switch {
 		case total > 0:
-			return fmt.Sprintf("Copying the data to %s: %s of %s", target.Name, humanBytes(min(sent, total)), humanBytes(total))
+			return fmt.Sprintf("Copying the data to %s: %s of %s", target.Name, words.Bytes(float64(min(sent, total))), words.Bytes(float64(total)))
 		case sent > 0:
-			return fmt.Sprintf("Copying the data to %s: %s so far", target.Name, humanBytes(sent))
+			return fmt.Sprintf("Copying the data to %s: %s so far", target.Name, words.Bytes(float64(sent)))
 		}
 		return "Copying the data to " + target.Name
 	}
@@ -644,7 +645,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 		s.deployer.logf(dep.ID, "build", "%s cannot run %s, so the database moves onto this release's build of it, %s",
 			target.Name, imageName(inst.Config.Source.Image), update)
 	}
-	s.deployer.logf(dep.ID, "build", "Moved %s of data from %s, verified", humanBytes(sendRes.Bytes), src.Name)
+	s.deployer.logf(dep.ID, "build", "Moved %s of data from %s, verified", words.Bytes(float64(sendRes.Bytes)), src.Name)
 	if !s.queueMoved(ctx, sv, envID, dep) {
 		return
 	}

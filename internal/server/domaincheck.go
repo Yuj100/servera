@@ -388,8 +388,8 @@ func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
 	return d, nil
 }
 
-// runDomainChecks re-checks due domains in the background: unfinished ones every 10 minutes,
-// working ones every 6 hours.
+// runDomainChecks looks at every domain again each ten minutes, so that "all addresses answer" is
+// recent enough to say (ADR 0101).
 func (s *Server) runDomainChecks(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()

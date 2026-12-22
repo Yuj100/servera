@@ -23,6 +23,8 @@ interface Props {
   env: MigrationEnv
   /** The move has other environments, each with a switch of its own. */
   several: boolean
+  /** It leads visitors here. Without a domain there are none, and it brings the data once more. */
+  leads: boolean
   /** It runs from now on. */
   onDone: () => void
 }
@@ -31,15 +33,19 @@ interface Props {
  * The switch of one environment before it happens (ADR 0025): what will be done, in order, with every
  * record it changes. It runs on the server; the panel follows it.
  */
-export function SwitchDialog({ open, onOpenChange, ...rest }: Props) {
+export function SwitchDialog({ open, onOpenChange, several, ...rest }: Props) {
+  const where = several ? ` ${rest.environment.name}` : ''
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      {open && <Plan {...rest} onCancel={() => onOpenChange(false)} />}
+      <DialogContent size="lg" title={rest.leads ? `Switch${where} to Servera` : `Copy${where ? `${where}’s` : ' the'} Data a Last Time`}>
+        <Plan {...rest} onCancel={() => onOpenChange(false)} />
+      </DialogContent>
     </DialogRoot>
   )
 }
 
-function Plan({ projectId, environment, env, several, onDone, onCancel }: Omit<Props, 'open' | 'onOpenChange'> & { onCancel: () => void }) {
+/** Mounted with each opening, so what was typed and chosen starts afresh. */
+function Plan({ projectId, environment, env, leads, onDone, onCancel }: Omit<Props, 'open' | 'onOpenChange' | 'several'> & { onCancel: () => void }) {
   const qc = useQueryClient()
   const plan = useQuery({
     queryKey: keys.cutoverPlan(projectId, environment.id),
@@ -69,53 +75,48 @@ function Plan({ projectId, environment, env, several, onDone, onCancel }: Omit<P
     },
   })
 
-  // Without a domain there is nobody to lead here: it brings the data once more.
-  const leads = !p || p.domains.length > 0
-  const where = several ? ` ${environment.name}` : ''
   return (
-    <DialogContent size="lg" title={leads ? `Switch${where} to Servera` : `Copy${where ? `${where}’s` : ' the'} Data a Last Time`}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          start.mutate()
-        }}
-      >
-        {plan.isPending ? (
-          <SkeletonRows rows={4} />
-        ) : plan.isError ? (
-          <ErrorState message={errorMessage(plan.error)} onRetry={() => void plan.refetch()} />
-        ) : p?.blocker ? (
-          <p role="status" className="text-body text-fg-muted">
-            {p.blocker}
-          </p>
-        ) : (
-          <>
-            {needsToken && (
-              <div className="mb-6">
-                <TokenField value={token} onChange={setToken} note="Used for this, and not kept" />
-              </div>
-            )}
-            <ol className="pane divide-y divide-border overflow-hidden">
-              {steps.map((s, i) => (
-                <StepRow key={s.id} n={i + 1} step={s} skipped={s.id === 'pause' && !pause} onPause={s.id === 'pause' ? setChosen : undefined} />
-              ))}
-            </ol>
-          </>
-        )}
-        {start.error && (
-          <p role="alert" className="mt-4 text-body text-danger">
-            {errorMessage(start.error)}
-          </p>
-        )}
-        <DialogFooter>
-          {steps.length > 0 && !p?.blocker && <p className="mr-auto text-caption text-fg-muted max-sm:w-full">If it fails, Railway goes on as before</p>}
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={start.isPending} disabled={!p || !!p.blocker || (needsToken && !token.trim())}>
-            {leads ? 'Switch' : pause ? 'Pause and Copy' : 'Copy'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        start.mutate()
+      }}
+    >
+      {plan.isPending ? (
+        <SkeletonRows rows={4} />
+      ) : plan.isError ? (
+        <ErrorState message={errorMessage(plan.error)} onRetry={() => void plan.refetch()} />
+      ) : p?.blocker ? (
+        <p role="status" className="text-body text-fg-muted">
+          {p.blocker}
+        </p>
+      ) : (
+        <>
+          {needsToken && (
+            <div className="mb-6">
+              <TokenField value={token} onChange={setToken} note="Used for this, and not kept" />
+            </div>
+          )}
+          <ol className="pane divide-y divide-border overflow-hidden">
+            {steps.map((s, i) => (
+              <StepRow key={s.id} n={i + 1} step={s} skipped={s.id === 'pause' && !pause} onPause={s.id === 'pause' ? setChosen : undefined} />
+            ))}
+          </ol>
+        </>
+      )}
+      {start.error && (
+        <p role="alert" className="mt-4 text-body text-danger">
+          {errorMessage(start.error)}
+        </p>
+      )}
+      <DialogFooter>
+        {steps.length > 0 && !p?.blocker && <p className="mr-auto text-caption text-fg-muted max-sm:w-full">If it fails, Railway goes on as before</p>}
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" loading={start.isPending} disabled={!p || !!p.blocker || (needsToken && !token.trim())}>
+          {leads ? 'Switch' : pause ? 'Pause and Copy' : 'Copy'}
+        </Button>
+      </DialogFooter>
+    </form>
   )
 }
 

@@ -181,7 +181,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
         </ol>
       </Unfold>
 
-      <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} />
+      <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} leads={domains.length > 0} />
       <CopyQuestion {...about} {...question('copy')} />
       <MoveBackQuestion {...about} {...question('back')} />
       <FinishQuestion {...about} {...question('finish')} elsewhere={domains.flatMap((d) => (d.here ? [] : [d.hostname]))} />

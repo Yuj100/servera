@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from '@/lib/api'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { Migration, MigrationEnv, UUID } from '@/lib/types'
@@ -35,4 +36,15 @@ export function useCopyData(projectId: UUID, env: MigrationEnv, onDone: () => vo
     },
     onDone,
   )
+}
+
+/** What is typed into a question; it is empty each time the question opens. */
+export function useTyped(open: boolean) {
+  const [value, setValue] = useState('')
+  const [was, setWas] = useState(open)
+  if (open !== was) {
+    setWas(open)
+    if (open) setValue('')
+  }
+  return [value, setValue] as const
 }

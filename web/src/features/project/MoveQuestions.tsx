@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TokenField } from '@/features/railway/TokenField'
@@ -6,7 +5,7 @@ import { names } from '@/features/railway/whatComes'
 import { api } from '@/lib/api'
 import type { Migration, MigrationEnv, UUID } from '@/lib/types'
 import { canMoveBack, copies } from './migration'
-import { useCopyData, useMoveChange } from './useMove'
+import { useCopyData, useMoveChange, useTyped } from './useMove'
 
 /* What the moving panel asks before it does something that is not a switch. */
 
@@ -23,7 +22,7 @@ interface Props {
 const NOT_KEPT = 'Used for this, and not kept'
 
 export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: Props) {
-  const [token, setToken] = useState('')
+  const [token, setToken] = useTyped(open)
   const all = copies(env)
   const again = all.some((d) => d.state !== 'none')
   const copy = useCopyData(projectId, env, onDone)
@@ -47,7 +46,7 @@ export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: 
 }
 
 export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env }: Props) {
-  const [token, setToken] = useState('')
+  const [token, setToken] = useTyped(open)
   const co = env.cutover
   const paused = !!co && co.stopped.length > 0
   const needsToken = paused && !m.hasToken

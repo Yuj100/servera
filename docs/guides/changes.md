@@ -39,15 +39,18 @@ they never ran.
 ## Sync from another environment
 
 To bring what you tried in staging to production, open production, then the environment picker →
-**Sync production From…**, and choose staging. Every difference is listed by service: settings with
-production's value and staging's, variables by name (added, new value, removed), and shared
-variables.
+**Sync production From…**. The dialog's title names the environment it copies from; press the name
+to take another one. Every difference is listed by service: settings with production's value and
+the one it gets, variables by name (added, edited, removed), and shared variables.
 
 New settings and new variables are ticked; the branch, replicas, resources, a variable whose value
 differs (a test key and a live one) and a variable only in production are not, since they usually
-differ on purpose. Tick what you want and **Copy**. Nothing is deployed: the copies wait in
-production, to review and deploy as above. A sealed variable is never copied; it is listed so you
-remember to set it in production.
+differ on purpose. Tick what you want, or a whole service at once, and **Copy**: all of it is copied,
+or, when something in it cannot be, nothing. Nothing is deployed: the copies wait in production, to
+review and deploy as above. A sealed variable is never copied; it is listed so you remember to add it
+by hand.
+
+Members and up can copy. A viewer sees the same list, to compare two environments.
 
 ## API
 

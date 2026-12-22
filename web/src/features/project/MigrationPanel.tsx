@@ -1,535 +1,484 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Check, ChevronDown, ExternalLink, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
-import { StatusDot } from '@/components/ui/Badge'
+import { Link } from '@tanstack/react-router'
+import { ArrowUpRight, ChevronDown, ChevronRight, Ellipsis } from 'lucide-react'
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DrawnCheck } from '@/components/ui/DoneButton'
 import { IconButton } from '@/components/ui/IconButton'
-import { Field, Input } from '@/components/ui/Input'
-import { api, errorMessage } from '@/lib/api'
+import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { Ext } from '@/components/ui/Steps'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
-import { domainState } from '@/lib/domainState'
-import { pluralize, relativeTime } from '@/lib/format'
-import { keys, useIsAdmin, useMigration } from '@/lib/queries'
-import { serviceWord, toneText, type Tone } from '@/lib/status'
-import type { CanvasService, Cutover, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
-import { copiedDatabases, copySummary } from './migration'
-import { CutoverDialog } from './CutoverDialog'
+import { domainHref, domainState } from '@/lib/domainState'
+import { duration, relativeTime } from '@/lib/format'
+import { useMigration } from '@/lib/queries'
+import type { CanvasService, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
+import { useNow } from '@/lib/useNow'
+import { canMoveBack, copies, copiedDatabases, customDomains, envOf, health, leftByHand, readMove, rememberStepsOpen, stepsOpen, withoutProxy, type Moving, type Step } from './migration'
+import { CopyQuestion, FinishQuestion, MoveBackQuestion } from './MoveQuestions'
+import { SwitchDialog } from './SwitchDialog'
+import { useCopyData, useMoveRights } from './useMove'
 
-type StepState = 'done' | 'current' | 'running' | 'failed' | 'pending'
-
-/**
- * "Moving from Railway" (experience.md, "Moving from Railway"): the steps of the move for the
- * environment in view, each read from the real state, from the import to removing the project on
- * Railway. It stays until the move is finished; it folds into a pill.
- */
-export function MigrationPanel({
-  projectId,
-  environment,
-  services,
-  onSelect,
-}: {
+interface Props {
   projectId: UUID
   environment: Environment
   services: CanvasService[]
   onSelect: (serviceId: UUID) => void
-}) {
-  const migration = useMigration(projectId)
-  const m = migration.data
-  const env = m?.environments.find((e) => e.environmentId === environment.id)
-  const storageKey = `servera.migration.${projectId}.folded`
-  const [folded, setFolded] = useState(() => localStorage.getItem(storageKey) === '1')
-  if (!m || m.finishedAt || !env) return null
+}
 
-  const steps = migrationSteps(env, services)
-  const done = steps.filter((s) => s.state === 'done').length
-  const fold = (on: boolean) => {
-    setFolded(on)
-    localStorage.setItem(storageKey, on ? '1' : '0')
+/**
+ * "Moving from Railway" (experience.md): a pill over the map that says how far the environment in
+ * view is, and opens into the steps. It is there until the move is finished.
+ */
+export function MigrationPanel(props: Props) {
+  const m = useMigration(props.projectId).data
+  const env = envOf(m, props.environment.id)
+  const move = env && readMove(env, props.services)
+  if (!m || m.finishedAt || !env || !move) return null
+  return <Steps key={props.projectId} {...props} m={m} env={env} move={move} />
+}
+
+type Asking = 'switch' | 'copy' | 'back' | 'finish'
+
+function Steps({ projectId, environment, services, onSelect, m, env, move }: Props & { m: Migration; env: MigrationEnv; move: Moving }) {
+  const [open, setOpen] = useState(() => stepsOpen(projectId))
+  const [asking, setAsking] = useState<Asking>()
+  const list = useId()
+  const title = useRef<HTMLButtonElement>(null)
+  const rights = useMoveRights()
+  const { steps, now, done, tone } = move
+  const co = env.cutover
+  const fold = (next: boolean) => {
+    setOpen(next)
+    rememberStepsOpen(projectId, next)
+  }
+  const ask = (what: Asking) => () => setAsking(what)
+  // The button that started it is gone by now: the title takes its focus, once a dialog has left.
+  const started = () => {
+    setAsking(undefined)
+    setTimeout(() => document.activeElement === document.body && title.current?.focus({ preventScroll: true }), 320)
+  }
+  const question = (what: Asking) => ({ open: asking === what, onOpenChange: (o: boolean) => setAsking(o ? what : undefined) })
+  const about = { projectId, m, env, onDone: started }
+
+  const acting = co?.state === 'running' || co?.state === 'moving-back'
+  const switched = steps.some((s) => s.id === 'switch' && s.state === 'done')
+  const domains = customDomains(env, services)
+  const railway = `https://railway.com/project/${encodeURIComponent(m.railwayProjectId)}/settings`
+
+  const details: Record<Step['id'], ReactNode> = {
+    import: null,
+    data: <Data projectId={projectId} m={m} env={env} onSelect={onSelect} onAsk={ask('copy')} onStarted={started} />,
+    services: <Services env={env} services={services} onSelect={onSelect} />,
+    switch: <SwitchStep env={env} environment={environment} services={services} onSwitch={ask('switch')} onBack={ask('back')} />,
+    finish: (
+      <>
+        <ProxyOff env={env} environment={environment} services={services} />
+        <p>
+          Once {m.environments.length > 1 ? 'every environment' : 'everything'} works here, remove <Ext href={railway}>{m.railwayProjectName}</Ext> on Railway so that it stops billing
+        </p>
+        {rights.manages && (
+          <Actions>
+            <Button size="sm" variant="primary" onClick={ask('finish')}>
+              Finish…
+            </Button>
+            {canMoveBack(co) && rights.switches && (
+              <Button size="sm" onClick={ask('back')}>
+                Move Back…
+              </Button>
+            )}
+          </Actions>
+        )}
+      </>
+    ),
   }
 
-  if (folded) {
-    return (
-      <button
-        type="button"
-        onClick={() => fold(false)}
-        className="pointer-events-auto flex items-center gap-2.5 rounded-card bg-material py-2 pr-3 pl-3.5 text-body shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise hover:bg-surface"
-        aria-expanded={false}
-      >
-        <ArrowRightLeft className="size-3.5 text-fg-muted" aria-hidden />
-        <span className="font-semibold">Moving from Railway</span>
-        <span className="text-fg-muted tabular-nums">
-          {done} of {steps.length}
-        </span>
-        <ChevronDown className="size-3.5 text-fg-subtle" aria-hidden />
-      </button>
-    )
-  }
+  // What else can be done with the move, whichever step it is at.
+  const menu = [
+    // Past a service that will not run, or data that will not copy.
+    rights.switches && domains.length > 0 && steps.some((s) => s.id === 'switch' && s.state === 'later') && (
+      <MenuItem key="switch" onSelect={ask('switch')}>
+        Switch Now…
+      </MenuItem>
+    ),
+    rights.manages && !acting && !switched && copiedDatabases(env).length > 0 && now.id !== 'data' && (
+      <MenuItem key="copy" onSelect={ask('copy')}>
+        Copy the Data Again…
+      </MenuItem>
+    ),
+    now.id !== 'finish' && (
+      <MenuItem key="railway" onSelect={() => window.open(railway, '_blank', 'noopener')}>
+        Open on Railway
+      </MenuItem>
+    ),
+    rights.manages && !acting && now.id !== 'finish' && (
+      <Fragment key="finish">
+        <MenuSeparator />
+        <MenuItem onSelect={ask('finish')}>Finish…</MenuItem>
+      </Fragment>
+    ),
+  ].filter(Boolean)
 
   return (
     <section
       aria-label="Moving from Railway"
-      className="pointer-events-auto flex max-h-[calc(100dvh-14rem)] w-full sm:max-h-[calc(100dvh-9rem)] sm:w-[380px] flex-col overflow-hidden rounded-panel bg-material shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open || e.defaultPrevented) return
+        e.preventDefault()
+        fold(false)
+      }}
+      className={cn(
+        'pointer-events-auto flex max-h-[calc(100dvh-9rem)] w-fit max-w-full flex-col overflow-hidden rounded-card bg-material text-body shadow-float backdrop-blur-xl backdrop-saturate-150 transition-colors duration-surface animate-rise max-md:max-h-[calc(100dvh-13rem)]',
+        !open && 'hover:bg-surface',
+      )}
     >
-      <header className="flex items-start gap-3 px-5 pt-4 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-subtitle font-semibold tracking-tight">Moving from Railway</h2>
-          <p className="mt-0.5 truncate text-caption text-fg-muted">
-            {m.railwayProjectName} · {env.name} · {done} of {steps.length} done
-          </p>
-        </div>
-        <IconButton size="sm" label="Fold" onClick={() => fold(true)}>
-          <ChevronDown className="size-4 rotate-180" />
-        </IconButton>
+      <header className="flex h-10 shrink-0 items-center pr-1.5">
+        <button ref={title} type="button" aria-expanded={open} aria-controls={list} onClick={() => fold(!open)} className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-card pl-4 focus-visible:-outline-offset-2">
+          {/* Open, the step it is about wears the same mark. */}
+          <span aria-hidden className={cn('-mr-2.5 flex items-center overflow-hidden transition-[width,opacity] duration-panel ease-out-soft', tone && !open ? 'w-[18px]' : 'w-0 opacity-0')}>
+            <Mark state="now" tone={tone} />
+          </span>
+          <span className="truncate font-semibold">Moving from Railway</span>
+          <span aria-live="polite" className="text-fg-muted tabular-nums">
+            {done} of {steps.length}
+          </span>
+        </button>
+        {menu.length > 0 && (
+          <span inert={!open} className={cn('flex justify-end overflow-hidden transition-[width,opacity] duration-panel ease-out-soft', open ? 'w-10' : 'w-0 opacity-0')}>
+            <MenuRoot>
+              <MenuTrigger asChild>
+                <IconButton label="More" tooltip={false} size="sm" className="focus-visible:-outline-offset-2">
+                  <Ellipsis className="size-[18px]" />
+                </IconButton>
+              </MenuTrigger>
+              <MenuContent align="end">{menu}</MenuContent>
+            </MenuRoot>
+          </span>
+        )}
+        {/* The title does the same, for the keyboard and for whoever listens. */}
+        <button type="button" tabIndex={-1} aria-hidden onClick={() => fold(!open)} className="flex size-8 shrink-0 items-center justify-center text-fg-muted">
+          <ChevronDown className={cn('size-4 transition-transform duration-panel', open && 'rotate-180')} />
+        </button>
       </header>
-      <ol className="flex flex-col overflow-y-auto px-3 pb-3">
-        {steps.map((s, i) => (
-          <StepRow key={s.id} step={s} last={i === steps.length - 1}>
-            {s.id === 'data' && <DataStep projectId={projectId} m={m} env={env} onSelect={onSelect} />}
-            {s.id === 'services' && <ServicesStep env={env} services={services} onSelect={onSelect} />}
-            {s.id === 'switch' && <SwitchStep projectId={projectId} m={m} env={env} environment={environment} services={services} />}
-            {s.id === 'finish' && s.state !== 'pending' && <FinishStep projectId={projectId} m={m} />}
-          </StepRow>
-        ))}
-      </ol>
+      <Unfold open={open} both className="min-h-0">
+        {/* Its material is as grey as a pane, so what stands on it takes a pane's steps. */}
+        <ol id={list} className="pane flex w-[340px] flex-col bg-transparent! px-4 pt-1 pb-3.5 max-sm:w-[calc(100vw-24px)]">
+          {steps.map((s) => (
+            <li key={s.id} aria-current={s.state === 'now' ? 'step' : undefined} className="grid grid-cols-[16px_minmax(0,1fr)] gap-x-2.5">
+              <span className="flex h-8 items-center justify-center">
+                <Mark state={s.state} tone={s.state === 'now' ? tone : undefined} />
+              </span>
+              <div className="min-w-0">
+                <p className="flex min-h-8 items-center justify-between gap-4">
+                  <span className={cn('truncate transition-colors duration-panel', s.state === 'now' ? 'font-medium' : 'text-fg-muted')}>{s.title}</span>
+                  {s.id === 'switch' && s.state === 'now' && env.cutover?.state === 'running' ? <Clock since={env.cutover.startedAt} /> : <Result {...s.result} />}
+                </p>
+                <Unfold open={s.state === 'now'}>
+                  <div className="pb-3 text-caption text-pretty text-fg-muted">{details[s.id]}</div>
+                </Unfold>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Unfold>
+
+      <SwitchDialog {...about} {...question('switch')} environment={environment} several={m.environments.length > 1} />
+      <CopyQuestion {...about} {...question('copy')} />
+      <MoveBackQuestion {...about} {...question('back')} />
+      <FinishQuestion {...about} {...question('finish')} elsewhere={domains.flatMap((d) => (d.here ? [] : [d.hostname]))} />
     </section>
   )
 }
 
-interface Step {
-  id: 'imported' | 'data' | 'services' | 'switch' | 'finish'
-  title: string
-  detail?: string
-  state: StepState
-}
-
-function migrationSteps(env: MigrationEnv, services: CanvasService[]): Step[] {
-  const dbs = copiedDatabases(env)
-  const steps: Step[] = [
-    {
-      id: 'imported',
-      title: 'Services and settings',
-      detail: `${pluralize(env.services.length, 'service')} with their variables, domains and volumes.`,
-      state: 'done',
-    },
-  ]
-  if (dbs.length > 0) {
-    const copies = dbs.map((d) => env.copies.find((c) => c.serviceId === d.serviceId))
-    const summaries = dbs.map((d, i) => copySummary(copies[i], d.engine))
-    steps.push({
-      id: 'data',
-      title: 'Copy the data',
-      state: copies.some((c) => c?.state === 'running')
-        ? 'running'
-        : copies.some((c) => c?.state === 'failed')
-          ? 'failed'
-          : summaries.every((s) => s.tone === 'success')
-            ? 'done'
-            : 'current',
-    })
-  }
-  const ours = services.filter((s) => env.services.some((x) => x.serviceId === s.service.id))
-  const status = ours.map((s) => serviceWord(s.state))
-  steps.push({
-    id: 'services',
-    title: 'Check the services',
-    state: status.some((s) => s.tone === 'danger')
-      ? 'failed'
-      : status.some((s) => s.busy)
-        ? 'running'
-        : status.length > 0 && status.every((s) => s.tone === 'success')
-          ? 'done'
-          : 'current',
-  })
-  const co = env.cutover
-  // Without a custom domain there is no traffic to switch: the step stops Railway's apps and
-  // copies the data a last time; with no data either, there is nothing for it to do.
-  const domains = customDomains(env, services)
-  const needed = !!co || domains.length > 0 || dbs.length > 0
-  if (needed) steps.push({
-    id: 'switch',
-    title: domains.length > 0 ? 'Switch traffic' : 'Stop Railway and copy a last time',
-    state:
-      co?.state === 'switched'
-        ? 'done'
-        : co?.state === 'running' || co?.state === 'moving-back'
-          ? 'running'
-          : co?.state === 'failed'
-            ? 'failed'
-            : 'current',
-  })
-  steps.push({ id: 'finish', title: 'Remove the project on Railway', state: co?.state === 'switched' || !needed ? 'current' : 'pending' })
-  // Only the first step not done is "current"; later ones wait.
-  let seen = false
-  for (const s of steps) {
-    if (s.state === 'done') continue
-    if (seen && s.state === 'current') s.state = 'pending'
-    seen = true
-  }
-  return steps
-}
-
-/** The custom domains of the services the move brought over: what switching points here. */
-function customDomains(env: MigrationEnv, services: CanvasService[]) {
-  return services
-    .filter((s) => env.services.some((x) => x.serviceId === s.service.id))
-    .flatMap((s) => s.domains.filter((d) => d.kind === 'custom'))
-}
-
-function StepRow({ step, last, children }: { step: Step; last: boolean; children?: ReactNode }) {
+/** Opens downwards, or for the panel itself both ways, out of the line it belongs to. */
+function Unfold({ open, both, className, children }: { open: boolean; both?: boolean; className?: string; children: ReactNode }) {
   return (
-    <li className="relative flex gap-3 rounded-card px-2 py-2.5">
-      {!last && <span aria-hidden className="absolute top-9 bottom-0 left-[19px] w-px bg-border" />}
-      <StepMark state={step.state} />
-      <div className="min-w-0 flex-1">
-        <p className={cn('text-body font-medium', step.state === 'pending' && 'text-fg-subtle')}>{step.title}</p>
-        {step.detail && <p className="mt-0.5 text-caption leading-snug text-fg-muted">{step.detail}</p>}
-        {step.state !== 'pending' && children && <div className="mt-2">{children}</div>}
-      </div>
-    </li>
+    <div
+      inert={!open}
+      className={cn(
+        'grid overflow-hidden transition-[grid-template-rows,grid-template-columns,opacity] duration-panel ease-out-soft',
+        open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0',
+        both && (open ? 'grid-cols-[1fr]' : 'grid-cols-[0fr]'),
+        className,
+      )}
+    >
+      <div className={cn('min-h-0 min-w-0 overflow-hidden', both && open && 'overflow-y-auto overscroll-contain')}>{children}</div>
+    </div>
   )
 }
 
-function StepMark({ state }: { state: StepState }) {
+/** Done, where it stands, or still to come: a check or a dot. */
+function Mark({ state, tone, small }: { state: Step['state']; tone?: Moving['tone']; small?: boolean }) {
+  // The check draws itself for whoever saw it happen.
+  const [seen] = useState(state !== 'done')
+  if (state === 'done') return <DrawnCheck className={cn('shrink-0 text-success', small ? 'size-3.5' : 'size-4', !seen && '[&_path]:animate-none')} />
   return (
     <span
-      className={cn(
-        'relative z-10 mt-px flex size-[22px] shrink-0 items-center justify-center rounded-full',
-        state === 'done' && 'bg-success text-bg',
-        state === 'failed' && 'bg-danger text-white',
-        state === 'running' && 'bg-surface shadow-[inset_0_0_0_1.5px_var(--warning)]',
-        state === 'current' && 'bg-surface shadow-[inset_0_0_0_1.5px_var(--fg)]',
-        state === 'pending' && 'bg-surface shadow-[inset_0_0_0_1.5px_var(--border-strong)]',
-      )}
       aria-hidden
-    >
-      {state === 'done' && <Check className="size-3" strokeWidth={3} />}
-      {state === 'failed' && <X className="size-3" strokeWidth={3} />}
-      {state === 'running' && <span className="size-2 rounded-full bg-warning animate-pulse-dot" />}
-    </span>
+      className={cn(
+        'shrink-0 rounded-full transition-colors duration-panel',
+        small ? 'size-1.5' : 'size-2',
+        state === 'later' ? 'bg-border-strong' : tone === 'danger' ? 'bg-danger' : tone === 'warning' ? 'animate-pulse-dot bg-warning' : 'bg-fg',
+      )}
+    />
   )
 }
 
-/** A line with a state dot: what it is, and what it says. */
-function Line({ name, text, tone, busy, onClick }: { name: string; text: string; tone: Tone; busy?: boolean; onClick?: () => void }) {
+/** What came of a step, or when it was; the numbers behind it for whoever points at it. */
+function Result({ text, at, tone, detail }: NonNullable<Step['result']>) {
+  const said = text ?? (at && relativeTime(at))
+  if (!said) return null
+  const line = <span className={cn('min-w-0 truncate text-caption', tone === 'warning' ? 'text-warning' : 'text-fg-muted')}>{said}</span>
+  if (!detail?.length) return line
+  return (
+    <Tooltip
+      side="right"
+      content={
+        <>
+          {detail.slice(0, 10).map((d) => (
+            <span key={d} className="block tabular-nums">
+              {d}
+            </span>
+          ))}
+          {detail.length > 10 && `and ${detail.length - 10} more`}
+        </>
+      }
+    >
+      {line}
+    </Tooltip>
+  )
+}
+
+function Clock({ since }: { since: string }) {
+  const now = useNow(1000)
+  return <span className="shrink-0 text-caption text-fg-muted tabular-nums">{duration(Math.max(1000, Math.floor((now - Date.parse(since)) / 1000) * 1000))}</span>
+}
+
+const Actions = ({ children }: { children: ReactNode }) => <div className="mt-2.5 flex flex-wrap gap-2">{children}</div>
+
+/** One of several things a step is made of. */
+function Part({ state, tone, name, value, note, onPress }: { state: Step['state']; tone?: Moving['tone']; name: string; value?: ReactNode; note?: string; onPress?: () => void }) {
   const body = (
     <>
-      <StatusDot info={{ label: text, tone, busy: !!busy }} className="mt-[5px]" />
+      <span className="flex h-7 w-4 shrink-0 items-center justify-center">
+        <Mark state={state} tone={tone} small />
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="font-medium">{name}</span>
-        <span
-          title={text.length > 120 ? text : undefined}
-          className={cn('line-clamp-3 block leading-snug break-words', tone === 'danger' || tone === 'warning' ? toneText[tone] : 'text-fg-muted')}
-        >
-          {text}
+        <span className="flex min-h-7 items-center justify-between gap-3">
+          <span className={cn('truncate transition-colors duration-panel', state !== 'later' && 'text-fg')}>{name}</span>
+          {value}
         </span>
+        {note && <span className="block pb-1.5 leading-snug break-words text-danger">{note}</span>}
       </span>
     </>
   )
+  if (!onPress) return <li className="flex gap-2">{body}</li>
   return (
     <li>
-      {onClick ? (
-        <button type="button" onClick={onClick} className="flex w-full items-start gap-2 rounded-control px-1.5 py-1 text-left text-caption hover:bg-surface-2">
-          {body}
-        </button>
-      ) : (
-        <div className="flex items-start gap-2 px-1.5 py-1 text-caption">{body}</div>
-      )}
+      <button type="button" onClick={onPress} className="-mx-1.5 flex w-[calc(100%+12px)] gap-2 rounded-xs px-1.5 text-left transition-colors hover:bg-surface-2 pointer-coarse:py-1.5">
+        {body}
+      </button>
     </li>
   )
 }
 
-function useTokenAction<T>(fn: (token?: string) => Promise<T>, onDone: (r: T) => void) {
-  const [asking, setAsking] = useState(false)
-  const [token, setToken] = useState('')
-  const run = useMutation({
-    mutationFn: (t?: string) => fn(t),
-    // A missing token is asked for rather than reported; onError says the rest.
-    meta: { silent: true },
-    onSuccess: (r) => {
-      setAsking(false)
-      setToken('')
-      onDone(r)
-    },
-    onError: (e) => {
-      // The move no longer keeps the Railway token: ask for it.
-      if (/token is needed/.test(errorMessage(e))) setAsking(true)
-      else toast.error(errorMessage(e))
-    },
-  })
-  return { asking, setAsking, token, setToken, run }
-}
+const partState = { none: 'later', pending: 'later', skipped: 'later', running: 'now', failed: 'now', done: 'done' } as const
+const partTone = (state: keyof typeof partState) => (state === 'failed' ? 'danger' : 'warning')
 
-function TokenPrompt({ id, token, setToken, onSubmit, onCancel, busy }: { id: string; token: string; setToken: (t: string) => void; onSubmit: () => void; onCancel: () => void; busy: boolean }) {
-  return (
-    <form
-      className="mt-2 flex flex-col gap-2 rounded-card bg-surface-2/70 p-3"
-      onSubmit={(e) => {
-        e.preventDefault()
-        onSubmit()
-      }}
-    >
-      <Field label="Railway API token" htmlFor={id} hint="The move no longer keeps it. It is used for this request only.">
-        <Input id={id} type="password" autoComplete="off" spellCheck={false} autoFocus value={token} onChange={(e) => setToken(e.target.value)} />
-      </Field>
-      <div className="flex justify-end gap-1.5">
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" variant="secondary" type="submit" loading={busy} disabled={!token.trim()}>
-          Continue
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-function DataStep({ projectId, m, env, onSelect }: { projectId: UUID; m: Migration; env: MigrationEnv; onSelect: (id: UUID) => void }) {
-  const qc = useQueryClient()
-  const isOwner = useIsAdmin()
-  const dbs = copiedDatabases(env)
-  const switching = env.cutover && ['running', 'switched', 'moving-back'].includes(env.cutover.state)
-  const running = env.copies.some((c) => c.state === 'running')
-  const copy = useTokenAction(
-    (token) => api.copyFromRailway(projectId, env.environmentId, { token }),
-    (r) => qc.setQueryData(keys.migration(projectId), r),
-  )
+function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UUID; m: Migration; env: MigrationEnv; onSelect: (id: UUID) => void; onAsk: () => void; onStarted: () => void }) {
+  const { manages } = useMoveRights()
+  const all = copies(env)
+  const failed = all.filter((d) => d.state === 'failed')
+  const running = all.some((d) => d.state === 'running')
+  const copy = useCopyData(projectId, env, onStarted)
+  // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
+  const start = () => (m.hasToken ? copy.mutate({ only: failed.map((d) => d.serviceId) }) : onAsk())
   return (
     <>
-      <ul className="-mx-1.5 flex flex-col">
-        {dbs.map((d) => {
-          const c = env.copies.find((x) => x.serviceId === d.serviceId)
-          const s = copySummary(c, d.engine)
-          const when = c?.finishedAt && c.state !== 'running' ? ` · ${relativeTime(c.finishedAt)}` : ''
-          return <Line key={d.serviceId} name={d.name} text={s.text + when} tone={s.tone} busy={s.busy} onClick={() => onSelect(d.serviceId)} />
-        })}
+      <ul>
+        {all.map((d) => (
+          <Part
+            key={d.serviceId}
+            name={d.name}
+            state={partState[d.state]}
+            tone={partTone(d.state)}
+            value={d.state === 'running' && <Clock since={d.since!} />}
+            note={d.state === 'failed' ? (d.error ?? 'It could not be copied') : undefined}
+            onPress={() => onSelect(d.serviceId)}
+          />
+        ))}
       </ul>
-      {isOwner && !switching && (
-        <div className="mt-2 flex items-center gap-2">
-          <Button size="sm" variant="secondary" loading={copy.run.isPending} disabled={running} onClick={() => copy.run.mutate(undefined)}>
-            {env.copies.length > 0 ? 'Copy Again' : 'Copy the Data'}
+      {manages && !running && (
+        <Actions>
+          <Button size="sm" variant="primary" loading={copy.isPending} onClick={start}>
+            {failed.length > 0 ? 'Try Again' : 'Copy the Data'}
           </Button>
-          <span className="text-caption text-fg-muted">Replaces the data here; a backup is taken first.</span>
-        </div>
-      )}
-      {copy.asking && (
-        <TokenPrompt
-          id={`copy-token-${env.environmentId}`}
-          token={copy.token}
-          setToken={copy.setToken}
-          busy={copy.run.isPending}
-          onCancel={() => copy.setAsking(false)}
-          onSubmit={() => copy.run.mutate(copy.token.trim())}
-        />
-      )}
-      {switching && <p className="mt-1.5 text-caption text-fg-muted">Traffic moved here: copying again would overwrite what was written since.</p>}
-      {!m.hasToken && !switching && !copy.asking && (
-        <p className="mt-1.5 text-caption text-fg-muted">The Railway token was dropped; copying asks for it.</p>
+        </Actions>
       )}
     </>
   )
 }
 
-function ServicesStep({ env, services, onSelect }: { env: MigrationEnv; services: CanvasService[]; onSelect: (id: UUID) => void }) {
-  const ours = services.filter((s) => env.services.some((x) => x.serviceId === s.service.id))
-  const status = ours.map((s) => ({ s, info: serviceWord(s.state) }))
-  const running = status.filter((x) => x.info.tone === 'success').length
-  const problems = status.filter((x) => x.info.tone !== 'success')
-  return (
-    <>
-      <p className="text-caption text-fg-muted">
-        {running} of {ours.length} online. Open each on its generated address before switching.
+/** A name in a sentence that leads to what it names. */
+const inline = 'rounded-xs font-medium break-words text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg'
+
+function Services({ env, services, onSelect }: { env: MigrationEnv; services: CanvasService[]; onSelect: (id: UUID) => void }) {
+  const { all, well, problems } = health(env, services)
+  if (problems.length === 0) {
+    return (
+      <p className="tabular-nums">
+        {well} of {all} online
       </p>
-      {problems.length > 0 && (
-        <ul className="-mx-1.5 mt-1 flex flex-col">
-          {problems.map(({ s, info }) => (
-            <Line key={s.service.id} name={s.service.name} text={info.label} tone={info.tone} busy={info.busy} onClick={() => onSelect(s.service.id)} />
-          ))}
-        </ul>
-      )}
-    </>
-  )
-}
-
-function CutoverSteps({ co }: { co: Cutover }) {
+    )
+  }
+  // As a sentence, each name a way to its service.
+  const said = problems.length > 4 ? problems.slice(0, 3) : problems
+  const more = problems.length - said.length
   return (
-    <ul className="-mx-1.5 flex flex-col">
-      {co.steps.map((st) => (
-        <Line
-          key={st.id}
-          name={st.title}
-          text={
-            // A failure's reason is said once, above the steps.
-            (st.state === 'failed' && co.state === 'failed' ? '' : st.detail) ||
-            { pending: 'Waiting', running: 'In progress…', done: 'Done', failed: 'Failed', skipped: 'Skipped' }[st.state]
-          }
-          tone={st.state === 'done' ? 'success' : st.state === 'failed' ? 'danger' : st.state === 'running' ? 'warning' : 'neutral'}
-          busy={st.state === 'running'}
-        />
+    <p>
+      {said.map((s, i) => (
+        <Fragment key={s.id}>
+          {i > 0 && (i === said.length - 1 && more === 0 ? ' and ' : ', ')}
+          <button type="button" onClick={() => onSelect(s.id)} className={inline}>
+            {s.name}
+          </button>
+        </Fragment>
       ))}
-    </ul>
+      {more > 0 && ` and ${more} more`} {problems.length > 1 ? 'are' : 'is'} not online
+    </p>
   )
 }
 
-function SwitchStep({
-  projectId,
-  m,
-  env,
-  environment,
-  services,
-}: {
-  projectId: UUID
-  m: Migration
-  env: MigrationEnv
-  environment: Environment
-  services: CanvasService[]
-}) {
-  const qc = useQueryClient()
-  const isOwner = useIsAdmin()
-  const [dialog, setDialog] = useState(false)
-  const [confirmBack, setConfirmBack] = useState(false)
+function SwitchStep({ env, environment, services, onSwitch, onBack }: { env: MigrationEnv; environment: Environment; services: CanvasService[]; onSwitch: () => void; onBack: () => void }) {
+  const { manages, switches } = useMoveRights()
   const co = env.cutover
   const domains = customDomains(env, services)
-  const back = useTokenAction(
-    (token) => api.moveBack(projectId, env.environmentId, token),
-    (r) => {
-      qc.setQueryData(keys.migration(projectId), r)
-      setConfirmBack(false)
-    },
-  )
-  const canMoveBack = !!co && (co.state === 'switched' || co.state === 'failed') && (co.domains.some((d) => d.switched) || co.stopped.length > 0)
-  const busy = co?.state === 'running' || co?.state === 'moving-back'
-  const manual = co?.state === 'switched' ? co.domains.filter((d) => d.mode === 'manual') : []
 
+  if (co && (co.state === 'running' || co.state === 'moving-back')) {
+    return (
+      <ul>
+        {co.steps.map((s) => (
+          <Part key={s.id} name={s.title} state={partState[s.state]} tone={partTone(s.state)} note={s.state === 'failed' ? s.detail : undefined} />
+        ))}
+      </ul>
+    )
+  }
+
+  const left = leftByHand(env, services)
+  if (left.length > 0) {
+    return (
+      <>
+        <p>Change {left.length > 1 ? 'these records' : 'this record'} at your DNS provider</p>
+        <ul className="mt-1">
+          {left.map((d) => (
+            <li key={d.id}>
+              <Link
+                {...toDomain(environment, d)}
+                className="-mx-1.5 flex min-h-7 items-center gap-3 rounded-xs px-1.5 transition-colors hover:bg-surface-2 pointer-coarse:min-h-10"
+              >
+                <span className="min-w-0 flex-1 truncate text-fg">{d.hostname}</span>
+                {domainState(d).label}
+                <ChevronRight className="-ml-1.5 size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {switches && canMoveBack(co) && (
+          <Actions>
+            <Button size="sm" onClick={onBack}>
+              Move Back…
+            </Button>
+          </Actions>
+        )}
+      </>
+    )
+  }
+
+  const stuck = co?.state === 'failed' && canMoveBack(co)
   return (
     <>
-      {busy && co && <CutoverSteps co={co} />}
-      {co?.state === 'failed' && (
-        <>
-          <p title={co.error} className="line-clamp-4 text-caption leading-snug break-words text-danger">
-            {co.error}
-          </p>
-          {co.steps.length > 0 && (
-            <div className="mt-1.5">
-              <CutoverSteps co={co} />
-            </div>
-          )}
-        </>
-      )}
-      {co?.state === 'switched' && co.finishedAt && (
-        <p className="text-caption text-fg-muted">
-          {domains.length > 0 ? 'Switched' : 'Done'} {relativeTime(co.finishedAt)}
-          {co.pause ? '. The apps on Railway are paused.' : '.'}
-        </p>
-      )}
-      {co?.state === 'moved-back' && co.finishedAt && (
-        <p className="text-caption text-fg-muted">Moved back to Railway {relativeTime(co.finishedAt)}.</p>
-      )}
-      {!busy && domains.length > 0 && (
-        <ul className="-mx-1.5 mt-1 flex flex-col">
-          {domains.map((d) => {
-            const st = domainState(d)
-            const mine = manual.some((x) => x.domainId === d.id) && d.dns?.state !== 'live'
-            return (
-              <Line
-                key={d.id}
-                name={d.hostname}
-                text={mine ? `${st.label}: change its record (in its domain settings)` : st.label}
-                tone={st.tone}
-                busy={st.busy}
-              />
-            )
-          })}
-        </ul>
-      )}
-      {!busy && domains.length === 0 && co?.state !== 'switched' && (
-        <p className="text-caption text-fg-muted">So nothing written on Railway since the copy is lost. No domain to switch.</p>
-      )}
-      {isOwner && !busy && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {co?.state !== 'switched' && (
-            <Button size="sm" variant="primary" onClick={() => setDialog(true)}>
-              {co?.state === 'failed' ? 'Try Again…' : domains.length > 0 ? 'Switch…' : 'Stop and Copy…'}
+      <p className="break-words">
+        {co?.state === 'failed'
+          ? co.error
+          : co?.state === 'moved-back' && co.finishedAt
+            ? `Moved back ${relativeTime(co.finishedAt)}`
+            : domains.length > 0
+              ? 'Visitors still go to Railway'
+              : 'So that nothing written on Railway since is lost'}
+      </p>
+      {(switches || domains.length > 0) && (
+        <Actions>
+          {switches && (
+            <Button size="sm" variant="primary" onClick={stuck ? onBack : onSwitch}>
+              {stuck ? 'Move Back…' : co?.state === 'failed' ? 'Try Again…' : domains.length > 0 ? 'Switch…' : 'Copy…'}
             </Button>
           )}
-          {canMoveBack && (
-            <Button size="sm" onClick={() => setConfirmBack(true)}>
-              Move Back
-            </Button>
-          )}
-        </div>
+          {domains.length > 0 && !stuck && <TryFirst env={env} services={services} />}
+        </Actions>
       )}
-      {back.asking && (
-        <TokenPrompt
-          id={`back-token-${env.environmentId}`}
-          token={back.token}
-          setToken={back.setToken}
-          busy={back.run.isPending}
-          onCancel={() => back.setAsking(false)}
-          onSubmit={() => back.run.mutate(back.token.trim())}
-        />
-      )}
-      <CutoverDialog open={dialog} onOpenChange={setDialog} projectId={projectId} environment={environment} />
-      <ConfirmDialog
-        open={confirmBack}
-        onOpenChange={setConfirmBack}
-        title="Move back to Railway?"
-        description={
-          <>
-            Servera points the domains back at Railway
-            {co?.stopped.length ? ' and starts the apps on Railway again' : ''}. What was written on Servera since the switch
-            stays here; it is not copied back to {m.railwayProjectName}.
-          </>
-        }
-        confirmLabel="Move Back"
-        loading={back.run.isPending}
-        onConfirm={() => back.run.mutate(undefined)}
-      />
+      {manages && !switches && <p className="mt-2">An administrator of this Servera can switch</p>}
     </>
   )
 }
 
-function FinishStep({ projectId, m }: { projectId: UUID; m: Migration }) {
-  const qc = useQueryClient()
-  const isOwner = useIsAdmin()
-  const [confirm, setConfirm] = useState(false)
-  const finish = useMutation({
-    mutationFn: () => api.finishMigration(projectId),
-    onSuccess: (r) => {
-      qc.setQueryData(keys.migration(projectId), r)
-      toast.success('The move from Railway is finished')
-    },
-  })
+/** The settings of a domain, where its record is and its proxy is turned on. */
+const toDomain = (environment: Environment, d: { serviceId: string; hostname: string }) =>
+  ({
+    to: '/projects/$projectId',
+    params: { projectId: environment.projectId },
+    search: { env: environment.id, service: d.serviceId, tab: 'settings', section: 'networking', target: d.hostname },
+  }) as const
+
+/** The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone. */
+function ProxyOff({ env, environment, services }: { env: MigrationEnv; environment: Environment; services: CanvasService[] }) {
+  const off = withoutProxy(env, services)
+  if (off.length === 0) return null
   return (
-    <>
-      <p className="text-caption leading-snug text-fg-muted">
-        Once everything works here, remove {m.railwayProjectName} on Railway so it stops running and billing.
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <a
-          href={`https://railway.com/project/${encodeURIComponent(m.railwayProjectId)}/settings`}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-body font-medium text-fg shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-surface-2"
-        >
-          Open on Railway <ExternalLink className="size-3" aria-hidden />
-        </a>
-        {isOwner && (
-          <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
-            Finish
-          </Button>
-        )}
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Finish the move?"
-        description="Servera drops the Railway token it kept and this panel goes away. Nothing on Railway changes; remove the project there yourself."
-        confirmLabel="Finish"
-        loading={finish.isPending}
-        onConfirm={() => finish.mutate()}
-      />
-    </>
+    <p className="mb-1.5 text-warning">
+      Cloudflare’s proxy could not be turned back on for{' '}
+      {off.map((d, i) => (
+        <Fragment key={d.id}>
+          {i > 0 && (i === off.length - 1 ? ' and ' : ', ')}
+          <Link {...toDomain(environment, d)} className={inline}>
+            {d.hostname}
+          </Link>
+        </Fragment>
+      ))}
+    </p>
+  )
+}
+
+/** The services on the addresses they have here: their own domains still lead to Railway. */
+function TryFirst({ env, services }: { env: MigrationEnv; services: CanvasService[] }) {
+  const here = services.flatMap((s) => {
+    const d = env.services.some((x) => x.serviceId === s.service.id) && s.domains.find((x) => x.kind === 'generated')
+    return d ? [{ id: s.service.id, name: s.service.name, href: domainHref(d) }] : []
+  })
+  if (here.length === 0) return null
+  const visit = (href: string) => window.open(href, '_blank', 'noopener')
+  if (here.length === 1) {
+    return (
+      <Button size="sm" onClick={() => visit(here[0].href)}>
+        Try It First
+        <ArrowUpRight className="-mr-1 size-3.5 text-fg-muted" aria-hidden />
+      </Button>
+    )
+  }
+  return (
+    <MenuRoot>
+      <MenuTrigger asChild>
+        <Button size="sm">
+          Try It First
+          <ChevronDown className="-mr-1 size-3.5 text-fg-muted" aria-hidden />
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="start" className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 overflow-y-auto">
+        {here.map((s) => (
+          <MenuItem key={s.id} onSelect={() => visit(s.href)}>
+            <span className="min-w-0 flex-1 truncate">{s.name}</span>
+            <ArrowUpRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </MenuRoot>
   )
 }

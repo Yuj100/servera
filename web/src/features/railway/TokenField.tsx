@@ -1,8 +1,20 @@
 import { Input } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
 
-/** The token that reads a Railway account, with the place to make one. */
-export function TokenField({ value, onChange, error, autoFocus }: { value: string; onChange: (v: string) => void; error?: string; autoFocus?: boolean }) {
+/** The token that reads a Railway account, with the place to make one, and what becomes of it. */
+export function TokenField({
+  value,
+  onChange,
+  error,
+  note,
+  autoFocus,
+}: {
+  value: string
+  onChange: (v: string) => void
+  error?: string
+  note: string
+  autoFocus?: boolean
+}) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3 text-body">
@@ -23,7 +35,7 @@ export function TokenField({ value, onChange, error, autoFocus }: { value: strin
         aria-describedby="railway-token-note"
       />
       <p id="railway-token-note" role={error ? 'alert' : undefined} className={error ? 'text-caption text-danger' : 'text-caption text-fg-muted'}>
-        {error ?? 'Kept encrypted, and forgotten when the move is finished'}
+        {error ?? note}
       </p>
     </div>
   )

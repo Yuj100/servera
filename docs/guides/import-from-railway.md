@@ -50,43 +50,53 @@ Over the API:
 
 ## Moving from Railway: the panel
 
-An imported project shows **Moving from Railway** on its canvas (top left; it folds into a pill), for
-the environment in view, until the move is finished. Each step is read from the real state:
+An imported project shows **Moving from Railway** at the top left of its map, for the environment in
+view, until the move is finished: how far it is ("3 of 5"), with a dot while something runs or when it
+failed. It opens into the steps. Each is read from the real state, and the current one has what there
+is to do:
 
-1. **Services and settings**: done by the import.
-2. **Copy the data**: each database with its last copy and what it verified: the rows of every table
-   (documents of every collection, keys of a Redis database) counted on Railway and here,
-   "12 tables, 3,401 rows, the same as on Railway", or which differ. **Copy Again** replaces the data
-   here (a backup is taken first). It is refused once traffic has moved here, since it would
-   overwrite what was written on Servera since.
-3. **Check the services**: how many run, and the ones that do not.
-4. **Switch traffic**: the domains with their state, and **Switch…** (owners). Without a custom
-   domain there is no traffic to switch, and the step reads **Stop Railway and copy a last time**
-   (**Stop and Copy…**): it pauses the apps on Railway and copies the data once more, so nothing
-   written there since the first copy is lost. With no database either, the step is left out.
-5. **Remove the project on Railway**: a link to its settings on Railway, and **Finish**, which drops
-   the Railway token and the panel. Servera never deletes anything on Railway.
+1. **Import the project**: done.
+2. **Copy the data**: how each database's copy stands. When all of them are here, the line says whether
+   they are the **Same as on Railway**: the rows of every table (documents of every collection, keys
+   of a Redis database) are counted on both sides, and pointing at the line shows the numbers. A
+   database that Railway's apps go on writing to differs until the switch copies it once more.
+3. **Check the services**: how many are online, or which are not.
+4. **Switch to Servera**: **Switch…** (administrators of this Servera, see below), and **Try It
+   First** opens the services on the addresses they have here. Without a custom domain there is
+   nothing to switch, and the step is **Copy the data a last time**: it pauses the apps on Railway
+   and copies once more, so nothing written there since the first copy is lost. With no database
+   either, it is left out. Domains whose record you change yourself are listed here until they point
+   to Servera.
+5. **Finish the move**: once everything works here, remove the project on Railway (the step links to
+   it; Servera never deletes anything there) and **Finish…**, which drops the Railway token and the
+   panel.
 
-### The cutover
+**⋯** has the rest: **Switch Now…** while a service is still not online, **Copy the Data Again…** (it
+replaces the data here, after a backup; not once the switch was made, as it would overwrite what was
+written on Servera since), **Open on Railway**, and **Finish…** at any time.
 
-**Switch…** shows what will happen before anything does:
+### The switch
 
-- **Railway's apps during the switch**: *Pause them* (recommended) stops the environment's app
-  deployments on Railway while the data is copied, so nothing written there is lost; the site is
-  unavailable for a minute or two. *Keep them running* has no downtime, but anything written on
-  Railway after the last copy starts is not brought over. When some domains must be changed by hand,
-  pausing is not preselected: the site would stay down until you change them.
-- **The steps, in order**: pause the apps, copy every database once more, point the domains here
-  in Cloudflare, wait for the certificates, turn Cloudflare's proxy back on where it was.
-- **Every domain**: the exact Cloudflare change (record by record), or the record you create
-  yourself, or "Already points here".
+**Switch…** shows what will happen before anything does, in order:
 
-The cutover runs on the server (closing the browser does not stop it) and the panel follows it step
-by step. If anything fails before the domains are live (a copy, a DNS change, a certificate that does
-not come within 10 minutes), Servera puts everything back: the replaced records, the Railway apps
-running. Each step is in the audit log.
+1. **Pause the apps on Railway**, which you can turn off. Paused, nothing written there is lost, and
+   the site is down for as long as the last copy took and about a minute more. Not paused, there is
+   no downtime, but what is written on Railway after the copy starts is left behind. It starts off
+   when there are domains you change yourself: the site would be down until you have.
+2. **Copy the data a last time**, every database, with a backup of what is here first.
+3. **Point the domains here**: every record that changes in Cloudflare, before and after.
+4. **Wait for the certificates.**
+5. **Turn Cloudflare's proxy back on** where it was.
+6. **Then change these records yourself**: the domains whose DNS is not on the
+   [connected Cloudflare account](domains.md#setting-up-with-cloudflare), each with its record.
 
-**Move Back** after a cutover restores the records Servera replaced and starts the Railway apps again.
+A switch runs on the server (closing the browser does not stop it), and the panel follows it step by
+step. If anything fails before the domains are live (a copy, a DNS change, a certificate that does not
+come within 10 minutes), Servera puts everything back: the replaced records, the Railway apps
+running. A proxy that Cloudflare does not turn back on is only said: the domain works without it.
+Each step is in the audit log.
+
+**Move Back…** after a switch restores the records Servera replaced and starts the Railway apps again.
 What was written on Servera since stays here; it is not copied back to Railway.
 
 Over the API: `GET /api/v1/projects/{id}/migration`, `GET|POST …/migration/cutover?environment=`
@@ -94,7 +104,7 @@ Over the API: `GET /api/v1/projects/{id}/migration`, `GET|POST …/migration/cut
 …/migration/copy?environment=` (`{serviceId?, token?}`), `POST …/migration/finish`, `DELETE
 …/migration/token`.
 
-### Before the DNS switch: what talks to what
+### Before the switch: what talks to what
 
 Imported variables keep their values, so an app configured with its public addresses
 (`PUBLIC_API_URL=https://api.example.com`) still calls the **Railway** copy of that service until DNS
@@ -132,7 +142,7 @@ Every copy ends with a verification: the rows of each table (Postgres, partition
 and MariaDB), the
 documents of each collection (MongoDB) or the keys (Redis), counted on Railway and here. The counts are
 in the database's deployment log and on the Moving from Railway panel. A source that is still being
-written to can differ by the writes made during the copy; the cutover's pause avoids that.
+written to can differ by the writes made during the copy; pausing the apps for the switch avoids that.
 
 ### By hand, from a connection URL
 
@@ -251,7 +261,7 @@ A generated domain outside the main environment gets the environment's name:
 What comes over says "Uploaded with railway up: connect a repository after the import" under such a
 service. Everything else about it comes over: its variables, domains, health check, build settings
 (Dockerfile path, Railpack) and its databases with their data. On the canvas its card reads **No
-source yet**; it is not deployed, and the Moving from Railway panel waits for it before the switch.
+source yet**; it is not deployed, and the Moving from Railway panel names it until it is.
 
 Give it its code in one of three ways, then check it on its generated address as usual:
 

@@ -22,6 +22,7 @@ export function ConfirmDialog({
   confirmLabel,
   confirmText,
   danger,
+  disabled,
   loading,
   onConfirm,
 }: {
@@ -35,6 +36,8 @@ export function ConfirmDialog({
   confirmLabel: string
   confirmText?: string
   danger?: boolean
+  /** Something its fields ask for is still missing. */
+  disabled?: boolean
   loading?: boolean
   onConfirm: () => void
 }) {
@@ -74,7 +77,7 @@ export function ConfirmDialog({
                   {title}
                 </RD.Title>
                 {description ? (
-                  <RD.Description className="mt-1.5 text-body leading-relaxed text-fg-muted">{description}</RD.Description>
+                  <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>
                 ) : (
                   <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Confirm'}</RD.Description>
                 )}
@@ -93,7 +96,7 @@ export function ConfirmDialog({
               <Button onClick={() => change(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ok} loading={loading}>
+              <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ok || disabled} loading={loading}>
                 {confirmLabel}
               </Button>
             </div>

@@ -104,6 +104,7 @@ export function ImportRailwayPage() {
             list.reset()
           }}
           error={list.error ? errorMessage(list.error) : projects?.length === 0 ? 'This token sees no projects: choose their workspace when you create one' : undefined}
+          note="Kept encrypted, and forgotten when the move is finished"
           autoFocus={!window.matchMedia('(pointer: coarse)').matches}
         />
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending} disabled={!token.trim()}>

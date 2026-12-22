@@ -65,7 +65,7 @@ src/
     observability/  the environment's dashboard of charts and logs
     project/    project page: canvas, environment switcher, command palette, settings
     projects/   projects grid
-    railway/    moving a project from Railway: the import, and what follows it
+    railway/    the import from Railway (what follows it is on the project's map)
     service/    service side panel and its tabs (deployments, logs, variables,
                 metrics, settings, backups)
     settings/   the installation's and the user's settings

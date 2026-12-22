@@ -85,7 +85,7 @@ func (s *Server) copyService(ctx context.Context, c *railwayClient, projectID uu
 			cp.Counts = []protocol.ImportCount{}
 		}
 		if err != nil {
-			cp.State, cp.Error = "failed", err.Error()
+			cp.State, cp.Error = "failed", upperFirst(err.Error())
 		}
 	})
 	return err

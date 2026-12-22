@@ -10,6 +10,7 @@ import { isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
 import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { stageTransition } from '@/lib/stage'
+import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
@@ -31,9 +32,13 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   errorComponent: RouteError,
 })
 
+/** The pages of the entrance: their picture is there from the first moment, also while something is still read. */
+const entrance = { pendingComponent: () => <AuthLayout />, pendingMs: 0, pendingMinMs: 0 }
+
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/setup',
+  ...entrance,
   beforeLoad: async ({ context }) => {
     const s = await context.queryClient.fetchQuery(setupQuery)
     if (!s.needsSetup) throw redirect({ to: '/login' })
@@ -53,6 +58,7 @@ function isLocalPath(p: string) {
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  ...entrance,
   validateSearch: (s: Record<string, unknown>): { redirect?: string; sso_error?: string } => ({
     redirect: typeof s.redirect === 'string' && isLocalPath(s.redirect) ? s.redirect : undefined,
     // Why a trip through an identity provider did not sign in (ADR 0065).
@@ -69,6 +75,7 @@ const loginRoute = createRoute({
 const cliLoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/cli-login',
+  ...entrance,
   validateSearch: (s: Record<string, unknown>): { code?: string } => ({
     code: typeof s.code === 'string' ? s.code : undefined,
   }),

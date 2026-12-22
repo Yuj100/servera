@@ -126,9 +126,10 @@ var failures = []failureRule{
 	said(`^preparing the function failed \(exit code (\d+)\)`+printed, ended("The function could not be prepared")),
 	said(`^this server's agent is older than ([^:]+)`, always("Its server needs an update first", "")),
 	said(`^the previous deployment did not stop within 2 minutes`, always("The previous deployment did not stop", "Its volume can only be used by one at a time.")),
-	said(`^server offline: the node holding this service's volume is offline`, always("The server its volume is on does not answer", "")),
+	said(`^server offline: the (?:server|node) holding this service's volume is offline`, always("The server its volume is on does not answer", "")),
+	said(`^(?:server offline: )?no schedulable (?:server|node) is online`, always("No server could take it", "None that takes new work is online.")),
+	said(`^(?:the )?(?:server|node) is offline`, always("Its server does not answer", "")),
 	said(`^server offline: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "No server could take it", Detail: why(m[1])} }),
-	said(`^(?:no schedulable node is online|node is offline)`, always("Its server does not answer", "")),
 	said(`^(?:deployment failed: )?(?:container was killed: )?out of memory`, always("It ran out of memory", "")),
 	said(`^deployment failed: container exited with code (\d+)`+printed, ended("It stopped while starting")),
 	said(`^deployment failed: the container crashed (\d+) times while starting(?:; check the deploy logs)?`+printed, func(m []string) Failure {
@@ -175,7 +176,7 @@ var failures = []failureRule{
 	said(`^restore exited with code \d+: ((?s:.*\S))`, func(m []string) Failure { return Failure{Title: "The backup could not be read back", Line: m[1]} }),
 	said(`^fetch backup: open \S+: no such file or directory`, always("The backup is not on its server any more", "")),
 	said(`^fetch backup: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "The backup could not be fetched", Detail: why(m[1])} }),
-	said(`^the node holding the backup is offline and there is no off-site copy`, always("The server the backup is on does not answer", "There is no copy elsewhere.")),
+	said(`^the (?:server|node) holding the backup is offline`, always("The server the backup is on does not answer", "There is no copy elsewhere.")),
 	said(`^verification failed: (?:exit \d+: )?((?s:.*))$`, func(m []string) Failure { return Failure{Title: "What came back could not be checked", Line: m[1]} }),
 	said(`^pull (\S+): `, func(m []string) Failure { return Failure{Title: "The image " + imageName(m[1]) + " cannot be pulled"} }),
 

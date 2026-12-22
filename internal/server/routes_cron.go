@@ -206,10 +206,10 @@ func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID, limit 
 }
 
 // InterruptCronRuns closes the runs a control plane that stopped left open: their end was never
-// heard (the job may have finished on its server meanwhile; its deployment's log says).
+// heard, nor is what the job on its server prints from then on.
 func (s *Store) InterruptCronRuns(ctx context.Context) error {
 	_, err := s.db.Exec(ctx, `UPDATE cron_runs SET status = 'failed', finished_at = now(),
-		detail = 'Servera restarted while it ran: how it ended is in the deployment''s log' WHERE status = 'running'`)
+		detail = 'Servera restarted while it ran, so how it ended is not known' WHERE status = 'running'`)
 	return err
 }
 

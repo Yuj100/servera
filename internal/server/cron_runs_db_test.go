@@ -1,6 +1,7 @@
 package server
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -55,7 +56,7 @@ func TestCronRuns(t *testing.T) {
 	if len(runs) != cronRunsKept {
 		t.Fatalf("%d runs kept, want %d", len(runs), cronRunsKept)
 	}
-	if runs[0].ID != open.ID || runs[0].Status != cronFailed || runs[0].FinishedAt == nil {
+	if runs[0].ID != open.ID || runs[0].Status != cronFailed || runs[0].FinishedAt == nil || strings.Contains(runs[0].Detail, "log") {
 		t.Errorf("the interrupted run: %+v", runs[0])
 	}
 	if runs[1].Status != cronSkipped || runs[1].Trigger != cronByHand || runs[1].FinishedAt == nil {

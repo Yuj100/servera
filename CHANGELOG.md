@@ -256,6 +256,8 @@ you, and a way back for a week from every delete.
 - **A cron run or a pre-deploy command that was still at work when Servera restarted,** or lost its server for
   some minutes, was killed half-way and started again from the beginning. It works to its end now: a run that
   comes due meanwhile is skipped, and a deploy waits for it.
+- **A cron run that a restart of Servera lost sight of** pointed to a log that does not have its end. It says
+  that nobody knows how it ended.
 - **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
 - **A server that did not follow an update** was counted like one that did. Its reason is there while the
   others go on.

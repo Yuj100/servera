@@ -65,6 +65,10 @@ type Hello struct {
 	// for. Empty from agents before v0.1.0-rc.42, whose copies between servers end with the
 	// connection.
 	Boot string `json:"boot,omitempty"`
+	// Jobs are the finite jobs (Durable) this process was asked for and still knows: those it runs
+	// and those it finished lately. One the control plane waits for that is not here never arrived:
+	// it was written into a connection already cut, and is sent again (FeatureJobs).
+	Jobs []string `json:"jobs,omitempty"`
 	// Witness: the server was installed to vote only (ADR 0033): it takes no work.
 	Witness bool `json:"witness,omitempty"`
 	// NoPublicAddress: the server is behind a router (ADR 0085). It reports no mesh endpoint;
@@ -1379,6 +1383,9 @@ const FeatureServerURL = "server-url"
 
 // FeatureWildcardCert: the agent's edge takes DesiredState.Wildcard (ADR 0094).
 const FeatureWildcardCert = "wildcard-cert"
+
+// FeatureJobs: the agent says in its Hello which finite jobs it knows.
+const FeatureJobs = "jobs"
 
 // WildcardCert is one certificate for Domain and *.Domain, its DNS challenge answered at an acme-dns
 // server: the free name's service (ADR 0094).

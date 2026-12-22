@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -239,9 +240,10 @@ func (a *Agent) session(ctx context.Context) error {
 		WGPublicKey:     a.meshPublic,
 		MeshEndpoint:    a.meshEndpoint(),
 		Boot:            bootID,
+		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs},
 	}); err != nil {
 		return err
 	}
@@ -309,7 +311,8 @@ func (a *Agent) session(ctx context.Context) error {
 			if protocol.Durable(req.Kind) && a.runCtx != nil {
 				parent = a.runCtx
 			}
-			go a.handleRequest(parent, conn, env.ID, req)
+			rctx, cancel := a.begin(parent, env.ID)
+			go a.handleRequest(rctx, cancel, conn, env.ID, req)
 		case protocol.TypeInput:
 			if in, err := decodeInput(env.Data); err == nil {
 				select {
@@ -450,11 +453,16 @@ func (a *Agent) statusLoop(ctx context.Context, conn *wire.Conn) {
 	}
 }
 
-func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, req protocol.Request) {
-	ctx, cancel := context.WithCancel(ctx)
+// begin takes note of a request before it runs, so a Hello right after it knows it.
+func (a *Agent) begin(parent context.Context, id string) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
 	a.reqMu.Lock()
 	a.requests[id] = cancel
 	a.reqMu.Unlock()
+	return ctx, cancel
+}
+
+func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, conn *wire.Conn, id string, req protocol.Request) {
 	defer func() {
 		cancel()
 		a.reqMu.Lock()
@@ -889,13 +897,27 @@ func (a *Agent) sendResult(id string, res protocol.Result) {
 			delete(a.finished, old)
 		}
 	}
-	if !sent || len(res.Data) <= keptResultSize {
-		a.finished[id] = keptResult{res: res, at: time.Now(), sent: sent}
+	if sent && len(res.Data) > keptResultSize {
+		// Too large to keep. Should it have reached nobody, that is said instead of the job being
+		// waited for, or run a second time.
+		res = protocol.Result{Error: "the answer was lost with the connection to the server"}
 	}
+	a.finished[id] = keptResult{res: res, at: time.Now(), sent: sent}
 	a.connMu.Unlock()
 	if !sent {
 		a.log.Warn("result held until the control plane is back", "request", id)
 	}
+}
+
+// knownJobs are the requests that run and those that finished lately (protocol.Hello.Jobs).
+func (a *Agent) knownJobs() []string {
+	// Running first: a job that ends between the two is then named twice, never missing.
+	a.reqMu.Lock()
+	jobs := slices.Collect(maps.Keys(a.requests))
+	a.reqMu.Unlock()
+	a.connMu.Lock()
+	defer a.connMu.Unlock()
+	return slices.AppendSeq(jobs, maps.Keys(a.finished))
 }
 
 // reportFinished tells a new connection the results of the jobs that finished lately, whether or

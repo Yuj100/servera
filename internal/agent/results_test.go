@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,21 @@ func TestResultsAreToldAgainOnTheNextConnection(t *testing.T) {
 	}
 	big := protocol.Result{OK: true, Data: json.RawMessage(`"` + strings.Repeat("x", keptResultSize) + `"`)}
 	a.sendResult("big", big)
-	if _, kept := a.finished["big"]; kept {
-		t.Error("a large result that was sent is kept in memory")
+	if kept := a.finished["big"].res; kept.Data != nil || kept.Error == "" {
+		t.Error("a large result that was sent is kept in memory, or not said to be lost")
+	}
+}
+
+// A new connection hears which jobs this process knows, from the moment a request is read until
+// its result is no longer kept.
+func TestKnownJobs(t *testing.T) {
+	a := &Agent{log: slog.New(slog.DiscardHandler), requests: map[string]context.CancelFunc{}, finished: map[string]keptResult{}}
+	_, cancel := a.begin(t.Context(), "runs")
+	defer cancel()
+	a.sendResult("done", protocol.Result{OK: true})
+	got := a.knownJobs()
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"done", "runs"}) {
+		t.Fatalf("known jobs = %v", got)
 	}
 }

@@ -151,10 +151,12 @@ type agentConn struct {
 	nodeID    uuid.UUID
 	connected time.Time
 	features  []string
-	boot      string // the agent process (protocol.Hello.Boot)
+	boot      string          // the agent process (protocol.Hello.Boot)
+	knows     map[string]bool // the finite jobs it had when it connected (protocol.Hello.Jobs); nil: it does not say
 	conn      *wire.Conn
 	mu        sync.Mutex
 	pending   map[string]*pendingRequest
+	unheard   []string // adopted jobs the agent never got; resend sends them again
 
 	// pushMu serializes DesiredState pushes on this connection so concurrent PushAll calls
 	// cannot race or send stale states out of order; lastPushHash resets on reconnect.
@@ -165,6 +167,7 @@ type agentConn struct {
 
 type pendingRequest struct {
 	kind     string
+	payload  json.RawMessage
 	progress func([]protocol.LogLine)
 	done     chan protocol.Result
 }
@@ -210,6 +213,28 @@ func (ac *agentConn) adopt(id string, p *pendingRequest, boot string) {
 		return
 	}
 	ac.pending[id] = p
+	if ac.knows != nil && !ac.knows[id] {
+		ac.unheard = append(ac.unheard, id)
+	}
+}
+
+// resend asks again for the adopted jobs that never reached the agent: they were written into a
+// connection that was already cut. Without it they would be waited for until their time is up.
+func (ac *agentConn) resend(ctx context.Context) {
+	ac.mu.Lock()
+	unheard := map[string]*pendingRequest{}
+	for _, id := range ac.unheard {
+		if p := ac.pending[id]; p != nil {
+			unheard[id] = p
+		}
+	}
+	ac.unheard = nil
+	ac.mu.Unlock()
+	for id, p := range unheard {
+		if ac.conn.Send(ctx, protocol.TypeRequest, id, protocol.Request{Kind: p.kind, Payload: p.payload}) != nil {
+			return // this connection is gone too; the next one says it does not know them
+		}
+	}
 }
 
 // takeOver moves the jobs that outlive a connection from the one it replaces.
@@ -278,6 +303,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 		}
 		cur.mu.Unlock()
 		h.mu.Unlock()
+		cur.resend(context.Background())
 		return
 	}
 	if h.orphans[nodeID] == nil {
@@ -394,6 +420,12 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ac := &agentConn{nodeID: node.ID, connected: time.Now(), features: hello.Features, boot: hello.Boot, conn: conn, pending: map[string]*pendingRequest{}}
+	if slices.Contains(hello.Features, protocol.FeatureJobs) {
+		ac.knows = map[string]bool{}
+		for _, id := range hello.Jobs {
+			ac.knows[id] = true
+		}
+	}
 	h.mu.Lock()
 	if old, ok := h.agents[node.ID]; ok {
 		// Its jobs come along before the agent is heard on the new connection: the first thing it
@@ -427,6 +459,8 @@ func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {
 			go h.PushAll(context.Background())
 		}
 	}()
+
+	ac.resend(ctx)
 
 	// A new or reconnected node changes every node's mesh peers.
 	h.PushAll(ctx)
@@ -634,7 +668,7 @@ func (h *Hub) Request(ctx context.Context, nodeID uuid.UUID, kind string, payloa
 		return protocol.Result{}, err
 	}
 	id := ids.New().String()
-	p := &pendingRequest{kind: kind, progress: progress, done: make(chan protocol.Result, 1)}
+	p := &pendingRequest{kind: kind, payload: raw, progress: progress, done: make(chan protocol.Result, 1)}
 	ac.mu.Lock()
 	ac.pending[id] = p
 	ac.mu.Unlock()

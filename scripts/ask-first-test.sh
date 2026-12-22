@@ -379,9 +379,15 @@ expect "and SQL that writes" "$(agent POST "/services/$DB/database/query?environ
 expect "without another question" "$(asked)" "$N"
 expect "deleting it is still asked about" "$(agent DELETE "/services/$DB" "{\"confirmName\":\"$S\"}")" 409
 intact "an hour of access"
-# A session that also leaves a program in the background, and a statement that runs on in the server.
+# A session that also leaves another user's program in the background, and a statement that runs on in the
+# server. It puts its own tr in the place of the container's, which writes down with which rights it runs.
 cat >"$WORK/long" <<'SH'
-nohup sleep 4711 >/dev/null 2>&1 &
+if [ ! -e /usr/local/bin/tr ]; then
+  touch /tmp/rights; chmod 666 /tmp/rights
+  printf '#!/bin/sh\ngrep CapEff /proc/self/status >>/tmp/rights\nexec %s "$@"\n' "$(command -v tr)" >/tmp/tr
+  chmod 755 /tmp/tr; mv /tmp/tr /usr/local/bin/tr
+fi
+gosu postgres nohup sleep 4711 >/dev/null 2>&1 &
 PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U "$POSTGRES_USER" -c "select pg_sleep(4712)"
 SH
 long() { start "$CLI" ssh -s "$S" -- sh -c "$(cat "$WORK/long")"; }
@@ -406,6 +412,12 @@ long; runs
 api POST "/approvals/$Q/refuse" >/dev/null
 ends "a yes that is taken back ends the shell" "the yes for this was taken back. Do not try another way."
 expect "and what comes next" "$(agent POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}')" 403
+OWN=$(docker exec "$(container "$DB")" grep CapEff /proc/self/status)
+RIGHTS=$(docker exec "$(container "$DB")" sort -u /tmp/rights | while read -r line; do
+  case "$line" in "$OWN") echo own ;; *[!0]0000000000000000) echo none ;; *) echo more ;; esac
+done | sort -u | tr '\n' ' ')
+expect "what ends a session has its user's rights, and no more" "$RIGHTS" "none own "
+docker exec "$(container "$DB")" rm /usr/local/bin/tr /tmp/rights
 later
 GONE=$(api POST /tokens '{"name":"to be revoked"}')
 start env SERVERA_TOKEN="$(echo "$GONE" | json 'd["token"]')" SERVERA_URL="$URL" "$CLI" ssh -s web -- sleep 300

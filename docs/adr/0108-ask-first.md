@@ -71,6 +71,8 @@ Everything else is done at once.**
    close within seconds, and the server's agent ends what they started in the container: every process that
    carries the session's mark, and PostgreSQL's statements. Without that, a loop left in the background
    would make an hour last for ever.
+   It does that with programs of the container, which the session could have replaced, so they run as the
+   user whose processes they end and never with more rights than the container has.
 8. **The one who asks waits.** The command line and the MCP server hold on and go on by themselves. A
    question without an answer ends after ten minutes, or when what it is about is deleted; what was refused
    stays refused for ten minutes without asking again, for every token of that person. A person has at most
@@ -109,8 +111,8 @@ Everything else is done at once.**
   `X-Servera-Settings`; who sends it back when saving gets `412` when somebody changed them since. The command
   line and the MCP server do, and make their change again on the current ones. Without the header a save
   replaces what is there, as before.
-- Ending what a session started needs `sh` and `tr` in the container, which every database image Servera
-  offers has. MySQL, MariaDB and MongoDB may finish a statement that was running when the hour ended. A
+- Ending what a session started needs `sh`, `tr` and `grep` in the container, which every database image
+  Servera offers has. MySQL, MariaDB and MongoDB may finish a statement that was running when the hour ended. A
   program that clears its environment on purpose is not found; neither is what a session wrote into the
   database to run later, as a trigger.
 - `servera connect` and the MCP server's writing database tools ask once an hour for each database. Its

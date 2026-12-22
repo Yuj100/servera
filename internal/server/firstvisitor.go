@@ -239,6 +239,8 @@ type firstVisit struct {
 	cutOff bool      // an agent went away in the middle of it: once is no reason to give up
 	waited bool      // for the environment's other deployments
 	since  time.Time // when a server that knows began to be waited for
+	// seen is what was broken before it waited for them: it counts when nobody can look again.
+	seen *DeploymentCheck
 }
 
 // visit opens the pages people open on dep and on the version before it, once. It returns false when
@@ -297,6 +299,12 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 			why = "It took longer than 30 seconds."
 		}
 	}
+	if v.seen != nil {
+		d.logf(dep.ID, "deploy", "Pages not checked again. %s", why)
+		v.seen.Result = checkHeld
+		d.hold(dep, *v.seen)
+		return false
+	}
 	d.passVisit(dep, v, DeploymentCheck{Result: checkSkipped, Why: why, Pages: []CheckedPage{}})
 	return true
 }
@@ -306,7 +314,7 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 func (d *deployer) settleVisit(ctx context.Context, dep Deployment, v *firstVisit, plan *visitPlan, c DeploymentCheck) bool {
 	switch {
 	case len(c.newLeaks()) == 0 && c.finding() != "" && !plan.preview && !v.waited && d.waitForOthers(ctx, dep, c):
-		v.waited = true
+		*v = firstVisit{waited: true, seen: &c} // the second look has its own patience
 		return true
 	case len(c.newLeaks()) > 0, c.finding() != "" && !plan.preview:
 		c.Result = checkHeld

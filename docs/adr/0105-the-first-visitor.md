@@ -42,7 +42,7 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    a note. If the version before fails too, it is not this deploy's doing. Whatever the agent knows when
    its time is up counts: a page seen broken stays broken when others are left.
    While other services of the environment are being deployed, a broken page waits for them and is opened
-   again: a site and its API are often one push.
+   again: a site and its API are often one push. If it cannot be opened again, what was seen counts.
 5. **The same visit looks for secrets in what everyone can read**: those pages and the scripts they load
    from the site, `/.env` and `/.git/config`. The agent looks for the values of the service's own
    variables that are clearly secret: sealed ones whatever their name, passwords of databases, and

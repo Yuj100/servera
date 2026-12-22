@@ -465,18 +465,20 @@ func TestFirstVisitHoldsWhateverIsPrinted(t *testing.T) {
 }
 
 // A site pushed together with the API it needs: the site is looked at again once the API has ended. Two
-// that wait for each other do not wait for ever.
+// that wait for each other do not wait for ever. What the first look found counts when there is no second.
 func TestFirstVisitWaitsForOthers(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		ends    DeploymentStatus // how the other one ends; "" when it waits itself
 		status  DeploymentStatus
 		visited int32
+		fails   bool // the second look
 	}{
-		"it goes live":          {StatusActive, StatusActive, 2},
-		"it does not help":      {StatusFailed, StatusFailed, 2},
-		"it waits for this one": {"", StatusFailed, 1},
-		"it waits for somebody": {StatusWaiting, StatusFailed, 1},
+		"it goes live":          {StatusActive, StatusActive, 2, false},
+		"it does not help":      {StatusFailed, StatusFailed, 2, false},
+		"it waits for this one": {"", StatusFailed, 1, false},
+		"it waits for somebody": {StatusWaiting, StatusFailed, 1, false},
+		"nobody can look again": {StatusActive, StatusFailed, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newVisitFixture(t)
@@ -500,6 +502,8 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 				out, _ := same(req)
 				if !live.Load() {
 					out.Pages[0].After, out.Pages[0].Broken = 502, true
+				} else if c.fails {
+					return out, errors.New("the version before: its container is not running")
 				}
 				return out, nil
 			})
@@ -515,6 +519,9 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 			_, is := f.watch(t)
 			if is.Status != c.status || a.asked.Load() != c.visited {
 				t.Errorf("%s (%s), visited %d times", is.Status, is.StatusDetail, a.asked.Load())
+			}
+			if held := is.Status == StatusFailed; is.Check == nil || (is.Check.Result == checkHeld) != held || held && !is.Check.Pages[0].Broken {
+				t.Errorf("check %+v", is.Check)
 			}
 			if log := f.log(t); strings.Contains(log, "/ answers 502 on the new version. Waiting for api, then looking again\n") != (c.visited == 2) {
 				t.Errorf("log:\n%s", log)

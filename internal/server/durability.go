@@ -856,7 +856,8 @@ func (s *Server) putBackupTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := offsite.Target{Type: req.Type, SFTP: req.SFTP, S3: req.S3, Prefix: req.Prefix}
-	if cur, _ := s.backupTarget(r.Context()); cur != nil {
+	cur, _ := s.backupTarget(r.Context())
+	if cur != nil {
 		if in.SFTP != nil && cur.SFTP != nil {
 			if in.SFTP.Password == "********" {
 				in.SFTP.Password = cur.SFTP.Password
@@ -888,8 +889,9 @@ func (s *Server) putBackupTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, nil, "settings.backup_target.update", "settings", nil, map[string]string{"type": in.Type})
-	// Existing local backups get uploaded by the retry loop.
-	_, _ = s.store.db.Exec(r.Context(), `UPDATE backups SET offsite_status='pending' WHERE status='succeeded' AND offsite_status='none' AND created_at > now() - interval '14 days'`)
+	if err := s.startPlace(r.Context(), in, cur); err != nil {
+		s.log.Error("could not mark the backups to copy", "err", err)
+	}
 	writeJSON(w, http.StatusOK, backupTargetState{Configured: true, Target: redactedTarget(in)})
 }
 
@@ -924,6 +926,9 @@ func (s *Server) testTarget(ctx context.Context, t offsite.Target) error {
 func (s *Server) deleteBackupTarget(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSession(w, r) {
 		return
+	}
+	if cur, _ := s.backupTarget(r.Context()); cur != nil {
+		_ = s.store.SetSetting(r.Context(), settingBackupPlace, placeOf(*cur))
 	}
 	if _, err := s.store.db.Exec(r.Context(), `DELETE FROM settings WHERE key=$1`, settingBackupTarget); err != nil {
 		s.fail(w, err)

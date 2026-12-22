@@ -14,7 +14,7 @@ import (
 )
 
 // ServiceChanges is what a service has changed since its deployment and would get on the next
-// deploy (docs/design/experience.md, "Change"). Names only, never values.
+// deploy (docs/design/experience.md, "Change"). Names only, never a secret's value.
 type ServiceChanges struct {
 	DeploymentID *uuid.UUID       `json:"deploymentId"`
 	Variables    []VariableChange `json:"variables" nullable:"false"`
@@ -44,6 +44,34 @@ func (serviceChangeSection) Enum() []any {
 
 // settingsSections are the parts of a service's configuration restored by discarding changes.
 var settingsSections = []serviceChangeSection{changeSource, changeBuild, changeDeploy, changeNetworking}
+
+// wholeSections are named only as a whole: the libraries a database loads at start, and point-in-time
+// recovery. What else those parts hold applies without a deploy, and is no change.
+var wholeSections = []serviceChangeSection{changeDatabase, changeBackup}
+
+// restoreSection puts what a deploy changes in one of wholeSections back to what base has.
+func restoreSection(cur, base model.ServiceConfig, section serviceChangeSection) model.ServiceConfig {
+	switch section {
+	case changeBackup:
+		cur.Backup.PITR = base.Backup.PITR
+	case changeDatabase:
+		db := model.DatabaseConfig{}
+		if cur.Database != nil {
+			db = *cur.Database
+		}
+		preloaded := func(e string) bool { return pgCatalog[e].Preload != "" }
+		db.Extensions = slices.DeleteFunc(slices.Clone(db.Extensions), preloaded)
+		if base.Database != nil {
+			for _, e := range base.Database.Extensions {
+				if preloaded(e) {
+					db.Extensions = append(db.Extensions, e)
+				}
+			}
+		}
+		cur.Database = &db
+	}
+	return cur
+}
 
 func configSections(c any) map[serviceChangeSection]string {
 	// The update window is the control plane's, read from the settings as they are: changing it
@@ -152,6 +180,8 @@ func (s *Server) serviceChanges(ctx context.Context, sv Service, envID uuid.UUID
 		out.VariablesRestorable = true
 		out.Variables = diffVariables(snap.Own, current.Own)
 		out.Shared = diffVariables(snap.Shared, current.Shared)
+		nameReferences(out.Variables, snap.Own, current.Own, slices.Concat(snap.Sealed, current.Sealed))
+		nameReferences(out.Shared, snap.Shared, current.Shared, nil)
 		return out, &snap, nil
 	}
 	// Before snapshots: edits are known by time only, deletions not at all.
@@ -190,7 +220,7 @@ type discardServiceChangesRequest struct {
 	// Keys and Paths put back only these variables and settings; when either is given, nothing
 	// else is touched (ADR 0056).
 	Keys  []string `json:"keys,omitempty" description:"Only these variables of the service."`
-	Paths []string `json:"paths,omitempty" description:"Only these settings, as fields lists them: deploy.replicas."`
+	Paths []string `json:"paths,omitempty" description:"Only these settings: as fields lists them (deploy.replicas), or database and backup, as settings does."`
 }
 
 // discardServiceChanges puts a service's own variables and its settings back to what its
@@ -245,6 +275,10 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 		}
 		if targeted {
 			for _, p := range in.Paths {
+				if whole := serviceChangeSection(p); slices.Contains(wholeSections, whole) && slices.Contains(changes.Settings, whole) {
+					cfg = restoreSection(cfg, base, whole)
+					continue
+				}
 				if !slices.ContainsFunc(changes.Fields, func(f SettingChange) bool { return f.Path == p }) {
 					s.fail(w, validationError{errors.New(p + " has not changed")})
 					return
@@ -262,8 +296,10 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
 			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
 			cfg.Source.AutoUpdate = autoUpdate
-			if slices.Contains(changes.Settings, changeBackup) {
-				cfg.Backup.PITR = base.Backup.PITR
+			for _, whole := range wholeSections {
+				if slices.Contains(changes.Settings, whole) {
+					cfg = restoreSection(cfg, base, whole)
+				}
 			}
 			discarded["settings"] = changes.Settings
 		}

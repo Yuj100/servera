@@ -70,3 +70,20 @@ func TestDiffVariables(t *testing.T) {
 		t.Fatalf("no change, got %v", d)
 	}
 }
+
+// Where a variable leads is said; what a secret holds never is.
+func TestNameReferences(t *testing.T) {
+	then := map[string]string{"DATABASE_URL": "${{pg.DATABASE_URL}}", "KEY": "one", "MIXED": "x ${{pg.PORT}}", "SEALED": "${{pg.A}}", "GONE": "${{pg.B}}", "FROM_TEXT": "secret"}
+	now := map[string]string{"DATABASE_URL": " ${{ pg-2.DATABASE_URL }}", "KEY": "two", "MIXED": "${{pg.PORT}}", "SEALED": "${{pg.C}}", "FROM_TEXT": "${{pg.D}}"}
+	changes := diffVariables(then, now)
+	nameReferences(changes, then, now, []string{"SEALED"})
+	for _, c := range changes {
+		from, to := "", ""
+		if c.Key == "DATABASE_URL" {
+			from, to = "${{pg.DATABASE_URL}}", "${{ pg-2.DATABASE_URL }}"
+		}
+		if c.From != from || c.To != to {
+			t.Errorf("%s: from %q to %q", c.Key, c.From, c.To)
+		}
+	}
+}

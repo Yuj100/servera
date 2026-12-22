@@ -1,11 +1,11 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/servera-build/servera/internal/model"
@@ -49,9 +49,10 @@ func TestPITRChangeWaitsAndIsDiscarded(t *testing.T) {
 	srv := &Server{store: store, hub: newHub(nil)}
 	srv.deployer = &deployer{srv: srv, wake: make(chan struct{}, 1)}
 	mux := srv.routes()
+	body := ""
 	call := func(method, path string, out any) {
 		t.Helper()
-		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path+"?environment="+env.ID.String(), bytes.NewReader(nil))
+		req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path+"?environment="+env.ID.String(), strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -102,5 +103,19 @@ func TestPITRChangeWaitsAndIsDiscarded(t *testing.T) {
 	waiting("discarded", 0)
 	if inst, err := store.GetInstance(ctx, db.ID, env.ID); err != nil || !inst.Config.Backup.PITROn() || inst.Config.Backup.Schedule != "0 * * * *" {
 		t.Errorf("kept %+v, %v", inst.Config.Backup, err)
+	}
+
+	// Each of the two put back alone leaves the other waiting.
+	set(func(c *model.ServiceConfig) {
+		c.Backup.PITR = &off
+		c.Database = &model.DatabaseConfig{Extensions: []string{"timescaledb"}}
+	})
+	for _, c := range []struct{ path, left string }{{"database", "backup"}, {"backup", ""}} {
+		body = `{"paths":["` + c.path + `"]}`
+		left = ServiceChanges{}
+		call(http.MethodPost, "/services/"+db.ID.String()+"/changes/discard", &left)
+		if got := left.count(); got != min(len(c.left), 1) || c.left != "" && string(left.Settings[0]) != c.left {
+			t.Errorf("after putting %s back: %v", c.path, left.Settings)
+		}
 	}
 }

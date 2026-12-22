@@ -141,6 +141,9 @@ How to write an entry:
 
 ### Fixed
 
+- **No visitor's request is lost to a deploy**: each time the edge loaded its routes, with every deploy
+  and every domain, a busy server dropped a few requests that had just arrived. The edge image goes to
+  `2.11.9-4`: upgrading restarts the edge on each server once.
 - **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
   listed as failed with "context canceled", and sends no failure alert.
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling

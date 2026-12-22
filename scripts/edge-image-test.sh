@@ -19,7 +19,10 @@ for m in http.handlers.rate_limit dns.providers.acmedns http.handlers.servera_st
 done
 ok "$(docker run --rm "$IMAGE" caddy version | cut -d' ' -f1) with rate_limit, acmedns and Servera's stream guard"
 
-docker run -d --name "$NAME" "$IMAGE" caddy run >/dev/null
+# The kernel hands on what waits at a listener that closes (from 5.14); on a server the agent sets it.
+KEEP=(--sysctl net.ipv4.tcp_migrate_req=1)
+docker run --rm "${KEEP[@]}" "$IMAGE" true 2>/dev/null || KEEP=()
+docker run -d --name "$NAME" ${KEEP[@]+"${KEEP[@]}"} "$IMAGE" caddy run >/dev/null
 for _ in $(seq 1 30); do docker exec "$NAME" wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 && break; sleep 1; done
 # Three requests per minute for a.test, none for b.test; the client is the connection's address.
 CONFIG='{"apps":{"servera_streams":{},"http":{"servers":{"edge":{"listen":[":8080"],"automatic_https":{"disable":true},"routes":[
@@ -38,4 +41,21 @@ for _ in 1 2 3 4 5; do got="$got $(code a.test)"; done
 ok "a limited host turns away what is over its limit (429)"
 [ "$(code b.test)" = "200" ] || fail "an unlimited host was limited"
 ok "other hosts are not limited"
+
+# Visitors on connections of their own while the configuration is loaded again and again: none is dropped.
+if [ ${#KEEP[@]} -gt 0 ]; then
+  docker exec -i "$NAME" sh -c 'cat > /tmp/config.json' <<<"$CONFIG"
+  docker exec "$NAME" sh -c 'for i in $(seq 1 40); do
+    sed "s/\"http\":{/\"http\":{\"grace_period\":$((60000000000 + i)),/" /tmp/config.json > /tmp/next.json
+    wget -qO- --header "Content-Type: application/json" --post-file /tmp/next.json http://127.0.0.1:2019/load || exit 1; sleep 0.2; done' &
+  LOADS=$!
+  VISITORS='const got = {}, until = Date.now() + 9000, note = (what) => { got[what] = (got[what] || 0) + 1; };
+    const visit = () => Date.now() < until && require("http").get({host: "127.0.0.1", port: 8080, agent: false, headers: {host: "b.test"}},
+      r => { r.resume(); r.on("end", () => { note(r.statusCode); visit(); }); }).on("error", e => { note(e.code || e.message); visit(); });
+    for (let i = 0; i < 12; i++) visit();
+    process.on("exit", () => { console.log("  " + JSON.stringify(got)); process.exitCode = Object.keys(got).join() === "200" ? 0 : 1; });'
+  docker run --rm --network "container:$NAME" node:22-alpine node -e "$VISITORS" || fail "requests were dropped while a configuration was loaded"
+  wait "$LOADS" || fail "a configuration was not loaded"
+  ok "no request is dropped while 40 configurations are loaded"
+fi
 echo "image test passed: $IMAGE"

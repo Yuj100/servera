@@ -1086,7 +1086,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 			}
 		}
 		n.countAddedVolumes()
-		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, now: time.Now()}
+		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
 		if rb, ok := rebuilds[sv.ID]; ok {

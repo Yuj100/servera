@@ -131,7 +131,18 @@ func TestDomainCheckStates(t *testing.T) {
 	}
 	c.ownProxy = nil
 
-	c.lookup = fakeDNS{fail: errors.New("i/o timeout")}
+	// This network's own resolver not answering is no missing record; the outside not answering says
+	// nothing about a name the resolver here does not have.
+	near, down := c.near, fakeDNS{fail: errors.New("i/o timeout")}
+	c.near = down
+	if got := c.check(context.Background(), "gone.corp.com"); got.State != DNSError {
+		t.Errorf("the network's resolver does not answer: %s", got.State)
+	}
+	c.near = near
+	c.lookup = down
+	if got := c.check(context.Background(), "gone.corp.com"); got.State != DNSMissing {
+		t.Errorf("no way out of the network: %s", got.State)
+	}
 	if got := c.check(context.Background(), "api.example.com"); got.State != DNSError {
 		t.Errorf("resolver failure: got %s", got.State)
 	}

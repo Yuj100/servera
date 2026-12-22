@@ -115,7 +115,7 @@ How to write an entry:
   words, and an empty list says how to fill it. `servera server list` is the name of `node list`, and
   `servera put-back` that of `restore`; the old names still work, and `--json` is unchanged.
 - **Reasons in words.** The list, the messages and the command line said what Docker or `pg_dump` had
-  answered. They say "The database was not running on its server" now; the raw line is in the log.
+  answered. They say "It was not running on its server" now; the raw line is in the log.
 - An installation's own update waits for a build, a backup or a move that it would break off.
 - The dashboard and its data are sent compressed: a first visit loads a third of what it did.
 - Crawlers and monitors are told when to come back to an app that is away (`Retry-After`).

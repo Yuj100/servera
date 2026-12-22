@@ -131,7 +131,7 @@ watching, not the service.
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
-([multi-node guide](multi-node.md)).
+([Several servers](servers.md)).
 
 ## Services, databases, domains, volumes
 
@@ -236,7 +236,7 @@ checks your project role and writes an Activity Log entry; nothing is opened on 
 The dashboard has the same sessions: **Terminal**, in a service's menu and in Search, opens a shell in
 the running container. A database opens with its own client, as `servera connect` does, with **Shell**
 beside it. The same rules apply: any member can open a shell in an app, while a database's shell and
-client both need a project admin, and each session is written to the audit log. When a service runs
+client both need a project admin, and each session is written to the Activity Log. When a service runs
 more than one replica, you choose which one. A session that ended says why; **Reconnect** opens a new
 one under what is on the screen. Going back ends the session.
 

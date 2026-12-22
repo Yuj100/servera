@@ -2,6 +2,7 @@ import * as RD from '@radix-ui/react-dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { overlayClass, sheetClass } from '@/components/ui/Dialog'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import { openingEnvironment, useProject } from '@/lib/queries'
 import { Add, type AddHandle } from './Add'
 import { forgetTrip, tripFrom } from './trip'
@@ -18,8 +19,8 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
   useEffect(() => {
     if (open) forgetTrip()
   }, [open])
-  /** What had the focus when Add was called, and whether that was to be seen. */
-  const before = useRef<{ el: HTMLElement; ring: boolean }>(undefined)
+  /** What had the focus when Add was called. */
+  const before = useRef<Element | null>(null)
   const change = (o: boolean) => {
     if (!o) setTrip(undefined)
     onOpenChange(o)
@@ -32,13 +33,12 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
             e.preventDefault()
-            const el = document.activeElement
-            before.current = el instanceof HTMLElement ? { el, ring: el.matches(':focus-visible') } : undefined
+            before.current = document.activeElement
             if (!add.current?.focus()) (e.currentTarget as HTMLElement).focus()
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
-            if (document.activeElement === document.body) before.current?.el.focus({ preventScroll: true, focusVisible: before.current.ring })
+            if (before.current instanceof HTMLElement) giveFocusBack(before.current)
           }}
           // One step back first; the dialog closes from its first step.
           onEscapeKeyDown={(e) => add.current?.back() && e.preventDefault()}
@@ -53,7 +53,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
               trip={trip}
               onDone={() => {
                 // It opens what it made, and the focus is there.
-                before.current = undefined
+                before.current = null
                 change(false)
               }}
             />

@@ -4,12 +4,13 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { StatusDot } from '@/components/ui/Badge'
 import { MenuContent, MenuItem, menuRow, MenuRoot, MenuSeparator, menuSurface, MenuTrigger } from '@/components/ui/Menu'
 import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
+import { PopoverTrigger } from '@/components/ui/Popover'
 import { rank } from '@/features/search/rank'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import type { Tone } from '@/lib/words'
 import { PathChevron } from './Bar'
-import { pathMenu } from './barStyles'
+import { pathMenu, pathMenuEarlier } from './barStyles'
 import { useChoices } from './useChoices'
 
 export interface PathItem {
@@ -48,6 +49,8 @@ interface Menu {
   actions?: PathItem[]
   /** Another name stands beside it: where there is little room, both give up what is not their name. */
   tight?: boolean
+  /** Something in it is open, whose name comes after it. */
+  quiet?: boolean
   /** The name that opens it. */
   children: ReactNode
 }
@@ -61,13 +64,14 @@ export function PathMenu(menu: Menu) {
 /** Marks stand before the names only when most have one: of a column that is empty nearly all the way down nobody sees what it is for. */
 const marked = (items: PathItem[]) => items.some((i) => i.icon) && items.filter((i) => i.icon).length * 2 >= items.length
 
-const name = (tight?: boolean) => cn(pathMenu, tight && 'max-lg:px-1 max-sm:text-body max-lg:[&>svg:last-child]:hidden')
+const name = ({ tight, quiet }: Pick<Menu, 'tight' | 'quiet'>) =>
+  cn(quiet ? pathMenuEarlier : pathMenu, tight && 'max-lg:px-1 max-sm:text-body max-lg:[&>svg:last-child]:hidden')
 
-function ShortMenu({ label, groups, current, actions = [], tight, children }: Menu) {
+function ShortMenu({ label, groups, current, actions = [], tight, quiet, children }: Menu) {
   const icons = marked(groups.flat())
   return (
     <MenuRoot>
-      <MenuTrigger aria-label={label} className={name(tight)}>
+      <MenuTrigger aria-label={label} className={name({ tight, quiet })}>
         {children}
         <PathChevron />
       </MenuTrigger>
@@ -94,16 +98,16 @@ function ShortMenu({ label, groups, current, actions = [], tight, children }: Me
   )
 }
 
-function LongMenu({ label, tight, children, ...list }: Menu) {
+function LongMenu({ label, tight, quiet, children, ...list }: Menu) {
   const [open, setOpen] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   return (
     <RP.Root open={open} onOpenChange={setOpen}>
-      <RP.Trigger ref={button} aria-label={label} className={name(tight)}>
+      <PopoverTrigger ref={button} aria-label={label} className={name({ tight, quiet })}>
         {children}
         <PathChevron />
-      </RP.Trigger>
+      </PopoverTrigger>
       <RP.Portal>
         <RP.Content
           ref={panel}
@@ -137,7 +141,7 @@ function LongMenu({ label, tight, children, ...list }: Menu) {
 }
 
 /** The field and the list. It is as high whatever is typed; while one types, only what fits is shown. */
-function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'label' | 'tight' | 'children'> & { onLeave: () => void }) {
+function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'label' | 'tight' | 'quiet' | 'children'> & { onLeave: () => void }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const items = groups.flat()

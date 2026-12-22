@@ -4044,6 +4044,8 @@ export interface components {
              * @description The environment it is deployed in; production when it is left out.
              */
             environmentId?: string;
+            /** @description What the deployments of the folder say about themselves. */
+            message?: string;
             /**
              * Format: uuid
              * @description The server everything runs on; Servera picks one when it is left out.

@@ -41,10 +41,16 @@ func upCmd() *cobra.Command {
 	var t targetFlags
 	var detach, ci, asJSON, yes, newProject, noGitignore, pathAsRoot, verbose bool
 	var message, name, workspace, server string
-	c := &cobra.Command{Use: "up [PATH]", Short: "Upload and deploy a directory", Args: cobra.MaximumNArgs(1),
+	var variables, without []string
+	c := &cobra.Command{Use: "up [PATH]", Short: "Put a directory online", Args: cobra.MaximumNArgs(1),
 		Long: "Packs PATH (default: the current directory) honouring .gitignore, uploads it and builds it\n" +
 			"(Dockerfile if present, otherwise Railpack). Without --ci it keeps streaming the service's\n" +
-			"logs after the deployment is live; press Ctrl-C to stop watching (the service keeps running).",
+			"logs after the deployment is live; press Ctrl-C to stop watching (the service keeps running).\n\n" +
+			"In a directory that is not linked yet, Servera looks at what is in it and says what it becomes:\n" +
+			"its apps, the databases they need, their addresses and secrets. It asks only for the values\n" +
+			"nobody else can know (those in your .env are used), makes everything at once, or nothing, and\n" +
+			"links the directory. Without a terminal it ends with what is missing before anything is made;\n" +
+			"give it with --variable KEY=VALUE, or go without it with --without KEY.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
@@ -57,14 +63,28 @@ func upCmd() *cobra.Command {
 			if asJSON {
 				ci = true
 			}
-			if newProject {
+			tg, err := resolve(ctx, t, true)
+			if newProject || errors.Is(err, errNotLinked) || t.service == "" && (errors.Is(err, errNoServices) || errors.Is(err, errSeveral)) {
+				o := upFlags{name: name, workspace: workspace, server: server, message: message, variables: variables, without: without,
+					newProject: newProject, detach: detach, ci: ci, asJSON: asJSON, yes: yes, verbose: verbose}
+				up := upFolder(ctx, t, dir, o, err)
+				if !errors.Is(up, errNoPlans) {
+					return up
+				}
+				// A server from before plans: an empty service of the directory's name, as it was.
+				if !newProject {
+					return err
+				}
 				if err := createAndLink(ctx, dir, name, workspace, server); err != nil {
 					return err
 				}
+				tg, err = resolve(ctx, t, true)
 			}
-			tg, err := resolve(ctx, t, true)
 			if err != nil {
 				return err
+			}
+			if len(variables) > 0 || len(without) > 0 {
+				return errors.New("--variable and --without are for a directory that is not online yet: this one is " + tg.service.Service.Name + ", set its variables with `servera variable set`")
 			}
 			if !asJSON && !ci && !detach && !verbose && moving() {
 				return upForPeople(ctx, tg, dir, message, !noGitignore)
@@ -135,10 +155,12 @@ func upCmd() *cobra.Command {
 	c.Flags().StringVarP(&message, "message", "m", "", "Deployment message")
 	c.Flags().BoolVar(&asJSON, "json", false, "Build logs as NDJSON and a final JSON result (implies --ci)")
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Accept defaults; never prompt")
-	c.Flags().BoolVar(&newProject, "new", false, "Create a new project and service for this directory and link it")
-	c.Flags().StringVar(&name, "name", "", "Name of the project created with --new (default: directory name)")
-	c.Flags().StringVarP(&workspace, "workspace", "w", "", "Workspace for the project created with --new")
-	c.Flags().StringVar(&server, "server", "", "With --new: the server it runs on from the start (a Mac, a machine behind a router): name or ID")
+	c.Flags().BoolVar(&newProject, "new", false, "Make a new project of this directory, whatever it is linked to; with --project, a new app of that project")
+	c.Flags().StringArrayVar(&variables, "variable", nil, "A value the directory asks for: KEY=VALUE (repeatable)")
+	c.Flags().StringArrayVar(&without, "without", nil, "Deploy without this variable (repeatable)")
+	c.Flags().StringVar(&name, "name", "", "Name of a new project (default: the directory's name)")
+	c.Flags().StringVarP(&workspace, "workspace", "w", "", "Workspace of a new project")
+	c.Flags().StringVar(&server, "server", "", "For a new project: the server it runs on from the start (a Mac, a machine behind a router): name or ID")
 	c.Flags().BoolVar(&noGitignore, "no-gitignore", false, "Upload ignored files too (only .git is skipped)")
 	c.Flags().BoolVar(&pathAsRoot, "path-as-root", false, "Use PATH as the archive root (always the case in Servera)")
 	c.Flags().BoolVar(&verbose, "verbose", false, "Print archive details")

@@ -164,5 +164,43 @@
     "STRIPE_KEY=sk_live_1\nPORT=4000\nDEBUG=true\nEMPTY=\n": "STRIPE_KEY=[kept]\nPORT=4000\nDEBUG=true\nEMPTY=\n",
     "export DATABASE_URL=\"postgresql://shop:pa55@db.example.com:5432/shop\"\nREDIS_URL=redis://localhost:6379\n": "DATABASE_URL=postgresql://\nREDIS_URL=redis://localhost\n",
     "﻿FIRST=1\nA.B=2\n1BAD=3\nSPACED = 4 \nJSON={\"a\": 1}\nCOMMAND=run # now\nHASH=#fff\n": "FIRST=1\nA.B=2\nSPACED=4\nJSON=[kept]\nCOMMAND=[kept]\nHASH=\n"
-  }
+  },
+  "values": [
+    {
+      "env": "A=1\nB = two words # and a note\nexport C='three # not a note'\nD=\nE=\"with \\\"quotes\\\"\" # x\nF=a=b=c\n",
+      "is": {
+        "A": "1",
+        "B": "two words",
+        "C": "three # not a note",
+        "D": "",
+        "E": "with \"quotes\"",
+        "F": "a=b=c"
+      }
+    },
+    {
+      "env": "KEY=\"-----BEGIN PRIVATE KEY-----\nMIIE=\nabc\n-----END PRIVATE KEY-----\"\nONE=\"line\\nline\"\nPATHS=\"C:\\\\x\\dir\"\nLAST=x\n",
+      "is": {
+        "KEY": "-----BEGIN PRIVATE KEY-----\nMIIE=\nabc\n-----END PRIVATE KEY-----",
+        "LAST": "x",
+        "ONE": "line\nline",
+        "PATHS": "C:\\x\\dir"
+      }
+    },
+    {
+      "env": "﻿FIRST=1\r\nSECOND='two'\r\n# OFF=3\r\nTHIRD=`3`\r\nPRICE=\"5\\$\"\r\n",
+      "is": {
+        "FIRST": "1",
+        "PRICE": "5$",
+        "SECOND": "two",
+        "THIRD": "3"
+      }
+    },
+    {
+      "env": "Q=\"never closed\nNEXT=1\n",
+      "is": {
+        "NEXT": "1",
+        "Q": "\"never closed"
+      }
+    }
+  ]
 }

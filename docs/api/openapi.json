@@ -14292,6 +14292,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "message": {
+            "description": "What the deployments of the folder say about themselves.",
+            "type": "string"
+          },
           "nodeId": {
             "description": "The server everything runs on; Servera picks one when it is left out.",
             "format": "uuid",

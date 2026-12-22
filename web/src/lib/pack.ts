@@ -75,7 +75,7 @@ export const holdsKey = (text: string) => keyMarks.some((re) => re.test(text))
 
 const isEnv = (path: string) => /^\.env(?:$|\.)/i.test(base(path)) && !open(base(path))
 
-/** The .gitignore files of a folder, read as git reads them. */
+/** The .gitignore files of a folder (and .serveraignore, which is written the same), read as git reads them. */
 export class Ignore {
   private rules: Array<{ base: string; re: RegExp; back: boolean; dirOnly: boolean }> = []
 
@@ -238,8 +238,10 @@ async function read(root: Entry, tell: (files: number) => void, stop?: AbortSign
     const names = inside.filter((e) => e.file).map((e) => e.name)
     const held = names.map((n) => holds[n]).find(Boolean)
     if (held && at) return void left.push({ path: `${at}/`, why: held })
-    const own = inside.find((e) => e.name === '.gitignore' && e.file)
-    if (own) ignore.add(at, await (await own.file!()).text())
+    for (const name of ['.gitignore', '.serveraignore']) {
+      const own = inside.find((e) => e.name === name && e.file)
+      if (own) ignore.add(at, await (await own.file!()).text())
+    }
 
     for (const e of inside) {
       const path = at ? `${at}/${e.name}` : e.name

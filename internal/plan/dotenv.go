@@ -14,6 +14,8 @@ type envLine struct {
 	optional bool
 	// Off is a line behind a "#": the file shows it, and does not set it.
 	Off bool
+	// double says that the value stood in double quotes, in which \n is a new line.
+	double bool
 }
 
 var (
@@ -70,7 +72,7 @@ func parseEnv(content string) []envLine {
 			comment = strings.TrimSpace(after + " " + comment)
 		}
 		fresh = false
-		out = append(out, envLine{Key: m[1], Value: value, Comment: comment, Off: off})
+		out = append(out, envLine{Key: m[1], Value: value, Comment: comment, Off: off, double: strings.HasPrefix(text, `"`)})
 	}
 	return out
 }
@@ -124,6 +126,37 @@ var (
 	scheme    = regexp.MustCompile(`(?i)^([a-z][a-z0-9+.-]*)://`)
 	plainWord = regexp.MustCompile(`(?i)^(?:true|false|yes|no|on|off|\d{1,6}|development|production|staging|test|local|debug|info|warn(?:ing)?|error)$`)
 )
+
+// EnvValues are the values a dotenv file sets. They stay on the person's computer until Deploy, so
+// this is for a client that packs the folder; the planner itself never sees them.
+func EnvValues(content string) map[string]string {
+	out := map[string]string{}
+	for _, l := range parseEnv(content) {
+		if l.Off {
+			continue
+		}
+		v := l.Value
+		if l.double {
+			v = strings.TrimSpace(escaped.ReplaceAllStringFunc(v, func(e string) string {
+				switch e[1] {
+				case 'n':
+					return "\n"
+				case 'r':
+					return "\r"
+				case 't':
+					return "\t"
+				case '"', '\\', '$', '`':
+					return e[1:]
+				}
+				return e
+			}))
+		}
+		out[l.Key] = v
+	}
+	return out
+}
+
+var escaped = regexp.MustCompile(`(?s)\\.`)
 
 // keptMark stands for a value that stayed where it was.
 const keptMark = "[kept]"

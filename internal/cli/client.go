@@ -35,6 +35,9 @@ type Config struct {
 	URL   string          `json:"url"`
 	Token string          `json:"token"`
 	Links map[string]Link `json:"links,omitempty"` // absolute directory → link
+	// Without are the variables that a service goes without on purpose, by the service's ID: they are
+	// not asked for again.
+	Without map[string][]string `json:"without,omitempty"`
 }
 
 func configPath() string {
@@ -268,6 +271,7 @@ type Service struct {
 
 type Deployment struct {
 	ID           string `json:"id"`
+	ServiceID    string `json:"serviceId"`
 	Status       string `json:"status"`
 	StatusDetail string `json:"statusDetail"`
 	Trigger      string `json:"trigger"`
@@ -324,6 +328,7 @@ type CanvasService struct {
 	Config struct {
 		Source struct {
 			Type    string `json:"type"`
+			RootDir string `json:"rootDir"`
 			Runtime string `json:"runtime"`
 			Mode    string `json:"mode"`
 		} `json:"source"`

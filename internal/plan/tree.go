@@ -158,7 +158,7 @@ var readNames = []string{
 	"cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "*.csproj", "deno.json", "deno.jsonc", "mix.exs",
 	"procfile", "staticfile", "pnpm-workspace.yaml", "lerna.json", "nx.json", "turbo.json", "angular.json", "project.json",
 	"dockerfile", "dockerfile.*", "*.dockerfile", "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml",
-	"*.prisma", "drizzle.config.*", "database.yml", ".gitignore", ".dockerignore", "railway.json", "railway.toml",
+	"*.prisma", "drizzle.config.*", "database.yml", ".gitignore", ".serveraignore", ".dockerignore", "railway.json", "railway.toml",
 	"appsettings.json", "application.properties", "application.yml", "application.yaml", "alembic.ini", "hugo.toml", "_config.yml", "mkdocs.yml",
 }
 

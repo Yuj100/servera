@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,6 +42,7 @@ type applyPlanRequest struct {
 	Without       []string          `json:"without,omitempty" description:"Variables that stay empty on purpose, by name."`
 	Start         map[string]string `json:"start,omitempty" description:"Start commands by app, for an app with askStart."`
 	Databases     map[string]string `json:"databases,omitempty" description:"By kind: the service id of a database of the project to use instead of a new one."`
+	Message       string            `json:"message,omitempty" description:"What the deployments of the folder say about themselves."`
 	NodeID        *uuid.UUID        `json:"nodeId,omitempty" description:"The server everything runs on; Servera picks one when it is left out."`
 }
 
@@ -281,6 +283,7 @@ type planJob struct {
 	name    string // the project's
 	compose *composePreview
 	have    map[string]map[string]bool // the variables that apps which are there already see
+	extra   map[string]string          // answers for variables that nobody planned
 
 	linked  bool // the folder is among the uploads
 	buckets []BucketInstance
@@ -325,9 +328,13 @@ func (j *planJob) prepare(ctx context.Context) (missing []missingValue, err erro
 			missing = append(missing, missingValue{App: a.Name})
 		}
 	}
-	for name := range j.in.Answers {
+	j.extra = map[string]string{}
+	for name, value := range j.in.Answers {
 		if !envKeyRe.MatchString(name) {
 			return nil, validationError{fmt.Errorf("%q is not a variable's name", name)}
+		}
+		if !slices.ContainsFunc(j.plan.Variables, func(v plan.Variable) bool { return v.Name == name }) && strings.TrimSpace(value) != "" {
+			j.extra[name] = value
 		}
 	}
 	if len(missing) > 0 || j.plan.Compose == "" || j.update != nil {
@@ -636,7 +643,7 @@ func (m *planMaker) deployPlanned(ctx context.Context, sv Service, cs compose.Se
 }
 
 func (m *planMaker) source() DeploymentSource {
-	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256}
+	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256, Message: m.in.Message}
 }
 
 // places are where the new cards go on the map, beside what is there.
@@ -854,12 +861,8 @@ func (m *planMaker) variables(ctx context.Context, a plan.App) error {
 			set[v.Name] = value
 		}
 	}
-	// What nobody planned was given for a reason: a value for every app that is new here.
-	for k, v := range m.in.Answers {
-		if !slices.ContainsFunc(m.plan.Variables, func(p plan.Variable) bool { return p.Name == k }) && strings.TrimSpace(v) != "" {
-			set[k] = v
-		}
-	}
+	// What nobody planned was given for a reason: a value for every app of the folder.
+	maps.Copy(set, m.extra)
 	if len(set) == 0 {
 		return nil
 	}

@@ -37,6 +37,7 @@ describe('the rules are the server’s', () => {
   it.each(vectors.beside)('$folder beside $files: $why', ({ folder, files, why }) => expect(besideLeft(folder, files) ?? '').toBe(why))
   it.each(Object.entries(vectors.keys))('a key in %j: %s', (text, is) => expect(holdsKey(text)).toBe(is))
   it.each(Object.entries(vectors.env))('of %j', (text, names) => expect(namesOnly(text)).toBe(names))
+  it.each(vectors.values)('the values of $env', ({ env, is }) => expect(Object.fromEntries(readEnv(env))).toEqual(is))
   it.each(vectors.ignore)('$files', ({ files, paths }) => {
     const ignore = new Ignore()
     for (const [path, text] of Object.entries(files)) if (text) ignore.add(path.replace(/\/?\.gitignore$/, ''), text)

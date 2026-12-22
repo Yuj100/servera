@@ -106,6 +106,12 @@ type target struct {
 // errNotLinked: neither the directory nor a flag says which project is meant.
 var errNotLinked = errors.New("no linked project: run `servera link` or pass --project")
 
+// What a project has when no service of it is meant yet: none, or several.
+var (
+	errNoServices = errors.New("the project has no services: create one with `servera add` or `servera up`")
+	errSeveral    = errors.New("several services")
+)
+
 // resolve finds the project, environment and (if needService) service from flags or the
 // directory's link. A single non-database service is chosen automatically.
 func resolve(ctx context.Context, t targetFlags, needService bool) (*target, error) {
@@ -167,13 +173,13 @@ func resolve(ctx context.Context, t targetFlags, needService bool) (*target, err
 		return out, nil
 	}
 	if len(svcs) == 0 {
-		return nil, errors.New("the project has no services: create one with `servera add` or `servera up`")
+		return nil, errNoServices
 	}
 	names := []string{}
 	for _, s := range svcs {
 		names = append(names, s.Service.Name)
 	}
-	return nil, fmt.Errorf("several services in %s/%s; pass --service (%s) or run `servera service link`", out.project.Name, out.env.Name, strings.Join(names, ", "))
+	return nil, fmt.Errorf("%w in %s/%s; pass --service (%s) or run `servera service link`", errSeveral, out.project.Name, out.env.Name, strings.Join(names, ", "))
 }
 
 func (t *target) envQ() string { return q("environment", t.env.ID) }

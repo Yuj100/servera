@@ -21,6 +21,10 @@ func TestSharedWithTheDashboard(t *testing.T) {
 		Files map[string]string `json:"files"`
 		Paths map[string]bool   `json:"paths"`
 	}
+	type values struct {
+		Env string            `json:"env"`
+		Is  map[string]string `json:"is"`
+	}
 	var v struct {
 		Files   map[string]string `json:"files"`
 		Folders map[string]string `json:"folders"`
@@ -28,6 +32,7 @@ func TestSharedWithTheDashboard(t *testing.T) {
 		Keys    map[string]bool   `json:"keys"`
 		Ignore  []ignore          `json:"ignore"`
 		Env     map[string]string `json:"env"`
+		Values  []values          `json:"values"`
 	}
 	raw, err := os.ReadFile("vectors.json")
 	if err != nil || json.Unmarshal(raw, &v) != nil {
@@ -59,6 +64,9 @@ func TestSharedWithTheDashboard(t *testing.T) {
 	}
 	for in := range v.Env {
 		v.Env[in] = NamesOnly(in)
+	}
+	for i := range v.Values {
+		v.Values[i].Is = EnvValues(v.Values[i].Env)
 	}
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)

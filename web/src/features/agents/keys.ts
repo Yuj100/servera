@@ -1,3 +1,4 @@
+import { ACCESS, UNLIMITED } from '@/features/project/settings/tokens'
 import { relativeTime, shortDate } from '@/lib/format'
 import type { APIToken } from '@/lib/types'
 import { AGENTS, agentNamed } from './agents'
@@ -59,17 +60,10 @@ export function keysOf(tokens: APIToken[], now: number): Key[] {
 // One that was not used yet stands where it was made: a new one is at the top.
 const seen = (k: Key) => latest([k.lastUsed, ...k.tokens.map((t) => t.createdAt)]) ?? ''
 
-export const ACCESS = [
-  { role: '', label: 'Same as yours', hint: 'Whatever your role allows in each project' },
-  { role: 'admin', label: 'Full', hint: 'Deploys, changes settings and invites, never beyond your own role' },
-  { role: 'member', label: 'Deploy', hint: 'Deploys, and changes services, variables and domains' },
-  { role: 'viewer', label: 'Read only', hint: 'Sees projects, logs and usage; changes nothing' },
-] as const
-
 /** What tells one from the next, a line each: what it may do and where, since when, until when. */
 export function factsOf(k: Key, projectName: (id: string) => string): string[] {
   const [t] = k.tokens
-  const access = ACCESS.find((a) => a.role === (t.role ?? ''))?.label ?? t.role
+  const access = t.role ? (ACCESS.find((a) => a.role === t.role)?.label ?? t.role) : UNLIMITED.label
   const first = k.tokens.map((x) => x.createdAt).sort()[0]
   const until = k.expiresAt && `${k.state === 'expired' ? 'Expired' : 'Expires'} ${shortDate(k.expiresAt)}`
   if (k.signIn) return [k.tokens.length > 1 ? `${k.tokens.length} sign-ins, the first ${relativeTime(first)}` : `Signed in ${relativeTime(first)}`, until || ''].filter(Boolean)

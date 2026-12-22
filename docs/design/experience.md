@@ -527,8 +527,9 @@ star is filled in the text's colour.
 - **What floats is opaque** (`surface`): dialogs, popovers with content, the cards on the map. Glass is
   for what lies over moving things: menus, the pills at the foot of the window.
 - **Icons stand bare**: no tile, no tinted circle.
-- **Corners**: 8 (chip), 12 (field, a row's highlight), 16 (menu), 20 (card, pane), 28 (dialog).
-  Buttons, tabs, search and everything as high as a button are round.
+- **Corners**: 5 (the box of a tick, which more would make a circle), 8 (chip), 12 (field, a row's
+  highlight), 16 (menu), 20 (card, pane), 28 (dialog). Buttons, tabs, search and everything as high as
+  a button are round.
 - **Shadows**: `card` (on the map), `raised` (a control on its ground), `float` (menus, pills, toasts),
   `sheet` (dialogs, and a card while it grows). Nothing else has one.
 

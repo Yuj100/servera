@@ -18,7 +18,7 @@ import type { Device } from '@/lib/types'
 export function ConnectAppDialog({ open, onOpenChange, onConnected }: { open: boolean; onOpenChange: (open: boolean) => void; onConnected: (d: Device) => void }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Connect iPhone or Mac" description="Scan it with an iPhone, or open its link on a Mac.">
+      <DialogContent title="Connect iPhone or Mac" description="Scan the code with an iPhone, or open its link on a Mac.">
         <Code onConnected={onConnected} />
       </DialogContent>
     </DialogRoot>

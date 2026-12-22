@@ -1,13 +1,15 @@
 import { relativeTime, shortDate } from '@/lib/format'
 import type { APIToken } from '@/lib/types'
 
-/** What a token may do at most (ADR 0021's roles), in the words of Agents and Tokens. */
+/** What a token may do at most (ADR 0021's roles). */
 export const ACCESS = [
   { role: 'member', label: 'Deploy', hint: 'Deploys, and changes services, variables and domains' },
-  { role: 'viewer', label: 'Read only', hint: 'Sees services, logs and usage; changes nothing' },
-  { role: 'admin', label: 'Full', hint: 'Changes the settings too, never beyond your own role' },
+  { role: 'viewer', label: 'Read only', hint: 'Sees services, logs and usage, but not the variables' },
+  { role: 'admin', label: 'Full', hint: 'Deletes and changes settings too, never beyond your own role' },
 ] as const
-export type Access = (typeof ACCESS)[number]['role']
+/** Not limited at all: only for a token that is not made for one project. */
+export const UNLIMITED = { role: '', label: 'Same as yours', hint: 'Everything you can do yourself' } as const
+export type Access = (typeof ACCESS)[number]['role'] | typeof UNLIMITED.role
 
 /** The same choices wherever a token is made; 0 is for ever. */
 export const EXPIRES = [

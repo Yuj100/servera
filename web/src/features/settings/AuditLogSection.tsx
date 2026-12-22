@@ -1,19 +1,21 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, BackHeader, EmptyRow, Group, Groups } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { AUDIT_KINDS, auditActor, auditSentence } from '@/lib/auditLog'
 import { cn } from '@/lib/cn'
+import { useDialog } from '@/lib/dialog'
 import { absoluteTime, clockTime, dayLabel } from '@/lib/format'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { AuditEntry, Workspace } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { ActorMark } from './activity/ActorMark'
 import { EntryDialog } from './activity/EntryDialog'
 import { LogFilter } from './activity/LogFilter'
+import { Unread } from './Unread'
 
 const EVERYTHING = { who: '', kind: '' }
 
@@ -25,7 +27,7 @@ const EVERYTHING = { who: '', kind: '' }
 export function AuditLogSection({ workspace }: { workspace: Workspace }) {
   const isAdmin = useIsAdmin()
   const [narrowed, setNarrowed] = useState(EVERYTHING)
-  const [open, setOpen] = useState<AuditEntry>()
+  const entry = useDialog<AuditEntry>()
   const kinds = AUDIT_KINDS.filter((k) => isAdmin || !k.installation)
   const category = kinds.find((k) => k.id === narrowed.kind)?.actions.join(',') ?? ''
   const log = useInfiniteQuery({
@@ -36,6 +38,7 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
     // What was there stays until the narrowed log has come.
     placeholderData: keepPreviousData,
   })
+  const failure = useFailure(log)
   const days = byDay(log.data?.pages.flatMap((p) => p.entries) ?? [])
   const all = narrowed.who === '' && narrowed.kind === ''
   return (
@@ -45,7 +48,9 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
         to={{ to: '/settings/$pane', params: { pane: 'people' } }}
         action={(days.length > 0 || !all) && <LogFilter people={log.data?.pages[0].actors ?? []} kinds={kinds} value={narrowed} onChange={setNarrowed} />}
       />
-      {log.isPending ? (
+      {failure ? (
+        <PageError message={errorMessage(failure)} onRetry={log.refetch} />
+      ) : !log.data ? (
         <>
           {/* Where the first day will stand. */}
           <div className="mb-2.5 flex h-8 items-center px-1">
@@ -53,8 +58,6 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
           </div>
           <SkeletonRows rows={8} mark />
         </>
-      ) : log.isError ? (
-        <ErrorState message={errorMessage(log.error)} onRetry={() => void log.refetch()} />
       ) : days.length === 0 ? (
         <Group>
           <EmptyRow
@@ -74,18 +77,23 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
           {days.map((d, i) => (
             <Group key={d.label} title={<span className="text-body font-medium text-fg-muted">{d.label}</span>}>
               {d.entries.map((e) => (
-                <LogRow key={e.id} entry={e} onOpen={() => setOpen(e)} />
+                <LogRow key={e.id} entry={e} onOpen={() => entry.show(e)} />
               ))}
-              {log.hasNextPage && i === days.length - 1 && (
-                <ActionRow icon={<ChevronDown />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
-                  Show Older
-                </ActionRow>
-              )}
+              {i === days.length - 1 &&
+                (log.isFetchNextPageError ? (
+                  <Unread title="Older entries" error={log.error} busy={log.isFetchingNextPage} onRetry={log.fetchNextPage} />
+                ) : (
+                  log.hasNextPage && (
+                    <ActionRow icon={<span className="w-8" />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
+                      Show Older
+                    </ActionRow>
+                  )
+                ))}
             </Group>
           ))}
         </Groups>
       )}
-      <EntryDialog entry={open} onClose={() => setOpen(undefined)} />
+      <EntryDialog open={entry.open} entry={entry.item} onClose={entry.close} />
     </>
   )
 }

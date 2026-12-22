@@ -34,7 +34,7 @@ every workspace.
 
 ## Members and invitations
 
-Settings → **Members** lists who is in the current workspace and with which role:
+**Settings → People** lists who is in the current workspace and with which role:
 
 | Role | Can |
 | --- | --- |
@@ -43,9 +43,9 @@ Settings → **Members** lists who is in the current workspace and with which ro
 | Admin | Also invite people, change roles (not owners'), change project settings and add environments. |
 | Owner | Everything: owners, deleting projects, and deleting the workspace. |
 
-To invite someone, an owner or admin enters their email address and a role. The invitation is a
-link, shown to copy and send however you like; when SMTP is set up (Settings → Notifications),
-Servera emails it too. It works for 7 days, once, and only for that address:
+To invite someone, an owner or admin chooses **Invite People** and enters their email address and a
+role. With an email server (Settings → Notifications), Servera emails the invitation; otherwise it is a
+link, shown to copy and send however you like. It works for 7 days, once, and only for that address:
 
 - with no account for the address, the link asks for a name and a password, and the new account
   (which does not administer the installation) is signed in, already in the workspace;
@@ -57,13 +57,14 @@ decline button, and signing in through an identity provider joins them on its ow
 ([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a revoked
 one.
 
-Pending invitations are listed with the members and can be revoked. Owners and admins change roles
-and remove people; only an owner makes or unmakes an owner, and a workspace always keeps one.
-Anyone else can leave a workspace from the same list. There is no open sign-up: an account comes
-from setup or an invitation.
+An invitation that waits is in the same list. Its ⋯ menu says when it ends, and has **New Link** (the
+one before stops working) and **Revoke**. A person's ⋯ menu is where owners and admins change their
+role and remove them; only an owner makes or unmakes an owner, and a workspace always keeps one. In
+your own you find **Leave Workspace…**. There is no open sign-up: an account comes from setup, an
+invitation or an [identity provider](sign-in.md).
 
-Everyone has their own **Settings → Profile & security** (password, two-step sign-in, sessions) and
-**API Tokens**, which reach the workspaces they are in, with their role there.
+Everyone has their own **Settings → You** ([your account](account-security.md)), with **Agents and
+Tokens**, which reach the workspaces they are in, with their role there.
 
 ## Moving a project
 

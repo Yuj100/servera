@@ -124,6 +124,22 @@ func TestCronRunsAsDeployed(t *testing.T) {
 	if err != nil || len(crons) != 0 {
 		t.Fatalf("a schedule that was only saved runs: %d, %v", len(crons), err)
 	}
+	is := func() string {
+		t.Helper()
+		states, err := f.s.instanceStates(ctx, &f.project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range states {
+			if n.ServiceID == f.service.ID {
+				return n.State.Is
+			}
+		}
+		return ""
+	}
+	if got := is(); got != isOnline {
+		t.Errorf("with a schedule that was only saved it is %q", got)
+	}
 	if rec := f.ask(t, http.MethodPost, "/services/"+f.service.ID.String()+"/cron/run?environment="+f.env.ID.String(), ""); rec.Code != http.StatusConflict {
 		t.Errorf("Run Now with a schedule that was only saved: %d %s", rec.Code, rec.Body)
 	}
@@ -131,6 +147,9 @@ func TestCronRunsAsDeployed(t *testing.T) {
 	save("")
 	if crons, err = f.store.ActiveCrons(ctx); err != nil || len(crons) != 1 || crons[0].Config.Deploy.CronSchedule != "0 3 * * *" {
 		t.Fatalf("the deployed schedule stopped before a deploy: %+v, %v", crons, err)
+	}
+	if got := is(); got != isScheduled {
+		t.Errorf("with a deployed schedule it is %q", got)
 	}
 }
 

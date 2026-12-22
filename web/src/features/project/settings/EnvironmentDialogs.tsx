@@ -1,17 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
-import { api, errorMessage, finalBackupFailure } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { withViewTransition } from '@/lib/motion'
 import { keys, useProjects } from '@/lib/queries'
 import type { Environment, Project } from '@/lib/types'
+import { DeleteDialog } from './DeleteDialog'
 import { whatStops } from './stops'
-import { WithoutBackupDialog } from './WithoutBackupDialog'
 
 interface Props {
   environment: Environment
@@ -74,21 +72,18 @@ export function RenameEnvironmentDialog({ environment, open, onClose, onRenamed 
 }
 
 /**
- * Deletes an environment, which can be put back for a week (ADR 0100). When a database cannot be backed
- * up first, nothing is deleted, and it asks once more. A preview does not come back: its data is a pull
- * request's, and is not backed up (ADR 0041).
+ * Deletes an environment, which can be put back for a week (ADR 0100). A preview cannot: its data is a
+ * pull request's, and is not backed up (ADR 0041).
  */
 export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
   const qc = useQueryClient()
   const { id, name, projectId, preview } = environment
   const projects = useProjects().data
   const back = useWayBack(name)
-  const [notBackedUp, setNotBackedUp] = useState<string | null>(null)
   const del = useMutation({
     mutationFn: (skipFinalBackup: boolean) => api.deleteEnvironment(projectId, id, name, skipFinalBackup),
     // The dialog shows a failure itself.
     meta: { silent: true },
-    onError: (e) => setNotBackedUp(finalBackupFailure(e)),
     onSuccess: () => {
       onClose()
       // The row leaves in place before the list is fetched again.
@@ -99,24 +94,19 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
       void qc.invalidateQueries({ queryKey: keys.project(projectId) })
     },
   })
-  if (notBackedUp !== null) return <WithoutBackupDialog name={name} why={notBackedUp} open={open} onClose={onClose} loading={del.isPending} onConfirm={() => del.mutate(true)} />
   return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
+    <DeleteDialog
+      name={name}
       title={preview ? `Delete the Preview of #${preview.number}?` : `Delete ${name}?`}
       description={
         preview
           ? 'It stops and its data goes, without a backup. The pull request gets a new one when it is reopened.'
           : whatStops(projects, projectId, id) + back.says
       }
-      confirmLabel="Delete"
       confirmText={preview ? undefined : back.confirmText}
-      danger
-      loading={del.isPending}
-      onConfirm={() => del.mutate(false)}
-    >
-      {del.error && <ErrorState message={errorMessage(del.error)} />}
-    </ConfirmDialog>
+      del={del}
+      open={open}
+      onClose={onClose}
+    />
   )
 }

@@ -272,7 +272,7 @@ function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]
       ref={list}
       aria-label="Files"
       className={cn(
-        'col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain pr-3 pl-1.5 [scrollbar-width:none] sm:pl-[46px]',
+        'fade-more col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain pr-3 pl-1.5 [scrollbar-width:none] sm:pl-[46px]',
         column && 'md:row-span-2 md:flex-col md:items-stretch md:overflow-y-auto md:pt-3 md:pb-(--foot) md:pl-5',
       )}
     >

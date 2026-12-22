@@ -178,8 +178,9 @@ as `root` with the password the import carried over:
 2. The whole dump (`mysqldump --single-transaction`, a consistent snapshot of InnoDB tables) is written
    to a file in the target container first. MySQL cannot drop and create databases inside a
    transaction, so this is what keeps a source that fails half-way from touching the target.
-3. Only then are the target's own databases dropped and the dump loaded (without writing the target's
-   binary log).
+3. Only then are the target's own databases dropped and the dump loaded, without writing the target's
+   binary log: [point-in-time recovery](backups.md#point-in-time-recovery-mysql-and-mariadb) starts
+   anew from a backup made right after it.
 4. Accounts other than `root` are **not** copied, as their password formats differ between releases
    and between MySQL and MariaDB: the log lists them, so you can create them again. An app that signs
    in as `root` (Railway's `MYSQL_URL`) needs nothing.

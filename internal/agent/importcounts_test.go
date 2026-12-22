@@ -28,6 +28,15 @@ func TestImportError(t *testing.T) {
 	}
 }
 
+// Restoring an old MySQL backup: without its GTID set, and into the binary log.
+func TestMySQLDumpForRestore(t *testing.T) {
+	dump := "SET @@SESSION.SQL_LOG_BIN= 0;\nSET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ 'a:1-3,\nb:1-9';\nINSERT INTO t VALUES ('SET @@SESSION.SQL_LOG_BIN= 0;');\nSET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;\n"
+	got, err := shell(t, []byte(dump), "", mysqlStripGTID)
+	if want := "INSERT INTO t VALUES ('SET @@SESSION.SQL_LOG_BIN= 0;');\nSET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;"; err != nil || got != want {
+		t.Errorf("got %q (%v)", got, err)
+	}
+}
+
 func TestParseImportWarnings(t *testing.T) {
 	got := parseImportWarnings("count\tapp.t\t1\t1\nwarn\tAccounts other than root are not copied: app@%.\r\nwarn\t\nwarnings\n")
 	if len(got) != 1 || got[0] != "Accounts other than root are not copied: app@%." {

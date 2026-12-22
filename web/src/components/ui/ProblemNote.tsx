@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { Ext } from '@/components/ui/Steps'
+import { sentence } from '@/lib/sentence'
 import type { ChannelProblem } from '@/lib/types'
 
 /**
@@ -18,7 +19,7 @@ export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: s
   }, [problem.summary])
   return (
     <div ref={ref} role="alert" className="flex scroll-mb-24 flex-col gap-1.5">
-      <p className="text-body font-medium text-danger">{problem.summary.charAt(0).toUpperCase() + problem.summary.slice(1)}</p>
+      <p className="text-body font-medium text-danger">{sentence(problem.summary)}</p>
       {problem.fix && <p className="text-body text-fg">{linked(problem.fix)}</p>}
       {raw && raw !== problem.summary && <ErrorDetails text={raw} label="What it answered" />}
     </div>

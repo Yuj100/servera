@@ -52,7 +52,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
   agents: [e('Agents and Tokens', 'ai mcp claude cursor codex copilot gemini windsurf api key access token personal token cli ci script')],
   notifications: [
     e('Notifications', 'alerts channel slack discord telegram email webhook notify'),
-    e('Email Server', 'smtp mail sender'),
+    e('Email server', 'smtp mail sender'),
   ],
   backups: [
     e('Backups', 'restore disaster recovery'),
@@ -63,7 +63,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
   domains: [
     e('Domains', 'domain dns address hostname https certificate tls ssl'),
     e('Dashboard', 'dashboard address panel domain url own domain'),
-    e('New Services', 'addresses of new services base domain wildcard generated domain apps'),
+    e('New services', 'addresses of new services base domain wildcard generated domain apps'),
     e('Cloudflare', 'dns tunnel proxy'),
   ],
   sources: [

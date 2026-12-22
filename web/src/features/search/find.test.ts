@@ -149,7 +149,7 @@ describe('settings', () => {
     const at = (query: string) => [says(first(query, home)), first(query, home).href]
     expect(at('2fa')).toEqual(['Two-Step Sign-In · You', '/settings/you'])
     expect(at('password')).toEqual(['Password · You', '/settings/you'])
-    expect(at('smtp')).toEqual(['Email Server · Notifications', '/settings/notifications'])
+    expect(at('smtp')).toEqual(['Email server · Notifications', '/settings/notifications'])
     expect(at('gitlab')).toEqual(['Git servers · Sources', '/settings/sources'])
     expect(at('audit')).toEqual(['Activity Log · Settings', '/settings/activity'])
     expect(at('settings')).toEqual(['Settings', '/settings/you'])

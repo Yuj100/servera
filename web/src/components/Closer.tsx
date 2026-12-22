@@ -67,7 +67,7 @@ export function Closer({ title, aside, atOnce = false, onClose, children }: { ti
       onClickCapture={early}
       className={cn('absolute inset-0 z-10 flex flex-col bg-bg outline-none', comes && 'animate-closer')}
     >
-      <header className="mx-auto mt-2 flex h-14 w-full shrink-0 items-center gap-2 px-3 sm:px-4">
+      <header className="flex h-15 w-full shrink-0 items-center gap-2 px-3 sm:pr-5">
         <IconButton label="Back" onClick={onClose}>
           <ChevronLeft className="size-5" />
         </IconButton>

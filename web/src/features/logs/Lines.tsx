@@ -264,7 +264,7 @@ export function Lines({
           onKeyDown(e)
         }}
         style={{ '--cols': template } as CSSProperties}
-        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent_2px,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
+        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent_2px,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3"
       >
         <div ref={content} className={cn('mb-auto w-full shrink-0 pb-(--tail)', !dated && 'pt-3')}>
           {days.map((d) => (

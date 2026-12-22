@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { ChevronLeft, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
@@ -38,6 +39,8 @@ interface Props {
   place?: Place
   /** It is what the page is there for: the browser's Back goes one step back. */
   page?: boolean
+  /** It is in a dialog, which lies over the bar and its arrow. */
+  dialog?: boolean
   /** How a trip to GitHub went that began here. */
   trip?: string
   onDone?: () => void
@@ -60,7 +63,7 @@ export function Add(props: Props) {
   return <OnlyLooking project={!!props.place} />
 }
 
-function Surface({ place, page = false, trip, onDone, onLeave, closed = false, autoFocus = true, className, ref }: Props) {
+function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, closed = false, autoFocus = true, className, ref }: Props) {
   const touch = useMediaQuery('(pointer: coarse)')
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
@@ -210,7 +213,9 @@ function Surface({ place, page = false, trip, onDone, onLeave, closed = false, a
   return (
     <div className={cn('relative flex flex-col', view.agent && 'ai-edge', className)}>
       <label htmlFor={`${id}-field`} className="flex h-16 shrink-0 items-center gap-3.5 px-5">
-        {trail.length > 1 ? (
+        {trail.length > 1 && !dialog ? (
+          <BackArrow onBack={back} className="-m-2" />
+        ) : trail.length > 1 ? (
           <button type="button" aria-label="Back" onClick={back} className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
             <ChevronLeft className="size-5" />
           </button>

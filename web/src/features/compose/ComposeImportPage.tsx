@@ -37,6 +37,7 @@ const IMPORT = 'compose-import'
 
 /** An import as it was begun: whoever leaves the page and comes back to it finds it so. */
 interface Begun {
+  content: string
   name: string
   typed: Record<string, string>
   choices: Record<string, ComposeChoice>
@@ -81,14 +82,18 @@ function Import({ projectId }: { projectId?: string }) {
   // way for whoever comes back.
   const mutations = qc.getMutationCache()
   const mine = useMemo(() => ({ mutationKey: [IMPORT, visit] }), [visit])
-  const [before] = useState(() => {
+  const [before] = useState((): Partial<Begun> | undefined => {
     const then = mutations.findAll(mine).at(-1)?.state
     // After one that went well the page begins anew.
-    return then?.status === 'success' ? undefined : (then?.variables as Begun | undefined)
+    if (!then || then.status === 'success') return undefined
+    const begun = then.variables as Begun
+    // Another file since it failed has only the project in common with it.
+    return then.status === 'pending' || begun.content === drafted(visit) ? begun : { into: begun.into }
   })
   const last = useMutationState({ filters: mine, select: ({ state }) => ({ status: state.status, error: state.error }) }).at(-1)
   const importing = last?.status === 'pending'
-  const forget = () => mutations.findAll(mine).forEach((m) => mutations.remove(m))
+  /** The failure that was read and closed; the import itself is kept, with the project it made. */
+  const [closed, setClosed] = useState<Error | null>()
   const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? drafted(visit))
   /** What a phone shows: of a file that came whole its map, unless it has to be mended. */
   const [view, setView] = useState<'file' | 'map'>(content.trim() ? 'map' : 'file')
@@ -271,12 +276,12 @@ function Import({ projectId }: { projectId?: string }) {
     },
   })
   // That a given project is gone is said with the file already.
-  const failed = last?.error && !(projectId && isGone(last.error)) ? whyNot(last.error) : undefined
+  const failed = last?.error && last.error !== closed && !(projectId && isGone(last.error)) ? whyNot(last.error) : undefined
   const press = () => {
     if (services.length === 0 || importing) return
     if (problem) return
     const first = unanswered(variables, typed)[0]
-    if (!first) return run.mutate({ name: name?.trim() || called, typed, choices, plan, into: into.current })
+    if (!first) return run.mutate({ content, name: name?.trim() || called, typed, choices, plan, into: into.current })
     setAsked(true)
     setView('file')
     requestAnimationFrame(() => document.getElementById(`value-${first.name}`)?.focus())
@@ -330,7 +335,7 @@ function Import({ projectId }: { projectId?: string }) {
         )
       }
       count={services.length}
-      run={{ isPending: importing, error: failed, reset: forget }}
+      run={{ isPending: importing, error: failed, reset: () => setClosed(last?.error) }}
       onImport={trouble ? undefined : press}
     />
   )

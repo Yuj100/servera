@@ -340,7 +340,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
             {d.signInProviders === 1 ? 'Your sign-in provider has' : 'Your sign-in providers have'} to know the new address first. For SAML, the entity ID and the addresses are under {url}/api/v1/auth/saml/.
           </p>
           <CopyField value={`${url}/api/v1/auth/sso/callback`} label="Copy the redirect address" />
-          <button type="button" role="checkbox" aria-checked={told} onClick={() => setTold(!told)} className="flex items-center gap-2.5 self-start rounded-xs text-left text-body">
+          <button type="button" role="checkbox" aria-checked={told} onClick={() => setTold(!told)} className="-my-2 flex items-center gap-2.5 self-start rounded-xs py-2 text-left text-body">
             <CheckboxMark checked={told} />I added it
           </button>
         </div>

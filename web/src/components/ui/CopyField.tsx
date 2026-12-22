@@ -46,6 +46,8 @@ export function CopyField({
     >
       <input
         id={id}
+        // "Copy the token" names the field too, unless it has a label of its own.
+        aria-label={id ? undefined : label.replace(/^Copy ?(the )?/, '') || undefined}
         readOnly
         value={shown ? value : '•'.repeat(Math.min(value.length, 32))}
         onFocus={(e) => shown && e.currentTarget.select()}

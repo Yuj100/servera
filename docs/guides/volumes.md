@@ -7,7 +7,7 @@ Scale → **Volume**, with the path to mount it at.
 An app added from an image that declares where it keeps its data (`VOLUME /app/data` in its Dockerfile)
 gets the volume by itself: with its next deployment, when it runs one replica and never had a volume.
 The deployment's log says so. Delete the volume if the app needs none; it is not made again. An image that
-declares several folders brings one for each, and [the first of them is backed up](#backups).
+declares several folders brings one for each, and [each is backed up](#backups).
 
 ## The volume's page
 

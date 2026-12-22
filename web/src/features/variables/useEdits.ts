@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { VariablesPatch } from '@/lib/types'
-import { patched, type VariableList } from './model'
+import { editOf, onTop, touched, type Edit, type VariableList } from './model'
 
-interface Flying {
+interface Flying extends Edit {
   id: number
-  patch: VariablesPatch
   /** The server took it; the list it answers with is still on its way. */
   taken: boolean
 }
@@ -20,8 +19,6 @@ export function oneAtATime() {
   }
 }
 
-const touched = (p: VariablesPatch) => [...Object.keys(p.set ?? {}), ...(p.remove ?? []), ...(p.seal ?? [])]
-
 /**
  * Edits that show at once. The list is what the server last said with the edits on top that it has not
  * answered yet, so a slow answer never brings an old value back, and a refused edit is simply gone.
@@ -31,13 +28,17 @@ export function useEdits(
   { deployed, send, settled }: { deployed: boolean; send: (patch: VariablesPatch) => Promise<unknown>; settled: () => Promise<unknown> },
 ) {
   const [flying, setFlying] = useState<Flying[]>([])
+  const now = useMemo(() => list && onTop(list, flying, deployed), [list, flying, deployed])
+  const latest = useRef(now)
+  useEffect(() => void (latest.current = now), [now])
   const last = useRef(0)
   // Two edits of one variable could reach the server the wrong way round.
   const [inTurn] = useState(oneAtATime)
   const edit = useCallback(
     async (patch: VariablesPatch) => {
       const id = ++last.current
-      setFlying((f) => [...f, { id, patch, taken: false }])
+      const mine = latest.current ? editOf(latest.current, patch, deployed) : { patch, did: {} }
+      setFlying((f) => [...f, { ...mine, id, taken: false }])
       const land = () => setFlying((f) => f.filter((x) => x.id !== id))
       try {
         await inTurn(touched(patch), () => send(patch))
@@ -46,11 +47,11 @@ export function useEdits(
         throw e
       }
       setFlying((f) => f.map((x) => (x.id === id ? { ...x, taken: true } : x)))
-      void settled().finally(land)
+      // In a timer, as the queries tell of their answers in one: sooner, the old list would be back for a moment.
+      void settled().finally(() => setTimeout(land))
     },
-    [send, settled, inTurn],
+    [send, settled, inTurn, deployed],
   )
-  const now = useMemo(() => list && flying.reduce((l, f) => patched(l, f.patch, deployed), list), [list, flying, deployed])
   const busy = useMemo(() => new Set(flying.filter((f) => !f.taken).flatMap((f) => [...Object.keys(f.patch.set ?? {}), ...(f.patch.seal ?? [])])), [flying])
   return { list: now, edit, busy, inTurn }
 }

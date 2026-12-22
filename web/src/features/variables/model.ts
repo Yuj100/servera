@@ -63,6 +63,31 @@ export function patched(list: VariableList, patch: VariablesPatch, deployed: boo
   return { ...list, variables: [...variables.values()].sort(byName), resolved, changes, unreadable: [...unreadable] }
 }
 
+/** The variables a patch is about. */
+export const touched = (p: VariablesPatch) => [...Object.keys(p.set ?? {}), ...(p.remove ?? []), ...(p.seal ?? [])]
+
+export interface Edit {
+  patch: VariablesPatch
+  /** What it does to each variable it is about, as of when it was made. */
+  did: VariableList['changes']
+}
+
+export function editOf(list: VariableList, patch: VariablesPatch, deployed: boolean): Edit {
+  const { changes } = patched(list, patch, deployed)
+  return { patch, did: Object.fromEntries(touched(patch).flatMap((key) => (changes[key] ? [[key, changes[key]]] : []))) }
+}
+
+/**
+ * A list with edits on top. The server answers in two halves, what there is and what was changed, and
+ * either may come first; so what an edit did is not worked out again from a list that has it already.
+ */
+export const onTop = (list: VariableList, edits: Edit[], deployed: boolean) =>
+  edits.reduce((l, { patch, did }) => {
+    const { changes, ...next } = patched(l, patch, deployed)
+    for (const key of touched(patch)) delete changes[key]
+    return { ...next, changes: { ...changes, ...did } }
+  }, list)
+
 /**
  * What puts a patch back, from what the list held before it; null when that is not known, because a
  * sealed value was replaced or deleted.
@@ -235,7 +260,8 @@ function brokenText(refs: References, r: Reference, what: 'service' | 'variable'
 export function problems(list: VariableList, refs: References, selfId?: string): { rows: Record<string, Problem>; rest: string[] } {
   const rows: Record<string, Problem> = {}
   const self = refs.services.find((s) => s.id === selfId)
-  const warnings = list.warnings?.map((w) => ({ w, read: readWarning(w) }))
+  // The server has them in no order, another one each time.
+  const warnings = list.warnings && [...list.warnings].sort().map((w) => ({ w, read: readWarning(w) }))
   const told = new Set<string>()
   /** Whether the server says so too: names here may be a moment older than its answer. */
   const confirmed = (r: Reference, what: 'service' | 'variable') => {

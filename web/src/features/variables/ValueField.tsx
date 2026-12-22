@@ -200,7 +200,8 @@ export function ValueField({
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()} // the caret stays in the field
-          className="z-50 max-h-[min(282px,var(--radix-popover-content-available-height))] max-w-[calc(100vw-1rem)] min-w-[max(var(--radix-popover-trigger-width),min(320px,calc(100vw-1rem)))] origin-(--radix-popover-content-transform-origin) overflow-y-auto overscroll-contain rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150 data-[state=open]:animate-menu-in"
+          // On a phone it lies over Add, which would shine through.
+          className="z-50 max-h-[min(282px,var(--radix-popover-content-available-height))] max-w-[calc(100vw-1rem)] min-w-[max(var(--radix-popover-trigger-width),min(320px,calc(100vw-1rem)))] origin-(--radix-popover-content-transform-origin) overflow-y-auto overscroll-contain rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150 data-[state=open]:animate-menu-in max-sm:bg-pane"
         >
           <ul role="listbox" id={list} aria-label="Variables to lead to">
             {matches.map((c, i) => (

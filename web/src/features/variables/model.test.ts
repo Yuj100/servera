@@ -4,12 +4,14 @@ import {
   asName,
   asText,
   counts,
+  editOf,
   found,
   fromText,
   hushed,
   inverse,
   leftOut,
   news,
+  onTop,
   patched,
   problems,
   refusal,
@@ -82,6 +84,22 @@ describe('an edit on its way', () => {
   test('one that is back after it was deleted is edited, not new', () => {
     const gone = list([], { changes: { B: change('B', 'removed') } })
     expect(patched(gone, { set: { B: '3' } }, true).changes).toEqual({ B: change('B', 'edited') })
+  })
+
+  test('says the same while the answer to it comes in halves', () => {
+    const added = editOf(held, { set: { A: 'x' } }, true)
+    const waiting = { A: change('A', 'added') }
+    const withA = list([variable('A', 'x'), variable('B', '1')])
+    for (const half of [withA, { ...held, changes: waiting }, { ...withA, changes: waiting }]) expect(onTop(half, [added], true).changes).toEqual(waiting)
+
+    const removed = editOf(held, { remove: ['B'] }, true)
+    expect(onTop(list([variable('S', '', true)]), [removed], true).changes).toEqual({ B: change('B', 'removed') })
+  })
+
+  test('says nothing of its own where nothing is deployed', () => {
+    const edits = [editOf(held, { set: { A: 'x' }, remove: ['B'] }, false)]
+    expect(onTop(held, edits, false).changes).toEqual({})
+    expect(keys(onTop(held, edits, false))).toEqual(['A', 'S'])
   })
 
   test('is put back from what the list held', () => {
@@ -227,9 +245,12 @@ describe('what is wrong', () => {
   })
 
   test('what is broken further on belongs to none of the rows', () => {
-    const { rows, rest } = of([variable('A', '${{Postgres.DATABASE_URL}}')], ['reference to unknown service "gone"', 'variable references nested too deeply', 'something new'])
+    const said = ['variable references nested too deeply', 'reference to unknown service "gone"', 'something new']
+    const { rows, rest } = of([variable('A', '${{Postgres.DATABASE_URL}}')], said)
     expect(rows).toEqual({})
-    expect(rest).toEqual(['A value leads to a service called gone, which does not exist', 'A value leads on through more than ten references', 'something new'])
+    expect(rest).toEqual(['A value leads to a service called gone, which does not exist', 'something new', 'A value leads on through more than ten references'])
+    // The server has them in another order each time; the lines stay where they are.
+    expect(of([variable('A', '${{Postgres.DATABASE_URL}}')], [...said].reverse()).rest).toEqual(rest)
   })
 })
 

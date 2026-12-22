@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { wholeReference } from '@/lib/references'
 import type { References, Variable, VariableChange } from '@/lib/types'
-import { Line, nameField, NameText, Note, OnHover, valueButton, valueText } from './Line'
+import { Followed, Line, nameField, NameText, Note, OnHover, valueButton, valueText } from './Line'
 import { asName, leads, refusal, spoken, type Problem, type VariableList } from './model'
 import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
@@ -89,7 +89,7 @@ export function VariableRow({
     <Line
       id={v.key}
       fresh={fresh}
-      tight={cell?.what !== 'value'}
+      tight={!cell}
       onPress={cell ? undefined : () => onOpen({ what: 'value' })}
       name={
         cell?.what === 'name' ? (
@@ -115,24 +115,21 @@ export function VariableRow({
             onRefused={(error, draft) => onOpen({ what: 'value', error, draft })}
           />
         ) : (
-          <button
-            type="button"
-            data-value
-            aria-label={`${v.key}: ${spoken(v, shown)}`}
-            className={cn(valueText, valueButton)}
-          >
-            <Value v={v} list={list} refs={refs} selfId={selfId} shown={shown} />
-          </button>
+          <>
+            <button type="button" data-value aria-label={`${v.key}: ${spoken(v, shown)}`} className={cn(valueText, valueButton)}>
+              <Value v={v} list={list} refs={refs} selfId={selfId} shown={shown} />
+            </button>
+            {copy !== '' && !cell && (
+              <OnHover>
+                <CopyButton value={copy} label="Copy Value" />
+              </OnHover>
+            )}
+          </>
         )
       }
       end={
         <>
-          {copy !== '' && !cell && (
-            <OnHover>
-              <CopyButton value={copy} label="Copy Value" />
-            </OnHover>
-          )}
-          {busy ? <Spinner className="mr-1 size-3.5 animate-appear text-fg-subtle" label="Saving" /> : saved ? <Done>Saved</Done> : change && !cell ? <ChangeWord change={change} /> : null}
+          {busy ? <Spinner className="size-3.5 animate-appear text-fg-subtle" label="Saving" /> : saved ? <Done>Saved</Done> : change && !cell ? <ChangeWord change={change} /> : null}
           <RowMenu v={v} copy={copy} onOpen={onOpen} onSeal={onSeal} onPutBack={onPutBack} asks={asks} onDelete={onDelete} />
         </>
       }
@@ -231,7 +228,7 @@ export function DeletedRow({ name, change, busy, onPutBack }: { name: string; ch
       }
       end={
         <>
-          <span className="mr-2 max-sm:hidden">
+          <span className="mr-1 max-sm:hidden">
             <ChangeWord change={change} />
           </span>
           <Button size="sm" loading={busy} onClick={onPutBack}>
@@ -341,7 +338,11 @@ function leadsTo(v: Variable, list: VariableList, problem?: Problem): ReactNode 
   if (problem) return <span className="text-warning">{problem.text}</span>
   if (list.unreadable.includes(v.key)) return 'Leads to a sealed value'
   if (!resolved) return resolved === '' ? 'Leads to an empty value' : null
-  return <span className="font-mono break-all whitespace-pre-wrap select-text">{resolved}</span>
+  return (
+    <span className="font-mono wrap-anywhere whitespace-pre-wrap select-text">
+      <Followed>{resolved}</Followed>
+    </span>
+  )
 }
 
 function RenameField({

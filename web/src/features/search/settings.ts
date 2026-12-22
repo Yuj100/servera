@@ -195,7 +195,7 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.drainSeconds', 'graceful shutdown sigterm teardown', (k) => app(k) && !k.cron),
   s('scale', 'Server', 'move to another server node host machine', running, 'server'),
   s('scale', 'Scale to zero', 'serverless sleep idle cold start concurrency instances', (k) => k.source === 'code' && !k.cron && !k.worker, 'deploy.scale'),
-  set('deploy.replicas', 'instances horizontal scaling', (k) => app(k) && lasting(k), 'scale'),
+  set('deploy.replicas', 'scale instances horizontal scaling', (k) => app(k) && lasting(k), 'scale'),
   set('deploy.resources.memoryMB', 'ram resource limits scale oom gb mb', running, 'scale'),
   set('deploy.resources.cpus', 'vcpu cores processor resource limits scale', running, 'scale'),
   s('storage', 'Volume', 'disk persistent storage data mount attach', running),
@@ -226,9 +226,14 @@ export const PLACE_WORDS: Record<ServiceTab, string> = {
   settings: 'configuration options',
 }
 
-/** The first place of a bucket and of a volume shows other things than that of what runs. */
-export const BUCKET_WORDS = 'endpoint region access key secret credentials connect connection s3 url objects files size'
-export const VOLUME_WORDS = 'overview size space full disk'
+/** The first place of these shows other things than that of an app. */
+export const FIRST_WORDS: Record<string, string> = {
+  database: 'metrics status usage cpu memory address connection string url',
+  bucket: 'endpoint region access key secret credentials connect connection s3 url objects files size',
+  volume: 'overview size space full disk',
+}
+/** What a place is as good as called. */
+export const PLACE_IS: Partial<Record<ServiceTab, string>> = { variables: 'env', backups: 'restore' }
 
 /** A volume's settings, all in its last place. */
 export const VOLUME: Entry[] = [e('Mount path', 'folder directory attach'), e('Server', 'move to another server node machine')]

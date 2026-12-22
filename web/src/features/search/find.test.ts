@@ -184,6 +184,20 @@ describe('settings', () => {
     expect(services.findIndex((l) => l.name === 'search')).toBeLessThan(services.findIndex((l) => l.part && l.where?.includes('·')))
   })
 
+  test('are found in the nearest service that has them, when what is open does not', () => {
+    expect(top('retention', api)).toEqual(['Keep backups for · postgres'])
+    expect(top('postgis', api)).toEqual(['Extensions · postgres'])
+    expect(top('bun', api)).toEqual(['Runtime · ingest · analytics'])
+    expect(top('connection string', api)).toEqual(['Connection · postgres'])
+    expect(top('dockerfile', { ...home, projects: [project('site', [{ name: 'web', source: 'image' }]), shop] })).toEqual(['Dockerfile path · api · storefront'])
+  })
+
+  test('are first what a word means to those who type it', () => {
+    expect(top('env', api, 2)).toEqual(['Variables · api', 'Environments · storefront'])
+    expect(top('scale', api)).toEqual(['Replicas · api'])
+    expect(top('restore', map)).toEqual(['Backups · postgres'])
+  })
+
   test('are those that mean something for what it is', () => {
     const jobs = project('jobs', [{ name: 'nightly', is: 'scheduled' }, { name: 'resize', source: 'code' }, { name: 'uploads', kind: 'bucket', template: 'bucket' }])
     const elsewhere: World = { ...home, projects: [jobs] }

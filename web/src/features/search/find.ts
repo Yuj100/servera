@@ -11,7 +11,7 @@ import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig }
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
 import { fold, hasWord, rank, typedWords } from './rank'
-import { BUCKET_WORDS, INSTALLATION, mayOpen, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, VOLUME_WORDS, type Entry, type Kind } from './settings'
+import { FIRST_WORDS, INSTALLATION, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 
 /** How near a line is when two fit what is typed just as well: what is open, what is around it, then the whole installation. */
@@ -154,24 +154,38 @@ function things(w: World) {
 
 type Of = Pick<Line, 'id' | 'where' | 'within' | 'far'> & { near: number }
 
-const placesOf = (places: Place<ServiceTab>[], { id, near, ...of }: Of, href: (tab?: ServiceTab) => string, first = PLACE_WORDS.overview): Line[] =>
-  places.map((p, i) => part({ ...of, id: `${id}:${p.id}`, name: p.label, words: i ? PLACE_WORDS[p.id] : first, icon: { glyph: p.id }, near: near + PLACE - i / 10, href: href(i ? p.id : undefined) }))
+const placesOf = (kind: string, places: Place<ServiceTab>[], { id, near, ...of }: Of, href: (tab?: ServiceTab) => string): Line[] =>
+  places.map((p, i) =>
+    part({ ...of, id: `${id}:${p.id}`, name: p.label, is: PLACE_IS[p.id], words: (!i && FIRST_WORDS[kind]) || PLACE_WORDS[p.id], icon: { glyph: p.id }, near: near + PLACE - i / 10, href: href(i ? p.id : undefined) }),
+  )
 
 function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   const { projectId, serviceId: service, env } = s.at
   const of = { id: `service:${service}`, where: s.here ? s.name : `${s.name} · ${s.project}`, within: `${s.project} ${s.words}`, near: s.near, far: guess && !s.here }
   return [
     ...placesOf(
+      s.kind.kind,
       // Variables hold secrets: whoever only looks does not see them.
       servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code').filter((p) => p.id !== 'variables' || !s.look),
       of,
       (tab) => projectAddress(projectId, { env, service, tab }),
-      s.kind.kind === 'bucket' ? BUCKET_WORDS : undefined,
     ),
     ...SERVICE.filter((e) => e.fits(s.kind)).map((e) =>
       part({ ...of, id: `${of.id}:${e.section}:${e.name}`, name: e.name, words: e.words, icon: { glyph: 'settings' }, href: projectAddress(projectId, { env, service, tab: 'settings', section: e.section, target: e.target }) }),
     ),
   ]
+}
+
+/** What none of these has, in the nearest service that has it: "dockerfile" where nothing is built. */
+function otherParts(these: ServiceHost[], all: ServiceHost[]): Line[] {
+  const what = (l: Line) => l.id.split(':').slice(2).join(':')
+  const has = new Set(these.flatMap((s) => serviceParts(s, true).map(what)))
+  const kinds = new Map<string, ServiceHost>()
+  for (const s of [...all].sort((a, b) => b.near - a.near)) {
+    const kind = JSON.stringify([s.kind, s.look])
+    if (!kinds.has(kind)) kinds.set(kind, s)
+  }
+  return [...kinds.values()].flatMap((s) => serviceParts(s, true).filter((l) => !has.has(what(l))))
 }
 
 function volumeParts(w: World): Line[] {
@@ -182,7 +196,7 @@ function volumeParts(w: World): Line[] {
   const of = { id: `volume:${volume.id}`, where: volume.name, near: HERE }
   const href = (tab?: ServiceTab) => projectAddress(w.projectId!, { env: w.env, volume: volume.id, tab })
   const set = (tab: ServiceTab) => (e: Entry) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href(tab) })
-  return [...placesOf(volumePlaces(ofDatabase), of, href, VOLUME_WORDS), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
+  return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
 }
 
 function projectParts(p: Host, far: boolean, w: World): Line[] {
@@ -440,6 +454,7 @@ export function find(query: string, w: World): { lines: Line[]; ask: ServiceAt[]
     lines: rank(query, [
       ...lines,
       ...inServices.of.flatMap((s) => serviceParts(s, inServices.guess)),
+      ...otherParts(inServices.of, services),
       ...volumeParts(w),
       ...inProjects.of.flatMap((p) => projectParts(p, inProjects.guess, w)),
       ...asked.flatMap((s) => doingsOf(s, inServices.guess, w)),

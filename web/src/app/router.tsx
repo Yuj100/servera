@@ -15,6 +15,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
 import { InvitePage } from '@/features/auth/InvitePage'
+import { ApprovePage } from '@/features/approve/ApprovePage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { AppShell } from './AppShell'
 import { MarkLoader } from './Logo'
@@ -83,6 +84,24 @@ const cliLoginRoute = createRoute({
     }
   },
   component: CliLoginPage,
+})
+
+// What an API token asks a person first (ADR 0108): signed in like the CLI's page, outside the app shell.
+const approveRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/approve/$id',
+  beforeLoad: async ({ context, location }) => {
+    try {
+      await context.queryClient.ensureQueryData(meQuery)
+    } catch (err) {
+      if (isApiError(err) && err.status === 401) throw redirect({ to: '/login', search: { redirect: location.href } })
+      throw err
+    }
+  },
+  component: function Approve() {
+    const { id } = approveRoute.useParams()
+    return <ApprovePage key={id} id={id} />
+  },
 })
 
 // Joining a workspace from an invitation link (ADR 0043): public, outside the app shell.
@@ -326,6 +345,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
   cliLoginRoute,
+  approveRoute,
   inviteRoute,
   appRoute.addChildren([
     projectsRoute,

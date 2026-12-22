@@ -242,6 +242,11 @@ export const api = {
   cliLoginApprove: (input: Schemas['CliLoginApproveRequest']) =>
     request<void>('POST', '/cli/login/approve', { body: input }),
 
+  // what an API token asks a person first (ADR 0108)
+  approvals: () => request<Schemas['Approval'][]>('GET', '/approvals'),
+  approval: (id: UUID) => request<Schemas['Approval']>('GET', `/approvals/${id}`),
+  answerApproval: (id: UUID, allow: boolean) => request<Schemas['Approval']>('POST', `/approvals/${id}/${allow ? 'allow' : 'refuse'}`),
+
   // catalog
   templates: () => request<Template[]>('GET', '/templates'),
   // Only instance administrators receive server details.

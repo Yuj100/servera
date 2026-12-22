@@ -3043,6 +3043,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/backups/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed. */
+        get: operations["getBackupCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/backups/overview": {
         parameters: {
             query?: never;
@@ -4073,6 +4090,27 @@ export interface components {
             entries: components["schemas"]["AuditEntry"][];
             next?: string;
         };
+        BackedUp: {
+            elsewhere: boolean;
+            environment: string;
+            /** Format: uuid */
+            environmentId: string;
+            error?: string;
+            /** @enum {string} */
+            kind: "database" | "volume" | "bucket";
+            /** Format: date-time */
+            lastAt?: string;
+            name: string;
+            project: string;
+            /** Format: uuid */
+            projectId: string;
+            running: boolean;
+            schedule?: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: uuid */
+            volumeId?: string;
+        };
         Backup: {
             /** Format: date-time */
             createdAt: string;
@@ -4116,6 +4154,7 @@ export interface components {
             configured: boolean;
             databases: number;
             failed: number;
+            failedReason?: string;
             /** Format: date-time */
             kitSavedAt?: string;
             /** Format: date-time */
@@ -15473,6 +15512,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SftpHostKey"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getBackupCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackedUp"][];
                 };
             };
             default: {

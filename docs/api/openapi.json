@@ -11145,6 +11145,38 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/backups/coverage": {
+      "get": {
+        "description": "Lists every database, volume and bucket that holds data, across every project, with its schedule, its newest backup and why the last one failed.",
+        "operationId": "getBackupCoverage",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackedUp"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/backups/overview": {
       "get": {
         "description": "Summarizes off-site backup copies and what there is to back up across every project.",
@@ -14320,6 +14352,71 @@
         ],
         "type": "object"
       },
+      "BackedUp": {
+        "properties": {
+          "elsewhere": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "volume",
+              "bucket"
+            ],
+            "type": "string"
+          },
+          "lastAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "volumeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "project",
+          "environmentId",
+          "environment",
+          "serviceId",
+          "name",
+          "running",
+          "elsewhere"
+        ],
+        "type": "object"
+      },
       "Backup": {
         "properties": {
           "createdAt": {
@@ -14465,6 +14562,9 @@
           },
           "failed": {
             "type": "integer"
+          },
+          "failedReason": {
+            "type": "string"
           },
           "kitSavedAt": {
             "format": "date-time",

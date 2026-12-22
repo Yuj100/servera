@@ -7221,6 +7221,8 @@ export interface components {
             template: string;
             trigger?: string;
             volume: boolean;
+            /** @description Its volumes in every environment, so that Search finds them by name. */
+            volumes?: components["schemas"]["VolumePreview"][];
         };
         ServiceState: {
             /**
@@ -7782,6 +7784,13 @@ export interface components {
             };
             node: string;
             removed: number;
+        };
+        VolumePreview: {
+            /** Format: uuid */
+            environmentId: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         WALStatus: {
             archiveBytes: null | number;

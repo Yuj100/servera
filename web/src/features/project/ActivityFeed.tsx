@@ -11,8 +11,8 @@ import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { UUID } from '@/lib/types'
+import { useNow } from '@/lib/useNow'
 import { Unfold } from '../observability/Unfold'
-import { useNow } from '../observability/useNow'
 import { type Happening, happening, listed } from './activity'
 
 /** As many as the server tells at a time. */
@@ -24,7 +24,7 @@ const MORE = 15
 /** What changed in the environment and who changed it, newest first (experience.md, "Health"). */
 export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; envId: UUID; names: Map<UUID, string> }) {
   const [shown, setShown] = useState(FIRST)
-  const now = useNow()
+  const now = useNow(30_000)
   const q = useInfiniteQuery({
     queryKey: keys.activity(projectId, envId),
     queryFn: ({ pageParam }) => api.activity(projectId, envId, pageParam),

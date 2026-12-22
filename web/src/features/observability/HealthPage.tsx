@@ -63,6 +63,7 @@ const PATIENCE = 600
 
 function Health({ project, envId, services, hours, onHours }: { project: Project; envId: UUID; services: CanvasService[] | undefined; hours: number; onHours: (h: number) => void }) {
   const projectId = project.id
+  const navigate = useNavigate()
   const clock = useNewClock()
   const [chosen, setChosen] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
@@ -107,9 +108,20 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   if (!ready && known && (late || (lines.settled && trouble.settled))) setReady(true)
 
   if (dashboard.error) return <PageError className="h-full" onRetry={dashboard.retry} />
-  if (services?.length === 0) return <EmptyState className="h-full" title="Nothing runs here yet" />
+  if (services?.length === 0) {
+    return (
+      <EmptyState
+        className="h-full"
+        title="Nothing runs here yet"
+        action={mayEdit && <Button onClick={() => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: envId } })}>Add a Service</Button>}
+      />
+    )
+  }
 
-  const legend = services?.filter((s) => lines.ids.includes(s.service.id)).map((s) => s.service) ?? []
+  const wrong = trouble.failures.length + trouble.silent.length > 0
+  const names = ready && services && services.length > 1 && (
+    <Legend services={services.filter((s) => lines.ids.includes(s.service.id)).map((s) => s.service)} chosen={chosen} onChoose={setChosen} slotOf={view.slotOf} clock={clock} />
+  )
   return (
     <ClockContext value={clock}>
       <Page width="wide">
@@ -117,16 +129,13 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
           <EditBar full={blocks.length >= 50} onAdd={(kind) => setFresh(dashboard.add(kind))} onDone={stop} />
         ) : (
           <div ref={bar} className="mb-5 flex min-h-9 items-start justify-between gap-x-6 gap-y-3 max-sm:flex-col-reverse">
-            <div className="flex min-h-9 min-w-0 flex-1 items-center">
-              {ready && services && services.length > 1 && (
-                <Legend services={legend} chosen={chosen} onChoose={setChosen} slotOf={view.slotOf} clock={clock} />
-              )}
-            </div>
+            {/* The names stand right above the charts, so under what went wrong. */}
+            <div className={cn('flex min-w-0 flex-1 items-center', wrong ? 'max-sm:hidden' : 'min-h-9')}>{!wrong && names}</div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between">
               <Segmented label="Range" value={String(hours)} onChange={(h) => onHours(Number(h))} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
-              {mayEdit && blocks && (
+              {mayEdit && (
                 <More>
-                  <MenuItem icon={<Pencil />} onSelect={() => setEditing(true)}>
+                  <MenuItem icon={<Pencil />} disabled={!blocks} onSelect={() => setEditing(true)}>
                     Edit
                   </MenuItem>
                   {dashboard.arranged && (
@@ -144,7 +153,9 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
         ) : (
           <>
             <div inert={editing} className={cn('transition-opacity duration-surface', editing && 'opacity-40')}>
-              <Trouble failures={trouble.failures} silent={trouble.silent} view={view} />
+              <Trouble failures={trouble.failures} silent={trouble.silent} view={view}>
+                {names && <div className="flex min-h-9 items-center pb-3">{names}</div>}
+              </Trouble>
             </div>
             {lines.failed && !editing ? (
               <PageError className="min-h-80" onRetry={lines.retry} />

@@ -26758,6 +26758,7 @@
           "name": {
             "type": "string"
           }
+            "description": "A logo's or a template's icon. Empty goes back to the logo of what the service runs.",
         },
         "type": "object"
       },

@@ -7597,6 +7597,7 @@ export interface components {
             canvasY?: number;
             icon?: string;
             name?: string;
+            /** @description A logo's or a template's icon. Empty goes back to the logo of what the service runs. */
         };
         UpdateSignInProviderRequest: {
             allowedDomains?: string[];

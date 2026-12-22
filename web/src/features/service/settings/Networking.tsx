@@ -14,6 +14,7 @@ import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, useDomains, useTCPProxies, useVariables } from '@/lib/queries'
 import type { Domain, TCPProxy } from '@/lib/types'
+import { PublishRow } from '../../settings/domains/PublishDialog'
 import { checkDomain, readAddress, wholeNumber } from './checks'
 import { DialogForm, NumberField, TextField } from './DialogForm'
 import { DomainRow } from './DomainRow'
@@ -176,6 +177,7 @@ function Addresses() {
           <Unread key={f.title} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
         {names.length + ports.length + failed.length === 0 && <EmptyRow>Not reachable from the internet</EmptyRow>}
+        {names.length > 0 && <PublishRow />}
         {canEdit && failed.length < 2 && (
           <ActionMenu icon={<Plus />} menu={menu}>
             Add Address

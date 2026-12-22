@@ -328,7 +328,7 @@ func (s *Server) publicURL() string {
 	if s.cfg.PublicURL != "" {
 		return strings.TrimSuffix(s.cfg.PublicURL, "/")
 	}
-	return panelURLOf(s.panelDomain(), s.tlsMode)
+	return panelURLOf(s.panelDomain(), s.outsideTLS)
 }
 
 // panelURLOf is the dashboard's address at a name.

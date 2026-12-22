@@ -49,7 +49,7 @@ func TestLocalHosts(t *testing.T) {
 func TestRequestURLBelievesOnlyTheComputerItself(t *testing.T) {
 	none := doorNone
 	s := &Server{cfg: Config{PanelDomain: "k7f3q.servera.run"}}
-	s.doorKind.Store(&none)
+	s.doorNow.Store(&doorSetting{Kind: none})
 	for host, want := range map[string]string{
 		"127.0.0.1:52001":                   "http://127.0.0.1:52001",
 		"[::1]:52001":                       "http://[::1]:52001",
@@ -62,7 +62,7 @@ func TestRequestURLBelievesOnlyTheComputerItself(t *testing.T) {
 			t.Errorf("%s: %s, want %s", host, got, want)
 		}
 	}
-	s.doorKind.Store(new(string))
+	s.doorNow.Store(&doorSetting{})
 	if got := s.requestURL(&http.Request{Host: "127.0.0.1:52001"}); got != "https://k7f3q.servera.run" {
 		t.Errorf("a public installation believed the request's host: %s", got)
 	}
@@ -160,7 +160,7 @@ func TestPrivateInstallation(t *testing.T) {
 
 	// Published: the same state asks for everything again.
 	address := doorAddress
-	s.doorKind.Store(&address)
+	s.doorNow.Store(&doorSetting{Kind: address})
 	if ds, err = s.desiredState(ctx, cp.ID); err != nil {
 		t.Fatal(err)
 	}

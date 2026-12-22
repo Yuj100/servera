@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/servera-build/servera/internal/protocol"
 )
 
 // The public door (ADR 0097) is how visitors reach the installation. None is a private
-// installation (ADR 0099): a computer at home before anything is published. It has its names, held
+// installation (ADR 0099): a computer at home before anything is published (publish.go). It has its names, held
 // at the names service without records, and asks for no certificate. Its edge listens on the
 // computer only, where every address also opens under .localhost as plain HTTP.
 
@@ -25,6 +27,14 @@ const (
 
 type doorSetting struct {
 	Kind string `json:"kind"`
+	// Private are the names from before the installation was published here, kept for when it is
+	// made private again; Renamed, the domains that were renamed with them.
+	Private *domainPair `json:"private,omitempty"`
+	Renamed []uuid.UUID `json:"renamed,omitempty"`
+	// What is still to follow a door that was opened or closed (settleDoor): the services that hold
+	// the old addresses, and the tunnel left at Cloudflare.
+	Redeploy bool `json:"redeploy,omitempty"`
+	Closing  bool `json:"closing,omitempty"`
 }
 
 // loadDoor reads the stored door, seeding it from SERVERA_DOOR the first time. False says it could
@@ -47,19 +57,32 @@ func (s *Server) loadDoor(ctx context.Context) bool {
 		s.log.Warn("door: read the setting; trying again", "err", err)
 		return false
 	}
-	s.doorKind.Store(&d.Kind)
+	s.doorNow.Store(&d)
 	return true
 }
 
 // door is how visitors reach the installation.
 func (s *Server) door() string {
-	if s.tunnelEnabled() {
-		return doorCloudflare
+	if s.cfg.Tunnel == doorCloudflare {
+		return doorCloudflare // installed with --tunnel (ADR 0086)
 	}
-	if k := s.doorKind.Load(); k != nil {
-		return *k
+	if d := s.doorNow.Load(); d != nil {
+		return d.Kind
 	}
 	return doorAddress
+}
+
+// tunnelEnabled: visitors come through a Cloudflare Tunnel, chosen when it was installed or opened
+// by Publish.
+func (s *Server) tunnelEnabled() bool { return s.door() == doorCloudflare }
+
+// privateNames are the names the installation goes back to when it stops being published; nil when it
+// was not published from the dashboard.
+func (s *Server) privateNames() *domainPair {
+	if d := s.doorNow.Load(); d != nil && s.cfg.Tunnel == "" && d.Kind == doorCloudflare {
+		return d.Private
+	}
+	return nil
 }
 
 // private: nothing is published, every address opens on the server itself only.
@@ -98,7 +121,7 @@ func (s *Server) openURL(host string) string {
 	switch {
 	case s.private():
 		return "http://" + s.names().localHost(host)
-	case s.tlsMode(host) == "none":
+	case s.outsideTLS(host) == "none":
 		return "http://" + host
 	}
 	return "https://" + host
@@ -144,9 +167,10 @@ func withLocalRoutes(routes []protocol.Route, names domainNames) []protocol.Rout
 
 // requestURL is this installation's address as the caller reached it, for links that must come back
 // to the same browser. While private, the public address leads nowhere, so the computer's own is
-// used; a Host that is not the computer's own is never believed.
+// used, which goes on working once it is published; a Host that is not the computer's own is never
+// believed.
 func (s *Server) requestURL(r *http.Request) string {
-	if s.private() && localRequestHost(r.Host) {
+	if (s.private() || s.privateNames() != nil) && localRequestHost(r.Host) {
 		return "http://" + r.Host
 	}
 	return s.publicURL()

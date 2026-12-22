@@ -22,7 +22,10 @@ type fakeCloudflare struct {
 	failOn  string // "POST" makes the next record creation fail
 	// tunnels by id, and the ingress last written to each (ADR 0086)
 	tunnels map[string]cfTunnel
-	ingress map[string]string
+	// noTunnels: the token may not touch them; busy: a tunnel is not deleted while it has connections.
+	noTunnels bool
+	busy      int
+	ingress   map[string]string
 }
 
 func newFakeCloudflare(records ...cfRecord) (*fakeCloudflare, *httptest.Server) {
@@ -320,7 +323,21 @@ func (f *fakeCloudflare) tunnelAPI(w http.ResponseWriter, r *http.Request, parts
 		fail(7000, "No route")
 		return
 	}
+	if f.noTunnels {
+		fail(10000, "Authentication error")
+		return
+	}
 	switch {
+	case len(parts) == 5 && parts[4] == "connections" && r.Method == http.MethodDelete:
+		ok(nil)
+	case len(parts) == 4 && r.Method == http.MethodDelete:
+		if f.busy > 0 {
+			f.busy--
+			fail(1022, "Cannot delete tunnel because it has active connections")
+			return
+		}
+		delete(f.tunnels, parts[3])
+		ok(nil)
 	case len(parts) == 3 && r.Method == http.MethodGet:
 		out := []cfTunnel{}
 		for _, t := range f.tunnels {

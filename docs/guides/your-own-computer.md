@@ -25,8 +25,8 @@ else can reach them until you publish them.
    under Login Items.
 4. Drop a project folder on the window, or add a repository or a database.
 
-Your installation has a name from the start, such as `k7f3q.servera.run`, but the name leads nowhere
-yet. On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app goes there.
+On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app goes there. To open
+it to others, [publish it](#publish-it).
 
 **Settings → This Mac** has **Stop** and **Start**, **Keep awake**, and **Remove Servera from This
 Mac…**, which deletes every project on it.
@@ -38,11 +38,41 @@ What to know:
   also in the Mac's keychain, as "Servera on this Mac: recovery keys".
 - It runs while you are logged in and the Mac is awake. A closed laptop sleeps, whatever Keep awake
   says.
-- It takes half of the Mac's CPUs and a quarter of its memory, 16 GB at most. The disk grows as it is
-  used.
+- It takes half of the Mac's CPUs, a quarter of its memory (16 GB at most) and up to 100 GB of its disk,
+  which grows as it is used. **Settings → This Mac → Change…** gives it more or less; the disk only
+  more. Its projects are off for the minute that takes.
 - An app that sends visitors to its own `https://` address, and links to files in a bucket, do not
   open while it is private.
 - A Mac is either a Servera of its own or a server of another installation, not both.
+
+### Publish it
+
+**Publish…** opens your apps and the dashboard to everyone, at a domain of yours. It is in **Settings →
+Domains** and at an app's addresses (**Settings → Networking**). Visitors come through a tunnel in your
+own Cloudflare account, so it works behind any router and on lines that let nobody in, such as
+Starlink. Nothing passes through servers of the Servera project.
+
+You need a domain whose DNS is at Cloudflare; their free plan is enough.
+
+1. Click **Publish…**, then **Create one in Cloudflare**. Cloudflare's form for a token opens. It needs
+   three permissions; add the ones that are missing there: **Zone → Zone → Read**, **Zone → DNS →
+   Edit**, **Account → Cloudflare Tunnel → Edit**. Paste the token and click **Continue**.
+2. Choose the domain. The dialog shows what everything will be called: the dashboard at
+   `servera.example.com`, an app at `web-shop.example.com`. Click **Publish**.
+3. Wait until it says **Published**; a new name takes a few minutes at most.
+
+- Apps that are told their own address, or another's (`SERVERA_PUBLIC_DOMAIN`, a bucket's `ENDPOINT`), are
+  deployed again by themselves. An address you typed into a variable is yours to change.
+- An app that is only for your project's team: its address's **⋯ → Only This Project's Team**.
+- A name that already has a record at Cloudflare is left alone, and the dialog names it.
+- **Stop Publishing…** in Settings → Domains makes it private again: the addresses are the ones of
+  before, and the records and the tunnel at Cloudflare are removed.
+- The limits of a [tunnel installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)
+  hold: HTTP only (no TCP proxies), one server, 100 MB per upload on Cloudflare's free plan.
+- The Mac has to be awake to serve.
+
+Why not `servera.run`: the free names point at a server's public address, which a computer at home
+rarely has ([ADR 0113](../adr/0113-publishing-a-private-installation.md)).
 
 ### Your AI agent on this Mac
 

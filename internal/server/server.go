@@ -146,14 +146,17 @@ type Server struct {
 	domainSnap     atomic.Pointer[domainNames]
 	domainMoveKick chan struct{}
 	freeNames      freeNameKeeper // the free name's renewals (ADR 0094)
-	doorKind       atomic.Pointer[string]
-	github         *ghClient
-	cli            *cliLogins
-	monitors       *monitorTracker
-	platform       *platformMonitor
-	needs          needsKeeper // the one list of what needs a person (ADR 0101)
-	web            http.Handler
-	loginLimiter   *limiter
+	doorNow        atomic.Pointer[doorSetting]
+	publishing     sync.Mutex // one Publish or Stop Publishing at a time (publish.go)
+	// through asks a name through Cloudflare, unless a test, which has none, says how.
+	through      func(context.Context, string) error
+	github       *ghClient
+	cli          *cliLogins
+	monitors     *monitorTracker
+	platform     *platformMonitor
+	needs        needsKeeper // the one list of what needs a person (ADR 0101)
+	web          http.Handler
+	loginLimiter *limiter
 	// lastReqs is when each service was last asked for, from the agents (ADR 0066).
 	lastReqs lastRequests
 	// accountLimiter caps failed sign-ins per account, whatever address they come from.
@@ -218,6 +221,7 @@ func New(cfg Config, pool *pgxpool.Pool, box *secretbox.Box, web http.Handler, l
 	s.cli = &cliLogins{byCode: map[string]*cliLogin{}}
 	s.monitors = newMonitorTracker()
 	s.platform = newPlatformMonitor()
+	s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
 	s.accountLimiter = newLimiter(20, 15*time.Minute)
 	s.passkeyLimiter = newLimiter(60, time.Minute)
 	s.proxies = newTrustedProxies(edgeHost)
@@ -286,10 +290,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runDomainChecks(ctx)
 	go s.runDomainMoves(ctx)
 	go s.runFreeName(ctx)
-	if s.tunnelEnabled() {
-		s.tunnel = &tunnelKeeper{kick: make(chan struct{}, 1)}
-		go s.runTunnel(ctx)
-	}
+	go s.runTunnel(ctx)
 	s.recoverMigrations(ctx)
 	s.recoverMoves(ctx)
 	s.recoverBucketRestores(ctx)

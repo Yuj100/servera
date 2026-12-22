@@ -103,7 +103,8 @@ change only in ways that keep working, and anything to remove is deprecated for 
 Wanted, not held to 1.0, and in none of the milestones below:
 
 - 🚧 From your own computer to a server ([ADR 0098](adr/0098-from-your-computer-to-a-server.md)):
-  ○ **Publish** with one button; ○ connect a real server and make it the home; ○ move everything there
+  ✅ **Publish** under a domain of your own at Cloudflare
+  ([ADR 0113](adr/0113-publishing-a-private-installation.md)); ○ publish at the free name; ○ connect a real server and make it the home; ○ move everything there
   and switch the computer off
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; more
   servers in a tunnel installation, and moving it to a public address

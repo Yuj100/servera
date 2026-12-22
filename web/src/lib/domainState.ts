@@ -15,9 +15,9 @@ export function dnsState(state: DomainDNSState | undefined, provider?: string): 
     case 'live':
       return { label: 'Live', tone: 'success', busy: false }
     case 'local':
-      return { label: 'Local', tone: 'neutral', busy: false }
+      return { label: 'On this computer only', tone: 'neutral', busy: false }
     case 'ready':
-      return { label: 'Waiting for certificate', tone: 'warning', busy: true }
+      return { label: provider === 'Cloudflare' ? 'Waiting for Cloudflare' : 'Waiting for certificate', tone: 'warning', busy: true }
     case 'proxied':
       return { label: 'Behind Cloudflare proxy', tone: 'warning', busy: false }
     case 'elsewhere':

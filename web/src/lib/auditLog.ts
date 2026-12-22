@@ -219,6 +219,8 @@ const SAYS: Record<string, Says> = {
   'installation.domains.cancel': 'gave up moving this installation',
   'installation.domains.move': (d) => `moved this installation to ${text(d.panel)}`,
   'installation.domains.move_back': 'moved this installation back',
+  'installation.publish': (d) => `published this installation at ${text(d.panel)}`,
+  'installation.unpublish': 'stopped publishing this installation',
   'installation.domains.retire': (d) => `let go of ${text(d.panel)}`,
   'git.connection.create': (d) => `connected ${GIT[text(d.kind)] ?? 'a Git server'}`,
   'git.connection.token': (d) => `replaced the token of ${GIT[text(d.kind)] ?? 'a Git server'}`,

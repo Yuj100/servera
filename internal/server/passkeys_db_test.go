@@ -632,7 +632,7 @@ func TestPasskeyLog(t *testing.T) {
 func TestPasskeysAtAPrivateInstallation(t *testing.T) {
 	b := newPasskeyBench(t)
 	none := doorNone
-	b.s.doorKind.Store(&none)
+	b.s.doorNow.Store(&doorSetting{Kind: none})
 	desk := b.signedIn(b.owner.ID)
 	desk[sessionCookie] = desk["__Host-"+sessionCookie] // plain HTTP there
 	if _, err := b.s.store.db.Exec(t.Context(), `INSERT INTO passkeys (id,user_id,credential_id,public_key,host,name,flags) VALUES (gen_random_uuid(),$1,'\\x01','\\x01','panel.localhost','Here',0)`, b.owner.ID); err != nil {

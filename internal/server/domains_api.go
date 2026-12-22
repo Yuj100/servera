@@ -124,7 +124,7 @@ func (s *Server) domainsSettingFresh(ctx context.Context) (domainsSetting, error
 }
 
 func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsState {
-	out := domainsState{Panel: st.Panel, Base: st.Base, PanelURL: panelURLOf(st.Panel, s.tlsMode),
+	out := domainsState{Panel: st.Panel, Base: st.Base, PanelURL: panelURLOf(st.Panel, s.outsideTLS),
 		Free: strings.HasSuffix("."+st.Base, freeNameSuffix), Fixed: s.cfg.PublicURL != "", Tunnel: s.tunnelEnabled(),
 		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx), Passkeys: s.passkeysHere(ctx)}
 	if s.freeName() != "" {
@@ -388,7 +388,7 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 				why = "is offline: it follows once it is back, if its Servera is this version or newer"
 			case !s.hub.hasFeature(n.ID, "server-url"):
 				why = "still connects through " + n.ConnectHost + ": update Servera on it (Settings → Updates), or set SERVERA_SERVER_URL=" +
-					agentURLOf(st.Panel, s.tlsMode) + " in its /opt/servera/.env and restart its agent"
+					agentURLOf(st.Panel, s.outsideTLS) + " in its /opt/servera/.env and restart its agent"
 			default:
 				why = "still connects through " + n.ConnectHost + ": the new address does not answer from it yet"
 			}
@@ -465,7 +465,7 @@ func (s *Server) domainTodos(ctx context.Context, st domainsSetting) []domainTod
 	}
 
 	if prev.Panel != st.Panel {
-		url := panelURLOf(st.Panel, s.tlsMode)
+		url := panelURLOf(st.Panel, s.outsideTLS)
 		if s.signInProviders(ctx) > 0 {
 			out = append(out, domainTodo{ID: "sign-in", State: "info", Title: "Sign-in providers",
 				Detail: "Since the move, sign-in through them uses the new address: it must be registered at each identity provider. Settings → People → Sign-In shows the addresses each one needs.",
@@ -514,7 +514,7 @@ func (s *Server) movedHost(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		newURL := panelURLOf(n.Panel, s.tlsMode)
+		newURL := panelURLOf(n.Panel, s.outsideTLS)
 		w.Header().Set("Servera-Panel-URL", newURL)
 		p := r.URL.Path
 		page := (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(p, "/api/") &&

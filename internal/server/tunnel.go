@@ -48,8 +48,6 @@ type tunnelKeeper struct {
 // tunnelEdge is where the connector sends every request: the edge, by host as always.
 const tunnelEdge = "http://servera-edge:80"
 
-func (s *Server) tunnelEnabled() bool { return s.cfg.Tunnel == "cloudflare" }
-
 // tunnelComment marks the records this installation owns.
 func (s *Server) tunnelComment(ctx context.Context) (string, error) {
 	id, err := s.store.InstallationID(ctx)
@@ -70,12 +68,20 @@ func (s *Server) kickTunnel() {
 	}
 }
 
-// runTunnel keeps the tunnel and its records, every 15 seconds and when kicked.
+// runTunnel keeps the tunnel and its records, every 15 seconds and when kicked, for as long as the
+// door is Cloudflare's; when it is closed again it takes them away.
 func (s *Server) runTunnel(ctx context.Context) {
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
 	for {
-		if err := s.reconcileTunnel(ctx); err != nil && ctx.Err() == nil {
+		var err error
+		if s.tunnelEnabled() {
+			err = s.reconcileTunnel(ctx)
+		}
+		if err == nil {
+			err = s.settleDoor(ctx)
+		}
+		if err != nil && ctx.Err() == nil {
 			s.tunnel.mu.Lock()
 			changed := s.tunnel.problem != err.Error()
 			s.tunnel.problem = err.Error()
@@ -139,6 +145,13 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 	for _, h := range []string{n.Panel, n.StagedPanel, n.CheckHost, n.PrevPanel} {
 		if h != "" {
 			hosts = append(hosts, h)
+		}
+	}
+	if s.storageEnabled() {
+		for _, b := range []string{n.Base, n.PrevBase} { // the buckets' endpoint, as the edge serves it
+			if b != "" {
+				hosts = append(hosts, "s3."+b)
+			}
 		}
 	}
 	status := map[string]tunnelHost{}
@@ -317,7 +330,7 @@ func (s *Server) tunnelHostStatus(host string) (tunnelHost, bool) {
 
 // tunnelDesired is the connector for the control plane's server's desired state; nil elsewhere.
 func (s *Server) tunnelDesired(ctx context.Context, nodeID uuid.UUID) *protocol.Tunnel {
-	if s.tunnel == nil || !s.isControlPlaneNode(ctx, nodeID) {
+	if s.tunnel == nil || !s.tunnelEnabled() || !s.isControlPlaneNode(ctx, nodeID) {
 		return nil
 	}
 	s.tunnel.mu.Lock()
@@ -364,6 +377,19 @@ func (c *cfClient) tunnelAlive(ctx context.Context, account, id string) (bool, e
 		return false, err
 	}
 	return t.ID != "" && t.DeletedAt == nil, nil
+}
+
+// deleteTunnel removes a tunnel; one that is gone already is no error. Connections a connector has
+// just left are cleared first, or Cloudflare refuses.
+func (c *cfClient) deleteTunnel(ctx context.Context, account, id string) error {
+	if alive, err := c.tunnelAlive(ctx, account, id); err != nil || !alive {
+		return err
+	}
+	at := "/accounts/" + account + "/cfd_tunnel/" + id
+	if err := c.do(ctx, http.MethodDelete, at+"/connections", nil, nil); err != nil {
+		return err
+	}
+	return c.do(ctx, http.MethodDelete, at, nil, nil)
 }
 
 func (c *cfClient) tunnelToken(ctx context.Context, account, id string) (string, error) {

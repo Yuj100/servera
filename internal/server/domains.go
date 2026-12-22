@@ -518,7 +518,7 @@ func (s *Server) domainMoveProbe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) probeName(ctx context.Context, host, key string) error {
 	challenge := hex.EncodeToString(randomBytes(16))
 	scheme := "https"
-	mode := s.tlsMode(host)
+	mode := s.outsideTLS(host)
 	if mode == "none" {
 		scheme = "http"
 	}

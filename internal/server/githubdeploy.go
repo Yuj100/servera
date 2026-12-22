@@ -125,7 +125,7 @@ func (s *Server) serviceAddress(ctx context.Context, serviceID, envID uuid.UUID)
 			continue
 		}
 		scheme := "https"
-		if s.tlsMode(d.Hostname) == "none" {
+		if s.outsideTLS(d.Hostname) == "none" {
 			scheme = "http"
 		}
 		return scheme + "://" + d.Hostname

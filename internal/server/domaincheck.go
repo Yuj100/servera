@@ -427,7 +427,7 @@ func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
 		now := time.Now()
 		d.DNS = DomainDNS{State: DNSLocal, Detail: "Opens on this computer only, until it is published.", Found: []string{}, CheckedAt: &now}
 	} else if s.tunnelEnabled() {
-		d.DNS = s.checkTunnelDomain(ctx, d.Hostname, httpsThroughProxy)
+		d.DNS = s.checkTunnelDomain(ctx, d.Hostname, s.askThroughCloudflare)
 	} else {
 		c := s.newDomainChecker(ctx)
 		c.ownProxy = func(string) bool { return d.ownProxy() }

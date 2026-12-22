@@ -15,8 +15,23 @@ How to write an entry:
 
 ## Unreleased
 
+### Added
+
+- **Publish what runs on your own computer.** A private installation (**Use This Mac** in Servera for Mac)
+  has a **Publish…** button in Settings → Domains and at every app's addresses. Connect Cloudflare, choose
+  a domain of yours, and the dashboard and all apps are open at it, behind any router. Visitors come
+  through your own Cloudflare account, and nothing passes through ours. **Stop Publishing…** puts
+  everything back. ([guide](docs/guides/your-own-computer.md#publish-it))
+
+### Changed
+
+- **A private installation no longer shows its `servera.run` name.** It leads nowhere from a computer at
+  home, and looked as if it did. You see the address that opens on this computer.
+
 ### Fixed
 
+- **Buckets answer in an installation behind a Cloudflare Tunnel.** Their address had no record, and links
+  to pages and files said `http://` where they are `https://`.
 - **Renaming a service no longer breaks what refers to it.** `${{api.PORT}}` in another service's
   variables kept the old name, and its next deployment got an empty value. References now follow the
   new name everywhere in the project, and nothing has to be deployed for it. References that were left

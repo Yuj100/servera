@@ -855,7 +855,7 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 			continue
 		}
 		if s.private() {
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Port %d is not public: %s", tp, errPrivate("it can be added")))
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Port %d is not public: this installation is private, and a TCP proxy needs a server with a public address", tp))
 			continue
 		}
 		// What opens a database to the internet waits for a person, on its own (ADR 0108).

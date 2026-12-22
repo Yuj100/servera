@@ -309,7 +309,7 @@ func (s *Server) storageEndpoint() string {
 		return strings.TrimSuffix(s.cfg.StoragePublicURL, "/")
 	}
 	scheme := "https"
-	if s.routeTLS(s.storageHost()) == "none" {
+	if s.private() || s.outsideTLS(s.storageHost()) == "none" {
 		scheme = "http"
 	}
 	return scheme + "://" + s.storageHost()

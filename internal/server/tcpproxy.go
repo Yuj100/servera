@@ -311,7 +311,7 @@ func (s *Server) createTCPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.private() {
-		writeError(w, http.StatusConflict, errPrivate("a TCP proxy can be added"))
+		writeError(w, http.StatusConflict, "this installation is private, on this computer only: a TCP proxy needs a server with a public address")
 		return
 	}
 	// A TCP proxy is published on the server its service runs on; one behind a router has no

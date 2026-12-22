@@ -747,9 +747,9 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 	// stops dialling a name given up (ADR 0095).
 	if names.Moved && names.Panel != "" && self.ConnectHost != "" && (self.ConnectHost == names.Panel || self.ConnectHost == names.PrevPanel) &&
 		!s.isControlPlaneNode(ctx, nodeID) && s.hub.hasFeature(nodeID, protocol.FeatureServerURL) {
-		cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.tlsMode)}
+		cp := &protocol.ControlPlaneURL{URL: agentURLOf(names.Panel, s.outsideTLS)}
 		if names.PrevPanel != "" {
-			cp.Fallback = agentURLOf(names.PrevPanel, s.tlsMode)
+			cp.Fallback = agentURLOf(names.PrevPanel, s.outsideTLS)
 		} else {
 			cp.Only = true
 		}
@@ -911,11 +911,23 @@ func (s *Server) isControlPlaneNode(ctx context.Context, nodeID uuid.UUID) bool 
 	return err == nil && n.ID == nodeID
 }
 
+// outsideTLS is how a hostname is reached from outside: tlsMode, but behind a Cloudflare Tunnel, whose
+// edge serves plain HTTP, the visitor's connection to Cloudflare is HTTPS all the same.
+func (s *Server) outsideTLS(host string) string {
+	if s.tunnelEnabled() && host != "localhost" && !strings.HasSuffix(host, ".localhost") {
+		return "acme"
+	}
+	return s.tlsMode(host)
+}
+
 // tlsMode decides how a hostname gets its certificate. *.localhost is plain HTTP for
 // local development; everything else uses ACME (Let's Encrypt) unless TLS is disabled.
 func (s *Server) tlsMode(host string) string {
 	if s.cfg.DisableTLS || host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return "none"
+	}
+	if s.tunnelEnabled() {
+		return "none" // Cloudflare holds the certificates (ADR 0086)
 	}
 	switch s.cfg.TLSMode {
 	case "internal", "none":

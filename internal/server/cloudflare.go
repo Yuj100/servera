@@ -58,6 +58,8 @@ type DomainCloudflare struct {
 type cfZone struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Status is active once the domain's nameservers are Cloudflare's; nothing answers before.
+	Status string `json:"status"`
 	// Account holds the zone; a tunnel serves only zones of its own account (ADR 0086).
 	Account struct {
 		ID string `json:"id"`

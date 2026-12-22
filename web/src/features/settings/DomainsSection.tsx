@@ -13,6 +13,7 @@ import { CloudflareRow } from './CloudflareSection'
 import { AddressDialog } from './domains/AddressDialog'
 import { moveNote } from './domains/move'
 import { OldAddresses } from './domains/OldAddresses'
+import { PublishRow, StopPublishingRow } from './domains/PublishDialog'
 
 /** What the open dialog is about: an address to change, or the ones from before (again: they are in the way of a new change). */
 type What = 'panel' | 'base' | 'old' | 'again'
@@ -47,10 +48,17 @@ export function DomainsSection() {
   return (
     <>
       <Group>
-        <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
-        <AddressRow title="New services" address={`*.${d.base}`} {...rowOf(d, 'base', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
+        <PublishRow />
+        {/* A private installation has names too, but they lead nowhere: they are no addresses yet. */}
+        {!isPrivate && (
+          <>
+            <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel')} onPress={d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
+            <AddressRow title="New services" address={`*.${d.base}`} {...rowOf(d, 'base')} onPress={d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
+          </>
+        )}
         {d.previous && <OldRow d={d} onPress={() => openDialog('old')} />}
         <CloudflareRow />
+        <StopPublishingRow />
       </Group>
       {(d.move || !d.previous) && <AddressDialog key={`change-${dialog.n}`} d={d} field={dialog.what === 'base' ? 'base' : 'panel'} open={changing} onOpenChange={setOpen} />}
       <OldAddresses key={`old-${dialog.n}`} d={d} again={dialog.what === 'again'} open={dialog.open && old} onOpenChange={setOpen} />
@@ -59,11 +67,10 @@ export function DomainsSection() {
 }
 
 /** What an address says besides itself: where it is on its way to, or what is wrong with it. */
-function rowOf(d: DomainsState, which: 'panel' | 'base', isPrivate: boolean): { note?: string; tone?: 'warning' | 'danger' } {
+function rowOf(d: DomainsState, which: 'panel' | 'base'): { note?: string; tone?: 'warning' | 'danger' } {
   const move = moveNote(d, which)
   if (move) return { note: move.text, tone: move.tone }
   if (which === 'base') return {}
-  if (isPrivate) return { note: 'Opens on this computer only, until it is published' }
   if (d.fixed) return { note: 'Set by SERVERA_PUBLIC_URL on the server' }
   if (d.freeNameError) return { note: `This free name could not be renewed: ${d.freeNameError}. It stays for 30 days, and Servera tries again by itself.`, tone: 'danger' }
   return {}

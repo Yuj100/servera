@@ -455,5 +455,6 @@ export type ComposePreview = Schemas['ComposePreview']
 
 // The installation's domains (ADR 0095).
 export type DomainsState = Schemas['DomainsState']
+export type PublishState = Schemas['PublishState']
 export type DomainCheck = Schemas['DomainCheckResponse']
 export type DomainTodo = Schemas['DomainTodo']

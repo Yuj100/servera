@@ -67,16 +67,16 @@ export function DomainRow({ d, fresh, onRemove }: { d: Domain; fresh?: boolean; 
     <Anchor id={d.hostname}>
       <Row
         lead={
-          <span className="flex w-5 justify-center">
-            {/* A local one works, as its name says: grey would mean that nobody can tell. */}
-            {d.dns.state !== 'local' && (
+          // A local one works, as its name says: grey would mean that nobody can tell.
+          d.dns.state !== 'local' && (
+            <span className="flex w-5 justify-center">
               <Dot
                 tone={state.tone}
                 label={d.dns.certExpiresAt ? `${state.label}, certificate until ${absoluteDate(d.dns.certExpiresAt)}` : state.label}
                 className={cn('is-now', state.busy && 'animate-pulse-dot')}
               />
-            )}
-          </span>
+            </span>
+          )
         }
         title={
           // Every name under a wildcard is an address, it is none itself (ADR 0061).

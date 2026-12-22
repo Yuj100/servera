@@ -208,7 +208,7 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scheme, port := "https://", ""
-	if s.routeTLS(host) == "none" {
+	if s.private() || s.outsideTLS(host) == "none" {
 		scheme = "http://"
 	}
 	if s.private() { // the computer's edge is on a port of its own, which this request came through

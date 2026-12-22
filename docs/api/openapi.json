@@ -13563,6 +13563,101 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/publish": {
+      "get": {
+        "description": "Whether this installation is open to the internet, and what opens with it. A private one (on a computer at home) can be published through a Cloudflare Tunnel in its owner's account.",
+        "operationId": "getPublish",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "post": {
+        "description": "Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
+        "operationId": "publish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/settings/publish/stop": {
+      "post": {
+        "description": "Makes an installation private again that was published from here: its addresses are the ones of before, and the tunnel and its records are removed at Cloudflare. Requires a dashboard session or a paired app.",
+        "operationId": "unpublish",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishState"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/settings/recovery-key": {
       "get": {
         "description": "Requires a dashboard session or a paired app that confirmed its password (POST /me/confirm). Reveals the age identity needed to recover off-site backups independently of this installation.",
@@ -27256,6 +27351,122 @@
         },
         "required": [
           "names"
+        ],
+        "type": "object"
+      },
+      "PublishAddress": {
+        "properties": {
+          "environment": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "moves": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "project",
+          "environment",
+          "hostname",
+          "moves",
+          "protected"
+        ],
+        "type": "object"
+      },
+      "PublishRequest": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "panel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "type": "object"
+      },
+      "PublishState": {
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/PublishAddress"
+            },
+            "type": "array"
+          },
+          "base": {
+            "type": "string"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "canStop": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "door": {
+            "enum": [
+              "none",
+              "address",
+              "cloudflare"
+            ],
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "panel": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/PublishZone"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "door",
+          "canPublish",
+          "canStop",
+          "panel",
+          "base",
+          "connected",
+          "zones",
+          "addresses",
+          "open"
+        ],
+        "type": "object"
+      },
+      "PublishZone": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },

@@ -52,7 +52,7 @@ func TestPasskeySiteDoesNotBelieveTheRequest(t *testing.T) {
 	}
 	none := doorNone
 	private := &Server{cfg: Config{PanelDomain: "servera.k7f3q.example.run", BaseDomain: "k7f3q.example.run"}}
-	private.doorKind.Store(&none)
+	private.doorNow.Store(&doorSetting{Kind: none})
 	for host, origin := range map[string]string{
 		"localhost:8260": "http://localhost:8260", "LOCALHOST:8260": "http://localhost:8260", "servera.localhost": "http://servera.localhost",
 		"shop.localhost": "", "127.0.0.1:8260": "", "[::1]:8260": "", "evil.example": "", "localhost.evil.example": "",

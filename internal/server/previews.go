@@ -644,7 +644,7 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 		link := ""
 		if ds, _ := s.store.ListDomains(ctx, sv.ID, envID); len(ds) > 0 {
 			scheme := "https"
-			if s.tlsMode(ds[0].Hostname) == "none" {
+			if s.outsideTLS(ds[0].Hostname) == "none" {
 				scheme = "http"
 			}
 			link = fmt.Sprintf("[%s](%s://%s)", ds[0].Hostname, scheme, ds[0].Hostname)

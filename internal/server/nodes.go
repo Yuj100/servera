@@ -103,7 +103,7 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.private() {
-		writeError(w, http.StatusConflict, errPrivate("servers can join it"))
+		writeError(w, http.StatusConflict, "this installation is private, on this computer only: other servers cannot join it")
 		return
 	}
 	var in createNodeRequest

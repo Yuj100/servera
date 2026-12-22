@@ -3680,6 +3680,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether this installation is open to the internet, and what opens with it. A private one (on a computer at home) can be published through a Cloudflare Tunnel in its owner's account. */
+        get: operations["getPublish"];
+        put?: never;
+        /** @description Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's. */
+        post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/publish/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Makes an installation private again that was published from here: its addresses are the ones of before, and the tunnel and its records are removed at Cloudflare. Requires a dashboard session or a paired app. */
+        post: operations["unpublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/recovery-key": {
         parameters: {
             query?: never;
@@ -7815,6 +7850,35 @@ export interface components {
         };
         PublicVariables: {
             names: string[];
+        };
+        PublishAddress: {
+            environment: string;
+            hostname: string;
+            moves: boolean;
+            project: string;
+            protected: boolean;
+            service: string;
+        };
+        PublishRequest: {
+            domain: string;
+            panel?: string;
+        };
+        PublishState: {
+            addresses: components["schemas"]["PublishAddress"][];
+            base: string;
+            canPublish: boolean;
+            canStop: boolean;
+            connected: boolean;
+            /** @enum {string} */
+            door: "none" | "address" | "cloudflare";
+            open: boolean;
+            panel: string;
+            problem?: string;
+            zones: components["schemas"]["PublishZone"][];
+        };
+        PublishZone: {
+            name: string;
+            problem?: string;
         };
         PutBackupTargetRequest: {
             prefix?: string;
@@ -18559,6 +18623,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestChannelResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getPublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishState"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unpublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishState"];
                 };
             };
             default: {

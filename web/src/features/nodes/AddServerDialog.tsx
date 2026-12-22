@@ -27,7 +27,7 @@ const KINDS: Array<{ id: Kind; title: string; text: string }> = [
 /** Installations nothing can join: the server refuses it as well (ADR 0086, 0099). */
 const alwaysAlone: Record<string, string> = {
   cloudflare: 'This Servera is reached through a Cloudflare Tunnel, and runs on one server for now.',
-  none: 'This Servera is private, on this computer only. Other servers can join once it is published.',
+  none: 'This Servera is private, on this computer only. Other servers cannot join it.',
 }
 
 /**

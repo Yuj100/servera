@@ -95,7 +95,7 @@ import type {
   GitHubManifest,
   GitHubRepo,
   GitHubStatus,
-  BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
+  BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, PublishState, StandbyStatus,
   DomainsState, DomainCheck } from './types'
 import { saved, saving } from './saving'
 
@@ -544,6 +544,9 @@ export const api = {
       query: env(environmentId),
       body: { confirmName } satisfies Schemas['PromoteStandbyRequest'],
     }),
+  publishState: () => request<PublishState>('GET', '/settings/publish'),
+  publish: (domain: string) => request<PublishState>('POST', '/settings/publish', { body: { domain } satisfies Schemas['PublishRequest'] }),
+  unpublish: () => request<PublishState>('POST', '/settings/publish/stop'),
   cloudflare: () => request<CloudflareStatus>('GET', '/settings/cloudflare'),
   domainsSettings: () => request<DomainsState>('GET', '/settings/domains'),
   checkDomains: (panel: string, base: string) =>

@@ -63,6 +63,16 @@ var settingsRoutes = []route{
 		Description: "Answers a move's challenge while one is being proven, so the installation can tell a name reaches it. 404 otherwise.",
 		Request:     domainProbeRequest{}, Response: domainProbeResponse{}, Handler: (*Server).domainMoveProbe},
 
+	{Method: http.MethodGet, Path: "/settings/publish", Access: accessInstanceAdmin,
+		Description: "Whether this installation is open to the internet, and what opens with it. A private one (on a computer at home) can be published through a Cloudflare Tunnel in its owner's account.",
+		Response:    publishState{}, Handler: (*Server).getPublish},
+	{Method: http.MethodPost, Path: "/settings/publish", Access: accessInstanceAdmin, NoAsk: personOnly,
+		Description: "Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
+		Request:     publishRequest{}, Response: publishState{}, Handler: (*Server).publish},
+	{Method: http.MethodPost, Path: "/settings/publish/stop", Access: accessInstanceAdmin, NoAsk: personOnly,
+		Description: "Makes an installation private again that was published from here: its addresses are the ones of before, and the tunnel and its records are removed at Cloudflare. Requires a dashboard session or a paired app.",
+		Response:    publishState{}, Handler: (*Server).unpublish},
+
 	{Method: http.MethodGet, Path: "/settings/cloudflare", Access: accessInstanceAdmin,
 		Response: cloudflareStatus{}, Handler: (*Server).getCloudflare},
 	{Method: http.MethodPut, Path: "/settings/cloudflare", Access: accessInstanceAdmin, NoAsk: enteredAgain,

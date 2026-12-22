@@ -54,7 +54,11 @@ func (s *Server) freeName() string {
 		return ""
 	}
 	n := s.names()
-	for _, h := range []string{n.Panel, n.Base, n.PrevPanel, n.PrevBase, n.StagedPanel, n.StagedBase} {
+	used := []string{n.Panel, n.Base, n.PrevPanel, n.PrevBase, n.StagedPanel, n.StagedBase}
+	if p := s.privateNames(); p != nil { // kept for when it is private again
+		used = append(used, p.Panel, p.Base)
+	}
+	for _, h := range used {
 		if h == fqdn || strings.HasSuffix(h, "."+fqdn) {
 			return fqdn
 		}
@@ -67,7 +71,7 @@ func (s *Server) freeName() string {
 // service would answer the challenge, and the certificate counts against the domain's weekly limit.
 func (s *Server) wildcardDesired(ctx context.Context, nodeID uuid.UUID) *protocol.WildcardCert {
 	fqdn := s.freeName()
-	if s.private() || fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
+	if s.private() || s.tunnelEnabled() || fqdn == "" || !s.isControlPlaneNode(ctx, nodeID) || !s.hub.hasFeature(nodeID, protocol.FeatureWildcardCert) {
 		return nil
 	}
 	label, _, _ := strings.Cut(fqdn, ".")

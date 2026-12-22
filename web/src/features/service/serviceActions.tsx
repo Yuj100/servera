@@ -34,7 +34,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
-  const stopping = useRef(false) // known before the button is busy, so a double click stops it once
+  const stopped = useRef('') // the deployment already told to stop: a double click tells it once
   const say = (what: string) => {
     if (!shown) toast.success(what)
   }
@@ -97,8 +97,8 @@ export function useServiceActions(projectId: string, environmentId: string, node
           danger
           loading={cancel.isPending}
           onConfirm={() => {
-            if (!d || stopping.current) return
-            stopping.current = true
+            if (!d || stopped.current === d.id) return
+            stopped.current = d.id
             cancel.mutate(
               { id: d.id, serviceId: service.id },
               {
@@ -106,7 +106,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
                   setAsk(null)
                   say(`${service.name} stopped`)
                 },
-                onSettled: () => (stopping.current = false),
+                onError: () => (stopped.current = ''),
               },
             )
           }}

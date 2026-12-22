@@ -49,14 +49,14 @@ line2 &lt;&amp;&gt;</field>
 }
 
 func TestSplitMySQL(t *testing.T) {
-	stmts, exec := splitMySQL("select 'a;b', \"c\\\";d\", `e;f`; -- x;y\n# z;\nselect 2 /* ; */;\n;")
+	stmts, exec, _ := splitMySQL("select 'a;b', \"c\\\";d\", `e;f`; -- x;y\n# z;\nselect 2 /* ; */;\n;")
 	if exec || len(stmts) != 2 || stripMySQLComments(stmts[1]) != "select 2 /* ; */" {
 		t.Fatalf("%q exec=%v", stmts, exec)
 	}
-	if _, exec := splitMySQL("/*!50000 delete from t */"); !exec {
+	if _, exec, _ := splitMySQL("/*!50000 delete from t */"); !exec {
 		t.Fatal("an executable comment was not noticed")
 	}
-	if stmts, _ := splitMySQL("select 'it\\'s; fine'"); len(stmts) != 1 {
+	if stmts, _, _ := splitMySQL("select 'it\\'s; fine'"); len(stmts) != 1 {
 		t.Fatalf("a backslash-escaped quote split the statement: %q", stmts)
 	}
 }

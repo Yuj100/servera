@@ -126,7 +126,7 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
     }
 
     const fromRepo = (code: Code, cronSchedule?: string): New => ({ name: codeName(code), source: { type: 'repo', ...code, autoDeploy: true }, cronSchedule })
-    const fromImage = (image: string, cronSchedule?: string): New => ({ name: imageName(image), source: { type: 'image', image, autoDeploy: false }, cronSchedule })
+    const fromImage = (image: string, cronSchedule?: string, startCommand?: string): New => ({ name: imageName(image), source: { type: 'image', image, autoDeploy: false }, startCommand, cronSchedule })
     const fromStarter = ({ key }: FunctionRuntime, starter: Starter, cronSchedule?: string): New => ({
       name: { http: 'function', webhook: 'webhook', cron: 'cron' }[starter],
       source: { type: 'code', runtime: key, autoDeploy: false },
@@ -141,7 +141,7 @@ export function useCreate({ place, workspaceId, still, done }: { place?: Place; 
       image: (image: string) => run(imageName(image), [fromImage(image)]),
       job: (job: Job, schedule: string) => {
         if (job.is === 'function') return run(randomName(), [fromStarter(job.runtime, 'cron', schedule)], 'code')
-        const thing = job.is === 'repo' ? fromRepo(job.code, schedule) : fromImage(job.image, schedule)
+        const thing = job.is === 'repo' ? fromRepo(job.code, schedule) : fromImage(job.image, schedule, job.command)
         return run(thing.name, [thing])
       },
       /** From a starter it opens on its code, which is what there is to do next. */

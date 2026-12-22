@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // The database browser (ADR 0026): Data, Query and Health for a database service, run inside its
@@ -66,11 +67,11 @@ func (s *Server) dbExec(ctx context.Context, t *dbTarget, cmd []string, env map[
 }
 
 // scanSQL splits a script into statements at semicolons outside quotes, dollar quotes and comments,
-// without the empty ones. It also says whether a backslash stands
-// outside every quote and comment, where psql would read it as one of its own commands (\! runs
-// a shell command).
-func scanSQL(sql string) (out []string, meta bool) {
-	start := 0
+// without the empty ones. It also says whether a backslash stands outside every quote and comment, where
+// psql would read it as one of its own commands (\! runs a shell command), and where a quote or comment
+// begins that is never closed (-1 when none is): what follows it in a script would become part of it.
+func scanSQL(sql string) (out []string, meta bool, open int) {
+	start, open := 0, -1
 	flush := func(end int) {
 		if st := strings.TrimSpace(sql[start:end]); st != "" && !onlyComments(st) {
 			out = append(out, st)
@@ -86,6 +87,7 @@ func scanSQL(sql string) (out []string, meta bool) {
 			// E'…' strings take backslash escapes (E'it\'s').
 			escapes := c == '\'' && i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') &&
 				(i == 1 || !isIdentChar(sql[i-2]))
+			from := i
 			for i++; i < len(sql); i++ {
 				if escapes && sql[i] == '\\' {
 					i++
@@ -99,12 +101,19 @@ func scanSQL(sql string) (out []string, meta bool) {
 					break
 				}
 			}
+			if i >= len(sql) {
+				open = from
+			}
 		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
 			for i < len(sql) && sql[i] != '\n' {
 				i++
 			}
 		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
-			i = skipBlockComment(sql, i) - 1
+			end, closed := skipBlockComment(sql, i)
+			if !closed {
+				open = i
+			}
+			i = end - 1
 		case c == '$':
 			// $tag$ … $tag$
 			j := i + 1
@@ -115,6 +124,7 @@ func scanSQL(sql string) (out []string, meta bool) {
 				tag := sql[i : j+1]
 				end := strings.Index(sql[j+1:], tag)
 				if end < 0 {
+					open = i
 					i = len(sql)
 				} else {
 					i = j + 1 + end + len(tag) - 1
@@ -127,12 +137,30 @@ func scanSQL(sql string) (out []string, meta bool) {
 	if start < len(sql) {
 		flush(len(sql))
 	}
-	return out, meta
+	return out, meta, open
+}
+
+// neverClosed says which quote or comment of a script is still open at its end.
+func neverClosed(sql string, at int) error {
+	what, part := "quote", strings.Join(strings.Fields(sql[at:]), " ")
+	if strings.HasPrefix(part, "/*") {
+		what = "comment"
+	}
+	return validationError{fmt.Errorf("the %s that begins at %s is never closed", what, words.Cut(part, 30))}
+}
+
+// ended closes a statement of a script. After a comment that runs to the end of its last line the
+// semicolon stands on the next: in the comment, it would leave the statement open for what follows.
+func ended(st string) string {
+	if last := st[strings.LastIndexByte(st, '\n')+1:]; strings.Contains(last, "--") || strings.Contains(last, "#") {
+		return st + "\n;\n"
+	}
+	return st + ";\n"
 }
 
 // skipBlockComment returns the index just past a PostgreSQL block comment starting at start,
-// honouring nested /* ... */ comments. If unclosed, it returns len(s).
-func skipBlockComment(s string, start int) int {
+// honouring nested /* ... */ comments, and whether it is closed: if not, the index is len(s).
+func skipBlockComment(s string, start int) (int, bool) {
 	depth := 1
 	for i := start + 2; i < len(s); i++ {
 		if s[i] == '/' && i+1 < len(s) && s[i+1] == '*' {
@@ -142,11 +170,11 @@ func skipBlockComment(s string, start int) int {
 			depth--
 			i++
 			if depth == 0 {
-				return i + 1
+				return i + 1, true
 			}
 		}
 	}
-	return len(s)
+	return len(s), false
 }
 
 func isIdentChar(c byte) bool {
@@ -188,7 +216,8 @@ func stripLeadingComments(st string) string {
 			}
 			return ""
 		case strings.HasPrefix(st, "/*"):
-			st = st[skipBlockComment(st, 0):]
+			end, _ := skipBlockComment(st, 0)
+			st = st[end:]
 			continue
 		}
 		return st

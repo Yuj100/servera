@@ -2,15 +2,14 @@ import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
 import { MenuFacts } from '@/features/settings/MenuFacts'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
 import { absoluteTime, relativeTime } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
 import { useRevokeToken, useTokens } from '@/lib/queries'
+import { GroupWaits } from './GroupWaits'
 import { TokenDialog } from './TokenDialog'
 import { factsOf, tokensOf, type TokenRow } from './tokens'
 
@@ -26,8 +25,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const making = useDialog()
   const revoking = useDialog<TokenRow>()
   const revoke = useRevokeToken()
-  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
-  if (!data) return <SkeletonRows rows={3} />
+  if (!data) return <GroupWaits title="Tokens" error={error} onRetry={() => void refetch()} />
 
   const rows = tokensOf(data, projectId, now)
   const live = rows.filter((t) => t.state !== 'expired')
@@ -35,7 +33,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const shown = all ? rows : first
   const hidden = rows.length - shown.length
   return (
-    <Group>
+    <Group title="Tokens">
       {shown.map((t) => (
         <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
           <Row

@@ -30,8 +30,9 @@ var settingsRoutes = []route{
 	{Method: http.MethodGet, Path: "/settings/control-plane-backups", Access: accessInstanceAdmin,
 		Response: []controlPlaneBackup{}, Handler: (*Server).listControlPlaneBackups},
 	{Method: http.MethodPost, Path: "/settings/control-plane-backups", Access: accessInstanceAdmin,
-		Description: "Takes a backup of the installation's own database.",
-		Response:    controlPlaneBackup{}, Status: http.StatusCreated, Handler: (*Server).createControlPlaneBackup},
+		Description: "Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made.",
+		Request:     ownBackupParams{}, Response: controlPlaneBackup{}, Status: http.StatusCreated,
+		AlternateStatus: http.StatusAccepted, AlternateResponse: pendingResponse{}, Handler: (*Server).createControlPlaneBackup},
 
 	// The installation's domains (ADR 0095).
 	{Method: http.MethodGet, Path: "/settings/domains", Access: accessInstanceAdmin,
@@ -92,6 +93,9 @@ var settingsRoutes = []route{
 	{Method: http.MethodPut, Path: "/settings/smtp", Access: accessInstanceAdmin,
 		Description: "An empty password keeps the stored password when the host and username match.",
 		Request:     putSMTPRequest{}, Status: http.StatusNoContent, Handler: (*Server).putSMTP},
+	{Method: http.MethodDelete, Path: "/settings/smtp", Access: accessInstanceAdmin,
+		Description: "Forgets the email server and its password. Returns 409 with their names while channels send emails through it.",
+		Status:      http.StatusNoContent, Handler: (*Server).deleteSMTP},
 	{Method: http.MethodPost, Path: "/settings/smtp/check", Access: accessInstanceAdmin,
 		Description: "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
 		Request:     putSMTPRequest{}, Response: checkChannelResponse{}, Handler: (*Server).checkSMTP},

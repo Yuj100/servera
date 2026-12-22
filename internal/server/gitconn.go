@@ -104,6 +104,15 @@ func (s *Store) CreateGitConnection(ctx context.Context, c GitConnection) (GitCo
 	return c, mapErr(err)
 }
 
+// SetGitToken keeps a connection's new token, and whose it is.
+func (s *Store) SetGitToken(ctx context.Context, c GitConnection) error {
+	tag, err := s.db.Exec(ctx, `UPDATE git_connections SET token_enc=$2, account=$3, name=$4 WHERE id=$1`, c.ID, s.box.Seal([]byte(c.token), gitTokenAAD(c.ID)), c.Account, c.Name)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return mapErr(err)
+}
+
 // DeleteGitConnection removes a connection, its hooks' records and every workspace's grant of it.
 func (s *Store) DeleteGitConnection(ctx context.Context, c GitConnection) error {
 	return mapErr(s.tx(ctx, func(tx pgx.Tx) error {

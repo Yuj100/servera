@@ -70,6 +70,7 @@ export function ProjectCanvas({
 
   const edges = useMemo<ConnectionEdgeType[]>(() => {
     const names = new Map(services.map((s) => [s.service.id, s.service.name]))
+    const used = [...new Set(connections.map((c) => c.to))]
     return connections
       .filter((c) => names.has(c.from) && names.has(c.to))
       .map((c) => {
@@ -83,7 +84,7 @@ export function ProjectCanvas({
           focusable: false,
           zIndex: active ? 1 : 0,
           ariaLabel: `${names.get(c.from)} uses ${names.get(c.to)} (${c.keys.join(', ')})`,
-          data: { keys: c.keys, active },
+          data: { keys: c.keys, active, track: used.indexOf(c.to) },
         }
       })
   }, [connections, touched, services])

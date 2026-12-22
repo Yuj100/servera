@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Group, Row } from '@/components/Pane'
 import { Unread } from '@/components/Unread'
@@ -39,12 +39,12 @@ interface Line {
  * row opens what there is to say or do about it.
  */
 export function BackupsPane() {
-  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data && copiesNote(q.state.data).note ? 5000 : false) })
+  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data?.ownBackupSince ? 1500 : q.state.data && copiesNote(q.state.data).note ? 5000 : false) })
   const target = useBackupTarget()
   const cover = useQuery({ queryKey: keys.backupCoverage, queryFn: api.backupCoverage })
   // The newest one follows to a new storage within a minute.
   const own = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups, refetchInterval: (q) => (target.data?.target && ownState(q.state.data ?? []).good?.offsite !== 'uploaded' ? 5000 : false) })
-  const making = useOwnBackup()
+  const making = useOwnBackup(overview.data?.ownBackupSince)
   const [dialog, setDialog] = useState<{ open: boolean; what: What; n: number }>({ open: false, what: 'copies', n: 0 })
   const [works, flashWorks] = useFlash(2400)
   const qc = useQueryClient()
@@ -187,21 +187,33 @@ const titleOf = (words: string) => words.replace(/\b(volumes|buckets)\b/g, (w) =
 /** A value as long as a storage's name: it gives way before the title does. */
 const Value = ({ children }: { children: ReactNode }) => <span className="flex max-w-[46vw] sm:max-w-96">{children}</span>
 
-/** One more backup of Servera's own database, watched from the row and from its dialog alike. */
-function useOwnBackup() {
+/**
+ * One more backup of Servera's own database, watched from the row and from its dialog alike. The server
+ * makes it to its end whether or not anybody watches, and says since when.
+ */
+function useOwnBackup(running: string | undefined) {
   const qc = useQueryClient()
   const [fresh, markFresh] = useFresh(2400)
   const create = useMutation({
     mutationFn: api.createControlPlaneBackup,
     meta: { silent: true },
-    onSuccess: (b) => {
-      qc.setQueryData<ControlPlaneBackup[]>(keys.controlPlaneBackups, (list) => [b, ...(list ?? []).filter((x) => x.location !== b.location)])
-      markFresh(b.location)
-    },
     onError: (err) => toast.error('Servera was not backed up', { description: reasonOf(errorMessage(err)) }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: keys.controlPlaneBackups }),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.backupOverview }),
   })
-  return { since: create.isPending ? create.submittedAt : null, fresh, start: () => create.mutate() }
+  const now = running ? Date.parse(running) : create.isPending ? create.submittedAt : null
+  // It is said to run until the list has it.
+  const [since, setSince] = useState(now)
+  if (now !== null && now !== since) setSince(now)
+  useEffect(() => {
+    if (now !== null || since === null) return
+    const last = qc.getQueryData<ControlPlaneBackup[]>(keys.controlPlaneBackups)?.[0]?.location
+    void qc
+      .fetchQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups, staleTime: 0 })
+      .then(([made]) => made && made.location !== last && markFresh(made.location))
+      .catch(() => {}) // the list says so
+      .finally(() => setSince(null))
+  }, [now, since, qc, markFresh])
+  return { since, fresh, start: () => create.mutate() }
 }
 
 function RemoveDialog({ open, onOpenChange, target }: { open: boolean; onOpenChange: (open: boolean) => void; target: BackupTarget }) {

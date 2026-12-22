@@ -24,6 +24,9 @@ export function inSentence(iso: string, now = Date.now(), { seconds = false } = 
   return `${dayInWords(iso, now)}, ${clockTime(iso, { seconds })}`.replaceAll(' ', '\u00a0')
 }
 
+/** When something began, after "since" or "from": today it is the time alone. */
+export const sinceThen = (iso: string, now = Date.now()): string => (dayInWords(iso, now) === 'today' ? clockTime(iso, { seconds: false }) : inSentence(iso, now))
+
 /** A start, to the minute, never earlier than it is: 14:02:11 is "14:03". */
 export function startOf(iso: string): string {
   return new Date(Math.ceil(new Date(iso).getTime() / MINUTE) * MINUTE).toISOString()
@@ -56,7 +59,7 @@ export function consequence({ service, isVolume }: { service: Service; isVolume:
 const thingsOf = (s: Service) => (s.database?.engine === 'mongo' ? 'collections' : 'tables')
 
 /** What of a database is still there after a backup was put back over it. */
-export const outlives = (s: Service): string => `${s.database?.engine === 'mongo' ? 'Collections' : 'Tables'} made since stay. What it holds now is backed up first.`
+export const outlives = (s: Service): string => `${s.database?.engine === 'mongo' ? 'Collections' : 'Tables'} made after that are kept. What it holds now is backed up first.`
 
 /** Why a backup was made, when not by the schedule. */
 export const triggerWord = (b: Backup): string | undefined => TRIGGERS[b.trigger]
@@ -157,11 +160,11 @@ export function reach({ list, recovery, running, away }: Pick<Protection, 'list'
   return { from: recovery.earliest, to, good }
 }
 
-/** "Any second since 12 December, 14:03", "Any second from … to today, 09:12". */
+/** "any second since 12 December, 14:03", "any second from … to today, 09:12", after "go back to". */
 export function anySecond({ from, to }: Reach, now = Date.now()): string | undefined {
   if (!from) return undefined
-  const start = inSentence(startOf(from), now)
-  return to ? `Any second from ${start} to ${inSentence(to, now)}` : `Any second since ${start}`
+  const start = sinceThen(startOf(from), now)
+  return to ? `any second from ${start} to ${inSentence(to, now)}` : `any second since ${start}`
 }
 
 export interface Fact {
@@ -186,7 +189,7 @@ export interface Headline {
 const LASTING: ReadonlySet<Trouble['id']> = new Set(['changes', 'copy', 'log'])
 
 /** "3 hr ago", or of what goes on failing "since today, 04:17": the last time it worked. */
-export const troubleTime = (t: Trouble, now = Date.now()): string | undefined => t.since && (LASTING.has(t.id) ? `since ${inSentence(t.since, now)}` : when(t.since, now))
+export const troubleTime = (t: Trouble, now = Date.now()): string | undefined => t.since && (LASTING.has(t.id) ? `since ${sinceThen(t.since, now)}` : when(t.since, now))
 
 /** The first thing a page of backups says. Never better than it is: only what was made, tested or copied counts. */
 export function headline(p: Protection, now = Date.now()): Headline {
@@ -228,7 +231,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
     }
   }
 
-  if (span) return { tone: can.to ? 'neutral' : 'success', title: span, facts, more }
+  if (span) return { tone: can.to ? 'neutral' : 'success', title: `Can go back to ${span}`, facts, more }
   if (can.good) return { tone: goodTone(can.good, p, now), title: `Backed up ${when(can.good.createdAt, now)}`, facts, more }
   if (p.asked || list.some((b) => isOwn(b) && isRunning(b))) return { tone: 'warning', busy: true, title: 'Making the first backup…', facts: facts.filter((f) => f.id === 'where'), more }
   return { tone: 'neutral', title: config.schedule || running === false ? 'No backup yet' : 'Not backed up', facts: facts.filter((f) => f.id !== 'test'), more }
@@ -289,8 +292,9 @@ function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | und
 }
 
 function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fact | undefined {
-  if (!recovery || recovery.offsite || all.length > 0 || !list.some((b) => b.status === 'succeeded')) return undefined
-  return { id: 'where', text: 'On this server only' }
+  if (!recovery || all.length > 0 || !list.some((b) => b.status === 'succeeded')) return undefined
+  if (!recovery.offsite) return { id: 'where', text: 'On this server only' }
+  return list.some((b) => b.offsiteStatus === 'uploaded') ? undefined : { id: 'where', text: 'Not copied elsewhere yet' }
 }
 
 /** What still holds while something is wrong. */
@@ -303,15 +307,15 @@ function stillFact(t: Trouble, { list, drills, recovery, away }: Protection, can
   }
   if (t.still) return { id: 'still', text: t.still }
   if (t.id === 'copy' || t.id === 'log') {
-    return { id: 'still', text: `No ${t.id === 'copy' ? 'backup has' : 'changes have'} reached it ${t.since ? `since ${inSentence(t.since, now)}` : 'yet'}.` }
+    return { id: 'still', text: `No ${t.id === 'copy' ? 'backup has' : 'changes have'} reached it ${t.since ? `since ${sinceThen(t.since, now)}` : 'yet'}.` }
   }
   if (t.id === 'gap') {
     // The restore had a new full copy made: replay does not pass the gap from an older one.
     const again = list.find((b) => b.kind === 'base' && b.status === 'succeeded' && b.finishedAt && Date.parse(b.createdAt) >= Date.parse(recovery!.restore!.startedAt))
-    return { id: 'still', text: again ? `Any second since ${inSentence(startOf(again.finishedAt!), now)} can be reached.` : 'From the next full copy on, any second can be reached again.' }
+    return { id: 'still', text: again ? `Any second since ${sinceThen(startOf(again.finishedAt!), now)} can be reached.` : 'From the next full copy on, any second can be reached again.' }
   }
   const span = anySecond(can, now)
-  if (span) return { id: 'still', text: `You can still go back to ${span.charAt(0).toLowerCase()}${span.slice(1)}.` }
+  if (span) return { id: 'still', text: `You can still go back to ${span}.` }
   if (can.good) return { id: 'still', text: `The newest good backup is from ${inSentence(can.good.createdAt, now)}.` }
   return { id: 'still', text: 'There is no good backup yet.' }
 }

@@ -37,6 +37,8 @@ type backupOverview struct {
 	Buckets   int `json:"buckets"`
 	// KitSavedAt is when an administrator said they saved the recovery kit.
 	KitSavedAt *time.Time `json:"kitSavedAt,omitempty"`
+	// OwnBackupSince is since when a backup of Servera's own database is being made, while one is.
+	OwnBackupSince *time.Time `json:"ownBackupSince,omitempty"`
 }
 
 type recoveryKitSaved struct {
@@ -78,6 +80,7 @@ func (s *Server) getBackupOverview(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.GetSetting(ctx, settingRecoveryKitSaved, &kit); err == nil {
 		o.KitSavedAt = &kit.At
 	}
+	o.OwnBackupSince = s.ownBackup.Load()
 	writeJSON(w, http.StatusOK, o)
 }
 

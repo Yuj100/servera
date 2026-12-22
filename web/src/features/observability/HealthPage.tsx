@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { projectHealthRoute } from '@/app/router'
@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { Segmented } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { RANGES } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
@@ -56,6 +55,28 @@ export function HealthPage() {
       hours={hours}
       onHours={(h) => void navigate({ search: (prev) => ({ ...prev, from: h === RANGES[0].hours ? undefined : `${h}h` }), replace: true, resetScroll: false })}
     />
+  )
+}
+
+/** What the charts cover, said and changed as in the logs. */
+function RangeMenu({ hours, onHours }: { hours: number; onHours: (h: number) => void }) {
+  return (
+    <MenuRoot>
+      <MenuTrigger asChild>
+        <Button>
+          {RANGES.find((r) => r.hours === hours)?.name}
+          <ChevronDown aria-hidden className="-mr-1 size-4 text-fg-muted" />
+        </Button>
+      </MenuTrigger>
+      <MenuContent>
+        {RANGES.map((r) => (
+          <MenuItem key={r.hours} onSelect={() => onHours(r.hours)}>
+            <span className="flex-1">{r.name}</span>
+            {r.hours === hours && <Check aria-label="Current" className="size-4" />}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </MenuRoot>
   )
 }
 
@@ -138,7 +159,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
             {/* The names stand right above the charts, so under what went wrong. */}
             <div className={cn('flex min-w-0 flex-1 items-center', wrong ? 'max-sm:hidden' : 'min-h-9')}>{!wrong && names}</div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between">
-              <Segmented label="Range" value={String(hours)} onChange={(h) => onHours(Number(h))} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
+              <RangeMenu hours={hours} onHours={onHours} />
               {mayEdit && (
                 <Button data-edit disabled={!blocks} onClick={() => setEditing(true)}>
                   Edit

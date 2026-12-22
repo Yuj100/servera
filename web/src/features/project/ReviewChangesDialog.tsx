@@ -36,11 +36,20 @@ interface Props {
 export function ReviewChangesDialog({ open, onOpenChange, projectId, environmentId, serviceId, onDeployed }: Props) {
   const canvas = useCanvas(projectId, environmentId)
   const changes = useEnvironmentChanges(projectId, environmentId, open)
-  const latest = useMemo(() => changes.data && reviewOf(changes.data.services.filter((e) => !serviceId || e.service.id === serviceId)), [changes.data, serviceId])
+  const services = canvas.data?.services
+  const latest = useMemo(
+    () =>
+      changes.data &&
+      reviewOf(
+        changes.data.services.filter((e) => !serviceId || e.service.id === serviceId),
+        services?.map((s) => s.service),
+      ),
+    [changes.data, services, serviceId],
+  )
   // It leaves with what was on it.
   const [review, setReview] = useState(latest)
   if (open && review !== latest) setReview(latest)
-  const service = serviceId && canvas.data?.services.find((s) => s.service.id === serviceId)?.service.name
+  const service = serviceId && services?.find((s) => s.service.id === serviceId)?.service.name
   const author = service && review && authorOf(review.services[0]?.rows ?? [])
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>

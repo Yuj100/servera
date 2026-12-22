@@ -68,6 +68,10 @@ password](https://myaccount.google.com/apppasswords), and hosting providers ofte
 while 587 works. The stored password is kept while the host and the username stay the same. Through
 the API: `PUT /api/v1/settings/smtp`, and `POST /api/v1/settings/smtp/check` to send the test alone.
 
+**Remove…** in the same dialog, or `DELETE /api/v1/settings/smtp`, forgets the server and its password.
+While a channel sends emails it is refused, with the names of those channels. Without an email server an
+invitation is a link that you send yourself.
+
 ### When a message does not arrive
 
 A channel whose last message failed says why under its name, with what to do: the bot cannot see the

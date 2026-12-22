@@ -158,17 +158,20 @@ function PointInTime({ subject, recovery, error, backup, save, saved, locked }: 
 /** Where a copy of every backup goes: one place for the whole installation, set by its admins. */
 function Elsewhere({ recovery }: { recovery: RecoveryInfo | undefined }) {
   const admin = useIsAdmin()
-  return admin ? <ElsewhereForAdmins /> : <Row title="Copies elsewhere" value={!recovery ? '' : recovery.offsite ? 'Every backup, encrypted' : 'None'} />
+  return admin ? <ElsewhereForAdmins recovery={recovery} /> : <Row title="Copies elsewhere" value={!recovery ? '' : recovery.offsite ? 'Every backup, encrypted' : 'None'} />
 }
 
-function ElsewhereForAdmins() {
+function ElsewhereForAdmins({ recovery }: { recovery: RecoveryInfo | undefined }) {
   const target = useBackupTarget()
   const t = target.data?.target
   return (
     <Row
       title="Copies elsewhere"
       value={
-        target.isError ? (
+        // Whether there is one is asked where the top of the page asks it; what it is called, here.
+        recovery && !recovery.offsite ? (
+          'None'
+        ) : target.isError ? (
           'Cannot be read'
         ) : !target.data ? (
           ''

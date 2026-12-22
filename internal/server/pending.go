@@ -72,10 +72,14 @@ func (s *Server) recordVariables(ctx context.Context, dep Deployment) error {
 }
 
 // VariableChange is one difference between a deployment's variables and the current ones.
-// Values are never returned.
+// A value is returned only where it is a reference and nothing else: it says where it leads, and is
+// no secret.
 type VariableChange struct {
 	Key    string `json:"key"`
 	Change string `json:"change" enum:"added,edited,removed"`
+	// From and To: what an edited variable led to and leads to, where it is a reference both times.
+	From string `json:"from,omitempty" description:"The reference it was, where both values are one: ${{Postgres.DATABASE_URL}}."`
+	To   string `json:"to,omitempty" description:"The reference it is now."`
 	// By and At: who changed it last and when, where the audit log says (ADR 0056).
 	By string     `json:"by,omitempty"`
 	At *time.Time `json:"at,omitempty"`
@@ -100,4 +104,21 @@ func diffVariables(then, now map[string]string) []VariableChange {
 	}
 	slices.SortFunc(out, func(a, b VariableChange) int { return strings.Compare(a.Key, b.Key) })
 	return out
+}
+
+// nameReferences says of the edited variables where they led and where they lead now, when both
+// values are one reference and the variable is not sealed.
+func nameReferences(changes []VariableChange, then, now map[string]string, sealed []string) {
+	reference := func(v string) string {
+		if v = strings.TrimSpace(v); refRe.FindString(v) == v {
+			return v
+		}
+		return ""
+	}
+	for i, c := range changes {
+		from, to := reference(then[c.Key]), reference(now[c.Key])
+		if c.Change == "edited" && from != "" && to != "" && !slices.Contains(sealed, c.Key) {
+			changes[i].From, changes[i].To = from, to
+		}
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -398,7 +399,10 @@ func parseInt64(s string) (int64, error) {
 // pgQuery runs the person's SQL in one transaction, read-only unless write is set, and returns
 // the result of its last statement.
 func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write bool) (*ResultSet, error) {
-	stmts, meta := scanSQL(sql)
+	stmts, meta, open := scanSQL(sql)
+	if open >= 0 {
+		return nil, neverClosed(sql, open)
+	}
 	if len(stmts) == 0 {
 		return nil, validationError{errors.New("there is no statement to run")}
 	}
@@ -421,10 +425,10 @@ func (s *Server) pgQuery(ctx context.Context, t *dbTarget, sql string, write boo
 		var b strings.Builder
 		fmt.Fprintf(&b, "\\pset format csv\n\\pset null '%s'\n\\o /dev/null\n%s\n", pgNull, begin)
 		for _, st := range stmts[:len(stmts)-1] {
-			b.WriteString(st + ";\n")
+			b.WriteString(ended(st))
 		}
 		b.WriteString("\\o\n\\set QUIET off\n")
-		b.WriteString(stmts[len(stmts)-1] + ";\n")
+		b.WriteString(ended(stmts[len(stmts)-1]))
 		b.WriteString("\\set QUIET on\n\\o /dev/null\n" + commit + "\n")
 		return s.pgRun(ctx, t, b.String(), 30*time.Second)
 	}
@@ -460,10 +464,105 @@ type RowChange struct {
 	Op     string             `json:"op" enum:"update,delete,insert"`
 	Key    map[string]string  `json:"key,omitempty"`
 	Values map[string]*string `json:"values,omitempty"`
+	Was    map[string]*string `json:"was,omitempty" description:"Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten."`
 }
 
-// pgApply applies edits in one transaction; each update and delete must touch exactly one row,
-// or nothing is changed.
+const codeRowChanged = "row_changed"
+
+// rowsChanged is the error of edits to rows that somebody changed after they were read.
+type rowsChanged struct {
+	apiError
+	Rows []changedRow `json:"rows" nullable:"false"`
+}
+
+type changedRow struct {
+	Change int                `json:"change" description:"Which of the changes that were sent, counted from 0."`
+	Gone   bool               `json:"gone,omitempty" description:"The row is not there any more."`
+	Values map[string]*string `json:"values,omitempty" description:"What the columns hold now that no longer hold what was read."`
+}
+
+func (e rowsChanged) Error() string { return e.apiError.Error }
+
+// refusedChange is the error of a change that touched no row. now reads the rows of all the changes
+// again, two values for each column of was in the order of their names: what it holds, then for each
+// "y" when that is what was read; nil for a row that is gone.
+func refusedChange(changes []RowChange, n int, now func(at []int) (map[int][]*string, error)) error {
+	plain := conflictError{fmt.Errorf("change %d matched no row (it was changed or removed since): nothing was saved", n)}
+	var at []int
+	for i, ch := range changes {
+		if ch.Op != "insert" && (ch.Op == "delete" || len(ch.Values) > 0) {
+			at = append(at, i)
+		}
+	}
+	rows, err := now(at)
+	if err != nil {
+		return plain
+	}
+	e := rowsChanged{apiError: apiError{Error: "somebody changed this meanwhile: nothing was saved", Code: codeRowChanged}}
+	for _, i := range at {
+		row := changedRow{Change: i, Values: map[string]*string{}}
+		cols, held := sortedKeys(changes[i].Was), rows[i]
+		if held == nil {
+			row.Gone = true
+		} else if len(held) != 2*len(cols) {
+			return plain
+		}
+		for j, c := range cols {
+			if held != nil && *held[len(cols)+j] != "y" {
+				row.Values[c] = held[j]
+			}
+		}
+		if row.Gone || len(row.Values) > 0 {
+			e.Rows = append(e.Rows, row)
+		}
+	}
+	if len(e.Rows) == 0 {
+		return plain
+	}
+	return e
+}
+
+// pgIs is the condition that a column holds a value as the grid shows it: what psql prints, or its
+// text (a boolean is t, and true).
+func pgIs(col string, v *string) string {
+	c := pgIdent(col)
+	if v == nil {
+		return c + " is null"
+	}
+	return fmt.Sprintf("(%[1]s is not null and (format('%%s', %[1]s) = %[2]s or %[1]s::text = %[2]s))", c, pgLit(*v))
+}
+
+// pgHeld reads rows for refusedChange.
+func (s *Server) pgHeld(ctx context.Context, t *dbTarget, table string, changes []RowChange, where map[int]string, at []int) (map[int][]*string, error) {
+	var b strings.Builder
+	b.WriteString("begin read only;\n\\pset tuples_only on\n\\pset format unaligned\n")
+	for _, i := range at {
+		var held, same []string
+		for _, c := range sortedKeys(changes[i].Was) {
+			held = append(held, fmt.Sprintf("case when %[1]s is not null then format('%%s', %[1]s) end", pgIdent(c)))
+			same = append(same, "case when "+pgIs(c, changes[i].Was[c])+" then 'y' else 'n' end")
+		}
+		fmt.Fprintf(&b, "select json_build_array(%d, (select array_to_json(array[%s]::text[]) from %s where %s));\n", i, strings.Join(append(held, same...), ", "), table, where[i])
+	}
+	b.WriteString("commit;\n")
+	out, _, err := s.pgRun(ctx, t, b.String(), 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	rows := map[int][]*string{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var i int
+		var held []*string
+		if err := json.Unmarshal([]byte(line), &[]any{&i, &held}); err != nil {
+			return nil, err
+		}
+		rows[i] = held
+	}
+	return rows, nil
+}
+
+// pgApply applies edits in one transaction; each update and delete must touch exactly one row that
+// still holds what was read, or nothing is changed.
 func (s *Server) pgApply(ctx context.Context, t *dbTarget, schema, name string, changes []RowChange) (int, error) {
 	cols, err := s.pgColumns(ctx, t, schema, name)
 	if err != nil {
@@ -485,7 +584,13 @@ func (s *Server) pgApply(ctx context.Context, t *dbTarget, schema, name string, 
 	}
 	var b strings.Builder
 	b.WriteString("begin;\n")
+	rowOf := map[int]string{}
 	for i, ch := range changes {
+		for c := range ch.Was {
+			if _, ok := known[c]; !ok {
+				return 0, validationError{fmt.Errorf("no column %q", c)}
+			}
+		}
 		for c := range ch.Values {
 			col, ok := known[c]
 			if !ok {
@@ -505,9 +610,10 @@ func (s *Server) pgApply(ctx context.Context, t *dbTarget, schema, name string, 
 				if !ok {
 					return 0, validationError{fmt.Errorf("change %d does not say which row (%s)", i+1, c)}
 				}
-				where = append(where, pgIdent(c)+"::text = "+pgLit(v))
+				where = append(where, pgIs(c, &v))
 			}
 		}
+		rowOf[i] = strings.Join(where, " and ")
 		switch ch.Op {
 		case "update":
 			if len(ch.Values) == 0 {
@@ -516,6 +622,9 @@ func (s *Server) pgApply(ctx context.Context, t *dbTarget, schema, name string, 
 			var sets []string
 			for _, c := range sortedKeys(ch.Values) {
 				sets = append(sets, pgIdent(c)+" = "+lit(ch.Values[c]))
+			}
+			for _, c := range sortedKeys(ch.Was) {
+				where = append(where, pgIs(c, ch.Was[c]))
 			}
 			fmt.Fprintf(&b, "update %s set %s where %s;\n", table, strings.Join(sets, ", "), strings.Join(where, " and "))
 		case "delete":
@@ -543,7 +652,10 @@ func (s *Server) pgApply(ctx context.Context, t *dbTarget, schema, name string, 
 		return 0, err
 	}
 	if m := regexp.MustCompile(`@@failed (\d+)`).FindStringSubmatch(out); m != nil {
-		return 0, conflictError{fmt.Errorf("change %s matched no row (it was changed or removed since): nothing was saved", m[1])}
+		n, _ := strconv.Atoi(m[1])
+		return 0, refusedChange(changes, n, func(at []int) (map[int][]*string, error) {
+			return s.pgHeld(ctx, t, table, changes, rowOf, at)
+		})
 	}
 	if !strings.Contains(out, "@@ok") {
 		return 0, errors.New("the changes did not finish")

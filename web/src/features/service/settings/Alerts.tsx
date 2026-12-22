@@ -13,6 +13,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { megabytes, percent, relativeTime } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
+import type { ProjectGroup } from '@/lib/places'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { Monitor, MonitorList } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
@@ -142,7 +143,7 @@ function NobodyHears() {
   const project = useIsProjectAdmin(ctx.projectId)
   const channel = admin
     ? { value: 'Add Channel', to: { to: '/settings/$pane', params: { pane: 'notifications' } } as LinkProps }
-    : project && { value: 'Add Webhook', to: { to: '/projects/$projectId/settings/$pane', params: { projectId: ctx.projectId, pane: 'webhooks' } } as LinkProps }
+    : project && { value: 'Add Webhook', to: { to: '/projects/$projectId/settings/$pane', params: { projectId: ctx.projectId, pane: 'general' }, hash: 'webhooks' satisfies ProjectGroup } as LinkProps }
   return <SettingRow id="heard" title="These reach no one yet" {...channel} />
 }
 

@@ -3,7 +3,9 @@ package server
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -203,7 +205,7 @@ func TestScanSQLMeta(t *testing.T) {
 		`select 1 /* \! id */`:              false,
 		`select x FROM t WHERE nameE'\'' x`: false, // not an E-string: nameE is an identifier
 	} {
-		if _, got := scanSQL(sql); got != want {
+		if _, got, _ := scanSQL(sql); got != want {
 			t.Errorf("%q: meta %v, want %v", sql, got, want)
 		}
 	}
@@ -352,6 +354,86 @@ func TestRedisWriteScript(t *testing.T) {
 }
 
 func splitSQL(sql string) []string {
-	out, _ := scanSQL(sql)
+	out, _, _ := scanSQL(sql)
 	return out
+}
+
+// What is never closed is found before it is sent: in the script around it, Servera's own lines would
+// become part of it, and of the database's answer.
+func TestNeverClosed(t *testing.T) {
+	const quote, comment = "the quote that begins at ", "the comment that begins at "
+	for _, c := range []struct{ sql, postgres, mysql string }{
+		{"select * from t where s = 'shipped", quote + "'shipped", quote + "'shipped"},
+		{"select \"id\n  from t;", quote + "\"id from t;", quote + "\"id from t;"},
+		{"select 1 /* x", comment + "/* x", comment + "/* x"},
+		{"select 1 /* a /* b */", comment + "/* a /* b */", ""}, // only PostgreSQL's nest
+		{"select $$a; b", quote + "$$a; b", ""},
+		{"select $x$ a $$ b", quote + "$x$ a $$ b", ""},
+		{"select `a", "", quote + "`a"},
+		{"select 'it''s', E'it\\'s', \"a\", $$ ' $$ -- it's", "", ""},
+		{"select 'it\\'s'", quote + "'", ""},
+		{"select 'a'", "", ""},
+	} {
+		said := func(open int) string {
+			if open < 0 {
+				return ""
+			}
+			return strings.TrimSuffix(neverClosed(c.sql, open).Error(), " is never closed")
+		}
+		_, _, pg := scanSQL(c.sql)
+		_, _, my := splitMySQL(c.sql)
+		if said(pg) != c.postgres {
+			t.Errorf("%q in PostgreSQL: %q, want %q", c.sql, said(pg), c.postgres)
+		}
+		if said(my) != c.mysql {
+			t.Errorf("%q in MySQL: %q, want %q", c.sql, said(my), c.mysql)
+		}
+	}
+}
+
+// Nor does a comment at the end of a statement take in the lines after it.
+func TestEnded(t *testing.T) {
+	for st, want := range map[string]string{
+		"select 1":             "select 1;\n",
+		"select 1 -- one":      "select 1 -- one\n;\n",
+		"select 1 # one":       "select 1 # one\n;\n",
+		"select 1 -- one\n+ 1": "select 1 -- one\n+ 1;\n",
+	} {
+		if got := ended(st); got != want {
+			t.Errorf("%q: %q, want %q", st, got, want)
+		}
+	}
+}
+
+// A refused edit says what each row holds now that is no longer what was read.
+func TestRefusedChange(t *testing.T) {
+	p := func(s string) *string { return &s }
+	changes := []RowChange{
+		{Op: "insert"},
+		{Op: "update", Values: map[string]*string{"a": p("x")}, Was: map[string]*string{"b": p("1"), "a": nil}},
+		{Op: "update", Values: map[string]*string{"a": p("x")}, Was: map[string]*string{"a": p("1")}},
+		{Op: "delete"},
+	}
+	held := map[int][]*string{1: {p("theirs"), p("1"), p("n"), p("y")}, 2: {p("1"), p("y")}}
+	err := refusedChange(changes, 2, func(at []int) (map[int][]*string, error) {
+		if !slices.Equal(at, []int{1, 2, 3}) {
+			t.Errorf("read again: %v", at)
+		}
+		return held, nil
+	})
+	var e rowsChanged
+	if !errors.As(err, &e) || len(e.Rows) != 2 {
+		t.Fatalf("%#v", err)
+	}
+	if r := e.Rows[0]; r.Change != 1 || r.Gone || len(r.Values) != 1 || *r.Values["a"] != "theirs" {
+		t.Errorf("changed: %+v", r)
+	}
+	if r := e.Rows[1]; r.Change != 3 || !r.Gone {
+		t.Errorf("gone: %+v", r)
+	}
+	// Nothing differs any more, or it cannot be read: only that it was refused.
+	held[3], held[1] = []*string{}, []*string{nil, p("1"), p("y"), p("y")}
+	if err := refusedChange(changes, 2, func([]int) (map[int][]*string, error) { return held, nil }); errors.As(err, &e) {
+		t.Errorf("%#v", err)
+	}
 }

@@ -16,8 +16,8 @@ plain Markdown that reads well on GitHub and in `servera docs`.
 
 ## What is where
 
-- **The first page** is `home.md`: the six things people come for. A seventh takes the place of one. Below
-  them the layout lists every guide.
+- **The first page** is every guide, by what it is about, and nothing above them: the layout writes it.
+  `home.md` has only its title.
 - **The list of guides** is in `.vitepress/config.mjs`: a new guide goes in one of the groups, or lands
   in "More". Its name there is its first line, so that line is short, and a word the dashboard uses.
 - **The look** is a theme of our own in `.vitepress/theme`: a layout, Search and one stylesheet, with

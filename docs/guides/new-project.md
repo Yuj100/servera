@@ -12,7 +12,7 @@ installation and an empty project begin with it.
 | **Template** | Which app: it comes with the database it needs, wired together and given a domain (below). |
 | **Container Image** | Its name (`nginx:1.27`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
 | **Function** | The language, and what it starts as or which repository its files are in ([guide](functions.md)). |
-| **Cron Job** | What runs (a new function, a repository or an image), and when ([guide](cron-jobs.md)). |
+| **Cron Job** | What runs (a new function, a repository, or an image and its command), and when ([guide](cron-jobs.md)). |
 | **Bucket** | Nothing. S3-compatible object storage ([guide](buckets.md)). |
 | **Compose File** | The file: pasted, chosen, or a link to it ([guide](compose.md)). |
 | **Move from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |

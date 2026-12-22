@@ -16,7 +16,7 @@ type backedUp struct {
 	EnvironmentID uuid.UUID `json:"environmentId"`
 	Environment   string    `json:"environment"`
 	ServiceID     uuid.UUID `json:"serviceId"`
-	// VolumeID is a volume's own id; its backups are its service's.
+	// VolumeID is a volume's own id.
 	VolumeID *uuid.UUID `json:"volumeId,omitempty"`
 	Name     string     `json:"name"`
 	// Schedule is when it is backed up, as cron in UTC; without one it is not backed up by itself.
@@ -34,7 +34,7 @@ type backedUp struct {
 
 // GET /settings/backups/coverage: everything that holds data, across every project. What was never
 // deployed holds none yet, a standby's data is its database's, and a preview's goes with its pull
-// request. Of an app with several volumes only the first is backed up, so the others have nothing.
+// request.
 func (s *Server) getBackupCoverage(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.db.Query(r.Context(), `
 		WITH places AS (SELECT e.id AS env, e.name AS env_name, p.id AS project, p.name AS project_name
@@ -45,7 +45,7 @@ func (s *Server) getBackupCoverage(w http.ResponseWriter, r *http.Request) {
 			FROM volumes WHERE deleted_at IS NULL)
 		SELECT CASE WHEN sv.kind = 'database' THEN 'database' ELSE 'volume' END, at.project, at.project_name, at.env, at.env_name, sv.id,
 			CASE WHEN sv.kind <> 'database' THEN v.id END, CASE WHEN sv.kind = 'database' THEN sv.name ELSE v.name END,
-			CASE WHEN v.first THEN coalesce(i.config->'backup'->>'schedule', '') ELSE '' END,
+			coalesce(i.config->'backup'->>'schedule', ''),
 			EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = sv.id AND d.environment_id = at.env AND d.status = 'active'),
 			good.created_at, coalesce(good.offsite_status = 'uploaded', false),
 			CASE WHEN last.status = 'failed' THEN coalesce(nullif(last.status_detail, ''), 'the server gave no reason') ELSE '' END
@@ -53,9 +53,9 @@ func (s *Server) getBackupCoverage(w http.ResponseWriter, r *http.Request) {
 		JOIN services sv ON sv.id = v.service_id AND sv.deleted_at IS NULL AND sv.standby_of IS NULL
 		JOIN places at ON at.env = v.environment_id
 		JOIN service_instances i ON i.service_id = sv.id AND i.environment_id = at.env
-		LEFT JOIN LATERAL (SELECT created_at, offsite_status FROM backups b WHERE v.first AND b.service_id = sv.id AND b.environment_id = at.env
+		LEFT JOIN LATERAL (SELECT created_at, offsite_status FROM backups b WHERE (sv.kind = 'database' OR b.volume_id = v.id) AND b.service_id = sv.id AND b.environment_id = at.env
 			AND b.kind <> 'base' AND b.status = 'succeeded' ORDER BY created_at DESC LIMIT 1) good ON true
-		LEFT JOIN LATERAL (SELECT status, status_detail FROM backups b WHERE v.first AND b.service_id = sv.id AND b.environment_id = at.env
+		LEFT JOIN LATERAL (SELECT status, status_detail FROM backups b WHERE (sv.kind = 'database' OR b.volume_id = v.id) AND b.service_id = sv.id AND b.environment_id = at.env
 			AND b.kind <> 'base' AND b.status IN ('succeeded', 'failed') ORDER BY created_at DESC LIMIT 1) last ON true
 		WHERE v.node_id IS NOT NULL AND (v.first OR sv.kind <> 'database')
 		UNION ALL

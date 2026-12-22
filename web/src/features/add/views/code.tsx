@@ -3,7 +3,7 @@ import { LanguageMark } from '@/components/LanguageMark'
 import type { FunctionRuntime } from '@/lib/types'
 import { findRepos } from '../find'
 import { ChoiceMark, Glyph, ImageMark } from '../marks'
-import { localTime, PRESETS, readSchedule } from '../schedule'
+import { localTime, presets, readSchedule } from '../schedule'
 import type { Item, Step, View } from '../steps'
 import { isImage, readImage } from '../understand'
 import type { World } from '../world'
@@ -47,7 +47,7 @@ export function starterView(text: string, { runtime }: At<'starter'>, w: World):
 }
 
 export function cronView(text: string, w: World): View {
-  const ask = 'What should run?'
+  const ask = 'What should run? Repository or image'
   const use = { for: 'cron' } as const
   const { data: repos = [], pending } = w.repos
   if (!text.trim()) {
@@ -66,22 +66,39 @@ export function cronView(text: string, w: World): View {
   const image = readImage(text)
   const items = [
     ...repoLinks(text, use, w),
-    ...(image && (isImage(image) || !(found.length || pending)) ? [{ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'when', job: { is: 'image', image } }) }] : []),
+    ...(image && (isImage(image) || !(found.length || pending)) ? [{ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'command', image }) }] : []),
     ...found.map((r) => repoItem(r, use, w)),
   ]
   return { ask, items, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
 }
 
-/** Schedules are UTC, as the server runs them; the hour on the person's own clock stands beside. */
+/** An image that does one thing has it as its own command; most need to be told. */
+export function commandView(text: string, { image }: At<'command'>, w: World): View {
+  const command = text.trim()
+  return {
+    ask: 'Which command?',
+    items: [
+      {
+        id: 'command',
+        mark: <ImageMark image={image} />,
+        verb: command ? 'Run' : undefined,
+        name: command || 'The Image’s Own Command',
+        act: () => w.go({ at: 'when', job: { is: 'image', image, command: command || undefined } }),
+      },
+    ],
+  }
+}
+
+/** What is said in words is meant by the person's own clock; what is written for cron is UTC, as the server runs it. */
 export function whenView(text: string, { job }: At<'when'>, w: World): View {
   const read = readSchedule(text.trim() ? text : w.begun)
-  const schedules = [...(read ? [read] : []), ...(text.trim() ? [] : PRESETS.filter((s) => s.cron !== read?.cron))]
+  const schedules = [...(read ? [read] : []), ...(text.trim() ? [] : presets().filter((s) => s.cron !== read?.cron))]
   return {
     ask: 'When? For example, weekdays at 8',
     note: schedules.length ? undefined : { text: 'Say it as “every 10 minutes”, “mondays at 9” or in cron’s own five fields' },
     items: schedules.map((s) => {
-      const here = localTime(s)
-      return { id: s.cron, name: s.name, hint: /\d\d:\d\d/.test(s.name) ? `UTC${here ? `, ${here} here` : ''}` : undefined, end: s.name === s.cron ? undefined : <code className="font-mono">{s.cron}</code>, act: () => w.create.job(job, s.cron) }
+      const here = s.utc && localTime(s)
+      return { id: s.cron, name: s.name, hint: s.utc ? `UTC${here ? `, ${here} here` : ''}` : undefined, act: () => w.create.job(job, s.cron) }
     }),
   }
 }

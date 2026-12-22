@@ -210,6 +210,14 @@ func TestCreateServiceWithItsSchedule(t *testing.T) {
 			t.Errorf("%s: %+v", source, d)
 		}
 	}
+	code, body := create(`{"name":"told","source":{"type":"image","image":"alpine:3"},"startCommand":"echo hi","cronSchedule":"0 3 * * *"}`)
+	var told Service
+	if code != http.StatusCreated || json.Unmarshal([]byte(body), &told) != nil {
+		t.Fatalf("with a command: %d %s", code, body)
+	}
+	if inst, err := store.GetInstance(ctx, told.ID, env.ID); err != nil || inst.Config.Deploy.StartCommand != "echo hi" || inst.Config.Deploy.CronSchedule != "0 3 * * *" {
+		t.Errorf("with a command: %+v %v", inst.Config.Deploy, err)
+	}
 	// One that is not a schedule creates nothing.
 	if code, body := create(`{"name":"never","source":{"type":"image","image":"alpine:3"},"cronSchedule":"at noon"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("a wrong schedule: %d %s", code, body)
@@ -218,8 +226,8 @@ func TestCreateServiceWithItsSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(services) != 4 {
-		t.Errorf("%d services, not 4", len(services))
+	if len(services) != 5 {
+		t.Errorf("%d services, not 5", len(services))
 	}
 }
 

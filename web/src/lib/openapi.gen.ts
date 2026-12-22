@@ -200,7 +200,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline. */
+        /** @description Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline. */
         delete: operations["deleteBackup"];
         options?: never;
         head?: never;
@@ -677,7 +677,8 @@ export interface paths {
         delete: operations["deleteGitConnection"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Replaces the access token once the server took the new one. Webhooks and the workspaces that may use the connection stay. */
+        patch: operations["replaceGitToken"];
         trace?: never;
     };
     "/git/repos": {
@@ -2143,7 +2144,7 @@ export interface paths {
         };
         get: operations["listBackups"];
         put?: never;
-        /** @description Starts a background backup, or returns the completed backup with wait=true. */
+        /** @description Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed. */
         post: operations["createBackup"];
         delete?: never;
         options?: never;
@@ -2621,6 +2622,7 @@ export interface paths {
         };
         get: operations["dbRows"];
         put?: never;
+        /** @description All of the changes are saved, or none. */
         post: operations["dbApplyRows"];
         delete?: never;
         options?: never;
@@ -3192,7 +3194,7 @@ export interface paths {
         };
         get: operations["listControlPlaneBackups"];
         put?: never;
-        /** @description Takes a backup of the installation's own database. */
+        /** @description Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made. */
         post: operations["createControlPlaneBackup"];
         delete?: never;
         options?: never;
@@ -3532,7 +3534,8 @@ export interface paths {
         /** @description An empty password keeps the stored password when the host and username match. */
         put: operations["putSMTP"];
         post?: never;
-        delete?: never;
+        /** @description Forgets the email server and its password. Returns 409 with their names while channels send emails through it. */
+        delete: operations["deleteSMTP"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4309,6 +4312,11 @@ export interface components {
             status: "pending" | "running" | "succeeded" | "failed";
             statusDetail: string;
             trigger: string;
+            /**
+             * Format: uuid
+             * @description The volume it is of, for one of kind volume.
+             */
+            volumeId?: string;
         };
         BackupConfig: {
             drillIntervalDays?: number;
@@ -4329,6 +4337,8 @@ export interface components {
             /** Format: date-time */
             lastOffsite?: string;
             logsFailed: number;
+            /** Format: date-time */
+            ownBackupSince?: string;
             volumes: number;
             waiting: number;
         };
@@ -4511,6 +4521,16 @@ export interface components {
         };
         ChangeSetsResponse: {
             changeSets: components["schemas"]["ChangeSet"][];
+        };
+        ChangedRow: {
+            /** @description Which of the changes that were sent, counted from 0. */
+            change: number;
+            /** @description The row is not there any more. */
+            gone?: boolean;
+            /** @description What the columns hold now that no longer hold what was read. */
+            values?: {
+                [key: string]: null | string;
+            };
         };
         ChannelProblem: {
             fix?: string;
@@ -4933,6 +4953,8 @@ export interface components {
              */
             nodeId?: string;
             source?: components["schemas"]["SourceConfig"];
+            /** @description What an app runs instead of its image's own command. */
+            startCommand?: string;
             /**
              * @description Without files, the runtime's starter to begin from: http (the default), webhook or cron.
              * @enum {string}
@@ -5407,7 +5429,7 @@ export interface components {
         DiscardServiceChangesRequest: {
             /** @description Only these variables of the service. */
             keys?: string[];
-            /** @description Only these settings, as fields lists them: deploy.replicas. */
+            /** @description Only these settings: as fields lists them (deploy.replicas), or database and backup, as settings does. */
             paths?: string[];
             /** @default true */
             settings?: boolean;
@@ -6842,7 +6864,7 @@ export interface components {
             projects: string[] | null;
         };
         PitrRequest: {
-            /** @description Name of the new database. By default the source's, with the target time in UTC. */
+            /** @description Name of the new database. By default the target time in UTC, then the source's name. */
             name?: string;
             /** Format: date-time */
             targetTime: string;
@@ -7194,7 +7216,7 @@ export interface components {
             pitrDays?: number;
             /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
             pitrSetting?: boolean;
-            /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
+            /** @description The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it. */
             restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
             /**
@@ -7335,6 +7357,9 @@ export interface components {
         RenameWorkspaceRequest: {
             name: string;
         };
+        ReplaceGitTokenRequest: {
+            token: string;
+        };
         Repointed: {
             /** @description The services whose variables lead to this database now. */
             services: string[];
@@ -7435,6 +7460,15 @@ export interface components {
             values?: {
                 [key: string]: null | string;
             };
+            /** @description Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten. */
+            was?: {
+                [key: string]: null | string;
+            };
+        };
+        RowsChanged: {
+            code?: string;
+            error: string;
+            rows: components["schemas"]["ChangedRow"][];
         };
         RowsPage: {
             columns: components["schemas"]["PgColumn"][];
@@ -7620,6 +7654,11 @@ export interface components {
              * @description The database it was made from by a restore to a moment.
              */
             restoredFrom?: string;
+            /**
+             * Format: date-time
+             * @description The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it.
+             */
+            restoringTo?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -8210,7 +8249,11 @@ export interface components {
             by?: string;
             /** @enum {string} */
             change: "added" | "edited" | "removed";
+            /** @description The reference it was, where both values are one: ${{Postgres.DATABASE_URL}}. */
+            from?: string;
             key: string;
+            /** @description The reference it is now. */
+            to?: string;
         };
         VariableDiff: {
             /** @enum {string} */
@@ -9714,6 +9757,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    replaceGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceGitTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnection"];
+                };
             };
             default: {
                 headers: {
@@ -13448,6 +13525,8 @@ export interface operations {
                 environment: string;
                 /** @description Set to true to wait for the result instead of starting background work. */
                 wait?: boolean;
+                /** @description Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup. */
+                volume?: null | string;
             };
             header?: never;
             path: {
@@ -14721,6 +14800,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbApplyRowsResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowsChanged"];
                 };
             };
             default: {
@@ -16272,7 +16360,10 @@ export interface operations {
     };
     createControlPlaneBackup: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when. */
+                wait?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16286,6 +16377,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlPlaneBackup"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingResponse"];
                 };
             };
             default: {
@@ -17036,6 +17136,32 @@ export interface operations {
                 "application/json": components["schemas"]["PutSMTPRequest"];
             };
         };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSMTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description No Content */
             204: {

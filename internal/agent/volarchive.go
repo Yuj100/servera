@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -54,6 +55,9 @@ func archiveDir(dir string, out io.Writer) (*ArchiveSummary, error) {
 		rel, _ := filepath.Rel(dir, p)
 		if rel == "." {
 			return nil
+		}
+		if rel == restoreDir {
+			return fs.SkipDir // a restore's own, left by one that was broken off
 		}
 		info, err := d.Info()
 		if err != nil {
@@ -146,38 +150,142 @@ func parseArchiveSummary(stderr string) (*ArchiveSummary, error) {
 	return nil, fmt.Errorf("the archiver did not finish: %s", strings.TrimSpace(stderr))
 }
 
-// VolumeExtractMain empties dir and extracts a gzip'd tar from in into it, keeping owners, modes and
-// times. Names must stay inside dir: absolute names, ".." and writing through a symlink are refused,
-// and symlinks are made last, so none can redirect a later entry.
+// restoreDir holds a restore while it runs, inside the volume, so that the backup takes its place by
+// renames and nothing is copied twice: "new" while it is unpacked, "whole" once all of it is there, and
+// what the volume held, "old" while that is moved out of the way and "replaced" once it is.
+const restoreDir = ".servera-restore"
+
+// VolumeExtractMain replaces what dir holds with a gzip'd tar from in, keeping owners, modes and times.
+// What was there stays until the whole archive is unpacked beside it: one that is cut or refused, or a
+// full disk, leaves dir as it was. Names must stay inside dir: absolute names, ".." and writing through
+// a symlink are refused, and symlinks are made last, so none can redirect a later entry.
 func VolumeExtractMain(dir string, in io.Reader) error {
-	entries, err := os.ReadDir(dir)
+	if err := settleRestore(dir); err != nil {
+		return err
+	}
+	work := filepath.Join(dir, restoreDir)
+	fresh := filepath.Join(work, "new")
+	err := os.MkdirAll(fresh, 0o700)
+	if err == nil {
+		err = unpack(fresh, in)
+	}
+	if err == nil {
+		syscall.Sync() // the old files go once the new ones are on the disk, not on their way to it
+		err = os.Rename(fresh, filepath.Join(work, "whole"))
+	}
+	if err != nil {
+		_ = os.RemoveAll(work)
+		return err
+	}
+	return settleRestore(dir)
+}
+
+// settleRestore ends the restore that restoreDir holds: a backup that is whole takes the place of what
+// is there, also when that was begun and broken off, and one that is not goes. An error leaves dir as
+// it was.
+func settleRestore(dir string) error {
+	work := filepath.Join(dir, restoreDir)
+	whole, old, replaced := filepath.Join(work, "whole"), filepath.Join(work, "old"), filepath.Join(work, "replaced")
+	is := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	if !is(whole) {
+		return os.RemoveAll(work)
+	}
+	// back undoes; what cannot be put back stays in work rather than being deleted with it.
+	back := func(err error) error {
+		if berr := moveAll(old, dir); berr != nil {
+			return errors.Join(err, fmt.Errorf("what the volume held is in %s: %w", restoreDir, berr))
+		}
+		return errors.Join(err, os.RemoveAll(work))
+	}
+	if !is(replaced) {
+		if err := os.MkdirAll(old, 0o700); err != nil {
+			return errors.Join(err, os.RemoveAll(work))
+		}
+		err := moveAll(dir, old)
+		if err == nil {
+			err = os.Rename(old, replaced)
+		}
+		if err != nil {
+			return back(err)
+		}
+	}
+	if err := moveAll(whole, dir); err != nil {
+		if berr := errors.Join(moveAll(dir, whole), os.Rename(replaced, old)); berr != nil {
+			return errors.Join(err, berr)
+		}
+		return back(err)
+	}
+	// First the sign that something is to be put in place, then what was replaced.
+	if err := os.Remove(whole); err != nil {
+		return err
+	}
+	return os.RemoveAll(work)
+}
+
+// moveAll moves everything in from to to, but the folder of the restore itself.
+func moveAll(from, to string) error {
+	entries, err := os.ReadDir(from)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+		if e.Name() == restoreDir {
+			continue
+		}
+		if err := os.Rename(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// archiveNeeds reads a volume backup to its end and says how much room it takes unpacked.
+func archiveNeeds(file string) (int64, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	const block = 4 << 10
+	var need int64
+	err = eachEntry(f, func(hdr *tar.Header, _ io.Reader) error {
+		need += (hdr.Size+block-1)/block*block + block
+		return nil
+	})
+	return need, err
+}
+
+// eachEntry reads a gzip'd tar to its end, its checksum included.
+func eachEntry(in io.Reader, do func(*tar.Header, io.Reader) error) error {
 	gz, err := gzip.NewReader(in)
 	if err != nil {
 		return fmt.Errorf("not a volume backup: %w", err)
 	}
 	tr := tar.NewReader(gz)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err == nil {
+			err = do(hdr, tr)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	_, err = io.Copy(io.Discard, gz)
+	return err
+}
+
+func unpack(dir string, in io.Reader) error {
 	type later struct {
 		hdr  *tar.Header
 		dest string
 	}
 	var links []later
 	var dirs []later
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
+	if err := eachEntry(in, func(hdr *tar.Header, r io.Reader) error {
 		dest, err := safeJoin(dir, hdr.Name)
 		if err != nil {
 			return err
@@ -196,7 +304,7 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(f, tr); err != nil {
+			if _, err := io.Copy(f, r); err != nil {
 				f.Close()
 				return err
 			}
@@ -210,6 +318,9 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 			// Nothing else is archived (ADR 0035); an entry of another kind is not ours.
 			return fmt.Errorf("unexpected entry %q in the backup", hdr.Name)
 		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	for _, l := range links {
 		if err := os.MkdirAll(filepath.Dir(l.dest), 0o755); err != nil {

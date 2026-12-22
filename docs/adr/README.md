@@ -111,6 +111,7 @@ record supersedes an earlier one.
 | [0103](0103-coming-closer.md) | One bar at every distance, and coming closer instead of a panel | Accepted |
 | [0104](0104-servera-updates-itself-in-a-window.md) | Servera updates itself in a window, within the series it runs | Accepted |
 | [0105](0105-the-first-visitor.md) | The first visitor of every deploy is Servera | Accepted |
+| [0109](0109-no-request-is-lost-to-a-reload.md) | No request is lost to a reload of the edge | Accepted |
 | [0110](0110-an-image-brings-its-volume.md) | An image brings its volume | Accepted |
 
 ## Template

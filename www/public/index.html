@@ -525,7 +525,7 @@ main+footer{box-sizing:border-box;min-height:var(--foot);padding:22px 0 0}
       <div class="agent" aria-hidden="true"><svg viewBox="0 0 20 22"><path d="M2 1.6 17.6 12.2l-7.4 1.2-4.6 6.2z"/></svg><span></span></div>
 
       <div class="pill">
-        <div class="ways" role="group" aria-label="Ways to break it"><button type="button" data-way="ship"><span>Ship a broken version</span><span>Ship a bug</span></button><button type="button" data-way="delete" data-guide="https://docs.servera.build/guides/deleted"><span>Delete the database</span><span>Delete DB</span></button><button type="button" data-way="agent"><span>Let an agent loose</span><span>Run an agent</span></button><button type="button" data-way="plug" data-guide="https://docs.servera.build/guides/high-availability#measured"><span>Pull the plug</span><span>Unplug</span></button></div>
+        <div class="ways" role="group" aria-label="Ways to break it"><button type="button" data-way="ship" data-guide="https://docs.servera.build/guides/first-visitor"><span>Ship a broken version</span><span>Ship a bug</span></button><button type="button" data-way="delete" data-guide="https://docs.servera.build/guides/deleted"><span>Delete the database</span><span>Delete DB</span></button><button type="button" data-way="agent"><span>Let an agent loose</span><span>Run an agent</span></button><button type="button" data-way="plug" data-guide="https://docs.servera.build/guides/high-availability#measured"><span>Pull the plug</span><span>Unplug</span></button></div>
         <div class="line"><code><span>curl -fsSL https://get.servera.build</span> <span>| sudo bash</span></code><button type="button" data-copy="curl -fsSL https://get.servera.build | sudo bash" aria-label="Copy the install line"><span><i>Copy</i><i>Copied</i></span></button></div>
       </div>
 
@@ -555,7 +555,7 @@ main+footer{box-sizing:border-box;min-height:var(--foot);padding:22px 0 0}
 <section class="words">
   <h2>What breaks, and what happens.</h2>
   <dl>
-    <div><dt>Ship a broken version.</dt><dd>Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.</dd></div>
+    <div><dt>Ship a broken version.</dt><dd>Servera is the <a href="https://docs.servera.build/guides/first-visitor">first visitor</a>: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.</dd></div>
     <div><dt>Delete the database.</dt><dd>What you delete is <a href="https://docs.servera.build/guides/deleted">kept for seven days</a>, with its data. Put Back, and every row is there.</dd></div>
     <div><dt>Let an agent loose.</dt><dd>It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.</dd></div>
     <div><dt>Pull the plug.</dt><dd>The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a <a href="https://docs.servera.build/guides/high-availability#measured">72-hour test</a>. No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on.</dd></div>

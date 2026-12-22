@@ -13,7 +13,7 @@ export interface Code {
 export type Use = { for: 'app' } | { for: 'cron' } | { for: 'function'; runtime: FunctionRuntime }
 
 /** What a schedule is asked for. */
-export type Job = { is: 'repo'; code: Code } | { is: 'image'; image: string } | { is: 'function'; runtime: FunctionRuntime }
+export type Job = { is: 'repo'; code: Code } | { is: 'image'; image: string; command?: string } | { is: 'function'; runtime: FunctionRuntime }
 
 export type GitServer = 'gitlab' | 'gitea'
 
@@ -34,6 +34,7 @@ export type Step =
   | { at: 'language'; schedule?: true }
   | { at: 'starter'; runtime: FunctionRuntime }
   | { at: 'cron' }
+  | { at: 'command'; image: string }
   | { at: 'when'; job: Job }
   | { at: 'compose' }
   | { at: 'prompt' }

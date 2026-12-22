@@ -1,10 +1,11 @@
-import type { LinkProps } from '@tanstack/react-router'
+import { useLocation, type LinkProps } from '@tanstack/react-router'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { projectSettingsRoute } from '@/app/router'
 import { NotYours } from '@/components/NotYours'
 import { SettingsFrame } from '@/components/Pane'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { PROJECT_PANE_NAMES, PROJECT_PANES, type ProjectPane } from '@/lib/places'
+import { PROJECT_PANE_NAMES, PROJECT_PANES, type ProjectGroup, type ProjectPane } from '@/lib/places'
 import { environmentAt, useProject } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import { useInstead } from '../useInstead'
@@ -14,7 +15,7 @@ import { GeneralSection } from './GeneralSection'
 import { SharedVariablesSection } from './SharedVariablesSection'
 import { WebhooksSection } from './WebhooksSection'
 
-/** A project's settings (experience.md, "Settings"): the form of Servera's own, with five panes. */
+/** A project's settings (experience.md, "Settings"): the form of Servera's own. Only the variables have a pane to themselves. */
 export function SettingsPage() {
   const { projectId, pane } = projectSettingsRoute.useParams() as { projectId: string; pane: ProjectPane }
   const search = projectSettingsRoute.useSearch()
@@ -47,18 +48,46 @@ function PaneBody({ projectId, pane, env }: { projectId: string; pane: ProjectPa
   if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
   if (!data) return <SkeletonRows rows={3} />
   const { project, environments } = data
-  switch (pane) {
-    case 'general':
-      return <GeneralSection project={project} />
-    case 'variables': {
-      const shown = environmentAt(environments, env)
-      return shown && <SharedVariablesSection projectId={projectId} environments={environments} initial={shown} />
-    }
-    case 'environments':
-      return <EnvironmentsSection project={project} environments={environments} viewed={env} />
-    case 'access':
-      return <AccessSection projectId={projectId} />
-    case 'webhooks':
-      return <WebhooksSection projectId={projectId} environments={environments} />
+  if (pane === 'variables') {
+    const shown = environmentAt(environments, env)
+    return shown && <SharedVariablesSection projectId={projectId} environments={environments} initial={shown} />
   }
+  return (
+    <GeneralSection project={project}>
+      <Place id="environments">
+        <EnvironmentsSection project={project} environments={environments} viewed={env} />
+      </Place>
+      <Place id="tokens">
+        <AccessSection projectId={projectId} />
+      </Place>
+      <Place id="webhooks">
+        <WebhooksSection projectId={projectId} environments={environments} />
+      </Place>
+    </GeneralSection>
+  )
+}
+
+/** A group that an address can lead to. It stays in view while those above it get their rows, until somebody scrolls. */
+function Place({ id, children }: { id: ProjectGroup; children: ReactNode }) {
+  const place = useRef<HTMLDivElement>(null)
+  const meant = useLocation({ select: (l) => l.hash === id })
+  useEffect(() => {
+    const el = place.current
+    if (!meant || !el?.parentElement) return
+    const show = () => el.scrollIntoView({ block: 'start' })
+    const grown = new ResizeObserver(show)
+    grown.observe(el.parentElement)
+    const stop = () => grown.disconnect()
+    const signs = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+    for (const s of signs) window.addEventListener(s, stop, { once: true, passive: true })
+    return () => {
+      stop()
+      for (const s of signs) window.removeEventListener(s, stop)
+    }
+  }, [meant])
+  return (
+    <div ref={place} className="scroll-mt-6">
+      {children}
+    </div>
+  )
 }

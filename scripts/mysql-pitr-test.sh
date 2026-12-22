@@ -74,7 +74,7 @@ for engine in "${ENGINES[@]}"; do
     PITR=$!
     RESTORING=""
     for _ in $(seq 1 120); do
-      RESTORING=$(api GET "/projects/$P/canvas?environment=$ENV" | json "next((s['service']['id'] + ' ' + s['service']['name'] for s in d['services'] if '(restored' in s['service']['name'] and s['service']['id'] != '$NID'), '')")
+      RESTORING=$(api GET "/projects/$P/canvas?environment=$ENV" | json "next((s['service']['id'] + ' ' + s['service']['name'] for s in d['services'] if ' UTC ' in s['service']['name'] and s['service']['id'] != '$NID'), '')")
       [ -n "$RESTORING" ] && break
       sleep 0.5
     done

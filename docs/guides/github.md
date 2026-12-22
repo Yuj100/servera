@@ -7,8 +7,8 @@ Forgejo connect with an access token instead: [their guide](git-servers.md).
 ## Set up (one click)
 
 1. Settings → Sources → **Add Source** → **GitHub**. Name an organization, or leave the field empty
-   for your personal account. Tick **Other accounts can install it too** to use the app on more than
-   one organization or person.
+   for your personal account. Tick **Use it for other accounts too** for the repositories of more
+   than one organization or person.
 2. GitHub shows the app Servera prepared. Confirm with **Create GitHub App for <account>**.
    GitHub may ask you to re-authenticate first (sudo mode).
 3. GitHub sends the app's credentials back to Servera, which stores them encrypted, and opens the

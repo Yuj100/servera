@@ -46,7 +46,7 @@ Settings → **Members** lists who is in the current workspace and with which ro
 | Owner | Everything: owners, deleting projects, and deleting the workspace. |
 
 To invite someone, an owner or admin enters their email address and a role. The invitation is a
-link, shown to copy and send however you like; when SMTP is set up (Settings → Notifications),
+link, shown to copy and send however you like; with an email server (Settings → Notifications),
 Servera emails it too. It works for 7 days, once, and only for that address:
 
 - with no account for the address, the link asks for a name and a password, and the new account

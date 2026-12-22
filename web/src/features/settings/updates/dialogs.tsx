@@ -129,7 +129,7 @@ function AutoUpdateForm({ u, onDone }: { u: UpgradeInfo; onDone: () => void }) {
       {save.error && <ErrorState message={errorMessage(save.error)} />}
       <DialogFooter>
         {on && (
-          <Button className="mr-auto" loading={turningOff} disabled={save.isPending} onClick={() => save.mutate(undefined)}>
+          <Button variant="ghost" className="mr-auto -ml-4" loading={turningOff} disabled={save.isPending} onClick={() => save.mutate(undefined)}>
             Turn Off
           </Button>
         )}

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogFooter } from '@/components/ui/Dialog'
@@ -6,7 +6,7 @@ import { DoneButton } from '@/components/ui/DoneButton'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
 import { api } from '@/lib/api'
-import { meQuery } from '@/lib/queries'
+import { keys, meQuery } from '@/lib/queries'
 import type { NotificationSettings } from '@/lib/types'
 import { securityFor, type Security } from './smtp'
 import { useTested } from './useTested'
@@ -19,6 +19,7 @@ const SECURITY: ReadonlyArray<{ value: Security; label: string }> = [
 
 /** The email server, filled in with what is stored. Its password is never sent back, so it is only asked for again when it is for another account. */
 export function SmtpForm({ smtp, backLabel, onBack, onSaved }: { smtp: NotificationSettings['smtp']; backLabel: string; onBack: () => void; onSaved: () => void }) {
+  const qc = useQueryClient()
   const me = useQuery(meQuery).data?.user.email
   const [host, setHost] = useState(smtp.host ?? '')
   const [port, setPort] = useState(String(smtp.port ?? 587))
@@ -33,7 +34,11 @@ export function SmtpForm({ smtp, backLabel, onBack, onSaved }: { smtp: Notificat
   const input = { host: host.trim(), port: Number(port), username: username.trim(), password, from: sender.trim(), tls: security }
   const tested = useTested({
     test: () => api.checkSMTP(input),
-    save: () => api.putSMTP(input),
+    save: async () => {
+      await api.putSMTP(input)
+      // Known on the page and to the other steps by the time the form says that the test was sent.
+      await qc.invalidateQueries({ queryKey: keys.notifications })
+    },
     onSaved,
   })
   const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => {

@@ -64,6 +64,10 @@ arrive() { # folder: waits until everything of it runs
   fail "$1 is still $st"
 }
 service() { json "[s['id'] for s in d['services'] if s['name'].lower()=='$2'][0]" <"$WORK/$1.made"; } # folder name
+ask() { # folder query: what its own Postgres says
+  docker exec "$(docker ps --filter "label=dev.servera.service=$(service "$1" postgres)" --format '{{.Names}}' | head -1)" \
+    sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$0"' "$2"
+}
 answers() { # folder text [name of the app]
   local id host got=""
   id=$(if [ -n "${3:-}" ]; then service "$1" "$3"; else json 'd["services"][0]["id"]' <"$WORK/$1.made"; fi)
@@ -120,7 +124,7 @@ says() {
     node-sqlite) echo "Hello from SQLite, visit" ;;
     compose) echo "Hello from Compose, the cache answers" ;;
     dockerfiles-two) echo "Hello from the" ;;
-    pnpm-monorepo) echo "the site" ;;
+    pnpm-monorepo) echo "Hello from the API" ;;
     nextjs-prisma) echo "visits" ;;
     *) fail "nothing is known about $1" ;;
   esac
@@ -156,18 +160,18 @@ step "2. Folders as people have them"
 all one-page html-folder vite-react astro express bun deno
 forget
 all flask django fastapi go-cmd worker-procfile
-expect "Django's tables are there before it answers" "$(docker ps -q --filter "label=dev.servera.service=$(service django postgres)" | wc -l | tr -d ' ')" 1
+expect "Django's migrations have run" "$(ask django "select count(*) > 10 from django_migrations")" t
+expect "and the release command of a Procfile" "$(ask worker-procfile "select count(*) from jobs")" 0
 forget
 all compose dockerfiles-two pnpm-monorepo
 answers dockerfiles-two "Hello from the site" site
 answers dockerfiles-two "Hello from the API" api
-answers pnpm-monorepo "the API" web
+answers pnpm-monorepo "Hello from the site. Hello from the API" web
 forget
 
 step "3. A database with its tables, and a file that stays"
 all nextjs-prisma node-sqlite
-DB=$(docker ps --filter "label=dev.servera.service=$(service nextjs-prisma postgres)" --format '{{.Names}}' | head -1)
-expect "Prisma's migration has run" "$(docker exec "$DB" sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*) from _prisma_migrations where finished_at is not null"')" 1
+expect "Prisma's migration has run" "$(ask nextjs-prisma "select count(*) from _prisma_migrations where finished_at is not null")" 1
 cp -R "$ROOT/internal/plan/testdata/node-sqlite" "$WORK/again"
 sed -i.bak 's/Hello from SQLite/Hello again from SQLite/' "$WORK/again/index.js" && rm "$WORK/again/index.js.bak"
 python3 "$ROOT/scripts/lib/folder.py" pack "$WORK/again" "$WORK/again.tar.gz"
@@ -177,7 +181,8 @@ expect "of the service that was there" "$(json 'd["services"][0]["id"]' <"$WORK/
 cp "$WORK/made" "$WORK/node-sqlite.made"
 arrive node-sqlite
 answers node-sqlite "Hello again from SQLite, visit"
-SEEN=$(curl -s --resolve "$(psql_cp "select hostname from domains where service_id='$(json 'd["services"][0]["id"]' <"$WORK/made")' limit 1"):80:127.0.0.1" "http://$(psql_cp "select hostname from domains where service_id='$(json 'd["services"][0]["id"]' <"$WORK/made")' limit 1")/" | grep -Eo '[0-9]+$')
+HOST=$(psql_cp "select hostname from domains where service_id='$(json 'd["services"][0]["id"]' <"$WORK/made")' limit 1")
+SEEN=$(curl -s --resolve "$HOST:80:127.0.0.1" "http://$HOST/" | grep -Eo '[0-9]+$')
 [ "$SEEN" -ge 3 ] && ok "with the visits of the one before ($SEEN)" || fail "the file is new: visit $SEEN"
 forget
 

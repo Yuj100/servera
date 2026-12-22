@@ -788,19 +788,19 @@ func (s *Server) pgAction(ctx context.Context, t *dbTarget, action, table string
 		if _, _, err := s.pgRun(ctx, t, "vacuum (analyze)"+target+";\n", 30*time.Minute); err != nil {
 			return "", err
 		}
-		return "Vacuumed and analyzed.", nil
+		return "Vacuumed and analyzed", nil
 	case action == "enable-statements":
 		return s.pgEnableStatements(ctx, t)
 	case action == "reset-statements":
 		_, _, err := s.pgRun(ctx, t, "select pg_stat_statements_reset();\n", 15*time.Second)
-		return "Query statistics reset.", err
+		return "Query statistics reset", err
 	case strings.HasPrefix(action, "cancel:"):
 		var pid int
 		if _, err := fmt.Sscan(strings.TrimPrefix(action, "cancel:"), &pid); err != nil || pid <= 0 {
 			return "", validationError{errors.New("cancel needs a process id")}
 		}
 		_, _, err := s.pgRun(ctx, t, fmt.Sprintf("select pg_cancel_backend(%d);\n", pid), 15*time.Second)
-		return "Asked the query to stop.", err
+		return "Asked the query to stop", err
 	}
 	return "", validationError{fmt.Errorf("unknown action %q", action)}
 }
@@ -812,7 +812,7 @@ func (s *Server) pgEnableStatements(ctx context.Context, t *dbTarget) (string, e
 	if err != nil || msg != "" {
 		return msg, err
 	}
-	return "Query statistics are on.", nil
+	return "Query statistics are on", nil
 }
 
 type pgExtension struct {

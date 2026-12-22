@@ -5,8 +5,7 @@ A URL shortener with visit stats, custom slugs and a REST API, on Postgres.
 - Category: Marketing
 - License: MIT
 - Website: https://shlink.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/shlink
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/shlink/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ No accounts: it is an API. Open app.getshlink.org (Shlink's web client, which ru
 
 ## Start it
 
-On a Servera installation: New Project → Template → Shlink, or `servera add -t shlink`.
+`servera add -t shlink`, or press + on a Servera dashboard and type Shlink.

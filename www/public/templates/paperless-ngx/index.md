@@ -5,8 +5,7 @@ Scan, OCR, tag and search your paper documents, on Postgres and Redis.
 - Category: Productivity
 - License: GPL-3.0
 - Website: https://docs.paperless-ngx.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/paperless-ngx
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/paperless-ngx/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin with PAPERLESS_ADMIN_PASSWORD. Upload documents in the browser or by mail.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Paperless-ngx, or `servera add -t paperless-ngx`.
+`servera add -t paperless-ngx`, or press + on a Servera dashboard and type Paperless-ngx.

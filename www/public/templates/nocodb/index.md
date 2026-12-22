@@ -5,8 +5,7 @@ Spreadsheet views, forms and an API over your tables, an Airtable alternative, o
 - Category: Developer tools
 - License: Sustainable Use License
 - Website: https://nocodb.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/nocodb
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/nocodb/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com with NC_ADMIN_PASSWORD; then turn on invite-only sign-up under
 
 ## Start it
 
-On a Servera installation: New Project → Template → NocoDB, or `servera add -t nocodb`.
+`servera add -t nocodb`, or press + on a Servera dashboard and type NocoDB.

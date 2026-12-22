@@ -6,6 +6,7 @@
   <url><loc>https://servera.build/templates/actual/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/anythingllm/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/apache-answer/</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://servera.build/templates/superset/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/audiobookshelf/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/baserow/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/bookstack/</loc><lastmod>2026-12-22</lastmod></url>
@@ -71,7 +72,6 @@
   <url><loc>https://servera.build/templates/shlink/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/snipe-it/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/stirling-pdf/</loc><lastmod>2026-12-22</lastmod></url>
-  <url><loc>https://servera.build/templates/superset/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/trilium/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/umami/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/unleash/</loc><lastmod>2026-12-22</lastmod></url>
@@ -81,6 +81,6 @@
   <url><loc>https://servera.build/templates/wallabag/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/wikijs/</loc><lastmod>2026-12-22</lastmod></url>
   <url><loc>https://servera.build/templates/wordpress/</loc><lastmod>2026-12-22</lastmod></url>
-  <url><loc>https://servera.build/support</loc><lastmod>2026-12-22</lastmod></url>
-  <url><loc>https://servera.build/privacy</loc><lastmod>2026-12-22</lastmod></url>
+  <url><loc>https://servera.build/support</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://servera.build/privacy</loc><lastmod>2026-12-20</lastmod></url>
 </urlset>

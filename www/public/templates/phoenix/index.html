@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Self-host Phoenix · Servera</title>
 <meta name="description" content="Self-host Phoenix on your own server with Servera: Phoenix, Postgres, set up in one step. Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.">
-<link rel="canonical" href="https://servera.build/templates/phoenix">
+<link rel="canonical" href="https://servera.build/templates/phoenix/">
 <link rel="alternate" type="text/markdown" href="/templates/phoenix/index.md">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -13,8 +13,8 @@
 <meta property="og:site_name" content="Servera">
 <meta property="og:title" content="Self-host Phoenix · Servera">
 <meta property="og:description" content="Self-host Phoenix on your own server with Servera: Phoenix, Postgres, set up in one step. Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.">
-<meta property="og:url" content="https://servera.build/templates/phoenix">
-<meta property="og:image" content="https://servera.build/og/templates/phoenix.jpg">
+<meta property="og:url" content="https://servera.build/templates/phoenix/">
+<meta property="og:image" content="https://servera.build/og/templates/phoenix.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -48,10 +48,8 @@ a{color:inherit;text-decoration:none}
 h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
 p{margin:0}
 button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
-.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+.wrap{padding:0 28px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.lede{color:var(--muted);font-size:17px;line-height:1.55;text-wrap:pretty}
-.soft{color:var(--subtle)}
 
 /* keyboard focus: the dashboard's ring, only when moving with the keyboard */
 :focus{outline:none}
@@ -60,210 +58,227 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 /* the bar: the mark, two links, one button. What passes under it fades into the ground. */
 #nav{position:sticky;top:0;z-index:20}
 #nav::before{content:"";position:absolute;inset:0 0 -14px;z-index:-1;background:linear-gradient(var(--bg) 56px,transparent);pointer-events:none}
-#nav .wrap{display:flex;align-items:center;gap:26px;height:56px;max-width:none}
+#nav .wrap{display:flex;align-items:center;gap:26px;height:56px}
 .brand{display:flex;align-items:center;gap:9px;margin-right:auto;font:600 17px var(--display);letter-spacing:-.03em}
 .brand svg{width:26px;height:26px}
 #nav a:not(.brand,.btn){font-size:14px;color:var(--muted);transition:color .2s}
 #nav a:not(.brand,.btn):hover{color:var(--fg)}
+/* where one is, after the mark */
+.brand:has(+.here){margin-right:0}
+#nav .here{margin:0 auto 0 -16px}
+.here::before{content:"/";margin-right:10px;color:var(--subtle);opacity:.6}
 
 /* round buttons: one that matters, the others quiet */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 17px;border:0;border-radius:99px;background:var(--surface-3);color:var(--fg);font:500 14px var(--sans);white-space:nowrap;cursor:pointer;transition:transform .16s var(--ease),opacity .2s}
 .btn:hover{opacity:.86}.btn:active{transform:scale(.97)}
 .btn-primary{background:var(--accent);color:var(--on-accent)}
 
-/* a command and its Copy, whose word turns when it is done */
-.cmd{display:flex;align-items:center;gap:12px;height:44px;padding:0 6px 0 18px;border-radius:99px;background:var(--pane);font:14px/1 var(--mono)}
-.cmd .p{color:var(--subtle)}
-.copy{position:relative;width:32px;height:32px;border-radius:50%;border:0;background:transparent;color:var(--subtle);cursor:pointer;display:grid;place-items:center;transition:background-color .2s,color .2s}
-.copy:hover{background:var(--surface-3);color:var(--fg)}
-.copy svg{width:15px;height:15px;grid-area:1/1;transition:opacity .2s,transform .3s var(--ease)}
-.copy .ok{opacity:0;transform:scale(.6);color:var(--success)}
-.copy.done .ok{opacity:1;transform:none}.copy.done .cp{opacity:0;transform:scale(.6)}
-.copy .tip{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translate(-50%,4px);font:500 12px var(--sans);background:var(--accent);color:var(--on-accent);padding:6px 10px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .2s,transform .3s var(--ease);white-space:nowrap}
-.copy.done .tip{opacity:1;transform:translate(-50%,0)}
-
 /* the foot */
 footer{padding:40px 0 48px;font-size:14px;color:var(--subtle)}
-footer .wrap{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;max-width:none}
+footer .wrap{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
 footer a{transition:color .2s}footer a:hover{color:var(--fg)}
 footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
 
+/* The first words of a page, in the same place and size as at home, and under them one line. */
+.head{padding:min(5svh,56px) 20px 0;text-align:center}
+.head h1{font-size:min(9.2vw,17svh);line-height:1;font-weight:600;letter-spacing:-.03em;word-spacing:.03em}
+.head h1 span{display:inline-block}
+.head p{margin:min(2svh,20px) auto 0;font-size:clamp(17px,1.5vw,28px);line-height:1.45;letter-spacing:-.012em;color:var(--muted);text-wrap:balance}
+
+/* a link among words */
+:is(.head,.policy,.help,.run,.know) a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:.22em;transition:text-decoration-color .2s}
+:is(.head,.policy,.help,.run,.know) a:hover{text-decoration-color:var(--fg)}
+
 /* an address that leads nowhere */
 .nowhere{min-height:calc(100svh - 56px - 108px);display:grid;place-items:center;padding:24px 20px;text-align:center}
-.nowhere h1{font:600 clamp(40px,7.4vw,132px)/1.04 var(--display);letter-spacing:-.03em;text-wrap:balance}
+.nowhere h1{font-size:min(13vw,24svh);line-height:1.1;font-weight:600;letter-spacing:-.03em}
 .nowhere a{text-decoration:underline;text-decoration-color:var(--border-strong);text-decoration-thickness:.045em;text-underline-offset:.13em;transition:text-decoration-color .2s}
 .nowhere a:hover{text-decoration-color:var(--fg)}
 
-/* the templates */
-.search{display:flex;align-items:center;gap:10px;height:44px;width:320px;padding:0 18px;border-radius:99px;background:var(--pane);color:var(--subtle)}
-.search:focus-within{box-shadow:0 0 0 2px var(--border-strong)}
-.search input{flex:1;background:none;border:0;outline:0;color:var(--fg);font:14px var(--sans)}
-.search svg{width:15px;height:15px}
-.grid{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
-.tpl{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 8px 16px;border-radius:16px;color:var(--muted);cursor:pointer;transition:background-color .25s,color .25s}
-.tpl:hover{background:var(--pane);color:var(--fg)}
-.tpl-icon{width:30px;height:30px;display:grid;place-items:center;transition:color .25s,filter .25s}
-.tpl-icon svg{width:30px;height:30px}
-.tpl.full .tpl-icon{filter:grayscale(1);opacity:.75}
-.tpl:hover .tpl-icon{color:var(--brand,var(--fg))}
-.tpl.full:hover .tpl-icon{filter:none;opacity:1}
-.tpl-name{font-size:12.5px;text-align:center;line-height:1.25}
-.tpl.out{display:none}
+/* help: a few sentences, large */
+.help{min-height:calc(100svh - 56px - 108px);padding-bottom:64px;font-size:clamp(21px,2.1vw,40px);line-height:1.45;letter-spacing:-.016em;text-align:center}
+.help>p{max-width:32em;margin:min(5svh,56px) auto 0;padding:0 20px;text-wrap:balance}
+.help .soft{max-width:44em;font-size:clamp(16px,1.2vw,22px);line-height:1.55;letter-spacing:-.008em;color:var(--muted)}
 
-/* reading pages: privacy, support, 404 */
-.doc{max-width:700px;margin:0 auto;padding:96px 28px 120px}
-.doc h1{font-size:clamp(34px,5vw,48px);line-height:1.05;font-weight:600;letter-spacing:-.035em}
-.doc .updated{margin-top:12px;color:var(--subtle);font-size:14px}
-.doc .lead{margin:28px 0 8px;font-size:19px;line-height:1.55;color:var(--fg);text-wrap:pretty}
-.doc h2{font-size:22px;letter-spacing:-.015em;margin:52px 0 14px;font-weight:600}
-.doc p,.doc ul{margin:0 0 16px;color:var(--muted);line-height:1.65}
-.doc ul{padding-left:22px}.doc li{margin:8px 0}
-.doc strong{color:var(--fg);font-weight:500}
-.doc a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px;transition:text-decoration-color .2s}
-.doc a:hover{text-decoration-color:var(--fg)}
-.doc code{font:14px var(--mono);color:var(--fg)}
+/* the policy: what it is about on the left, what it says on the right */
+.policy{padding-bottom:72px;font-size:17px;line-height:1.6}
+.policy .lead{max-width:34em;margin:min(2svh,20px) auto min(11svh,120px);padding:0 20px;font-size:clamp(19px,1.6vw,30px);line-height:1.45;letter-spacing:-.014em;text-align:center;text-wrap:balance}
+.policy section{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:8px 40px;max-width:960px;margin:0 auto;padding:0 28px 56px}
+.policy h2{font-size:17px;line-height:1.6;font-weight:600;letter-spacing:-.01em}
+.policy section p{color:var(--muted);text-wrap:pretty}
+.policy p+p{margin-top:16px}
+.policy b{color:var(--fg);font-weight:600}
+.policy code{font:.9em var(--mono);color:var(--fg);overflow-wrap:anywhere}
 
-/* gallery links */
-.tpl a{display:contents;color:inherit}
-
-/* the template gallery */
-.tg{padding-top:88px;padding-bottom:120px}
-.tg h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:600;letter-spacing:-.035em;margin-top:18px;max-width:18ch}
-.tg h1 .soft{color:var(--subtle)}
-.tg .lede{margin-top:20px;max-width:620px}
-.tg .search{margin-top:36px}
-.tg-cat{padding-top:56px}
-.tg-cat h2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--muted);font-family:var(--sans)}
-.tg-cat .grid{margin-top:16px}
-
-/* a template's page */
-.tp{padding-top:56px;padding-bottom:120px}
-.crumbs{display:flex;gap:10px;font-size:13.5px;color:var(--subtle)}
-.crumbs a{transition:color .2s}.crumbs a:hover{color:var(--fg)}
-.tp-head{display:flex;gap:24px;align-items:flex-start;margin-top:40px}
-.tp-icon{flex:none;width:72px;height:72px;display:grid;place-items:center;color:var(--brand,var(--fg))}
-.tp-icon svg{width:56px;height:56px}
-.tp-head h1{font-size:clamp(36px,5vw,54px);line-height:1;font-weight:600;letter-spacing:-.035em}
-.tp-head .lede{margin-top:14px;max-width:640px}
-.tp-grid{display:grid;grid-template-columns:1fr 320px;gap:20px;margin-top:48px;align-items:start}
-.tp-main{display:grid;gap:20px}
-.tp-card{padding:26px 28px}
-.tp-card h2{font-size:15px;font-weight:600;letter-spacing:0;font-family:var(--sans);color:var(--fg);margin-bottom:14px}
-.tp-card p{color:var(--muted);line-height:1.6}
-.tp-card p b{color:var(--fg);font-weight:500}
-.tp-card code,.tp-side code{font:13px var(--mono);color:var(--fg)}
-.tp-card .cmd{margin-top:16px;display:inline-flex}
-.tp-card .note{margin-top:14px;font-size:14px}
-.tp-card a{color:var(--fg);text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
-.svc{list-style:none;margin:0;padding:0;display:grid}
-.svc li{display:grid;gap:3px;padding:12px 0;border-top:1px solid var(--border)}
-.svc li:first-child{border-top:0;padding-top:0}
-.svc b{font-weight:500}.svc span{font-size:13.5px;color:var(--subtle)}
-.svc code{font-size:12px;background:none;padding:0;color:var(--subtle)}
-.tp-side{padding:22px 24px;position:sticky;top:84px}
-.tp-side dl{margin:0;display:grid;gap:4px}
-.tp-side dt{font-size:13px;color:var(--subtle);margin-top:16px}
-.tp-side dt:first-child{margin-top:0}
-.tp-side dd{margin:2px 0 0;font-size:14px;color:var(--fg);overflow-wrap:anywhere}
-.tp-side dd a{text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
-.tp-side .secrets{display:flex;flex-wrap:wrap;gap:6px}
-.tp-related{padding-top:72px}
-.tp-related h2{font-size:15px;font-weight:600;letter-spacing:0;font-family:var(--sans);color:var(--muted)}
-.tp-related .grid{margin-top:16px}
-@media (max-width:860px){.tp-grid{grid-template-columns:1fr}.tp-side{position:static}.tp-head{gap:18px}.tp-icon{width:60px;height:60px}}
-
-.tg-empty{margin-top:48px;color:var(--muted)}.tg-empty a{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
-
-
-/* the parts of those two pages: one kind of pane, no line around it */
-.label{font-size:14px;color:var(--subtle)}
-.panel{background:var(--pane);border-radius:24px}
-.tp-card .cmd{background:var(--surface)}
-.tp-card .btn-quiet,.tp-side .btn-quiet{background:var(--surface-3)}
-.tpl a:focus-visible{outline:none}.tpl:has(a:focus-visible){background:var(--pane);color:var(--fg);box-shadow:0 0 0 2px var(--fg)}
+/* An upright window: its words stand under each other, as at home. */
+@media (max-aspect-ratio:1/1){
+  .head h1{font-size:min(17.4vw,12.5svh)}
+  .nowhere h1{font-size:15.6vw}
+}
 @media (max-width:600px){
-  .wrap{padding-inline:20px}
-  .tg{padding-top:56px}
-  #nav .wrap{gap:18px}
-  .cmd{max-width:100%;overflow-x:auto;white-space:nowrap;font-size:13px;scrollbar-width:none}
-  .cmd::-webkit-scrollbar{display:none}
-  .search{width:100%}
-  .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
-  .tpl{padding:16px 4px 12px}
+  #nav .wrap{gap:18px;padding-inline:20px}
+  .brand:has(+.here){gap:0}
+  .brand:has(+.here) span{display:none}
+  #nav .here{margin-left:-8px}
+  footer .wrap{padding-inline:20px}
   footer .fl{margin-left:0}
+  .head{padding-top:min(3svh,28px)}
+  .head p{max-width:23em;font-size:17px;line-height:1.4}
+  .policy{font-size:16px}
+  .policy section{grid-template-columns:1fr;padding:0 20px 44px}
 }
 @media (max-width:350px){#nav .wrap{gap:12px;padding-inline:16px}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+/* The templates. The list is one sentence to finish, "Run ...", over a wall of names; a template is
+   its name, the map of what it creates, and the line that starts it. A name that is chosen grows
+   into the headline of its page, where the browser can do that. */
+@view-transition{navigation:auto}
+::view-transition-group(*){animation-duration:.44s;animation-timing-function:var(--ease,cubic-bezier(.22,1,.36,1))}
+::view-transition-old(root){animation-duration:.14s}
+::view-transition-new(root){animation-duration:.3s}
+#nav{view-transition-name:bar}
+.app h1 span{view-transition-name:name}
+
+.all li,.app li{--mark:var(--brand,var(--fg))}
+
+/* what can be typed: the letters stand in a span, which gives the field its width */
+.all{min-height:calc(100svh - 56px)}
+.all h1{white-space:nowrap}
+.field{position:relative}
+.field>span{white-space:pre;color:var(--subtle)}
+.typed .field>span{visibility:hidden}
+.field input{position:absolute;inset:-.2em 0;width:calc(100% + .2em);padding:0;border:0;border-radius:0;outline:0!important;background:none;color:var(--fg);font:inherit;letter-spacing:inherit;word-spacing:inherit;appearance:none;cursor:text}
+.field::after{content:"";position:absolute;left:-.035em;top:.09em;width:.032em;min-width:2px;height:.88em;border-radius:99px;background:var(--fg);pointer-events:none;animation:blink 1.1s steps(1) infinite}
+.typed .field::after{left:calc(100% + .015em)}
+.inside .field::after{display:none}
+.field input{caret-color:transparent}
+.inside .field input{caret-color:var(--fg)}
+@keyframes blink{55%{opacity:0}}
+.all .head p{height:1.45em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the wall: what fits stands out, and nothing moves */
+.all ul{list-style:none;margin:min(5svh,52px) auto 0;padding:0 28px;max-width:58em;text-align:center;font:600 max(19px,min(1.84vw,2.9svh))/1.74 var(--display);letter-spacing:-.022em}
+.all li{display:inline-block;margin:0 .46em;transition:opacity .2s}
+.all li a{display:block;white-space:nowrap}
+.all li svg{width:.96em;height:.96em;margin-right:.36em;vertical-align:-.15em;filter:grayscale(1)}
+.all li:is(.in,:hover,:focus-within) svg{color:var(--mark);filter:none}
+.all li span{text-decoration:underline transparent;text-decoration-thickness:.07em;text-underline-offset:.2em;transition:text-decoration-color .2s}
+.all li:is(.best,:hover) span{text-decoration-color:currentColor}
+.seek li{opacity:.13}
+.seek li:is(.in,:hover,:focus-within){opacity:1}
+.ask a{color:var(--subtle)}
+.ask:is(.in,:hover,:focus-within) a{color:var(--fg)}
+@media (prefers-color-scheme:dark){.all li,.app li{--mark:oklch(from var(--brand,var(--fg)) max(l,.62) c h)}.seek li{opacity:.2}}
+
+/* a template: its first screen is a window */
+.app .first{position:relative;isolation:isolate;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);min-height:calc(100svh - 56px)}
+.app .first::before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(circle at 10px 10px,var(--grain) 1px,transparent 1.5px) 50% 0/20px 20px;-webkit-mask:linear-gradient(transparent 32%,#000 48%,#000 80%,transparent);mask:linear-gradient(transparent 32%,#000 48%,#000 80%,transparent)}
+.app h1{font-size:min(9.2vw,17svh,(100vw - 56px)/var(--em))}
+.app .head p{max-width:46em}
+.room{container-type:size;display:grid;place-items:center;min-height:calc(var(--H)*.86px);margin:min(4svh,44px) 28px}
+.map{--u:min(100cqw/var(--W),100cqh/var(--H),calc(var(--most,1)*max(1.16px,.082vw)));position:relative;width:calc(var(--u)*var(--W));height:calc(var(--u)*var(--H))}
+.map ul{list-style:none;margin:0;padding:0}
+.map li{position:absolute;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*280)}
+.map>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--edge);stroke-width:1.5;stroke-dasharray:5 5}
+.map .tip{fill:var(--edge);stroke:none}
+.narrow{display:none}
+.card{position:relative;z-index:1;display:flex;align-items:center;gap:calc(var(--u)*13);height:calc(var(--u)*80);padding:0 calc(var(--u)*18) 0 calc(var(--u)*17);border-radius:calc(var(--u)*20);background:var(--surface);box-shadow:var(--card-shade)}
+.card>svg{flex:none;width:calc(var(--u)*28);height:calc(var(--u)*28);color:var(--mark)}
+.card p{flex:1;min-width:0;white-space:nowrap}
+.card :is(b,em){display:block;overflow:hidden;text-overflow:ellipsis}
+.card b{font-size:calc(var(--u)*16.5);line-height:1.25;font-weight:600;letter-spacing:-.015em}
+.card em{margin-top:calc(var(--u)*2);font-size:max(11px,calc(var(--u)*13));line-height:1.3;font-style:normal;color:var(--muted)}
+.card>i{flex:none;width:calc(var(--u)*8);width:round(calc(var(--u)*8),1px);aspect-ratio:1;border-radius:50%;background:var(--success)}
+.disk{height:calc(var(--u)*54);margin-top:calc(var(--u)*-20);padding:calc(var(--u)*20) calc(var(--u)*18) 0;border-radius:0 0 calc(var(--u)*20) calc(var(--u)*20);background:var(--surface-3);font-size:max(11px,calc(var(--u)*13));line-height:calc(var(--u)*34);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the line that starts it */
+.run{padding:0 20px min(4svh,36px);text-align:center;color:var(--muted);text-wrap:balance}
+.line{display:inline-flex;align-items:center;gap:22px;height:60px;padding:7px 7px 7px 28px;border-radius:99px;background:var(--accent);color:var(--on-accent)}
+.line code{font:500 17px/1 var(--mono);letter-spacing:-.01em;white-space:nowrap;cursor:text;user-select:all;-webkit-user-select:all}
+.line button{height:100%;padding:0 22px;border:0;border-radius:99px;background:var(--on-accent);color:var(--accent);font-size:15px;font-weight:600;cursor:pointer;transition:transform .16s var(--ease)}
+.line button:active{transform:scale(.97)}
+.line button span{display:grid}
+.line button i{grid-area:1/1;font-style:normal;transition:opacity .2s}
+.line button i+i,.line button.done i{opacity:0}
+.line button.done i+i{opacity:1}
+.line :focus-visible{outline-color:var(--on-accent);outline-offset:-4px;border-radius:99px}
+.run p{margin-top:16px;font-size:15px}
+.run p span{display:inline-block}
+
+/* how one gets in, and the rest in a line */
+.know{max-width:46em;margin:0 auto;padding:clamp(40px,8vh,96px) 28px 40px;text-align:center;font-size:clamp(17px,1.35vw,24px);line-height:1.55;color:var(--muted);text-wrap:pretty}
+.know p+p,.know details+p{margin-top:.7em}
+.know b{color:var(--fg);font-weight:600}
+.know code{font:.88em var(--mono);color:var(--fg);overflow-wrap:anywhere}
+.know summary{display:inline-block;margin-top:10px;color:var(--fg);cursor:pointer;list-style:none;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:.22em}
+.know summary::-webkit-details-marker{display:none}
+.know [open] summary{display:none}
+.know details p{margin-top:14px;font-size:max(16px,.8em);line-height:1.65;text-align:left}
+.know [open]+p:not(.quiet){font-size:max(16px,.8em);text-align:left}
+.know .quiet{margin-top:min(6svh,56px);font-size:14px;color:var(--subtle)}
+.know .quiet a{color:inherit}
+
+@media (max-aspect-ratio:1/1){
+  .app h1{font-size:min(17.4vw,12.5svh,(100vw - 40px)/var(--word))}
+  .all ul{font-size:max(19px,2.5vw)}
+}
+@media (max-width:760px){
+  /* The wall is longer than the window: what fits comes up to the words. */
+  .seek li{display:none}
+  .seek li.in{display:inline-block}
+  .all ul{display:flex;flex-wrap:wrap;justify-content:center;padding:0 12px;line-height:1.9}
+  .all li{margin:0 .4em;order:var(--at,0)}
+  .all .head p{height:2.8em;white-space:normal}
+  .room{container-type:inline-size;min-height:0;margin:28px 20px}
+  .map{--u:min(100cqw/var(--V),1.2px);width:calc(var(--u)*var(--V));height:calc(var(--u)*var(--K))}
+  .map li{left:calc(var(--u)*var(--a));top:calc(var(--u)*var(--b));width:calc(var(--u)*var(--w))}
+  .wide{display:none}
+  .narrow{display:block}
+  .card{gap:calc(var(--u)*8);height:calc(var(--u)*64);padding:0 calc(var(--u)*11) 0 calc(var(--u)*12)}
+  .card>svg{width:calc(var(--u)*24);height:calc(var(--u)*24)}
+  .card p{white-space:normal}
+  .card b{font-size:calc(var(--u)*14.8);line-height:1.2;letter-spacing:-.02em}
+  .card em{margin-top:0;font-size:calc(var(--u)*12.5)}
+  .disk{height:calc(var(--u)*48);padding-inline:calc(var(--u)*14);font-size:calc(var(--u)*12.5);line-height:calc(var(--u)*28)}
+  .line{height:56px;gap:16px;padding-left:22px;max-width:100%}
+  .line code{font-size:min(14.5px,(100vw - 172px)/(var(--n)*.6))}
+  .line button{padding:0 18px;font-size:14.5px}
+  .know{padding-inline:20px}
+}
+/* Without the script the sentence stands, and the wall is the list. */
+@media (scripting:none){
+  .field>span{color:inherit}
+  .field input,.field::after,.all #say span,.line button{display:none}
+  .line{padding-right:28px}
+}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
 </style>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://servera.build/#org","name":"Servera","url":"https://servera.build","logo":"https://servera.build/icon-512.png","sameAs":["https://github.com/servera-build","https://github.com/servera-build/servera"]},{"@type":"WebSite","@id":"https://servera.build/#website","url":"https://servera.build","name":"Servera","publisher":{"@id":"https://servera.build/#org"}},{"@type":"WebPage","@id":"https://servera.build/templates/phoenix","url":"https://servera.build/templates/phoenix","name":"Phoenix on Servera","dateModified":"2026-12-18","about":{"@type":"SoftwareApplication","name":"Phoenix","applicationCategory":"AI","url":"https://phoenix.arize.com","license":"Elastic-2.0"},"isPartOf":{"@id":"https://servera.build/#website"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Templates","item":"https://servera.build/templates/"},{"@type":"ListItem","position":2,"name":"AI","item":"https://servera.build/templates/#ai"},{"@type":"ListItem","position":3,"name":"Phoenix","item":"https://servera.build/templates/phoenix"}]}]}</script>
-<script src="/site.js?fe0934d4" defer></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://servera.build/#org","name":"Servera","url":"https://servera.build","logo":"https://servera.build/icon-512.png","sameAs":["https://github.com/servera-build","https://github.com/servera-build/servera"]},{"@type":"WebSite","@id":"https://servera.build/#website","url":"https://servera.build","name":"Servera","publisher":{"@id":"https://servera.build/#org"}},{"@type":"WebPage","@id":"https://servera.build/templates/phoenix/","url":"https://servera.build/templates/phoenix/","name":"Phoenix on Servera","dateModified":"2026-12-18","about":{"@type":"SoftwareApplication","name":"Phoenix","applicationCategory":"AI","url":"https://phoenix.arize.com","license":"Elastic-2.0"},"isPartOf":{"@id":"https://servera.build/#website"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Templates","item":"https://servera.build/templates/"},{"@type":"ListItem","position":2,"name":"Phoenix","item":"https://servera.build/templates/phoenix/"}]}]}</script>
+<script src="/site.js?b7e3b051" defer></script>
 <script defer src="https://stats.servera.build/script.js" data-website-id="b889ff53-2dc8-44b9-80c3-c29e756568b6" data-domains="servera.build" data-do-not-track="true"></script>
 </head>
 <body>
 <nav id="nav" aria-label="Servera"><div class="wrap">
-  <a class="brand" href="/" aria-label="Servera home"><svg viewBox="3 3 26 26" fill="currentColor" aria-hidden="true"><path d="M22.11 5.21C21.93 5.25 21.39 5.37 21.03 5.45C20.67 5.53 20.3 5.61 19.93 5.7C19.56 5.78 19.19 5.86 18.81 5.96C18.43 6.06 18.05 6.15 17.67 6.27C17.29 6.4 16.9 6.52 16.52 6.69C16.14 6.85 15.75 7.04 15.38 7.26C15 7.49 14.63 7.75 14.29 8.05C13.95 8.36 13.62 8.71 13.35 9.11C13.08 9.5 12.83 9.95 12.66 10.41C12.5 10.88 12.38 11.4 12.35 11.9C12.31 12.41 12.35 12.95 12.45 13.44C12.54 13.94 12.73 14.44 12.93 14.88C13.12 15.33 13.39 15.75 13.64 16.12C13.88 16.5 14.16 16.83 14.39 17.14C14.63 17.45 14.86 17.73 15.04 17.99C15.23 18.25 15.38 18.49 15.49 18.72C15.6 18.94 15.67 19.15 15.71 19.34C15.75 19.53 15.75 19.7 15.74 19.85C15.73 20.01 15.69 20.15 15.64 20.29C15.59 20.42 15.51 20.54 15.43 20.66C15.34 20.78 15.23 20.89 15.11 21C14.98 21.11 14.84 21.22 14.67 21.32C14.5 21.42 14.31 21.52 14.09 21.62C13.88 21.71 13.64 21.8 13.38 21.89C13.12 21.98 12.83 22.06 12.53 22.14C12.24 22.22 11.91 22.29 11.58 22.37C11.26 22.44 10.91 22.52 10.56 22.6C10.21 22.67 9.85 22.75 9.49 22.83C9.13 22.92 8.95 22.96 8.4 23.09C7.86 23.22 6.58 23.53 6.21 23.62A12.4 12.4 0 0 1 22.11 5.21Z"/><path d="M23.98 6.51C23.71 6.57 22.83 6.79 22.39 6.9C21.95 7.01 21.67 7.08 21.31 7.18C20.96 7.28 20.6 7.38 20.25 7.48C19.9 7.59 19.55 7.7 19.22 7.82C18.88 7.94 18.55 8.06 18.24 8.21C17.93 8.35 17.62 8.5 17.35 8.67C17.07 8.84 16.8 9.02 16.57 9.22C16.34 9.42 16.13 9.64 15.96 9.86C15.79 10.08 15.65 10.33 15.55 10.56C15.45 10.8 15.38 11.05 15.35 11.29C15.33 11.53 15.34 11.77 15.38 12C15.42 12.23 15.49 12.45 15.6 12.66C15.7 12.88 15.83 13.08 15.99 13.28C16.16 13.48 16.35 13.67 16.57 13.89C16.79 14.1 17.05 14.3 17.32 14.55C17.6 14.79 17.91 15.04 18.22 15.34C18.53 15.65 18.88 15.99 19.18 16.39C19.47 16.8 19.79 17.26 20.01 17.77C20.23 18.27 20.43 18.85 20.52 19.43C20.6 20.01 20.62 20.64 20.55 21.23C20.47 21.82 20.3 22.43 20.08 22.98C19.85 23.53 19.53 24.05 19.19 24.51C18.85 24.97 18.44 25.38 18.04 25.74C17.63 26.1 17.19 26.4 16.76 26.67C16.33 26.93 15.9 27.15 15.47 27.35C15.05 27.55 14.57 27.73 14.23 27.86C13.88 27.99 13.56 28.08 13.42 28.13A12.4 12.4 0 0 0 23.98 6.51Z"/></svg>Servera</a>
+  <a class="brand" href="/" aria-label="Servera home"><svg viewBox="3 3 26 26" fill="currentColor" aria-hidden="true"><path d="M22.11 5.21C21.93 5.25 21.39 5.37 21.03 5.45C20.67 5.53 20.3 5.61 19.93 5.7C19.56 5.78 19.19 5.86 18.81 5.96C18.43 6.06 18.05 6.15 17.67 6.27C17.29 6.4 16.9 6.52 16.52 6.69C16.14 6.85 15.75 7.04 15.38 7.26C15 7.49 14.63 7.75 14.29 8.05C13.95 8.36 13.62 8.71 13.35 9.11C13.08 9.5 12.83 9.95 12.66 10.41C12.5 10.88 12.38 11.4 12.35 11.9C12.31 12.41 12.35 12.95 12.45 13.44C12.54 13.94 12.73 14.44 12.93 14.88C13.12 15.33 13.39 15.75 13.64 16.12C13.88 16.5 14.16 16.83 14.39 17.14C14.63 17.45 14.86 17.73 15.04 17.99C15.23 18.25 15.38 18.49 15.49 18.72C15.6 18.94 15.67 19.15 15.71 19.34C15.75 19.53 15.75 19.7 15.74 19.85C15.73 20.01 15.69 20.15 15.64 20.29C15.59 20.42 15.51 20.54 15.43 20.66C15.34 20.78 15.23 20.89 15.11 21C14.98 21.11 14.84 21.22 14.67 21.32C14.5 21.42 14.31 21.52 14.09 21.62C13.88 21.71 13.64 21.8 13.38 21.89C13.12 21.98 12.83 22.06 12.53 22.14C12.24 22.22 11.91 22.29 11.58 22.37C11.26 22.44 10.91 22.52 10.56 22.6C10.21 22.67 9.85 22.75 9.49 22.83C9.13 22.92 8.95 22.96 8.4 23.09C7.86 23.22 6.58 23.53 6.21 23.62A12.4 12.4 0 0 1 22.11 5.21Z"/><path d="M23.98 6.51C23.71 6.57 22.83 6.79 22.39 6.9C21.95 7.01 21.67 7.08 21.31 7.18C20.96 7.28 20.6 7.38 20.25 7.48C19.9 7.59 19.55 7.7 19.22 7.82C18.88 7.94 18.55 8.06 18.24 8.21C17.93 8.35 17.62 8.5 17.35 8.67C17.07 8.84 16.8 9.02 16.57 9.22C16.34 9.42 16.13 9.64 15.96 9.86C15.79 10.08 15.65 10.33 15.55 10.56C15.45 10.8 15.38 11.05 15.35 11.29C15.33 11.53 15.34 11.77 15.38 12C15.42 12.23 15.49 12.45 15.6 12.66C15.7 12.88 15.83 13.08 15.99 13.28C16.16 13.48 16.35 13.67 16.57 13.89C16.79 14.1 17.05 14.3 17.32 14.55C17.6 14.79 17.91 15.04 18.22 15.34C18.53 15.65 18.88 15.99 19.18 16.39C19.47 16.8 19.79 17.26 20.01 17.77C20.23 18.27 20.43 18.85 20.52 19.43C20.6 20.01 20.62 20.64 20.55 21.23C20.47 21.82 20.3 22.43 20.08 22.98C19.85 23.53 19.53 24.05 19.19 24.51C18.85 24.97 18.44 25.38 18.04 25.74C17.63 26.1 17.19 26.4 16.76 26.67C16.33 26.93 15.9 27.15 15.47 27.35C15.05 27.55 14.57 27.73 14.23 27.86C13.88 27.99 13.56 28.08 13.42 28.13A12.4 12.4 0 0 0 23.98 6.51Z"/></svg><span>Servera</span></a><a class="here" href="/templates/">Templates</a>
   <a href="https://docs.servera.build">Docs</a><a href="https://github.com/servera-build/servera">GitHub</a>
   <a class="btn btn-primary" href="/#start">Install</a>
 </div></nav>
-<main class="tp wrap">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/templates/">Templates</a><span>/</span><a href="/templates/#ai">AI</a></nav>
-  <header class="tp-head">
-    <span class="tp-icon" style="--brand:#00adee"><svg fill="currentColor" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><!-- Phoenix's mark, from Arize-ai/phoenix (plugins/claude/arize-phoenix/assets/logo.svg), Elastic License 2.0, drawn as one shape: the bird's outline without its gradients and highlights. --><path d="M22.1132 14.9972C22.0535 14.7184 21.917 14.4618 21.7061 14.2344C21.6249 14.1469 21.5347 14.0641 21.4366 13.9894C21.3892 13.9533 21.3384 13.9194 21.2866 13.8856C21.2223 13.8436 21.1557 13.8039 21.0824 13.7655C20.814 13.6231 20.5851 13.4797 20.3843 13.3257C20.3031 13.2639 20.2242 13.1986 20.1497 13.1321C19.9704 12.9699 19.8497 12.8311 19.7595 12.6842C19.7302 12.6375 19.7042 12.5862 19.6794 12.5372C19.6693 12.5162 19.6535 12.4987 19.6355 12.4847C19.6027 12.4602 19.561 12.4497 19.5193 12.4567C19.455 12.4695 19.4054 12.5232 19.3975 12.5908C19.3918 12.6433 19.3918 12.6993 19.3986 12.7565C19.4031 12.7903 19.3851 12.823 19.3546 12.837C19.3479 12.8405 19.34 12.8416 19.3332 12.8428C19.2903 12.8475 19.252 12.872 19.2272 12.9093C19.2024 12.9466 19.1956 12.9921 19.2058 13.0353C19.2148 13.0726 19.2272 13.0994 19.2373 13.1204L19.2464 13.1391C19.2531 13.1519 19.2599 13.1659 19.2667 13.1787C19.287 13.2184 19.3073 13.258 19.3321 13.2954C19.3794 13.3665 19.4324 13.4377 19.4956 13.5135C19.5159 13.538 19.5193 13.573 19.5046 13.601C19.49 13.629 19.4595 13.6453 19.4291 13.6406C19.0738 13.5905 18.7546 13.5077 18.458 13.3945C18.4242 13.3817 18.3892 13.3689 18.3565 13.3549C18.0904 13.2382 18.5708 12.7436 18.7907 12.3925C19.755 10.8587 19.9546 9.10198 19.9625 7.32431C19.9704 5.60612 19.7911 3.91127 19.4606 2.23857V2.23624C19.2452 0.834165 19.0625 0.308095 18.9475 0.113298C18.9227 0.0619736 18.8956 0.029313 18.8674 0.0141491C18.8358 -0.0080135 18.8189 0.00248457 18.8189 0.00248457C18.7569 0.00481747 18.6858 0.0619736 18.6001 0.154123C18.2404 0.544885 18.2607 1.0103 18.3599 1.49671C18.8144 3.70597 19.1561 5.92806 19.0005 8.19798C18.8934 9.76336 18.6114 11.2704 17.5535 12.4964C17.4904 12.5698 17.4216 12.6387 17.3528 12.7086C17.2738 12.7891 17.1509 12.9454 17.0596 12.8801C16.9377 12.7926 17.046 12.613 17.0844 12.5197C17.7035 11.0185 17.8817 9.44958 17.787 7.83288C17.7847 7.79555 17.7813 7.75823 17.7791 7.7209V7.71857C17.778 7.68824 17.7746 7.66024 17.7723 7.63108C17.7565 7.41646 17.7374 7.20416 17.7114 6.99187C17.4453 4.42684 17.125 4.26004 17.125 4.26004C17.1035 4.24021 17.0776 4.22504 17.0426 4.21804C16.8746 4.18188 16.7832 4.33469 16.7088 4.45017C16.3727 4.9704 16.5216 5.52447 16.6299 6.0727C17.0099 7.99268 17.0156 9.89517 16.3637 11.7627C16.3039 11.933 16.2329 12.0986 16.1573 12.2619C16.0772 12.4357 16.0254 12.6527 15.7524 12.5593C15.4964 12.4719 15.5686 12.2712 15.6013 12.0881C15.687 11.6227 15.7558 11.1561 15.7987 10.6884V10.6907C15.8043 10.644 15.8066 10.5997 15.8099 10.5554C15.8167 10.4749 15.8212 10.3932 15.8257 10.3128C15.8291 10.2451 15.8325 10.1786 15.8359 10.1133C15.837 10.0795 15.8393 10.0468 15.8393 10.013C15.8911 8.53042 15.6498 7.85621 15.5584 7.65674C15.5483 7.63225 15.537 7.61009 15.5246 7.59026C15.4299 7.44328 15.2731 7.46078 15.1378 7.59959C14.8885 7.85388 14.7509 8.15482 14.8141 8.53392C14.9991 9.63738 14.8908 10.7303 14.6923 11.8175C14.6652 11.9633 14.6021 12.2292 14.3009 12.1604C14.0957 12.1138 14.0483 12.0228 14.037 11.8385C14.0393 11.6997 14.037 11.5609 14.0325 11.4221C14.0325 11.4186 14.0325 11.4151 14.0325 11.4116C14.0325 11.3917 14.0303 11.3719 14.0303 11.3532C14.0303 11.3427 14.0291 11.3334 14.028 11.3241C14.019 11.1351 14.0043 10.945 13.9818 10.7548C13.9795 10.7362 13.9761 10.7187 13.9739 10.7C13.8588 9.62922 13.7088 9.5254 13.7088 9.5254C13.613 9.39593 13.463 9.41809 13.3333 9.55106C13.084 9.80535 12.9577 10.1051 13.0096 10.4854C13.048 10.763 13.0378 10.6779 13.0649 10.9205C13.0863 11.0453 13.1089 11.2727 13.1111 11.3451C13.1055 11.4092 13.0897 11.4652 13.0513 11.5072C12.9239 11.6483 12.7186 11.5037 12.563 11.4372C9.54499 10.146 6.96233 8.33329 4.70785 6.04004C3.81914 5.10338 2.30901 3.21256 2.30901 3.21256C2.25262 3.14491 2.1827 3.10641 2.07555 3.15424C1.87819 3.24172 1.88383 3.50301 1.86578 3.7223C1.82969 4.16205 2.05751 4.48049 2.3045 4.77911C5.70934 8.88735 9.86416 11.8396 14.8795 13.3164L15.7817 13.5637C15.7919 13.566 15.8032 13.5695 15.8133 13.5718C15.8156 13.5718 15.8167 13.5718 15.8178 13.573L16.5949 13.7865L16.6163 13.7923C16.5904 13.8004 16.5622 13.8063 16.5317 13.8121C15.6769 13.9871 13.9852 13.6651 12.6262 13.3374C11.954 13.1916 11.2931 13.0143 10.6469 12.8031C10.6175 12.7938 10.6006 12.7891 10.6006 12.7891C8.09013 11.9621 5.79054 10.6219 3.77854 8.57824C3.58794 8.38461 3.412 8.17582 3.23832 7.96469C3.0793 7.76872 2.75111 7.3593 2.6372 7.21816C2.62479 7.1995 2.61126 7.18316 2.59773 7.168C2.56389 7.13184 2.52216 7.10851 2.46239 7.12251C2.32254 7.15634 2.28194 7.30564 2.256 7.43162C2.15337 7.93786 2.30901 8.36362 2.63833 8.74388C4.69883 11.1328 7.28488 12.6585 10.189 13.6593C11.8378 14.2274 13.534 14.5726 15.2641 14.7931C14.2321 15.1384 13.1709 15.2434 12.1006 15.2154C10.0288 15.1617 8.08562 14.6473 6.25971 13.7293C5.58641 13.3712 4.95935 12.9723 4.79469 12.865C4.69995 12.7985 4.60183 12.7576 4.50484 12.8346C4.32327 12.9804 4.44845 13.2359 4.5071 13.4354C4.61875 13.8191 4.87702 14.0839 5.21198 14.267C8.18712 15.8942 11.3281 16.5451 14.672 15.9677C15.0103 15.9094 15.3318 15.8452 15.6859 15.7216C15.1265 16.222 14.4791 16.5486 13.7991 16.8064C11.7047 17.5984 9.62394 17.5669 7.55104 17.0304C6.88564 16.8461 6.11422 16.5463 6.11422 16.5463C6.00257 16.4961 5.89204 16.4786 5.80633 16.6058C5.6552 16.8297 5.78715 17.0619 5.91798 17.2741C6.227 17.7722 6.82474 17.8212 7.29728 17.9903C7.45856 18.044 7.01872 18.3473 6.87774 18.4593C6.19204 19.0017 5.52099 19.4974 4.83867 20.0223L4.39206 20.3629C4.31537 20.4177 4.2477 20.4796 4.28267 20.5939C4.32327 20.7233 4.45296 20.7467 4.57928 20.7735C5.06762 20.8785 5.4849 20.7105 5.87061 20.4119C6.69729 19.7715 7.53976 19.1498 8.3484 18.4849C8.65629 18.2318 8.93598 18.2528 9.35665 18.3648C8.30441 19.1848 7.31984 19.9535 6.33414 20.721C5.33378 21.499 4.33342 22.2771 3.33305 23.0539L2.67216 23.5602C2.66201 23.5672 2.65299 23.5742 2.64397 23.5823L2.63382 23.5893C2.57743 23.636 2.5357 23.6885 2.5481 23.7561C2.57517 23.9101 2.74998 23.9486 2.89321 23.9742C3.48418 24.0792 3.85072 23.8494 4.25447 23.5357C6.27662 21.9656 8.30554 20.4061 10.3164 18.8209C10.7675 18.4651 11.2311 18.2645 11.8818 18.3403C11.3281 18.7684 10.7957 19.1801 10.2713 19.5861L8.84576 20.6767C8.83561 20.6837 8.82546 20.6919 8.81643 20.7C8.74087 20.7618 8.68787 20.8342 8.71719 20.9415C8.77132 21.1363 8.99801 21.1596 9.19087 21.1899C9.545 21.2447 9.84499 21.1153 10.1236 20.9006C10.2837 20.777 10.445 20.6557 10.6063 20.5355L12.7829 18.7474C12.7829 18.7474 13.2972 18.3671 13.8927 18.0183C13.9457 17.9845 13.9987 17.9495 14.0528 17.9157C14.0754 17.9052 14.1318 17.8784 14.2175 17.8364C14.2818 17.8025 14.3461 17.7687 14.4092 17.7372C14.5028 17.6882 14.6111 17.6287 14.7329 17.5599C15.0836 17.4095 16.0885 16.9242 16.9186 16.0097C17.3133 15.6948 17.8693 15.283 18.3024 15.0847H18.3046C18.3374 15.0695 18.3701 15.0556 18.4016 15.0439C18.4016 15.0439 18.4039 15.0439 18.405 15.0427C18.4264 15.0346 18.4467 15.0276 18.467 15.0206L18.5223 14.9984C18.6791 14.9529 18.934 14.9354 18.9678 15.2923C18.9734 15.3798 18.9723 15.4696 18.9622 15.5641C18.9554 15.6353 18.9419 15.7111 18.9317 15.7718C18.9216 15.8301 18.9452 15.8884 18.9903 15.9234C18.9971 15.9292 19.005 15.9339 19.0129 15.9374C19.0727 15.9677 19.1449 15.9537 19.19 15.9024C19.2069 15.8837 19.2238 15.8639 19.2407 15.8452C19.4539 15.6131 19.6704 15.4521 19.9005 15.3542C20.2366 15.2107 20.5772 15.2095 20.9392 15.353C21.1117 15.4207 21.2742 15.514 21.4354 15.6364C21.5042 15.6889 21.573 15.7473 21.6418 15.8114C21.6824 15.8499 21.723 15.8919 21.7591 15.9292L21.7647 15.9351L21.7941 15.9654C21.7941 15.9654 21.8053 15.9759 21.811 15.9805C21.8448 16.0062 21.8888 16.0167 21.9317 16.0074C21.9813 15.9957 22.0219 15.9596 22.0399 15.9106C22.0433 15.9012 22.0467 15.8919 22.0501 15.8826C22.1527 15.5676 22.1741 15.2783 22.1144 14.9961L22.1132 14.9972Z"/></svg></span>
-    <div>
-      <h1>Phoenix</h1>
-      <p class="lede">Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.</p>
-    </div>
-  </header>
-  <div class="tp-grid">
-    <div class="tp-main">
-      <section class="panel tp-card"><h2>What it creates</h2><ul class="svc"><li><b>Phoenix</b><span>On its own domain · <code>arizephoenix/phoenix:version-23</code></span></li><li><b>Postgres</b><span>Managed database · backups and the database browser · <code>postgres:18</code></span></li></ul></section>
-      <section class="panel tp-card"><h2>The first sign-in</h2><p><code>admin@localhost</code> with <code>PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD</code>, applied when Phoenix creates the admin on the first deploy only; Phoenix then asks you for a new password, so change it in Phoenix afterwards, not in the variables. Every page and every trace needs a sign-in or an API key, made under Settings. Apps send OTLP over HTTP to <code>https://&lt;domain&gt;/v1/traces</code> with the key as a bearer token; OTLP over gRPC (port 4317) is not published. Never change <code>PHOENIX_SECRET</code> after the first deploy: it signs sessions and encrypts the credentials Phoenix keeps.</p></section>
-      <section class="panel tp-card"><h2>Start it</h2>
-        <p>On your installation, choose <b>New Project → Template → Phoenix</b>, or from a terminal:</p>
-        <div class="cmd panel"><span class="p">$</span><span>servera add -t phoenix</span><button class="copy" data-copy="servera add -t phoenix" aria-label="Copy the command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="tip">Copied</span></button></div>
-        <p class="note">No Servera yet? <a href="/#start">Install it on a server</a> with one command.</p>
-      </section>
-    </div>
-    <aside class="tp-side panel">
-      <dl>
-        <dt>Category</dt><dd>AI</dd>
-        <dt>License</dt><dd>Elastic-2.0</dd>
-        <dt>Website</dt><dd><a href="https://phoenix.arize.com">phoenix.arize.com</a></dd>
-        <dt>Generated for it</dt><dd class="secrets"><code>PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD</code><code>PHOENIX_SECRET</code><code>POSTGRES_PASSWORD</code></dd>
-        <dt>Checked</dt><dd>Deployed and checked on a test server every night</dd>
-        <dt>Template</dt><dd><a href="https://github.com/servera-build/servera/tree/main/templates/phoenix">compose.yaml on GitHub</a></dd>
-      </dl>
-    </aside>
-  </div>
-  <section class="tp-related"><h2>More in AI</h2><ul class="grid"><li class="tpl" data-name="anythingllm ai"><a href="/templates/anythingllm/" title="Chat with your documents and run agents on the LLM provider you choose, with a vector database built in."><span class="tpl-icon"><svg fill="currentColor" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 245 245"><!-- AnythingLLM's mark, from homarr-labs/dashboard-icons (svg/anything-llm.svg), Apache-2.0, drawn as one shape: the infinity sign is cut out of the rounded square. --><path fill-rule="evenodd" d="M46 0h152.8q22.23 2.81 35.06 19.4Q244.84 33.61 244.8 52q-.15 68.2.03 136.95.03 10.31-1.44 16.35-2.27 9.42-7.53 17.16c-1.3 1.91-2.88 3.62-4.3 5.4q-1.64 2.05-3.68 3.68c-1.88 1.5-3.62 3.12-5.64 4.47q-8.09 5.38-17.46 7.48-6.05 1.37-16.11 1.34-69.37-.18-136.12-.03-19.71.04-33.74-11.42Q2.64 220.18 0 198.69V45.76q1.42-10.1 4.33-15.97Q17.17 3.86 46 0m141.03 159h-25.54a1.24 1.24 0 0 1-1.01-.52l-12.59-17.67c-2.11-2.95-6.09-2.8-8.4-.14-3.06 3.5-5.84 6.89-3.05 10.75q5.78 7.97 11.78 16.56 4.52 6.49 12.27 6.59 13.45.16 28.3.03c7.85-.08 14.45-5.88 14.44-13.97q-.07-36.79-.03-76.89c.01-5.33-3.23-10.18-8.03-12.39q-3.27-1.5-8.94-1.43-12.29.16-24.86.02c-4.98-.05-9.27 1.69-12.29 5.55q-32.05 40.97-64.63 82.6a2.37 2.35-70.9 0 1-1.86.91H57.21q-.56 0-.56-.55l.01-72.5q0-.64.64-.64H83a.8.79 71 0 1 .63.31q6.88 8.98 13.98 19.09c1.86 2.65 5.46 3.5 7.87 1.12q2.12-2.11 4.22-5.16c.9-1.31.68-2.88.58-4.37q-.05-.68-.46-1.23-6.79-9.13-12.91-17.73c-3.28-4.61-7.25-7.36-12.73-7.34q-12.58.05-27.62-.04c-6.19-.03-11.12 2.65-13.93 8.18q-1.44 2.85-1.38 9.13.3 33.6.02 70.84-.04 4.66 1.05 7.46 2 5.18 7.05 7.65 3.26 1.59 10.66 1.5 12.55-.16 22.81-.07 8.29.08 12.63-5.47Q127.35 128.4 160.51 86a1.81 1.8 18.9 0 1 1.42-.69h25.49a.4.4 0 0 1 .4.4v72.5q0 .79-.79.79"/></svg></span><span class="tpl-name">AnythingLLM</span></a></li><li class="tpl" style="--brand:#48dddd" data-name="crawl4ai ai"><a href="/templates/crawl4ai/" title="A crawler that turns web pages into clean, LLM-ready Markdown and structured data, over an HTTP API and MCP."><span class="tpl-icon"><svg fill="currentColor" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 130"><!-- Crawl4AI's mark, from unclecode/crawl4ai (deploy/docker/static/assets/logo.png), Apache-2.0, redrawn as one shape: the X between two chevrons. --><path d="M10 0h23l117 130h-23zm117 0h23L33 130H10zM0 32h14l26 33-26 33H0l26-33zm160 0h-14l-26 33 26 33h14l-26-33z"/></svg></span><span class="tpl-name">Crawl4AI</span></a></li><li class="tpl" style="--brand:#0033ff" data-name="dify ai"><a href="/templates/dify/" title="Build LLM apps, agents, workflows and RAG pipelines on the models you choose, on Postgres with pgvector; files live in a bucket on the control plane&#x27;s disk."><span class="tpl-icon"><svg fill="currentColor" aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="m22.417 9.334-1.333 4.333-1.334-4.333h-1.583L20.1 14.94c.2.583-.14 1.06-.756 1.06h-.678v1.334h.996c.869 0 1.65-.55 1.945-1.367L24 9.334ZM2.833 6.667H0v8.666h2.833c3.5 0 4.5-2 4.5-4.333s-1-4.334-4.5-4.334zM2.866 14H1.6V8h1.266c2.013 0 2.867.988 2.867 3s-.854 3-2.867 3m11-5.267v.6h-1.532v1.334h1.533V14h-2.534V9.334H8v1.334h1.867V14h-2.2v1.334h10V14h-2.332v-3.333h2.333V9.334h-2.333V8h2.333V6.667h-1.733a2.07 2.07 0 0 0-2.067 2.067Zm-3.266-.2c.681 0 .933-.417.933-.933 0-.515-.252-.933-.933-.933-.68 0-.934.418-.934.933s.253.934.934.934"/></svg></span><span class="tpl-name">Dify</span></a></li><li class="tpl" data-name="langflow ai"><a href="/templates/langflow/" title="Build AI agents, RAG pipelines and MCP servers visually, and serve them as an API, on Postgres."><span class="tpl-icon"><svg fill="currentColor" aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9.755 1.52h-.001c-.31 0-.608.124-.828.343L4.037 6.752a1.17 1.17 0 0 1-.827.343H1.17A1.17 1.17 0 0 0 0 8.295l.052 1.984a1.17 1.17 0 0 0 1.17 1.14h2.37c.31 0 .607-.124.827-.344l4.93-4.93c.22-.22.517-.343.827-.343h2.874a1.17 1.17 0 0 0 1.17-1.17V2.69a1.17 1.17 0 0 0-1.17-1.17zm9.78 2.503c-.31 0-.608.123-.828.343l-4.889 4.889a1.17 1.17 0 0 1-.827.342h-2.756c-.31 0-.608.124-.827.344L4.15 15.197a1.17 1.17 0 0 1-.827.343H1.32a1.17 1.17 0 0 0-1.17 1.17v1.996c0 .646.524 1.17 1.17 1.17h2.017c.302 0 .592-.116.81-.325l5.535-5.304a1.17 1.17 0 0 1 .81-.326h2.88c.31 0 .607-.123.827-.342l4.93-4.93c.22-.22.517-.344.827-.344h2.873A1.17 1.17 0 0 0 24 7.135V5.193a1.17 1.17 0 0 0-1.17-1.17h-3.294zm0 8.559c-.31 0-.608.123-.828.343l-4.889 4.889a1.17 1.17 0 0 1-.827.343h-2.04a1.17 1.17 0 0 0-1.17 1.2l.052 1.984a1.17 1.17 0 0 0 1.17 1.14h2.37c.31 0 .607-.124.827-.343l4.93-4.93c.22-.22.517-.343.827-.343h2.873a1.17 1.17 0 0 0 1.17-1.17v-1.943a1.17 1.17 0 0 0-1.17-1.17h-3.294Z"/></svg></span><span class="tpl-name">Langflow</span></a></li><li class="tpl full" data-name="langfuse ai"><a href="/templates/langfuse/" title="LLM observability for the AI apps you run, with traces, evaluations, prompt management and costs, on ClickHouse, Postgres and Redis; wants 16 GB of memory, and its files live in a bucket on the control plane&#x27;s disk."><span class="tpl-icon"><svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M254.75 302.25L285.25 326.75C285.25 326.75 308.587 309.418 325.75 306.875C343.75 304.208 362.954 314.244 380.75 326.208C407.629 344.279 430.25 367.208 430.25 367.208L456.75 341.208C456.75 341.208 383.686 262.047 325.75 269.208C287.75 273.905 254.75 302.25 254.75 302.25Z" fill="#FF5D5F"/>
-<path d="M80.25 151.286L55.25 178.786C55.25 178.786 124.902 243.786 179.75 243.786C204.75 243.786 239.419 224.201 269.25 198.757C286.25 184.257 305.25 167.786 324.25 167.786C337.021 167.786 353.866 174.551 369.75 192.316C369.75 192.316 380.003 186.168 386.25 181.75C391.74 177.868 399.896 171.25 399.896 171.25C377.047 146.864 343.998 129.038 324.25 130.786C292.25 130.79 269.25 150.711 240.75 173.75C212.25 196.789 200.25 206.286 179.75 206.286C145.25 206.286 80.25 151.286 80.25 151.286Z" fill="#4E9CFF"/>
-<path d="M80.25 360.75L55.25 333.25C55.25 333.25 124.902 268.25 179.75 268.25C204.75 268.25 239.419 287.835 269.25 313.279C286.25 327.779 305.25 344.25 324.25 344.25C337.083 344.25 353.799 337.207 369.75 319.25C369.75 319.25 379.339 325.161 385.25 329.25C391.328 333.455 400.25 340.407 400.25 340.407C377.39 364.987 344.1 383.007 324.25 381.25C292.25 381.246 273.25 364.289 244.75 341.25C216.25 318.211 200.25 305.75 179.75 305.75C145.25 305.75 80.25 360.75 80.25 360.75Z" fill="#4E9CFF"/>
-<path d="M406.25 213.25C399.745 217.746 389.25 224.25 389.25 224.25C389.25 224.25 395.25 237.25 395.25 254.75C395.25 272.25 389.75 287.25 389.75 287.25C389.75 287.25 399.172 293.135 405.25 297.25C411.564 301.525 421.25 308.75 421.25 308.75C421.25 308.75 432.75 284.75 432.75 254.75C432.75 224.75 421.25 202.25 421.25 202.25C421.25 202.25 412.226 209.12 406.25 213.25Z" fill="#4E9CFF"/>
-<path d="M256.25 209.25L285.25 185.25C285.25 185.25 308.587 202.04 325.75 204.583C343.75 207.25 362.954 197.214 380.75 185.25C407.629 167.179 430.25 144.25 430.25 144.25L456.75 170.25C456.75 170.25 383.686 249.411 325.75 242.25C287.75 237.553 256.25 209.25 256.25 209.25Z" fill="#FF5D5F"/>
-<path d="M186.255 130.25C223.755 130.25 255.25 162.25 255.25 162.25C255.25 162.25 246.487 169.155 240.75 173.75C234.775 178.536 225.25 186.25 225.25 186.25C225.25 186.25 208.755 168.75 186.255 168.75C177.028 168.75 165.039 174.292 152.255 185.25C142.391 193.705 132.129 204.216 125.255 217.25C119.31 228.52 116.068 241.802 115.755 255.75C115.361 273.269 121.571 291.634 131.755 306.25C138.58 316.046 146.726 323.418 155.255 329.75C166.323 337.968 177.865 343.75 186.255 343.75C195.217 343.75 203.274 340.635 209.255 337.75C218.755 332.25 226.25 325.75 226.25 325.75L255.75 350.25C255.75 350.25 243.75 362.25 227.255 371.25C216.595 376.507 202.895 381.75 186.255 381.75C169.626 381.75 150.315 372.915 132.255 359.25C120.579 350.416 109.135 339.948 100.255 327.25C85.7005 306.438 78.2004 281.118 78.2502 255.75C78.3008 230.065 86.5823 204.625 101.255 183.75C124.255 153.75 158.273 130.25 186.255 130.25Z" fill="#FF5D5F"/>
-</svg></span><span class="tpl-name">Langfuse</span></a></li><li class="tpl full" data-name="librechat ai"><a href="/templates/librechat/" title="A ChatGPT-style chat for OpenAI, Anthropic, Google and many more providers at once, with agents, file chat, search and multi-user accounts, on MongoDB and Meilisearch; files live in a bucket on the control plane&#x27;s disk. Plan on about 1 GB of memory."><span class="tpl-icon"><svg viewBox="39.31 0 433.4 512.01" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-  <defs>
-    <linearGradient id="librechat-linearGradient22708">
-      <stop stop-color="#21facf" offset="0"/>
-      <stop stop-color="#0970ef" offset="1"/>
-    </linearGradient>
-    <linearGradient id="librechat-linearGradient6949" x1="68.454" x2="198.59" y1="246.73" y2="96.35" gradientTransform="translate(-5.754,-56.594)" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#72004e" offset="0"/>
-      <stop stop-color="#0015b1" offset="1"/>
-    </linearGradient>
-    <linearGradient id="librechat-linearGradient918" x1="39.468" x2="154.99" y1="204.22" y2="124.47" gradientUnits="userSpaceOnUse" xlink:href="#librechat-linearGradient22708"/>
-  </defs>
-  <g transform="matrix(2.473 0 0 2.473 -4.8978 -4.8812)">
-    <path transform="translate(-5.5498,-57.412)" d="m148.16 59.393c-7.7098 9.3985-19.951 42.888-20.696 49.204-0.16994 4.6737 1.3731 14.231 0.67182 15.805-0.71909 1.6134-5.117-9.4461-7.2151-6.3266-12.219 18.168-10.7 17.731-15.582 31.378-1.8357 5.1315-0.42447 21.99-1.5666 23.773-1.273 1.9866-3.962-12.31-6.8063-9.236-11.603 12.54-16.279 20.379-22.336 30.607-3.3589 5.6725-2.1817 23.33-3.506 24.674-1.3023 1.3215-3.8566-18.326-7.6437-14.309-8.5193 9.038-14.054 13.441-18.946 19.252-5.1981 6.1739-0.78251 17.584-5.0672 35.383l0.1448 0.22073c77.447-50.308 101.52-127.16 107.61-181.19-0.68051 63.93-29.41 142.78-105.33 184.65l0.1127 0.17141c20.241-2.181 22.307 10.458 44.562-4.2837 55.792-48.277 81.856-124.29 61.593-199.78z" fill="url(#librechat-linearGradient918)"/>
-    <g transform="translate(0 2.0218e-5)">
-      <path d="m105.5 24.43c-48.394-1.5e-5 -87.625 39.231-87.625 87.625 0.0174 20.443 7.1818 40.236 20.253 55.954 0.2523-0.42224 0.53629-0.82423 0.85783-1.2061 4.892-5.8104 10.427-10.214 18.946-19.252 3.7871-4.0176 6.3412 15.63 7.6435 14.309 1.3243-1.3439 0.1473-19.001 3.5062-24.674 6.0563-10.228 10.733-18.067 22.336-30.607 2.8443-3.0741 5.5333 11.223 6.8063 9.2361 1.1421-1.7823-0.26941-18.641 1.5663-23.773 4.8819-13.647 3.3631-13.21 15.582-31.378 2.098-3.1195 6.496 7.9402 7.2151 6.3268 0.70126-1.5734-0.84173-11.131-0.67179-15.805 0.37161-3.1498 3.6036-13.059 7.7055-23.367-7.8432-2.2472-15.962-3.3881-24.12-3.3895zm43.142 11.356c5.5662 61.595-18.426 120.7-62.796 161.65 6.446 1.4857 13.04 2.2367 19.655 2.2386 48.394 1e-5 87.625-39.231 87.625-87.625-3.1e-4 -31.581-16.995-60.719-44.484-76.268z" fill="url(#librechat-linearGradient6949)"/>
-    </g>
-  </g>
-</svg></span><span class="tpl-name">LibreChat</span></a></li></ul></section>
+<main class="app">
+<section class="first" style="--W:670;--H:114;--V:350;--K:186">
+<div class="head"><h1 style="--word:3.92;--em:3.92"><span>Phoenix</span></h1><p>Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.</p></div>
+<div class="room"><div class="map"><svg class="wide" viewBox="0 0 670 114" aria-hidden="true"><path d="M284 40H335M383 40H335"/><path class="tip" d="M390 40L383 35.5V44.5Z"/></svg><svg class="narrow" viewBox="0 0 350 186" aria-hidden="true"><path d="M175 68V87"/><path class="tip" d="M175 94L170.5 87H179.5Z"/></svg><ul aria-label="What it creates"><li style="--brand:#00adee;--x:0;--y:0;--a:0;--b:0;--w:350"><div class="card"><svg fill="currentColor" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M22.113 14.997C22.053 14.718 21.917 14.461 21.706 14.234C21.624 14.146 21.534 14.064 21.436 13.989C21.389 13.953 21.338 13.919 21.286 13.885C21.222 13.843 21.155 13.803 21.082 13.765C20.814 13.623 20.585 13.479 20.384 13.325C20.303 13.263 20.224 13.198 20.149 13.132C19.970 12.969 19.849 12.831 19.759 12.684C19.730 12.637 19.704 12.586 19.679 12.537C19.669 12.516 19.653 12.498 19.635 12.484C19.602 12.460 19.561 12.449 19.519 12.456C19.455 12.469 19.405 12.523 19.397 12.590C19.391 12.643 19.391 12.699 19.398 12.756C19.403 12.790 19.385 12.823 19.354 12.837C19.347 12.840 19.34 12.841 19.333 12.842C19.290 12.847 19.252 12.872 19.227 12.909C19.202 12.946 19.195 12.992 19.205 13.035C19.214 13.072 19.227 13.099 19.237 13.120L19.246 13.139C19.253 13.151 19.259 13.165 19.266 13.178C19.287 13.218 19.307 13.258 19.332 13.295C19.379 13.366 19.432 13.437 19.495 13.513C19.515 13.538 19.519 13.573 19.504 13.601C19.49 13.629 19.459 13.645 19.429 13.640C19.073 13.590 18.754 13.507 18.458 13.394C18.424 13.381 18.389 13.368 18.356 13.354C18.090 13.238 18.570 12.743 18.790 12.392C19.755 10.858 19.954 9.101 19.962 7.324C19.970 5.606 19.791 3.911 19.460 2.238V2.236C19.245 0.834 19.062 0.308 18.947 0.113C18.922 0.061 18.895 0.029 18.867 0.014C18.835 -0.008 18.818 0.002 18.818 0.002C18.756 0.004 18.685 0.061 18.600 0.154C18.240 0.544 18.260 1.010 18.359 1.496C18.814 3.705 19.156 5.928 19.000 8.197C18.893 9.763 18.611 11.270 17.553 12.496C17.490 12.569 17.421 12.638 17.352 12.708C17.273 12.789 17.150 12.945 17.059 12.880C16.937 12.792 17.046 12.613 17.084 12.519C17.703 11.018 17.881 9.449 17.787 7.832C17.784 7.795 17.781 7.758 17.779 7.720V7.718C17.778 7.688 17.774 7.660 17.772 7.631C17.756 7.416 17.737 7.204 17.711 6.991C17.445 4.426 17.125 4.260 17.125 4.260C17.103 4.240 17.077 4.225 17.042 4.218C16.874 4.181 16.783 4.334 16.708 4.450C16.372 4.970 16.521 5.524 16.629 6.072C17.009 7.992 17.015 9.895 16.363 11.762C16.303 11.933 16.232 12.098 16.157 12.261C16.077 12.435 16.025 12.652 15.752 12.559C15.496 12.471 15.568 12.271 15.601 12.088C15.687 11.622 15.755 11.156 15.798 10.688V10.690C15.804 10.644 15.806 10.599 15.809 10.555C15.816 10.474 15.821 10.393 15.825 10.312C15.829 10.245 15.832 10.178 15.835 10.113C15.837 10.079 15.839 10.046 15.839 10.013C15.891 8.530 15.649 7.856 15.558 7.656C15.548 7.632 15.537 7.610 15.524 7.590C15.429 7.443 15.273 7.460 15.137 7.599C14.888 7.853 14.750 8.154 14.814 8.533C14.999 9.637 14.890 10.730 14.692 11.817C14.665 11.963 14.602 12.229 14.300 12.160C14.095 12.113 14.048 12.022 14.037 11.838C14.039 11.699 14.037 11.560 14.032 11.422C14.032 11.418 14.032 11.415 14.032 11.411C14.032 11.391 14.030 11.371 14.030 11.353C14.030 11.342 14.029 11.333 14.028 11.324C14.019 11.135 14.004 10.945 13.981 10.754C13.979 10.736 13.976 10.718 13.973 10.7C13.858 9.629 13.708 9.525 13.708 9.525C13.613 9.395 13.463 9.418 13.333 9.551C13.084 9.805 12.957 10.105 13.009 10.485C13.048 10.763 13.037 10.677 13.064 10.920C13.086 11.045 13.108 11.272 13.111 11.345C13.105 11.409 13.089 11.465 13.051 11.507C12.923 11.648 12.718 11.503 12.563 11.437C9.544 10.146 6.962 8.333 4.707 6.040C3.819 5.103 2.309 3.212 2.309 3.212C2.252 3.144 2.182 3.106 2.075 3.154C1.878 3.241 1.883 3.503 1.865 3.722C1.829 4.162 2.057 4.480 2.304 4.779C5.709 8.887 9.864 11.839 14.879 13.316L15.781 13.563C15.791 13.566 15.803 13.569 15.813 13.571C15.815 13.571 15.816 13.571 15.817 13.573L16.594 13.786L16.616 13.792C16.590 13.800 16.562 13.806 16.531 13.812C15.676 13.987 13.985 13.665 12.626 13.337C11.954 13.191 11.293 13.014 10.646 12.803C10.617 12.793 10.600 12.789 10.600 12.789C8.090 11.962 5.790 10.621 3.778 8.578C3.587 8.384 3.412 8.175 3.238 7.964C3.079 7.768 2.751 7.359 2.637 7.218C2.624 7.199 2.611 7.183 2.597 7.168C2.563 7.131 2.522 7.108 2.462 7.122C2.322 7.156 2.281 7.305 2.256 7.431C2.153 7.937 2.309 8.363 2.638 8.743C4.698 11.132 7.284 12.658 10.189 13.659C11.837 14.227 13.534 14.572 15.264 14.793C14.232 15.138 13.170 15.243 12.100 15.215C10.028 15.161 8.085 14.647 6.259 13.729C5.586 13.371 4.959 12.972 4.794 12.865C4.699 12.798 4.601 12.757 4.504 12.834C4.323 12.980 4.448 13.235 4.507 13.435C4.618 13.819 4.877 14.083 5.211 14.267C8.187 15.894 11.328 16.545 14.672 15.967C15.010 15.909 15.331 15.845 15.685 15.721C15.126 16.222 14.479 16.548 13.799 16.806C11.704 17.598 9.623 17.566 7.551 17.030C6.885 16.846 6.114 16.546 6.114 16.546C6.002 16.496 5.892 16.478 5.806 16.605C5.655 16.829 5.787 17.061 5.917 17.274C6.227 17.772 6.824 17.821 7.297 17.990C7.458 18.044 7.018 18.347 6.877 18.459C6.192 19.001 5.520 19.497 4.838 20.022L4.392 20.362C4.315 20.417 4.247 20.479 4.282 20.593C4.323 20.723 4.452 20.746 4.579 20.773C5.067 20.878 5.484 20.710 5.870 20.411C6.697 19.771 7.539 19.149 8.348 18.484C8.656 18.231 8.935 18.252 9.356 18.364C8.304 19.184 7.319 19.953 6.334 20.721C5.333 21.499 4.333 22.277 3.333 23.053L2.672 23.560C2.662 23.567 2.652 23.574 2.643 23.582L2.633 23.589C2.577 23.636 2.535 23.688 2.548 23.756C2.575 23.910 2.749 23.948 2.893 23.974C3.484 24.079 3.850 23.849 4.254 23.535C6.276 21.965 8.305 20.406 10.316 18.820C10.767 18.465 11.231 18.264 11.881 18.340C11.328 18.768 10.795 19.180 10.271 19.586L8.845 20.676C8.835 20.683 8.825 20.691 8.816 20.7C8.740 20.761 8.687 20.834 8.717 20.941C8.771 21.136 8.998 21.159 9.190 21.189C9.545 21.244 9.844 21.115 10.123 20.900C10.283 20.777 10.445 20.655 10.606 20.535L12.782 18.747C12.782 18.747 13.297 18.367 13.892 18.018C13.945 17.984 13.998 17.949 14.052 17.915C14.075 17.905 14.131 17.878 14.217 17.836C14.281 17.802 14.346 17.768 14.409 17.737C14.502 17.688 14.611 17.628 14.732 17.559C15.083 17.409 16.088 16.924 16.918 16.009C17.313 15.694 17.869 15.283 18.302 15.084H18.304C18.337 15.069 18.370 15.055 18.401 15.043C18.401 15.043 18.403 15.043 18.405 15.042C18.426 15.034 18.446 15.027 18.467 15.020L18.522 14.998C18.679 14.952 18.934 14.935 18.967 15.292C18.973 15.379 18.972 15.469 18.962 15.564C18.955 15.635 18.941 15.711 18.931 15.771C18.921 15.830 18.945 15.888 18.990 15.923C18.997 15.929 19.005 15.933 19.012 15.937C19.072 15.967 19.144 15.953 19.19 15.902C19.206 15.883 19.223 15.863 19.240 15.845C19.453 15.613 19.670 15.452 19.900 15.354C20.236 15.210 20.577 15.209 20.939 15.353C21.111 15.420 21.274 15.514 21.435 15.636C21.504 15.688 21.573 15.747 21.641 15.811C21.682 15.849 21.723 15.891 21.759 15.929L21.764 15.935L21.794 15.965C21.794 15.965 21.805 15.975 21.811 15.980C21.844 16.006 21.888 16.016 21.931 16.007C21.981 15.995 22.021 15.959 22.039 15.910C22.043 15.901 22.046 15.891 22.050 15.882C22.152 15.567 22.174 15.278 22.114 14.996L22.113 14.997Z"/></svg><p><b>Phoenix</b><em>phoenix.example.com</em></p><i></i></div></li><li style="--x:390;--y:0;--a:0;--b:94;--w:350"><div class="card"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M93.809 92.112c.785-6.533.55-7.492 5.416-6.433l1.235.108c3.742.17 8.637-.602 11.513-1.938 6.191-2.873 9.861-7.668 3.758-6.409-13.924 2.873-14.881-1.842-14.881-1.842 14.703-21.815 20.849-49.508 15.543-56.287-14.47-18.489-39.517-9.746-39.936-9.52l-.134.025c-2.751-.571-5.83-.912-9.289-.968-6.301-.104-11.082 1.652-14.709 4.402 0 0-44.683-18.409-42.604 23.151.442 8.841 12.672 66.898 27.26 49.362 5.332-6.412 10.484-11.834 10.484-11.834 2.558 1.699 5.622 2.567 8.834 2.255l.249-.212c-.078.796-.044 1.575.099 2.497-3.757 4.199-2.653 4.936-10.166 6.482-7.602 1.566-3.136 4.355-.221 5.084 3.535.884 11.712 2.136 17.238-5.598l-.22.882c1.474 1.18 1.375 8.477 1.583 13.69.209 5.214.558 10.079 1.621 12.948 1.063 2.868 2.317 10.256 12.191 8.14 8.252-1.764 14.561-4.309 15.136-27.985"/><path d="M75.458 125.256c-4.367 0-7.211-1.689-8.938-3.32-2.607-2.46-3.641-5.629-4.259-7.522l-.267-.79c-1.244-3.358-1.666-8.193-1.916-14.419-.038-.935-.064-1.898-.093-2.919-.021-.747-.047-1.684-.085-2.664a18.8 18.8 0 01-4.962 1.568c-3.079.526-6.389.356-9.84-.507-2.435-.609-4.965-1.871-6.407-3.82-4.203 3.681-8.212 3.182-10.396 2.453-3.853-1.285-7.301-4.896-10.542-11.037-2.309-4.375-4.542-10.075-6.638-16.943-3.65-11.96-5.969-24.557-6.175-28.693C4.292 23.698 7.777 14.44 15.296 9.129 27.157.751 45.128 5.678 51.68 7.915c4.402-2.653 9.581-3.944 15.433-3.851 3.143.051 6.136.327 8.916.823 2.9-.912 8.628-2.221 15.185-2.139 12.081.144 22.092 4.852 28.949 13.615 4.894 6.252 2.474 19.381.597 26.651-2.642 10.226-7.271 21.102-12.957 30.57 1.544.011 3.781-.174 6.961-.831 6.274-1.295 8.109 2.069 8.607 3.575 1.995 6.042-6.677 10.608-9.382 11.864-3.466 1.609-9.117 2.589-13.745 2.377l-.202-.013-1.216-.107-.12 1.014-.116.991c-.311 11.999-2.025 19.598-5.552 24.619-3.697 5.264-8.835 6.739-13.361 7.709-1.544.33-2.947.474-4.219.474zm-9.19-43.671c2.819 2.256 3.066 6.501 3.287 14.434.028.99.054 1.927.089 2.802.106 2.65.355 8.855 1.327 11.477.137.371.26.747.39 1.146 1.083 3.316 1.626 4.979 6.309 3.978 3.931-.843 5.952-1.599 7.534-3.851 2.299-3.274 3.585-9.86 3.821-19.575l4.783.116-4.75-.57.14-1.186c.455-3.91.783-6.734 3.396-8.602 2.097-1.498 4.486-1.353 6.389-1.01-2.091-1.58-2.669-3.433-2.823-4.193l-.399-1.965 1.121-1.663c6.457-9.58 11.781-21.354 14.609-32.304 2.906-11.251 2.02-17.226 1.134-18.356-11.729-14.987-32.068-8.799-34.192-8.097l-.359.194-1.8.335-.922-.191c-2.542-.528-5.366-.82-8.393-.869-4.756-.08-8.593 1.044-11.739 3.431l-2.183 1.655-2.533-1.043c-5.412-2.213-21.308-6.662-29.696-.721-4.656 3.298-6.777 9.76-6.305 19.207.156 3.119 2.275 14.926 5.771 26.377 4.831 15.825 9.221 21.082 11.054 21.693.32.108 1.15-.537 1.976-1.529a270.708 270.708 0 0110.694-12.07l2.77-2.915 3.349 2.225c1.35.897 2.839 1.406 4.368 1.502l7.987-6.812-1.157 11.808c-.026.265-.039.626.065 1.296l.348 2.238-1.51 1.688-.174.196 4.388 2.025 1.836-2.301z"/><path fill="#336791" d="M115.731 77.44c-13.925 2.873-14.882-1.842-14.882-1.842 14.703-21.816 20.849-49.51 15.545-56.287C101.924.823 76.875 9.566 76.457 9.793l-.135.024c-2.751-.571-5.83-.911-9.291-.967-6.301-.103-11.08 1.652-14.707 4.402 0 0-44.684-18.408-42.606 23.151.442 8.842 12.672 66.899 27.26 49.363 5.332-6.412 10.483-11.834 10.483-11.834 2.559 1.699 5.622 2.567 8.833 2.255l.25-.212c-.078.796-.042 1.575.1 2.497-3.758 4.199-2.654 4.936-10.167 6.482-7.602 1.566-3.136 4.355-.22 5.084 3.534.884 11.712 2.136 17.237-5.598l-.221.882c1.473 1.18 2.507 7.672 2.334 13.557-.174 5.885-.29 9.926.871 13.082 1.16 3.156 2.316 10.256 12.192 8.14 8.252-1.768 12.528-6.351 13.124-13.995.422-5.435 1.377-4.631 1.438-9.49l.767-2.3c.884-7.367.14-9.743 5.225-8.638l1.235.108c3.742.17 8.639-.602 11.514-1.938 6.19-2.871 9.861-7.667 3.758-6.408z"/><path fill="#fff" d="M75.957 122.307c-8.232 0-10.84-6.519-11.907-9.185-1.562-3.907-1.899-19.069-1.551-31.503a1.59 1.59 0 011.64-1.55 1.594 1.594 0 011.55 1.639c-.401 14.341.168 27.337 1.324 30.229 1.804 4.509 4.54 8.453 12.275 6.796 7.343-1.575 10.093-4.359 11.318-11.46.94-5.449 2.799-20.951 3.028-24.01a1.593 1.593 0 011.71-1.472 1.597 1.597 0 011.472 1.71c-.239 3.185-2.089 18.657-3.065 24.315-1.446 8.387-5.185 12.191-13.794 14.037-1.463.313-2.792.453-4 .454zM31.321 90.466a6.71 6.71 0 01-2.116-.35c-5.347-1.784-10.44-10.492-15.138-25.885-3.576-11.717-5.842-23.947-6.041-27.922-.589-11.784 2.445-20.121 9.02-24.778 13.007-9.216 34.888-.44 35.813-.062a1.596 1.596 0 01-1.207 2.955c-.211-.086-21.193-8.492-32.768-.285-5.622 3.986-8.203 11.392-7.672 22.011.167 3.349 2.284 15.285 5.906 27.149 4.194 13.742 8.967 22.413 13.096 23.79.648.216 2.62.873 5.439-2.517A245.272 245.272 0 0145.88 73.046a1.596 1.596 0 012.304 2.208c-.048.05-4.847 5.067-10.077 11.359-2.477 2.979-4.851 3.853-6.786 3.853zm69.429-13.445a1.596 1.596 0 01-1.322-2.487c14.863-22.055 20.08-48.704 15.612-54.414-5.624-7.186-13.565-10.939-23.604-11.156-7.433-.16-13.341 1.738-14.307 2.069l-.243.099c-.971.305-1.716-.227-1.997-.849a1.6 1.6 0 01.631-2.025c.046-.027.192-.089.429-.176l-.021.006.021-.007c1.641-.601 7.639-2.4 15.068-2.315 11.108.118 20.284 4.401 26.534 12.388 2.957 3.779 2.964 12.485.019 23.887-3.002 11.625-8.651 24.118-15.497 34.277-.306.457-.81.703-1.323.703zm.76 10.21c-2.538 0-4.813-.358-6.175-1.174-1.4-.839-1.667-1.979-1.702-2.584-.382-6.71 3.32-7.878 5.208-8.411-.263-.398-.637-.866-1.024-1.349-1.101-1.376-2.609-3.26-3.771-6.078-.182-.44-.752-1.463-1.412-2.648-3.579-6.418-11.026-19.773-6.242-26.612 2.214-3.165 6.623-4.411 13.119-3.716C97.6 28.837 88.5 10.625 66.907 10.271c-6.494-.108-11.82 1.889-15.822 5.93-8.96 9.049-8.636 25.422-8.631 25.586a1.595 1.595 0 11-3.19.084c-.02-.727-.354-17.909 9.554-27.916C53.455 9.272 59.559 6.96 66.96 7.081c13.814.227 22.706 7.25 27.732 13.101 5.479 6.377 8.165 13.411 8.386 15.759.165 1.746-1.088 2.095-1.341 2.147l-.576.013c-6.375-1.021-10.465-.312-12.156 2.104-3.639 5.201 3.406 17.834 6.414 23.229.768 1.376 1.322 2.371 1.576 2.985.988 2.396 2.277 4.006 3.312 5.3.911 1.138 1.7 2.125 1.982 3.283.131.23 1.99 2.98 13.021.703 2.765-.57 4.423-.083 4.93 1.45.997 3.015-4.597 6.532-7.694 7.97-2.775 1.29-7.204 2.106-11.036 2.106zm-4.696-4.021c.35.353 2.101.962 5.727.806 3.224-.138 6.624-.839 8.664-1.786 2.609-1.212 4.351-2.567 5.253-3.492l-.5.092c-7.053 1.456-12.042 1.262-14.828-.577a6.162 6.162 0 01-.54-.401c-.302.119-.581.197-.78.253-1.58.443-3.214.902-2.996 5.105zm-45.562 8.915c-1.752 0-3.596-.239-5.479-.71-1.951-.488-5.24-1.957-5.19-4.37.057-2.707 3.994-3.519 5.476-3.824 5.354-1.103 5.703-1.545 7.376-3.67.488-.619 1.095-1.39 1.923-2.314 1.229-1.376 2.572-2.073 3.992-2.073.989 0 1.8.335 2.336.558 1.708.708 3.133 2.42 3.719 4.467.529 1.847.276 3.625-.71 5.006-3.237 4.533-7.886 6.93-13.443 6.93zm-7.222-4.943c.481.372 1.445.869 2.518 1.137 1.631.408 3.213.615 4.705.615 4.546 0 8.196-1.882 10.847-5.594.553-.774.387-1.757.239-2.274-.31-1.083-1.08-2.068-1.873-2.397-.43-.178-.787-.314-1.115-.314-.176 0-.712 0-1.614 1.009a41.146 41.146 0 00-1.794 2.162c-2.084 2.646-3.039 3.544-9.239 4.821-1.513.31-2.289.626-2.674.835zm12.269-7.36a1.596 1.596 0 01-1.575-1.354 8.218 8.218 0 01-.08-.799c-4.064-.076-7.985-1.82-10.962-4.926-3.764-3.927-5.477-9.368-4.699-14.927.845-6.037.529-11.366.359-14.229-.047-.796-.081-1.371-.079-1.769.003-.505.013-1.844 4.489-4.113 1.592-.807 4.784-2.215 8.271-2.576 5.777-.597 9.585 1.976 10.725 7.246 3.077 14.228.244 20.521-1.825 25.117-.385.856-.749 1.664-1.04 2.447l-.257.69c-1.093 2.931-2.038 5.463-1.748 7.354a1.595 1.595 0 01-1.335 1.819l-.244.02zM42.464 42.26l.062 1.139c.176 2.974.504 8.508-.384 14.86-.641 4.585.759 9.06 3.843 12.276 2.437 2.542 5.644 3.945 8.94 3.945h.068c.369-1.555.982-3.197 1.642-4.966l.255-.686c.329-.884.714-1.74 1.122-2.646 1.991-4.424 4.47-9.931 1.615-23.132-.565-2.615-1.936-4.128-4.189-4.627-4.628-1.022-11.525 2.459-12.974 3.837zm9.63-.677c-.08.564 1.033 2.07 2.485 2.271 1.449.203 2.689-.975 2.768-1.539.079-.564-1.033-1.186-2.485-1.388-1.451-.202-2.691.092-2.768.656zm2.818 2.826l-.407-.028c-.9-.125-1.81-.692-2.433-1.518-.219-.29-.576-.852-.505-1.354.101-.736.999-1.177 2.4-1.177.313 0 .639.023.967.069.766.106 1.477.327 2.002.62.91.508.977 1.075.936 1.368-.112.813-1.405 2.02-2.96 2.02zm-2.289-2.732c.045.348.907 1.496 2.029 1.651l.261.018c1.036 0 1.81-.815 1.901-1.082-.096-.182-.762-.634-2.025-.81a5.823 5.823 0 00-.821-.059c-.812 0-1.243.183-1.345.282zm43.605-1.245c.079.564-1.033 2.07-2.484 2.272-1.45.202-2.691-.975-2.771-1.539-.076-.564 1.036-1.187 2.486-1.388 1.45-.203 2.689.092 2.769.655zm-2.819 2.56c-1.396 0-2.601-1.086-2.7-1.791-.115-.846 1.278-1.489 2.712-1.688.316-.044.629-.066.93-.066 1.238 0 2.058.363 2.14.949.053.379-.238.964-.739 1.492-.331.347-1.026.948-1.973 1.079l-.37.025zm.943-3.013c-.276 0-.564.021-.856.061-1.441.201-2.301.779-2.259 1.089.048.341.968 1.332 2.173 1.332l.297-.021c.787-.109 1.378-.623 1.66-.919.443-.465.619-.903.598-1.052-.028-.198-.56-.49-1.613-.49zm3.965 32.843a1.594 1.594 0 01-1.324-2.483c3.398-5.075 2.776-10.25 2.175-15.255-.257-2.132-.521-4.337-.453-6.453.07-2.177.347-3.973.614-5.71.317-2.058.617-4.002.493-6.31a1.595 1.595 0 113.186-.172c.142 2.638-.197 4.838-.525 6.967-.253 1.643-.515 3.342-.578 5.327-.061 1.874.178 3.864.431 5.97.64 5.322 1.365 11.354-2.691 17.411a1.596 1.596 0 01-1.328.708z"/></svg><p><b>Postgres</b></p><i></i></div><div class="disk">postgres:18</div></li></ul></div></div>
+<div class="run">
+<div class="line" style="--n:22"><code>servera add -t phoenix</code><button type="button" data-copy="servera add -t phoenix" aria-label="Copy the command"><span><i>Copy</i><i>Copied</i></span></button></div>
+<p>Or press + on your dashboard and type Phoenix. <span>No Servera yet? <a href="/#start">One line installs it.</a></span></p>
+</div>
+</section>
+<section class="know">
+<p><b>First sign-in.</b> <code>admin@localhost</code> with <code>PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD</code>, applied when Phoenix creates the admin on the first deploy only; Phoenix then asks you for a new password, so change it in Phoenix afterwards, not in the variables.</p><details><summary>More</summary><p>Every page and every trace needs a sign-in or an API key, made under Settings. Apps send OTLP over HTTP to <code>https://&lt;domain&gt;/v1/traces</code> with the key as a bearer token; OTLP over gRPC (port 4317) is not published. Never change <code>PHOENIX_SECRET</code> after the first deploy: it signs sessions and encrypts the credentials Phoenix keeps.</p></details>
+<p class="quiet"><a href="/templates/#ai">AI</a> · Elastic-2.0 · <a href="https://phoenix.arize.com">phoenix.arize.com</a> · <a href="https://github.com/servera-build/servera/blob/main/templates/phoenix/compose.yaml">Compose file</a>, deployed and checked every night</p>
+</section>
 </main>
 <footer><div class="wrap">
   <span>Free and open source, under Apache 2.0.</span>

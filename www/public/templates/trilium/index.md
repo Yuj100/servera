@@ -5,8 +5,7 @@ A hierarchical note-taking app for a personal knowledge base, with rich text, co
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://triliumnotes.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/trilium
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/trilium/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ Trilium has one user and no account: sign in with TRILIUM_PASSWORD. Trilium asks
 
 ## Start it
 
-On a Servera installation: New Project → Template → Trilium Notes, or `servera add -t trilium`.
+`servera add -t trilium`, or press + on a Servera dashboard and type Trilium Notes.

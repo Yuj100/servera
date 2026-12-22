@@ -5,8 +5,7 @@ Open-source business apps (CRM, sales, invoicing, inventory, projects, website) 
 - Category: Business
 - License: LGPL-3.0
 - Website: https://www.odoo.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/odoo
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/odoo/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com (ODOO_ADMIN_EMAIL) with ODOO_ADMIN_PASSWORD. A new Odoo databa
 
 ## Start it
 
-On a Servera installation: New Project → Template → Odoo, or `servera add -t odoo`.
+`servera add -t odoo`, or press + on a Servera dashboard and type Odoo.

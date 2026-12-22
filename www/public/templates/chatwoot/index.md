@@ -5,15 +5,14 @@ A shared inbox for website live chat, email and social messages, with a help cen
 - Category: Communication
 - License: MIT
 - Website: https://www.chatwoot.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/chatwoot
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/chatwoot/compose.yaml
 
 ## What it creates
 
 - Chatwoot: on its own domain (`chatwoot/chatwoot:v4.21.0`)
 - Sidekiq: private (`chatwoot/chatwoot:v4.21.0`)
 - Files: bucket (`pgsty/silo:RELEASE.2026-12-16T00-00-00Z`)
-- Postgres: private (`pgvector/pgvector:pg18`)
+- Postgres: managed database (`pgvector/pgvector:pg18`)
 - Redis: managed database (`valkey/valkey:9`)
 
 Generated for it: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY, ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY, ACTIVE_RECORD_ENCRYPTION_SALT_SECRET, CHATWOOT_ADMIN_PASSWORD, MINIO_ROOT_PASSWORD, POSTGRES_PASSWORD, SECRET_KEY_BASE.
@@ -24,4 +23,4 @@ admin@example.com (CHATWOOT_ADMIN_EMAIL) with CHATWOOT_ADMIN_PASSWORD, at / for 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Chatwoot, or `servera add -t chatwoot`.
+`servera add -t chatwoot`, or press + on a Servera dashboard and type Chatwoot.

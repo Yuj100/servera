@@ -5,8 +5,7 @@ Websites and blogs with themes and plugins, on MySQL 8.4.
 - Category: Publishing
 - License: GPL-2.0
 - Website: https://wordpress.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/wordpress
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/wordpress/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The installer belongs to whoever opens the domain first: finish it right after d
 
 ## Start it
 
-On a Servera installation: New Project → Template → WordPress, or `servera add -t wordpress`.
+`servera add -t wordpress`, or press + on a Servera dashboard and type WordPress.

@@ -5,8 +5,7 @@ Q&A for a team or a community, with questions, answers, tags, votes and reputati
 - Category: Communication
 - License: Apache-2.0
 - Website: https://answer.apache.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/apache-answer
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/apache-answer/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com (ADMIN_EMAIL) with ANSWER_ADMIN_PASSWORD. Answer installs from
 
 ## Start it
 
-On a Servera installation: New Project → Template → Apache Answer, or `servera add -t apache-answer`.
+`servera add -t apache-answer`, or press + on a Servera dashboard and type Apache Answer.

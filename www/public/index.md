@@ -19,21 +19,3 @@ An open-source alternative to Railway: your apps and databases on your own serve
 Deploy from Git, an image, a Compose file or one of [79 templates](https://servera.build/templates/). Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). A whole project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its data.
 
 Pay for your servers. No meter, no paid tier.
-
-## Templates (79)
-
-- AI: AnythingLLM, Crawl4AI, Dify, Langflow, Langfuse, LibreChat, LightRAG, LiteLLM, LocalAI, Open WebUI, Phoenix, Qdrant, SearXNG
-- Analytics: Apache Superset, Matomo, Metabase, Umami
-- Automation: Activepieces, Node-RED, n8n
-- Business: Odoo
-- Communication: Apache Answer, Chatwoot, Gotify, Mattermost
-- Content: BookStack, Directus, FreshRSS, Miniflux, Wallabag, Wiki.js
-- Design: Penpot
-- Developer tools: Flagsmith, Forgejo, Gitea, Meilisearch, NocoDB, Redmine, Unleash
-- Finance: Actual Budget, Firefly III, Ghostfolio
-- Marketing: Shlink, listmonk
-- Media: Audiobookshelf, Navidrome
-- Monitoring: GlitchTip, Grafana, Healthchecks, Uptime Kuma, changedetection.io, ntfy
-- Productivity: Baserow, Docmost, DocuSeal, Excalidraw, HedgeDoc, Joplin Server, Kanboard, Karakeep, Leantime, Linkwarden, Mealie, Memos, Nextcloud, Outline, Paperless-ngx, Plane, Planka, Snipe-IT, Stirling-PDF, Trilium Notes, Vikunja
-- Publishing: Ghost, WordPress
-- Security: Infisical, Keycloak, Pocket ID, Vaultwarden

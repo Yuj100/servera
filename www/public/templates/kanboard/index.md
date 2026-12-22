@@ -5,8 +5,7 @@ A simple Kanban board for projects and tasks, with swimlanes, subtasks and autom
 - Category: Productivity
 - License: MIT
 - Website: https://kanboard.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/kanboard
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/kanboard/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with KANBOARD_ADMIN_PASSWORD. Kanboard makes its first admin with the publ
 
 ## Start it
 
-On a Servera installation: New Project → Template → Kanboard, or `servera add -t kanboard`.
+`servera add -t kanboard`, or press + on a Servera dashboard and type Kanboard.

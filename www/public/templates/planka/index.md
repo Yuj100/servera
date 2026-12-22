@@ -5,8 +5,7 @@ Kanban boards for projects and teams, with real-time updates, attachments and no
 - Category: Productivity
 - License: PLANKA Fair Use License
 - Website: https://planka.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/planka
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/planka/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin or admin@example.com (DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_EMAIL) with DE
 
 ## Start it
 
-On a Servera installation: New Project → Template → Planka, or `servera add -t planka`.
+`servera add -t planka`, or press + on a Servera dashboard and type Planka.

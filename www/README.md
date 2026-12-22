@@ -6,12 +6,12 @@ App Store links to.
 | Path | Page |
 |---|---|
 | `/` | Home: a small company to break, the second before a mistake, and the line that installs it |
-| `/templates/` | The template gallery, by category, with search |
-| `/templates/<key>/` | One page per template: what it creates, which secrets are generated, how the first sign-in is protected, how to start it |
+| `/templates/` | Every template on one wall; "Run what?" is finished by typing and the names that answer stand out |
+| `/templates/<key>/` | One page per template: the map of what it creates, the command that starts it, how the first sign-in works |
 | `/privacy` | Privacy policy for the app, the push relay and this site |
 | `/support` | Where to get help |
 | `/404.html` | An address that leads nowhere |
-| `/index.md`, `/llms.txt` | The home page in Markdown, and a short guide to the project for AI assistants |
+| `/index.md`, `/templates/index.md`, `/templates/<key>/index.md`, `/llms.txt` | The home page and the templates in Markdown (a template's also names the secrets generated for it), and a short guide to the project for AI assistants |
 | `/sitemap.xml`, `/robots.txt` | For search engines; every crawler is allowed, AI search and training included |
 
 `build.py` writes everything in `public/` from:
@@ -19,7 +19,9 @@ App Store links to.
 - `src/home.html`, `src/home.css` and `src/home.js`: the home page, see below;
 - `src/site.css` and `src/site.js`: what every page shares, with the dashboard's tokens for light and
   dark, which follow the reader's setting;
-- the privacy and support text inside `build.py`;
+- `src/templates.css` and `src/templates.js`: the list of templates and a template's page;
+- `src/privacy.html` and `src/support.html`: what these two pages say; when the policy changes, change
+  the date in `build.py` too;
 - each template's `compose.yaml` (its description, licence, website, services and secrets) and the
   "Signing in" table in `docs/guides/new-project.md`, for the template pages; a template is listed
   there before its page says how to sign in;
@@ -31,8 +33,22 @@ Edit those, not the HTML, then build and commit `public/`:
 python3 www/build.py
 ```
 
-`--og` also renders the home page's social preview (`public/og.png`), which is its first screen, with
-headless Chrome; `--og-templates` renders one for each template in `public/og/templates/`.
+`--og` also renders the social previews of the list and of every template (`public/og/`), which are their
+first screens, with headless Chrome; `--og=n8n,ghost` only those named (`templates` is the list). A new
+template shows the home page's preview until its own is rendered. The home page's, `public/og.png`, is a
+picture of its map with one plug out and is made by hand.
+
+## The templates
+
+- **The search finds what the dashboard's finds.** `templates.js` weighs words as
+  `web/src/features/add/find.ts` does, and `build.py` reads the names of other products ("notion" finds
+  a wiki) from that file: change the weighing in both. What is typed stands in the address, so
+  `/templates/#wiki` is a link to a search; the category on a template's page is one.
+- **The map is read from `compose.yaml`:** a card for each service, its domain, its volumes, the version
+  of a database, and a line where a service names another's address or waits for it (`depends_on`). It is drawn twice,
+  for a wide window and for a phone.
+- **The line under a name** is the template's `description` up to its first semicolon; what follows
+  stands further down. In the list it is cut to one line.
 
 ## The home page
 
@@ -57,8 +73,7 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
 - **A way is one line** in the `{{WAYS}}` block of `home.html`: its key, its name, its name on a
   phone and its answer in words. Take the line out and that way is gone from the pill, from the page
   without the script, from `index.md` and from what has to be tried before the pill opens; `home.js`
-  needs no change. Do this when what a way shows is not in a release yet, then render the social
-  preview again.
+  needs no change. Do this when what a way shows is not in a release yet.
 - **The number that runs was measured:** 37 seconds is the median of the 72-hour test in
   [high availability](../docs/guides/high-availability.md). Other waits are said in words ("A few
   minutes."), because an installation can set them.

@@ -5,8 +5,7 @@ Team chat with channels, threads, calls and integrations, on Postgres.
 - Category: Communication
 - License: MIT
 - Website: https://mattermost.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/mattermost
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/mattermost/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The first account created is the system admin; after it, people join by invitati
 
 ## Start it
 
-On a Servera installation: New Project → Template → Mattermost, or `servera add -t mattermost`.
+`servera add -t mattermost`, or press + on a Servera dashboard and type Mattermost.

@@ -5,8 +5,7 @@ Collaborative wiki and documentation, with spaces, pages and permissions, on Pos
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://docmost.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/docmost
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/docmost/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ The first visit creates the workspace and its owner: open its domain right after
 
 ## Start it
 
-On a Servera installation: New Project → Template → Docmost, or `servera add -t docmost`.
+`servera add -t docmost`, or press + on a Servera dashboard and type Docmost.

@@ -5,8 +5,7 @@ A minimalist feed reader for RSS, Atom and JSON Feed, on Postgres.
 - Category: Content
 - License: Apache-2.0
 - Website: https://miniflux.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/miniflux
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/miniflux/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with ADMIN_PASSWORD.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Miniflux, or `servera add -t miniflux`.
+`servera add -t miniflux`, or press + on a Servera dashboard and type Miniflux.

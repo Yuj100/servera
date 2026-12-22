@@ -5,8 +5,7 @@ Merge, split, convert, sign and edit PDF files in the browser.
 - Category: Productivity
 - License: MIT
 - Website: https://www.stirlingpdf.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/stirling-pdf
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/stirling-pdf/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ admin with STIRLING_ADMIN_PASSWORD. The account is made on the first start only,
 
 ## Start it
 
-On a Servera installation: New Project → Template → Stirling-PDF, or `servera add -t stirling-pdf`.
+`servera add -t stirling-pdf`, or press + on a Servera dashboard and type Stirling-PDF.

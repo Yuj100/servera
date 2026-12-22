@@ -5,8 +5,7 @@ LLM observability for the AI apps you run, with traces, evaluations, prompt mana
 - Category: AI
 - License: MIT
 - Website: https://langfuse.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/langfuse
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/langfuse/compose.yaml
 
 ## What it creates
 
@@ -25,4 +24,4 @@ admin@example.com (LANGFUSE_INIT_USER_EMAIL) with LANGFUSE_INIT_USER_PASSWORD, a
 
 ## Start it
 
-On a Servera installation: New Project → Template → Langfuse, or `servera add -t langfuse`.
+`servera add -t langfuse`, or press + on a Servera dashboard and type Langfuse.

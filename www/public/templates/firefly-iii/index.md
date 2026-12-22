@@ -5,8 +5,7 @@ A personal finance manager for budgets, accounts, bills and recurring transactio
 - Category: Finance
 - License: AGPL-3.0-or-later
 - Website: https://www.firefly-iii.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/firefly-iii
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/firefly-iii/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ The first account to register is the owner, and registration closes after it: re
 
 ## Start it
 
-On a Servera installation: New Project → Template → Firefly III, or `servera add -t firefly-iii`.
+`servera add -t firefly-iii`, or press + on a Servera dashboard and type Firefly III.

@@ -5,8 +5,7 @@ Push notifications to your phone and desktop over HTTP.
 - Category: Monitoring
 - License: Apache-2.0
 - Website: https://ntfy.sh
-- Template: https://github.com/servera-build/servera/tree/main/templates/ntfy
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/ntfy/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ Starts with NTFY_AUTH_DEFAULT_ACCESS=deny-all. Open a shell with servera ssh -s 
 
 ## Start it
 
-On a Servera installation: New Project → Template → ntfy, or `servera add -t ntfy`.
+`servera add -t ntfy`, or press + on a Servera dashboard and type ntfy.

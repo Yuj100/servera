@@ -2,17 +2,17 @@
 
 > An open-source alternative to Railway: your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server.
 
-Servera is installed on your own Linux servers with one command and is free and open source
-(Apache 2.0). It runs apps from a Git repository, a folder, a Docker image or a Compose file,
-managed databases, domains with TLS, previews of pull requests and 79 templates, across
-one or several servers.
+Servera is installed on your own Linux servers with one line and is free and open source (Apache 2.0). It runs apps
+from a Git repository, a folder, an image or a Compose file, managed databases, buckets, functions and cron jobs, with
+domains, previews of pull requests and backups that are test-restored every week, on one server or several.
 
 ## Start here
 
 - [What Servera is, in Markdown](https://servera.build/index.md)
-- [Installation](https://docs.servera.build/guides/installation): one command on Ubuntu 24.04 or 26.04
+- [Installation](https://docs.servera.build/guides/installation): one line on Ubuntu 24.04 or 26.04
 - [AI agents](https://docs.servera.build/guides/agents): the CLI and the MCP server
 - [Starting a project](https://docs.servera.build/guides/new-project): repositories, databases, images and templates
+- [The 79 templates](https://servera.build/templates/index.md): apps with the databases they need
 - [Moving from Railway](https://docs.servera.build/guides/import-from-railway)
 
 ## Reference

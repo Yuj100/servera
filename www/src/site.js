@@ -14,12 +14,3 @@ $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
   b.classList.add('done');
   setTimeout(() => b.classList.remove('done'), 1600);
 }));
-
-// The gallery's search: a category with nothing left goes too.
-document.getElementById('q')?.addEventListener('input', (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  $$('.tpl').forEach((t) => t.classList.toggle('out', !!q && !t.dataset.name.includes(q)));
-  $$('.tg-cat').forEach((c) => { c.hidden = !!q && !c.querySelector('.tpl:not(.out)'); });
-  const none = document.querySelector('.tg-empty');
-  if (none) none.hidden = !$$('.tpl').every((t) => t.classList.contains('out'));
-});

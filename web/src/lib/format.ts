@@ -174,6 +174,9 @@ export function plainError(text: string, max = 160): string {
   return plain.length > max ? plain.slice(0, max - 1).trimEnd() + '…' : plain
 }
 
+/** A message of the server as a sentence of its own. */
+export const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 /** "Today", "Yesterday", or the date: the heading of a day in a list of events. */
 export function dayLabel(iso: string, now: number = Date.now()): string {
   const day = new Date(iso)

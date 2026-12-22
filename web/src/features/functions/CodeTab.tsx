@@ -1,65 +1,78 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FilePlus2, FlaskConical, X } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
+import { Ellipsis, ExternalLink, FilePlus2, Pencil, Search, Trash2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
-import { Spinner } from '@/components/ui/Spinner'
-import { Tooltip } from '@/components/ui/Tooltip'
+import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { modKey } from '@/lib/platform'
-import { keys, useVariables } from '@/lib/queries'
-import type { CodeFile } from '@/lib/types'
+import { repoFolder } from '@/lib/deploymentSource'
+import { useKept } from '@/lib/kept'
+import { isMac, isTypingTarget, overlayOpen } from '@/lib/platform'
+import { keys, useDeploy, useVariables } from '@/lib/queries'
+import type { CodeFile, FunctionCode } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
+import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import type { CodeEditorHandle } from './CodeEditor'
+import { CodePill } from './CodePill'
+import { draftOf, entryOf, pathProblem, realEdits, setDraft, useDraft, withEdits } from './draft'
+import { useFlight } from './flight'
 import { TestPanel } from './TestPanel'
 
-// CodeMirror is loaded only when the tab opens, so the dashboard's first load does not grow.
+// CodeMirror is loaded only when the place opens, so the dashboard's first load does not grow.
 const CodeEditor = lazy(() => import('./CodeEditor').then((m) => ({ default: m.CodeEditor })))
 
-const ENTRIES = ['index.ts', 'index.tsx', 'index.js', 'index.mjs', 'main.ts', 'main.js', 'main.py', 'main.go', 'index.php']
-const RUNTIME_NAMES: Record<string, string> = { bun: 'Bun', node: 'Node', python: 'Python', deno: 'Deno', go: 'Go', php: 'PHP' }
+/** More names than this stand in a column beside the code, not in a line above it. */
+const FEW = 5
 
 /**
- * A function's code (ADR 0067): its files, edited here and deployed with ⌘S. Saving writes them as
- * the environment's config and deploys the function at once; what has not been deployed yet is
- * marked on its file.
+ * A function's code (ADR 0067): an editor that fills the page. What is written waits in the pill at
+ * the foot until it is deployed; Test sends the function a request, beside its code.
  */
 export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
-  const qc = useQueryClient()
   const code = useQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId) })
-  const variables = useVariables(service.id, envId)
-  // Edits not saved yet, by path; a removed file is null.
-  const [edits, setEdits] = useState<Record<string, string | null>>({})
-  const [added, setAdded] = useState<string[]>([])
-  const [open, setOpen] = useState<string>()
-  const [adding, setAdding] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const cfg = ctx.node.config
-  // Only a function that answers HTTP can be sent a request; a cron or worker runs on its own.
-  const answers = !cfg.deploy.cronSchedule && cfg.source.mode !== 'worker'
-  const running = ctx.node.deployment?.status === 'active'
-
-  const saved = useMemo(() => code.data?.files ?? [], [code.data])
-  // A folder of a repository: read here, changed there (ADR 0067).
-  const fromRepo = !!code.data?.repo
-  const files: CodeFile[] = useMemo(() => {
-    const out = saved.filter((f) => edits[f.path] !== null).map((f) => ({ path: f.path, content: edits[f.path] ?? f.content }))
-    for (const p of added) if (edits[p] != null && !out.some((f) => f.path === p)) out.push({ path: p, content: edits[p] ?? '' })
-    return out
-  }, [saved, edits, added])
-  const changed = (p: string) => {
-    const before = saved.find((f) => f.path === p)
-    return edits[p] !== undefined && edits[p] !== before?.content
+  const failure = useFailure(code)
+  if (failure) return <PageError className="h-full" title="The code could not be read" message={errorMessage(failure)} onRetry={() => void code.refetch()} />
+  if (!code.data) {
+    return (
+      <div role="status" aria-label="Loading" className="h-full pt-15">
+        <Waiting />
+      </div>
+    )
   }
-  const dirty = files.some((f) => changed(f.path)) || saved.some((f) => edits[f.path] === null)
-  const entry = files.find((f) => ENTRIES.includes(f.path))?.path
-  const shown = files.find((f) => f.path === open)?.path ?? entry ?? files[0]?.path
+  return <Desk key={`${service.id}:${envId}`} ctx={ctx} code={code.data} />
+}
+
+function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
+  const { service, config, deployment } = ctx.node
+  const envId = ctx.environment.id
+  const key = `${service.id}:${envId}`
+  const qc = useQueryClient()
+  const variables = useVariables(service.id, envId)
+  const canDeploy = useCanDeploy(ctx.projectId)
+  // A folder of a repository is read here and changed there.
+  const mayWrite = canDeploy && !code.repo
+  const edits = useDraft(key)
+  const files = useMemo(() => withEdits(code.files, edits), [code.files, edits])
+  const changed = useMemo(() => Object.keys(realEdits(code.files, edits)), [code.files, edits])
+  const entry = entryOf(files)
+  const [open, setOpen] = useKept<string | undefined>(`code.open:${key}`, undefined)
+  const shown = files.find((f) => f.path === open) ?? files[0]
+  const [testing, setTesting] = useKept(`code.test:${key}`, false)
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null)
+  const editor = useRef<CodeEditorHandle>(null)
+  const testButton = useRef<HTMLButtonElement>(null)
+  const flight = useFlight(ctx, changed.length > 0)
+  // Only a function that answers requests can be sent one; a cron or a worker runs on its own.
+  const answers = canDeploy && !config.deploy.cronSchedule && config.source.mode !== 'worker'
 
   const names = useMemo(() => {
     const v = variables.data
@@ -67,139 +80,172 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
     return v ? [...new Set([...v.variables.map((x) => x.key).sort(), ...[...v.provided].sort()])] : []
   }, [variables.data])
 
-  const deploy = useMutation({
-    mutationFn: async () => {
-      const saved = await api.putFunctionCode(service.id, envId, { files })
-      // The saved files are what the editor shows next, before the edits that made them go.
-      qc.setQueryData(keys.functionCode(service.id, envId), saved)
-      await api.deploy(service.id, envId)
-    },
-    onSuccess: () => {
-      setEdits({})
-      setAdded([])
-      void qc.invalidateQueries({ queryKey: keys.projectCanvases(ctx.projectId) })
-      toast.success(`Deploying ${service.name}`)
+  const put = (change: Record<string, string | null | undefined>) => {
+    const next = { ...draftOf(key), ...change }
+    setDraft(key, realEdits(code.files, Object.fromEntries(Object.entries(next).filter((e): e is [string, string | null] => e[1] !== undefined))))
+  }
+
+  const deploy = useDeploy(ctx.projectId, envId)
+  const save = useMutation({
+    mutationFn: async (written: CodeFile[]) => {
+      if (changed.length > 0) {
+        const saved = await api.putFunctionCode(service.id, envId, { files: written })
+        qc.setQueryData(keys.functionCode(service.id, envId), saved)
+        // What was typed in the meantime is not in it, and waits for the next.
+        setDraft(key, realEdits(saved.files, draftOf(key)))
+      }
+      await deploy.mutateAsync(service.id)
     },
   })
-  const save = () => {
-    if (!fromRepo && !deploy.isPending && (dirty || !ctx.node.deployment)) deploy.mutate()
+  const unborn = mayWrite && !deployment && files.length > 0
+  const run = () => {
+    if (mayWrite && !save.isPending && (changed.length > 0 || unborn)) save.mutate(files)
   }
 
-  if (code.isPending) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Spinner />
-      </div>
-    )
-  }
-  if (code.isError) return <ErrorState message={errorMessage(code.error)} onRetry={() => void code.refetch()} />
+  // The keys of an editor work wherever the cursor is, before the browser takes them.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (overlayOpen() || e.altKey) return
+    const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+    const act =
+      mod && !e.shiftKey && e.key === 's'
+        ? run
+        : mod && !e.shiftKey && e.key === 'f'
+          ? () => editor.current?.find()
+          : e.key === 'Enter' && e.shiftKey && !mod && changed.length > 0 && !isTypingTarget(e.target)
+            ? run
+            : undefined
+    if (!act) return
+    e.preventDefault()
+    e.stopPropagation()
+    act()
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
+  }, [])
 
-  const remove = (p: string) => {
-    setEdits((e) => ({ ...e, [p]: null }))
-    setAdded((a) => a.filter((x) => x !== p))
-    if (open === p) setOpen(undefined)
+  const discard = () => {
+    const dropped = draftOf(key)
+    setDraft(key, {})
+    toast('Changes discarded', { action: { label: 'Put Back', onClick: () => setDraft(key, dropped) } })
   }
+  const remove = ({ path, content }: CodeFile) => {
+    put({ [path]: null })
+    toast(`${path} removed`, { action: { label: 'Put Back', onClick: () => put({ [path]: content }) } })
+  }
+
+  const folder = code.repo ? repoFolder(code.repo, code.rootDir, code.commit) : undefined
+  const column = files.length > FEW
+  const ownFile = mayWrite && shown && shown.path !== entry
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-border pr-3 pl-2 sm:pr-5">
-        {/* The files, as tabs: the open one underlined; what is not deployed marked with a dot. */}
-        <div className="flex min-w-0 flex-1 items-center overflow-x-auto" role="tablist" aria-label="Files">
-          {files.map((f) => (
-            <div key={f.path} className="group relative flex shrink-0 items-center">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={f.path === shown}
-                onClick={() => setOpen(f.path)}
-                className={cn(
-                  'flex h-10 items-center gap-1.5 px-3 font-mono text-caption transition-colors',
-                  f.path === shown ? 'text-fg shadow-[inset_0_-2px_0_var(--fg)]' : 'text-fg-muted hover:text-fg',
+    <div className="relative flex h-full min-h-0">
+      <div className={cn('grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[60px_minmax(0,1fr)] sm:[--code-margin:20px]', column && 'md:grid-cols-[232px_minmax(0,1fr)] md:[--code-margin:0px]')}>
+        <FileNames files={files} open={shown?.path} changed={changed} column={column} onOpen={setOpen} />
+        <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2 justify-self-end pr-5 pl-3">
+          {folder &&
+            (folder.url ? (
+              <a href={folder.url} target="_blank" rel="noreferrer noopener" title="A push to the repository changes these files" className="mr-2 truncate text-body text-fg-muted transition-colors hover:text-fg max-md:hidden">
+                {folder.label}
+              </a>
+            ) : (
+              <span className="mr-2 truncate text-body text-fg-muted max-md:hidden">{folder.label}</span>
+            ))}
+          {answers && (deployment || flight.d) && !testing && (
+            <Button ref={testButton} onClick={() => setTesting(true)}>
+              Test
+            </Button>
+          )}
+          {files.length > 0 && (
+            <MenuRoot>
+              <MenuTrigger asChild>
+                <IconButton label="More" tooltip={false} className="bg-surface-2 hover:bg-surface-3">
+                  <Ellipsis className="size-[18px]" />
+                </IconButton>
+              </MenuTrigger>
+              <MenuContent align="end">
+                {mayWrite && (
+                  <MenuItem icon={<FilePlus2 />} onSelect={() => setNaming('new')}>
+                    Add File…
+                  </MenuItem>
                 )}
-              >
-                {f.path}
-                {changed(f.path) && <span aria-label="Not deployed" className="size-1.5 rounded-full bg-change" />}
-              </button>
-              {f.path !== entry && !fromRepo && (
-                <button
-                  type="button"
-                  aria-label={`Remove ${f.path}`}
-                  onClick={() => remove(f.path)}
-                  className="-ml-2 mr-1 hidden size-5 items-center justify-center rounded-xs text-fg-subtle hover:bg-surface-3 hover:text-fg group-hover:flex"
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </div>
-          ))}
-          {!fromRepo && (
-            <IconButton size="sm" label="Add a file" onClick={() => setAdding(true)} className="ml-1 shrink-0">
-              <FilePlus2 className="size-3.5" />
-            </IconButton>
+                <MenuItem icon={<Search />} onSelect={() => requestAnimationFrame(() => editor.current?.find())}>
+                  Search
+                </MenuItem>
+                {folder?.url && (
+                  <MenuItem icon={<ExternalLink />} onSelect={() => window.open(folder.url, '_blank', 'noopener')}>
+                    Open Repository
+                  </MenuItem>
+                )}
+                {ownFile && (
+                  <>
+                    <MenuItem icon={<Pencil />} onSelect={() => setNaming('rename')}>
+                      Rename {nameOf(shown.path)}…
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem icon={<Trash2 />} danger onSelect={() => remove(shown)}>
+                      Remove {nameOf(shown.path)}
+                    </MenuItem>
+                  </>
+                )}
+              </MenuContent>
+            </MenuRoot>
           )}
         </div>
-        {answers && (
-          <Button size="sm" variant="ghost" icon={<FlaskConical className="size-3.5" />} aria-pressed={testing} onClick={() => setTesting((v) => !v)}>
-            Test
-          </Button>
-        )}
-        <span className="hidden shrink-0 text-caption text-fg-subtle sm:inline">
-          {RUNTIME_NAMES[code.data.runtime] ?? code.data.runtime} {code.data.runtimeVersion.replace(/-\d+$/, '')}
-        </span>
-        {fromRepo ? (
-          <span className="hidden min-w-0 shrink truncate text-caption text-fg-muted sm:inline" title="Change the files in the repository: a push deploys them.">
-            {code.data.repo}
-            {code.data.rootDir ? `/${code.data.rootDir}` : ''}
-            {code.data.commit ? ` · ${code.data.commit.slice(0, 7)}` : ''}
-          </span>
-        ) : (
-          <Tooltip content={`Save and deploy · ${modKey}S`}>
-            <span>
-              <Button size="sm" variant="primary" loading={deploy.isPending} disabled={!dirty && !!ctx.node.deployment} onClick={save}>
-                Deploy
-              </Button>
-            </span>
-          </Tooltip>
-        )}
-      </div>
-      <div className={cn('min-h-0 flex-1 bg-bg-subtle', testing && answers && 'border-b border-border')}>
-        {shown ? (
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center">
-                <Spinner />
-              </div>
-            }
-          >
-            <CodeEditor
-              path={shown}
-              value={files.find((f) => f.path === shown)?.content ?? ''}
-              onChange={(p, v) => setEdits((e) => ({ ...e, [p]: v }))}
-              onSave={save}
-              variables={names}
-              readOnly={fromRepo}
+        <div className={cn('col-span-2 row-start-2 min-h-0', column && 'md:col-span-1 md:col-start-2')}>
+          {shown ? (
+            <Suspense fallback={<Waiting />}>
+              <CodeEditor ref={editor} path={shown.path} value={shown.content} onChange={(path, content) => put({ [path]: content })} variables={names} readOnly={!mayWrite} />
+            </Suspense>
+          ) : (
+            <EmptyState
+              className="h-full"
+              title={code.repo ? 'Its files show here once it is deployed' : 'No files yet'}
+              action={
+                code.repo
+                  ? canDeploy && !flight.d && (
+                      <Button variant="primary" loading={deploy.isPending} onClick={() => deploy.mutate(service.id)}>
+                        Deploy
+                      </Button>
+                    )
+                  : mayWrite && (
+                      <Button variant="primary" onClick={() => setNaming('new')}>
+                        Add File
+                      </Button>
+                    )
+              }
             />
-          </Suspense>
-        ) : (
-          <p className="p-6 text-body text-fg-muted">{fromRepo ? 'Its files show here once it deploys.' : 'No files yet.'}</p>
-        )}
+          )}
+        </div>
       </div>
       {testing && answers && (
-        <div className="h-[clamp(200px,34%,360px)] shrink-0">
-          <TestPanel serviceId={service.id} environmentId={envId} running={running} />
-        </div>
+        <TestPanel
+          ctx={ctx}
+          flight={flight}
+          edited={changed.length > 0}
+          files={files.map((f) => f.path)}
+          onPlace={(p) => {
+            setOpen(p.path)
+            requestAnimationFrame(() => editor.current?.go(p.line, p.column))
+          }}
+          onClose={() => {
+            setTesting(false)
+            requestAnimationFrame(() => testButton.current?.focus())
+          }}
+        />
       )}
-      <DialogRoot open={adding} onOpenChange={setAdding}>
-        {adding && (
-          <DialogContent title="Add a file">
-            <AddFileForm
+      <CodePill ctx={ctx} flight={flight} changed={changed.length} unborn={unborn} saving={save.isPending} onDeploy={run} onDiscard={discard} />
+      <DialogRoot open={!!naming} onOpenChange={(o) => !o && setNaming(null)}>
+        {naming && (
+          <DialogContent title={naming === 'new' ? 'Add File' : `Rename ${nameOf(shown.path)}`}>
+            <NameForm
+              from={naming === 'rename' ? shown.path : undefined}
               taken={files.map((f) => f.path)}
-              onCancel={() => setAdding(false)}
-              onAdd={(p) => {
-                setEdits((e) => ({ ...e, [p]: '' }))
-                setAdded((a) => [...a, p])
-                setOpen(p)
-                setAdding(false)
+              onCancel={() => setNaming(null)}
+              onName={(path) => {
+                put(naming === 'rename' ? { [shown.path]: null, [path]: shown.content } : { [path]: '' })
+                setOpen(path)
+                setNaming(null)
               }}
             />
           </DialogContent>
@@ -209,31 +255,90 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   )
 }
 
-function AddFileForm({ taken, onAdd, onCancel }: { taken: string[]; onAdd: (path: string) => void; onCancel: () => void }) {
-  const [path, setPath] = useState('')
-  const p = path.trim().replace(/^\.?\/+/, '')
-  const problem = !p
-    ? ''
-    : taken.some((t) => t.toLowerCase() === p.toLowerCase())
-      ? 'There is a file with this name.'
-      : !/^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*){0,3}$/.test(p)
-        ? 'Letters, digits, . _ and -, with / between folders.'
-        : ''
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+
+/** The files: one is a name, a few stand in a line, many in a column by their folders. */
+function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]; open: string | undefined; changed: string[]; column: boolean; onOpen: (path: string) => void }) {
+  const list = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [open])
+  if (files.length < 2) return <h2 className="self-center truncate pl-5 text-body font-medium sm:pl-15">{files[0]?.path}</h2>
+  const folders = new Map<string, CodeFile[]>()
+  for (const f of files) folders.set(folderOf(f.path), [...(folders.get(folderOf(f.path)) ?? []), f])
+  return (
+    <nav
+      ref={list}
+      aria-label="Files"
+      className={cn(
+        'col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain pr-3 pl-1.5 [scrollbar-width:none] sm:pl-[46px]',
+        column && 'md:row-span-2 md:flex-col md:items-stretch md:overflow-y-auto md:pt-3 md:pb-(--foot) md:pl-5',
+      )}
+    >
+      {[...folders.keys()].sort().map((folder) => (
+        <div key={folder} role="group" aria-label={folder || undefined} className={cn('contents', column && 'md:flex md:shrink-0 md:flex-col md:gap-0.5 md:not-last:pb-4')}>
+          {column && folder && <h3 className="truncate px-3.5 pb-1 text-caption text-fg-subtle max-md:hidden">{folder}</h3>}
+          {folders.get(folder)!.map(({ path }) => (
+            <button
+              key={path}
+              type="button"
+              title={path}
+              aria-current={path === open ? 'true' : undefined}
+              onClick={() => onOpen(path)}
+              className={cn(
+                'flex h-9 max-w-72 shrink-0 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
+                column && 'md:max-w-none',
+                path === open ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
+              )}
+            >
+              <span className="flex min-w-0">
+                {folder && <span className={cn('truncate font-normal text-fg-subtle', column && 'md:hidden')}>{folder}/</span>}
+                <span className={cn('truncate', folder && 'max-w-[85%] shrink-0', column && 'md:max-w-none md:shrink')}>{nameOf(path)}</span>
+              </span>
+              {changed.includes(path) && <span role="img" aria-label="Changed" className={cn('size-2 shrink-0 rounded-full bg-change', column && 'md:ml-auto')} />}
+            </button>
+          ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+/** The shape of code, where the code will stand. */
+function Waiting() {
+  return (
+    <div className="flex animate-appear flex-col pt-1 pl-5 sm:pl-15">
+      {['w-56', 'w-24', 'ml-4 w-72', 'ml-8 w-48', 'ml-8 w-80', 'ml-12 w-64', 'ml-8 w-10', 'ml-8 w-56', 'ml-4 w-10', 'w-6'].map((w, i) => (
+        <span key={i} className="flex h-[21.45px] items-center">
+          <Skeleton className={cn('h-2.5', w)} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function NameForm({ from, taken, onName, onCancel }: { from?: string; taken: string[]; onName: (path: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(from ?? '')
+  const path = text.trim().replace(/^\.?\/+/, '')
+  const problem = path && path !== from ? pathProblem(path, taken.filter((t) => t !== from)) : ''
+  // While a name is being typed it may end with the / of its folder.
+  const typing = path.endsWith('/') && !pathProblem(path.slice(0, -1), [])
   const go = (e: FormEvent) => {
     e.preventDefault()
-    if (p && !problem) onAdd(p)
+    if (path && path !== from && !problem) onName(path)
   }
   return (
-    <form onSubmit={go} className="flex flex-col gap-5">
-      <Field label="Path" htmlFor="fn-path" error={problem}>
-        <Input id="fn-path" autoFocus value={path} onChange={(e) => setPath(e.target.value)} placeholder="lib/db.ts" className="font-mono" />
+    <form onSubmit={go} className="flex flex-col gap-6">
+      <Field label="Name" htmlFor="file-name" error={typing ? undefined : problem}>
+        <Input id="file-name" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!problem && !typing} placeholder="lib/db.ts" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="font-mono" />
       </Field>
       <DialogFooter>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" disabled={!p || !!problem}>
-          Add File
+        <Button type="submit" variant="primary" disabled={!path || path === from || !!problem}>
+          {from ? 'Rename' : 'Add File'}
         </Button>
       </DialogFooter>
     </form>

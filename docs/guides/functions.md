@@ -10,7 +10,7 @@ variables, the private network, logs, metrics, cron, rollbacks, change sets, env
 
 - **Dashboard:** on a project's canvas, **Add → A Function**. Pick the runtime and what it starts
   as (an HTTP API, a webhook receiver or a cron job); it is created from that starter, deployed,
-  given a domain when it answers HTTP, and opens on its **Code** tab.
+  given a domain when it answers HTTP, and opens on its **Code**.
 - **CLI:** `servera functions new hello --runtime bun` creates it, writes its files to `./hello`
   and deploys it.
 - **MCP:** `create-function`, with files or a starter.
@@ -56,7 +56,8 @@ A function's files can be a folder of a Git repository instead: **Add → A Func
 repository**, with the repository and the folder (`functions/hello`). Each deployment fetches the
 folder at its commit, and a push to the branch deploys it again, as a repository's service does,
 with its check on GitHub. Hidden files (`.env` included) and installed packages are left out. Its
-Code tab shows the files read-only, with the commit; change them in the repository.
+**Code** shows the files as they were deployed, to read; the folder's name beside **Test** opens them
+in the repository, where they are changed.
 
 ## How it runs
 
@@ -69,14 +70,22 @@ function that needs a disk mounts a [volume](volumes.md) like any service.
 Packages are cached per project on each server: a project's prepares reuse what it downloaded
 before, and a running function sees no cache at all.
 
-## Code tab
+## Code
 
-The **Code** tab lists the function's files as tabs; **+** adds a file, and a file not deployed yet
-is marked with a dot. **⌘S** (Ctrl+S) saves the files and deploys them. Typing `process.env.`,
-`Bun.env.` or `os.environ.get("` offers the function's variables.
+A function's **Code** is an editor with its files: in a line above it, or in a column beside it when
+there are many. The **⋯** menu adds a file, renames or removes the open one and searches it
+(**⌘F**, which also replaces). Typing `process.env.`, `Bun.env.` or `os.environ.get("` offers the
+function's variables.
 
-**Test** sends a request to the running function, without a domain, and shows its status, how long
-it took and the body. It is there for a function that answers requests.
+What you change waits at the foot of the window until **Deploy** (**⌘S**, Ctrl+S on Windows and
+Linux) saves it and makes it live; **Discard** takes it back. Until then it is only in this window,
+also while you look at other pages. The same place then says how the deployment goes, with its log a
+press away.
+
+**Test** sends the function a request without a domain, and shows the answer and what the function
+printed for it. In a stack trace, a line of your own files leads to that line. **⌘↵** sends the
+request again from anywhere in the editor. One sent while a deployment is on its way waits for it, so
+the new code answers. A function that rests is started for it, as for any request.
 
 ## Triggers
 

@@ -1,4 +1,5 @@
 // The exec WebSocket's protocol (internal/server/exec.go), shared by the terminal and its tests.
+import { sentence } from '@/lib/format'
 
 export type TerminalMode = 'shell' | 'db'
 
@@ -64,8 +65,6 @@ export function endLine(end: End, name: string, now: { running: boolean; replace
   if (end.by === 'loss') return 'The connection was lost'
   return end.code === 0 ? 'The session ended' : `The session ended with exit code ${end.code}`
 }
-
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * Why the server refused a session. A browser cannot read what a WebSocket was answered, but the same

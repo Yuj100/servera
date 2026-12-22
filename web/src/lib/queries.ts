@@ -27,6 +27,8 @@ export const keys = {
   functionRuntimes: ['functions', 'runtimes'] as const,
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
+  /** What a function printed for the request that was sent at this moment. */
+  functionTest: (serviceId: string, environmentId: string, sentAt: number) => ['functions', 'test', serviceId, environmentId, sentAt] as const,
   deleted: ['deleted'] as const,
   needs: ['needs'] as const,
   templates: ['templates'] as const,

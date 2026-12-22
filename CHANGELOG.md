@@ -107,6 +107,8 @@ How to write an entry:
 
 ### Fixed
 
+- Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
+  off, and two settings of a service that change at the same moment both stay.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.

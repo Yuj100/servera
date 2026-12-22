@@ -8,7 +8,7 @@ import type { DBFilter } from '@/lib/types'
 import type { Kind } from './columns'
 import { conditions, conditionWord, needsValue, type Op, type Sort } from './filters'
 
-/** What a column's name opens: what it is, its order, and the rows to look for in it. */
+/** What a column's name opens: what holds for it, its order, and the rows to look for in it. */
 export function ColumnMenu({
   facts,
   name,
@@ -18,8 +18,8 @@ export function ColumnMenu({
   onSort,
   onFilter,
 }: {
-  /** Its whole type, and what holds for it: "bigint · primary key". */
-  facts?: ReactNode
+  /** "Primary key", "Not NULL · default now()". */
+  facts?: string
   name: string
   kind: Kind
   choices?: string[]
@@ -149,7 +149,7 @@ export function Token({ what = 'filter', name, condition, value, onRemove, form 
     <span className="flex h-9 shrink-0 items-center rounded-full bg-surface-2 pr-1 text-caption">
       <PopoverRoot open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button type="button" aria-label={`Change ${what}: ${text}`} className="flex h-9 max-w-72 items-center gap-1.5 rounded-full pr-1 pl-3.5">
+          <button type="button" aria-label={`Change ${what}: ${text}`} className="flex h-9 max-w-72 items-baseline gap-1.5 rounded-full pr-1 pl-3.5 leading-9">
             <span className="shrink-0 font-medium">{name}</span>
             <span className="shrink-0 text-fg-muted">{condition}</span>
             {value !== undefined && <span className="truncate font-mono">{value === '' ? '""' : value}</span>}

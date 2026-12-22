@@ -105,13 +105,13 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
     next === 'open' ? (
       <LinkButton href={domainHref(domain!)}>Open</LinkButton>
     ) : !actions.canDeploy || problem || !next ? null : next === 'cancel' ? (
-      <Button loading={actions.pending.cancel} onClick={() => actions.cancel(d)}>
+      <Next is={next} loading={actions.pending.cancel} onPress={() => actions.cancel(d)}>
         Cancel
-      </Button>
+      </Next>
     ) : (
-      <Button loading={actions.pending.again} onClick={() => (next === 'putBack' ? actions.putBack(d) : actions.redeploy(d))}>
+      <Next is={next} loading={actions.pending.again} onPress={() => (next === 'putBack' ? actions.putBack(d) : actions.redeploy(d))}>
         {next === 'putBack' ? 'Put This One Back' : actions.againLabel(d)}
-      </Button>
+      </Next>
     )
   const menu = (
     <MenuRoot>
@@ -192,6 +192,22 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
       <SettingsDialog open={settings} onOpenChange={setSettings} then={d.config} now={ctx.node.config} />
       {actions.dialogs}
     </Closer>
+  )
+}
+
+/**
+ * A press can put the opposite in its own place, Cancel where Redeploy was: the second half of a double
+ * click is not meant for that one.
+ */
+function Next({ is, loading, onPress, children }: { is: string; loading: boolean; onPress: () => void; children: ReactNode }) {
+  const since = useRef(0)
+  useEffect(() => {
+    since.current = Date.now()
+  }, [is])
+  return (
+    <Button loading={loading} onClick={() => Date.now() - since.current > 600 && onPress()}>
+      {children}
+    </Button>
   )
 }
 

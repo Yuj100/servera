@@ -638,7 +638,7 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 		return
 	}
 	if update != "" {
-		if err := s.takeUpdatedImage(ctx, sv, envID, inst, update, by); err != nil {
+		if err := s.takeUpdatedImage(ctx, sv, envID, update, by); err != nil {
 			failed("Taking this release's image failed: " + err.Error())
 			return
 		}

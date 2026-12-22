@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1434,6 +1435,36 @@ func (s *Store) UpdateInstanceConfig(ctx context.Context, serviceID, envID uuid.
 	return err
 }
 
+// ChangeInstanceConfig changes some of a service's settings and leaves the rest as they are at that
+// moment: it reads, changes and saves them in one go, so that two changes at once both stay. It
+// returns the settings as saved; an error from change saves nothing.
+func (s *Store) ChangeInstanceConfig(ctx context.Context, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
+	var cfg model.ServiceConfig
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
+			return mapErr(err)
+		}
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return err
+		}
+		before, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if err := change(&cfg); err != nil {
+			return err
+		}
+		next, err := json.Marshal(cfg)
+		if err != nil || bytes.Equal(before, next) {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
+		return err
+	})
+	return cfg, err
+}
+
 func (s *Store) SetInstanceNode(ctx context.Context, serviceID, envID, nodeID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `UPDATE service_instances SET node_id=$3 WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, nodeID)
 	return err
@@ -2481,6 +2512,18 @@ func (s *Store) GetWALShipping(ctx context.Context, serviceID, envID uuid.UUID) 
 func (s *Store) FinishBackup(ctx context.Context, id uuid.UUID, status, detail, location, sha string, size int64) error {
 	_, err := s.db.Exec(ctx, `UPDATE backups SET status=$2, status_detail=$3, location=$4, sha256=$5, size_bytes=$6, finished_at=now() WHERE id=$1`,
 		id, status, detail, location, sha, size)
+	return err
+}
+
+// InterruptBackups closes what a control plane that stopped left open. A backup nobody recorded the
+// end of cannot be restored, so it failed; a test restore without an end tested nothing, and the
+// next one is due as if it had not been.
+func (s *Store) InterruptBackups(ctx context.Context) error {
+	if _, err := s.db.Exec(ctx, `UPDATE backups SET status='failed', finished_at=now(),
+		status_detail='Servera restarted while it was being made' WHERE status IN ('pending','running')`); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `DELETE FROM restore_drills WHERE status='running'`)
 	return err
 }
 

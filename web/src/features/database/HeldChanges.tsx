@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { DrawnCheck } from '@/components/ui/DoneButton'
 import { Spinner } from '@/components/ui/Spinner'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
+import { useFlash } from '@/lib/motion'
 import { overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
 import { changesPill } from '../project/changesPill'
@@ -39,23 +41,28 @@ export function HeldChanges({
   const tables = Object.keys(edits)
   // Why these changes were refused: once one of them is another, it says nothing any more.
   const [refused, setRefused] = useState<{ edits: Edits; error: unknown }>()
+  const [said, flash] = useFlash()
   const apply = useMutation({
     meta: { silent: true },
+    onMutate: () => Date.now(),
     mutationFn: async () => {
       let done = 0
       for (const [table, t] of Object.entries(now())) {
         if (countEdits(t) > MOST) throw new Error(`Apply at most ${MOST} changes to a ${what} at once${what === 'table' ? `: ${table.replace(/^public\./, '')} has ${countEdits(t)}` : ''}.`)
         done += await write(table, t)
-        // Until the new values are here these stay: the old ones would show in between.
-        await qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
+        // Until its new values are here these stay: the old ones would show in between.
+        const own = what === 'table' ? table : table.split(' ')[1]
+        await qc.invalidateQueries({ queryKey: keys.database(serviceId, envId), predicate: (q) => q.queryKey.includes(own) })
         applied(table, t)
       }
       return done
     },
-    onSuccess: (done) => toast.success(done === 1 ? '1 change applied' : `${pluralize(done, 'change')} applied`),
+    onSuccess: () => flash(),
     onError: (error) => setRefused({ edits: now(), error }),
+    // Then what else a change may reach: other tables, the counts and the sizes.
+    onSettled: (_done, _error, _none, began) => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId), predicate: (q) => q.state.dataUpdatedAt < began! }),
   })
-  const { mutate, isPending } = apply
+  const { mutate, isPending, data: done = 0 } = apply
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -74,7 +81,16 @@ export function HeldChanges({
     return () => window.removeEventListener('keydown', onKey)
   }, [now, isPending, mutate, undo])
 
-  if (n === 0) return null
+  if (n === 0) {
+    if (!said) return null
+    // It answers where Apply was pressed.
+    return (
+      <div role="status" className={cn(changesPill, 'min-h-11 pr-5', raised && '-translate-y-14')}>
+        <DrawnCheck className="mr-1 text-success" />
+        <span className="font-semibold whitespace-nowrap">{pluralize(done, 'change')} applied</span>
+      </div>
+    )
+  }
   const button = 'inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-body font-medium transition-colors disabled:opacity-60'
   return (
     <div role="status" className={cn(changesPill, raised && '-translate-y-14')}>
@@ -85,7 +101,8 @@ export function HeldChanges({
         {pluralize(n, 'change')}
         {tables.length > 1 && <span className="font-normal text-fg-muted"> in {tables.length} {what}s</span>}
       </span>
-      <span className="ml-3 flex shrink-0 items-center gap-1">
+      {/* The keyboard stays with the rows; a value that is still being typed is kept by leaving it. */}
+      <span className="ml-3 flex shrink-0 items-center gap-1" onMouseDown={(e) => !document.activeElement?.matches('textarea, input') && e.preventDefault()}>
         <button
           type="button"
           disabled={isPending}

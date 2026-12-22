@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { checkEmail, checkNewEmail, checkNewPassword, isAway, fullSentence, resetCommand, terminalCode, troubleOf } from './words'
+import { checkEmail, checkNewEmail, checkNewPassword, fullSentence, resetCommand, terminalCode, troubleOf } from './words'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -25,12 +25,6 @@ test('what no field is about stands under the form', () => {
   expect(at(500, 'the database did not answer in time')).toEqual({ text: 'The database did not answer in time.' })
   expect(at(502, 'Request failed (502)').text).toBe('Cannot reach Servera. Try again in a moment.')
   expect(troubleOf(new Error('allow cookies'))).toEqual({ text: 'Allow cookies.' })
-})
-
-test('only silence counts as away', () => {
-  expect([0, 502, 503, 504].every((status) => isAway(new ApiError(status, '')))).toBe(true)
-  expect(isAway(new ApiError(500, 'the database did not answer in time'))).toBe(false)
-  expect(isAway(new Error('Cannot read properties of undefined'))).toBe(false)
 })
 
 test('without a network it is the device that is named, except where Servera runs on it', () => {

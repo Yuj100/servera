@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActionRow, Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { Choice } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -156,7 +156,7 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
                 }
               />
             ))}
-            {list.length > shown && <ActionRow onPress={() => setShown((n) => n + 20)}>Show {Math.min(20, list.length - shown)} More</ActionRow>}
+            <ShowMore left={Math.min(20, list.length - shown)} onPress={() => setShown((n) => n + 20)} />
           </div>
         )}
         <DialogFooter>

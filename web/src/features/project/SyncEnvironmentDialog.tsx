@@ -71,7 +71,7 @@ function Source({ sources, source, onChange }: { sources: Environment[]; source:
         <span className="min-w-0 truncate">{shortName(source)}</span>
         <ChevronDown className="size-4 shrink-0 text-fg-subtle transition-colors group-hover:text-fg group-data-[state=open]:text-fg" aria-hidden />
       </MenuTrigger>
-      <MenuContent align="start" className="max-h-(--radix-dropdown-menu-content-available-height) max-w-80 overflow-y-auto">
+      <MenuContent align="start" className="max-w-80">
         <MenuChoices value={source.id} onChange={onChange}>
           {sources.map((e) => (
             <MenuChoice key={e.id} value={e.id}>

@@ -8,7 +8,7 @@ import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
@@ -45,7 +45,7 @@ export function NotificationsSection() {
   })
 
   if (data.isPending) return <SkeletonRows rows={3} mark />
-  if (data.isError) return <PageError message={errorMessage(data.error)} onRetry={() => void data.refetch()} />
+  if (data.isError) return <PageError error={data.error} onRetry={() => void data.refetch()} />
   const d = data.data
 
   const add = () => openDialog(null)

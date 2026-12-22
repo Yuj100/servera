@@ -1,5 +1,5 @@
-import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Outlet, useNavigate } from '@tanstack/react-router'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
@@ -9,8 +9,10 @@ import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
 import { useLiveChanges } from '@/lib/liveChanges'
 import { isTypingTarget } from '@/lib/platform'
+import { useShown } from './useShown'
 import { HomeBar } from './HomeBar'
 import { ProjectBar } from './ProjectBar'
+import type { ProjectSearch } from './router'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
@@ -32,12 +34,12 @@ export function AppShell() {
   // A dialog stays once it was opened, so that it can leave the way it came.
   const [opened, setOpened] = useState<Layer[]>(['search'])
   const navigate = useNavigate()
-  const location = useRouterState({ select: (s) => s.location })
-  const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
+  const { pathname, search } = useShown()
+  const projectId = /^\/projects\/([^/]+)/.exec(pathname)?.[1]
   // A project's map fills the window and lies under the bar; every other page begins below it.
-  const map = /^\/projects\/[^/]+\/?$/.test(location.pathname)
-  const servers = location.pathname.startsWith('/servers')
-  const environmentId = (location.search as { env?: string }).env
+  const map = /^\/projects\/[^/]+\/?$/.test(pathname)
+  const servers = pathname.startsWith('/servers')
+  const { env: environmentId, service, volume, tab } = search as ProjectSearch
   useLiveChanges()
   useDeletedNews()
   useJoinedNote()
@@ -70,6 +72,17 @@ export function AppShell() {
     setOver(projectId)
     setLayer(null)
   }
+  // The keyboard follows to the place that was gone to: what had it is in the bar, or gone.
+  const main = useRef<HTMLElement>(null)
+  const place = [pathname, service, volume, tab].join(' ')
+  const was = useRef(place)
+  useEffect(() => {
+    if (was.current === place) return
+    was.current = place
+    const at = document.activeElement
+    if (!at || at === document.body || at.closest('header, .at-foot')) main.current?.focus({ preventScroll: true })
+  }, [place])
+
   // Add is read and put in place once the page is there: it opens at once, and gets the first letter typed.
   useEffect(() => {
     const timer = setTimeout(() => void readAdd().then(() => setOpened(withLayer('add')), () => {}), 1500)
@@ -109,10 +122,10 @@ export function AppShell() {
         Skip to content
       </a>
       <div className="relative h-full overflow-hidden bg-bg">
-        <main id="main" className={cn('absolute inset-x-0 bottom-0', map ? 'top-0' : 'top-14')}>
+        {projectId ? <ProjectBar projectId={projectId} /> : <HomeBar />}
+        <main ref={main} id="main" tabIndex={-1} className={cn('absolute inset-x-0 bottom-0 outline-none', map ? 'top-0' : 'top-14')}>
           <Outlet />
         </main>
-        {projectId ? <ProjectBar projectId={projectId} /> : <HomeBar />}
         <WindowDrop projectId={projectId} />
       </div>
       <Suspense>

@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { goThrough } from '@/features/auth/door'
-import { isAway, isOffline, OFFLINE, fullSentence } from '@/features/auth/words'
+import { OFFLINE, fullSentence } from '@/features/auth/words'
 import { api, errorMessage, isApiError } from '@/lib/api'
+import { isAway, isOffline } from '@/lib/away'
 
 export function NotFound() {
   return (

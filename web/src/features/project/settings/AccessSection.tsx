@@ -7,7 +7,6 @@ import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { MenuFacts } from '@/features/settings/MenuFacts'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
 import { absoluteTime, relativeTime } from '@/lib/format'
@@ -28,7 +27,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const making = useDialog()
   const revoking = useDialog<TokenRow>()
   const revoke = useRevokeToken()
-  if (error && !data) return <PageError message={errorMessage(error)} onRetry={() => void refetch()} />
+  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
   if (!data) return <SkeletonRows rows={3} />
 
   const rows = tokensOf(data, projectId, now)

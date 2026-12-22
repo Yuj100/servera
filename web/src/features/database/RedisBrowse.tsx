@@ -74,13 +74,13 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
   }
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
 
-  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={refusal(found.error)} onRetry={() => void found.refetch()} />
+  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" error={found.error} message={refusal(found.error)} onRetry={() => void found.refetch()} />
   const n = pattern === '*' ? total : all.length
   const words = n > 0 && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
   return (
     <>
       <TopLine>
-        {narrow && open !== undefined && <BackLine label="Keys" name={open} onBack={() => place.go({ view: 'browse' })} />}
+        {narrow && open !== undefined && <BackLine name={open} onBack={() => place.go({ view: 'browse' })} />}
         <span className="min-w-0 flex-1" />
         {!(narrow && open !== undefined) && (
           <>

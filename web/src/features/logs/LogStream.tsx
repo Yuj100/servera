@@ -283,5 +283,5 @@ export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: (
   if (onClear && isApiError(error) && error.status >= 400 && error.status < 500) {
     return <EmptyState className="flex-1 pb-(--foot)" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
   }
-  return <PageError className="flex-1 pb-(--foot)" message={errorMessage(error)} onRetry={onRetry} />
+  return <PageError className="flex-1 pb-(--foot)" error={error} onRetry={onRetry} />
 }

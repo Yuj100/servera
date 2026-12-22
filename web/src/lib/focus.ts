@@ -14,11 +14,14 @@ if (typeof window !== 'undefined') {
 
 /**
  * Gives the focus back to what had it. Its ring shows only to somebody who works with keys, and the page
- * stays where it is. When it is gone, as the row of what was just deleted, Tab goes on in its pane.
+ * stays where it is. When it is gone, as the row of what was just deleted, Tab goes on in its pane, and
+ * when that is gone too, in the page.
  */
 export function giveFocusBack(to: HTMLElement) {
   const pane = paneOf.get(to)
-  if (to.isConnected || !pane?.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
-  pane.tabIndex = -1
-  pane.focus({ preventScroll: true, focusVisible: false })
+  if (to.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
+  const next = pane?.isConnected ? pane : document.getElementById('main')
+  if (!next) return
+  next.tabIndex = -1
+  next.focus({ preventScroll: true, focusVisible: false })
 }

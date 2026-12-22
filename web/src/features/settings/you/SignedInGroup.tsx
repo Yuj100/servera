@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Laptop, LogOut, Plus, Smartphone, Tablet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
+import { ActionRow, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -14,7 +14,7 @@ import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { AccountSecurity, Device } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { MenuFacts } from '../MenuFacts'
-import { Unread } from '../Unread'
+import { Unread } from '@/components/Unread'
 import { Whole } from '../Whole'
 import { ConnectAppDialog } from './ConnectAppDialog'
 import { signedIn, type SignedIn } from './signedIn'
@@ -84,8 +84,8 @@ export function SignedInGroup() {
     )
   return (
     <Group title={title}>
-      {noBrowsers && <Unread title="Browsers" error={noBrowsers} busy={security.isFetching} onRetry={security.refetch} />}
-      {noApps && <Unread title="iPhone and Mac" error={noApps} busy={devices.isFetching} onRetry={devices.refetch} />}
+      {noBrowsers && <Unread title="Browsers" error={noBrowsers} onRetry={security.refetch} />}
+      {noApps && <Unread title="iPhone and Mac" error={noApps} onRetry={devices.refetch} />}
       {shown.map((x) => {
         const Shape = SHAPES[x.shape]
         return (
@@ -123,11 +123,7 @@ export function SignedInGroup() {
           </div>
         )
       })}
-      {shown.length < list.length && (
-        <ActionRow icon={<span className="w-5" />} onPress={() => setAll(true)}>
-          Show {list.length - shown.length} More
-        </ActionRow>
-      )}
+      <ShowMore left={list.length - shown.length} onPress={() => setAll(true)} />
       {isPrivate ? (
         <EmptyRow>An iPhone or a Mac can connect once this installation is published</EmptyRow>
       ) : (

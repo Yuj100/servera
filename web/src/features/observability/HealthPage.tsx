@@ -10,7 +10,6 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { RANGES } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
@@ -42,7 +41,7 @@ export function HealthPage() {
   const canvas = useCanvas(projectId, env?.id)
   const failed = project.isError ? project : canvas.isError && !canvas.data ? canvas : undefined
   if (failed) {
-    return <PageError className="h-full" title={failed === project ? 'This project could not open' : undefined} message={errorMessage(failed.error)} onRetry={() => void failed.refetch()} />
+    return <PageError className="h-full" title={failed === project ? 'This project could not open' : undefined} error={failed.error} onRetry={() => void failed.refetch()} />
   }
   if (!env || !project.data) return null
   const hours = RANGES.find((r) => `${r.hours}h` === search.from)?.hours ?? RANGES[0].hours
@@ -107,7 +106,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const [ready, setReady] = useState(false)
   if (!ready && known && (late || (lines.settled && trouble.settled))) setReady(true)
 
-  if (dashboard.error) return <PageError className="h-full" onRetry={dashboard.retry} />
+  if (dashboard.error) return <PageError className="h-full" title="The charts could not be read" error={dashboard.error} onRetry={dashboard.retry} />
   if (services?.length === 0) {
     return (
       <EmptyState
@@ -158,7 +157,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
               </Trouble>
             </div>
             {lines.failed && !editing ? (
-              <PageError className="min-h-80" onRetry={lines.retry} />
+              <PageError className="min-h-80" title="The charts could not be read" error={lines.failed} onRetry={lines.retry} />
             ) : (
               <Board blocks={blocks} view={view} dashboard={dashboard} editing={editing} fresh={fresh} />
             )}
@@ -179,10 +178,13 @@ function EditBar({ full, onAdd, onDone }: { full: boolean; onAdd: (kind: Dashboa
   useEffect(() => bar.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) onDone(true)
+      if (e.key !== 'Escape' || isTypingTarget(e.target) || overlayOpen()) return
+      // Escape ends this first, and only then leaves the page.
+      e.stopImmediatePropagation()
+      onDone(true)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onDone])
   return (
     <div ref={bar} role="toolbar" aria-label="Edit" tabIndex={-1} className="mb-5 flex min-h-9 items-center justify-end gap-2 outline-none">
@@ -192,7 +194,7 @@ function EditBar({ full, onAdd, onDone }: { full: boolean; onAdd: (kind: Dashboa
             Add
           </Button>
         </MenuTrigger>
-        <MenuContent className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto">
+        <MenuContent>
           {KINDS.map((kind) => (
             <MenuItem key={kind} onSelect={() => onAdd(kind)}>
               {inMenu(nameOf({ kind }))}
@@ -231,7 +233,7 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const combine = useCallback(
     (all: Array<UseQueryResult<SeriesResult>>) => ({
       settled: all.every((q) => !q.isPending),
-      failed: all.length > 0 && all.every((q) => q.isError && !q.data),
+      failed: all.length > 0 && all.every((q) => q.isError && !q.data) ? all[0].error : null,
       ids: [...new Set(all.flatMap((q, i) => (q.data ? drawnOf(q.data, charts[i].metric, hours).series.map((s) => serviceOf(s.id)) : [])))].sort(),
     }),
     [charts, hours, serviceOf],

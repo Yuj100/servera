@@ -32,7 +32,7 @@ export function DocumentPage({
   title: ReactNode
   /** Undefined while it is on its way, and for a new one. */
   doc?: MongoDocument
-  failed?: { message: string; onRetry: () => void }
+  failed?: { error: unknown; onRetry: () => void }
   /** The text of a new document. */
   start?: string
   /** It was opened to be written: when that is done it closes. */

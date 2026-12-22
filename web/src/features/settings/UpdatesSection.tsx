@@ -4,7 +4,7 @@ import { Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { pluralize, stopwatch } from '@/lib/format'
 import { newsOf } from '@/lib/releaseNotes'
 import { sentence } from '@/lib/sentence'
@@ -29,7 +29,7 @@ type Asks = 'upgrade' | 'servers' | 'news' | 'terminal' | 'last' | 'auto'
 export function UpdatesSection() {
   const { v, u, error, retry, away, greets, check, checking, follow } = useUpgrade()
   const [asks, setAsks] = useState<Asks | null>(null)
-  if (!v || !u) return error ? <PageError message={errorMessage(error)} onRetry={retry} /> : <Waiting />
+  if (!v || !u) return error ? <PageError error={error} onRetry={retry} /> : <Waiting />
 
   const at = standing(v, u)
   const others = u.nodes.filter((n) => !n.controlPlane).length

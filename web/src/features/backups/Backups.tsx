@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
@@ -83,11 +83,7 @@ export function Backups({ subject }: { subject: Subject }) {
   }[lead]
 
   if (backups.isError && !backups.data) {
-    return (
-      <Page>
-        <ErrorState message={sentence(errorMessage(backups.error))} onRetry={() => void backups.refetch()} />
-      </Page>
-    )
+    return <PageError className="h-full" title="The backups could not be read" error={backups.error} onRetry={backups.refetch} />
   }
 
   const stopped = running ? undefined : `${name} does not run`

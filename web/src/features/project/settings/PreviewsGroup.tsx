@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ExternalLink, RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useWindowActions } from '@/app/windowActions'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
+import { EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
@@ -261,9 +261,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
           </div>
         )
       })}
-      {shown.length < rows.length && (
-        <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>
-      )}
+      <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />
       <ConfirmDialog
         open={approving.open}
         onOpenChange={(o) => !o && approving.close()}

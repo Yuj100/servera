@@ -35,7 +35,7 @@ export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
   if (failure && !notCreated(failure)) {
     return (
       <Page>
-        <PageError message={errorMessage(failure)} onRetry={() => void bucket.refetch()} />
+        <PageError error={failure} onRetry={() => void bucket.refetch()} />
       </Page>
     )
   }

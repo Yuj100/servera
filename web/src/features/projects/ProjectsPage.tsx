@@ -3,12 +3,11 @@ import { Star } from 'lucide-react'
 import { useMemo } from 'react'
 import { Page } from '@/components/Page'
 import { ProjectLogo } from '@/components/ProjectLogo'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { FirstApp } from '@/features/add/FirstApp'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { ProjectMap } from '@/features/project/ProjectMap'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useToggleFavorite } from '@/lib/favorites'
 import { useProjects } from '@/lib/queries'
@@ -44,7 +43,7 @@ export function ProjectsPage() {
           ))}
         </div>
       ) : projects.isError ? (
-        <ErrorState message={errorMessage(projects.error)} onRetry={() => void projects.refetch()} />
+        <PageError title="The projects could not be read" error={projects.error} onRetry={projects.refetch} className="min-h-[60dvh]" />
       ) : list.length === 0 ? (
         <FirstApp
           // A new workspace of someone with projects elsewhere is not their first app.

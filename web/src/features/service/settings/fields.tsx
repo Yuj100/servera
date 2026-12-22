@@ -1,7 +1,6 @@
 import { ChevronDown, Ellipsis, Minus, Plus } from 'lucide-react'
 import { Children, useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type HTMLInputTypeAttribute, type KeyboardEvent, type ReactNode } from 'react'
 import { Dot, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { FieldButton } from '@/components/ui/FieldButton'
@@ -105,19 +104,6 @@ export function SettingRow({
         </p>
       )}
     </Anchor>
-  )
-}
-
-/** What a pane could not read, why, and a way to ask again. */
-export function FailedRow({ title, query }: { title: string; query: { error: Error | null; refetch: () => unknown } }) {
-  return (
-    <div role="alert">
-      <Row title={title} note={errorMessage(query.error)} tone="danger">
-        <Button size="sm" onClick={() => void query.refetch()}>
-          Try Again
-        </Button>
-      </Row>
-    </div>
   )
 }
 

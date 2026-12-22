@@ -57,7 +57,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
   const edited = useMemo(() => new Set(Object.keys(held.edits)), [held.edits])
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -324,7 +324,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
   return (
     <div className="flex h-full flex-col">
       <TopLine>
-        {narrow && <BackLine label="Tables" name={table.name} onBack={() => place.go({ view: 'browse' })} />}
+        {narrow && <BackLine name={table.name} onBack={() => place.go({ view: 'browse' })} />}
         {!narrow && shownFilters}
         <span className="min-w-0 flex-1" />
         {words && !waiting && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
@@ -381,7 +381,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
             }
           />
         ) : problem ? (
-          <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(problem)} onRetry={reload} />
+          <PageError className="h-full" title={`${table.name} could not be read`} error={problem} message={refusal(problem)} onRetry={reload} />
         ) : (
           <LoadingRows />
         )}

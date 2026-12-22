@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import { ActionRow, Group, Groups, Row } from '@/components/Pane'
+import { Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Switch } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Tabs'
@@ -171,7 +171,7 @@ function Variables({ s, refs, file, typed }: { s: ComposeService; refs: Referenc
           <VariableRow key={k} name={k} value={v} refs={refs} was={rewritten.get(k)} open={file.find((x) => v === `\${${x.name}}` && !typed[x.name]?.trim())} />
         ))}
       </div>
-      {shown.length < vars.length && <ActionRow onPress={() => setAll(true)}>Show {vars.length - shown.length} More</ActionRow>}
+      <ShowMore left={vars.length - shown.length} onPress={() => setAll(true)} />
     </Group>
   )
 }

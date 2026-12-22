@@ -1,8 +1,10 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
+import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { cn } from '@/lib/cn'
 
 /*
@@ -78,15 +80,16 @@ export function Row({
   const body = (
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{title}</span>
+      {/* On a phone a value that does not fit beside the title stands under it: the title is what is read. */}
+      <span className={cn('min-w-0 flex-1', value == null ? 'block' : 'flex flex-wrap items-baseline justify-between gap-x-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center')}>
+        <span className="block max-w-full truncate text-body font-medium max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:break-words">{title}</span>
+        {value != null && <span className="max-w-full truncate text-body text-fg-muted tabular-nums empty:hidden sm:row-span-2 sm:last:row-span-1">{value}</span>}
         {note && (
-          <span className={cn('mt-0.5 block text-caption text-pretty break-words', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
+          <span className={cn('mt-0.5 block text-caption text-pretty break-words max-sm:basis-full sm:col-start-1', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
             {note}
           </span>
         )}
       </span>
-      {value != null && <span className="shrink-0 truncate text-body text-fg-muted tabular-nums">{value}</span>}
     </>
   )
   const more = menu && (
@@ -179,6 +182,16 @@ export function ActionRow({
   )
 }
 
+/** The end of a list that is not shown whole: how many more there are, where that is known. */
+export function ShowMore({ left, older, busy, onPress }: { left?: number; /** It goes back in time. */ older?: boolean; busy?: boolean; onPress: () => void }) {
+  if (left !== undefined && left <= 0) return null
+  return (
+    <ActionRow icon={<ChevronDown />} onPress={onPress} disabled={busy}>
+      {older ? 'Show Older' : left === undefined ? 'Show More' : `Show ${left} More`}
+    </ActionRow>
+  )
+}
+
 /** An ActionRow that asks which one first: "Add Address" opens a menu of the kinds there are. */
 export function ActionMenu({ icon, children, menu }: { icon?: ReactNode; children: ReactNode; menu: ReactNode }) {
   return (
@@ -224,16 +237,9 @@ export function SettingsFrame({
   const page = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
-    // On a phone the list is a row, and the current word may be out of it: also once a tablet is turned.
-    const row = list.current
-    const on = row?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!row || !on) return
-    const show = () => row.scrollWidth > row.clientWidth && row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
-    show()
-    const turned = new ResizeObserver(show)
-    turned.observe(row)
-    return () => turned.disconnect()
   }, [pane])
+  // On a phone the list is a row, and the current word may be out of it.
+  useCurrentShown(list)
   return (
     // After each navigation the router scrolls an element to where it was before, found by this name: a new
     // pane is another element to it, and the one that Back leads to is the same again.
@@ -260,7 +266,7 @@ export function SettingsFrame({
             </Link>
           ))}
         </nav>
-        <div key={pane} className="min-w-0 flex-1 animate-appear">
+        <div key={pane} className="min-w-0 flex-1">
           {children}
         </div>
       </div>
@@ -272,9 +278,7 @@ export function SettingsFrame({
 export function BackHeader({ title, to, action }: { title: ReactNode; to: LinkProps; action?: ReactNode }) {
   return (
     <header className="mb-5 flex min-h-9 items-center gap-1">
-      <Link {...to} aria-label="Back" className="-ml-2 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-        <ChevronLeft className="size-5" />
-      </Link>
+      <BackArrow to={to} className="-ml-2" />
       <h1 className="min-w-0 flex-1 truncate text-subtitle font-semibold tracking-[-0.01em]">{title}</h1>
       {action}
     </header>

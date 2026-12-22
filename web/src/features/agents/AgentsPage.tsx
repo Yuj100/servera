@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Group, Groups } from '@/components/Pane'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { Unread } from '@/features/settings/Unread'
+import { Unread } from '@/components/Unread'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
@@ -43,7 +43,7 @@ export function AgentsPage() {
       <SetUp waiting={before !== undefined && !arrived} arrived={arrived && nameOf(arrived)} onCopied={wait} />
       {failure ? (
         <Group>
-          <Unread title="Agents and tokens" error={failure} busy={tokens.isFetching} onRetry={tokens.refetch} />
+          <Unread title="Agents and tokens" error={failure} onRetry={tokens.refetch} />
         </Group>
       ) : tokens.data ? (
         <KeyList tokens={tokens.data} arrived={arrived?.id} />

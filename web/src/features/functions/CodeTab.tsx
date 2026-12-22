@@ -9,7 +9,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { repoFolder } from '@/lib/deploymentSource'
 import { useKept } from '@/lib/kept'
@@ -40,7 +40,7 @@ export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const envId = ctx.environment.id
   const code = useQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId) })
   const failure = useFailure(code)
-  if (failure) return <PageError className="h-full" title="The code could not be read" message={errorMessage(failure)} onRetry={() => void code.refetch()} />
+  if (failure) return <PageError className="h-full" title="The code could not be read" error={failure} onRetry={() => void code.refetch()} />
   if (!code.data) {
     return (
       <div role="status" aria-label="Loading" className="h-full pt-15">

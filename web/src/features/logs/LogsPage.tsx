@@ -2,7 +2,6 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo } from 'react'
 import { projectLogsRoute } from '@/app/router'
 import { PageError } from '@/components/ui/EmptyState'
-import { errorMessage } from '@/lib/api'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { type Go, LogStream } from './LogStream'
 
@@ -18,7 +17,7 @@ export function LogsPage() {
   const go: Go = useCallback((patch, push = false) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: !push }), [navigate])
   const services = useMemo(() => (canvas.isPending ? undefined : (canvas.data?.services ?? []).map((s) => s.service.name)), [canvas.data, canvas.isPending])
 
-  if (project.isError) return <PageError className="h-full" title="This project could not open" message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
+  if (project.isError) return <PageError className="h-full" title="This project could not open" error={project.error} onRetry={() => void project.refetch()} />
   if (!env) return null
   return (
     <LogStream

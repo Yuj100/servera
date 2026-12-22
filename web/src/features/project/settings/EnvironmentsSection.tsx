@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { ActionRow, Group, Groups, Row } from '@/components/Pane'
+import { ActionRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Switch } from '@/components/ui/Input'
@@ -67,7 +67,7 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
             />
           </div>
         ))}
-        {shown.length < rows.length && <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>}
+        <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />
         {admin && (
           <ActionRow icon={<Plus />} onPress={creating.show}>
             New Environment

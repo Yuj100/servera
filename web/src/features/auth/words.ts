@@ -1,4 +1,5 @@
 import { errorMessage, isApiError } from '@/lib/api'
+import { isAway, isOffline } from '@/lib/away'
 
 export const MIN_PASSWORD = 12
 
@@ -9,12 +10,6 @@ export interface Trouble {
   /** Where it goes on from here, as a link after the words. */
   way?: { label: string; go: () => void }
 }
-
-/** Nobody answered, or only what stands in front of Servera did. */
-export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
-
-/** The device has no network, and Servera does not run on it: that is why nobody answers. */
-export const isOffline = () => navigator.onLine === false && !/(^|\.)localhost$|^127\.|^\[::1\]$/.test(location.hostname)
 
 /** "too many attempts" as a sentence: "Too many attempts." */
 export function fullSentence(text: string) {

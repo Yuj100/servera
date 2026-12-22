@@ -4,7 +4,7 @@ import { ArrowRight, Ellipsis } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
+import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { IconButton } from '@/components/ui/IconButton'
@@ -217,7 +217,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
           </Row>
         )
       })}
-      {ordered.length > 3 && !all && <ActionRow onPress={() => setAll(true)}>Show {ordered.length - 3} More</ActionRow>}
+      <ShowMore left={all ? 0 : ordered.length - 3} onPress={() => setAll(true)} />
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}

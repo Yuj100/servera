@@ -46,7 +46,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" error={tables.error} message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -167,7 +167,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
   return (
     <div className="flex h-full flex-col">
       <TopLine>
-        {narrow ? <BackLine label="Collections" name={table.name} onBack={() => place.go({ view: 'browse' })} /> : look}
+        {narrow ? <BackLine name={table.name} onBack={() => place.go({ view: 'browse' })} /> : look}
         <span className="min-w-0 flex-1" />
         {words && !dim && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in max-lg:hidden">{words}</span>}
         <ShapeButton shape={shape} onShape={setShape} />
@@ -183,7 +183,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
       <div className={cn('min-h-0 flex-1 transition-opacity', dim && 'opacity-50')}>
         {!data ? (
           found.isError ? (
-            <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(found.error)} onRetry={reload} />
+            <PageError className="h-full" title={`${table.name} could not be read`} error={found.error} message={refusal(found.error)} onRetry={reload} />
           ) : shape === 'tree' ? (
             <div className="px-12 pt-1 max-md:px-5">
               <LoadingLines lines={12} />
@@ -272,7 +272,7 @@ function OpenDocument({ of, table, doc, edit, onSave, onStep, menu, onClose }: {
         </>
       }
       doc={large ? whole.data : doc}
-      failed={large && whole.isError ? { message: errorMessage(whole.error), onRetry: () => void whole.refetch() } : undefined}
+      failed={large && whole.isError ? { error: whole.error, onRetry: () => void whole.refetch() } : undefined}
       edit={edit}
       onSave={onSave}
       onStep={onStep}

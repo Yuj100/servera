@@ -1,8 +1,9 @@
-import { ChevronLeft, RotateCw } from 'lucide-react'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { RotateCw } from 'lucide-react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
+import { useWayBack } from '@/lib/wayBack'
 import { useNarrow } from './place'
 
 const Places = createContext<{ line: HTMLElement | null; over: HTMLElement | null }>({ line: null, over: null })
@@ -38,29 +39,14 @@ export function TopLine({ children }: { children: ReactNode }) {
 /** What opened out of the page and covers it: a row, a document. */
 export function Over({ children }: { children: ReactNode }) {
   const { over } = useContext(Places)
-  return over && createPortal(<Front>{children}</Front>, over)
+  return over && createPortal(children, over)
 }
 
-/** The keyboard comes along, so that nothing underneath hears it. */
-function Front({ children }: { children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
-  }, [])
-  return (
-    <div ref={box} tabIndex={-1} className="outline-none">
-      {children}
-    </div>
-  )
-}
-
-/** On a phone, the way back to the list and the name of what is open, in place of the views. */
-export function BackLine({ label, name, onBack }: { label: string; name: string; onBack: () => void }) {
+/** Where there is no room for the list, the name of what is open in place of the views. The bar's arrow goes back to the list. */
+export function BackLine({ name, onBack }: { name: string; onBack: () => void }) {
+  useWayBack(onBack)
   return (
     <span data-instead className="flex min-w-0 items-center gap-1">
-      <IconButton label={label} className="-ml-2.5" tooltip={false} onClick={onBack}>
-        <ChevronLeft className="size-5" />
-      </IconButton>
       <h2 className="truncate text-subtitle font-semibold">{name}</h2>
     </span>
   )

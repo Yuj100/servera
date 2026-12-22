@@ -291,7 +291,7 @@ export function Variables({
         </Group>
       )
     }
-    return <PageError message={errorMessage(error)} onRetry={onRetry} />
+    return <PageError error={error} onRetry={onRetry} />
   }
 
   const looking = find.trim() !== ''

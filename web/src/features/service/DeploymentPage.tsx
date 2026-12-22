@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/Input'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api, errorMessage, isApiError } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { sourceOf } from '@/lib/deploymentSource'
@@ -86,7 +86,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           (isApiError(alone.error) && alone.error.status === 404 ? (
             <PageError title="There is no such deployment" className="h-full" />
           ) : (
-            <PageError title="This deployment could not be read" message={errorMessage(alone.error)} onRetry={onRetry} className="h-full" />
+            <PageError title="This deployment could not be read" error={alone.error} onRetry={onRetry} className="h-full" />
           ))}
       </Closer>
     )

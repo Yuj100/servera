@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, History, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { ActionRow, Group, Row } from '@/components/Pane'
+import { Group, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
@@ -114,7 +114,7 @@ export function List({
           </Row>
         )
       })}
-      {left > 0 && <ActionRow onPress={() => setShown((n) => n + MORE)}>Show {Math.min(left, MORE)} More</ActionRow>}
+      <ShowMore left={Math.min(left, MORE)} onPress={() => setShown((n) => n + MORE)} />
       <DeleteDialog subject={subject} backup={deleting} list={own} recovery={recovery} onClose={() => setDeleting(null)} />
     </Group>
   )

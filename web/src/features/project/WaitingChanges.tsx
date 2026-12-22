@@ -106,7 +106,7 @@ export function WaitingChanges({
               </div>
             </div>
           </PopoverAnchor>
-          <PopoverContent side="top" align="center" focusPanel className="w-auto max-w-80 px-5 py-4">
+          <PopoverContent side="top" align="center" focusPanel label="Why it did not deploy" className="w-auto max-w-80 px-5 py-4">
             <Problems says={deploy.problems} />
           </PopoverContent>
         </PopoverRoot>

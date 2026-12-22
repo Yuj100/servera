@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActionRow, Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { cn } from '@/lib/cn'
@@ -57,7 +57,7 @@ export function OwnBackupsDialog({
                 />
               )
             })}
-            {left > 0 && <ActionRow onPress={() => setAll(true)}>Show {left} More</ActionRow>}
+            <ShowMore left={left} onPress={() => setAll(true)} />
           </div>
         )}
         <DialogFooter>

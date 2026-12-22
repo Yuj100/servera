@@ -43,7 +43,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
       void refresh()
     },
   })
-  if (error && !data) return <PageError message={errorMessage(error)} onRetry={() => void refetch()} />
+  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
   if (!data) return <SkeletonRows rows={3} />
 
   const { webhooks, catalog } = data

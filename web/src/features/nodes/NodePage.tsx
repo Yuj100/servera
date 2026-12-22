@@ -3,7 +3,6 @@ import { serverRoute } from '@/app/router'
 import { Page } from '@/components/Page'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { errorMessage } from '@/lib/api'
 import { useIsAdmin } from '@/lib/queries'
 import { AddServerDialog } from './AddServerDialog'
 import { NotYours, ServerShape } from './NodesPage'
@@ -20,7 +19,7 @@ export function NodePage() {
   const told = useTold()
   if (!isAdmin) return <NotYours />
   if (servers.isPending || !told.ready) return <ServerShape />
-  if (!servers.list) return <PageError className="h-full" message={errorMessage(servers.error)} onRetry={() => void servers.refetch()} />
+  if (!servers.list) return <PageError className="h-full" error={servers.error} onRetry={() => void servers.refetch()} />
   const node = servers.list.find((n) => n.id === serverId)
   return (
     <>

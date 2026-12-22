@@ -48,7 +48,7 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
   return {
     blocks: useMemo(() => (data ? (drawsItself(data.blocks) ? standard(domains) : data.blocks) : undefined), [data, domains]),
     arranged: !!data && !drawsItself(data.blocks),
-    error: saved.isError && !data,
+    error: data ? null : saved.error,
     retry: () => void saved.refetch(),
     change,
     add: (kind: BlockKind): string => {

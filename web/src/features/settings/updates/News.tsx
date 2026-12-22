@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ActionRow, Group } from '@/components/Pane'
+import { Group, ShowMore } from '@/components/Pane'
 import { Disclosure } from '@/components/ui/Disclosure'
 import { Markdown } from '@/components/ui/Markdown'
 import { cn } from '@/lib/cn'
@@ -30,7 +30,7 @@ export function News({ releases, before = true }: { releases: Release[]; before?
           {items.map((n) => (
             <Entry key={n.title} n={n} inset="px-5" />
           ))}
-          {items.length < news.items.length && <ActionRow onPress={() => setAll(true)}>Show {news.items.length - items.length} More</ActionRow>}
+          <ShowMore left={news.items.length - items.length} onPress={() => setAll(true)} />
           {news.text && (
             <div className="px-5 py-4">
               <Markdown text={news.text} />

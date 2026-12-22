@@ -13,16 +13,19 @@ export function PopoverContent({
   side = 'bottom',
   className,
   focusPanel = false,
+  label,
   onKeyDown,
 }: {
   children: ReactNode
-  /** Focus the panel itself on opening, not its first button: for panels that are read before they are used. */
-  focusPanel?: boolean
   align?: 'start' | 'center' | 'end'
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
-}) {
+} & (
+  | { focusPanel?: false; label?: string }
+  /** The panel itself has the focus on opening, not its first button: it is read before it is used, and says what it is. */
+  | { focusPanel: true; label: string }
+)) {
   return (
     <RP.Portal>
       <RP.Content
@@ -36,10 +39,11 @@ export function PopoverContent({
           e.preventDefault()
           ;(e.target as HTMLElement).focus()
         }}
+        aria-label={label}
         className={cn(
-          // Never wider than the screen, so a popover on a phone stays whole (ADR 0049).
-          'z-50 w-72 max-w-[calc(100vw-1rem)] over overflow-hidden rounded-card bg-surface shadow-float focus:outline-none',
-          'origin-(--radix-popover-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
+          // Never larger than the room there is, so a popover on a phone stays whole (ADR 0049).
+          'z-50 w-72 max-w-[calc(100vw-1rem)] max-h-(--radix-popover-content-available-height) over overflow-x-hidden overflow-y-auto overscroll-contain rounded-card bg-surface shadow-float focus:outline-none',
+          'origin-(--radix-popover-content-transform-origin) data-[state=closed]:pointer-events-none data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}
       >

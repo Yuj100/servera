@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy, EthernetPort, Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { ActionMenu, ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
+import { ActionMenu, Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
@@ -17,7 +18,7 @@ import type { Domain, TCPProxy } from '@/lib/types'
 import { asDomain, checkDomain, wholeNumber } from './checks'
 import { DialogForm, NumberField } from './DialogForm'
 import { DomainRow } from './DomainRow'
-import { AddressRow, Anchor, FailedRow, NumberRow } from './fields'
+import { AddressRow, Anchor, NumberRow } from './fields'
 import { Host } from './Host'
 import { PublicAccess } from './PublicAccess'
 import { useSettings } from './useSettings'
@@ -140,7 +141,7 @@ function Addresses() {
               <DomainRow d={d} fresh={fresh === d.id} onRemove={() => setRemoving(d)} />
             </Entry>
           ))}
-        {folded.size > 0 && <ActionRow onPress={() => setAll(true)}>Show {folded.size} More</ActionRow>}
+        <ShowMore left={folded.size} onPress={() => setAll(true)} />
         {ports.map((p) => (
           <Entry key={p.id} id={p.id} fresh={fresh === p.id}>
             <Anchor id={portOf(p)}>
@@ -171,7 +172,7 @@ function Addresses() {
           </Entry>
         ))}
         {failed.map((f) => (
-          <FailedRow key={f.title} {...f} />
+          <Unread key={f.title} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
         {names.length + ports.length + failed.length === 0 ? (
           <EmptyRow

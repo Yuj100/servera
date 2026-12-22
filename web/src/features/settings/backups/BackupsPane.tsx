@@ -2,17 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Group, Row } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { absoluteDate, relativeTime } from '@/lib/format'
 import { useFlash, useFresh } from '@/lib/motion'
 import { keys, useBackupTarget } from '@/lib/queries'
 import type { BackupTarget, ControlPlaneBackup } from '@/lib/types'
-import { moment, sentence } from '../../backups/words'
+import { moment } from '../../backups/words'
 import { coverage, summary } from './coverage'
 import { CoverageDialog } from './CoverageDialog'
 import { DestinationDialog } from './Destination'
@@ -48,7 +49,7 @@ export function BackupsPane() {
 
   if (overview.isError || target.isError) {
     const failed = overview.isError ? overview : target
-    return <PageError title="Backups could not be read" message={sentence(errorMessage(failed.error))} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
+    return <PageError title="Backups could not be read" error={failed.error} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
   }
   if (!overview.data || !target.data || cover.isPending || own.isPending) return <SkeletonRows rows={4} />
 
@@ -113,7 +114,7 @@ export function BackupsPane() {
         }
       : { id: 'kit', row: <Row title="Recovery kit" value={o.kitSavedAt ? `Saved ${absoluteDate(o.kitSavedAt)}` : 'Not saved'} onPress={() => show('kit')} /> },
     cover.isError
-      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={() => void cover.refetch()} /> }
+      ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={cover.refetch} /> }
       : {
           id: 'coverage',
           tone: all.tone,
@@ -133,7 +134,7 @@ export function BackupsPane() {
           ),
         },
     own.isError
-      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={() => void own.refetch()} /> }
+      ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={own.refetch} /> }
       : {
           id: 'own',
           tone: mine.note ? 'danger' : undefined,
@@ -181,14 +182,6 @@ const titleOf = (words: string) => words.replace(/\b(volumes|buckets)\b/g, (w) =
 
 /** A value as long as a storage's name: it gives way before the title does. */
 const Value = ({ children }: { children: ReactNode }) => <span className="flex max-w-[46vw] sm:max-w-96">{children}</span>
-
-const Unread = ({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) => (
-  <Row title={title} note={sentence(errorMessage(error))} tone="danger">
-    <Button size="sm" onClick={onRetry}>
-      Try Again
-    </Button>
-  </Row>
-)
 
 /** One more backup of Servera's own database, watched from the row and from its dialog alike. */
 function useOwnBackup() {

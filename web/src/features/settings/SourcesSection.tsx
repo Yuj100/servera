@@ -3,12 +3,13 @@ import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, U
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { SourceLogo } from '@/components/SourceLogo'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
+import { ActionRow, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useGitHubReturn } from '@/lib/githubReturn'
@@ -128,13 +129,9 @@ export function SourcesSection() {
           </div>
         ))}
         {failed.map((f) => (
-          <Row key={f.title} lead={f.mark} title={f.title} note={errorMessage(f.query.error)} tone="danger">
-            <Button size="sm" onClick={() => void f.query.refetch()}>
-              Try Again
-            </Button>
-          </Row>
+          <Unread key={f.title} lead={f.mark} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
-        {shown.length < list.length && <ActionRow onPress={() => setAll(true)}>Show {list.length - shown.length} More</ActionRow>}
+        <ShowMore left={list.length - shown.length} onPress={() => setAll(true)} />
         {list.length === 0 && failed.length === 0 ? (
           <EmptyRow
             action={

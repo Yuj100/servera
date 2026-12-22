@@ -7,7 +7,7 @@ import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
@@ -63,7 +63,7 @@ export function SignInSection() {
 
   const s = settings.data
   const lastTime = useRowsLastTime('sign-in', s && s.providers.length + 1, 2)
-  if (failure) return <PageError message={errorMessage(failure)} onRetry={settings.refetch} />
+  if (failure) return <PageError error={failure} onRetry={settings.refetch} />
   if (!s) return <SkeletonRows rows={lastTime} mark />
   const onlyProviders = policy.isPending ? policy.variables : s.policy.providersOnly
   const add = () => editing.show(undefined)

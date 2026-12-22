@@ -1,6 +1,6 @@
 import type { LinkProps } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ActionRow, Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import type { BackedUp } from '@/lib/types'
 import type { Covered } from './coverage'
@@ -31,7 +31,7 @@ export function CoverageDialog({ open, onOpenChange, title, rows }: { open: bool
               to={pageOf(item)}
             />
           ))}
-          {left > 0 && <ActionRow onPress={() => setShown((n) => n + MORE)}>Show {Math.min(left, MORE)} More</ActionRow>}
+          <ShowMore left={Math.min(left, MORE)} onPress={() => setShown((n) => n + MORE)} />
         </div>
       </DialogContent>
     </DialogRoot>

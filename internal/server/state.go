@@ -102,6 +102,8 @@ type instanceState struct {
 	// Why the settled one failed, and when; empty when it did not.
 	Reason   string
 	FailedAt *time.Time
+	// The server the settled one was put on.
+	node *uuid.UUID
 }
 
 // instanceStates reads the state of every service in every live environment; of one project, with
@@ -113,14 +115,14 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
 		coalesce(settled.status, ''), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(i.config->'deploy'->>'cronSchedule', '') <> '', i.asleep_at IS NOT NULL,
-		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at)
+		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at), settled.node_id
 		FROM service_instances i
 		JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
 		JOIN environments e ON e.id = i.environment_id AND e.deleted_at IS NULL
 		LEFT JOIN LATERAL (SELECT id, node_id FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
 			ORDER BY created_at DESC LIMIT 1) live ON true
-		LEFT JOIN LATERAL (SELECT id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
+		LEFT JOIN LATERAL (SELECT id, node_id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
 			ORDER BY created_at DESC LIMIT 1) settled ON true
 		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at FROM deployments d
@@ -139,7 +141,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		var ended *time.Time
 		var node *uuid.UUID
 		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &reason, &ended, &in.doing,
-			&in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At); err != nil {
+			&in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At, &n.node); err != nil {
 			return n, err
 		}
 		in.lost = node != nil && lost[*node]

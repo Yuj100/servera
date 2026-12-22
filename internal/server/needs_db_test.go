@@ -192,6 +192,34 @@ func TestNeedsComeAndGo(t *testing.T) {
 				delete(s.platform.offlineSeen, node)
 			},
 			"test-node does not answer", needBroken, "server", ""},
+		{"a server that is away, and all that follows from it",
+			func() {
+				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))
+				deploy(failed, StatusFailed, "Server offline: the server holding this service's volume is offline")
+				f.exec(t, `UPDATE deployments SET status='crashed' WHERE id=$1`, f.deployment.ID)
+				f.exec(t, `INSERT INTO backups (id, service_id, environment_id, node_id, kind, trigger, status, status_detail, created_at, finished_at) VALUES ($1,$2,$3,$4,'logical','schedule','failed','agent disconnected',now(),now())`, badBackup, sid, eid, node)
+				f.exec(t, `UPDATE restore_drills SET status='failed', backup_id=$2 WHERE id=$1`, drill, badBackup)
+				f.exec(t, `UPDATE monitors SET state='alerting' WHERE id=$1`, monitor)
+				f.exec(t, `UPDATE cron_runs SET status='failed' WHERE id=$1`, cronRun)
+				look(DomainDNS{State: DNSLive}, -20*time.Minute)
+				look(DomainDNS{State: DNSReady}, 0)
+				member := needsViewer{user: f.owner.ID, projects: map[uuid.UUID]string{f.project.ID: "member"}}
+				list()
+				if got := s.needs.latest().listFor(member, time.Now()); len(got.Rows) != 1 || got.Rows[0].Title != "Test Database cannot be reached" {
+					t.Errorf("who cannot see servers is told %+v", got.Rows)
+				}
+			},
+			func() {
+				f.exec(t, `UPDATE platform_alerts SET state='ok'`)
+				f.exec(t, `DELETE FROM deployments WHERE id=$1`, failed)
+				f.exec(t, `UPDATE deployments SET status='active' WHERE id=$1`, f.deployment.ID)
+				f.exec(t, `UPDATE restore_drills SET status='succeeded'`)
+				f.exec(t, `DELETE FROM backups WHERE id=$1`, badBackup)
+				f.exec(t, `UPDATE monitors SET state='ok'`)
+				f.exec(t, `UPDATE cron_runs SET status='succeeded'`)
+				live()
+			},
+			"test-node does not answer", needBroken, "server", ""},
 		{"a server short of memory",
 			func() {
 				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴')`, alert("memory"))

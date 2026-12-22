@@ -15,8 +15,8 @@ else.
 
 The **⋯** beside it holds the rest: **What’s New** (the notes of the version you run), **Check Now**,
 **Upgrade from a Terminal…** (the commands that do the same) and **Last Upgrade…** (when, from which
-version, how long it took, and its log). A server that was left behind is listed with its version, and
-**Upgrade Servers** takes it along.
+version, how long it took, and its log). Servers that were left behind are named with their version, and
+**Upgrade Servers** takes them along.
 
 Administrators also see it in [the list of what needs them](needs.md): as something worth doing, which
 **Not Now** puts aside, or as something that waits and cannot be put aside, when a release fixes a security

@@ -358,7 +358,7 @@ function RemoveDialog({ asking, accounts, loading, onCancel, onConfirm }: { aski
         }
       : last.remove === 'server'
         ? {
-            title: `Remove ${last.server.name}?`,
+            title: `Remove ${last.server.account} on ${serverAddress(last.server.baseUrl)}?`,
             description: 'Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.',
             label: 'Remove',
           }

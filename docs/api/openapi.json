@@ -15255,7 +15255,12 @@
       },
       "CliLoginStartRequest": {
         "properties": {
+          "agent": {
+            "description": "The coding agent that runs it, such as Claude Code; its token is named after it.",
+            "type": "string"
+          },
           "client": {
+            "description": "The computer it runs on.",
             "type": "string"
           }
         },

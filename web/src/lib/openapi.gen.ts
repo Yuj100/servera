@@ -4325,6 +4325,9 @@ export interface components {
             userCode: string;
         };
         CliLoginStartRequest: {
+            /** @description The coding agent that runs it, such as Claude Code; its token is named after it. */
+            agent?: string;
+            /** @description The computer it runs on. */
             client?: string;
         };
         CliLoginStartResponse: {

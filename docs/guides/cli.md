@@ -62,6 +62,9 @@ it in `~/.config/servera/config.json` (mode 0600). `--browserless` prints the UR
 opening a browser (SSH sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
 
+An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
+<hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
+
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,
 see [API tokens](api-tokens.md)) and either run
 `servera login https://… --token srv_…` or set environment variables, which override the config file:

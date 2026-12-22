@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,6 +30,7 @@ type cliLogin struct {
 	deviceCode string
 	userCode   string
 	client     string
+	agent      string // the coding agent that ran `servera login`; empty for a person
 	ip         string // where the request came from, shown on the approval page
 	userAgent  string
 	created    time.Time
@@ -78,7 +80,8 @@ func userCode() string {
 }
 
 type cliLoginStartRequest struct {
-	Client string `json:"client,omitempty"`
+	Client string `json:"client,omitempty" description:"The computer it runs on."`
+	Agent  string `json:"agent,omitempty" description:"The coding agent that runs it, such as Claude Code; its token is named after it."`
 }
 
 type cliLoginStartResponse struct {
@@ -96,8 +99,10 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(), client: truncate(in.Client, 80),
-		ip: s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(),
+		client: truncate(strings.TrimSuffix(in.Client, ".local"), 80), // a Mac's name on its network, less its ending
+		agent:  truncate(strings.TrimSpace(in.Agent), 40),
+		ip:     s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
 	s.cli.mu.Lock()
 	s.cli.gc()
 	s.cli.byCode[l.deviceCode] = l
@@ -212,9 +217,9 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	l.approving = true
 	s.cli.mu.Unlock()
 	tok, hash := newToken(tokenPrefix)
-	name := "CLI"
+	name := cmp.Or(l.agent, "CLI")
 	if l.client != "" {
-		name = "CLI on " + l.client
+		name += " on " + l.client
 	}
 	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, nil, s.capProviderToken(r, expires))
 	if err != nil {

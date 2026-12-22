@@ -16,7 +16,7 @@ export function LogsPage() {
   const env = environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
   const canvas = useCanvas(projectId, env?.id)
   const go: Go = useCallback((patch, push = false) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: !push }), [navigate])
-  const services = useMemo(() => (canvas.data?.services ?? []).map((s) => s.service.name), [canvas.data])
+  const services = useMemo(() => (canvas.isPending ? undefined : (canvas.data?.services ?? []).map((s) => s.service.name)), [canvas.data, canvas.isPending])
 
   if (project.isError) return <PageError className="h-full" title="This project could not open" message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
   if (!env) return null

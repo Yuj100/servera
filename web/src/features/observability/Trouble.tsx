@@ -1,11 +1,11 @@
 import type { LinkProps } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActionRow, Row } from '@/components/Pane'
 import { relativeTime } from '@/lib/format'
+import { useNow } from '@/lib/useNow'
 import type { Failure } from './failures'
 import { Unfold } from './Unfold'
-import { useNow } from './useNow'
 import type { View } from './view'
 
 /** As many as say what is wrong without pushing the charts away. */
@@ -14,10 +14,11 @@ const FIRST = 3
 /**
  * What went wrong, above the charts and only when something did: a service, what it said, and the way
  * to it. It opens and closes softly, since it comes while someone looks at what stands under it.
+ * `children` stand under it as long as it does.
  */
-export function Trouble({ failures, silent, view }: { failures: Failure[]; silent: string[]; view: View }) {
+export function Trouble({ failures, silent, view, children }: { failures: Failure[]; silent: string[]; view: View; children?: ReactNode }) {
   const [all, setAll] = useState(false)
-  const now = useNow()
+  const now = useNow(30_000)
   const any = failures.length + silent.length > 0
   // What it said stays while it closes.
   const [kept, setKept] = useState({ failures, silent })
@@ -52,6 +53,7 @@ export function Trouble({ failures, silent, view }: { failures: Failure[]; silen
           </ActionRow>
         )}
       </section>
+      {children}
     </Unfold>
   )
 }

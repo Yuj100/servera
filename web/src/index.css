@@ -393,10 +393,15 @@
      address bar comes and goes, and a folding phone changes size while it is open, so the layout
      follows the dynamic viewport and never scrolls sideways (ADR 0049). */
   /* What the end of a page clears: air, and on a phone the places that float there, and the pill of
-     what waits for a deploy over them (changesPill.ts). Toasts come down as far as these allow. */
+     what waits for a deploy over them (changesPill.ts). A log stands on its last line: its --tail is
+     little until something floats there. Toasts come down as far as these allow. */
   :root {
     --foot: 96px;
+    --tail: 28px;
     --toasts: 24px;
+  }
+  :root:has(.changes-pill) {
+    --tail: var(--foot);
   }
   @media (max-width: 64rem) {
     :root:has(.changes-pill) {
@@ -410,6 +415,7 @@
   @media (max-width: 47.99rem) {
     :root {
       --foot: calc(88px + env(safe-area-inset-bottom));
+      --tail: var(--foot);
       --toasts: calc(72px + env(safe-area-inset-bottom));
     }
     :root:has(.changes-pill) {

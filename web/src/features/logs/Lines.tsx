@@ -1,10 +1,9 @@
-import { ArrowDown } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react'
-import { Dot } from '@/components/Pane'
 import { cn } from '@/lib/cn'
 import { clockTime, dayLabel } from '@/lib/format'
 import { still } from '@/lib/motion'
-import { type Chunk, chunked, type Column, FAILS, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_TIME } from './line'
+import { type Chunk, chunked, type Column, FAILS, FULL, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_SERVICE, SAME_TIME } from './line'
+import { LinesFoot } from './LinesFoot'
 
 /** How near the first or the last line someone comes before more is read, in pixels. */
 const NEAR = 1500
@@ -251,14 +250,14 @@ export function Lines({
         style={{ '--cols': template } as CSSProperties}
         className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent_2px,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
       >
-        <div ref={content} className={cn('mb-auto w-full shrink-0 pb-(--foot)', !dated && 'pt-3')}>
+        <div ref={content} className={cn('mb-auto w-full shrink-0 pb-(--tail)', !dated && 'pt-3')}>
           {days.map((d) => (
             <div key={d.day} role={onSelect ? 'group' : undefined} aria-label={onSelect ? dayLabel(d.chunks[0].chunk.lines[0].ts) : undefined}>
               {dated && (
                 <p
                   aria-hidden
                   className={cn(
-                    'z-[1] bg-linear-to-b from-bg from-70% to-transparent px-(--side) pt-3 pb-2.5 font-sans text-caption font-medium text-fg-muted select-none',
+                    'z-[1] bg-linear-to-b from-bg from-75% to-transparent px-(--side) pt-3 pb-3 font-sans text-caption font-medium text-fg-muted select-none',
                     d.day !== today && 'sticky top-0',
                   )}
                 >
@@ -272,37 +271,21 @@ export function Lines({
           ))}
         </div>
       </div>
-      <div className="pointer-events-none absolute right-5 bottom-6 flex items-center gap-2 max-md:bottom-[calc(var(--foot)-8px)] sm:right-8">
-        {note && (
-          <span role="status" className={cn(pill, 'px-4 text-fg-muted')}>
-            <Dot tone="warning" />
-            {note}
-          </span>
-        )}
-        {away && (
-          <button
-            type="button"
-            onClick={() => {
-              follows.current = true
-              resume.current = false
-              if (onNewer) onNewest?.()
-              if (box.current) toEnd(box.current, true)
-            }}
-            className={cn(pill, 'pointer-events-auto pr-4 pl-3 transition-[scale] active:scale-[0.98]')}
-          >
-            <ArrowDown aria-hidden className="size-4" />
-            Newest
-          </button>
-        )}
-      </div>
+      <LinesFoot
+        note={note}
+        away={away}
+        onNewest={() => {
+          follows.current = true
+          resume.current = false
+          if (onNewer) onNewest?.()
+          if (box.current) toEnd(box.current, true)
+        }}
+      />
     </div>
   )
 }
 
 let places = 0
-
-/** What floats at the foot of the lines. */
-const pill = 'inline-flex h-9 items-center gap-2 rounded-full bg-material font-sans text-caption font-medium shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise'
 
 const rowOf = (el: HTMLElement, key: string) => el.querySelector<HTMLElement>(`[data-line="${CSS.escape(key)}"]`)
 
@@ -330,8 +313,9 @@ const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { 
     if (i > 0 && chunk.marks[i] & GOES_ON) messages.at(-1)!.push(row)
     else messages.push([row])
   })
+  // Few lines are drawn at once: the height the browser takes for those it skips is a guess, and corrected in sight.
   return (
-    <div role="presentation" className="[content-visibility:auto]" style={{ containIntrinsicBlockSize: `auto ${chunk.lines.length * 24}px` }}>
+    <div role="presentation" className={cn(chunk.lines.length === FULL && '[content-visibility:auto]')} style={{ containIntrinsicBlockSize: `auto ${chunk.lines.length * 24}px` }}>
       {messages.map((rows) =>
         rows.length === 1 ? (
           rows[0]
@@ -349,7 +333,8 @@ const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { 
 export function LineRow({ line: l, mark, selected, pressable, columns, wrap, brief, fields, words }: Look & { line: Line; mark: Mark; selected: boolean; pressable: boolean }) {
   const goesOn = !!(mark & GOES_ON)
   const sameTime = !!(mark & SAME_TIME)
-  const told = goesOn || (sameTime && !!(mark & SAME_PLACE))
+  // Whether the words before the message are the ones of the line above it: on a phone they have a row of their own.
+  const told = goesOn || (sameTime && !!(mark & (columns.some((c) => c.id === 'replica') ? SAME_PLACE : SAME_SERVICE)))
   const shown = fields || !l.text ? l.fields : undefined
   return (
     <div
@@ -391,18 +376,18 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
       <span
         className={cn(
           'min-w-0 [tab-size:4]',
-          wrap ? 'break-words whitespace-pre-wrap' : 'truncate',
+          wrap ? 'break-words whitespace-pre-wrap' : 'overflow-hidden text-ellipsis whitespace-pre',
           wrap && brief ? 'line-clamp-6' : columns.length > 0 && 'max-sm:block',
           l.aside && 'text-fg-subtle',
         )}
       >
-        <Marked text={l.text} words={words} />
+        <Marked text={wrap ? l.text : l.text.replace(/\s*\n\s*/g, ' ')} words={words} />
         {shown?.map(([name, value], i) => (
           <span key={name} className="text-fg-subtle">
             {(i > 0 || l.text) && '  '}
             {name}=
             <span className="text-fg-muted">
-              <Marked text={value} words={words} />
+              <Marked text={wrap ? value : value.replace(/\s*\n\s*/g, ' ')} words={words} />
             </span>
           </span>
         ))}

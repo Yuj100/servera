@@ -80,11 +80,19 @@ export function lastWord(text: string): string {
   return /(?:[^\s"]|"[^"]*"?)*$/.exec(text)?.[0] ?? ''
 }
 
-/** Whether a search can be tried as it stands, or its last word is still being written. */
-export function readable(text: string): boolean {
+const starts = (a: string, b: string) => a.toLowerCase().startsWith(b.toLowerCase())
+const valuesFor = (name: string, v: Vocabulary) => (name === 'service' ? v.services : name === 'level' ? LEVELS : v.valuesOf(name))
+
+/** Whether a search can be tried as it stands, or its last word is still being written: a tag, or the beginning of a value it has. */
+export function readable(text: string, v?: Vocabulary): boolean {
   const w = lastWord(text)
   if ((w.match(/"/g)?.length ?? 0) % 2) return false
-  return !/^-?@[^:]*:?$/.test(w) && w !== '-'
+  if (/^-?@[^:]*:?$/.test(w) || w === '-') return false
+  const [, name, value = ''] = /^-?@([^:]*):(.+)$/.exec(w) ?? []
+  if (!v || !name) return true
+  const part = value.replaceAll('"', '')
+  const known = valuesFor(name, v)
+  return known.includes(part) || !known.some((x) => starts(x, part))
 }
 
 export function suggestions(text: string, v: Vocabulary): Suggestion[] {
@@ -93,16 +101,14 @@ export function suggestions(text: string, v: Vocabulary): Suggestion[] {
   const bare = word.slice(not.length)
   const fields = v.fields().filter((f) => !TAGS.includes(f))
   const tags = TAGS.filter((t) => t !== 'service' || v.services.length > 0)
-  const values = (name: string) => (name === 'service' ? v.services : name === 'level' ? LEVELS : v.valuesOf(name))
   const tag = (t: string): Suggestion => ({ text: `${not}@${t}:`, whole: false })
-  const starts = (a: string, b: string) => a.toLowerCase().startsWith(b.toLowerCase())
 
   if (bare.startsWith('@')) {
     const colon = bare.indexOf(':')
     if (colon > 0) {
       const name = bare.slice(1, colon)
       const part = bare.slice(colon + 1).replaceAll('"', '')
-      return values(name)
+      return valuesFor(name, v)
         .filter((x) => starts(x, part) && x !== part)
         .slice(0, 50)
         .map((x) => ({ text: filterFor(name, x, !!not), whole: true }))

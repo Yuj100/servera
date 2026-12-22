@@ -23,9 +23,15 @@ describe('a search', () => {
     expect(narrowed('timeout @a:1', '@a:1')).toBe('timeout @a:1')
   })
   it('is not tried while a word of it is half written', () => {
-    expect(['', 'time', '@level:error', 'a -@x:1', '"a b"'].map(readable)).toEqual(Array(5).fill(true))
-    expect(['@', '@lev', '@level:', '-', '-@level:', '"a b', '@x:"a b'].map(readable)).toEqual(Array(7).fill(false))
+    expect(['', 'time', '@level:error', 'a -@x:1', '"a b"'].map((t) => readable(t))).toEqual(Array(5).fill(true))
+    expect(['@', '@lev', '@level:', '-', '-@level:', '"a b', '@x:"a b'].map((t) => readable(t))).toEqual(Array(7).fill(false))
   })
+})
+
+it('waits for the value of a tag that has begun', () => {
+  const v = { services: ['api', 'api-jobs'], fields: () => [], valuesOf: (n: string) => (n === 'status' ? ['200'] : []) }
+  expect(['@level:er', '-@service:ap', 'a @status:2', '@level:ERR'].map((t) => readable(t, v))).toEqual(Array(4).fill(false))
+  expect(['@level:error', '@service:api', '@status:2*', '@status:404', '@route:/a', 'er', '@level:er '].map((t) => readable(t, v))).toEqual(Array(7).fill(true))
 })
 
 describe('suggestions', () => {

@@ -7,6 +7,7 @@ import { copyText } from '@/lib/clipboard'
 import { clockTime } from '@/lib/format'
 import { overlayOpen } from '@/lib/platform'
 import { useMediaQuery } from '@/lib/mediaQuery'
+import { Joints } from '../database/Joints'
 import { useBackToList } from './backToList'
 import type { Line } from './line'
 
@@ -69,7 +70,9 @@ export function FactRow({ name, value, mono = false, filter, onFilter, more }: {
           type="button"
           className="-mx-2.5 grid grid-cols-[minmax(96px,32%)_minmax(0,1fr)] gap-x-3 rounded-xs px-2.5 py-1 text-left text-caption leading-5 transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2"
         >
-          <span className={cn('min-w-0 break-words text-fg-muted', mono && 'font-mono')}>{name}</span>
+          <span className={cn('min-w-0 break-words text-fg-muted', mono && 'font-mono')}>
+            <Joints text={name} at={/(?<=[._-])/} />
+          </span>
           <span className={cn('min-w-0 break-words whitespace-pre-wrap', mono && 'font-mono')}>{value}</span>
         </button>
       </MenuTrigger>

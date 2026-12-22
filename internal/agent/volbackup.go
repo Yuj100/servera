@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Volume backups (ADR 0035): a helper container from the agent's own image mounts the volume and
@@ -114,14 +116,30 @@ func (r *Runtime) VolumeBackup(ctx context.Context, backupDir, image string, req
 	return out, nil
 }
 
-// VolumeRestore verifies a backup, stops the containers using the volume, replaces its contents
-// and starts them again.
+// VolumeRestore verifies a backup and that there is room for it beside what the volume holds, stops the
+// containers using the volume, replaces its contents and starts them again.
 func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, req protocol.VolumeRestoreRequest) error {
 	file, cleanup, err := localOrOffsite(ctx, backupDir, req.Location, req.SHA256, req.Offsite)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
+	need, err := archiveNeeds(file)
+	if err != nil {
+		return fmt.Errorf("the backup cannot be read: %w", err)
+	}
+	helper, done, err := r.volumeHelper(ctx, image, req.Volume, false)
+	if err != nil {
+		return err
+	}
+	defer done()
+	var room, stderr strings.Builder
+	if code, err := r.execIn(ctx, helper, []string{"sh", "-c", "rm -rf /data/" + restoreDir + "/new; df -Pk /data"}, nil, &room, &stderr); err != nil {
+		return err
+	} else if free, ok := dfFree(room.String()); code == 0 && ok && free < need {
+		return fmt.Errorf("the backup needs %s and the server's disk has %s free: what the volume holds stays until the backup is whole. Free up space on the server, then restore again",
+			words.Bytes(float64(need)), words.Bytes(float64(free)))
+	}
 	users, err := r.volumeUsers(ctx, req.Volume)
 	if err != nil {
 		return err
@@ -140,7 +158,7 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 			return fmt.Errorf("stop the app for the restore: %w", err)
 		}
 	}
-	// Started again however the restore ends: a failed restore leaves the app on what was there.
+	// Started again however the restore ends: one that fails leaves what was there (VolumeExtractMain).
 	defer func() {
 		sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -148,17 +166,12 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 			_, _ = r.docker.ContainerStart(sctx, id, client.ContainerStartOptions{})
 		}
 	}()
-	helper, done, err := r.volumeHelper(ctx, image, req.Volume, false)
-	if err != nil {
-		return err
-	}
-	defer done()
 	f, err := os.Open(file)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	var stderr strings.Builder
+	stderr.Reset()
 	code, err := r.execIn(ctx, helper, []string{"servera-agent", "volume-extract", "--dir", "/data"}, f, io.Discard, &stderr)
 	if err != nil {
 		return err
@@ -167,4 +180,15 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 		return errors.New("restore: " + strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// dfFree reads the free space out of what df -Pk wrote about one directory.
+func dfFree(out string) (int64, bool) {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	f := strings.Fields(lines[len(lines)-1])
+	if len(lines) < 2 || len(f) < 4 {
+		return 0, false
+	}
+	kb, err := strconv.ParseInt(f[3], 10, 64)
+	return kb << 10, err == nil
 }

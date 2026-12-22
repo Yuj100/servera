@@ -403,6 +403,10 @@
       --toasts: 80px;
     }
   }
+  /* Beside a Compose file it stands in the middle of the map, not of the window: under the toasts. */
+  :root:has(#plan .changes-pill) {
+    --toasts: 80px;
+  }
   @media (max-width: 47.99rem) {
     :root {
       --foot: calc(88px + env(safe-area-inset-bottom));

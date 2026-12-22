@@ -11,17 +11,20 @@ import (
 )
 
 // Volume garbage collection. Deleting a volume (or its service, environment or project) marks it
-// deleted; its Docker volume stays on the server for a grace period (SERVERA_VOLUME_GC_GRACE, a day
-// by default), in which an administrator can still copy the data out by hand, and is then removed.
-// The copy a moved volume leaves on its old server goes the same way a day after the move. The
+// deleted; its Docker volume stays on the server for as long as the deletion can be put back
+// (ADR 0100), and is then removed. What is deleted without that, a preview's volume or a standby's,
+// stays for a grace period (SERVERA_VOLUME_GC_GRACE, a day by default), and so does the copy a moved
+// volume leaves on its old server. The
 // agent removes only the names it is given, never "everything else", so a control plane that lost
 // track of its volumes cannot empty a server.
 
-// volumeGCSQL lists what to remove, one row per copy: a deleted volume past the grace period on its
-// server (purged_at records that copy gone), and the copy a move left on the old server
-// (moved_from_node is cleared once it is gone), a day after the move or the deletion.
-const volumeGCSQL = `SELECT id, node_id, false FROM volumes
-	WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND deleted_at < now() - make_interval(secs => $1) AND node_id IS NOT NULL
+// volumeGCSQL lists what to remove, one row per copy: a deleted volume on its server, once its
+// deletion is gone or, without one, past the grace period (purged_at records that copy gone), and
+// the copy a move left on the old server (moved_from_node is cleared once it is gone), a day after
+// the move or the deletion.
+const volumeGCSQL = `SELECT v.id, v.node_id, false FROM volumes v LEFT JOIN deletions d ON d.id = v.deletion_id
+	WHERE v.deleted_at IS NOT NULL AND v.purged_at IS NULL AND v.node_id IS NOT NULL
+	AND CASE WHEN d.id IS NULL THEN v.deleted_at < now() - make_interval(secs => $1) ELSE d.gone_at IS NOT NULL END
 UNION ALL
 SELECT id, moved_from_node, true FROM volumes
 	WHERE moved_from_node IS NOT NULL AND moved_from_node IS DISTINCT FROM node_id
@@ -62,6 +65,9 @@ type gcVolume struct {
 
 // collectVolumes asks every online server that can to remove the Docker volumes due.
 func (s *Server) collectVolumes(ctx context.Context) []VolumeGCOutcome {
+	if _, err := s.store.ExpireDeletions(ctx); err != nil {
+		s.log.Warn("volume gc: expired deletions", "err", err)
+	}
 	// Older previous data first (ADR 0076): from then on it is a deleted volume like any other.
 	if n, err := s.store.SupersedePreviousData(ctx); err != nil {
 		s.log.Warn("volume gc: older previous data", "err", err)

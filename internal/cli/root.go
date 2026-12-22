@@ -60,7 +60,7 @@ func NewRoot() *cobra.Command {
 		runCmd(), shellCmd(), connectCmd(), sshCmd(),
 		cronCmd(), metricsCmd(), templatesCmd(), deployTemplateCmd(),
 		backupCmd(), postgresCmd(), nodeCmd(),
-		configCmd(), tokenCmd(), tcpProxyCmd(), composeCmd(), bucketCmd(), functionsCmd(), webhookCmd(), monitorCmd(), deleteCmd(), apiCmd(), mcpCmd(), versionCmd(),
+		configCmd(), tokenCmd(), tcpProxyCmd(), composeCmd(), bucketCmd(), functionsCmd(), webhookCmd(), monitorCmd(), deleteCmd(), deletedCmd(), restoreCmd(), apiCmd(), mcpCmd(), versionCmd(),
 		upgradeCmd(),
 	)
 	// One line on stderr, after the command, when the CLI is older than the installation (ADR 0091):

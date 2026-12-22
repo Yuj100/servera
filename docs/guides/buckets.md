@@ -90,9 +90,9 @@ hourly copies belongs in a database too, or in an application-level second write
 
 ## Deleting
 
-Deleting a bucket service (or its environment or project) revokes its keys at once. Its data is
-removed **48 hours** later, so an operator can still recover a mistaken delete from Garage in that
-window; the off-site copy is kept as described above.
+Deleting a bucket service (or its environment or project) revokes its keys at once. Its data is kept
+for a week, and the bucket [can be put back](deleted.md) with it; its services then get new keys. The
+off-site copy is kept as described above.
 
 ## Limits
 

@@ -253,6 +253,8 @@ servera project link shop
 servera delete -p old-project -y   # final database backups first
 servera environment new staging -d production
 servera environment delete staging -y
+servera deleted                    # what was deleted and can be put back, for a week
+servera restore old-project        # with its data, domains and ports
 servera config init && servera config plan && servera config apply   # servera.ts, see config as code
 servera cron list
 servera webhook add https://hooks.slack.com/services/…   # alerts, see the alerts guide

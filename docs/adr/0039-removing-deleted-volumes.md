@@ -1,6 +1,6 @@
 # 0039. Removing the data of deleted volumes
 
-- **Status:** Accepted
+- **Status:** Accepted, superseded in part by [0100](0100-deleted-things-can-be-put-back.md) (what a person deletes is kept for a week and can be put back)
 - **Date:** 2026-12-11
 
 ## Context

@@ -28,6 +28,7 @@ export const keys = {
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
   checklist: ['setup', 'checklist'] as const,
+  deleted: ['deleted'] as const,
   templates: ['templates'] as const,
   stacks: ['stacks'] as const,
   stackMarks: ['stacks', 'marks'] as const,

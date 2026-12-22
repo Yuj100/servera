@@ -327,7 +327,7 @@ func projectCmd() *cobra.Command {
 		if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID, map[string]string{"confirmName": tg.project.Name}, nil); err != nil {
 			return err
 		}
-		fmt.Println("Deleted", tg.project.Name)
+		fmt.Println("Deleted", tg.project.Name+restoreHint(tg.project.Name))
 		return nil
 	}}
 	addTargetFlags(del, &t, false)

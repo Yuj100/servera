@@ -1,18 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
+import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
+import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys, useCanvas } from '@/lib/queries'
 import type { CanvasService, Project } from '@/lib/types'
 import { SectionHeader } from './SettingsPage'
 
-/** What cannot be undone: removing services one by one, or the whole project. */
+/** Removing services one by one, or the whole project; and putting them back (ADR 0100). */
 export function DangerSection({ project, environmentId }: { project: Project; environmentId: string }) {
   const canvas = useCanvas(project.id, environmentId)
   const [removing, setRemoving] = useState<CanvasService | null>(null)
@@ -31,11 +32,12 @@ export function DangerSection({ project, environmentId }: { project: Project; en
       setDeleting(false)
       setBackupFailed(null)
       void qc.invalidateQueries({ queryKey: keys.projects })
-      toast.success(`${project.name} deleted`)
+      sayDeleted(qc, project)
       void navigate({ to: '/' })
     },
   })
   const services = canvas.data?.services ?? []
+  const back = useWayBack(project.name)
 
   return (
     <>
@@ -53,6 +55,7 @@ export function DangerSection({ project, environmentId }: { project: Project; en
         ))}
         {services.length === 0 && <li className="px-5 py-6 text-center text-body text-fg-muted">No services</li>}
       </ul>
+      <RecentlyDeletedLink project={project.id} className="mt-3" />
 
       <h2 className="mt-10 mb-3 px-1 text-subtitle font-semibold">Project</h2>
       <div className="flex items-center gap-6 rounded-panel bg-danger-soft/30 p-5 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_25%,transparent)]">
@@ -79,22 +82,23 @@ export function DangerSection({ project, environmentId }: { project: Project; en
             deleteProject.reset()
           }
         }}
-        // After a failed final backup the dialog becomes another question, and the name typed
-        // already is not asked again.
+        // After a failed final backup the dialog becomes another question.
         warning={backupFailed !== null}
         title={backupFailed ? 'A database couldn\'t be backed up' : `Delete ${project.name}?`}
         description={
           backupFailed ? (
             <>
               Nothing was deleted, and earlier backups are kept.
-              <span className="mt-2 block font-medium text-danger">Deleting the project now loses every change since that database's last backup.</span>
+              <span className="mt-2 block font-medium text-fg">
+                {back.confirmText ? "Deleting the project now loses every change since that database's last backup." : back.says}
+              </span>
             </>
           ) : (
-            'Running databases are backed up first. This cannot be undone from the dashboard.'
+            `Running databases are backed up once more, then everything in it stops. ${back.says}`
           )
         }
         confirmLabel={backupFailed ? 'Delete Without Backup' : 'Delete Project'}
-        confirmText={backupFailed ? undefined : project.name}
+        confirmText={backupFailed ? undefined : back.confirmText}
         danger
         loading={deleteProject.isPending}
         onConfirm={() => deleteProject.mutate(backupFailed !== null)}

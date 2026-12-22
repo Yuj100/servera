@@ -2,13 +2,15 @@ import * as RD from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Command } from 'cmdk'
-import { ArrowRight, Bot, CircleCheck, Download, FolderKanban, Plus, Search, Server, Settings } from 'lucide-react'
+import { ArrowRight, Bot, CircleCheck, Download, FolderKanban, Plus, Search, Server, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { Kbd } from '@/components/ui/Kbd'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
+import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { cn } from '@/lib/cn'
+import { useDeleted } from '@/lib/deleted'
 import { paletteFilter } from '@/lib/paletteFilter'
 import { isMac } from '@/lib/platform'
 import { meQuery, useIsAdmin, useNodes, useProjects, versionQuery } from '@/lib/queries'
@@ -27,6 +29,7 @@ export function HomeBar({ onShortcuts, onNewProject, onImport }: { onShortcuts: 
   const isOwner = me.data?.user.admin ?? false
   const path = useRouterState({ select: (s) => s.location.pathname })
   const [searchOpen, setSearchOpen] = useState(false)
+  const [deletedOpen, setDeletedOpen] = useState(false)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -110,7 +113,8 @@ export function HomeBar({ onShortcuts, onNewProject, onImport }: { onShortcuts: 
           ))}
         </nav>
       </div>
-      <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} onNewProject={onNewProject} onImport={onImport} />
+      <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} onNewProject={onNewProject} onImport={onImport} onDeleted={() => setDeletedOpen(true)} />
+      <RecentlyDeletedDialog open={deletedOpen} onOpenChange={setDeletedOpen} />
     </div>
   )
 }
@@ -227,13 +231,16 @@ function GlobalSearch({
   onOpenChange,
   onNewProject,
   onImport,
+  onDeleted,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   onNewProject: () => void
   onImport: () => void
+  onDeleted: () => void
 }) {
   const projects = useProjects()
+  const gone = useDeleted().data?.items.length ?? 0
   const navigate = useNavigate()
   const isAdmin = useIsAdmin()
   const scrollable = useListScroll()
@@ -312,6 +319,12 @@ function GlobalSearch({
                   <Settings className="size-4 text-fg-muted" />
                   Settings
                 </SearchItem>
+                {gone > 0 && (
+                  <SearchItem value="go recently deleted put back restore undo trash" onSelect={() => go(onDeleted)}>
+                    <Trash2 className="size-4 text-fg-muted" />
+                    Recently Deleted
+                  </SearchItem>
+                )}
               </SearchGroup>
               <SearchGroup heading="Create">
                 <SearchItem value="new project create" onSelect={() => go(onNewProject)}>

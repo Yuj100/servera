@@ -159,6 +159,33 @@ func NewMCPServer() *mcp.Server {
 		return cl.Projects(ctx)
 	}, readOnly)
 
+	tool(s, "list-deleted", "What was deleted (projects, environments, services, volumes) and can still be put back with its data, and until when.", func(ctx context.Context, _ empty) (any, error) {
+		cl, err := apiClient()
+		if err != nil {
+			return nil, err
+		}
+		return listDeleted(ctx, cl)
+	}, readOnly)
+
+	type putBackIn struct {
+		Deleted string `json:"deleted" jsonschema:"The deleted thing's name or ID (list-deleted)"`
+	}
+	tool(s, "put-back-deleted", "Put a deleted project, environment, service or volume back: its data, settings, domains and ports, and what was running starts again. Nothing existing is overwritten; notes say what could not come back as it was.", func(ctx context.Context, in putBackIn) (any, error) {
+		cl, err := apiClient()
+		if err != nil {
+			return nil, err
+		}
+		items, err := listDeleted(ctx, cl)
+		if err != nil {
+			return nil, err
+		}
+		d, err := findDeleted(items, in.Deleted)
+		if err != nil {
+			return nil, err
+		}
+		return putBack(ctx, cl, d)
+	})
+
 	type createProjectIn struct {
 		Name        string `json:"name" jsonschema:"Project name"`
 		Description string `json:"description,omitempty"`
@@ -176,7 +203,7 @@ func NewMCPServer() *mcp.Server {
 		Project     string `json:"project" jsonschema:"Project ID or name"`
 		ConfirmName string `json:"confirmName" jsonschema:"The project name, typed again to confirm. Databases get a final backup first."`
 	}
-	tool(s, "delete-project", "Delete a project and all its services (databases are backed up first).", func(ctx context.Context, in deleteProjectIn) (any, error) {
+	tool(s, "delete-project", "Delete a project and all its services (databases are backed up first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteProjectIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
@@ -223,7 +250,7 @@ func NewMCPServer() *mcp.Server {
 		projectIn
 		ConfirmName string `json:"confirmName" jsonschema:"The environment name, typed again to confirm"`
 	}
-	tool(s, "delete-environment", "Delete an environment (databases are backed up first).", func(ctx context.Context, in deleteEnvIn) (any, error) {
+	tool(s, "delete-environment", "Delete an environment (databases are backed up first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteEnvIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
@@ -422,7 +449,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		ConfirmName string `json:"confirmName" jsonschema:"The service name, typed again to confirm"`
 	}
-	tool(s, "delete-service", "Delete a service in every environment (databases get a final backup first).", func(ctx context.Context, in deleteServiceIn) (any, error) {
+	tool(s, "delete-service", "Delete a service in every environment (databases get a final backup first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteServiceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -951,7 +978,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Volume string `json:"volume" jsonschema:"Volume ID or mount path"`
 	}
-	tool(s, "delete-volume", "Delete a volume of a stopped service.", func(ctx context.Context, in delVolIn) (any, error) {
+	tool(s, "delete-volume", "Delete a volume of a stopped service. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err

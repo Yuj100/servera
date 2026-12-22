@@ -33,7 +33,7 @@ export function useLiveChanges() {
       const batch = pending
       pending = []
       const ids = new Set<string>()
-      const roots = new Set<string>(['projects'])
+      const roots = new Set<string>(['projects', 'deleted'])
       for (const c of batch) {
         if (c.project) ids.add(c.project)
         if (c.target) ids.add(c.target)

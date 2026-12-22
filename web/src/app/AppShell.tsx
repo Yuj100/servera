@@ -8,6 +8,7 @@ import { ImportRailwayDialog } from '@/features/projects/ImportRailwayDialog'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { isTypingTarget } from '@/lib/platform'
+import { useDeletedNews } from '@/lib/deleted'
 import { useLiveChanges } from '@/lib/liveChanges'
 import { meQuery } from '@/lib/queries'
 import { useTheme, type ThemePreference } from '@/lib/theme'
@@ -30,6 +31,7 @@ export function AppShell() {
   const leftRef = useCallback((el: HTMLDivElement | null) => setSlots((s) => (s.left === el ? s : { ...s, left: el })), [])
   const rightRef = useCallback((el: HTMLDivElement | null) => setSlots((s) => (s.right === el ? s : { ...s, right: el })), [])
   useLiveChanges()
+  useDeletedNews()
   useJoinedNote()
 
   useEffect(() => {

@@ -384,8 +384,9 @@ in `servera-build/ios`.
 - ✅ One-click restore into the same or a new service; ✅ restore drills run automatically and alert on failure
 - ✅ Backups of app volumes, scheduled, off-site and restorable ([ADR 0035](adr/0035-volume-backups.md));
   ○ snapshots where the disk supports them; ○ incremental backups for large volumes
-- Guard rails: soft delete with a grace period for services, volumes and databases; confirmation
-  and automatic final backup before any destructive action
+- ✅ Guard rails: what is deleted is kept for a week and can be put back, with its data
+  ([ADR 0100](adr/0100-deleted-things-can-be-put-back.md), `scripts/put-back-test.sh`); automatic
+  final backup before a database is deleted; only an admin can weaken a service's backups
 
 **Exit:** a node is destroyed in a drill; its databases fail over or are restored to the last
 second (RPO ≈ 0 with replicas, minutes without) from off-site storage.

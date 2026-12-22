@@ -173,9 +173,7 @@ func (s *Server) serviceCtx(r *http.Request, min string, withEnv bool) (Service,
 func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind string, targetID *uuid.UUID, data any) {
 	var ws *uuid.UUID
 	if projectID != nil {
-		if p, err := s.store.GetProject(r.Context(), *projectID); err == nil {
-			ws = &p.WorkspaceID
-		}
+		ws = s.store.projectWorkspace(r.Context(), *projectID) // a deleted project's too: who deleted it is its workspace's to know
 	} else if targetKind == "workspace" && targetID != nil {
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
@@ -724,7 +722,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		}
 		audit = map[string]any{"skippedFinalBackup": err.Error()}
 	}
-	if err := s.store.SoftDeleteProject(r.Context(), p.ID); err != nil {
+	if err := s.store.SoftDeleteProject(r.Context(), p.ID, s.newDeletion(r, deletedProject, p.ID, p.Name, p.ID)); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1317,16 +1315,17 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// A database's standbys go with it, first, so nothing follows a database that is gone (ADR 0032).
+	// They are copies: putting the database back does not bring them.
 	if standbys, err := s.store.StandbysOf(r.Context(), sv.ID); err == nil {
 		for _, sb := range standbys {
-			if err := s.store.SoftDeleteService(r.Context(), sb.ID); err != nil {
+			if err := s.store.SoftDeleteService(r.Context(), sb.ID, nil); err != nil {
 				s.fail(w, err)
 				return
 			}
 			s.audit(r, &sv.ProjectID, "service.delete", "service", &sb.ID, map[string]string{"name": sb.Name, "with": sv.Name})
 		}
 	}
-	if err := s.store.SoftDeleteService(r.Context(), sv.ID); err != nil {
+	if err := s.store.SoftDeleteService(r.Context(), sv.ID, s.newDeletion(r, deletedService, sv.ID, sv.Name, sv.ProjectID)); err != nil {
 		s.fail(w, err)
 		return
 	}

@@ -95,7 +95,7 @@ func environmentCmd() *cobra.Command {
 			if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID+"/environments/"+env.ID, map[string]string{"confirmName": env.Name}, nil); err != nil {
 				return err
 			}
-			fmt.Println("Deleted environment", env.Name)
+			fmt.Println("Deleted environment", env.Name+restoreHint(env.Name))
 			return nil
 		}}
 	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: cobra.ExactArgs(1),
@@ -181,7 +181,7 @@ func serviceCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(map[string]string{"deleted": tg.service.Service.ID})
 		}
-		fmt.Println("Deleted", tg.service.Service.Name)
+		fmt.Println("Deleted", tg.service.Service.Name+restoreHint(tg.service.Service.Name))
 		return nil
 	}}
 	addTargetFlags(del, &st, true)

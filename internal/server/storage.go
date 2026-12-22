@@ -255,7 +255,7 @@ func (s *Store) CreateBucketInstance(ctx context.Context, b BucketInstance) erro
 }
 
 func (s *Store) SetBucketKey(ctx context.Context, serviceID, envID uuid.UUID, keyID, secret string) error {
-	_, err := s.db.Exec(ctx, `UPDATE bucket_instances SET access_key_id=$3, secret_enc=$4 WHERE service_id=$1 AND environment_id=$2`,
+	_, err := s.db.Exec(ctx, `UPDATE bucket_instances SET access_key_id=$3, secret_enc=$4, revoked_at=NULL WHERE service_id=$1 AND environment_id=$2`,
 		serviceID, envID, keyID, s.box.Seal([]byte(secret), bucketAAD(serviceID, envID)))
 	return err
 }
@@ -413,8 +413,19 @@ func (s *Server) reconcileBuckets(ctx context.Context) {
 		_, _ = s.store.db.Exec(ctx, `UPDATE bucket_instances SET revoked_at=now() WHERE service_id=$1 AND environment_id=$2`, x.svc, x.env)
 	}
 
-	rows, err = s.store.db.Query(ctx, `SELECT bucket_name, garage_bucket_id FROM bucket_instances
-		WHERE revoked_at IS NOT NULL AND revoked_at <= now()-make_interval(secs => $1)`, bucketPurgeDelay().Seconds())
+	if err := s.reviveBuckets(ctx); err != nil { // what was put back while the storage was away
+		s.log.Warn("buckets: keys of restored buckets", "err", err)
+	}
+	if _, err := s.store.ExpireDeletions(ctx); err != nil {
+		s.log.Warn("buckets: expired deletions", "err", err)
+	}
+	// Only a bucket that is still deleted is emptied, and one that can be put back (ADR 0100) waits.
+	rows, err = s.store.db.Query(ctx, `SELECT bi.bucket_name, bi.garage_bucket_id FROM bucket_instances bi
+		JOIN services sv ON sv.id=bi.service_id JOIN environments e ON e.id=bi.environment_id JOIN projects p ON p.id=sv.project_id
+		LEFT JOIN LATERAL (SELECT bool_or(x.gone_at IS NULL) AS kept, count(*) > 0 AS recorded FROM deletions x
+			WHERE x.id IN (sv.deletion_id, e.deletion_id, p.deletion_id)) d ON true
+		WHERE bi.revoked_at IS NOT NULL AND (sv.deleted_at IS NOT NULL OR e.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)
+		AND CASE WHEN d.recorded THEN NOT d.kept ELSE bi.revoked_at <= now()-make_interval(secs => $1) END`, bucketPurgeDelay().Seconds())
 	if err != nil {
 		s.log.Error("buckets: list purgeable", "err", err)
 		return
@@ -432,6 +443,45 @@ func (s *Server) reconcileBuckets(ctx context.Context) {
 		_, _ = s.store.db.Exec(ctx, `DELETE FROM bucket_instances WHERE bucket_name=$1`, p.name)
 		s.log.Info("buckets: removed deleted bucket", "bucket", p.name)
 	}
+}
+
+// reviveBuckets gives new keys to buckets that were put back: deleting them revoked the old ones.
+func (s *Server) reviveBuckets(ctx context.Context) error {
+	if !s.storageEnabled() {
+		return nil
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT bi.service_id, bi.environment_id, bi.bucket_name, bi.garage_bucket_id FROM bucket_instances bi
+		JOIN services sv ON sv.id=bi.service_id JOIN environments e ON e.id=bi.environment_id JOIN projects p ON p.id=sv.project_id
+		WHERE bi.revoked_at IS NOT NULL AND sv.deleted_at IS NULL AND e.deleted_at IS NULL AND p.deleted_at IS NULL`)
+	if err != nil {
+		return err
+	}
+	type revoked struct {
+		service, env uuid.UUID
+		name, id     string
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (revoked, error) {
+		var b revoked
+		return b, r.Scan(&b.service, &b.env, &b.name, &b.id)
+	})
+	if err != nil {
+		return err
+	}
+	for _, b := range list {
+		key, err := s.garage.createKey(ctx, "servera "+b.name)
+		if err != nil {
+			return err
+		}
+		if err := s.garage.allow(ctx, b.id, key.AccessKeyID); err != nil {
+			_ = s.garage.deleteKey(ctx, key.AccessKeyID)
+			return err
+		}
+		if err := s.store.SetBucketKey(ctx, b.service, b.env, key.AccessKeyID, *key.SecretAccessKey); err != nil {
+			_ = s.garage.deleteKey(ctx, key.AccessKeyID)
+			return err
+		}
+	}
+	return nil
 }
 
 // purgeBucket empties and deletes a bucket with a temporary key (its own key is gone).

@@ -19,6 +19,11 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   return absoluteDate(iso)
 }
 
+/** "29 Dec": a day close enough that its year goes without saying. */
+export function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })
+}
+
 /** A date alone, "4 Mar 2026"; `timeZone` for a day that is the same everywhere, such as the end of a release's support. */
 export function absoluteDate(iso: string, timeZone?: string): string {
   return new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone })

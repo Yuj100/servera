@@ -27,7 +27,8 @@ export function App() {
           theme="system"
           toastOptions={{
             classNames: {
-              toast: '!bg-surface !border-border !text-fg !shadow-pop !rounded-lg !text-body',
+              toast: '!bg-surface !border-0 !text-fg !shadow-float !rounded-card !text-body',
+              actionButton: '!h-7 !rounded-lg !px-3 !text-body !font-medium !bg-accent !text-accent-fg',
               description: '!text-fg-muted',
               error: '!text-danger',
             },

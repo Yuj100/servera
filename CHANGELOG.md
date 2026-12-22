@@ -23,6 +23,10 @@ How to write an entry:
   ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
 - `install.sh --node-name` names the server.
 
+- **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
+  with their data, domains and ports. The message after a delete has **Put Back**; later there is
+  **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
+  delete for good, never an API token. ([guide](docs/guides/deleted.md))
 - **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
@@ -32,6 +36,8 @@ How to write an entry:
 ### Changed
 
 - A service that runs well says "Online" everywhere, as servers and projects do.
+- Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
+  nothing is kept, and it asks again.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
 
@@ -40,6 +46,7 @@ How to write an entry:
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
+- **Images of deleted services** stayed on the server for good. They go with the service now.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

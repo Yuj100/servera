@@ -13,9 +13,9 @@ func TestDeleteRetiresCrashedDeployment(t *testing.T) {
 			// A crashed deployment still counts against its node until deletion.
 			var err error
 			if target == "service" {
-				err = store.SoftDeleteService(ctx, f.service.ID)
+				err = store.SoftDeleteService(ctx, f.service.ID, nil)
 			} else {
-				err = store.SoftDeleteProject(ctx, f.project.ID)
+				err = store.SoftDeleteProject(ctx, f.project.ID, nil)
 			}
 			if err != nil {
 				t.Fatal(err)

@@ -16,14 +16,16 @@ import (
 
 // imageGCKeepSQL selects the built images to keep: those of deployments that run or are on their way,
 // anything younger than the minimum age ($1 seconds, 24 hours by default), and the last three
-// deployments of each service that went live (rollbacks and moves reach for those). $2 is
-// inUseStatuses().
+// deployments of each service that went live (rollbacks and moves reach for those, and putting a
+// deleted service back does). $2 is inUseStatuses().
 var imageGCKeepSQL = `SELECT DISTINCT image FROM deployments WHERE image LIKE 'servera/%' AND (
 	status = ANY($2)
 	OR created_at > now() - make_interval(secs => $1)
 	OR finished_at > now() - make_interval(secs => $1)
-	OR id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY service_id, environment_id ORDER BY live_at DESC) AS n
-		FROM deployments WHERE live_at IS NOT NULL) recent WHERE n <= 3))
+	OR id IN (SELECT id FROM (SELECT d.id, row_number() OVER (PARTITION BY d.service_id, d.environment_id ORDER BY d.live_at DESC) AS n
+		FROM deployments d JOIN services sv ON sv.id = d.service_id JOIN environments e ON e.id = d.environment_id
+		WHERE d.live_at IS NOT NULL AND ((sv.deleted_at IS NULL AND e.deleted_at IS NULL)
+			OR EXISTS (SELECT 1 FROM deletions x WHERE x.id IN (sv.deletion_id, e.deletion_id) AND x.gone_at IS NULL))) recent WHERE n <= 3))
 UNION
 -- the image a deployment on its way will have: a build tags it before the deployment records it
 SELECT 'servera/' || service_id || ':' || id FROM deployments WHERE status ` + sqlIn(inProgressStatuses())

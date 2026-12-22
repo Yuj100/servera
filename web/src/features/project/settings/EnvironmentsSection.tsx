@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
+import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
@@ -44,9 +45,11 @@ export function EnvironmentsSection({
     onSuccess: (_d, e) => {
       setDeleting(null)
       withViewTransition(() => qc.setQueryData<{ project: unknown; environments: Environment[] }>(keys.project(projectId), (d) => (d ? { ...d, environments: d.environments.filter((x) => x.id !== e.id) } : d)))
+      if (!e.preview) sayDeleted(qc, e)
       refresh()
     },
   })
+  const back = useWayBack(deleting?.name)
 
   return (
     <>
@@ -128,10 +131,10 @@ export function EnvironmentsSection({
         description={
           deleting?.preview
             ? `Its deployments stop and its data is removed, without a backup. Pull request #${deleting.preview.number} gets no new preview until it is reopened.`
-            : 'Its deployments stop and its volumes, variables and domains are removed. Running databases are backed up first.'
+            : `Running databases are backed up once more, then everything in it stops. ${back.says}`
         }
         confirmLabel="Delete Environment"
-        confirmText={deleting?.name}
+        confirmText={deleting?.preview ? undefined : back.confirmText}
         danger
         loading={del.isPending}
         onConfirm={() => deleting && del.mutate(deleting)}

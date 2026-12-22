@@ -86,8 +86,11 @@ type Config struct {
 	ReleasesURL string
 	// ImageGCMinAge is how old a built image must be before garbage collection may remove it.
 	ImageGCMinAge time.Duration
-	// VolumeGCGrace is how long the data of a deleted volume, and the copy a moved volume leaves
-	// on its old server, stay on disk before they are removed.
+	// KeepDeleted is how long a deleted project, environment, service or volume can be put back
+	// (ADR 0100); its data stays on disk that long.
+	KeepDeleted time.Duration
+	// VolumeGCGrace is how long what cannot be put back stays on disk before it is removed: a
+	// preview's volume, a standby's, and the copy a moved volume leaves on its old server.
 	VolumeGCGrace time.Duration
 	// SubnetReuseAfter is how long a deleted environment keeps its subnets on its nodes.
 	SubnetReuseAfter time.Duration

@@ -1019,12 +1019,25 @@ func (s *Store) UpdateProject(ctx context.Context, id uuid.UUID, name, descripti
 	return err
 }
 
-func (s *Store) SoftDeleteProject(ctx context.Context, id uuid.UUID) error {
+// projectWorkspace is the workspace of a project, deleted or not; nil when there is no such project.
+func (s *Store) projectWorkspace(ctx context.Context, id uuid.UUID) *uuid.UUID {
+	var ws uuid.UUID
+	if s.db.QueryRow(ctx, `SELECT workspace_id FROM projects WHERE id=$1`, id).Scan(&ws) != nil {
+		return nil
+	}
+	return &ws
+}
+
+func (s *Store) SoftDeleteProject(ctx context.Context, id uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE services SET deleted_at=now() WHERE project_id=$1 AND deleted_at IS NULL`, id); err != nil {
+		by, err := d.record(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now() WHERE project_id=$1 AND deleted_at IS NULL`, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE services SET deleted_at=now(), deletion_id=$2 WHERE project_id=$1 AND deleted_at IS NULL`, id, by); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$2 WHERE project_id=$1 AND deleted_at IS NULL`, id, by); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE deployments d SET status='removed', finished_at=now(), updated_at=now()
@@ -1039,7 +1052,7 @@ func (s *Store) SoftDeleteProject(ctx context.Context, id uuid.UUID) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM tcp_proxies WHERE service_id IN (SELECT id FROM services WHERE project_id=$1)`, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE projects SET deleted_at=now() WHERE id=$1`, id)
+		_, err = tx.Exec(ctx, `UPDATE projects SET deleted_at=now(), deletion_id=$2 WHERE id=$1`, id, by)
 		return err
 	})
 }
@@ -1399,13 +1412,17 @@ func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name, icon stri
 
 // SoftDeleteService marks the service deleted and stops its deployments. Volumes are kept
 // (soft-deleted) until the purge job removes them after the grace period.
-func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID) error {
+func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		by, err := d.record(ctx, tx)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE deployments SET status='removed', finished_at=now(), updated_at=now()
 			WHERE service_id=$1 AND status = ANY($2)`, id, retiredOnDeleteStatuses()); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now() WHERE service_id=$1 AND deleted_at IS NULL`, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$2 WHERE service_id=$1 AND deleted_at IS NULL`, id, by); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM domains WHERE service_id=$1`, id); err != nil {
@@ -1414,7 +1431,7 @@ func (s *Store) SoftDeleteService(ctx context.Context, id uuid.UUID) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM tcp_proxies WHERE service_id=$1`, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE services SET deleted_at=now() WHERE id=$1`, id)
+		_, err = tx.Exec(ctx, `UPDATE services SET deleted_at=now(), deletion_id=$2 WHERE id=$1`, id, by)
 		return err
 	})
 }
@@ -2622,13 +2639,17 @@ func (s *Store) SupersedePreviousData(ctx context.Context) (int64, error) {
 
 // RemoveEnvironment deletes an environment: its deployments stop, its volumes are deleted (their
 // data is removed a day later, ADR 0039), its domains and TCP proxies go.
-func (s *Store) RemoveEnvironment(ctx context.Context, envID uuid.UUID) error {
+func (s *Store) RemoveEnvironment(ctx context.Context, envID uuid.UUID, d *deletion) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
+		by, err := d.record(ctx, tx)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE deployments SET status='removed', finished_at=now() - interval '1 hour', updated_at=now()
 			WHERE environment_id=$1 AND status = ANY($2)`, envID, retiredOnDeleteStatuses()); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now() WHERE environment_id=$1 AND deleted_at IS NULL`, envID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$2 WHERE environment_id=$1 AND deleted_at IS NULL`, envID, by); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM domains WHERE environment_id=$1`, envID); err != nil {
@@ -2637,7 +2658,22 @@ func (s *Store) RemoveEnvironment(ctx context.Context, envID uuid.UUID) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM tcp_proxies WHERE environment_id=$1`, envID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE environments SET deleted_at=now() WHERE id=$1`, envID)
+		_, err = tx.Exec(ctx, `UPDATE environments SET deleted_at=now(), deletion_id=$2 WHERE id=$1`, envID, by)
+		return err
+	})
+}
+
+// SoftDeleteVolume marks one volume of a stopped service deleted.
+func (s *Store) SoftDeleteVolume(ctx context.Context, id, serviceID, envID uuid.UUID, d *deletion) error {
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		by, err := d.record(ctx, tx)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE volumes SET deleted_at=now(), deletion_id=$4 WHERE id=$1 AND service_id=$2 AND environment_id=$3 AND deleted_at IS NULL`, id, serviceID, envID, by)
+		if err == nil && tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
 		return err
 	})
 }

@@ -269,7 +269,11 @@ func (s *Server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.RemoveEnvironment(r.Context(), env.ID); err != nil {
+	var keep *deletion
+	if !preview {
+		keep = s.newDeletion(r, deletedEnvironment, env.ID, env.Name, p.ID)
+	}
+	if err := s.store.RemoveEnvironment(r.Context(), env.ID, keep); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -284,8 +288,8 @@ type deleteVolumeRequest struct {
 	VolumeID uuid.UUID `path:"volumeID" json:"-"`
 }
 
-// deleteVolume soft-deletes a volume. Its data stays on the node until purged, so the
-// deletion can be undone by support; a running service must be stopped first.
+// deleteVolume deletes a volume of a stopped service. Until its data is removed it can be put back
+// (ADR 0100).
 func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -301,13 +305,8 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
 		return
 	}
-	tag, err := s.store.db.Exec(r.Context(), `UPDATE volumes SET deleted_at=now() WHERE id=$1 AND service_id=$2 AND environment_id=$3 AND deleted_at IS NULL`, volID, sv.ID, env.ID)
-	if err != nil {
+	if err := s.store.SoftDeleteVolume(r.Context(), volID, sv.ID, env.ID, s.newDeletion(r, deletedVolume, volID, sv.Name+" volume", sv.ProjectID)); err != nil {
 		s.fail(w, err)
-		return
-	}
-	if tag.RowsAffected() == 0 {
-		s.fail(w, ErrNotFound)
 		return
 	}
 	s.audit(r, &sv.ProjectID, "volume.delete", "volume", &volID, nil)

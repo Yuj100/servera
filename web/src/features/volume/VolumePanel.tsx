@@ -2,13 +2,13 @@ import * as RT from '@radix-ui/react-tabs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, FolderInput, HardDrive, Info, Server, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { TabsContent, TabsRoot } from '@/components/ui/Tabs'
 import { api, errorMessage } from '@/lib/api'
+import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { cn } from '@/lib/cn'
 import { bytes, relativeTime } from '@/lib/format'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
@@ -266,11 +266,12 @@ function VolumeSettings({
   // A database's data is its volume: removing it means removing the database.
   const needed = service.kind === 'database'
   const running = node.deployment?.status === 'active'
+  const back = useWayBack(volume.name)
   const del = useMutation({
     mutationFn: () => api.deleteVolume(service.id, environment.id, volume.id),
     onSuccess: () => {
       setConfirm(false)
-      toast.success(`${volume.name} deleted`)
+      sayDeleted(qc, volume)
       void qc.invalidateQueries({ queryKey: keys.volumes(service.id, environment.id) })
       void qc.invalidateQueries({ queryKey: keys.allCanvases })
       onDeleted()
@@ -321,7 +322,7 @@ function VolumeSettings({
         <SettingsSection id="danger" title="Danger Zone" icon={<Trash2 />} danger last>
           <Setting
             title="Delete volume"
-            description={needed ? undefined : `${service.name} loses everything on it. It must be stopped first.`}
+            description={needed ? undefined : `${service.name} goes on without it. It must be stopped first.`}
           >
             {needed ? (
               <div className="flex items-start gap-3 rounded-card bg-change-soft px-4 py-3 text-body leading-relaxed">
@@ -353,8 +354,9 @@ function VolumeSettings({
         open={confirm}
         onOpenChange={setConfirm}
         title={`Delete ${volume.name}?`}
-        description={`Everything ${service.name} stored at ${volume.mountPath} goes with it. The next deploy starts without it.`}
+        description={`The next deploy of ${service.name} starts without what it stored at ${volume.mountPath}. ${back.says}`}
         confirmLabel="Delete Volume"
+        confirmText={back.confirmText}
         danger
         loading={del.isPending}
         onConfirm={() => del.mutate()}

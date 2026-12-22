@@ -670,6 +670,132 @@
         "x-servera-access": "signed-in"
       }
     },
+    "/deleted": {
+      "get": {
+        "description": "What was deleted and can still be put back, newest first.",
+        "operationId": "listDeleted",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "description": "Only this workspace's.",
+            "schema": {
+              "description": "Only this workspace's.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Only this project's.",
+            "schema": {
+              "description": "Only this project's.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedList"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/deleted/{deletedID}": {
+      "delete": {
+        "description": "Removes it for good now. Only from the dashboard or a paired app: no API token can.",
+        "operationId": "purgeDeleted",
+        "parameters": [
+          {
+            "name": "deletedID",
+            "in": "path",
+            "description": "The deleted thing's own id.",
+            "required": true,
+            "schema": {
+              "description": "The deleted thing's own id.",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/deleted/{deletedID}/restore": {
+      "post": {
+        "description": "Puts it back with its data, domains and ports, and starts what was running. It takes the role that deleting it takes. 409 while what it belongs to is itself deleted.",
+        "operationId": "restoreDeleted",
+        "parameters": [
+          {
+            "name": "deletedID",
+            "in": "path",
+            "description": "The deleted thing's own id.",
+            "required": true,
+            "schema": {
+              "description": "The deleted thing's own id.",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreDeletedResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/deployments/{deploymentID}": {
       "get": {
         "description": "",
@@ -16998,6 +17124,96 @@
         ],
         "type": "object"
       },
+      "Deleted": {
+        "properties": {
+          "byToken": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "description": "How much its volumes hold.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deletedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletedBy": {
+            "description": "The person's name.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "keptUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeletedKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "services": {
+            "description": "How many services come back with it.",
+            "type": "integer"
+          },
+          "workspaceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "workspaceId",
+          "projectId",
+          "project",
+          "deletedAt",
+          "keptUntil",
+          "byToken",
+          "services",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "DeletedKind": {
+        "enum": [
+          "project",
+          "environment",
+          "service",
+          "volume"
+        ],
+        "type": "string"
+      },
+      "DeletedList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Deleted"
+            },
+            "type": "array"
+          },
+          "keepHours": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keepHours",
+          "items"
+        ],
+        "type": "object"
+      },
       "DeployChangesRequest": {
         "properties": {
           "message": {
@@ -23908,6 +24124,42 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "RestoreDeletedResponse": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeletedKind"
+          },
+          "notes": {
+            "description": "What could not come back as it was, one sentence each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "starting": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "projectId",
+          "starting",
+          "notes"
+        ],
         "type": "object"
       },
       "RestoreDrill": {

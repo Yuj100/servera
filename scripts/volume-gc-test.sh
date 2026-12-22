@@ -2,13 +2,13 @@
 # Removing the data of deleted volumes, and the copy a moved volume leaves behind, against the local
 # dev stack with node 2 (scripts/dev-node.sh up):
 #
-#   1. a deleted service's volume stays on disk through the grace period
+#   1. a deleted service's volume stays on disk while it can be put back
 #   2. past it, collecting removes it; the volume of a service that runs stays, with its data
 #   3. a deleted volume a container still mounts is refused by Docker and stays
 #   4. a moved volume's copy on its old server goes a day after the move; the new one stays
 #   5. a deleted project's volumes go too, and a second run finds nothing left to do
 #
-# The grace period (a day) is passed by moving the timestamps back in the control plane's database.
+# The time it is kept is passed by moving the timestamps back in the control plane's database.
 set -euo pipefail
 
 URL=${SERVERA_URL:-http://servera.localhost}
@@ -56,7 +56,11 @@ import sys,json
 for o in json.load(sys.stdin): print('  %s: removed %d (%d KB)%s%s' % (o['node'], o['removed'], o['bytes']>>10, ' failed: %s' % o['failed'] if o.get('failed') else '', ' '+o['error'] if o.get('error') else ''))"
 }
 volume_of() { psql_cp "select 'servera-vol-' || id from volumes where service_id='$1' and deleted_at is null"; }
-age() { psql_cp "update volumes set $1 = now() - interval '2 days' where id::text = '${2#servera-vol-}'" >/dev/null; }
+age() {
+  psql_cp "update volumes set $1 = now() - interval '2 days' where id::text = '${2#servera-vol-}'" >/dev/null
+  # What a person deleted is kept for a week (ADR 0100): that week is over too.
+  [ "$1" != deleted_at ] || psql_cp "update deletions set keep_until = now() - interval '1 day' where id = (select deletion_id from volumes where id::text = '${2#servera-vol-}')" >/dev/null
+}
 
 cleanup() {
   [ -n "$P" ] && api DELETE "/projects/$P" "{\"confirmName\":\"$NAME\",\"skipFinalBackup\":true}" >/dev/null 2>&1 || true
@@ -89,7 +93,7 @@ KEPT=$(svc_exec "$KEEP" cat /data/kept.txt)
 [ "$(has_volume local "$GONEVOL")" = yes ] && [ -n "$KEPT" ] || fail "the apps' volumes are not on node 1"
 ok "two apps on node 1, each writing to its volume"
 
-step "1. Through the grace period, a deleted service's volume stays"
+step "1. While it can be put back, a deleted service's volume stays"
 api DELETE "/services/$GONE" '{"confirmName":"gone"}' >/dev/null
 for _ in $(seq 1 30); do [ -z "$(docker ps -aq --filter "label=dev.servera.service=$GONE")" ] && break; sleep 1; done
 gc

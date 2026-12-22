@@ -290,6 +290,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What was deleted and can still be put back, newest first. */
+        get: operations["listDeleted"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deleted/{deletedID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes it for good now. Only from the dashboard or a paired app: no API token can. */
+        delete: operations["purgeDeleted"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deleted/{deletedID}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Puts it back with its data, domains and ports, and starts what was running. It takes the role that deleting it takes. 409 while what it belongs to is itself deleted. */
+        post: operations["restoreDeleted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deployments/{deploymentID}": {
         parameters: {
             query?: never;
@@ -4818,6 +4869,37 @@ export interface components {
             /** @description Delete even when the database's final backup fails (409 final_backup_failed). */
             skipFinalBackup?: boolean;
         };
+        Deleted: {
+            byToken: boolean;
+            /**
+             * Format: int64
+             * @description How much its volumes hold.
+             */
+            bytes: number;
+            /** Format: date-time */
+            deletedAt: string;
+            /** @description The person's name. */
+            deletedBy?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            keptUntil: string;
+            kind: components["schemas"]["DeletedKind"];
+            name: string;
+            project: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @description How many services come back with it. */
+            services: number;
+            /** Format: uuid */
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        DeletedKind: "project" | "environment" | "service" | "volume";
+        DeletedList: {
+            items: components["schemas"]["Deleted"][];
+            keepHours: number;
+        };
         DeployChangesRequest: {
             /** @description What the changes are for, at most 500 characters. */
             message?: string;
@@ -6735,6 +6817,18 @@ export interface components {
             cpus?: number;
             memoryMB?: number;
         };
+        RestoreDeletedResponse: {
+            /** Format: uuid */
+            environmentId?: string;
+            kind: components["schemas"]["DeletedKind"];
+            /** @description What could not come back as it was, one sentence each. */
+            notes: string[];
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            serviceId?: string;
+            starting: number;
+        };
         RestoreDrill: {
             /** Format: uuid */
             backupId: null | string;
@@ -8156,6 +8250,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComposePreview"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDeleted: {
+        parameters: {
+            query?: {
+                /** @description Only this workspace's. */
+                workspace?: string;
+                /** @description Only this project's. */
+                project?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedList"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    purgeDeleted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The deleted thing's own id. */
+                deletedID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreDeleted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The deleted thing's own id. */
+                deletedID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDeletedResponse"];
                 };
             };
             default: {

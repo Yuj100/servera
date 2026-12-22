@@ -304,6 +304,10 @@ export const api = {
   setFavorite: (id: UUID, on: boolean) => request<void>(on ? 'PUT' : 'DELETE', `/projects/${id}/favorite`),
   deleteProject: (id: UUID, confirmName: string, skipFinalBackup = false) =>
     request<void>('DELETE', `/projects/${id}`, { body: { confirmName, skipFinalBackup } satisfies Schemas['DeleteProjectRequest'] }),
+  // what was deleted and can be put back (ADR 0100)
+  deleted: () => request<Schemas['DeletedList']>('GET', '/deleted'),
+  putBack: (id: UUID) => request<Schemas['RestoreDeletedResponse']>('POST', `/deleted/${id}/restore`),
+  deleteForGood: (id: UUID) => request<void>('DELETE', `/deleted/${id}`),
   createEnvironment: (projectId: UUID, input: Schemas['CreateEnvironmentRequest']) =>
     request<Environment>('POST', `/projects/${projectId}/environments`, { body: input }),
   previews: (projectId: UUID) => request<ProjectPreviews>('GET', `/projects/${projectId}/previews`),

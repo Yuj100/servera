@@ -594,7 +594,7 @@ func (s *Server) followBranch(ctx context.Context, projectID, envID uuid.UUID, r
 func (s *Server) removePreview(ctx context.Context, p Project, row Preview, why string) {
 	if row.EnvironmentID != nil {
 		s.deactivateGitHubDeployments(ctx, *row.EnvironmentID) // GitHub stops offering their links (ADR 0064)
-		if err := s.store.RemoveEnvironment(ctx, *row.EnvironmentID); err != nil {
+		if err := s.store.RemoveEnvironment(ctx, *row.EnvironmentID, nil); err != nil {
 			s.log.Warn("previews: remove environment", "err", err)
 			return
 		}

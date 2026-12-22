@@ -499,7 +499,7 @@ SELECT count(*) FROM pg_replication_slots WHERE slot_name = `+pgLit(standbySlot)
 
 // deleteServiceNow deletes a service (a standby) without the final backup a database gets.
 func (s *Server) deleteServiceNow(ctx context.Context, sv Service, _ uuid.UUID) error {
-	return s.store.SoftDeleteService(ctx, sv.ID)
+	return s.store.SoftDeleteService(ctx, sv.ID, nil)
 }
 
 // promoteSafeAfter is how long the database's server must have been disconnected before its standby

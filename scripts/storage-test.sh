@@ -68,8 +68,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Deleted buckets are purged right away in this test instead of after 48 hours.
-SERVERA_BUCKET_PURGE_SECONDS=0 "${COMPOSE[@]}" up -d servera-server >/dev/null
+# Deleted buckets are purged right away in this test instead of after a week.
+SERVERA_KEEP_DELETED=0s SERVERA_BUCKET_PURGE_SECONDS=0 "${COMPOSE[@]}" up -d servera-server >/dev/null
 login
 docker pull -q amazon/aws-cli >/dev/null
 

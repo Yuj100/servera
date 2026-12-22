@@ -5,6 +5,7 @@ import { ProjectMap } from '@/features/project/ProjectMap'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { UpdateNotice } from './UpdateNotice'
+import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { OffsiteNotice } from '@/features/welcome/OffsiteNotice'
 import { SetupChecklist } from '@/features/welcome/SetupChecklist'
 import { Button } from '@/components/ui/Button'
@@ -208,6 +209,7 @@ export function ProjectsPage() {
             )}
           </div>
         )}
+        <RecentlyDeletedLink className="mt-8 flex justify-center" />
       </div>
       <ImportRailwayDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>

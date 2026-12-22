@@ -180,7 +180,7 @@ func TestSeedRunStore(t *testing.T) {
 	if unfinished() {
 		t.Error("a finished run is listed as unfinished")
 	}
-	if err := f.s.store.RemoveEnvironment(ctx, env.ID); err != nil {
+	if err := f.s.store.RemoveEnvironment(ctx, env.ID, nil); err != nil {
 		t.Fatalf("remove environment: %v", err)
 	}
 	if _, err := f.s.store.seedRun(ctx, env.ID); !errors.Is(err, ErrNotFound) {

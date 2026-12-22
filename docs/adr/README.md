@@ -44,7 +44,7 @@ record supersedes an earlier one.
 | [0036](0036-mysql-point-in-time-recovery.md) | Point-in-time recovery for MySQL and MariaDB | Accepted |
 | [0037](0037-tls-for-tcp-proxies.md) | TLS for databases reached through a TCP proxy | Accepted |
 | [0038](0038-docker-compose-import.md) | Importing a Docker Compose file | Accepted (amended by 0080, 0081) |
-| [0039](0039-removing-deleted-volumes.md) | Removing the data of deleted volumes | Accepted |
+| [0039](0039-removing-deleted-volumes.md) | Removing the data of deleted volumes | Accepted, in part superseded by 0100 |
 | [0040](0040-templates-as-compose-files.md) | Templates are Compose files | Accepted |
 | [0041](0041-pull-request-previews.md) | Pull request previews | Accepted |
 | [0042](0042-workspaces.md) | Workspaces | Accepted |
@@ -105,6 +105,7 @@ record supersedes an earlier one.
 | [0097](0097-the-public-door.md) | The public door: publishing from a computer at home | Accepted |
 | [0098](0098-from-your-computer-to-a-server.md) | From your own computer to a server | Accepted |
 | [0099](0099-a-private-installation-on-your-mac.md) | A private installation on your Mac | Accepted |
+| [0100](0100-deleted-things-can-be-put-back.md) | Deleted things can be put back | Accepted |
 
 ## Template
 

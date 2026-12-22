@@ -1,17 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
+import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys } from '@/lib/queries'
 import type { Service } from '@/lib/types'
 
 type Deleted = Pick<Service, 'id' | 'name' | 'kind'>
 
 /**
- * Deletes a service once its name is typed. A database is backed up first; when that backup fails,
- * nothing is deleted, and the dialog says why and offers to delete without it, knowingly.
+ * Deletes a service, which can be put back for a week (ADR 0100). A database is backed up first;
+ * when that backup fails, nothing is deleted, and the dialog says why and offers to go on without it.
  */
 export function DeleteServiceDialog({
   service,
@@ -34,7 +34,7 @@ export function DeleteServiceDialog({
     onError: (err) => setBackupFailed(finalBackupFailure(err)),
     onSuccess: (_d, { s }) => {
       change(false)
-      toast.success(`${s.name} deleted`)
+      sayDeleted(qc, s)
       onDeleted?.()
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(projectId) })
       void qc.invalidateQueries({ queryKey: keys.projects })
@@ -48,9 +48,10 @@ export function DeleteServiceDialog({
     }
   }
   const isDatabase = service?.kind === 'database'
+  const back = useWayBack(service?.name)
 
-  // After a failed final backup the dialog becomes another question: delete anyway, knowing what
-  // is lost. The name was typed already, so it is not asked again.
+  // After a failed final backup the dialog becomes another question: delete anyway, knowing that
+  // its volume is then the only copy of what is new.
   return backupFailed ? (
     <ConfirmDialog
       open={open}
@@ -60,7 +61,7 @@ export function DeleteServiceDialog({
       description={
         <>
           Nothing was deleted, and earlier backups are kept.
-          <span className="mt-2 block font-medium text-danger">Deleting it now loses every change since its last backup.</span>
+          <span className="mt-2 block font-medium text-fg">{back.confirmText ? 'Deleting it now loses every change since its last backup.' : back.says}</span>
         </>
       }
       confirmLabel="Delete Without Backup"
@@ -75,9 +76,9 @@ export function DeleteServiceDialog({
       open={open}
       onOpenChange={change}
       title={`Delete ${service?.name}?`}
-      description={isDatabase ? 'A final backup is taken first. Large databases take a while.' : 'Running deployments stop in every environment.'}
-      confirmLabel="Delete Service"
-      confirmText={service?.name}
+      description={`${isDatabase ? 'It is backed up once more, then stops' : 'It stops'} in every environment. ${back.says}`}
+      confirmLabel="Delete"
+      confirmText={back.confirmText}
       danger
       loading={del.isPending}
       onConfirm={() => service && del.mutate({ s: service, skipFinalBackup: false })}

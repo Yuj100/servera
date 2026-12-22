@@ -676,7 +676,8 @@ export interface paths {
         delete: operations["deleteGitConnection"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Replaces the access token once the server took the new one. Webhooks and the workspaces that may use the connection stay. */
+        patch: operations["replaceGitToken"];
         trace?: never;
     };
     "/git/repos": {
@@ -7260,6 +7261,9 @@ export interface components {
         RenameWorkspaceRequest: {
             name: string;
         };
+        ReplaceGitTokenRequest: {
+            token: string;
+        };
         Repointed: {
             /** @description The services whose variables lead to this database now. */
             services: string[];
@@ -9633,6 +9637,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    replaceGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceGitTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnection"];
+                };
             };
             default: {
                 headers: {

@@ -203,6 +203,7 @@ const SAYS: Record<string, Says> = {
   'installation.domains.move_back': 'moved this installation back',
   'installation.domains.retire': (d) => `let go of ${text(d.panel)}`,
   'git.connection.create': (d) => `connected ${GIT[text(d.kind)] ?? 'a Git server'}`,
+  'git.connection.token': (d) => `replaced the token of ${GIT[text(d.kind)] ?? 'a Git server'}`,
   'git.connection.delete': (d) => `disconnected ${GIT[text(d.kind)] ?? 'a Git server'}`,
   'github.app.manifest': 'started setting up the GitHub App',
   'github.app.create': 'connected the GitHub App',

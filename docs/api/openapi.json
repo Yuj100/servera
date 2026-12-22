@@ -1725,6 +1725,54 @@
           }
         },
         "x-servera-access": "instance-admin"
+      },
+      "patch": {
+        "description": "Replaces the access token once the server took the new one. Webhooks and the workspaces that may use the connection stay.",
+        "operationId": "replaceGitToken",
+        "parameters": [
+          {
+            "name": "connectionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceGitTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConnection"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
       }
     },
     "/git/repos": {
@@ -25395,6 +25443,17 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "ReplaceGitTokenRequest": {
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
         ],
         "type": "object"
       },

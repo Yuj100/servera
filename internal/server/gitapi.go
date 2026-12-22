@@ -12,7 +12,7 @@ import (
 )
 
 // Git connections in the API (ADR 0044): the installation's administrator lists, adds and removes
-// them; adding one checks its token and gives it to the workspaces named.
+// them; adding one checks its token and gives it to the workspaces named. A token can be replaced.
 
 type gitConnectionParams struct {
 	ConnectionID uuid.UUID `path:"connectionID"`
@@ -58,12 +58,12 @@ func (s *Server) createGitConnection(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Token = strings.TrimSpace(in.Token)
-	if in.Token == "" || len(in.Token) > 512 || strings.ContainsAny(in.Token, " \t\r\n") {
-		writeError(w, http.StatusUnprocessableEntity, "enter the access token")
+	token, err := typedToken(in.Token)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
-	c := GitConnection{Kind: in.Kind, BaseURL: base, token: in.Token}
+	c := GitConnection{Kind: in.Kind, BaseURL: base, token: token}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if c.Account, err = c.whoami(ctx); err != nil {
@@ -103,6 +103,62 @@ func (s *Server) createGitConnection(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, nil, "git.connection.create", "git_connection", &c.ID, map[string]string{"kind": c.Kind, "baseUrl": c.BaseURL, "account": c.Account})
 	go s.reconcileGitHooks(context.WithoutCancel(r.Context()))
 	writeJSON(w, http.StatusCreated, c)
+}
+
+func typedToken(typed string) (string, error) {
+	token := strings.TrimSpace(typed)
+	if token == "" || len(token) > 512 || strings.ContainsAny(token, " \t\r\n") {
+		return "", validationError{errors.New("enter the access token")}
+	}
+	return token, nil
+}
+
+type replaceGitTokenRequest struct {
+	gitConnectionParams
+	Token string `json:"token"`
+}
+
+// replaceGitToken gives a connection a new token of the same server: they expire, and everything else
+// about the connection goes on.
+func (s *Server) replaceGitToken(w http.ResponseWriter, r *http.Request) {
+	id, err := uuidParam(r, "connectionID")
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var in replaceGitTokenRequest
+	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	c, err := s.store.GetGitConnection(r.Context(), id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if c.token, err = typedToken(in.Token); err != nil {
+		s.fail(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	was := c.Account
+	if c.Account, err = c.whoami(ctx); err != nil {
+		s.fail(w, err)
+		return
+	}
+	// A project's or a group's token is an account of its own; where the name says whose, it follows.
+	if name, ok := strings.CutSuffix(c.Name, " · "+was); ok {
+		c.Name = name + " · " + c.Account
+	}
+	if err := s.store.SetGitToken(r.Context(), c); err != nil {
+		s.fail(w, err)
+		return
+	}
+	gitHookErrors.Delete(c.ID) // it was the old token's; what the new one cannot do is said anew
+	s.audit(r, nil, "git.connection.token", "git_connection", &c.ID, map[string]string{"kind": c.Kind, "baseUrl": c.BaseURL, "account": c.Account})
+	go s.reconcileGitHooks(context.WithoutCancel(r.Context()))
+	writeJSON(w, http.StatusOK, c)
 }
 
 func (s *Server) deleteGitConnection(w http.ResponseWriter, r *http.Request) {

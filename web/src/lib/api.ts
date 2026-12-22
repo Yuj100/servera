@@ -680,6 +680,7 @@ export const api = {
   gitConnections: () => request<GitConnection[]>('GET', '/git/connections'),
   createGitConnection: (input: Schemas['CreateGitConnectionRequest']) =>
     request<GitConnection>('POST', '/git/connections', { body: input }),
+  replaceGitToken: (id: UUID, token: string) => request<GitConnection>('PATCH', `/git/connections/${id}`, { body: { token } satisfies Schemas['ReplaceGitTokenRequest'] }),
   deleteGitConnection: (id: UUID) => request<void>('DELETE', `/git/connections/${id}`),
   setWorkspaceGitHub: (id: UUID, accounts: string[]) =>
     request<void>('PUT', `/workspaces/${id}/github`, { body: { accounts } satisfies Schemas['SetWorkspaceGitHubRequest'] }),

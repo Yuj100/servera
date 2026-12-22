@@ -50,3 +50,6 @@ export function useFresh(ms = 1800): [string | null, (key: string) => void] {
   )
   return [key, mark]
 }
+
+/** How long a double click may take, in ms. What comes in the place of what was pressed is deaf that long. */
+export const DOUBLE_CLICK = 500

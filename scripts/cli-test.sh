@@ -238,7 +238,7 @@ else
   HOST_URL=$PUBLIC_URL DOCKER_NET=servera-system
 fi
 for _ in $(seq 1 30); do
-  OUT=$(docker run --rm --network "$DOCKER_NET" postgres:18-alpine psql "$HOST_URL" -tAc 'select 6 * 7' 2>&1 || true)
+  OUT=$(docker run --rm --network "$DOCKER_NET" --add-host host.docker.internal:host-gateway postgres:18-alpine psql "$HOST_URL" -tAc 'select 6 * 7' 2>&1 || true)
   [[ "$OUT" == *42* ]] && break
   sleep 2
 done

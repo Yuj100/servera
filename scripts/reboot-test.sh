@@ -81,6 +81,7 @@ before)
   sql "CREATE TABLE t (v text); INSERT INTO t VALUES ('just before')" >/dev/null
   printf 'P=%s\nE=%s\nNAME=%s\nCLEAN=%s\nERROR=%s\nSTOPPED=%s\nAWAKE=%s\nASLEEP=%s\nDB=%s\nHOSTS="%s"\nBOOT=%s\n' \
     "$P" "$E" "$NAME" "$CLEAN" "$ERROR" "$STOPPED" "$AWAKE" "$ASLEEP" "$DB" "$HOSTS" "$(cat /proc/sys/kernel/random/boot_id)" >"$KEPT"
+  sync "$KEPT" # the power may be pulled next
   ok "$NAME is ready: restart the machine, then scripts/reboot-test.sh after"
   ;;
 after)

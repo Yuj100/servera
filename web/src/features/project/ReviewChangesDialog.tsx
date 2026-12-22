@@ -261,7 +261,7 @@ function Part({
           )}
         </header>
       )}
-      <ul className={cn('transition-opacity', choice && 'pl-[30px]', choice && !choice.on && 'opacity-40')}>
+      <ul className={cn('transition-opacity', choice && 'pl-7.5', choice && !choice.on && 'opacity-40')}>
         {rows.map((row) => (
           <Change key={row.id} row={row} signed={row.by !== author?.by} back={row.undo && back?.(row)} column={column} />
         ))}
@@ -285,7 +285,7 @@ function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean
     <li className={cn('grid transition-[grid-template-rows,opacity] duration-press', back?.busy ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}>
       <div className="min-h-0 overflow-hidden border-t border-border [li:first-child>&]:border-t-0">
         <div className="flex min-h-11 items-start gap-2 text-body">
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-0.5 py-[11px]">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-6 gap-y-0.5 py-2.75">
             <span title={row.by && [row.by, row.at && absoluteTime(row.at)].filter(Boolean).join(', ')} className={cn('max-w-full grow wrap-anywhere', row.variable && 'font-mono text-caption')}>
               {row.name}
             </span>

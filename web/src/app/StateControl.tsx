@@ -166,7 +166,8 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
                 e.preventDefault()
                 if (e.detail > 1) return
                 onLeave()
-                router.history.push(path)
+                // A page outside the bar has no other way back here.
+                router.history.push(path, { inside: true })
               }}
               aria-describedby={quiet || where ? about : undefined}
               title={idea ? need.detail : undefined}

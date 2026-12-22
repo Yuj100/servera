@@ -1,20 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
-import { AuthLayout } from '@/features/auth/AuthLayout'
+import { AuthLayout, QuietButton } from '@/features/auth/AuthLayout'
 import { once } from '@/features/auth/once'
 import { troubleOf } from '@/features/auth/words'
 import { api, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
 import { allowLabel, askedLines, outcomeOf, titleOf, type Approval } from './words'
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** It was opened from a page of the dashboard, which is the entry before it. */
+    inside?: boolean
+  }
+}
 
 /**
  * What an agent or a script wants to do, what the server knows about it, and the two answers
  * (ADR 0108). It is opened from a terminal, a notification or the list of what needs someone, so it
- * stands outside the app, like the page that signs a terminal in.
+ * stands outside the app, like the page that signs a terminal in. From the list one can also leave it
+ * unanswered, back to the page the list was opened on.
  */
 export function ApprovePage({ id }: { id: string }) {
   const client = useQueryClient()
@@ -26,6 +35,7 @@ export function ApprovePage({ id }: { id: string }) {
     retry: (n, err) => !(isApiError(err) && err.status === 404) && n < 2,
   })
   const [one] = useState(once)
+  const back = useBack()
   const answer = useMutation({
     mutationFn: (allow: boolean) => api.answerApproval(id, allow),
     // The page shows a failure itself.
@@ -43,7 +53,7 @@ export function ApprovePage({ id }: { id: string }) {
     if (asked.isPending) return <AuthLayout />
     return isApiError(asked.error) && asked.error.status === 404 ? (
       <AuthLayout title="Nothing to Allow" line="There is no such question, or it is not yours to see.">
-        <Leave />
+        <Leave back={back} />
       </AuthLayout>
     ) : (
       <AuthLayout title="No Answer" line={troubleOf(asked.error).text}>
@@ -53,7 +63,7 @@ export function ApprovePage({ id }: { id: string }) {
       </AuthLayout>
     )
   }
-  if (a.state !== 'waiting') return <Answered question={a} here={answer.isSuccess} trouble={answer.isError ? troubleOf(answer.error).text : ''} takingBack={answer.isPending} onTakeBack={() => void one(() => answer.mutateAsync(false))} />
+  if (a.state !== 'waiting') return <Answered question={a} back={back} here={answer.isSuccess} trouble={answer.isError ? troubleOf(answer.error).text : ''} takingBack={answer.isPending} onTakeBack={() => void one(() => answer.mutateAsync(false))} />
 
   return (
     <AuthLayout title={titleOf(a)}>
@@ -76,8 +86,9 @@ export function ApprovePage({ id }: { id: string }) {
           </Button>
         </div>
       ) : (
-        <Leave />
+        <Leave back={back} />
       )}
+      {a.canAnswer && <NotNow back={back} />}
       <p role={answer.isError ? 'alert' : undefined} className={cn('mt-4 text-center text-caption text-balance [overflow-wrap:anywhere]', answer.isError ? 'text-danger' : 'text-fg-muted')}>
         {answer.isError
           ? troubleOf(answer.error).text
@@ -92,7 +103,7 @@ export function ApprovePage({ id }: { id: string }) {
 }
 
 /** After the answer: what follows from it, the way back while a yes stands, and the next question when one waits. */
-function Answered({ question, here, trouble, takingBack, onTakeBack }: { question: Approval; here: boolean; trouble: string; takingBack: boolean; onTakeBack: () => void }) {
+function Answered({ question, back, here, trouble, takingBack, onTakeBack }: { question: Approval; back?: () => void; here: boolean; trouble: string; takingBack: boolean; onTakeBack: () => void }) {
   const waiting = useQuery({ queryKey: keys.approvals, queryFn: api.approvals })
   const next = waiting.data?.find((q) => q.canAnswer && q.id !== question.id)
   return (
@@ -105,9 +116,10 @@ function Answered({ question, here, trouble, takingBack, onTakeBack }: { questio
               Take Back
             </Button>
           )}
-          <Leave next={next?.id} />
+          <Leave next={next?.id} back={back} />
         </div>
       )}
+      {next && <NotNow back={back} />}
       {question.canTakeBack && trouble && (
         <p role="alert" className="mt-4 text-center text-caption text-balance text-danger">
           {trouble}
@@ -117,12 +129,40 @@ function Answered({ question, here, trouble, takingBack, onTakeBack }: { questio
   )
 }
 
-/** The way on: the next question, or into the dashboard. */
-function Leave({ next }: { next?: string }) {
+/** Back to the page of the dashboard it was opened from, also with Escape; nothing when it was opened from outside. */
+function useBack() {
+  const router = useRouter()
+  const inside = useLocation({ select: (l) => !!l.state.inside })
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (inside && e.key === 'Escape' && !e.defaultPrevented && !overlayOpen()) router.history.back()
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return inside ? () => router.history.back() : undefined
+}
+
+/** The question stays in the list. */
+const NotNow = ({ back }: { back?: () => void }) =>
+  back && (
+    <div className="mt-4 text-center">
+      <QuietButton onClick={back}>Not Now</QuietButton>
+    </div>
+  )
+
+/** The way on: the next question, back to where it was opened from, or into the dashboard. */
+function Leave({ next, back }: { next?: string; back?: () => void }) {
   const navigate = useNavigate()
+  const go = () => {
+    // The next one takes the place of this one, so that the page before it stays the way back.
+    if (next) void navigate({ to: '/approve/$id', params: { id: next }, replace: !!back, state: { inside: !!back } })
+    else if (back) back()
+    else void navigate({ to: '/' })
+  }
   return (
-    <Button size="lg" className="w-full" onClick={() => void navigate(next ? { to: '/approve/$id', params: { id: next } } : { to: '/' })}>
-      {next ? 'Next Question' : 'Open Servera'}
+    <Button size="lg" className="w-full" onClick={go}>
+      {next ? 'Next Question' : back ? 'Done' : 'Open Servera'}
     </Button>
   )
 }

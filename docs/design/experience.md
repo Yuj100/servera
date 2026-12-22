@@ -165,7 +165,8 @@ seen. Under them stands **one** suggestion, the most useful one, with **Not Now*
 
 An agent's question ([ADR 0108](../adr/0108-ask-first.md)) is a row of this list and has a page of its own,
 outside the bar like the entrance: what it wants in one sentence, what Servera measured, **Don't Allow** and
-**Allow Once**.
+**Allow Once**. Opened from the list it has a quiet **Not Now** under them, which is Escape too: back to the
+page it was opened on, with the question still in the list.
 
 A dot is green, red (something is broken now, or an agent waits for an answer), amber (something waits) or grey (nobody can say).
 

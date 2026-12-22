@@ -2,8 +2,6 @@
 
 Servera runs on one Ubuntu server to start with; more can be added later.
 
-![The first deploy: the install command, the owner account, a template, and the app running](../images/first-deploy.gif)
-
 ## Requirements
 
 - Ubuntu Server **24.04 LTS or 26.04 LTS**, amd64 or arm64, a fresh install is best
@@ -38,7 +36,7 @@ curl -fsSL https://get.servera.build | sudo bash -s -- \
 
 `SERVERA_VERSION=v0.4.0` (in `sudo SERVERA_VERSION=v0.4.0 bash`) installs that release instead.
 
-Both domains can change later, from Settings → Domains ([Moving to another domain](moving-domains.md)).
+Both domains can change later, from Settings → Domains ([Move to another domain](moving-domains.md)).
 
 ### No domain yet: a free name
 

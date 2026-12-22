@@ -78,7 +78,7 @@ network only from the same environment on the others.
 ## Domains
 
 When the dashboard moves to another name, the other servers check it and reconnect there on their own
-([Moving to another domain](moving-domains.md)).
+([Move to another domain](moving-domains.md)).
 
 Every server's edge proxy serves every domain and forwards to the servers that run the service's
 replicas. Point DNS at any server, or at several for redundancy: a domain whose records all point at

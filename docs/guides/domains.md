@@ -1,17 +1,26 @@
 # Domains
 
-A web service gets a **generated** domain by itself: when an app's first deployment in an
-environment goes live and it answers HTTP on its port, it gets one, and its deploy log says so. A
-worker, a cron job or a service that answers nothing stays off the internet; a domain you remove is
-not given back. Otherwise **Add Address** on its Overview, or **Add Address → Generated Domain**
-in Settings → Networking, adds one, and templates and imports add their own. It is
-`<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
-(a project made from one repository), unless another service already has that name; outside
+An app gets an address with its first deployment. A domain of your own works as soon as its DNS
+points at Servera.
+
+## A generated domain
+
+An app that answers HTTP gets one when its first deployment in an environment goes live, and its
+deploy log says so. A worker, a cron job or a service that answers nothing stays off the internet; a
+domain you remove is not given back. **Add Address** on its Overview, or **Add Address → Generated
+Domain** in Settings → Networking, adds one later; templates and imports add their own.
+
+It is `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its
+project (a project made from one repository), unless another service already has that name; outside
 production the environment follows (`-staging`). It works as soon as the service is deployed. The
-base domain itself can change, every generated name following it ([Moving to another
-domain](moving-domains.md)). A **custom** domain (`api.example.com`) works once its DNS points at
-Servera; until then Servera says so, shows what the domain points at now, and gives the record to
-create.
+base domain itself can change, every generated name following it
+([Move to another domain](moving-domains.md)).
+
+## Your own domain
+
+**Add Address → Custom Domain…**, in the service's Settings → Networking, takes one, such as
+`api.example.com`. Until its DNS points at Servera the list says so, and what it points at now;
+**Set Up** beside it gives [the record to create](#the-record-to-create).
 
 Servera's own host names cannot be added to a service: the dashboard's, and `s3.<base domain>` of
 the storage gateway, which every bucket's traffic goes through.

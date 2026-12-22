@@ -918,6 +918,21 @@ func (s *Server) putBack(ctx context.Context, rb Rebuild, t dbTarget, by *uuid.U
 	_ = s.store.UpdateRebuild(ctx, rb)
 }
 
+// staysOnCopy says whether the database runs on the rebuilt data and will after its next deployment. A
+// Put Back that failed on its way has pointed its settings at the old data already.
+func (s *Server) staysOnCopy(ctx context.Context, t *dbTarget, rb Rebuild) (bool, error) {
+	vars, err := s.store.ListVariables(ctx, t.env.ID, &t.sv.ID, false)
+	if err != nil {
+		return false, err
+	}
+	for _, v := range vars {
+		if v.Key == "PGDATA" && v.Value != rb.Doc.ToPGData {
+			return false, nil
+		}
+	}
+	return s.runsOn(ctx, t.dep, rb.Doc.ToPGData)
+}
+
 // POST /services/{id}/database/rebuild/finish
 func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request) {
 	t, err := s.dbTarget(r, routeAccess(r))
@@ -930,10 +945,18 @@ func (s *Server) dbRebuildFinish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, conflictError{errors.New("there is no rebuild to finish")})
 		return
 	}
+	switch kept, err := s.staysOnCopy(r.Context(), t, rb); {
+	case err != nil:
+		s.fail(w, err)
+		return
+	case !kept:
+		s.fail(w, conflictError{errors.New("going back to the old data was begun: put it back first, or the database would lose its data")})
+		return
+	}
 	s.audit(r, &t.sv.ProjectID, "database.rebuild.finish", "service", &t.sv.ID, nil)
 	s.pgRemoveDir(r.Context(), t, rb.Doc.FromPGData)
 	s.pgRemoveDir(r.Context(), t, rb.Doc.Archive)
-	rb.Status = "finished"
+	rb.Status, rb.Doc.ReadOnly = "finished", ""
 	if err := s.store.UpdateRebuild(r.Context(), rb); err != nil {
 		s.fail(w, err)
 		return

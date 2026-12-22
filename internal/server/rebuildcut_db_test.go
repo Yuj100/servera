@@ -460,6 +460,60 @@ func TestRestartLeavesRebuiltDatabaseWritable(t *testing.T) {
 	})
 }
 
+// Finish removes the old data, which a Put Back that failed on its way has left the settings pointing at: the
+// next deployment would start on nothing. One that never left the copy can be finished, and is over then.
+func TestFinishAfterPutBackFailed(t *testing.T) {
+	begin := func(t *testing.T, settings string) (*cutAgent, *[]string) {
+		f := newKeptFixture(t)
+		a := newCutAgent(t, f)
+		removed := &[]string{}
+		a.answer = func(_ *cutAgent, req protocol.Request) (protocol.Result, bool) {
+			var p protocol.ExecCaptureRequest
+			_ = json.Unmarshal(req.Payload, &p)
+			if len(p.Cmd) == 3 && p.Cmd[0] == "rm" {
+				*removed = append(*removed, p.Cmd[2])
+			}
+			return protocol.Result{OK: true}, true
+		}
+		if err := f.store.SetDeploymentEnv(t.Context(), f.deployment.ID, map[string]string{"PGDATA": theCopy}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.store.UpsertVariables(t.Context(), f.project.ID, f.env.ID, &f.service.ID, map[string]string{"PGDATA": settings}, nil); err != nil {
+			t.Fatal(err)
+		}
+		rb := a.newRebuild("switched", "")
+		rb.Detail, rb.Doc.ReadOnly = "Going back failed: x", "Going back failed: x"
+		if err := f.store.UpdateRebuild(t.Context(), rb); err != nil {
+			t.Fatal(err)
+		}
+		a.connect()
+		return a, removed
+	}
+
+	t.Run("its settings name the old data", func(t *testing.T) {
+		a, removed := begin(t, "/var/lib/postgresql/data")
+		if rec := a.call(http.MethodPost, "/database/rebuild/finish"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "put it back first") {
+			t.Errorf("finished: %d %s", rec.Code, rec.Body)
+		}
+		if len(*removed) != 0 || a.rebuild().Status != "switched" {
+			t.Errorf("removed %q, the rebuild: %+v", *removed, a.rebuild())
+		}
+	})
+
+	t.Run("it never left the copy", func(t *testing.T) {
+		a, removed := begin(t, theCopy)
+		if rec := a.call(http.MethodPost, "/database/rebuild/finish"); rec.Code != http.StatusOK || len(*removed) != 2 {
+			t.Errorf("finished: %d %s, removed %q", rec.Code, rec.Body, *removed)
+		}
+		if rb := a.rebuild(); rb.Status != "finished" || rb.Doc.ReadOnly != "" {
+			t.Errorf("another rebuild would be refused for ever: %+v", rb)
+		}
+		if left, err := a.f.store.UnsettledRebuilds(t.Context()); err != nil || len(left) != 0 {
+			t.Errorf("still being undone: %+v, %v", left, err)
+		}
+	})
+}
+
 // A restore waits for its new database for ten minutes, however it is: it holds back updates and the next
 // restore. A rebuild waits for as long as the server of its database is away.
 func TestWaitDeploymentWithoutItsServer(t *testing.T) {

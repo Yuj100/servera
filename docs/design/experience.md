@@ -419,8 +419,8 @@ switched. ([guide](../guides/import-from-railway.md#moving-from-railway-the-pane
 
 ### Delete
 
-What can be put back is deleted after one plain question, which says what goes and that it is kept
-for a week. The toast has **Put Back**, and Recently Deleted keeps it ([ADR
+What can be put back is deleted after one plain question, which says what goes, which services use it
+and that it is kept for a week. The toast has **Put Back**, and Recently Deleted keeps it ([ADR
 0100](../adr/0100-deleted-things-can-be-put-back.md)). What cannot be put back (Delete for Good, an
 installation that keeps nothing) says so and asks for the name.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutPositions, restingPlace } from './canvasLayout'
+import { freePlaces, layoutPositions, restingPlace } from './canvasLayout'
 
 const at = (id: string, canvasX: number, canvasY: number) => ({ service: { id, canvasX, canvasY } })
 
@@ -31,5 +31,19 @@ describe('a card that is let go', () => {
   it('finds the gap between several', () => {
     const p = restingPlace({ x: 20, y: 20 }, [{ x: 0, y: 0 }, { x: 0, y: 140 }, { x: 300, y: 0 }])
     expect(p).toEqual({ x: 20, y: -140 })
+  })
+})
+
+describe('where new services go', () => {
+  it('beside what is there, and on a new line after four', () => {
+    expect(freePlaces([], 5)).toEqual([{ x: 0, y: 0 }, { x: 360, y: 0 }, { x: 720, y: 0 }, { x: 1080, y: 0 }, { x: 0, y: 180 }])
+    expect(freePlaces([at('a', 0, 0), at('b', 360, 0)], 1)).toEqual([{ x: 720, y: 0 }])
+  })
+
+  it('into the gaps of a map that is wider, never under a card that was moved', () => {
+    const wide = [at('a', -400, 60), at('b', -40, 60), at('c', 900, 60), at('d', 1500, 100)]
+    const [first, second] = freePlaces(wide, 2)
+    expect(first).toEqual({ x: 320, y: 60 })
+    expect(second).toEqual({ x: -400, y: 240 })
   })
 })

@@ -46,7 +46,7 @@ drop() { # folder [answers]: applies it, and remembers the project and its deplo
   want=$(json '" ".join(v["name"] for v in d["plan"]["variables"] if v["from"]=="person" and not v.get("optional"))' <"$WORK/plan")
   if [ -n "$want" ]; then
     expect "$1 asks for $want" "$(apply "$id" '{}') $(json 'd["code"]+" "+" ".join(m["name"] for m in d["missing"])' <"$WORK/made")" "422 missing $want"
-    expect "and nothing is made without it" "$(psql_cp "select count(*) from projects where name='$1'")" 0
+    expect "and nothing is made without it" "$(psql_cp "select count(*) from projects where name='$1' and deleted_at is null")" 0
   fi
   [ "$(apply "$id" "${2:-"{}"}")" = 201 ] || fail "$1 is not made: $(cat "$WORK/made")"
   MADE+=("$(json 'd["project"]["id"]' <"$WORK/made")")

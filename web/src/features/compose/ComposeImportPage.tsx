@@ -6,9 +6,8 @@ import { MarkLoader } from '@/app/Logo'
 import { changesPill } from '@/features/project/changesPill'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Tabs'
-import { api, errorMessage } from '@/lib/api'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { pluralize } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys, useProject } from '@/lib/queries'
@@ -19,6 +18,7 @@ import { EXAMPLE } from './example'
 import { showLine } from './editing'
 import { FileEditor } from './FileEditor'
 import { FileValues } from './FileValues'
+import { ImportPill, ProjectName } from './ImportPill'
 import { PlanMap } from './PlanMap'
 import { PlannedServiceDialog } from './PlannedServiceDialog'
 import { leftOut, readProblem, type Problem } from './problem'
@@ -26,6 +26,10 @@ import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
+
+/** Nobody answered, or only what stands in front of Servera did. */
+const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
+const AWAY: Problem = { text: 'Cannot reach Servera.' }
 
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
@@ -42,11 +46,9 @@ export function ComposeImportPage() {
   const editor = useRef<HTMLTextAreaElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
 
-  const [content, setContent] = useState(() => {
-    const handed = sessionStorage.getItem(COMPOSE_HANDOFF)
-    sessionStorage.removeItem(COMPOSE_HANDOFF)
-    return handed ?? ''
-  })
+  const [content, setContent] = useState(() => sessionStorage.getItem(COMPOSE_HANDOFF) ?? '')
+  // Taken only once the page stands: React may begin to draw it more than once.
+  useEffect(() => sessionStorage.removeItem(COMPOSE_HANDOFF), [])
   /** Where the file came from, for the project's name. */
   const [origin, setOrigin] = useState<string>()
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -119,7 +121,10 @@ export function ComposeImportPage() {
   }
 
   const failure = request !== now ? undefined : link ? (fetchFile.variables === link ? fetchFile.error : undefined) : preview.error
-  const problem = useMemo(() => (failure ? readProblem(errorMessage(failure), content) : undefined), [failure, content])
+  const problem = useMemo(() => (failure ? (isAway(failure) ? AWAY : readProblem(errorMessage(failure), content)) : undefined), [failure, content])
+  // Nothing in the file is wrong: a link that did not answer, or Servera itself.
+  const elsewhere = failure && (link || !isApiError(failure) || failure.status < 400 || failure.status >= 500)
+  const again = elsewhere ? () => (link ? fetchFile.mutate(link) : void preview.refetch()) : undefined
   const reading = link ? fetchFile.isPending : preview.isFetching
   // On a phone the map comes first, unless the file has to be mended.
   const trouble = !!problem
@@ -171,6 +176,8 @@ export function ComposeImportPage() {
       await api.importCompose(id, { content, values: answers(fresh.plan.variables, typed), choices })
       return id
     },
+    // The pill says a failure itself.
+    meta: { silent: true },
     onSuccess: (id) => {
       if (!id) return
       void qc.invalidateQueries({ queryKey: keys.projects })
@@ -216,36 +223,35 @@ export function ComposeImportPage() {
     }
   }, [])
 
-  const pill = services.length > 0 && (
-    <div className={cn(changesPill, 'w-max', projectId ? 'gap-3' : 'gap-1.5')}>
-      {projectId ? (
-        <span className="flex min-w-0 gap-3 text-fg-muted">
-          Project
-          <span className="min-w-0 truncate font-medium text-fg">{project.data?.project.name}</span>
-        </span>
-      ) : (
-        <label className="flex min-w-0 items-center gap-1 text-fg-muted">
-          Project
-          <input
-            value={name ?? called}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && press()}
-            placeholder={called}
-            autoComplete="off"
-            spellCheck={false}
-            className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 font-medium text-fg outline-none transition-colors placeholder:text-fg-subtle hover:bg-surface-2 focus:bg-surface-2"
-          />
-        </label>
-      )}
-      {allowed ? (
-        <Button variant="primary" size="sm" loading={run.isPending} disabled={trouble} onClick={press}>
-          Import {pluralize(services.length, 'Service')}
-        </Button>
-      ) : (
-        <span className="pr-3.5 text-caption text-fg-muted">Viewers cannot import</span>
-      )}
-    </div>
-  )
+  const pill =
+    services.length > 0 &&
+    (allowed ? (
+      <ImportPill
+        project={
+          projectId ? (
+            <ProjectName>{project.data?.project.name}</ProjectName>
+          ) : (
+            <label className="-mr-1.5 flex min-w-0 items-center gap-1 text-fg-muted">
+              Project
+              <input
+                value={name ?? called}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && press()}
+                placeholder={called}
+                autoComplete="off"
+                spellCheck={false}
+                className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 font-medium text-fg outline-none transition-colors placeholder:text-fg-subtle hover:bg-surface-2 focus:bg-surface-2"
+              />
+            </label>
+          )
+        }
+        count={services.length}
+        run={run}
+        onImport={trouble ? undefined : press}
+      />
+    ) : (
+      <p className={cn(changesPill, 'min-h-11 w-max pr-5 text-fg-muted')}>Viewers cannot import</p>
+    ))
 
   return (
     <div
@@ -303,7 +309,7 @@ export function ComposeImportPage() {
             </FileEditor>
           </div>
           {[...(problem && !narrow ? [problem] : []), ...remarks].map((p) => (
-            <Remark key={p.text} on={p} onShow={toLine} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />
+            <Remark key={p.text} on={p} onShow={toLine} onAgain={p === problem ? again : undefined} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />
           ))}
         </section>
         <FileValues
@@ -334,7 +340,7 @@ export function ComposeImportPage() {
           {!narrow && pill}
         </section>
       )}
-      {narrow && (problem ? <Remark on={problem} onShow={toLine} className={cn(changesPill, 'min-h-11 w-max rounded-panel pr-5 text-danger')} /> : pill)}
+      {narrow && (problem ? <Remark on={problem} onShow={toLine} onAgain={again} className={cn(changesPill, 'min-h-11 w-max rounded-panel text-danger', !again && 'pr-5')} /> : pill)}
 
       <PlannedServiceDialog
         service={shown}
@@ -351,12 +357,26 @@ export function ComposeImportPage() {
 }
 
 /** What is to be said about the file, in one sentence; pressing it leads to the line. */
-function Remark({ on, onShow, className }: { on: Problem; onShow: (line: number) => void; className: string }) {
+function Remark({ on, onShow, onAgain, className }: { on: Problem; onShow: (line: number) => void; onAgain?: () => void; className: string }) {
+  const look = cn('flex items-center text-left text-body break-words', className)
+  const said = (
+    <span role="status" className="min-w-0 flex-1">
+      {on.text}
+    </span>
+  )
+  if (onAgain) {
+    return (
+      <div className={cn(look, 'gap-3')}>
+        {said}
+        <Button size="sm" onClick={onAgain}>
+          Try Again
+        </Button>
+      </div>
+    )
+  }
   return (
-    <button type="button" disabled={!on.line} onClick={() => onShow(on.line!)} className={cn('flex items-center text-left text-body break-words', className)}>
-      <span role="status" className="min-w-0">
-        {on.text}
-      </span>
+    <button type="button" disabled={!on.line} onClick={() => onShow(on.line!)} className={look}>
+      {said}
     </button>
   )
 }

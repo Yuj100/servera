@@ -266,7 +266,7 @@ func (c GitConnection) whoami(ctx context.Context) (string, error) {
 	}
 	if _, err := c.api(ctx, http.MethodGet, "/user", nil, &u); err != nil {
 		if gitStatusIs(err, http.StatusUnauthorized) || gitStatusIs(err, http.StatusForbidden) {
-			return "", validationError{errors.New("the server refused the token: check it has not expired and has the scopes the guide names")}
+			return "", validationError{errors.New("the server refused the token: check that it has not expired and has the scopes it needs")}
 		}
 		return "", validationError{c.unreachable(err)}
 	}
@@ -290,9 +290,9 @@ func (c GitConnection) unreachable(err error) error {
 	case gitStatusIs(err, http.StatusNotFound):
 		return fmt.Errorf("%s has no %s API: check the address and the kind of server", c.BaseURL, kind)
 	case strings.Contains(msg, "no such host"):
-		return fmt.Errorf("%s: the installation cannot find this host name", c.BaseURL)
+		return fmt.Errorf("Servera cannot find %s: check the address", c.BaseURL)
 	case strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline exceeded"):
-		return fmt.Errorf("%s did not answer in 20 seconds: check the address, and that the installation can reach it", c.BaseURL)
+		return fmt.Errorf("%s did not answer in 20 seconds: check the address, and that Servera can reach it", c.BaseURL)
 	case strings.Contains(msg, "connection refused"):
 		return fmt.Errorf("%s refused the connection: check the address and its port", c.BaseURL)
 	case strings.Contains(msg, "certificate"):

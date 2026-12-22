@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { Segmented } from '@/components/ui/Tabs'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -17,20 +17,22 @@ const H = 168
 const HEAD = 20
 const y = (share: number, top: number) => H - 1 - (share / top) * (H - 1 - HEAD)
 
+/** The bytes there are of a measure: none for CPU, or while the server has not said. */
+const bytesOf = (n: ClusterNode, measure: Measure) => (measure === 'cpu' ? undefined : measure === 'memory' ? n.capacity?.memoryBytes : n.capacity?.diskBytes)
+
 /** A share of a measure, in its own unit: CPU in percent, memory and disk in bytes. */
 function amount(n: ClusterNode, measure: Measure, share: number): string {
-  const of = measure === 'memory' ? n.capacity?.memoryBytes : n.capacity?.diskBytes
-  return measure === 'cpu' || !of ? percent(share * 100) : bytes(share * of)
+  const of = bytesOf(n, measure)
+  return of ? bytes(share * of) : percent(share * 100)
 }
 
 /** How much it is now, and of how much: "3.4 GB", "of 16 GB". */
 function now(n: ClusterNode, measure: Measure, answers: boolean): [string, string] {
-  const c = n.capacity ?? {}
   const share = answers ? usage(n)[measure] : undefined
-  const of = measure === 'cpu' ? c.cpus : measure === 'memory' ? c.memoryBytes : c.diskBytes
-  if (!of) return ['', '']
+  const of = measure === 'cpu' ? n.capacity?.cpus : bytesOf(n, measure)
+  if (!of || share == null) return ['', '']
   const written = measure === 'cpu' ? cores : bytes
-  return share == null ? [written(of), ''] : [written((share / 100) * of).replace(' vCPU', ''), `of ${written(of)}`]
+  return [written((share / 100) * of).replace(' vCPU', ''), `of ${written(of)}`]
 }
 
 /** What it was at a moment: "3.1 GB", "at 14:20". */
@@ -53,13 +55,19 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
   const read = history.dataUpdatedAt
   const [from, to] = drawn(list, step, read - hours * 3_600_000, read)
   const x = (t: number) => ((t - from) / (to - from)) * W
-  const top = scaleTop(list)
+  const top = scaleTop(list, bytesOf(n, measure))
   const label = MEASURES.find((m) => m.id === measure)!.label
   const peak = list.reduce((m, p) => Math.max(m, p.value), 0)
+  // A mouse over it, or a finger that presses it or goes along it.
+  const point = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const t = from + ((e.clientX - r.left) / r.width) * (to - from)
+    setAt(list.reduce<Moment | null>((best, m) => (!best || Math.abs(m.at - t) < Math.abs(best.at - t) ? m : best), null))
+  }
   return (
     <div className="px-5 pt-4 pb-4">
       <div className="flex min-h-9 items-center justify-between gap-4">
-        <p className="flex min-w-0 gap-x-1 text-body tabular-nums max-sm:flex-wrap max-sm:text-caption">
+        <p className="flex min-w-0 gap-x-1 text-body tabular-nums max-sm:flex-wrap max-sm:text-caption max-sm:leading-4">
           {(at ? then(n, measure, at, hours) : now(n, measure, answers)).map((word, i) => (
             <span key={i} className={cn('truncate', i > 0 && 'text-fg-muted')}>
               {word}
@@ -72,15 +80,11 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
-          className="absolute inset-0 size-full"
+          className="absolute inset-0 size-full touch-pan-y"
           role="img"
           aria-label={list.length ? `${label}, ${says}: up to ${amount(n, measure, peak)}` : `${label}, ${says}: nothing measured`}
-          onPointerMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            const t = from + ((e.clientX - r.left) / r.width) * (to - from)
-            const nearest = list.reduce<Moment | null>((best, m) => (!best || Math.abs(m.at - t) < Math.abs(best.at - t) ? m : best), null)
-            setAt(nearest)
-          }}
+          onPointerDown={point}
+          onPointerMove={point}
           onPointerLeave={() => setAt(null)}
         >
           {(list.length > 0 || history.isPending ? [1, 0.5, 0] : [0]).map((s) => (
@@ -99,15 +103,16 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
           </g>
           {at && <line x1={x(at.at)} x2={x(at.at)} y1={HEAD} y2={H} stroke="var(--fg-subtle)" vectorEffect="non-scaling-stroke" />}
         </svg>
-        {list.length > 0
-          ? [1, 0.5].map((s) => (
-              <span key={s} aria-hidden className="pointer-events-none absolute left-0 -translate-y-full pb-0.5 text-micro text-fg-subtle tabular-nums" style={{ top: y(s, 1) }}>
-                {amount(n, measure, s * top)}
-              </span>
-            ))
-          : !history.isPending && (
-              <p className="absolute inset-0 flex items-center justify-center text-body text-fg-muted">{history.isError ? 'Could not be read' : 'Nothing measured yet'}</p>
-            )}
+        {/* Only the top line has its figure: the line under it is half of that, and a day may run through any words there. */}
+        {list.length > 0 ? (
+          <span aria-hidden className="pointer-events-none absolute left-0 -translate-y-full pb-0.5 text-micro text-fg-subtle tabular-nums" style={{ top: y(1, 1) }}>
+            {amount(n, measure, top)}
+          </span>
+        ) : (
+          !history.isPending && (
+            <p className="absolute inset-0 flex items-center justify-center text-body text-fg-muted">{history.isError ? 'Could not be read' : 'Nothing measured yet'}</p>
+          )
+        )}
       </div>
       <div aria-hidden className="relative mt-2 h-4 text-micro text-fg-subtle tabular-nums">
         {to > 0 &&
@@ -116,7 +121,7 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
             return (
               left > 3 &&
               left < 97 && (
-                <span key={m.at} className="absolute -translate-x-1/2 max-sm:even:hidden" style={{ left: `${left}%` }}>
+                <span key={m.at} className="absolute -translate-x-1/2 whitespace-nowrap max-sm:even:hidden" style={{ left: `${left}%` }}>
                   {m.label}
                 </span>
               )

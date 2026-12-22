@@ -52,10 +52,17 @@ export function drawn(list: Moment[], step: number, from: number, to: number): [
   return [first - from < step * 2 ? first : from, to - last < step * 2.5 ? last : to]
 }
 
-/** The top of the scale: the smallest round share of the whole that leaves the peak some room. */
-export const scaleTop = (list: Moment[]): number => {
-  const peak = list.reduce((m, p) => Math.max(m, p.value), 0) * 1.25
-  return [0.05, 0.1, 0.25, 0.5].find((t) => peak <= t) ?? 1
+/**
+ * The top of the scale, as a share: the smallest round amount that leaves the peak some room, such as
+ * 200 GB of 911 GB, or all there is. Without the bytes there are, a round percentage.
+ */
+export function scaleTop(list: Moment[], bytes?: number): number {
+  const whole = bytes || 100
+  // An idle server's line does not fill the chart with its noise.
+  const least = Math.max(0.05, list.reduce((m, p) => Math.max(m, p.value), 0) * 1.25) * whole
+  const unit = bytes ? 1024 ** Math.floor(Math.log(least) / Math.log(1024)) : 1
+  const round = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((r) => r * unit >= least) ?? 1024
+  return Math.min(1, (round * unit) / whole)
 }
 
 const MINUTE = 60_000

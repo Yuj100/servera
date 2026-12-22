@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bytes } from '@/lib/format'
 import type { MetricPoint } from '@/lib/types'
 import { clockMarks, drawn, moments, pieces, scaleTop, usualStep } from './day'
 
@@ -32,8 +33,18 @@ describe('a measure over time', () => {
   })
   it('takes a round scale that leaves its peak some room', () => {
     const top = (value: number) => scaleTop([{ at: 0, value }])
-    expect([0.01, 0.07, 0.15, 0.3, 0.5, 0.97].map(top)).toEqual([0.05, 0.1, 0.25, 0.5, 1, 1])
+    expect([0.01, 0.07, 0.15, 0.3, 0.5, 0.97].map(top)).toEqual([0.05, 0.1, 0.2, 0.5, 1, 1])
     expect(scaleTop([])).toBe(0.05)
+  })
+  it('has a round top in the unit it is written in', () => {
+    const GB = 1024 ** 3
+    const top = (of: number, value: number) => bytes(scaleTop([{ at: 0, value }], of) * of)
+    expect(top(911 * GB, 0.17)).toBe('200 GB')
+    expect(top(16 * GB, 0.2)).toBe('5 GB')
+    expect(top(4 * GB, 0.08)).toBe('500 MB')
+    expect(top(4 * GB, 0.1)).toBe('1 GB')
+    expect(top(7.7 * GB, 0.56)).toBe('7.7 GB')
+    expect(top(1.8 * 1024 * GB, 0.45)).toBe('1.8 TB')
   })
 })
 

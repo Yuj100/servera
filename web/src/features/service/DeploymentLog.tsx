@@ -134,7 +134,7 @@ function marked(text: string, needle: string): ReactNode {
     }
     out.push(
       text.slice(i, j),
-      <mark key={n} className="bg-warning/30 text-inherit">
+      <mark key={n} className="bg-fg/15 text-inherit">
         {text.slice(j, j + needle.length)}
       </mark>,
     )

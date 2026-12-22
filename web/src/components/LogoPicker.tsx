@@ -73,7 +73,8 @@ export function LogoPicker({
             {busy && <Spinner className="absolute inset-0 m-auto size-4" />}
           </button>
         ) : (
-          <Button size="sm" loading={busy} onClick={choose}>
+          // After Remove, whose menu went with the picture, the keyboard goes on here.
+          <Button size="sm" loading={put.isPending} onClick={choose} autoFocus={!del.isIdle}>
             Choose…
           </Button>
         )}

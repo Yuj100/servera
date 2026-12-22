@@ -81,7 +81,7 @@ export function Row({
   const body = (
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
-      {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three; on a phone the value then stands under the title, which is what is read. */}
+      {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three (one that is `data-whole` is never cut); on a phone the value then stands under the title, which is what is read. */}
       <span className={cn('min-w-0 flex-1', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
         <span className={cn('min-w-0', value == null ? 'block' : 'max-w-max flex-2 max-sm:contents')}>
           <span className="block max-w-full truncate text-body font-medium max-sm:line-clamp-2 max-sm:break-words max-sm:whitespace-normal">{title}</span>
@@ -91,7 +91,7 @@ export function Row({
             </span>
           )}
         </span>
-        {value != null && <span className="max-w-full truncate text-body text-fg-muted tabular-nums empty:hidden sm:ml-auto sm:max-w-max sm:min-w-0 sm:flex-3">{value}</span>}
+        {value != null && <span className="max-w-full truncate text-body text-fg-muted tabular-nums empty:hidden sm:ml-auto sm:max-w-max sm:min-w-0 sm:flex-3 sm:has-data-whole:flex-none">{value}</span>}
       </span>
     </>
   )

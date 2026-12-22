@@ -15,7 +15,8 @@ const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 }
 
 /** What one can give a token: no more than one may do oneself in the best of these roles. */
 export function accessFor(roles: Role[], forProject: boolean) {
-  const mine = Math.max(...roles.map((r) => RANK[r]))
+  // Who is in no workspace yet has nothing to look at either, and can still make one.
+  const mine = Math.max(RANK.viewer, ...roles.map((r) => RANK[r]))
   const access = ACCESS.filter((a) => RANK[a.role] <= mine)
   // Who may only look gives the same with "Read only".
   return forProject || mine <= RANK.viewer ? access : [...access, UNLIMITED]

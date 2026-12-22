@@ -279,7 +279,7 @@ colour of that problem, amber or red. A busy processor is no problem, and stays 
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and
-disks are under **Details** in its menu, with what can be done with it.
+disks are under **Details** in its menu, with what can be done with it. One that is offline has no meters: nobody can read them.
 
 ### Settings
 

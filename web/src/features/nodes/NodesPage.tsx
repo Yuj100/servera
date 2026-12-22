@@ -166,7 +166,7 @@ function Figures({ node: n, told }: { node: ClusterNode; told: Told }) {
   const use = usage(n)
   const found = troubles(n, told)
   return (
-    <span className={cn(columns, 'text-caption text-fg-muted tabular-nums')}>
+    <span data-whole className={cn(columns, 'text-caption text-fg-muted tabular-nums')}>
       {MEASURES.map(({ id, label }) => {
         const tone = toneOf(id, found)
         return (

@@ -130,12 +130,6 @@ Settings → Database → **Connection Pooling** puts PgBouncer in front of the 
 
 See [ADR 0062](../adr/0062-connection-pooling.md).
 
-
-Every database service (Postgres, MySQL, MariaDB, MongoDB, Redis and Valkey) has a **Database** tab
-next to Overview. It works inside the
-database's own container ([ADR 0026](../adr/0026-database-browser.md)): no port is opened and
-nothing is installed on your computer. The sheet widens while the tab is open, so the data has room.
-
 ## Redis: Valkey or Redis itself
 
 Two Redis databases are offered ([ADR 0027](../adr/0027-database-images.md)):
@@ -207,46 +201,58 @@ database left running:
 
 ## Browse, query and check
 
-### Data
+Every database (Postgres, MySQL, MariaDB, MongoDB, Redis and Valkey) has a **Data** tab next to
+Overview, over the whole window: **Browse**, **Query** and **Health**. It works inside the database's
+own container ([ADR 0026](../adr/0026-database-browser.md)): no port is opened and nothing is
+installed on your computer. What is open is in the page's address, so it can be linked to.
 
-**Postgres.** The tables (and views) are on the left, grouped by schema, with an estimate of their
-rows. The chosen table shows 50 rows a page with each column's name and type, the primary key
-marked, NULL told apart from an empty value, and numbers aligned to the right. **Filter** adds
-conditions (contains, is, is not, greater or less than, is NULL); clicking a column header sorts.
+### Browse
 
-A row opens on the right with every value in full and JSON indented. In a table with a primary key,
-**Edit** turns the values into fields, **Delete Row** marks it, and **+ Row** opens a new one. Changes
-are *staged*: the grid shows them in blue ("2 changes to apply") until **Apply**, which saves them in
-one transaction. Each change must still find its row by primary key, or nothing is saved and the
-grid says which change no longer matches. Tables without a primary key are read-only here.
+**Postgres, MySQL and MariaDB.** The tables and views are on the left, by schema when there are
+several, with a field to find one when there are many. The rows of the open one are on the right and
+are read as you scroll: each column's type beside its name, NULL told apart from an empty text,
+numbers at the end of their column. How many rows there are is counted when that takes under three
+seconds, and otherwise estimated ("about").
 
-**MySQL and MariaDB.** The same grid, with the tables of every database but the server's own
-(`mysql`, `sys`, the schemas), the app's database first. Row counts on the left are InnoDB's
-estimates; the page counts exactly when that takes under three seconds. Binary values (`BLOB`,
-`VARBINARY`) read as hex (`0x00FF`), `BIT` as a number and spatial values as text; these, and
-generated columns, are not edited here. An `auto_increment` key can be left empty in a new row.
-Each change must find its row, or nothing is saved: an update that changes nothing still counts
-as its row, and a change that no longer finds one rolls the whole batch back.
+- **A column's name** opens its menu: its whole type, **Sort Ascending** or **Descending**, and a
+  filter (contains, is, is not, more or less than, is NULL). The filters stand above the rows, each to
+  change or to remove. Drag the end of a name to set the column's width; press it twice to fit it.
+- **The right mouse button** on a value copies it, filters by it, sets it to NULL, or opens the row of
+  another table it refers to; on selected rows (Shift) it copies or deletes them. Copied rows paste
+  into a sheet.
+- **A row** opens whole from the button at its start, or with Space: every value in full, JSON as a
+  tree, a picture as one, other bytes in words, with the rows before and after a press away.
+- **To change a value**, press it twice, or Enter on it, or type over it; an enum offers its values.
+  **Add Row** begins a new one, and a row's menu duplicates or deletes it. In the open row values are
+  changed where they stand.
 
-**MongoDB.** The collections of every database but `admin`, `config` and `local`, grouped by
-database, with their document counts. The chosen collection shows 20 documents a page as cards, in
-the shell's notation (`ObjectId("…")`, `ISODate("…")`, `NumberDecimal("…")`), each a tree: objects
-and arrays open and close (the first two levels start open, a longer one closed with how many it
-holds), short lists of plain values stay on one line, a long text shows its start until **Show all**,
-and values are coloured by kind; a card opens or closes every level at once and copies its `_id` (an
-ObjectId's hex). Query results read the same way, and Query runs on the database being browsed. **Filter** takes a
-filter the way the shell does (`{ status: "paid", total: { $gt: 10 } }`) and **Sort** a sort
-(`{ _id: -1 }` for the newest first). **+ Document** inserts one,
-and each card has **Edit** and **Delete**. Editing is Extended JSON (`{"$oid": "…"}`,
-`{"$date": "…"}`), the form MongoDB reads back exactly; a document keeps its `_id`. A document
-larger than 256 KB shows its `_id` and opens in full on request. Views are read-only.
+Changes wait in the browser, in blue, over as many tables as you like, until **Apply** (⌘S) saves
+them, each table's in one transaction. ⌘Z takes back the last one, **Discard** all of them. Every
+change must still find its row by primary key, or nothing of that table is saved and it says which
+change no longer matches. To a table without a primary key rows can only be added.
 
-**Redis.** Keys are found with `SCAN` and a pattern (`user:*`, `?` one character, `[^a]` any but
-`a`), never with `KEYS`, which would block a busy server. Each key shows its type, a preview, when it
-expires and its size; **Load More** continues the scan. A key opens with its value shown by type:
-JSON indented, a hash or a sorted set as a table, a list with its indexes, a stream's latest entries,
-an image as an image. Binary values say what they are ("PNG image · 14 KB") instead of showing
-bytes. A string can be edited, any key can get an expiry or lose it, and **+ Key** creates one.
+In MySQL and MariaDB the tables of every database are there but the server's own (`mysql`, `sys`, the
+schemas), the app's database first. Binary values (`BLOB`, `VARBINARY`) read as hex (`0x00FF`), `BIT`
+as a number and spatial values as text; these, and generated columns, are not edited here. An
+`auto_increment` key can be left empty in a new row.
+
+**MongoDB.** The collections of every database but `admin`, `config` and `local`, by database. The
+documents of the open one read as trees or, with the button beside **Add Document**, as a table with
+a column for every field they have. Values are in the shell's notation (`ObjectId("…")`,
+`ISODate("…")`, `NumberDecimal("…")`). The filter takes what the shell takes
+(`{ status: "paid", total: { $gt: 10 } }`), and so does the sort (`{ _id: -1 }` for the newest first);
+in the table a column's name writes both for you.
+
+A document's menu opens, edits, copies, duplicates and deletes it. It is edited in the same notation;
+Extended JSON (`{"$oid": "…"}`) is read too, and a document keeps its `_id`. One larger than 256 KB
+shows its `_id` and opens in full on request. Views are read-only.
+
+**Redis.** Type a part of a key's name, or a pattern (`user:*`, `?` one character, `[^a]` any but
+`a`). Keys are found with `SCAN`, never with `KEYS`, which would block a busy server, and more of them
+are read as you scroll. Each shows its type and how long it has left. A key opens by its type: JSON as
+a tree, a hash or a sorted set as a table, a list with its indexes, a stream's latest entries, a
+picture as one. Binary values say what they are ("PNG image · 14 KB") instead of showing bytes. A text
+can be edited; **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates one.
 
 ### Query
 
@@ -254,27 +260,30 @@ SQL for Postgres, MySQL and MariaDB (several statements run in one transaction; 
 is shown, or how many rows it changed), one mongosh expression for MongoDB, run on the database
 chosen beside it (`db.orders.find({ status: "paid" }).sort({ at: -1 })`, an `aggregate`, a
 `countDocuments`; a cursor is read up to 200 documents), and a command for Redis
-(`HGETALL session:9`, `SCAN 0 MATCH user:* COUNT 100`). ⌘↵ runs it. A statement PostgreSQL runs
-only outside a transaction (`CREATE DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own
-when it is the only one. MySQL's `DELIMITER` is the client's command and does not run here.
+(`HGETALL session:9`, `SCAN 0 MATCH user:* COUNT 100`). ⌘↵ runs it, or only the part you selected. The
+editor offers the names of tables, columns, collections and commands, and what the database refuses
+is said at its place in the text. A statement PostgreSQL runs only outside a transaction (`CREATE
+DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
+`DELIMITER` is the client's command and does not run here.
 
 Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a change in a read-only
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
 Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one
-click. Writing needs a project admin and is recorded in the audit log (without the query). A query
-stops after 30 seconds; a result larger than the browser takes is shortened and says so. The last 20
-queries are kept in this browser under **History**.
+click. Writing needs a project admin and is in the Activity Log (without the query). A query
+stops after 30 seconds; a result larger than the browser takes is shortened and says so. Rows can be
+downloaded as CSV. The last 50 queries are kept in this browser under **History**.
 
 ### Health
 
-Findings first, in words, each with its fix where there is one:
+A database that is well says **Healthy**. Otherwise what needs attention comes first, in words, each
+with the button that mends it or the place to do so:
 
 - Postgres: transaction ID age, queries running for more than 30 seconds (**Cancel Query**),
   connections idle in a transaction, connections near the limit, tables that need a vacuum
-  (**Vacuum**), how many reads come from memory, indexes that are never used, and whether query
-  statistics are on (**Turn On**).
+  (**Vacuum**), few reads from memory, deadlocks, indexes that are never used (each with **Drop…**, and
+  its statement to copy), and whether query statistics are on (**Turn On**).
 - MySQL and MariaDB: queries running for more than 30 seconds (**Cancel Query**), connections near
   the limit, many reads missing the buffer pool, and tables without a primary key.
 - MongoDB: operations running for more than 30 seconds (**Cancel Query**), connections near the
@@ -283,12 +292,10 @@ Findings first, in words, each with its fix where there is one:
   refused connections, evicted keys, the share of key reads that find the key, fragmentation, and
   slow log entries.
 
-Then the numbers: version and uptime, size, connections, transactions; for Postgres the slowest
-queries (from `pg_stat_statements`), every table with its rows, data and index size, dead rows and
-last vacuum, and the unused indexes with a copyable `DROP INDEX CONCURRENTLY`; for MySQL, MariaDB and
-MongoDB the queries a second, the slow queries or the cache, and the largest tables or collections;
-for Redis memory,
-keys, clients, persistence, the most called commands and each database.
+Then the numbers. Some open: for Postgres the slowest queries (from `pg_stat_statements`) and every
+table with its rows, data and index size, dead rows and last vacuum, which its menu can start; for
+MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. A
+number's name says what it means when you point at it.
 
 `pg_stat_statements` is loaded at start in Postgres databases created from now on. For an older one,
 **Turn On** stages the change to its start command (blue, like any change); deploy it, then **Turn
@@ -307,7 +314,7 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | Request | What |
 |---|---|
 | `GET tables` | tables and views (Postgres, MySQL, MariaDB), collections (MongoDB, `schema` is the database) |
-| `GET rows?table=schema.name&offset&limit&sort&desc&filters&full` | a page of rows, `filters` a JSON list of `{c, op, v}` |
+| `GET rows?table=schema.name&offset&limit&sort&desc&filters&full&count` | a page of rows, `filters` a JSON list of `{c, op, v}`; `count=false` leaves the total out |
 | `POST rows {table, changes}` | apply staged changes (`update`/`delete` by `key`, `insert`) |
 | `POST query {query, write, database?}` | SQL (Postgres, MySQL, MariaDB), a mongosh expression on `database` (MongoDB), a command (Redis) |
 | `GET health` | findings and statistics |

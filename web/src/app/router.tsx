@@ -224,6 +224,8 @@ export interface ProjectSearch {
   terminal?: boolean
   /** A volume open in its own sheet, instead of a service. */
   volume?: string
+  /** What is open in a database's Data: a table or a collection ("public.orders"), a key. */
+  open?: string
 }
 
 export const projectRoute = createRoute({
@@ -238,6 +240,7 @@ export const projectRoute = createRoute({
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
+    open: typeof s.open === 'string' && s.open.length <= 1024 ? s.open : undefined,
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
   // A slow answer does not hold the page back.

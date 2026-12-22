@@ -124,11 +124,11 @@ export function finalBackupFailure(err: unknown): string | null {
   return err.message.replace(/^final backup failed, nothing was deleted: /, '')
 }
 
-/** A human-readable message for any thrown value. */
+/** A human-readable message for any thrown value: a sentence, though the server writes it in lower case. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  if (typeof err === 'string') return err
-  return 'Something went wrong'
+  const why = (err instanceof Error ? err.message : typeof err === 'string' && err) || 'Something went wrong'
+  // A field or a host at its start ("mountPath", "api.example.com") keeps its spelling.
+  return /^[a-z][a-z'-]*[ :,]/.test(why) ? why[0].toUpperCase() + why.slice(1) : why
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -676,6 +676,7 @@ export const api = {
         limit: q.limit,
         sort: q.sort,
         desc: q.desc ? true : undefined,
+        count: q.count === false ? 'false' : undefined,
         filters: q.filters?.length ? JSON.stringify(q.filters) : undefined,
         full: q.full ? true : undefined,
       },

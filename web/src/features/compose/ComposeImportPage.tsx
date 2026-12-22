@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
 import { Page } from '@/components/Page'
-import { arrive } from '@/features/add/arrive'
+import { arrive, staying } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { changesPill } from '@/features/project/changesPill'
@@ -202,8 +202,6 @@ function Import({ projectId }: { projectId?: string }) {
   // ---- importing --------------------------------------------------------------------------------
 
   const called = useMemo(() => (plan ? projectName(plan.content, origin, plan.plan) : ''), [plan, origin])
-  /** Whether the page is still open. */
-  const here = () => history.location.state.__TSR_key === visit
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
@@ -226,15 +224,16 @@ function Import({ projectId }: { projectId?: string }) {
     },
     // The pill says a failure itself.
     meta: { silent: true },
-    onError: (err) => {
-      if (!here()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
+    onMutate: () => staying(history),
+    onError: (err, _, here) => {
+      if (!here?.()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
       if (!isGone(err)) return
       // One made here is made anew by the next try.
       made.current = undefined
       // Of a given one, reading the file again says so.
       if (projectId) void preview.refetch()
     },
-    onSuccess: (id) => {
+    onSuccess: (id, _, here) => {
       if (!id) return
       sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })

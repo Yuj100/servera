@@ -214,7 +214,7 @@ function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) 
       <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_9.75rem]')}>
         {table && (
           // The words of the form they go into.
-          <li aria-hidden className={cn(line, 'text-caption text-fg-subtle max-sm:hidden')}>
+          <li aria-hidden className={cn(line, 'pb-2 text-caption text-fg-subtle max-sm:hidden')}>
             <span>Type</span>
             <span>Name</span>
             <span>Value</span>

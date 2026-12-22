@@ -36,7 +36,7 @@ export function GitHubForm({ status, onBack }: { status: GitHubStatus; onBack: (
         <Input id="gh-org" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="my-company" value={org} onChange={(e) => setOrg(e.target.value)} />
       </Field>
       <PickList label="Who can use the app">
-        <Tick on={shared} onChange={setShared} title="Other accounts can install it too" note="For more than one organization or person" />
+        <Tick on={shared} onChange={setShared} title="Use it for other accounts too" />
       </PickList>
       {!status.webhooks && (
         <p className="text-body text-fg-muted">GitHub cannot reach this Servera from the internet, so new commits are found within 30 seconds instead of at once.</p>

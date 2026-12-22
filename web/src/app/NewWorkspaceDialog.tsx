@@ -1,39 +1,66 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { GitHubAccountChecklist } from '@/components/GitHubAccounts'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Input'
 import { api } from '@/lib/api'
-import { githubAccounts } from '@/lib/githubAccounts'
+import { githubAccounts, type GitHubAccount } from '@/lib/githubAccounts'
 import { gitConnectionsQuery, githubQuery, keys } from '@/lib/queries'
 import { setCurrentWorkspace } from '@/lib/workspace'
 
 export function NewWorkspaceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { accounts, known } = useAccounts(open)
   return (
-    <DialogRoot open={open} onOpenChange={onOpenChange}>
-      {open && (
-        <DialogContent title="New Workspace">
-          <NewWorkspace onDone={() => onOpenChange(false)} />
-        </DialogContent>
-      )}
+    <DialogRoot open={open && known} onOpenChange={onOpenChange}>
+      <DialogContent title="New Workspace">
+        <NewWorkspace accounts={accounts} onDone={() => onOpenChange(false)} />
+      </DialogContent>
     </DialogRoot>
   )
 }
 
-/** A name, and the installation's git accounts it may use (ADR 0042): all of them, unless one is unticked. */
-function NewWorkspace({ onDone }: { onDone: () => void }) {
+/**
+ * The installation's git accounts, read before the dialog comes so that it does not grow under the eyes.
+ * When no answer comes soon, it does not wait for one.
+ */
+function useAccounts(asked: boolean) {
+  const github = useQuery({ ...githubQuery, staleTime: 30_000, enabled: asked })
+  const connections = useQuery({ ...gitConnectionsQuery, staleTime: 30_000, enabled: asked })
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!asked) return
+    const timer = setTimeout(() => setLate(true), 500)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [asked])
+  return { accounts: githubAccounts(github.data, connections.data), known: late || !(github.isLoading || connections.isLoading) }
+}
+
+/** The same accounts for Create, which waits for those still on their way: with none, the workspace could deploy from nowhere. */
+async function readAccounts(qc: QueryClient) {
+  const [github, connections] = await Promise.all([
+    qc.ensureQueryData(githubQuery).catch(() => undefined),
+    qc.ensureQueryData(gitConnectionsQuery).catch(() => undefined),
+  ])
+  return githubAccounts(github, connections)
+}
+
+/** A name, and the git accounts it may use (ADR 0042): all of them, unless one is unticked. */
+function NewWorkspace({ accounts, onDone }: { accounts: GitHubAccount[]; onDone: () => void }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const github = useQuery({ ...githubQuery, staleTime: 30_000 })
-  const connections = useQuery({ ...gitConnectionsQuery, staleTime: 30_000 })
-  const accounts = githubAccounts(github.data, connections.data)
   const [name, setName] = useState('')
   const [off, setOff] = useState<string[]>([])
   const create = useMutation({
-    mutationFn: () => api.createWorkspace(name.trim(), accounts.map((a) => a.id).filter((a) => !off.includes(a))),
+    mutationFn: async () => {
+      const all = await readAccounts(qc)
+      return api.createWorkspace(name.trim(), all.map((a) => a.id).filter((a) => !off.includes(a)))
+    },
     onSuccess: async (ws) => {
       await qc.invalidateQueries({ queryKey: keys.me })
       setCurrentWorkspace(ws.id)

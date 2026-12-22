@@ -94,7 +94,7 @@ export function whoOf(d: Deployment, person: string | undefined): string {
 
 /** Where a failure is mended. */
 export type Fix =
-  | { label: string; tab: ServiceTab; section?: string }
+  | { label: string; tab: ServiceTab; section?: string; /** The row to light. */ target?: string }
   | { label: string; pane: SettingsPane }
   | { label: string; servers: true }
   | { label: string; latest: true }
@@ -110,12 +110,13 @@ export interface Problem {
   fix?: Fix
 }
 
-const settings = (label: string, section: string): Fix => ({ label, tab: 'settings', section })
+const settings = (label: string, section: string, target?: string): Fix => ({ label, tab: 'settings', section, target })
 const BUILD = settings('Build Settings', 'build')
 const SOURCE = settings('Source Settings', 'source')
-const RUNNING = settings('Deploy Settings', 'deploy')
+const START = settings('Change Start Command', 'deploy', 'deploy.startCommand')
+const PREPARE = settings('Change Pre-Deploy Command', 'deploy', 'deploy.preDeployCommand')
 const PORT = settings('Change Port', 'networking')
-const CHECK = settings('Change Health Check', 'deploy')
+const CHECK = settings('Change Health Check', 'deploy', 'deploy.healthcheckPath')
 const MEMORY = settings('Raise Memory', 'scale')
 const VARIABLES: Fix = { label: 'Edit Variables', tab: 'variables' }
 const ACCESS: Fix = { label: 'Give Access', pane: 'sources' }
@@ -126,7 +127,7 @@ function fixOfLine(line: string | undefined): Fix | undefined {
   if (/environment variable|\benv(ironment)? var|\bKeyError\b/i.test(line)) return VARIABLES
   if (/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/.test(line) && /missing|required|not set|undefined|must be|empty|invalid/i.test(line)) return VARIABLES
   if (/ECONNREFUSED|ENOTFOUND|connection refused|no such host|authentication failed|access denied for user/i.test(line)) return VARIABLES
-  if (/cannot find module|no such file|command not found|executable file not found|no module named|modulenotfound/i.test(line)) return RUNNING
+  if (/cannot find module|no such file|command not found|executable file not found|no module named|modulenotfound/i.test(line)) return START
   return undefined
 }
 
@@ -160,7 +161,7 @@ const rules: Rule[] = [
   [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (.+?) limits how often images can be pulled/, ([, host]) => ({ title: `${host} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
-  [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? RUNNING })],
+  [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? PREPARE })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
@@ -169,7 +170,7 @@ const rules: Rule[] = [
   [/^the previous deployment did not stop within 2 minutes/, () => ({ title: 'The previous deployment did not stop', detail: 'Its volume can only be used by one at a time.' })],
   [/^server offline: ([\s\S]*)$/, ([, why]) => ({ title: 'No server could take it', detail: sentence(why), fix: { label: 'Servers', servers: true } })],
   [/^(?:deployment failed: )?(?:container was killed: )?out of memory/, () => ({ title: 'It ran out of memory', fix: MEMORY })],
-  [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? RUNNING : undefined) })],
+  [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? START : undefined) })],
   [/^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?/, ([, n, line]) => ({ title: 'It keeps stopping while it starts', detail: line ? undefined : `${n} times in a row.`, line, fix: fixOfLine(line) })],
   [/^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?/, ([, path, code, line]) => ({ title: 'It never passed its health check', detail: `${path} answered ${code}.`, line, fix: CHECK })],
   [/^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$/, ([, path, why, line]) => ({ title: `Nothing answered at ${path}`, detail: /refused/.test(why) ? 'Nothing listens on its port.' : /timeout|deadline/i.test(why) ? 'It took too long.' : sentence(why), line, fix: /refused/.test(why) ? PORT : CHECK })],

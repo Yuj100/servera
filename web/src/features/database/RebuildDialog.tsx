@@ -128,8 +128,8 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
         ) : short ? (
           <p role="alert" className="text-body text-danger">
             The volume has {bytes(info.freeBytes)} free, and the copy needs {bytes(info.needBytes)}.{' '}
-            <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'storage' })} className="font-medium underline underline-offset-2">
-              Open Storage
+            <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'scale', target: 'volume' })} className="font-medium underline underline-offset-2">
+              Open Scale
             </Link>
           </p>
         ) : (

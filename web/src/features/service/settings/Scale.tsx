@@ -6,9 +6,10 @@ import { isSet } from './config'
 import { NumberRow, SettingRow } from './fields'
 import { ScaleToZeroRows } from './ScaleToZero'
 import { ServerRow } from './Server'
+import { VolumeRows } from './Storage'
 import { useSettings } from './useSettings'
 
-/** Where it runs, how many of it, and how much of the server each may take. */
+/** Where it runs, how many of it, how much of the server each may take, and where it keeps files. */
 export function Scale() {
   const { ctx, config } = useSettings()
   const { service, volumes } = ctx.node
@@ -27,6 +28,7 @@ export function Scale() {
           <NumberRow path="deploy.replicas" placeholder="1" min={1} max={50} step={{ min: 1, max: 50 }} />
         ))}
       <LimitRows />
+      <VolumeRows />
     </Group>
   )
 }

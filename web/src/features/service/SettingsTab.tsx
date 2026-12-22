@@ -13,7 +13,6 @@ import { Networking } from './settings/Networking'
 import { settingPanes, settingPlace, type SettingPane } from './settings/panes'
 import { Scale } from './settings/Scale'
 import { Source } from './settings/Source'
-import { Storage } from './settings/Storage'
 import { SettingsContext, useShownConfig } from './settings/useSettings'
 
 type Search = Record<string, unknown>
@@ -74,8 +73,6 @@ function body(pane: SettingPane, onDeleted: () => void) {
       return <Deploy />
     case 'scale':
       return <Scale />
-    case 'storage':
-      return <Storage />
     case 'alerts':
       return <Alerts />
   }

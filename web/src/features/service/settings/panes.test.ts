@@ -5,8 +5,8 @@ const ids = (kind: string) => settingPanes(kind).map((p) => p.id)
 
 describe('the panes of a service', () => {
   it('are only those that mean something for it', () => {
-    expect(ids('app')).toEqual(['general', 'source', 'networking', 'deploy', 'scale', 'storage', 'alerts'])
-    expect(ids('database')).toEqual(['general', 'database', 'networking', 'scale', 'storage', 'alerts'])
+    expect(ids('app')).toEqual(['general', 'source', 'networking', 'deploy', 'scale', 'alerts'])
+    expect(ids('database')).toEqual(['general', 'database', 'networking', 'scale', 'alerts'])
   })
 })
 
@@ -19,6 +19,7 @@ describe('an address', () => {
 
   it('still finds what the sections of the one long page were called', () => {
     expect(settingPlace('app', 'build')).toEqual({ pane: 'source', row: 'build.builder' })
+    expect(settingPlace('app', 'storage')).toEqual({ pane: 'scale', row: 'volume' })
     expect(settingPlace('app', 'danger')).toEqual({ pane: 'general', row: 'delete' })
     expect(settingPlace('database', 'deploy', 'deploy.restartPolicy')).toEqual({ pane: 'database', row: 'deploy.restartPolicy' })
     expect(settingPlace('database', 'source')).toEqual({ pane: 'database', row: undefined })

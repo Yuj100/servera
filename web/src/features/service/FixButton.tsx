@@ -35,7 +35,7 @@ export function FixButton({ ctx, d, fix, actions }: Props) {
       void navigate({
         to: '/projects/$projectId',
         params: { projectId: ctx.projectId },
-        search: (prev) => ({ ...prev, service: ctx.node.service.id, deployment: undefined, tab: fix.tab, section: fix.section }),
+        search: (prev) => ({ ...prev, service: ctx.node.service.id, deployment: undefined, tab: fix.tab, section: fix.section, target: fix.target }),
       })
   }
   return (

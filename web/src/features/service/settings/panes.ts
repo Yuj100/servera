@@ -5,17 +5,17 @@ const titles = {
   source: 'Source',
   database: 'Database',
   networking: 'Networking',
-  deploy: 'Deploy',
+  // Not Deploy: that is what the button beside it does.
+  deploy: 'Running',
   scale: 'Scale',
-  storage: 'Storage',
   alerts: 'Alerts',
 }
 export type SettingPane = keyof typeof titles
 
 const has: Record<string, SettingPane[]> = {
-  app: ['general', 'source', 'networking', 'deploy', 'scale', 'storage', 'alerts'],
+  app: ['general', 'source', 'networking', 'deploy', 'scale', 'alerts'],
   // How Servera starts and restarts a database is in the pane of the database itself.
-  database: ['general', 'database', 'networking', 'scale', 'storage', 'alerts'],
+  database: ['general', 'database', 'networking', 'scale', 'alerts'],
 }
 
 /** The panes of a service's settings, by what it is: only those that mean something for it. */
@@ -25,6 +25,7 @@ export const settingPanes = (kind: string): Place<SettingPane>[] => (has[kind] ?
 function paneOf(kind: string, section?: string): [SettingPane | undefined, string?] {
   if (section === 'danger') return ['general', 'delete']
   if (kind === 'database' && (section === 'source' || section === 'build' || section === 'deploy')) return ['database']
+  if (section === 'storage') return ['scale', 'volume']
   if (section === 'build') return ['source', 'build.builder']
   return [settingPanes(kind).find((p) => p.id === section)?.id]
 }

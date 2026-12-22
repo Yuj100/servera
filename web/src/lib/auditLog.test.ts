@@ -70,7 +70,7 @@ describe('auditSentence', () => {
 })
 
 it('stands alone where nobody is named', () => {
-  expect(auditAlone(entry('service.create', { targetName: 'api' }))).toBe('Created service api')
+  expect(auditAlone(entry('service.create', { targetName: 'api' }))).toBe('Created the service api')
   expect(auditAlone(entry('auth.password.change'))).toBe('Changed the password')
 })
 

@@ -7195,6 +7195,13 @@ export interface components {
              * @enum {string}
              */
             kind: "backup" | "moment" | "import";
+            /**
+             * Format: date-time
+             * @description The last change the new database holds then, when that is known.
+             */
+            reached?: string;
+            /** @description A part of the database's log is missing: the new database ends before the moment chosen. */
+            short?: boolean;
             /** Format: date-time */
             startedAt: string;
             /**

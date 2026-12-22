@@ -1137,7 +1137,8 @@ type PITRRequest struct {
 	BaseLocation string      `json:"baseLocation"`
 	BaseSHA256   string      `json:"baseSha256"`
 	BaseOffsite  *OffsiteRef `json:"baseOffsite,omitempty"`
-	// WAL: from the source container's archive if it is running, plus off-site segments.
+	// WAL: from the source container's archive if it is running, and what is missing there from
+	// off-site storage.
 	SourceContainer  string          `json:"sourceContainer,omitempty"`
 	SourceArchiveDir string          `json:"sourceArchiveDir"`
 	WALOffsite       *offsite.Target `json:"walOffsite,omitempty"`
@@ -1150,6 +1151,10 @@ type PITRRequest struct {
 
 type PITRResult struct {
 	WALSegments int `json:"walSegments"`
+	// Short: a part of the WAL is missing and the new database ends before the target, at Reached, the
+	// last change it holds, when that is known.
+	Short   bool       `json:"short,omitempty"`
+	Reached *time.Time `json:"reached,omitempty"`
 }
 
 // Result ends a request.

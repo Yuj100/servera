@@ -47,10 +47,21 @@ func TestRestoresRunToTheirEnd(t *testing.T) {
 	if st := rs.of(svc, env); st.FinishedAt == nil || st.Error != "no such extension" {
 		t.Fatalf("after it: %+v", st)
 	}
+	rs.short(svc, env, nil)
+	if st := rs.of(svc, env); st.Short {
+		t.Fatalf("one that has ended is not changed: %+v", st)
+	}
+	reached := time.Date(2026, 12, 22, 5, 54, 50, 0, time.UTC)
+	if err := rs.run(t.Context(), svc, env, "moment", nil, func(context.Context) error { rs.short(svc, env, &reached); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if st := rs.of(svc, env); !st.Short || !st.Reached.Equal(reached) || st.Error != "" {
+		t.Fatalf("one that ends before its moment: %+v", st)
+	}
 	if err := rs.run(t.Context(), svc, env, "import", nil, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if st := rs.of(svc, env); st.Kind != "import" || st.Error != "" || st.FinishedAt == nil {
+	if st := rs.of(svc, env); st.Kind != "import" || st.Short || st.Error != "" || st.FinishedAt == nil {
 		t.Fatalf("the next one: %+v", st)
 	}
 }

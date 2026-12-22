@@ -103,3 +103,25 @@ before. The Turn Off and former-cluster deletions run on the control plane.
 The deletion is in off-site storage and cannot be undone. It follows the same rule the local archive
 has followed since this ADR: what no time inside the window needs. Restores to a time outside the
 window were already refused.
+
+## Amendment (2026-12-22): recovery reads the archive as it is kept
+
+Point 2 decompressed the WAL into the new database's volume before Postgres read it, and always all of
+it: the whole window, from the archive and from off-site storage. A week of a database written to every
+minute is about 770 MB compressed and 160 GB as plain segments, so a restore could fill the disk, and what
+it had copied was never deleted. It also failed when the off-site storage did not answer, although the
+server held everything.
+
+- **What is copied.** Only the WAL from the base backup's start on, compressed as it is.
+  `restore_command` decompresses one segment at a time.
+- **From where.** From the running database's archive. Off-site storage is read only for what is
+  missing or damaged there, or when the database does not run. Every compressed file is tested when it
+  arrives: replay would take a damaged one for the end of the archive.
+- **While it replays,** `hot_standby` is off: nobody reads a database that is not yet as it was at the
+  chosen time.
+- **When it has ended,** `recovery_end_command` removes the recovery's settings and the copied WAL. A
+  standby, or another recovery, that starts from this database's files would stop at the same time
+  otherwise. Databases that an earlier version restored are cleaned up on the next shipping round, and
+  a standby made from one leaves those settings out.
+- **What is missing everywhere** is said: the restore ends at the last transaction before the gap and
+  reports its time, and a new base backup starts after it.

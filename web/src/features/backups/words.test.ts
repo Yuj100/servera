@@ -113,8 +113,19 @@ describe('trouble', () => {
     expect(troubles(p, now).map((t) => plain(troubleTime(t, now) ?? ''))).toEqual(['3 hr ago', `since ${day(28)}`])
   })
   it('gives a reason without the names of files', () => {
-    const restore = { kind: 'backup' as const, to: ago(30), startedAt: ago(1), finishedAt: ago(1), error: "the backup's file on this server is damaged, and its copy elsewhere could not be read: s3 get backups/e/s/20261222T054508Z.dump.age: Slow Down" }
-    expect(troubles({ list: [], recovery: recovery({ restore }) }, now)[0].reason).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: Slow Down")
+    const restore = { kind: 'backup' as const, to: ago(30), startedAt: ago(1), finishedAt: ago(1), error: "the backup's file on this server is damaged, and its copy elsewhere could not be read: s3 get backups/e/s/20261222T054508Z.dump.age: " }
+    const reason = (answer: string) => troubles({ list: [], recovery: recovery({ restore: { ...restore, error: restore.error + answer } }) }, now)[0].reason
+    expect(reason('507 Insufficient Storage')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: 507 Insufficient Storage")
+    expect(reason('Please reduce your request rate.')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: the storage is too busy right now.")
+  })
+  it('says where a restore ended that could not go up to its moment', () => {
+    const restore = { kind: 'moment' as const, to: ago(2), startedAt: ago(1), finishedAt: ago(1), short: true, reached: new Date(2026, 11, 22, 6, 54, 50).toISOString() }
+    const pitr = { pitr: true, earliest: ago(60), restore }
+    const h = says({ list: [backup(5), backup(29, { kind: 'base' })], recovery: recovery(pitr) })
+    expect(h).toMatchObject({ tone: 'danger', title: 'The last restore ended early', trouble: { id: 'gap' }, facts: ['From the next full copy on, any second can be reached again.'] })
+    expect(plain(h.trouble!.reason)).toBe('The new database goes only up to today, 06:54:50: a part of the log is missing.')
+    expect(says({ list: [backup(0.5, { kind: 'base', finishedAt: ago(0.5) }), backup(5)], recovery: recovery(pitr) }).facts).toEqual([`Any second since ${day(0.5)} can be reached.`])
+    expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, reached: undefined } }) }, now)[0].reason).toBe('The new database ends before the moment you chose: a part of the log is missing.')
   })
   it('keeps a failed restore for a day', () => {
     const failed = (h: number) => recovery({ restore: { kind: 'backup', to: ago(30), startedAt: ago(h), finishedAt: ago(h), error: 'out of disk' } })

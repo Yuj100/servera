@@ -1123,6 +1123,9 @@ type ShipWALResult struct {
 	// round; OffsitePruneError why that stopped early (ADR 0047, off-site amendment).
 	OffsitePruned     int    `json:"offsitePruned,omitempty"`
 	OffsitePruneError string `json:"offsitePruneError,omitempty"`
+	// WholeSince is set when a part of the WAL after the oldest base backup is missing: no base backup
+	// from before this moment leads up to now.
+	WholeSince *time.Time `json:"wholeSince,omitempty"`
 }
 
 // PITRRequest prepares a new, empty Postgres volume so that the database starts by

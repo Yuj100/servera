@@ -141,7 +141,7 @@ export function anySecond({ from, to }: Reach, now = Date.now()): string | undef
 }
 
 export interface Fact {
-  id: 'why' | 'still' | 'test' | 'start' | 'next' | 'where'
+  id: 'why' | 'still' | 'gap' | 'test' | 'start' | 'next' | 'where'
   text: string
   busy?: boolean
 }
@@ -170,7 +170,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
   const all = troubles(p, now)
   const can = reach(p)
   const span = anySecond(can, now)
-  const facts = [startFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
+  const facts = [startFact(p, can), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
 
   const doing = recovery?.restore
   if (doing && !doing.finishedAt) {
@@ -236,7 +236,12 @@ function testFact(drills: Protection['drills'], config: BackupConfig, now: numbe
 /** Point-in-time recovery that is on but has nothing to start from yet. */
 function startFact({ recovery, running }: Protection, { good }: Reach): Fact | undefined {
   if (!good || !running || !recovery?.pitr || recovery.earliest || recovery.archiving === false) return undefined
-  return { id: 'start', text: 'Point-in-time recovery is starting' }
+  return { id: 'start', text: recovery.wholeSince ? 'Point-in-time recovery starts again: a part of the log is missing' : 'Point-in-time recovery is starting' }
+}
+
+/** Why it reaches back less far than it is set to. */
+function gapFact({ recovery }: Protection, { from }: Reach): Fact | undefined {
+  return from && recovery?.wholeSince ? { id: 'gap', text: 'Before that, a part of the log is missing' } : undefined
 }
 
 /** When the next backup is made, where the last one does not say enough. */

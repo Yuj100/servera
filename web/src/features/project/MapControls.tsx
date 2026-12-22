@@ -23,7 +23,8 @@ export function Distance({ onChange }: { onChange: (zoom: number) => void }) {
 export function Zoom() {
   const flow = useReactFlow()
   return (
-    <div className="absolute bottom-4 left-4 z-10 flex rounded-full bg-material p-1 opacity-0 shadow-float backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-surface group-hover/map:opacity-100 focus-within:opacity-100 max-md:hidden pointer-coarse:hidden">
+    // As high as the pill of what waits for a deploy (changesPill.ts), and on its line.
+    <div className="absolute bottom-6 left-6 z-10 flex rounded-full bg-material p-1.5 opacity-0 shadow-float backdrop-blur-xl backdrop-saturate-150 transition-opacity duration-surface group-hover/map:opacity-100 focus-within:opacity-100 max-md:hidden pointer-coarse:hidden">
       <IconButton label="Zoom Out" size="sm" onClick={() => void flow.zoomOut({ duration: glide(220) })}>
         <Minus className="size-4" />
       </IconButton>

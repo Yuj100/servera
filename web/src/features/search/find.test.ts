@@ -207,7 +207,7 @@ describe('settings', () => {
     expect(top('open settings', home)).toEqual(['Settings'])
     expect(top('project settings', api)).toEqual(['Settings · storefront'])
     expect(top('change password', home)).toEqual(['Password · You'])
-    expect(top('new service', map)).toEqual(['Add… · storefront'])
+    expect([top('new service', map), top('new service', home)]).toEqual([['Add… · storefront'], ['New Project']])
     // A name may have such a word.
     expect(top('the shop', { ...home, projects: [project('the-shop', []), project('shop', [])] })).toEqual(['the-shop'])
     expect(top('go', { ...home, projects: [project('go', [])] })).toEqual(['go'])

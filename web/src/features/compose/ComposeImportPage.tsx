@@ -136,9 +136,16 @@ export function ComposeImportPage() {
     if (trouble) setView('file')
   }
 
-  // Until there is a file it is all the page asks for; it makes room for the map once it is read.
+  // The file is all the page asks for, and stays so while it only has a problem; it makes room for
+  // the map once there is one, or one is long in coming.
   const [begun, setBegun] = useState(!!content.trim())
-  if (!content.trim() ? begun : !begun && (reading || trouble)) setBegun(!begun)
+  if (!content.trim() ? begun : !begun && plan) setBegun(!begun)
+  const awaited = !begun && preview.isFetching
+  useEffect(() => {
+    if (!awaited) return
+    const t = setTimeout(() => setBegun(true), 500)
+    return () => clearTimeout(t)
+  }, [awaited])
 
   const toLine = (line: number) => {
     setView('file')
@@ -220,7 +227,7 @@ export function ComposeImportPage() {
   }, [])
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Not with a file in hand: it is kept nowhere else.
-    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || isTypingTarget(e.target) || overlayOpen()) return
+    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
     void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
   })
   // Pasted anywhere, it is the file.
@@ -305,7 +312,7 @@ export function ComposeImportPage() {
         )}
       >
         <section className="pane flex flex-1 flex-col divide-y divide-border overflow-clip max-md:min-h-[50dvh] max-md:flex-[1_0_auto] md:min-h-0">
-          <div className="flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
+          <div className="relative flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
             <FileEditor
               ref={editor}
               value={content}
@@ -328,6 +335,7 @@ export function ComposeImportPage() {
                 </div>
               )}
             </FileEditor>
+            {!begun && link && reading && <MarkLoader label="Reading the file" className="pointer-events-none absolute inset-0 animate-appear" />}
           </div>
           {[...(problem && !narrow ? [problem] : []), ...remarks].map((p) => (
             <Remark key={p.text} on={p} onShow={toLine} onAgain={p === problem ? again : undefined} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />

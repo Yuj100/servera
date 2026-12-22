@@ -35,6 +35,9 @@ How to write an entry:
 
 ### Fixed
 
+- **A database that stayed down after its server restarted.** While it was stopped, another service
+  could be given its address, and it then never started again ("Address already in use"). It now
+  takes a new address by itself; its name leads to it as before.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

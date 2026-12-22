@@ -204,7 +204,7 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 				errs = append(errs, fmt.Errorf("restart policy of %s: %w", w.Name, err))
 			}
 			if cur.State != container.StateRunning && cur.State != container.StateRestarting && (w.Restart == "always" || w.Restart == "supervised") {
-				if _, err := r.docker.ContainerStart(ctx, cur.ID, client.ContainerStartOptions{}); err != nil {
+				if err := r.startStopped(ctx, cur.ID, w); err != nil {
 					errs = append(errs, fmt.Errorf("start %s: %w", w.Name, err))
 				}
 			}
@@ -514,6 +514,34 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		r.log.Warn("could not keep the workload's address; starting with a new one", "name", w.Name, "address", ip, "err", err)
 	}
 	return start(ep)
+}
+
+// startStopped starts a workload's container again. One with a volume may have a pinned address
+// (keptAddr), and Docker does not keep it free while the container is stopped: when the server
+// starts, another container may get it first, and Docker then refuses this one for good. It gets
+// any free address instead; the service's own address (ADR 0028) points at the new one.
+func (r *Runtime) startStopped(ctx context.Context, id string, w protocol.Workload) error {
+	_, err := r.docker.ContainerStart(ctx, id, client.ContainerStartOptions{})
+	if err == nil || !addressTaken(err) {
+		return err
+	}
+	r.log.Warn("the workload's address is taken; starting with a new one", "name", w.Name, "err", err)
+	if _, derr := r.docker.NetworkDisconnect(ctx, w.Network, client.NetworkDisconnectOptions{Container: id, Force: true}); derr != nil {
+		return errors.Join(err, derr)
+	}
+	if _, cerr := r.docker.NetworkConnect(ctx, w.Network, client.NetworkConnectOptions{
+		Container: id, EndpointConfig: &network.EndpointSettings{Aliases: w.Aliases},
+	}); cerr != nil {
+		return errors.Join(err, cerr)
+	}
+	_, err = r.docker.ContainerStart(ctx, id, client.ContainerStartOptions{})
+	return err
+}
+
+// addressTaken reports whether Docker refused to start a container because another one has its
+// address.
+func addressTaken(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "address already in use")
 }
 
 // stopTimeout is the seconds a workload gets to stop.

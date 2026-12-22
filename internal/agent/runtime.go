@@ -193,7 +193,18 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 	r.mu.Lock()
 	r.supervised = supervised
 	r.mu.Unlock()
-	for _, w := range ds.Workloads {
+	// Functions first: their image is here already, and a request may be waiting for one that slept.
+	order := slices.Clone(ds.Workloads)
+	slices.SortStableFunc(order, func(a, b protocol.Workload) int {
+		switch {
+		case a.Function != nil && b.Function == nil:
+			return -1
+		case a.Function == nil && b.Function != nil:
+			return 1
+		}
+		return 0
+	})
+	for _, w := range order {
 		cur, ok := existing[w.Name]
 		if ok {
 			if _, busy := r.restoring.Load(cur.ID); busy {
@@ -1028,10 +1039,10 @@ func int64Ptr(v int64) *int64 { return &v }
 const quietStart = 5 * time.Second
 
 // finishedJob says a container that exited did its work: it exited cleanly, nothing waits for its
-// port, and it either is not restarted or ran long enough to have counted as healthy. A port alone does not make it a server: a service with no
-// published port takes the one its image exposes, so a one-shot job that runs the app's own image
-// (a template's admin setup) has one, and it would otherwise fail when it finishes within the
-// seconds a running container needs to count as healthy.
+// port, and it either is not restarted or ran long enough to have counted as healthy. A port alone
+// does not make it a server: a service with no published port takes the one its image exposes, so a
+// one-shot job that runs the app's own image (a template's admin setup) has one, and it would
+// otherwise fail when it finishes within the seconds a running container needs to count as healthy.
 func finishedJob(w protocol.Workload, exitCode int, ran time.Duration) bool {
 	return exitCode == 0 && !w.WaitForPort && (w.Restart == "never" || w.Healthcheck == nil && ran > quietStart)
 }

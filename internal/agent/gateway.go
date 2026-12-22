@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -157,16 +158,18 @@ func (g *gateway) sync(ctx context.Context, ds protocol.DesiredState) {
 }
 
 // resume takes up the functions that ran before this agent started, with the instances they have. A
-// deployment without one yet is left to sync: until it has, the one before it answers.
+// deployment without one yet is left to sync: until it has, the one before it answers. Where none has
+// one, the function sleeps, and its newest deployment is waited for.
 func (g *gateway) resume(ctx context.Context, ds protocol.DesiredState, existing map[string]container.Summary) {
-	runs := newestFunctions(ds, func(w protocol.Workload) bool {
+	runs := newestFunctions(ds, func(protocol.Workload) bool { return true })
+	maps.Copy(runs, newestFunctions(ds, func(w protocol.Workload) bool {
 		for n := range max(w.Function.Serverless.MaxInstances, 1) {
 			if _, ok := existing[replicaName(w.Name, n)]; ok {
 				return true
 			}
 		}
 		return false
-	})
+	}))
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for key, w := range runs {

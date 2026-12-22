@@ -35,8 +35,8 @@ import type { ServiceContext } from './ServicePage'
  */
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
   const { service, config, state } = ctx.node
-  // What is only worth doing is in the one list, not among what this service needs.
-  const attention = ctx.node.attention?.filter((a) => !a.idea)
+  // What is only worth doing is in the one list; but without a source this row is the only way on.
+  const attention = ctx.node.attention?.filter((a) => !a.idea || a.kind === 'source')
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   return (
@@ -47,7 +47,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         {(attention?.length ?? 0) > 0 && (
           <Group>
             {attention!.map((a) => (
-              <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
+              <Row key={a.kind + a.title} lead={!a.idea && <Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
             ))}
           </Group>
         )}
@@ -82,12 +82,10 @@ function Head({ ctx }: { ctx: ServiceContext }) {
     ? ''
     : schedule && serves(state)
       ? describeSchedule(schedule)
-      : state?.is === 'none' && !config.source.type
-        ? 'Connect a repository or an image in Settings'
-        : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
-          serverless && serves(state)
-          ? running > 1 && `${running} instances`
-          : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
+      : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+        serverless && serves(state)
+        ? running > 1 && `${running} instances`
+        : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 gap-3.5">

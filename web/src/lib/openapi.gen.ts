@@ -1339,6 +1339,23 @@ export interface paths {
         patch: operations["updateProject"];
         trace?: never;
     };
+    "/projects/{projectID}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What happened in the environment and who did it, newest first, 30 at a time: change sets, and the deployments that belong to none. */
+        get: operations["environmentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{projectID}/arrange": {
         parameters: {
             query?: never;
@@ -3972,6 +3989,29 @@ export interface components {
             lastSeenAt: string;
             userAgent: string;
         };
+        ActivityDeployment: {
+            /** @description Who asked for it; for a push, who wrote the commit. */
+            author?: string;
+            /** Format: uuid */
+            id: string;
+            image?: string;
+            service: string;
+            /** Format: uuid */
+            serviceId: string;
+            source: components["schemas"]["DeploymentSource"];
+            status: components["schemas"]["DeploymentStatus"];
+            statusDetail?: string;
+            trigger: string;
+        };
+        ActivityEntry: {
+            /** Format: date-time */
+            at: string;
+            changeSet?: components["schemas"]["ChangeSet"];
+            deployment?: components["schemas"]["ActivityDeployment"];
+        };
+        ActivityResponse: {
+            entries: components["schemas"]["ActivityEntry"][];
+        };
         AddStandbyRequest: {
             /**
              * Format: uuid
@@ -4246,6 +4286,7 @@ export interface components {
             /** Format: uuid */
             serviceId: string;
             status: components["schemas"]["DeploymentStatus"];
+            statusDetail?: string;
         };
         ChangeSetService: {
             name: string;
@@ -10710,6 +10751,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    environmentActivity: {
+        parameters: {
+            query: {
+                environment: string;
+                /** @description The at of the last entry of the previous page. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
                 };
             };
             default: {

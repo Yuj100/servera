@@ -3620,6 +3620,64 @@
         "x-servera-access": "admin"
       }
     },
+    "/projects/{projectID}/activity": {
+      "get": {
+        "description": "What happened in the environment and who did it, newest first, 30 at a time: change sets, and the deployments that belong to none.",
+        "operationId": "environmentActivity",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The at of the last entry of the previous page.",
+            "schema": {
+              "description": "The at of the last entry of the previous page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
     "/projects/{projectID}/arrange": {
       "post": {
         "description": "Arranges the canvas and returns the previous service positions.",
@@ -14061,6 +14119,81 @@
         ],
         "type": "object"
       },
+      "ActivityDeployment": {
+        "properties": {
+          "author": {
+            "description": "Who asked for it; for a push, who wrote the commit.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DeploymentSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "statusDetail": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serviceId",
+          "service",
+          "status",
+          "trigger",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ActivityEntry": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changeSet": {
+            "$ref": "#/components/schemas/ChangeSet"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/ActivityDeployment"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "ActivityResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
       "AddStandbyRequest": {
         "properties": {
           "nodeId": {
@@ -14992,6 +15125,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/DeploymentStatus"
+          },
+          "statusDetail": {
+            "type": "string"
           }
         },
         "required": [

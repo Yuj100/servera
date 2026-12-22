@@ -20,25 +20,20 @@ export function titleOf(a: Approval): string {
 /** The yes says how much it is for. */
 export const allowLabel = (a: Approval) => (a.forMinutes ? 'Allow for an Hour' : 'Allow Once')
 
-/** Under the buttons: which token asks (its name is certain, the agent's is what it says of itself), and until when. */
-export function askedLine(a: Approval, now = Date.now()): string {
-  const by = `Asked ${relativeTime(a.createdAt, now)} with the token “${a.token}”.`
-  const end = `Without an answer it is refused at ${clockTime(a.expiresAt, { seconds: false })}.`
-  return a.canAnswer ? `${by} ${end}` : `Your role here cannot answer this. ${by} ${end}`
-}
+/** Under the buttons, a line each: which token asks (its name is certain, the agent's is what it says of itself), and until when. */
+export const askedLines = (a: Approval, now = Date.now()): string[] => [
+  ...(a.canAnswer ? [] : ['Your role here cannot answer this']),
+  `Token “${a.token}” · ${relativeTime(a.createdAt, now)}`,
+  `Without an answer it is refused at ${clockTime(a.expiresAt, { seconds: false })}`,
+]
 
 /** What an answer means; `here` when it was given on this page a moment ago. */
 export function outcomeOf(a: Approval, here: boolean, now = Date.now()): string {
-  const by = here || !a.decidedBy ? '' : ` ${a.decidedBy} answered${a.decidedOn ? ` on ${a.decidedOn}` : ''}, ${relativeTime(a.decidedAt, now)}.`
-  switch (a.state) {
-    case 'waiting':
-      return ''
-    case 'allowed':
-      return (a.forMinutes ? `${a.asker} can work in this database until ${clockTime(a.expiresAt, { seconds: false })}.` : `${a.asker} goes on by itself.`) + by
-    case 'refused':
-      return `${a.asker} is told to stop.` + by
-    // Its ten minutes were over, or its token was revoked before.
-    case 'expired':
-      return 'So it was refused. Nothing was changed.'
-  }
+  const wanted = `${a.asker} wanted to ${a.what}.`
+  // Its ten minutes were over, or its token was revoked before.
+  if (a.state === 'expired') return `${wanted} It was refused, and nothing was changed.`
+  // Opened later, or answered elsewhere: what it was about, and who answered.
+  if (!here) return `${wanted} ${a.decidedBy || 'Someone'} answered${a.decidedOn ? ` on ${a.decidedOn}` : ''}, ${relativeTime(a.decidedAt, now)}.`
+  if (a.state === 'refused') return `${a.asker} is told to stop.`
+  return a.forMinutes ? `${a.asker} can work in this database until ${clockTime(a.expiresAt, { seconds: false })}.` : `${a.asker} goes on by itself.`
 }

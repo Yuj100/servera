@@ -15,7 +15,7 @@ import { absoluteTime, relativeTime } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
 import { useRevokeToken, useTokens } from '@/lib/queries'
 import { TokenDialog } from './TokenDialog'
-import { doesNotAsk, factsOf, tokensOf, type TokenRow } from './tokens'
+import { doesNotAsk, factsOf, noteOf, tokensOf, type TokenRow } from './tokens'
 
 const FIRST = 8
 
@@ -56,16 +56,15 @@ export function AccessSection({ projectId }: { projectId: string }) {
             <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
               <Row
                 title={t.name}
-                note={t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`}
-                tone="warning"
+                note={noteOf({ ...t, doesNotAsk: doesNotAsk(t) })}
+                tone={t.state === 'soon' ? 'warning' : undefined}
                 value={
                   t.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
+                  ) : t.lastUsedAt ? (
+                    <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span>
                   ) : (
-                    <>
-                      {doesNotAsk(t) && 'Does Not Ask · '}
-                      {t.lastUsedAt ? <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span> : 'Not used yet'}
-                    </>
+                    'Not used yet'
                   )
                 }
                 menuLabel={`More for ${t.name}`}

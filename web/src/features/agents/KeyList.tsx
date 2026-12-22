@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { TokenDialog } from '@/features/project/settings/TokenDialog'
+import { noteOf } from '@/features/project/settings/tokens'
 import { MenuFacts } from '@/features/settings/MenuFacts'
 import { Whole } from '@/features/settings/Whole'
 import { api } from '@/lib/api'
@@ -74,16 +75,15 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
               <Row
                 lead={<Lead>{k.agent ? <AgentMark id={k.agent} /> : k.signIn ? <SquareTerminal /> : <KeyRound />}</Lead>}
                 title={<Whole>{k.name}</Whole>}
-                note={k.state === 'soon' && `Stops working ${relativeTime(k.expiresAt!)}`}
-                tone="warning"
+                note={noteOf(k)}
+                tone={k.state === 'soon' ? 'warning' : undefined}
                 value={
                   k.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
+                  ) : k.lastUsed ? (
+                    <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span>
                   ) : (
-                    <>
-                      {k.doesNotAsk && 'Does Not Ask · '}
-                      {k.lastUsed ? <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span> : 'Not used yet'}
-                    </>
+                    'Not used yet'
                   )
                 }
                 menuLabel={`More for ${k.name}`}

@@ -794,11 +794,7 @@ func (s *Server) approvalNeeds(ctx context.Context, sc *needScope, snap *needsSn
 		n := Need{ID: "approval:" + a.ID.String(), Rank: needBroken, Title: a.Asker + " wants to " + a.What, Detail: strings.Join(a.said(), " · "), Since: a.CreatedAt,
 			Action:  NeedAction{Label: "Look", Place: "approval", Target: a.ID.String(), ProjectID: a.ProjectID, EnvironmentID: a.EnvironmentID, ServiceID: a.ServiceID},
 			answers: &approvalAnswerer{user: a.UserID, project: a.ProjectID, role: a.Role}}
-		if a.EnvironmentID != nil {
-			n.Where = sc.where(*a.EnvironmentID)
-		} else if a.ProjectID != nil {
-			n.Where = sc.projects[*a.ProjectID].Name
-		}
+		// The question names its place itself, so there is no Where to say it again.
 		n.ProjectID = a.ProjectID
 		snap.rows = append(snap.rows, n)
 	}

@@ -9,7 +9,7 @@ import { troubleOf } from '@/features/auth/words'
 import { api, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { keys } from '@/lib/queries'
-import { allowLabel, askedLine, outcomeOf, titleOf, type Approval } from './words'
+import { allowLabel, askedLines, outcomeOf, titleOf, type Approval } from './words'
 
 /**
  * What an agent or a script wants to do, what the server knows about it, and the two answers
@@ -66,7 +66,7 @@ export function ApprovePage({ id }: { id: string }) {
           ))}
         </ul>
       )}
-      {a.canAnswer && (
+      {a.canAnswer ? (
         <div className="grid grid-cols-2 gap-2.5">
           <Button size="lg" loading={answer.isPending && !answer.variables} disabled={answer.isPending} onClick={() => void one(() => answer.mutateAsync(false))}>
             Don’t Allow
@@ -75,9 +75,17 @@ export function ApprovePage({ id }: { id: string }) {
             {allowLabel(a)}
           </Button>
         </div>
+      ) : (
+        <Leave />
       )}
-      <p role={answer.isError ? 'alert' : undefined} className={cn('text-center text-caption text-balance [overflow-wrap:anywhere]', a.canAnswer && 'mt-4', answer.isError ? 'text-danger' : 'text-fg-muted')}>
-        {answer.isError ? troubleOf(answer.error).text : askedLine(a)}
+      <p role={answer.isError ? 'alert' : undefined} className={cn('mt-4 text-center text-caption text-balance [overflow-wrap:anywhere]', answer.isError ? 'text-danger' : 'text-fg-muted')}>
+        {answer.isError
+          ? troubleOf(answer.error).text
+          : askedLines(a).map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
       </p>
     </AuthLayout>
   )

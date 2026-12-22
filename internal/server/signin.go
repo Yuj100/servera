@@ -643,7 +643,7 @@ func (s *Server) ssoAccount(ctx context.Context, p SignInProvider, id ssoIdentit
 		// provider would skip, or an administrator's. Its owner connects the provider from their
 		// account, signed in; a provider that only claims the address gets nothing.
 		if u.ID != signedIn && (u.TwoStep || u.Admin) {
-			return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → Account."
+			return nil, id.email + " signs in to Servera with a password first. Then connect " + p.Name + " in Settings → You."
 		}
 		if err := s.store.LinkIdentity(ctx, p.ID, id.subject, u.ID, id.email); err != nil {
 			return nil, "Signing in failed. Try again."

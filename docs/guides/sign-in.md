@@ -93,7 +93,7 @@ what it says.
   it, even if the address changes.
 - **An account with two-step sign-in, or an administrator's,** is never opened by an address
   alone: a provider would skip its second step. Its owner signs in with the password and code once,
-  then chooses **Connect** next to the provider in **Settings → Account**; from then on the provider
+  then chooses **Connect** next to the provider in **Settings → You**; from then on the provider
   signs them in.
 - **Someone new** needs an invitation for their address: they choose **Join with <name>** on the
   invitation (or simply sign in), and the account is made with the invitation's workspace and role.

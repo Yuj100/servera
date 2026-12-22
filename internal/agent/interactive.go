@@ -46,6 +46,7 @@ func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req pro
 	if !strings.HasPrefix(req.Container, "srv-") {
 		return nil, errors.New("interactive commands only run in Servera workloads")
 	}
+	defer a.runtime.gw.hold(req.Container)()
 	opts := client.ExecCreateOptions{Cmd: req.Cmd, TTY: req.TTY, AttachStdin: true, AttachStdout: true, AttachStderr: true}
 	if req.TTY {
 		// Docker rejects a console size for commands without a terminal.

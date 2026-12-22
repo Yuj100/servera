@@ -1338,6 +1338,9 @@ func serverCmd() *cobra.Command {
 			return "online"
 		}
 		services := func(n map[string]any) any {
+			if n["online"] != true {
+				return "–" // nobody can count them now
+			}
 			if s, ok := n["services"]; ok {
 				return s
 			}

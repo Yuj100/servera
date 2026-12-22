@@ -43,7 +43,12 @@ test('offers a service only the settings it has', () => {
   expect(section('failover', { ...postgres, template: 'mysql' })).toEqual([])
   // A standby's password and backups are its database's.
   expect(section('password', { ...postgres, standby: true })).toEqual([])
-  expect(SERVICE.filter((s) => s.fits(bucket)).map((s) => s.name)).toEqual(['Name'])
+  expect(SERVICE.filter((s) => s.fits(bucket)).map((s) => s.name)).toEqual(['Name', 'Browser access (CORS)', 'Keys'])
+  // A function starts its code itself, and nothing that runs on a schedule keeps running.
+  expect(section('entrypoint', code)).toEqual([])
+  expect(section('entrypoint', postgres)).toEqual(['deploy'])
+  expect(section('crash', { ...image, cron: true })).toEqual([])
+  expect(section('sigterm', { ...image, cron: true })).toEqual([])
 })
 
 test('names a setting as every change of it is named, and leads to its own row', () => {

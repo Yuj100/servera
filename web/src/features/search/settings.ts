@@ -125,6 +125,12 @@ export interface Kind {
   /** repo, image, code, or nothing yet. */
   source: string
   standby?: boolean
+  /** It runs on a schedule. */
+  cron?: boolean
+  /** A function that keeps running, asked or not. */
+  worker?: boolean
+  /** A function that only runs while it is asked. */
+  serverless?: boolean
 }
 
 const app = (s: Kind) => s.kind !== 'database' && s.kind !== 'bucket'
@@ -132,6 +138,10 @@ const running = (s: Kind) => s.kind !== 'bucket'
 const from = (source: string) => (s: Kind) => app(s) && s.source === source
 const engine = (...of: string[]) => (s: Kind) => s.kind === 'database' && !s.standby && of.includes(s.template)
 const database = (s: Kind) => s.kind === 'database' && !s.standby
+const bucket = (s: Kind) => s.kind === 'bucket'
+/** A function starts its code itself. */
+const started = (s: Kind) => app(s) && s.source !== 'code'
+const lasting = (s: Kind) => !s.cron && !s.serverless
 
 export interface ServiceSetting extends Entry {
   /** The part of its settings it is in (?section=), and its own row there (?target=). */
@@ -149,6 +159,8 @@ const build = (path: string, words: string) => s('source', settingLabel(path), w
 export const SERVICE: ServiceSetting[] = [
   s('general', 'Name', 'rename service', () => true, 'name'),
   s('general', 'Icon', 'logo picture image', app, 'icon'),
+  s('general', 'Browser access (CORS)', 'cross origin upload signed links', bucket),
+  s('general', 'Keys', 'access key secret credentials reset rotate s3', bucket),
   set('source.repo', 'source git github gitlab repo code connect disconnect', from('repo')),
   set('source.image', 'source docker container tag digest registry private', from('image')),
   set('source.image', 'docker container tag digest', database, 'database'),
@@ -171,19 +183,19 @@ export const SERVICE: ServiceSetting[] = [
   s('networking', 'TCP proxy', 'public port external connect from outside', app),
   s('networking', 'Public access', 'tcp proxy public port external connect from outside internet tls', database, 'public'),
   s('networking', 'Private address', 'private network internal hostname private dns', running, 'private'),
-  set('deploy.startCommand', 'run cmd entrypoint', app),
-  set('deploy.preDeployCommand', 'migrate migrations release before deploy', app),
-  s('deploy', 'Health check', 'healthcheck ready liveness probe zero downtime timeout path', app, 'deploy.healthcheckPath'),
+  set('deploy.startCommand', 'run cmd entrypoint', (k) => started(k) || database(k)),
+  set('deploy.preDeployCommand', 'migrate migrations release before deploy', started),
+  s('deploy', 'Health check', 'healthcheck ready liveness probe zero downtime timeout path', (k) => app(k) && !k.cron, 'deploy.healthcheckPath'),
   set('deploy.cronSchedule', 'cron job periodic timer every hour', app),
-  set('deploy.restartPolicy', 'crash always on failure retries', running),
-  set('deploy.workingDir', 'workdir cwd', app),
-  set('deploy.user', 'uid gid run as group', app),
+  set('deploy.restartPolicy', 'crash always on failure retries', (k) => (app(k) || database(k)) && lasting(k)),
+  set('deploy.workingDir', 'workdir cwd', started),
+  set('deploy.user', 'uid gid run as group', started),
   set('deploy.shmSizeMB', 'shm chrome chromium playwright puppeteer', app),
-  set('deploy.overlapSeconds', 'zero downtime teardown', app),
-  set('deploy.drainSeconds', 'graceful shutdown sigterm teardown', app),
+  set('deploy.overlapSeconds', 'zero downtime teardown', (k) => app(k) && !k.cron),
+  set('deploy.drainSeconds', 'graceful shutdown sigterm teardown', (k) => app(k) && !k.cron),
   s('scale', 'Server', 'move to another server node host machine', running, 'server'),
-  s('scale', 'Scale to zero', 'serverless sleep idle cold start concurrency instances', from('code'), 'deploy.scale'),
-  set('deploy.replicas', 'instances horizontal scaling', app, 'scale'),
+  s('scale', 'Scale to zero', 'serverless sleep idle cold start concurrency instances', (k) => k.source === 'code' && !k.cron && !k.worker, 'deploy.scale'),
+  set('deploy.replicas', 'scale instances horizontal scaling', (k) => app(k) && lasting(k), 'scale'),
   set('deploy.resources.memoryMB', 'ram resource limits scale oom gb mb', running, 'scale'),
   set('deploy.resources.cpus', 'vcpu cores processor resource limits scale', running, 'scale'),
   s('storage', 'Volume', 'disk persistent storage data mount attach', running),
@@ -193,7 +205,11 @@ export const SERVICE: ServiceSetting[] = [
   s('database', 'Standby', 'high availability ha replica failover takeover', (k) => k.kind === 'database' && k.template === 'postgres'),
   s('database', 'Connection pooling', 'pgbouncer pooler pool max connections', engine('postgres')),
   s('database', 'Extensions', 'pgvector vector postgis timescaledb pg_cron', engine('postgres')),
-  s('backups', 'Backup schedule', 'automatic backups daily hourly retention keep', database),
+  // The section has a place of its own, Backups, which its address leads to.
+  s('backups', 'Backup schedule', 'automatic backups daily hourly', database),
+  s('backups', 'Keep backups for', 'retention days', database),
+  s('backups', 'Point-in-time recovery', 'pitr wal archive restore', engine('postgres')),
+  s('backups', 'Test a restore', 'drill verify check backups', database),
   s('alerts', 'Alerts', 'monitor threshold notify', running),
 ]
 
@@ -209,5 +225,20 @@ export const PLACE_WORDS: Record<ServiceTab, string> = {
   settings: 'configuration options',
 }
 
+/** The first place of these shows other things than that of an app. */
+export const FIRST_WORDS: Record<string, string> = {
+  database: 'metrics status usage cpu memory address connection string url',
+  bucket: 'endpoint region access key secret credentials connect connection s3 url objects files size',
+  volume: 'overview size space full disk',
+}
+/** What a place is as good as called. */
+export const PLACE_IS: Partial<Record<ServiceTab, string>> = { variables: 'env', backups: 'restore' }
+
 /** A volume's settings, all in its last place. */
 export const VOLUME: Entry[] = [e('Mount path', 'folder directory attach'), e('Server', 'move to another server node machine')]
+/** And in its Backups, which a volume of a database does not have. */
+export const VOLUME_BACKUPS: Entry[] = [
+  e('Backup schedule', 'automatic backups daily hourly'),
+  e('Keep backups for', 'retention days'),
+  e('Pause while copying', 'stop service during backup consistent'),
+]

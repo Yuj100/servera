@@ -23,9 +23,6 @@ export function usage(n: ClusterNode): Record<Measure, number | undefined> {
   }
 }
 
-/** From here on a meter and its figure are red. */
-export const HIGH = 90
-
 export const share = (value: number | undefined) => (value == null ? '—' : percent(value))
 
 export function diskUsed(n: ClusterNode): number | undefined {
@@ -94,6 +91,12 @@ export function troubles(n: ClusterNode, told: Told = {}): Trouble[] {
   if (old) out.push({ id: 'version', tone: 'warning', title: 'Runs an older Servera', detail: old.detail?.replaceAll('-', '\u2011') })
   return out.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'))
 }
+
+export const inTone = { danger: 'text-danger', warning: 'text-warning' }
+
+/** The colour of a meter and its figure: that of the trouble it is about, and none while there is none. */
+export const toneOf = (measure: Measure, found: Trouble[]): Trouble['tone'] | undefined =>
+  found.find((t) => t.id === measure || (measure === 'disk' && t.id === 'disk-soon'))?.tone
 
 type DiskHealth = NonNullable<StorageHealth['disks']>[number]
 type RaidArray = NonNullable<StorageHealth['arrays']>[number]

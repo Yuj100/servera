@@ -170,7 +170,7 @@ func (s *Server) takeoverCandidates(ctx context.Context) (ok []Node, not []Takeo
 		case !s.hub.Online(n.ID):
 			why = "offline"
 		case !s.hub.hasFeature(n.ID, protocol.FeatureTakeover):
-			why = "its agent is older: upgrade it"
+			why = "its agent is older: update it"
 		}
 		if why == "" {
 			ok = append(ok, n)

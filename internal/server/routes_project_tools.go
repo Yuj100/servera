@@ -54,4 +54,7 @@ var projectToolRoutes = []route{
 	{Method: http.MethodPost, Path: "/projects/{projectID}/webhooks", Access: accessAdmin,
 		Description: "Returns the signing secret once.",
 		Request:     createWebhookRequest{}, Response: createWebhookResponse{}, Status: http.StatusCreated, Handler: (*Server).createWebhook},
+	{Method: http.MethodPost, Path: "/projects/{projectID}/webhooks/check", Access: accessAdmin,
+		Description: "Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field.",
+		Request:     checkWebhookRequest{}, Response: checkChannelResponse{}, Handler: (*Server).checkWebhook},
 }

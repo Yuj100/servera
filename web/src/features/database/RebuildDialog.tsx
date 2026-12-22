@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
@@ -90,7 +90,7 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-4">
           {info.targets.length > 0 && (
-            <div role="radiogroup" aria-label="Version" className="grid gap-2 sm:grid-cols-2">
+            <Choices label="Version" className="grid gap-2 sm:grid-cols-2">
               {info.targets.map((v, i) => (
                 <Choice
                   key={v}
@@ -102,7 +102,7 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
                 />
               ))}
               <Choice on={own} onSelect={() => setVersion('image')} title="Another image" text="Citus, ParadeDB or your own" />
-            </div>
+            </Choices>
           )}
           {own && (
             <Field label="Image" htmlFor="rebuild-image" hint="Built on the official PostgreSQL image, with every extension this database uses.">
@@ -113,10 +113,10 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
         {info.keepLocale && (
           <section>
             <h3 className="mb-2.5 text-body font-semibold">Sorting</h3>
-            <div role="radiogroup" aria-label="Sorting" className="grid gap-2 sm:grid-cols-2">
+            <Choices label="Sorting" className="grid gap-2 sm:grid-cols-2">
               <Choice on={!keep} onSelect={() => setKeep(false)} title="By code point" badge="Recommended" text="The same on every server, after every update" />
               <Choice on={keep} onSelect={() => setKeep(true)} title={`As ${info.keepLocale}`} badge="Now" text="By language; a system update can change it" />
-            </div>
+            </Choices>
           </section>
         )}
         <section>

@@ -96,9 +96,10 @@ Telegram, Slack and webhook delivery, the disk alert and a server going offline 
 
 Dashboard: project → Settings → **Webhooks**. Each webhook has:
 
-- an **address**, and a **name** if you like: without one the list says Slack, Discord or the
-  address's host;
-- the **events** it receives. **Problems** are the crashes, failures and alerts; **Everything** has
+- a **URL**. **Test and Add** sends a test first and says what is wrong when nothing arrives; **Add
+  Anyway** keeps it all the same. The list calls it Slack, Discord or the URL's host, until **Edit…**
+  gives it another **name**;
+- **what it gets**. **Problems** are the crashes, failures and alerts; **Everything** has
   every deployment and recovery too; **Only Some** lets you choose, by group: Deployments, Backups,
   Databases and Alerts. New webhooks start on Problems;
 - the **environments** it covers: all (the default, which includes environments added later) or only

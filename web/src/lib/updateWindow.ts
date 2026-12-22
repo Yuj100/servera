@@ -1,4 +1,4 @@
-// An image update's window (ADR 0053): when a newer image of the tag is applied by itself, in UTC.
+// When something updates by itself, in UTC: a service's image (ADR 0053), or Servera (ADR 0104).
 import type { UpdateWindow } from './types'
 
 // The week as the calendar reads it here, Monday first; the values are the server's (0 is Sunday).

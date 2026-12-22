@@ -1989,6 +1989,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectID}/webhooks/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends a test event with settings that are not saved, and reports a delivery failure in the response's error field. */
+        post: operations["checkWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scim/v2/{providerID}/Groups": {
         parameters: {
             query?: never;
@@ -4474,6 +4491,23 @@ export interface components {
         CheckImagesResponse: {
             updates: number;
         };
+        CheckWebhookRequest: {
+            enabled?: boolean;
+            environmentIds?: string[];
+            events?: string[];
+            /** @description A value adds or replaces a header. Null removes it. Omitted names stay unchanged. */
+            headers?: {
+                [key: string]: null | string;
+            };
+            name?: string;
+            /** @description Required unless webhookId is given. */
+            url?: string;
+            /**
+             * Format: uuid
+             * @description A saved webhook to check with these changes. Empty fields keep its settings.
+             */
+            webhookId?: string;
+        };
         Checklist: {
             dismissed: boolean;
             items: components["schemas"]["ChecklistItem"][];
@@ -4863,6 +4897,8 @@ export interface components {
             mountPath: string;
         };
         CreateWebhookRequest: {
+            /** @description These settings just passed a check, so the webhook starts out as delivered. */
+            checked?: boolean;
             enabled?: boolean;
             environmentIds?: string[];
             events?: string[];
@@ -5940,6 +5976,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             invitedBy?: string;
+            notMailed?: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "viewer";
             /** Format: uuid */
@@ -6363,6 +6400,8 @@ export interface components {
             state: string;
         };
         NodeContents: {
+            deleted: string[];
+            onlyBackups: number;
             others: components["schemas"]["NodeContainer"][];
             reported: boolean;
             services: components["schemas"]["NodeService"][];
@@ -7900,6 +7939,8 @@ export interface components {
             requireTls: boolean;
         };
         UpdateWebhookRequest: {
+            /** @description These settings just passed a check, so the webhook starts out as delivered. */
+            checked?: boolean;
             enabled?: boolean;
             environmentIds?: string[];
             events?: string[];
@@ -8093,6 +8134,7 @@ export interface components {
             /** Format: date-time */
             lastDeliveryAt: null | string;
             lastError: string;
+            lastProblem: null | components["schemas"]["ChannelProblem"];
             lastStatus: string;
             name: string;
             /** Format: uuid */
@@ -12607,6 +12649,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateWebhookResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckWebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckChannelResponse"];
                 };
             };
             default: {

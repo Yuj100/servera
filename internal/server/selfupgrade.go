@@ -34,7 +34,7 @@ var releaseImageRe = regexp.MustCompile(`^(server|agent) ([a-z0-9.-]+(?::[0-9]+)
 // releaseImages reads the server and agent images of a release from its images.txt.
 func (s *Server) releaseImages(ctx context.Context, rel *Release) (server, agent string, err error) {
 	if rel == nil || rel.ImagesURL == "" {
-		return "", "", errors.New("this release publishes no image list (images.txt): upgrade it with upgrade.sh")
+		return "", "", errors.New("this release publishes no image list (images.txt): install it with upgrade.sh")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -179,11 +179,11 @@ func (s *Server) getUpgrade(w http.ResponseWriter, r *http.Request) {
 func (s *Server) upgradeAvailable(ctx context.Context, cp uuid.UUID, cpOnline bool) (bool, string) {
 	switch {
 	case !releaseCheckable(s.cfg.Version):
-		return false, "This is a build from source, so there is no release to upgrade it to."
+		return false, "This is a build from source, so there is no release to update it to."
 	case !cpOnline:
-		return false, "The agent on Servera's own server is not connected, so Servera cannot upgrade itself now."
+		return false, "The agent on Servera's own server is not connected, so Servera cannot update itself now."
 	case !s.hub.hasFeature(cp, protocol.FeatureUpgrader):
-		return false, "The agent on Servera's own server is too old to upgrade it. Run the command once; from then on the button does it."
+		return false, "The agent on Servera's own server is too old to update it. Run the command once; from then on the button does it."
 	}
 	s.updates.mu.Lock()
 	latest := s.updates.latest
@@ -224,7 +224,7 @@ func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.upgradeUnderWay(r.Context()) {
-		writeError(w, http.StatusConflict, "an upgrade is already running")
+		writeError(w, http.StatusConflict, "an update is already running")
 		return
 	}
 	server, agent, err := s.releaseImages(r.Context(), latest)
@@ -289,7 +289,7 @@ const (
 )
 
 // settlePlan closes a plan that failed on the other servers once they all run its version anyway
-// (Upgrade Servers, or upgrade.sh --agent-only, after the server that failed came back): the
+// (Update Servers, or upgrade.sh --agent-only, after the server that failed came back): the
 // warning that not every server runs it would otherwise stay after it stopped being true.
 func (s *Server) settlePlan(ctx context.Context, p UpgradePlan, nodes []Node) UpgradePlan {
 	if p.Phase != planFailed || canonicalVersion(p.Version) != canonicalVersion(s.cfg.Version) || len(nodes) == 0 {
@@ -400,7 +400,7 @@ func (s *Server) followUpgradePlan(ctx context.Context) {
 		case <-time.After(3 * time.Second):
 		}
 		if time.Now().After(deadline) {
-			finish(planFailed, "the upgrade did not report its outcome")
+			finish(planFailed, "the update did not report its outcome")
 			return
 		}
 		cp, ok := s.controlPlaneNode(ctx)
@@ -498,7 +498,7 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !releaseCheckable(s.cfg.Version) {
-		writeError(w, http.StatusConflict, "a build from source: upgrade the servers with upgrade.sh --agent-only")
+		writeError(w, http.StatusConflict, "a build from source: update the servers with upgrade.sh --agent-only")
 		return
 	}
 	rel, err := s.releaseByVersion(r.Context(), s.cfg.Version)
@@ -529,7 +529,7 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 	s.nodeUp.mu.Lock()
 	if s.nodeUp.running {
 		s.nodeUp.mu.Unlock()
-		writeError(w, http.StatusConflict, "the servers are being upgraded")
+		writeError(w, http.StatusConflict, "the servers are being updated")
 		return
 	}
 	s.nodeUp.running, s.nodeUp.version, s.nodeUp.current, s.nodeUp.done = true, s.cfg.Version, "", nil
@@ -581,7 +581,7 @@ func (s *Server) upgradeNode(ctx context.Context, n Node, agent string) error {
 		return errOffline
 	}
 	if !s.hub.hasFeature(n.ID, protocol.FeatureUpgrader) {
-		return errors.New("its agent cannot run the upgrader yet: upgrade it with upgrade.sh --agent-only")
+		return errors.New("its agent cannot update itself yet: run upgrade.sh --agent-only")
 	}
 	sctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := s.hub.RequestOK(sctx, n.ID, protocol.RequestStartUpgrade, protocol.StartUpgradeRequest{Version: s.cfg.Version, AgentImage: agent, AgentOnly: true}, nil, nil)

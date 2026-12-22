@@ -45,7 +45,7 @@ export function ProviderDialog({
   const preset = provider ? presetOf(provider) : picked
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" title={provider ? provider.name : preset ? `Set Up ${PRESETS.find((p) => p.id === preset)?.label}` : 'Add Provider'}>
+      <DialogContent size={preset ? 'lg' : 'md'} title={provider ? provider.name : preset ? `Set Up ${PRESETS.find((p) => p.id === preset)?.label}` : 'Add Provider'}>
         <DialogStep step={preset ?? 'which'}>
           {preset ? (
             <ProviderForm

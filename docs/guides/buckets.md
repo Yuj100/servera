@@ -16,7 +16,8 @@ staging never touches production's files; a new environment gets its buckets whe
 
 ## Use it from a service
 
-Reference the bucket's variables from the service that uses it (Railway's names):
+Reference the bucket's variables from the service that uses it (Railway's names). **Connect** on the
+bucket's page has these lines to paste, and the same with their values for a `.env` file elsewhere:
 
 ```bash
 S3_BUCKET=${{Uploads.BUCKET}}
@@ -56,10 +57,10 @@ whether you import the file or create one of the templates that need one
 - The services that use it get the bucket's `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`,
   `BUCKET` and `REGION` in place of the file's URL, root user, root password, bucket name and
   region. A `minio/mc` service that only created the bucket is left out.
-- **Browser uploads** are on for such a bucket: web pages on any site may use it with presigned
-  URLs and signed requests (CORS), as apps that upload from the browser need. Every request still
-  needs a signature. Turn it off in the **Bucket** tab; buckets you create yourself have it off and
-  keep whatever CORS rule you set on them.
+- **Browser access (CORS)** is on for such a bucket: web pages on any site may use it with presigned
+  URLs and signed requests, as apps that upload from the browser need. Every request still needs a
+  signature. Turn it off in the bucket's **Settings**, or on for a bucket you created yourself. A CORS
+  rule you set with an S3 client stays yours: Settings then says **Your own rule**.
 - The app gets the bucket's own key, not MinIO's root credentials: it cannot create other buckets.
   An app that does at run time fails with *Access Denied*; keep its MinIO a container by turning
   **Servera bucket** off in the import preview.
@@ -70,23 +71,37 @@ whether you import the file or create one of the templates that need one
 
 ## Credentials
 
-The **Bucket** tab shows the endpoint, the credentials and the bucket's size. `servera bucket
-credentials` prints them as a `.env` block. **Reset credentials** (`--reset`) issues a new key,
-revokes the old one immediately and redeploys the services that reference the bucket.
+The bucket's **Overview** shows how much is in it and how to reach it: endpoint, name, region and keys,
+each to copy. `servera bucket credentials` prints them as a `.env` block. **Settings → Keys → Reset…**
+(`--reset`) issues a new key, revokes the old one immediately and redeploys the services that reference
+the bucket.
 
 ## Off-site copies and restore
 
 When a backup target is configured (Settings → Backups), every bucket is copied there **every
 hour**: new and changed objects only, each encrypted with the installation's recovery key, plus an
 encrypted manifest of the bucket's objects. Objects deleted from the bucket stay in the copy for 30
-days. **Copy now** in the Bucket tab runs it immediately.
+days. **Backup** on the bucket's Overview says when it was last made; **⋯ → Back Up Now** makes it
+immediately. A backup that fails says since when and why, there and among
+[what needs you](needs.md).
 
-**Restore from copy** writes every object of the copy back into the bucket (replacing objects with
-the same name, keeping the others). After losing a server, restore the control plane first
-([disaster recovery](disaster-recovery.md)): its buckets then restore from their copies.
+**⋯ → Restore…** writes every object of the backup back into the bucket (replacing objects with the same
+name, keeping the others).
 
-Between two copies, new objects exist on one disk only. Data that must never be lost between
-hourly copies belongs in a database too, or in an application-level second write.
+- **The bucket is empty, its backup is not.** Servera does not copy the emptiness: it may be an accident.
+  **Restore…** brings the objects back. If you emptied it on purpose, **⋯ → Empty Backup…** lets the
+  backup follow.
+- **A restore broke off.** The hourly backup waits, so that nothing leaves it. **Restore…** again, or
+  **⋯ → Back Up as It Is…** when you do not need the rest.
+- **The storage has lost the bucket** (a new disk, a new server): its page says **Down**. **Restore**
+  creates it again with the same name and a new key, brings its objects back and redeploys the services
+  that use it. Without a backup, **Create It Again** does the same with an empty one.
+
+After losing a server, restore the control plane first ([disaster recovery](disaster-recovery.md)): its
+buckets then restore from their backups.
+
+Between two backups, new objects exist on one disk only. Data that must never be lost between
+them belongs in a database too, or in an application-level second write.
 
 ## Deleting
 

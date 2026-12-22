@@ -43,7 +43,7 @@ cannot be decrypted at all.
 6. **Restore each database** in a new service: open the database → Backups → Point-in-time recovery,
    choose the latest time (or a known-good one). Servera reads base backups and WAL from off-site
    storage. For MySQL/MongoDB, create the service and restore the newest logical backup.
-7. **Restore each bucket**: open it → Bucket → **Restore from copy**. The bucket is created again
+7. **Restore each bucket**: open it → **Restore**. The bucket is created again
    with the same name and a new key, its objects come back from the off-site copy, and the services
    that use it are redeployed with the new key ([buckets](buckets.md)).
 8. **Redeploy the apps** (each builds from its last commit). Point app variables at the restored

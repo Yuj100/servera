@@ -150,6 +150,8 @@ export function DocumentPage({
                 label="Document"
                 language="mongo"
                 start={text}
+                // Before the first field, or where it goes in a new one.
+                caret={4}
                 fill
                 mark={mark}
                 onChange={(t) => {

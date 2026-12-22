@@ -1,8 +1,9 @@
 import { ChevronLeft, RotateCw } from 'lucide-react'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import { useNarrow } from './place'
 
 const Places = createContext<{ line: HTMLElement | null; over: HTMLElement | null }>({ line: null, over: null })
@@ -10,9 +11,9 @@ const Places = createContext<{ line: HTMLElement | null; over: HTMLElement | nul
 /**
  * The Data place: one line, and under it the whole window. The line begins with the views; what is
  * open in one puts its own controls after them (TopLine), and what comes closer lies over all of it
- * (Over).
+ * (Over). The `bar` stands over that too.
  */
-export function DataFrame({ views, children }: { views: ReactNode; children: ReactNode }) {
+export function DataFrame({ views, bar, children }: { views: ReactNode; bar?: ReactNode; children: ReactNode }) {
   const [line, setLine] = useState<HTMLElement | null>(null)
   const [over, setOver] = useState<HTMLElement | null>(null)
   return (
@@ -25,6 +26,7 @@ export function DataFrame({ views, children }: { views: ReactNode; children: Rea
         <div className="relative min-h-0 flex-1">{children}</div>
       </Places.Provider>
       <div ref={setOver} />
+      {bar}
     </div>
   )
 }
@@ -41,12 +43,24 @@ export function Over({ children }: { children: ReactNode }) {
   return over && createPortal(<Front>{children}</Front>, over)
 }
 
-/** The keyboard comes along, so that nothing underneath hears it. */
+/** The keyboard comes along, and nothing underneath can be reached until it goes. */
 function Front({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
-  }, [])
+  const [from] = useState(() => document.activeElement)
+  useLayoutEffect(() => {
+    const el = box.current
+    const under: HTMLElement[] = []
+    for (let s = el?.parentElement?.previousElementSibling; s; s = s.previousElementSibling) if (s instanceof HTMLElement) under.push(s)
+    for (const s of under) s.inert = true
+    if (!el?.contains(document.activeElement)) el?.focus({ preventScroll: true })
+    return () => {
+      for (const s of under) s.inert = false
+      // A question that closed it leaves the keyboard nowhere.
+      setTimeout(() => {
+        if (document.activeElement === document.body && from instanceof HTMLElement && from.isConnected) giveFocusBack(from)
+      })
+    }
+  }, [from])
   return (
     <div ref={box} tabIndex={-1} className="outline-none">
       {children}
@@ -81,7 +95,11 @@ export function Split({ list, wide, children }: { list: ReactNode; /** A list wi
   return (
     <div className="flex h-full min-h-0">
       {(!narrow || !children) && <div className={cn('h-full w-full shrink-0', wide ? 'md:w-[360px]' : 'md:w-[232px]')}>{list}</div>}
-      {children && <div className="relative h-full min-w-0 flex-1">{children}</div>}
+      {children && (
+        <div data-pane className="relative h-full min-w-0 flex-1 outline-none">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

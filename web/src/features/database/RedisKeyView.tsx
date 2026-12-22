@@ -152,7 +152,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           </div>
         ) : editing ? (
           <Suspense>
-            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px] [&_.cm-content]:pt-2!" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
+            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px] [&_.cm-content]:pt-2!" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} caret={draft.includes('\n') ? 0 : undefined} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
           </Suspense>
         ) : d.type === 'string' ? (
           <StringValue d={d} />

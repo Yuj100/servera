@@ -59,7 +59,8 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
   const [liveness, setLiveness] = useState(!!deploy.liveness)
   return (
     <DialogForm
-      disabled={!!checkTimeout(timeout) || (kind === 'path' && (!path.trim() || !!checkHTTPPath(path.trim()))) || (kind === 'command' && !command.trim())}
+      disabled={(kind === 'path' && !path.trim()) || (kind === 'command' && !command.trim())}
+      wrong={!!checkTimeout(timeout) || (kind === 'path' && !!checkHTTPPath(path.trim()))}
       onDone={onDone}
       onSubmit={() =>
         save.mutateAsync((c) => ({

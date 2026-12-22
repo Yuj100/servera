@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Switch } from '@/components/ui/Input'
@@ -49,6 +50,7 @@ export function ScaleToZeroRows() {
   )
 }
 
+/** How many, which is what was asked; and how each of them behaves, which few ever change. */
 const FIELDS: Array<{ key: keyof ScaleConfig; label: string; placeholder: string; unit?: string; check: Check }> = [
   { key: 'minInstances', label: 'Always running', placeholder: '0', check: wholeNumber(0, 10) },
   { key: 'maxInstances', label: 'At most', placeholder: '3', check: wholeNumber(1, 10) },
@@ -59,9 +61,13 @@ const FIELDS: Array<{ key: keyof ScaleConfig; label: string; placeholder: string
   { key: 'stopAfterSeconds', label: 'Stop after', placeholder: '900', unit: 's', check: wholeNumber(1, 604_800) },
 ]
 
+/** As many of them are asked at once. */
+const ASKED = 2
+
 function InstancesForm({ scale, onDone }: { scale: ScaleConfig | undefined; onDone: () => void }) {
   const save = useSave()
   const [text, setText] = useState(() => Object.fromEntries(FIELDS.map(({ key }) => [key, scale?.[key] === -1 ? 'Never' : String(scale?.[key] || '')])) as Record<keyof ScaleConfig, string>)
+  const [more, setMore] = useState(() => FIELDS.slice(ASKED).some(({ key }) => scale?.[key]))
   const least = Number(text.minInstances || 0)
   const most = Number(text.maxInstances || Math.max(3, least))
   const checks: Partial<Record<keyof ScaleConfig, Check>> = {
@@ -70,7 +76,7 @@ function InstancesForm({ scale, onDone }: { scale: ScaleConfig | undefined; onDo
   const number = (key: keyof ScaleConfig) => (text[key] === '' ? undefined : /^never$/i.test(text[key]) ? -1 : Number(text[key]))
   return (
     <DialogForm
-      disabled={FIELDS.some((f) => (checks[f.key] ?? f.check)(text[f.key]))}
+      wrong={FIELDS.some((f) => (checks[f.key] ?? f.check)(text[f.key]))}
       onDone={onDone}
       onSubmit={() =>
         save.mutateAsync((c) =>
@@ -86,7 +92,7 @@ function InstancesForm({ scale, onDone }: { scale: ScaleConfig | undefined; onDo
       }
     >
       <div className="grid grid-cols-2 items-start gap-x-3 gap-y-5">
-        {FIELDS.map((f) => (
+        {FIELDS.slice(0, more ? undefined : ASKED).map((f) => (
           <NumberField
             key={f.key}
             label={f.label}
@@ -99,7 +105,14 @@ function InstancesForm({ scale, onDone }: { scale: ScaleConfig | undefined; onDo
           />
         ))}
       </div>
-      <p className="-mt-2 text-caption text-fg-muted">A paused instance keeps its memory and answers at once, a stopped one starts anew. “Never” keeps one from pausing.</p>
+      {more ? (
+        <p className="-mt-2 text-caption text-fg-muted">A paused instance keeps its memory and answers at once, a stopped one starts anew. “Never” keeps one from pausing.</p>
+      ) : (
+        <button type="button" onClick={() => setMore(true)} className="-my-1 flex items-center gap-1.5 self-start rounded-xs py-1 text-body font-medium text-fg-muted transition-colors hover:text-fg">
+          Advanced
+          <ChevronDown aria-hidden className="size-4 text-fg-subtle" />
+        </button>
+      )}
     </DialogForm>
   )
 }

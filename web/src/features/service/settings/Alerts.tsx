@@ -185,7 +185,8 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
   return (
     <DialogForm
       submit={alert ? 'Save' : 'Add'}
-      disabled={!threshold || !!check(threshold) || !!checkMinutes(minutes)}
+      disabled={!threshold}
+      wrong={!!check(threshold) || !!checkMinutes(minutes)}
       onDone={onDone}
       onSubmit={async () => {
         const input = { metric, comparison, threshold: Number(threshold), durationMinutes: Number(minutes || 5) }

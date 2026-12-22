@@ -61,7 +61,7 @@ export function Line({
         <div className="min-w-0 max-sm:flex-1 sm:w-2/5 sm:shrink-0">{name}</div>
         {value && <div className={cn('min-w-0 flex-1 max-sm:order-last max-sm:basis-full', tight && 'max-sm:-mt-2.5')}>{value}</div>}
         {end && (
-          <div data-end className="ml-auto flex h-9 shrink-0 items-center gap-1">
+          <div data-end className="relative ml-auto flex h-9 shrink-0 items-center gap-1">
             {end}
           </div>
         )}
@@ -88,6 +88,26 @@ export function Name({ children }: { children: string }) {
       {word}
     </span>
   ))
+}
+
+/**
+ * A button that shows while the mouse rests on the line, over the end of a value that reaches so far:
+ * until then the value has the whole width. It covers the first line of the value and no other. A
+ * touch screen has it in the menu.
+ */
+export function OnHover({ children }: { children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'pointer-events-none absolute right-full flex h-9 items-center pr-1 pl-4 opacity-0 transition-opacity *:pointer-events-auto *:relative',
+        'before:absolute before:inset-x-0 before:top-0 before:h-7 before:bg-pane before:[mask-image:linear-gradient(to_right,transparent,black_1rem)]',
+        'group-hover:before:bg-linear-to-r group-hover:before:from-surface-2/70 group-hover:before:to-surface-2/70',
+        'group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden',
+      )}
+    >
+      {children}
+    </span>
+  )
 }
 
 /** A line under a line: what is wrong with it, and the button that mends it. */

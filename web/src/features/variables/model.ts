@@ -301,8 +301,20 @@ function restText(read: Warning | null, w: string): string {
 
 /** A value with its secret hidden: a URL's password, or all but its first few characters. */
 export function hushed(value: string): string {
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value.replace(/(:\/\/[^:/@]*:)[^@]*@/, '$1•••@')
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value.replace(/(:\/\/[^:/@]*:).*@/s, '$1•••@')
   return value.length > 6 ? `${value.slice(0, 4)}•••` : '•••'
+}
+
+const DOTS = '••••'
+
+/**
+ * What stands beside a reference, with all of it that could be a secret behind dots: the scheme of an
+ * address and what only separates give nothing away.
+ */
+export function veiled(text: string): string {
+  const scheme = /^[a-z][a-z0-9+.:-]*:\/\//i.exec(text)?.[0] ?? ''
+  const rest = text.slice(scheme.length)
+  return scheme + (/[\p{L}\p{N}]/u.test(rest) ? DOTS : rest)
 }
 
 /** What a person hears where another sees dots, a mark or a lock. */
@@ -310,7 +322,7 @@ export function spoken(v: Variable, shown: boolean): string {
   if (v.sealed) return 'sealed'
   if (v.value === '') return 'empty'
   const parts = splitReferences(v.value)
-  if (parts.some((p) => p.ref)) return parts.map((p) => (p.ref ? refPath(p.ref) : shown ? p.text : '…')).join(' ')
+  if (parts.some((p) => p.ref)) return parts.map((p) => (p.ref ? refPath(p.ref) : shown ? p.text : veiled(p.text).replace(DOTS, ' hidden').trim())).join(' ')
   return shown ? v.value : 'hidden'
 }
 

@@ -18,6 +18,7 @@ import {
   said,
   spoken,
   toCopy,
+  veiled,
   type VariableList,
 } from './model'
 
@@ -235,9 +236,20 @@ describe('what is wrong', () => {
 describe('a value in the open', () => {
   test('hides what lets someone in', () => {
     expect(hushed('postgresql://app:p%40ss@db.internal:5432/app')).toBe('postgresql://app:•••@db.internal:5432/app')
+    expect(hushed('redis://:p@ss@db.internal')).toBe('redis://:•••@db.internal')
     expect(hushed('https://example.com/a')).toBe('https://example.com/a')
     expect(hushed('sk_live_123456')).toBe('sk_l•••')
     expect(hushed('short')).toBe('•••')
+  })
+
+  test('beside a reference keeps what gives nothing away', () => {
+    expect(veiled('https://')).toBe('https://')
+    expect(veiled('jdbc:postgresql://')).toBe('jdbc:postgresql://')
+    expect(veiled('postgres://app:secret@')).toBe('postgres://••••')
+    expect(veiled(':')).toBe(':')
+    expect(veiled(', ')).toBe(', ')
+    expect(veiled(':5432/app')).toBe('••••')
+    expect(veiled('şifre')).toBe('••••')
   })
 
   test('is said aloud without its secret', () => {
@@ -245,7 +257,8 @@ describe('a value in the open', () => {
     expect(spoken(variable('A', 'x'), true)).toBe('x')
     expect(spoken(variable('A', ''), false)).toBe('empty')
     expect(spoken(variable('A', '', true), true)).toBe('sealed')
-    expect(spoken(variable('A', 'http://${{api.HOST}}'), false)).toBe('… api.HOST')
+    expect(spoken(variable('A', 'http://${{api.HOST}}/v1'), false)).toBe('http:// api.HOST hidden')
+    expect(spoken(variable('A', 'pre${{api.HOST}}'), true)).toBe('pre api.HOST')
   })
 })
 

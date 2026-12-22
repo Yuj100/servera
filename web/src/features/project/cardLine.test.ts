@@ -100,6 +100,8 @@ describe('a reason', () => {
     ['main is now at 1a2b3c4, not the commit 9f8e7d6 this deployment builds; deploy again from the dashboard', 'main has moved on'],
     ['pull image: the registry refused the saved credentials for ghcr.io, or they cannot read it: check them', 'ghcr.io refused the saved password'],
     ["pull image: acme/api:1 has no build for this server's processor (arm64): run it on another", "The image does not run on this server's processor"],
+    ['deployment failed: not healthy before timeout: health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused', 'Nothing answers on port 3000'],
+    ['pull image: there is no image nginx:nope-1 (Error response from daemon: failed to resolve reference "docker.io/library/nginx:nope-1": docker.io/library/nginx:nope-1: not found)', 'There is no nginx:nope-1'],
     ['deployment failed: not healthy before timeout: health check /health: connection refused', 'Nothing answered at /health'],
     ['the disk is full. Free some of it', 'The disk is full'],
   ])('says %j as a person would', (statusDetail, says) => {

@@ -137,7 +137,7 @@ describe('why it failed', () => {
 
   test('a check that never passes', () => {
     expect(says('deployment failed: not healthy before timeout: health check /health returned 503')).toEqual(['It never passed its health check', '/health answered 503.', 'deploy'])
-    expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answered at /health', 'Nothing listens on its port.', 'networking'])
+    expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
     expect(says('deployment failed: not healthy before timeout: port 3000 is not accepting connections')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
     expect(says('deployment did not become healthy in time')[0]).toBe('It was not ready in time')
   })
@@ -233,6 +233,7 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'queued', statusDetail: 'Waiting for Postgres' }))).toBe('Waiting for Postgres')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'port 9999 is not accepting connections' }))).toBe('Port 9999 does not answer')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up returned 503' }))).toBe('/up answers 503')
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused' }))).toBe('Port 3000 does not answer')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up: connection refused' }))).toBe('/up does not answer')
   const image = config({ source: { type: 'image', autoDeploy: false } })
   expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])

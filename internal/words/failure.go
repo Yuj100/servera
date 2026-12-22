@@ -141,6 +141,9 @@ var failures = []failureRule{
 	said(notUp+`health check (\S+) returned (\d+)`+printed, func(m []string) Failure {
 		return Failure{Title: "It never passed its health check", Detail: m[1] + " answered " + m[2] + ".", Line: m[3]}
 	}),
+	said(notUp+`health check \S+ [^;]*:(\d+): connect: connection refused`+printed, func(m []string) Failure {
+		return Failure{Title: "Nothing answers on port " + m[1], Line: m[2]}
+	}),
 	said(notUp+`health check (\S+?):? ((?s:.*?))`+printed+`$`, func(m []string) Failure {
 		f := Failure{Title: "Nothing answered at " + m[1], Detail: why(m[2]), Line: m[3]}
 		if low := strings.ToLower(m[2]); strings.Contains(low, "refused") {

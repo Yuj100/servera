@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -573,7 +574,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			return
 		}
 		dep.Image = res.Image
-		dep.Source.Message = firstNonEmpty(dep.Source.Message, "Uploaded with servera up")
+		if dep.Source.Message == "" {
+			file := filepath.Join(d.srv.uploadDir(), dep.Source.Upload+".tar.gz")
+			dep.Source.Message = firstNonEmpty(d.srv.uploadChange(ctx, dep.ServiceID, dep.EnvironmentID, &dep.CreatedAt, file), "Uploaded with servera up")
+		}
 		if !d.applyCodeConfig(ctx, &dep, &cfg, res.CodeConfig) {
 			return
 		}

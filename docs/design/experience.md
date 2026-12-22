@@ -254,8 +254,8 @@ whom. A deploy is the one thing that comes alive on it.
 
 Its server, replicas, image and past deployments are in Settings and Deployments.
 
-**Deployments** is one list, newest first: what was deployed (the commit's subject, the image, or what
-was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
+**Deployments** is one list, newest first: what was deployed (the commit's subject, the image, which
+file of a folder that was sent, or what was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
 flight is amber with its running time; a failed one says its reason, in red until a newer one is live,
 and one that was held back in amber, because nothing broke for anybody ([ADR 0105](../adr/0105-the-first-visitor.md)).
 A row's menu has the one thing to do with it, Redeploy, Put This One Back or Cancel, Deploy Anyway where

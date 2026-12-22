@@ -562,6 +562,48 @@ func TestWhatIsWrittenIsChecked(t *testing.T) {
 	}
 }
 
+// A row of versions says which is which: each is called by what it brought, and the first by its folder.
+func TestAVersionIsCalledByWhatChanged(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	files := map[string]string{"package.json": `{"scripts":{"start":"node server.js"}}`, "server.js": "1", "a.js": "1", ".env": "KEY=1"}
+	var made appliedPlan
+	send := func(update bool, message string) string {
+		t.Helper()
+		pl := f.plan(t, f.owner, "?name=shop", packed(t, "shop", files))
+		if update != (pl.Update != nil) {
+			t.Fatalf("update: %+v", pl.Update)
+		}
+		if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: update, Message: message, Without: []string{"KEY"}}, &made); code != http.StatusCreated {
+			t.Fatalf("apply: %d", code)
+		}
+		return made.Deployments[0].Source.Message
+	}
+	if got := send(false, ""); got != "Uploaded shop" {
+		t.Errorf("the first: %q", got)
+	}
+	files["server.js"] = "2"
+	if got := send(true, ""); got != "server.js changed" {
+		t.Errorf("one file: %q", got)
+	}
+	files["server.js"], files["a.js"] = "3", "3"
+	if got := send(true, ""); got != "2 files changed" {
+		t.Errorf("two files: %q", got)
+	}
+	files["a.js"] = "4"
+	if got := send(true, "Fix the price"); got != "Fix the price" {
+		t.Errorf("in one's own words: %q", got)
+	}
+	// Without the folder before it nobody can say, and it is no reason to refuse the new one.
+	if err := os.RemoveAll(f.s.uploadDir()); err != nil {
+		t.Fatal(err)
+	}
+	files["a.js"] = "5"
+	if got := send(true, ""); got != "Uploaded shop" {
+		t.Errorf("the one before is gone: %q", got)
+	}
+}
+
 // A new version is offered only of what the same person sent under the same name.
 func TestWhoseFolderItIs(t *testing.T) {
 	t.Parallel()

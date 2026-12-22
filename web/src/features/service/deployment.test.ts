@@ -78,6 +78,9 @@ describe('what was deployed', () => {
     expect(titleOf(again, 'you', [again, second, first])).toBe('Put back: More memory')
     // One that is no longer in the list is told by its code.
     expect(titleOf(again, 'you', [again])).toBe('Put back: Fix the total')
+    // One that was sent is called by what it brought, which is not what putting it back does.
+    const sent = (message: string) => deployment({ id: 'a', trigger: 'cli', createdAt: '2026-12-22T17:04:00', source: { upload: 'u', message } })
+    expect(['server.js changed', 'Uploaded shop', 'Fix the price'].map((m) => titleOf(second, 'you', [second, sent(m)]))).toEqual(['Put back: 22 Dec, 17:04', 'Put back: 22 Dec, 17:04', 'Put back: Fix the price'])
   })
 
   test('an image without its registry and digest', () => {

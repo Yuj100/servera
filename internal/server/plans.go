@@ -143,6 +143,8 @@ type planSource struct {
 	Update  *planUpdate `json:"update,omitempty"`
 	// Code are the directories a Compose file lays over its own images (plan.CodeMounts).
 	Code map[string][]string `json:"code,omitempty"`
+	// Changed is what a new version of each app brings, by the app's name (uploadChange).
+	Changed map[string]string `json:"changed,omitempty"`
 }
 
 type storedPlan struct {
@@ -307,6 +309,12 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		if out.Update, err = s.updateOf(r.Context(), p, env, ws, target, made, &src); err != nil {
 			s.fail(w, err)
 			return
+		}
+		if out.Update != nil {
+			src.Changed = map[string]string{}
+			for name, service := range out.Update.Services {
+				src.Changed[name] = s.uploadChange(r.Context(), service, out.Update.EnvironmentID, nil, s.planFile(id))
+			}
 		}
 	}
 	src.Update, out.Plan = out.Update, *made
@@ -504,6 +512,33 @@ func withoutAddress(p *plan.Plan) {
 			v.Hint = "the address of the app, once this installation has a domain"
 		}
 	}
+}
+
+// uploadChange says what is different in a folder from the one a service got before it, for the name of
+// its version. It is empty when that is not known: the folder before is gone, or too large to be read
+// in the time a name is worth.
+func (s *Server) uploadChange(ctx context.Context, serviceID, envID uuid.UUID, before *time.Time, file string) string {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	last, err := s.store.UploadBefore(ctx, serviceID, envID, before)
+	if err != nil {
+		return ""
+	}
+	was, err := os.Open(filepath.Join(s.uploadDir(), last.String()+".tar.gz"))
+	if err != nil {
+		return ""
+	}
+	defer was.Close()
+	now, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer now.Close()
+	words, err := archive.Changed(ctx, was, now)
+	if err != nil {
+		s.log.Debug("what an upload changes", "service", serviceID, "err", err)
+	}
+	return words
 }
 
 // databasesFor are the databases a project already has, of the kinds a plan needs.
@@ -786,6 +821,12 @@ func (s *Store) FolderOf(ctx context.Context, serviceID, envID uuid.UUID) (out F
 		out = *f
 	}
 	return out, err
+}
+
+// UploadBefore is what a service was last sent, or last before a moment.
+func (s *Store) UploadBefore(ctx context.Context, serviceID, envID uuid.UUID, before *time.Time) (id uuid.UUID, err error) {
+	return id, mapErr(s.db.QueryRow(ctx, `SELECT (source->>'upload')::uuid FROM deployments WHERE service_id=$1 AND environment_id=$2 AND ($3::timestamptz IS NULL OR created_at<$3)
+		AND coalesce(source->>'upload','')<>'' ORDER BY created_at DESC LIMIT 1`, serviceID, envID, before).Scan(&id))
 }
 
 // ProjectOfFolder is the workspace's project that a person's folder of this name went to last.

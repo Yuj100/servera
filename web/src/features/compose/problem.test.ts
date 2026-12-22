@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { leftOut, readProblem } from './problem'
+import { ApiError } from '@/lib/api'
+import { isAway, isGone, leftOut, readProblem, whyNot } from './problem'
 
 const web = (rest: string) => `services:\n  web:\n    image: nginx\n${rest}`
 const invalid = (m: string) => `this is not a valid Compose file: ${m}`
@@ -63,6 +64,21 @@ describe('readProblem', () => {
     // One that the service does not have is marked at the service.
     expect(readProblem(invalid('services.api.environment.[0]: unexpected type map[string]interface {}'), file).line).toBe(undefined)
     expect(readProblem(invalid('services.api.environment must be a mapping'), file).line).toBe(2)
+  })
+})
+
+describe('whyNot', () => {
+  it('says that Servera did not answer, whoever noticed it', () => {
+    for (const status of [0, 502, 503, 504]) expect(whyNot(new ApiError(status, `Request failed (${status})`))).toBe('Cannot reach Servera.')
+  })
+  it('names what was not found', () => {
+    const gone = new ApiError(404, 'not found')
+    expect([isGone(gone), isAway(gone), whyNot(gone)]).toEqual([true, false, 'This project no longer exists.'])
+  })
+  it('says anything else as it came', () => {
+    const refused = new ApiError(422, 'web: a service cannot be named like its project')
+    expect([isGone(refused), isAway(refused), whyNot(refused)]).toEqual([false, false, refused.message])
+    expect([isGone(undefined), isAway(undefined)]).toEqual([false, false])
   })
 })
 

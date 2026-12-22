@@ -14,6 +14,15 @@ export function deploymentStatusInfo(status: DeploymentStatus | string | undefin
 }
 
 /**
+ * What a deployment was held back for (ADR 0105), from the sentence it ended with: "/checkout answers 500
+ * on the new version". Null when it was not.
+ */
+export function heldFor(statusDetail: string | null | undefined): string | null {
+  const m = /^Not switched: ([\s\S]+?)\.?(?: Visitors still have the version before\.)?$/.exec(statusDetail ?? '')
+  return m && m[1]
+}
+
+/**
  * A service in one word (ADR 0101): what the server says it is, or what a newer deployment is doing
  * while one is on its way. No screen works this out for itself.
  */

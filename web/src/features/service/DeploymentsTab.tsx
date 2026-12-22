@@ -15,7 +15,7 @@ import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { imageOf, reasonOf, runningSince, titleOf, wasStopped, whoOf, wordOf } from './deployment'
+import { canGoAnyway, imageOf, problemOf, reasonOf, runningSince, titleOf, wasStopped, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
 import { usePeople } from './usePeople'
@@ -103,7 +103,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
             who={told(d) ? whoOf(d, person(d)) : undefined}
             now={now}
             fresh={!!there && !there.has(d.id) && Date.parse(d.createdAt) > now - 60_000}
-            menu={actions.items(d, d === live)}
+            menu={actions.items(d, { newest: d === live, anyway: canGoAnyway(d, rows) })}
             onOpen={() => onOpen(d.id)}
           />
         ))}
@@ -131,11 +131,12 @@ interface RowProps {
 function DeploymentRow({ d, title, who, now, fresh, menu, onOpen }: RowProps) {
   const phone = useMediaQuery('(max-width: 639px)')
   const reason = reasonOf(d)
+  const tone = !reason ? undefined : problemOf(d)?.held ? 'warning' : 'danger'
   const when = <When d={d} now={now} failed={!!reason} />
   return (
     <div className={cn(fresh && 'animate-expand')}>
       <Row
-        lead={<Mark d={d} failed={!!reason} />}
+        lead={<Mark d={d} tone={tone} />}
         title={<span title={d.changeMessage ? undefined : imageOf(d) || undefined}>{title}</span>}
         note={
           phone ? (
@@ -147,7 +148,7 @@ function DeploymentRow({ d, title, who, now, fresh, menu, onOpen }: RowProps) {
             (reason ?? who)
           )
         }
-        tone={reason ? 'danger' : undefined}
+        tone={tone}
         value={phone ? undefined : when}
         menu={menu}
         menuLabel={`More for ${title}`}
@@ -158,10 +159,10 @@ function DeploymentRow({ d, title, who, now, fresh, menu, onOpen }: RowProps) {
 }
 
 /** Only what is not simply past has a dot; the place of the dot stays, so the titles stand in one line. */
-function Mark({ d, failed }: { d: Deployment; failed: boolean }) {
+function Mark({ d, tone }: { d: Deployment; tone?: 'danger' | 'warning' }) {
   if (d.status === 'active') return <Dot tone="success" />
   if (isInProgress(d.status)) return <Dot tone="warning" className="animate-pulse-dot" />
-  if (failed) return <Dot tone="danger" label="Failed" />
+  if (tone) return <Dot tone={tone} label={tone === 'danger' ? 'Failed' : 'Held back'} />
   return <span className="size-2" />
 }
 

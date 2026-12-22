@@ -14,7 +14,7 @@ import { errorMessage } from '@/lib/api'
 import { settingLabel } from '@/lib/changes'
 import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
-import { isSet, valueAt, withValue, type SettingPath, type SettingValue } from './config'
+import { isOn, isSet, valueAt, withValue, type SettingPath, type SettingValue } from './config'
 import { wholeNumber, type Check } from './checks'
 import { CommandInput } from './CommandInput'
 import { Host } from './Host'
@@ -432,7 +432,7 @@ export function SwitchRow({ path, title, hint, locked, note, tone }: { path: Swi
   const { config, canEdit } = useSettings()
   const save = useSave()
   const name = title ?? settingLabel(path)
-  const on = valueAt(config, path) === true
+  const on = isOn(config, path)
   return (
     <SettingRow
       id={path}

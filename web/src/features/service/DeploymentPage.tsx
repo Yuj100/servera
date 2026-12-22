@@ -26,7 +26,7 @@ import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
-import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
+import { asideOf, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
 import { FixButton } from './FixButton'
@@ -97,8 +97,9 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   const steps = stepsOf(d, lines)
   const domain = d.status === 'active' ? primaryDomain(domains) : undefined
   const newest = d.status === 'active' || d.status === 'crashed' || (!list.data?.some((x) => x.status === 'active' || x.status === 'crashed') && list.data?.[0]?.id === d.id)
+  const anyway = canGoAnyway(d, list.data ?? [])
   // The one thing to do next, by how it is; everything else waits in the menu.
-  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : 'redeploy'
+  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : anyway ? 'anyway' : 'redeploy'
   const main =
     next === 'open' ? (
       <LinkButton href={domainHref(domain!)}>Open</LinkButton>
@@ -119,7 +120,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
         </IconButton>
       </MenuTrigger>
       <MenuContent onCloseAutoFocus={stayInField}>
-        {actions.items(d, newest, next === 'open' ? undefined : next)}
+        {actions.items(d, { newest, anyway, beside: next === 'open' ? undefined : next })}
         <MenuSeparator />
         {/* The menu lets go of the focus a moment after the press. */}
         <MenuItem icon={<Search />} disabled={lines.length === 0} onSelect={() => requestAnimationFrame(search)}>
@@ -158,9 +159,14 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
         <Head d={d} steps={steps} main={main} facts={facts}>
           {problem && (
             <>
-              {problem.detail && <p className="mt-1 max-w-[680px] text-lead leading-relaxed break-words">{problem.detail}</p>}
+              {problem.detail && (
+                <p className="mt-1 max-w-[680px] text-lead leading-relaxed break-words">
+                  {problem.detail}
+                  {anyway && list.data?.some((x) => x.status === 'active') && ' Visitors still have the version before.'}
+                </p>
+              )}
               {problem.line && <p className="mt-1.5 max-w-[880px] font-mono text-caption leading-relaxed break-words">{problem.line}</p>}
-              <Mend ctx={ctx} d={d} fix={problem.fix} actions={actions} />
+              <Mend ctx={ctx} d={d} fix={problem.fix} anyway={anyway} actions={actions} />
             </>
           )}
         </Head>
@@ -209,7 +215,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
   const problem = problemOf(d)
   const now = useNow(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)
-  const tone = problem ? 'danger' : word.tone
+  const tone = problem ? (problem.held ? 'warning' : 'danger') : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)
   // What is waited for, while it waits.
   const waits = d.status === 'waiting' || d.status === 'moving' ? waitsFor(d) : ''
@@ -277,17 +283,23 @@ function Facts({ d, who }: { d: Deployment; who: string }) {
 }
 
 /** The way to what mends it, then another try. */
-function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fix: Fix | undefined; actions: ReturnType<typeof useDeploymentActions> }) {
+function Mend({ ctx, d, fix, anyway, actions }: { ctx: ServiceContext; d: Deployment; fix: Fix | undefined; anyway: boolean; actions: ReturnType<typeof useDeploymentActions> }) {
   const navigate = useNavigate()
+  const keys = anyway ? meantPublic(d).length : 0
   const logs = () => void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, deployment: undefined, tab: 'logs' }) })
   return (
     <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
       <FixButton ctx={ctx} d={d} fix={fix} actions={actions} />
       {/* What a running one printed is in the service's log, not in its deployment's. */}
       {d.status === 'crashed' && <Button onClick={logs}>View Logs</Button>}
+      {actions.canDeploy && keys > 0 && (
+        <Button loading={actions.pending.publish} onClick={() => actions.publish(d)}>
+          {keys > 1 ? 'They’re' : 'It’s'} Meant to Be Public
+        </Button>
+      )}
       {actions.canDeploy && (
-        <Button loading={actions.pending.again} onClick={() => actions.redeploy(d)}>
-          {d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
+        <Button loading={actions.pending.again} onClick={() => (anyway ? actions.anyway(d) : actions.redeploy(d))}>
+          {anyway || d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
         </Button>
       )}
     </div>
@@ -296,7 +308,7 @@ function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fi
 
 // ---- how it got there ---------------------------------------------------------------------------
 
-const stepInk: Record<Step['state'], string> = { done: 'text-fg', now: 'text-warning', later: 'text-fg-subtle', failed: 'text-danger', stopped: 'text-fg-muted' }
+const stepInk: Record<Step['state'], string> = { done: 'text-fg', now: 'text-warning', later: 'text-fg-subtle', failed: 'text-danger', held: 'text-warning', stopped: 'text-fg-muted' }
 
 /** Its steps and how long each took. A press brings the step's first line up. */
 function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void }) {

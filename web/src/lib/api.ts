@@ -447,6 +447,9 @@ export const api = {
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>
     request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch }),
+  /** Whether a variable is meant to be public, in every environment: then no deployment is held back for it (ADR 0105). */
+  setPublicVariable: (id: UUID, name: string, isPublic = true) =>
+    request<Schemas['PublicVariables']>('POST', `/services/${id}/public-variables`, { body: { name, public: isPublic } satisfies Schemas['PublicVariableRequest'] }),
   deployments: (id: UUID, environmentId: UUID, limit = 30) =>
     request<Deployment[]>('GET', `/services/${id}/deployments`, { query: { ...env(environmentId), limit } }),
   deploy: (id: UUID, environmentId: UUID) =>
@@ -786,8 +789,9 @@ export const api = {
 
   // deployments
   deployment: (id: UUID) => request<DeploymentDetail>('GET', `/deployments/${id}`),
-  redeploy: (id: UUID, rollback = false) =>
-    request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: rollback ? { rollback: true } : undefined }),
+  /** `rollback`: with the settings it had. `unchecked`: as it is, without opening its pages first (ADR 0105). */
+  redeploy: (id: UUID, how: { rollback?: true; unchecked?: true } = {}) =>
+    request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: how }),
   cancelDeployment: (id: UUID) => request<void>('POST', `/deployments/${id}/cancel`),
 }
 

@@ -55,6 +55,7 @@ export function Variables({
   send,
   settled,
   putBack,
+  setPublic,
 }: {
   scope: VariableScope
   /** What the server says, once all of it is here. */
@@ -69,6 +70,8 @@ export function Variables({
   settled: () => Promise<unknown>
   /** Gives one back what the running deployment has. None where the server cannot. */
   putBack?: (key: string) => Promise<unknown>
+  /** Says whether one is meant to be public. */
+  setPublic?: (key: string, isPublic: boolean) => void
 }) {
   const { list, edit, busy, inTurn } = useEdits(answer, { deployed, send, settled })
   const { refs, settled: known } = useReferences(scope, list?.variables)
@@ -320,6 +323,7 @@ export function Variables({
                     onRename={(to) => rename(key, to)}
                     onSeal={() => seal(key)}
                     onPutBack={canGiveBack(key) ? () => void giveBack(key) : undefined}
+                    onPublic={(on) => setPublic?.(key, on)}
                     asks={irreplaceable(v)}
                     onDelete={() => remove(v)}
                   />

@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { Group } from '@/components/Pane'
 import { checkAbsolute, checkUser } from './checks'
 import { isSet, type SettingPath } from './config'
-import { Advanced, NumberRow, TextRow } from './fields'
+import { Advanced, NumberRow, SwitchRow, TextRow } from './fields'
 import { HealthCheckRow } from './HealthCheck'
 import { RestartRows } from './Restart'
 import { ScheduleRow } from './Schedule'
@@ -10,7 +10,7 @@ import { useSettings } from './useSettings'
 
 /** How a deployment starts, takes over from the one before it, and what happens when it stops. */
 export function Deploy() {
-  const { config } = useSettings()
+  const { ctx, config } = useSettings()
   // A schedule comes first, for it changes what the service is; decided when the pane opens, so that nothing moves.
   const [scheduled] = useState(() => isSet(config, 'deploy.cronSchedule'))
   const cron = isSet(config, 'deploy.cronSchedule')
@@ -34,6 +34,8 @@ export function Deploy() {
       <Advanced
         rows={rows([
           ...(scheduled ? [] : [{ id: 'deploy.cronSchedule' as const, row: <ScheduleRow /> }]),
+          // Two versions never share a volume, so there is nothing to compare with.
+          { id: 'deploy.pageCheck', works: !cron && !fn && ctx.node.volumes.length === 0, row: <SwitchRow path="deploy.pageCheck" hint="A new version whose pages break, or show a secret, is held back." /> },
           { id: 'deploy.restartPolicy', brings: ['deploy.maxRestarts'], works: !cron && !serverless, row: <RestartRows /> },
           { id: 'deploy.user', works: !fn, row: <TextRow path="deploy.user" hint="Whom the process runs as, in place of the image’s own user." placeholder="Automatic" check={checkUser} mono /> },
           { id: 'deploy.workingDir', works: !fn, row: <TextRow path="deploy.workingDir" hint="Where the command starts, in place of the image’s own directory." placeholder="Automatic" check={checkAbsolute} mono /> },

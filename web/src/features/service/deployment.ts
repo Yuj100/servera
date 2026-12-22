@@ -1,6 +1,6 @@
 import { cores, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
-import { deploymentStatusInfo, isInProgress } from '@/lib/status'
+import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
 import { serviceWords, type Word } from '@/lib/words'
@@ -85,6 +85,8 @@ export interface Problem {
   /** The app's own words that say why. */
   line?: string
   fix?: Fix
+  /** Nothing broke for anybody: the new version was not switched to (ADR 0105). */
+  held?: boolean
 }
 
 const settings = (label: string, section: string): Fix => ({ label, tab: 'settings', section })
@@ -156,9 +158,15 @@ const rules: Rule[] = [
   [/^Servera cannot read this commit's checks:? ?([\s\S]*)$/, ([, why]) => ({ title: 'Its checks cannot be read', detail: sentence(why), fix: ACCESS })],
 ]
 
+/** The line that names an error, among what the app printed while a page was opened. */
+export const telling = (lines: string[] = []): string | undefined =>
+  (lines.find((l) => /^(?:Uncaught )?[\w$.:]*(?:Error|Exception): ./.test(l)) ?? lines.find((l) => /error|exception|panic|fatal/i.test(l)))?.trim()
+
 /** Why a deployment did not make it, or stopped: null when nothing is wrong with it. */
 export function problemOf(d: Deployment): Problem | null {
   const detail = d.statusDetail
+  const held = heldFor(detail)
+  if (held) return { title: 'Held back', detail: sentence(held), line: telling(d.check?.pages.find((p) => p.broken)?.lines), held: true }
   const checks = d.status === 'skipped' && /^(CI |Servera cannot read)/.test(detail)
   if (d.status !== 'failed' && d.status !== 'crashed' && !checks) return null
   for (const [re, say] of rules) {
@@ -180,7 +188,24 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
 /** The same in one line, for a row: what the app said itself, else what is known. */
 export function reasonOf(d: Deployment): string | null {
   const p = problemOf(d)
-  return p && (p.line ?? (p.detail ? `${p.title}. ${p.detail}` : p.title))
+  // Of one that was held back the page says more than the app: that it is not live comes first.
+  return p && ((!p.held && p.line) || (p.detail ? `${p.title}. ${p.detail}` : p.title))
+}
+
+/**
+ * Whether it was held back and can still go live as it is: nothing newer is live or on its way
+ * (NewerDeployment in internal/server/store.go).
+ */
+export const canGoAnyway = (d: Deployment, all: Deployment[]): boolean =>
+  !!heldFor(d.statusDetail) && !all.some((x) => Date.parse(x.createdAt) > Date.parse(d.createdAt) && (x.status === 'active' || x.status === 'crashed' || (x.status !== 'waiting' && isInProgress(x.status))))
+
+/**
+ * The secrets a person can say are meant to be public, when they are all it was held back for. Three of
+ * them at once are a mistake, not a choice, and the source code (.git) is no variable.
+ */
+export function meantPublic({ check }: Deployment): string[] {
+  const names = [...new Set((check?.leaks ?? []).filter((l) => !l.before).map((l) => l.name))]
+  return names.length > 2 || names.includes('.git') || check?.pages.some((p) => p.broken) ? [] : names
 }
 
 /** Stopped by a person, and nothing took its place. */
@@ -212,7 +237,7 @@ export const runningSince = (d: Deployment) => Date.parse(d.buildStartedAt ?? d.
 export interface Step {
   id: 'move' | 'build' | 'prepare' | 'start' | 'check' | 'live'
   label: string
-  state: 'done' | 'now' | 'later' | 'failed' | 'stopped'
+  state: 'done' | 'now' | 'later' | 'failed' | 'held' | 'stopped'
   /** How long it took, in ms, once it is over. */
   took?: number
   /** Its first line in the log. */
@@ -259,7 +284,7 @@ export function stepsOf(d: Deployment, lines: DeploymentLogLine[]): Step[] {
   const reached = steps.filter((s) => s.from !== undefined)
   const last = reached[reached.length - 1]
   if (!busy) {
-    const end = d.status === 'failed' ? 'failed' : d.status === 'cancelled' ? 'stopped' : 'done'
+    const end = heldFor(d.statusDetail) ? 'held' : d.status === 'failed' ? 'failed' : d.status === 'cancelled' ? 'stopped' : 'done'
     return reached.map(({ from, to, ...s }) => ({ ...s, state: s.id === last.id && live === undefined ? end : 'done', took: Math.max(0, (to ?? over ?? from!) - from!) }))
   }
   return [

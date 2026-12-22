@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, ServiceConfig } from '@/lib/types'
-import { anyWaiting, deployedConfig, isSet, isWaiting, putBack, valueAt, withValue } from './config'
+import { anyWaiting, deployedConfig, isOn, isSet, isWaiting, putBack, valueAt, withValue } from './config'
 
 const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', repo: 'acme/api', autoDeploy: true },
@@ -30,6 +30,29 @@ describe('a setting by its path', () => {
     expect(isSet(withValue(config(), 'deploy.overlapSeconds', 0), 'deploy.overlapSeconds')).toBe(true)
     // So is a function that may stop: its scale is there, with nothing in it.
     expect(isSet(withValue(config(), 'deploy.scale', { minInstances: 0 }), 'deploy.scale')).toBe(true)
+  })
+})
+
+describe('a switch that is on by itself', () => {
+  const on = withValue(config(), 'deploy.pageCheck', true)
+  const off = withValue(config(), 'deploy.pageCheck', false)
+
+  it('is on until somebody turns it off, and only off is a value of its own', () => {
+    expect([config(), on, off].map((c) => isOn(c, 'deploy.pageCheck'))).toEqual([true, true, false])
+    expect([config(), on, off].map((c) => isSet(c, 'deploy.pageCheck'))).toEqual([false, false, true])
+    expect(isOn(config(), 'deploy.liveness')).toBe(false)
+  })
+
+  it('waits for a deploy when it was turned off, not when it is said to be on', () => {
+    expect(isWaiting(off, config(), 'deploy.pageCheck')).toBe(true)
+    expect(anyWaiting(off, config())).toBe(true)
+    expect(isWaiting(on, config(), 'deploy.pageCheck')).toBe(false)
+    expect(anyWaiting(on, config())).toBe(false)
+  })
+
+  it('is turned on in so many words: the server keeps what it is not told', () => {
+    expect(valueAt(putBack(on, config()), 'deploy.pageCheck')).toBe(true)
+    expect(valueAt(putBack(off, config()), 'deploy.pageCheck')).toBe(false)
   })
 })
 

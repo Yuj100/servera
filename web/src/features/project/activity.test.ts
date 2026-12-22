@@ -52,6 +52,7 @@ describe('a deployment on its own', () => {
     expect(plain({ status: 'skipped' }).dropped).toBe('Skipped')
     expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1\nmore' }).problem).toBe('Container exited with code 1')
     expect(plain({ status: 'crashed' }).problem).toBe('Crashed')
+    expect(plain({ status: 'crashed' }).held).toBeUndefined()
   })
 })
 
@@ -103,6 +104,15 @@ describe('changes deployed together', () => {
       ['api', 'd0'],
       ['worker', 'd1'],
     ])
+  })
+  it('say what was held back, after what failed', () => {
+    const held = { status: 'failed' as DeploymentStatus, statusDetail: 'Not switched: / answers 500 on the new version. Visitors still have the version before.' }
+    expect(plain(held)).toMatchObject({ problem: 'Held back: / answers 500 on the new version', held: true })
+    const two = (worker: string) =>
+      set([{}, {}], { deployments: [{ id: 'd0', serviceId: 'a', ...held }, { id: 'd1', serviceId: 'w', status: worker as DeploymentStatus, statusDetail: 'out of memory' }] })
+    expect(two('active')).toMatchObject({ problem: 'api was held back: / answers 500 on the new version', held: true })
+    expect(two('failed')).toMatchObject({ problem: 'worker: out of memory' })
+    expect(two('failed').held).toBeUndefined()
   })
   it('know the services of a set that lists none', () => {
     const s = set([], {

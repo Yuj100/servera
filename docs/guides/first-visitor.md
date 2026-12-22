@@ -7,8 +7,8 @@ not switched:
 
 > Not switched: /checkout answers 500 on the new version. Visitors still have the version before.
 
-The deployment ends as failed, shows the page with what it answered before and now, and what the app
-printed in that moment. Nothing has to be set up.
+The deployment ends as **Held back**, with the page and what the app printed when it was opened; its log
+has what every page answered before and now. Nothing has to be set up.
 
 ## When it looks
 
@@ -57,13 +57,15 @@ replaced: whoever opened the page may have it.
 held back and switches to it without opening its pages. Nothing is built, so it takes seconds. The
 activity log says who did it.
 
-A key that is meant to be public (a map's, an analytics token's): **It's Meant to Be Public** beside
-its name, once for the service. Names made to be public, such as `NEXT_PUBLIC_…` or `VITE_…`, hold
-nothing back unless the value is a known kind of secret key.
+A key that is meant to be public (a map's, an analytics token's): **It's Meant to Be Public** on the
+deployment says so once for the service, in every environment, and deploys the version that was held
+back. The variable's menu then has **Meant to Be Public** ticked, to take it back. Names made to be
+public, such as `NEXT_PUBLIC_…` or `VITE_…`, hold nothing back unless the value is a known kind of
+secret key.
 
-To turn the check off for a service: **Settings → Deploy → Check pages before going live**, or
-`"pageCheck": false` under `deploy` in [`railway.json`](config-as-code.md) and `servera.ts`. Like the
-other deploy settings it counts from the next deployment.
+To turn the check off for a service: **Settings → Deploy → Advanced → Check pages before going
+live**, or `"pageCheck": false` under `deploy` in [`railway.json`](config-as-code.md) and
+`servera.ts`. Like the other deploy settings it counts from the next deployment.
 
 ## Previews
 

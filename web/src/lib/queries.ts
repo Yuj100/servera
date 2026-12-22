@@ -331,7 +331,7 @@ export function useRedeploy(projectId: UUID, envId: UUID) {
   const invalidate = useInvalidateService()
   const showStarted = useShowStarted()
   return useMutation({
-    mutationFn: ({ id, rollback }: { id: UUID; rollback?: boolean; serviceId: UUID }) => api.redeploy(id, rollback),
+    mutationFn: ({ id, serviceId: _, ...how }: { id: UUID; serviceId: UUID; rollback?: true; unchecked?: true }) => api.redeploy(id, how),
     onSuccess: async (d, v) => {
       await showStarted(projectId, envId, [d])
       invalidate(v.serviceId, envId, projectId)
@@ -359,6 +359,15 @@ export function usePatchVariables(serviceId: UUID, envId: UUID, { silent = false
       // The card shows when variables differ from the deployment's.
       void qc.invalidateQueries({ queryKey: keys.allCanvases })
     },
+  })
+}
+
+/** Says of variables that they are meant to be public, or takes it back: in every environment (ADR 0105). */
+export function useSetPublicVariables(serviceId: UUID) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ names, isPublic }: { names: string[]; isPublic: boolean }) => Promise.all(names.map((name) => api.setPublicVariable(serviceId, name, isPublic))),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.service(serviceId) }),
   })
 }
 

@@ -179,8 +179,8 @@ lists what is done (✅) and what remains.
   policy ([guide](guides/health-checks.md), [ADR 0052](adr/0052-liveness-checks.md))
 - ✅ The first visitor of every deploy is Servera: it opens the pages people open on both versions, and
   does not switch when one is broken or shows a secret ([guide](guides/first-visitor.md),
-  [ADR 0105](adr/0105-the-first-visitor.md), `scripts/first-visitor-test.sh`); ○ in the dashboard and
-  the apps
+  [ADR 0105](adr/0105-the-first-visitor.md), `scripts/first-visitor-test.sh`); ○ its buttons in the
+  apps
 - ✅ Sealed variables: deployments get them, the API never returns them, copies and previews leave
   them out ([variables guide](guides/variables.md#sealed-variables), [ADR 0051](adr/0051-sealed-variables.md))
 - ✅ Private container registries per workspace or namespace, used for every pull and the update check

@@ -6,6 +6,7 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh } from '@/lib/motion'
 import { useIsAdmin } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
@@ -97,6 +98,7 @@ export function ServerShape() {
 
 function Fleet({ list, told, onAdd }: { list: ClusterNode[]; told: Told; onAdd: () => void }) {
   const [fresh, markFresh] = useFresh()
+  const phone = useMediaQuery(PHONE)
   // A server that joins while the list is open marks its place.
   const waiting = useRef(new Set<string>())
   useEffect(() => {
@@ -117,16 +119,19 @@ function Fleet({ list, told, onAdd }: { list: ClusterNode[]; told: Told; onAdd: 
         </span>
       </div>
       {inOrder(list, told).map((n) => (
-        <ServerRow key={n.id} node={n} told={told} fresh={fresh === n.id} />
+        <ServerRow key={n.id} node={n} told={told} phone={phone} fresh={fresh === n.id} />
       ))}
     </Group>
   )
 }
 
+/** Where the meters have no place beside a name. */
+const PHONE = '(max-width: 639px)'
+
 const columns = 'grid grid-cols-3 gap-3.5 sm:grid-cols-[repeat(3,6.25rem)] sm:gap-6'
 
-/** A name and three meters; a word only when it is not simply online. */
-function ServerRow({ node: n, told, fresh }: { node: ClusterNode; told: Told; fresh: boolean }) {
+/** A name and three meters, on a phone below the name; a word only when it is not simply online. */
+function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: Told; phone: boolean; fresh: boolean }) {
   const now = standing(n, told)
   const use = usage(n)
   // Work under way moves its dot; only trouble colours the words.
@@ -138,20 +143,22 @@ function ServerRow({ node: n, told, fresh }: { node: ClusterNode; told: Told; fr
         lead={<Dot tone={now.tone} label={now.word ? undefined : 'Online'} className={cn(now.busy && 'animate-pulse-dot')} />}
         title={n.name}
         note={
-          now.answers && (
+          now.answers && phone ? (
             <>
               {now.word}
               {/* The place at the end of the row is empty then. */}
-              <Figures use={use} className="mt-1 -mr-4 sm:hidden" />
+              <Figures use={use} className="mt-1 -mr-4" />
             </>
+          ) : (
+            now.answers && now.word
           )
         }
         tone={tone}
         value={
-          now.answers ? (
-            <Figures use={use} className="max-sm:hidden" />
-          ) : (
+          !now.answers ? (
             <span className={tone && { danger: 'text-danger', warning: 'text-warning' }[tone]}>{now.word}</span>
+          ) : phone ? undefined : (
+            <Figures use={use} />
           )
         }
       />
@@ -159,7 +166,6 @@ function ServerRow({ node: n, told, fresh }: { node: ClusterNode; told: Told; fr
   )
 }
 
-/** At the end of a row; on a phone under its name. */
 function Figures({ use, className }: { use: Record<Measure, number | undefined>; className?: string }) {
   return (
     <span className={cn(columns, 'text-caption text-fg-muted tabular-nums', className)}>

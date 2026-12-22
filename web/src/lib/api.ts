@@ -598,8 +598,6 @@ export const api = {
     }),
   updateTCPProxy: (proxyId: UUID, body: Schemas['UpdateTCPProxyRequest']) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
-  volumes: (id: UUID, environmentId: UUID) =>
-    request<Volume[]>('GET', `/services/${id}/volumes`, { query: env(environmentId) }),
   createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
     request<Volume>('POST', `/services/${id}/volumes`, {
       query: env(environmentId),

@@ -104,8 +104,15 @@ export function Rows({
   )
 }
 
+/** What came under the pointer less than this ago was not aimed at. */
+const UNSEEN = 300
+
 function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }: { id: string; item: Item; lit: boolean; selected: boolean; busy: boolean; problem?: string; onPointerMove: (e: PointerEvent) => void; onChoose: () => void }) {
   const { mark, verb, of, name, hint, small, heading, href, end = href && <ArrowUpRight aria-label="Opens in a new tab" className="size-4" /> } = item
+  const came = useRef(0)
+  useEffect(() => {
+    came.current = performance.now()
+  }, [])
   return (
     <>
       {heading && <div className="flex h-10 items-end px-2.5 pb-1.5 text-caption text-fg-subtle first:h-8">{heading}</div>}
@@ -115,7 +122,8 @@ function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }
         aria-selected={selected}
         data-lit={selected || undefined}
         onPointerMove={onPointerMove}
-        onClick={onChoose}
+        // The second half of a double click is not a press on what came in its place.
+        onClick={(e) => e.detail < 2 && e.timeStamp - came.current > UNSEEN && onChoose()}
         className={cn('flex min-h-11 cursor-default items-center gap-3 rounded-menu px-2.5 py-1 text-lead select-none', lit && 'bg-surface-2')}
       >
         <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">

@@ -173,6 +173,8 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
     else if (key === 'PageDown') move(at + 9)
     else if (key === 'PageUp') move(at - 9)
     else if (key === 'Enter' && !busy) {
+      // A key that is held down goes one step, not through all of them.
+      if (e.repeat) return e.preventDefault()
       if (item) void choose(item)
       else early.current = !!view.waiting
     } else if (key === 'Backspace' && !said && trail.length > 1 && !e.repeat) back()

@@ -31,6 +31,7 @@ The first line under the field says what Enter does.
 | `github.com/acme/shop`, `acme/shop`, `git clone …` | deploys the repository; a link to a branch or a folder deploys that branch and folder |
 | `shop` | deploys your repository of that name |
 | `nginx:1.27`, `docker pull …`, a page of Docker Hub | runs the image |
+| `docker run …` | runs the image with the ports, volumes and variables of the command |
 | `postgres 16` | creates PostgreSQL 16 |
 | `wordpress`, `analytics`, `notion` | deploys the template of that name, or one that does that work |
 | a whole Compose file, or a link to one | imports its services |

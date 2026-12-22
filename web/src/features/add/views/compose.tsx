@@ -1,7 +1,7 @@
 import { File, FilePen, FileUp } from 'lucide-react'
 import { pluralize } from '@/lib/format'
 import type { ComposePlan } from '@/lib/types'
-import { ChoiceMark, Glyph } from '../marks'
+import { ChoiceMark, Glyph, ImageMark } from '../marks'
 import { understand } from '../understand'
 import type { Item, View } from '../steps'
 import type { ComposeFile, World } from '../world'
@@ -21,28 +21,27 @@ export function composeView(text: string, w: World): View {
   return file ? { ask, items: composeItems(file, w) } : { ask, items: [], note: { text: 'This is no Compose file, and no link to one' } }
 }
 
-/** What a file makes, and the way to look it over first. */
-export function composeItems(file: ComposeFile, w: World): Item[] {
+/** What a file makes, or the command that runs an image, and the way to look it over first. */
+export function composeItems(file: ComposeFile & { image?: string }, w: World): Item[] {
   const { data, error } = w.compose
+  const mark = file.image ? <ImageMark image={file.image} /> : <ChoiceMark choice="compose" />
   if (error) {
-    const mark = <ChoiceMark choice="compose" />
     return [{ id: 'compose', mark, problem: error, ...(file.content ? { name: 'Correct the Compose File…', act: () => w.openCompose(file) } : { name: 'Read the File Again', act: w.readCompose }) }]
   }
   const plan = data?.plan
   const count = plan?.services.length
-  const missing = plan ? toFill(plan) : 0
+  const more = plan && isOpen(plan) ? '…' : ''
+  const what = file.image
+    ? { verb: 'Run', name: file.image + more }
+    : { verb: 'Import', name: (count ? pluralize(count, 'Service') : 'a Compose File') + more, hint: plan?.services.map((s) => s.name).join(', ') }
   return [
-    {
-      id: 'compose',
-      mark: <ChoiceMark choice="compose" />,
-      verb: 'Import',
-      name: `${count ? pluralize(count, 'Service') : 'a Compose File'}${missing ? '…' : ''}`,
-      hint: plan?.services.map((s) => s.name).join(', '),
-      act: () => w.importCompose(file),
-    },
-    ...(missing ? [] : [{ id: 'look', mark: <Glyph of={File} />, name: 'Look It Over First…', act: () => w.openCompose(file) }]),
+    { id: 'compose', mark, ...what, act: () => w.importCompose(file) },
+    ...(more ? [] : [{ id: 'look', mark: <Glyph of={File} />, name: 'Look It Over First…', act: () => w.openCompose(file) }]),
   ]
 }
 
-/** How many values the file leaves for a person to fill in. */
-export const toFill = (plan: ComposePlan) => plan.variables.filter((v) => v.required).length
+/** What a file may ask for and Servera answers in its own way; a host's folder becomes a volume, unless it brings settings. */
+const ANSWERED = /^(?:container_name|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* \/(?:etc|usr|docker-entrypoint)))/
+
+/** Whether a person should see the plan first: a value is missing, or something would not come along. */
+export const isOpen = ({ variables, services }: ComposePlan) => variables.some((v) => v.required) || services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`)))

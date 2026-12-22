@@ -5,6 +5,7 @@ import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
+import { runLine } from './dockerRun'
 import { Rows } from './Rows'
 import { rowId, type Item, type Step, type View } from './steps'
 import { tripProblem } from './trip'
@@ -211,12 +212,13 @@ function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
     e.stopPropagation()
   }
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
-    const text = e.clipboardData.getData('text')
-    if (!text.trim().includes('\n')) return
+    const given = e.clipboardData.getData('text').trim()
+    if (!given.includes('\n')) return
     e.preventDefault()
-    if (understand(text)[0]?.is === 'compose') return write('', text)
+    const [meant] = understand(given)
+    if (meant?.is === 'compose' && !meant.image) return write('', given)
     const { selectionStart, selectionEnd, value } = e.currentTarget
-    write(value.slice(0, selectionStart ?? undefined) + text.trim().replace(/\s*\n\s*/g, ' ') + value.slice(selectionEnd ?? undefined))
+    write(value.slice(0, selectionStart ?? undefined) + (runLine(given) ?? given.replace(/\s*\n\s*/g, ' ')) + value.slice(selectionEnd ?? undefined))
   }
 
   const empty = !frame.text && frame.file === undefined

@@ -1,13 +1,15 @@
 import { GITHUB_REPO_RE } from '@/lib/github'
+import { readRun } from './dockerRun'
 
 /**
- * What a text can only be, by its shape: a repository's address, an image's name, a Compose file.
- * What it may mean ("wordpress", "postgres 16") is found among what there is to add (find.ts).
+ * What a text can only be, by its shape: a repository's address, an image's name, a Compose file or
+ * the command that runs an `image`. What it may mean ("wordpress", "postgres 16") is found among what
+ * there is to add (find.ts).
  */
 export type Meaning =
   | { is: 'repo'; repo: string; branch?: string; rootDir?: string }
   | { is: 'image'; image: string }
-  | { is: 'compose'; content?: string; url?: string }
+  | { is: 'compose'; content?: string; url?: string; image?: string }
 
 /** An image's name with its registry, path, tag and digest. */
 const IMAGE = /^(?:[a-z0-9][a-z0-9.-]*(?::\d+)?\/)?[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*(?::[\w][\w.-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/
@@ -33,6 +35,8 @@ export function understand(text: string): Meaning[] {
   const whole = text.trim()
   if (!whole) return []
   if (/^\s*services\s*:/m.test(whole)) return [{ is: 'compose', content: text }]
+  const run = readRun(whole)
+  if (run) return IMAGE.test(run.image) ? [{ is: 'compose', ...run }] : []
   if (whole.includes('\n')) return []
 
   // A command copied from a README says the same as what it is given.

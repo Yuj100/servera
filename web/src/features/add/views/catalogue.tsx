@@ -3,8 +3,9 @@ import { findDatabases, findTemplates, inShort } from '../find'
 import { DatabaseMark, ImageMark, TemplateMark } from '../marks'
 import type { Item, View } from '../steps'
 import { TemplateCard } from '../TemplateCard'
-import { readImage } from '../understand'
+import { readImage, understand } from '../understand'
 import type { World } from '../world'
+import { composeItems } from './compose'
 
 /** Licences that ask something of who runs the database for others. */
 const TELLING = /^(?:AGPL|SSPL)/
@@ -67,6 +68,8 @@ export function imageView(text: string, w: World): View {
   const ask = 'An image’s name, such as nginx:1.27'
   const run = (image: string) => ({ id: `image:${image}`, name: image, act: () => w.create.image(image) })
   if (!text.trim()) return { ask, items: IMAGES.map(([image, hint]) => ({ ...run(image), hint })) }
+  const [meant] = understand(text)
+  if (meant?.is === 'compose' && meant.image) return { ask, items: composeItems(meant, w) }
   const image = readImage(text)
   return { ask, items: image ? [{ ...run(image), mark: <ImageMark image={image} />, verb: 'Run' }] : [], note: image ? undefined : { text: 'This is no name of an image' } }
 }

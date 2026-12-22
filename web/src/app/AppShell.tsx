@@ -17,7 +17,8 @@ import { WindowActionsContext, type WindowActions } from './windowActions'
 // A page waits for neither, but Search is read along with it: it gets the first letter typed after ⌘K.
 void import('@/features/search/SearchDialog').catch(() => {})
 const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
-const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
+const readAdd = () => import('@/features/add/AddDialog')
+const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 
@@ -68,6 +69,11 @@ export function AppShell() {
     setOver(projectId)
     setLayer(null)
   }
+  // Add is read ahead once the page is there: it opens at once, and gets the first letter typed.
+  useEffect(() => {
+    const timer = setTimeout(() => void readAdd(), 1500)
+    return () => clearTimeout(timer)
+  }, [])
   // Back from connecting GitHub, Add goes on where it was left.
   useEffect(() => {
     if (!projectId || !tripFrom(projectId, 'dialog')) return

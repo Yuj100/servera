@@ -382,13 +382,21 @@ func TestNeedsKeepWhatCannotBeRead(t *testing.T) {
 	if err := f.store.UpsertVariables(ctx, f.project.ID, f.env.ID, &f.service.ID, map[string]string{"LOST": "${{nowhere.URL}}"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	now, unread := time.Now(), 0
 	rows := func() int {
 		t.Helper()
 		sc, err := f.s.needScope(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		snap := &needsSnapshot{}
+		sc.now = now
+		snap := &needsSnapshot{at: now}
+		defer func() {
+			unread = len(snap.unread)
+			if got := snap.listFor(needsViewer{projects: map[uuid.UUID]string{f.project.ID: "owner"}}, now).State; unread > 0 && got == needsFine {
+				t.Error("all is well with a project that cannot be read")
+			}
+		}()
 		if err := f.s.attentionNeeds(ctx, sc, snap); err != nil {
 			t.Fatal(err)
 		}
@@ -404,6 +412,17 @@ func TestNeedsKeepWhatCannotBeRead(t *testing.T) {
 		if got := rows(); got != want {
 			t.Errorf("%d rows while the settings cannot be read, want the %d from before", got, want)
 		}
+	}
+	if unread != 0 {
+		t.Error("what was read a moment ago is taken for unknown")
+	}
+	now = now.Add(attentionEvery + time.Minute)
+	if rows(); unread != 1 {
+		t.Error("what could not be read for long is taken for known")
+	}
+	f.s.needs.attention = nil
+	if got := rows(); got != 0 || unread != 1 {
+		t.Errorf("never read: %d rows, %d unread", got, unread)
 	}
 	f.exec(t, `ALTER TABLE variables_away RENAME TO variables`)
 	f.exec(t, `DELETE FROM variables`)

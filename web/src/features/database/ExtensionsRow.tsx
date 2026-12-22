@@ -13,6 +13,7 @@ import { keys } from '@/lib/queries'
 import type { DBExtension } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { chosen, inShort, isChosen, shelves } from './extensions'
 import { sentence } from './format'
 import { Refused } from './Refused'
@@ -43,13 +44,15 @@ export function ExtensionsRow({ ctx }: { ctx: ServiceContext }) {
   const waiting = mine.filter((e) => !e.installed)
   return (
     <>
-      <Row
-        title="Extensions"
-        note={waiting.length > 0 ? `${inShort(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for a deploy` : undefined}
-        tone="change"
-        value={list.data ? inShort(mine) : running ? <Skeleton className="h-3 w-24 animate-appear" /> : 'Shown while it runs'}
-        onPress={list.data ? () => setOpen(true) : undefined}
-      />
+      <Anchor id="extensions">
+        <Row
+          title="Extensions"
+          note={waiting.length > 0 ? `${inShort(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for a deploy` : undefined}
+          tone="change"
+          value={list.data ? inShort(mine) : running ? <Skeleton className="h-3 w-24 animate-appear" /> : 'Shown while it runs'}
+          onPress={list.data ? () => setOpen(true) : undefined}
+        />
+      </Anchor>
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title="Extensions" size="lg" className="h-full sm:h-[80dvh]">
           {list.data && <Shelves ctx={ctx} all={list.data} />}
@@ -113,7 +116,7 @@ function Extension({ ctx, e }: { ctx: ServiceContext; e: DBExtension }) {
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-body font-medium wrap-anywhere">{e.name}</span>
-          <span className="text-caption text-fg-subtle">{[e.installed ?? e.version, e.preload && 'loads at start'].filter(Boolean).join(' · ')}</span>
+          <span className="text-caption text-fg-subtle">{[e.installed && e.installed !== e.version && `${e.installed} → ${e.version}`, e.preload && 'loads at start'].filter(Boolean).join(' · ')}</span>
         </span>
         {mine && !e.installed ? (
           <span className="mt-0.5 block text-caption text-change">Waiting for a deploy</span>

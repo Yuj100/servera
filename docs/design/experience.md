@@ -216,11 +216,12 @@ whom. A deploy is the one thing that comes alive on it.
 **Overview** answers two questions, and when something is wrong a third before them:
 
 1. **How is it?** The state in large words with how long it has held ("Online · 48 min"), and beside
-   it **Open** (where it has an address) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
+   it **Open** (where it has an address), **Connect** (a database or a bucket: everything a client asks
+   for, a line each with Copy) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
 2. **What happened?** Only when it is down or its last deploy failed: the reason in words a person can
    act on, the lines of the log that show it, and the button to the very thing that mends it.
-3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string and
-   **Connect**). The private address shows only where there is no public one.
+3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string,
+   without the password). The private address shows only where there is no public one.
 4. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its figure
    now, and its line of the last day in the text's colour. The range is changed in Health.
 
@@ -300,7 +301,7 @@ same form: **General** (name, picture, Delete Project), **Variables** (shared on
 (with previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**,
 **Source**, **Networking**, **Deploy**, **Scale**, **Storage**, **Alerts**. What most services leave
 alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
-shows.
+shows. A database has so few that they are one page, without the list of panes.
 
 **Agents and Tokens** is one list because an agent is a token with a name: each with when it was last
 used, and at its end **New agent**, whose **Copy Prompt** sets one up, and **Create Token**.
@@ -383,11 +384,12 @@ same words beside each address that is not live. ([guide](../guides/domains.md))
 cell; a row or a key opens one step closer, as a page with every value in full. Changes are held in
 the pill the map has for its own ("3 changes", **Discard**, **Apply**). Query is read-only until
 **Allow writes**, which outlines the editor in blue. Health leads with its findings, each with its
-button, and the numbers come after. ([guide](../guides/databases.md))
+button, and the numbers no finding speaks of come after. ([guide](../guides/databases.md))
 
-In Settings → Database, **Version** and **Extensions** are a row each. The version's opens a dialog
-with its choices and what happens, step by step, and the steps tick while it runs. After the switch the
-old data has a row of its own, with **Put Back…** and **Finish…**.
+In Settings, **Version** and **Extensions** are a row each. The version's opens a dialog
+with its choices and what happens, step by step, and the steps tick while it runs; what it cannot
+begin with (a standby, too little space) is all it says, with the way there. After the switch the old
+data has a row of its own, with **Put Back…** and **Finish…**.
 
 ### Moving from Railway
 
@@ -398,8 +400,8 @@ everything that will happen before anything does, and **Move Back…** undoes it
 
 ### Delete
 
-What can be put back is deleted after one plain question, which says what goes and that it is kept
-for a week. The toast has **Put Back**, and Recently Deleted keeps it ([ADR
+What can be put back is deleted after one plain question, which says what goes, which services use it
+and that it is kept for a week. The toast has **Put Back**, and Recently Deleted keeps it ([ADR
 0100](../adr/0100-deleted-things-can-be-put-back.md)). What cannot be put back (Delete for Good, an
 installation that keeps nothing) says so and asks for the name.
 

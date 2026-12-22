@@ -1,5 +1,5 @@
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { acceptCompletion, autocompletion, closeBracketsKeymap, completionKeymap, type CompletionContext } from '@codemirror/autocomplete'
+import { defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { css } from '@codemirror/lang-css'
 import { go } from '@codemirror/lang-go'
 import { html } from '@codemirror/lang-html'
@@ -10,14 +10,14 @@ import { php } from '@codemirror/lang-php'
 import { python } from '@codemirror/lang-python'
 import { xml } from '@codemirror/lang-xml'
 import { yaml } from '@codemirror/lang-yaml'
-import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
+import { indentUnit, StreamLanguage } from '@codemirror/language'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { Annotation, EditorState, type Extension } from '@codemirror/state'
-import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers, type Panel } from '@codemirror/view'
-import { tags as t } from '@lezer/highlight'
+import { EditorView, highlightActiveLineGutter, keymap, lineNumbers, type Panel } from '@codemirror/view'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
+import { codeEditor, share } from '@/lib/codemirror'
 import { changeTo } from './draft'
 import { FindBar } from './FindBar'
 
@@ -179,64 +179,27 @@ function envCompletion(ctx: CompletionContext, names: string[]) {
   return { from: m.to - word.length, options, validFor: /^\w*$/ }
 }
 
-const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword, t.definitionKeyword], color: 'var(--syntax-type)' },
-  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--syntax-string)' },
-  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--syntax-number)' },
-  { tag: [t.typeName, t.className, t.namespace], color: 'var(--syntax-literal)' },
-  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: 'var(--fg-subtle)' },
-  { tag: [t.propertyName, t.attributeName], color: 'var(--fg-muted)' },
-  { tag: t.definition(t.propertyName), color: 'var(--syntax-type)' }, // a YAML or TOML key
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--fg)' },
-  { tag: [t.tagName, t.heading], color: 'var(--syntax-literal)', fontWeight: '600' },
-  { tag: [t.link, t.url], color: 'var(--syntax-number)' },
-  { tag: t.emphasis, fontStyle: 'italic' },
-  { tag: t.strong, fontWeight: '600' },
-  { tag: [t.meta, t.processingInstruction], color: 'var(--fg-subtle)' },
-  { tag: [t.punctuation, t.bracket, t.operator], color: 'var(--fg-muted)' },
-  { tag: t.invalid, color: 'var(--danger)' },
-])
-
-const share = (percent: number) => `color-mix(in srgb, var(--fg) ${percent}%, transparent)`
-
 // The code begins where a title does behind its way back (Closer), with the numbers in the margin.
 const theme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--fg)', fontSize: '13px' },
-  '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65', overflow: 'auto' },
-  '.cm-content': { padding: '4px 0 var(--foot)', caretColor: 'var(--fg)' },
+  '&': { height: '100%', fontSize: '13px' },
+  '.cm-scroller': { lineHeight: '1.65' },
+  '.cm-content': { padding: '4px 0 var(--foot)' },
   '.cm-content:focus-visible': { outline: 'none' },
   '.cm-line': { padding: '0 24px 0 0' },
   '.cm-gutters': { backgroundColor: 'var(--bg)', color: 'var(--fg-subtle)', border: 'none', paddingLeft: 'var(--code-margin)' },
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '40px', padding: '0 16px 0 0' },
   '.cm-activeLineGutter': { backgroundColor: 'transparent' },
   '&.cm-focused .cm-activeLineGutter': { color: 'var(--fg)' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fg)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: `${share(16)} !important` },
   '.cm-selectionMatch': { backgroundColor: share(8) },
-  '&.cm-focused .cm-matchingBracket': { backgroundColor: share(14) },
-  '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent' },
   '.cm-searchMatch': { backgroundColor: share(14) },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' },
   '.cm-panels.cm-panels-top': { backgroundColor: 'transparent', color: 'var(--fg)', border: 'none', zIndex: '1' },
-  '.cm-tooltip.cm-tooltip': { backgroundColor: 'var(--surface)', border: 'none', borderRadius: '12px', boxShadow: 'var(--shadow-float)', overflow: 'hidden' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', padding: '6px', maxHeight: '260px' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { fontSize: '13px', lineHeight: '20px', padding: '4px 10px', borderRadius: '8px' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--surface-3)', color: 'var(--fg)' },
-  '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
 })
 
 const base: Extension = [
   lineNumbers(),
-  drawSelection(),
-  history(),
-  indentOnInput(),
-  bracketMatching(),
-  closeBrackets(),
+  codeEditor,
   highlightSelectionMatches(),
-  indentUnit.of('  '), // after a language's own (Python's four spaces)
-  EditorState.tabSize.of(2),
-  syntaxHighlighting(highlight),
   theme,
   keymap.of([{ key: 'Tab', run: acceptCompletion }, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
 ]

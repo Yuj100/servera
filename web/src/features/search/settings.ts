@@ -212,12 +212,11 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.resources.memoryMB', 'ram resource limits scale oom gb mb', running, 'scale'),
   set('deploy.resources.cpus', 'vcpu cores processor resource limits scale', running, 'scale'),
   s('storage', 'Volume', 'disk persistent storage data mount attach', running),
-  s('database', 'Connection', 'credentials connection string url username user login host', (k) => k.kind === 'database'),
   s('database', 'Password', 'reset password rotate credentials', database, 'password'),
-  s('database', 'Version', 'upgrade major version', engine('postgres', 'redis', 'valkey', 'mysql', 'mariadb')),
-  s('database', 'Standby', 'high availability ha replica failover takeover', (k) => k.kind === 'database' && k.template === 'postgres'),
-  s('database', 'Connection pooling', 'pgbouncer pooler pool max connections', engine('postgres')),
-  s('database', 'Extensions', 'pgvector vector postgis timescaledb pg_cron', engine('postgres')),
+  s('database', 'Version', 'upgrade major version', engine('postgres', 'redis', 'valkey', 'mysql', 'mariadb'), 'version'),
+  s('database', 'Standby', 'high availability ha replica failover takeover', (k) => k.kind === 'database' && k.template === 'postgres', 'standby'),
+  s('database', 'Connection pooling', 'pgbouncer pooler pool max connections', engine('postgres'), 'pooling'),
+  s('database', 'Extensions', 'pgvector vector postgis timescaledb pg_cron', engine('postgres'), 'extensions'),
   // The section has a place of its own, Backups, which its address leads to.
   s('backups', 'Back up', 'backup schedule automatic backups daily hourly', database),
   s('backups', 'Keep for', 'keep backups for retention days', database),
@@ -228,7 +227,7 @@ export const SERVICE: ServiceSetting[] = [
 
 /** What else the places of a service or volume are called; their names come from lib/places.ts. */
 export const PLACE_WORDS: Record<ServiceTab, string> = {
-  overview: 'metrics status usage cpu memory requests address connection string',
+  overview: 'metrics status usage cpu memory requests address',
   code: 'files editor function source',
   data: 'tables rows query sql browse keys collections',
   deployments: 'history builds releases rollback roll back previous version',
@@ -240,7 +239,7 @@ export const PLACE_WORDS: Record<ServiceTab, string> = {
 
 /** The first place of these shows other things than that of an app. */
 export const FIRST_WORDS: Record<string, string> = {
-  database: 'metrics status usage cpu memory address connection string url',
+  database: 'metrics status usage cpu memory address connect connection string url credentials username user login host',
   bucket: 'endpoint region access key secret credentials connect connection s3 url objects files size',
   volume: 'overview size space full disk',
 }

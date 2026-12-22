@@ -1,6 +1,6 @@
 // Backup schedules. A schedule is a cron expression in UTC; the presets cover what most people want,
 // and any other expression is still accepted as "custom".
-import { describeSchedule, nextRun as nextTime } from './cron'
+import { describeSchedule, nextRun } from './cron'
 import { clockTime } from './format'
 
 export const SCHEDULE_PRESETS = [
@@ -20,24 +20,10 @@ export function presetOf(cron: string | undefined): SchedulePreset {
 export function scheduleWords(cron: string | undefined, now = Date.now()): string {
   const id = presetOf(cron)
   if (id === 'custom') {
-    const words = describeSchedule(spelled(cron))
+    const words = describeSchedule(cron ?? '')
     return words.charAt(0).toUpperCase() + words.slice(1)
   }
   const label = SCHEDULE_PRESETS.find((p) => p.id === id)!.label
-  const at = id === 'daily' ? nextRun(cron, now) : null
-  return at ? `${label} at ${clockTime(new Date(at).toISOString(), { seconds: false })}` : label
+  const at = id === 'daily' && cron ? nextRun(cron, new Date(now)) : undefined
+  return at ? `${label} at ${clockTime(at.toISOString(), { seconds: false })}` : label
 }
-
-const ALIASES: Record<string, string> = {
-  '@hourly': '0 * * * *',
-  '@daily': '0 0 * * *',
-  '@midnight': '0 0 * * *',
-  '@weekly': '0 0 * * 0',
-  '@monthly': '0 0 1 * *',
-  '@yearly': '0 0 1 1 *',
-  '@annually': '0 0 1 1 *',
-}
-const spelled = (cron = ''): string => ALIASES[cron.trim().toLowerCase()] ?? cron.trim()
-
-/** When a schedule runs next after `from`, in ms; null when it never does or cannot be read. */
-export const nextRun = (cron: string | undefined, from: number): number | null => nextTime(spelled(cron), new Date(from))?.getTime() ?? null

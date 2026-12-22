@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Input, Select } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -8,30 +9,43 @@ import { clockTime, dayLabel, relativeTime } from '@/lib/format'
 import { still } from '@/lib/motion'
 import type { Backup } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
-import { clockOf, dayOf, daysIn, firstMoment, happenings, momentOf, momentOfLine, stepAt, timeline, wholeSeconds, type Happening, type Line } from './moments'
-import type { useDeployed } from './useProtection'
-import { inSentence, type Reach } from './words'
+import { backupAt, backupMoment, clockOf, dayOf, daysIn, firstMoment, happenings, momentOf, momentOfLine, stepAt, timeline, wholeSeconds, type Happening, type Line } from './moments'
+import type { Subject, useDeployed } from './useProtection'
+import { inSentence, outlives, type Reach } from './words'
 
 type Deployed = ReturnType<typeof useDeployed>
 
+/** What is asked to be restored: the database, or one backup of it. */
+export type Ask = Backup | 'any'
+
 /**
  * Restore, for a database that can go back to any second: a moment is chosen, by its time or by what
- * happened around it, and becomes a new database beside this one.
+ * happened around it, and becomes a new database. The moment of a backup can also go over this one.
  */
-export function MomentDialog({ open, onClose, name, reach, list, deployed, onRestore }: { open: boolean; onClose: () => void; name: string; reach: Reach; list: readonly Backup[]; deployed: Deployed; onRestore: (iso: string) => void }) {
+export function MomentDialog({ ask, onClose, subject, reach, list, deployed, onBeside, onOver }: { ask: Ask | null; onClose: () => void; subject: Subject; reach: Reach; list: readonly Backup[]; deployed: Deployed; onBeside: (iso: string) => void; onOver: (b: Backup) => void }) {
+  const [last, setLast] = useState(ask)
+  if (ask && ask !== last) setLast(ask)
+  const a = ask ?? last
   return (
-    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" title={`Restore ${name}`} description={`Makes a new database beside this one, as it was at the moment you choose. ${name} itself is not changed.`}>
-        {reach.from && (
+    <DialogRoot open={!!ask} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg" title={`Restore ${subject.name}`}>
+        {reach.from && a && (
           <Picker
+            key={a === 'any' ? a : a.id}
+            first={a === 'any' ? null : backupMoment(a)}
+            subject={subject}
             from={reach.from}
             to={reach.to}
             list={list}
             deployed={deployed}
             onCancel={onClose}
-            onRestore={(iso) => {
+            onBeside={(iso) => {
               onClose()
-              onRestore(iso)
+              onBeside(iso)
+            }}
+            onOver={(b) => {
+              onClose()
+              onOver(b)
             }}
           />
         )}
@@ -40,14 +54,14 @@ export function MomentDialog({ open, onClose, name, reach, list, deployed, onRes
   )
 }
 
-function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: string; to?: string; list: readonly Backup[]; deployed: Deployed; onCancel: () => void; onRestore: (iso: string) => void }) {
+function Picker({ first, subject, from, to, list, deployed, onCancel, onBeside, onOver }: { first: number | null; subject: Subject; from: string; to?: string; list: readonly Backup[]; deployed: Deployed; onCancel: () => void; onBeside: (iso: string) => void; onOver: (b: Backup) => void }) {
   // What is said beside it stays true while the dialog is open.
   const now = useNow(5000)
   const span = useMemo(() => wholeSeconds(from, to ? Date.parse(to) : now), [from, to, now])
   const around = useMemo(() => happenings(deployed.services, list, span), [deployed.services, list, span])
   // Until one is chosen, it is the one before the last change, as soon as that is known.
   const [opened] = useState(span)
-  const [chosen, setMoment] = useState<number | null>(null)
+  const [chosen, setMoment] = useState<number | null>(first)
   const moment = chosen ?? firstMoment(around, opened)
   // What stands in the field while it is written, and is not a moment's own time yet.
   const [typed, setTyped] = useState<string | null>(null)
@@ -69,6 +83,9 @@ function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: strin
             ? `The last moment is ${inSentence(new Date(span.to).toISOString(), now, { seconds: true })}`
             : 'This is still to come'
           : null
+  const backup = backupAt(list, moment)
+  const [wanted, setWanted] = useState(false)
+  const over = wanted && subject.running ? backup : undefined
 
   // An arrow key changes the part of the time the caret stands in, and leaves it there.
   const field = useRef<HTMLInputElement>(null)
@@ -90,7 +107,9 @@ function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: strin
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (!wrong) onRestore(new Date(moment).toISOString())
+        if (wrong) return
+        if (over) onOver(over)
+        else onBeside(new Date(moment).toISOString())
       }}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -125,9 +144,13 @@ function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: strin
         </p>
       </div>
       {deployed.loading ? <Loading /> : <Timeline lines={lines} after={after} moment={moment} onChoose={choose} />}
+      <Choices label="Where to" className="mt-4 flex flex-col gap-2">
+        <Choice on={!over} onSelect={() => setWanted(false)} title="Into a new database" text={`${subject.name} itself is not changed.`} />
+        <Choice on={!!over} onSelect={() => setWanted(true)} disabled={!backup || !subject.running} title={`Over ${subject.name}`} text={!subject.running ? 'Only while it runs.' : backup ? outlives(subject.service) : 'Only from a backup.'} />
+      </Choices>
       <DialogFooter>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!!wrong}>
+        <Button type="submit" variant={over ? 'danger' : 'primary'} disabled={!!wrong}>
           Restore
         </Button>
       </DialogFooter>
@@ -195,7 +218,7 @@ function Timeline({ lines, after, moment, onChoose }: { lines: Line[]; after: nu
 
 /** The window the lines are seen through, from edge to edge of the dialog. */
 const Well = ({ children }: { children: ReactNode }) => (
-  <div className="-mx-5 mt-3 -mb-1 h-80 rounded-control has-[[role=listbox]:focus-visible]:outline-3 has-[[role=listbox]:focus-visible]:-outline-offset-4 has-[[role=listbox]:focus-visible]:outline-ring sm:-mx-6">{children}</div>
+  <div className="-mx-5 mt-3 -mb-1 h-64 rounded-control has-[[role=listbox]:focus-visible]:outline-3 has-[[role=listbox]:focus-visible]:-outline-offset-4 has-[[role=listbox]:focus-visible]:outline-ring sm:-mx-6">{children}</div>
 )
 
 const idOf = (l: Line) => ('happening' in l ? l.happening.id : 'day' in l ? l.day : Object.keys(l)[0])

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -128,15 +129,22 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return Backup{}, errors.New("the database is not running")
 	}
-	env, err := s.store.DeploymentEnv(ctx, dep.ID)
-	if err != nil {
-		return Backup{}, err
-	}
 	b, err := s.store.CreateBackup(ctx, serviceID, envID, kind, trigger)
 	if err != nil {
 		return b, err
 	}
 	_ = s.store.SetBackupRunning(ctx, b.ID, *dep.NodeID)
+	failed := func(err error) (Backup, error) {
+		err = errors.New(backupFailure(err.Error()))
+		_ = s.store.FinishBackup(context.Background(), b.ID, "failed", err.Error(), "", "", 0)
+		b.Status, b.StatusDetail = "failed", err.Error()
+		s.emitBackupFailed(b, err.Error())
+		return b, err
+	}
+	env, err := s.store.DeploymentEnv(ctx, dep.ID)
+	if err != nil {
+		return failed(err)
+	}
 	ext := map[string]string{"postgres": "dump", "postgres-base": "base.tar.gz", "mysql": "sql.gz", "mongo": "archive.gz", "redis": "rdb"}[engine]
 	// The full backup id makes the name unique; a time prefix alone is not (UUIDv7 prefixes are timestamps).
 	target := fmt.Sprintf("%s/%s/%s-%s.%s", envID, serviceID, time.Now().UTC().Format("20060102T150405Z"), b.ID, ext)
@@ -149,10 +157,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	defer cancel()
 	var res protocol.BackupResult
 	if err := s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestBackup, req, nil, &res); err != nil {
-		_ = s.store.FinishBackup(context.Background(), b.ID, "failed", err.Error(), "", "", 0)
-		b.Status, b.StatusDetail = "failed", err.Error()
-		s.emitBackupFailed(b, err.Error())
-		return b, err
+		return failed(err)
 	}
 	_ = s.store.FinishBackup(context.Background(), b.ID, "succeeded", "", res.Location, res.SHA256, res.SizeBytes)
 	if res.BinlogFile != "" {
@@ -173,6 +178,18 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
 	}
 	return s.store.GetBackup(context.Background(), b.ID)
+}
+
+// noContainer is what Docker answers for a container that is gone, stopped or starting over.
+var noContainer = regexp.MustCompile(`(?i)no such container|container \S+ is (not running|restarting)`)
+
+// backupFailure is why a backup of a database failed, in words that say something to whoever reads
+// them: its container's name is Servera's own.
+func backupFailure(why string) string {
+	if noContainer.MatchString(why) {
+		return "the database was not running on its server"
+	}
+	return why
 }
 
 // scheduledBackup runs a service's scheduled backups. Postgres gets a logical dump
@@ -712,7 +729,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 		cfg.Deploy.StartCommand = tpl.command
 	}
 	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: "postgres",
-		Icon: tpl.Icon, Config: cfg, Variables: nil, VolumeMount: tpl.MountPath, CanvasX: 0, CanvasY: 0}) // next free grid slot
+		Icon: tpl.Icon, Config: cfg, Variables: nil, VolumeMount: tpl.MountPath, RestoredFrom: &src.ID})
 	if err != nil {
 		return Service{}, err
 	}

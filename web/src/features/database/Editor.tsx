@@ -1,14 +1,14 @@
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap, completionStatus, type CompletionContext } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { acceptCompletion, autocompletion, closeBracketsKeymap, closeCompletion, completionKeymap, completionStatus, type CompletionContext } from '@codemirror/autocomplete'
+import { defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
-import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
+import { StreamLanguage } from '@codemirror/language'
 import { mySQL, pgSQL } from '@codemirror/legacy-modes/mode/sql'
 import { EditorState, Prec, StateEffect, StateField, type Extension } from '@codemirror/state'
-import { Decoration, drawSelection, EditorView, keymap, placeholder, WidgetType, type DecorationSet } from '@codemirror/view'
-import { tags as t } from '@lezer/highlight'
+import { Decoration, EditorView, keymap, placeholder, WidgetType, type DecorationSet } from '@codemirror/view'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { cn } from '@/lib/cn'
+import { codeEditor } from '@/lib/codemirror'
 import { isWhole, type Suggestions } from './suggest'
 
 export type Language = 'postgres' | 'mysql' | 'mongo' | 'redis' | 'json' | 'text'
@@ -115,7 +115,7 @@ export default function Editor({
       }),
     })
     view.current = v
-    if (window.matchMedia('(hover: hover)').matches) v.focus()
+    if (takesFocus()) v.focus()
     return () => {
       kept.current = v.state
       v.destroy()
@@ -145,6 +145,12 @@ export default function Editor({
 
   return <div ref={host} data-escape={onEscape ? '' : undefined} className={cn('min-h-0', fill && 'h-full [&_.cm-editor]:h-full', className)} />
 }
+
+/**
+ * Whether one can write at once in an editor that comes: with a keyboard at hand, and unless the arrow
+ * keys brought it. They walk on along the choices, so the focus stays with them.
+ */
+const takesFocus = () => window.matchMedia('(hover: hover)').matches && !document.activeElement?.matches('[role="radio"]:focus-visible')
 
 function complete(c: CompletionContext, suggest: ((text: string, pos: number) => Suggestions | null) | undefined) {
   const found = suggest?.(c.state.doc.toString(), c.pos)
@@ -218,47 +224,21 @@ const markField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.operatorKeyword], color: 'var(--syntax-type)' },
-  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--syntax-string)' },
-  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--syntax-number)' },
-  { tag: [t.typeName, t.standard(t.name)], color: 'var(--syntax-literal)' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--fg-subtle)' },
-  { tag: [t.punctuation, t.bracket, t.operator], color: 'var(--fg-muted)' },
-  { tag: t.invalid, color: 'var(--danger)' },
-])
-
 const theme = EditorView.theme({
-  '&': { backgroundColor: 'transparent', color: 'var(--fg)', fontSize: '14px' },
-  '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6', overflow: 'auto' },
-  '.cm-content': { padding: '16px 0', caretColor: 'var(--fg)' },
+  '&': { fontSize: '14px' },
+  '.cm-scroller': { lineHeight: '1.6' },
+  '.cm-content': { padding: '16px 0' },
   '.cm-line': { padding: '0 var(--editor-pad, 20px)' },
   '.cm-placeholder': { color: 'var(--fg-subtle)' },
-  '.cm-cursor': { borderLeftColor: 'var(--fg)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'color-mix(in srgb, var(--fg) 16%, transparent) !important' },
-  '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--surface-3)' },
   '.cm-wrong': { textDecoration: 'underline wavy var(--danger)', textUnderlineOffset: '4px', textDecorationSkipInk: 'none' },
   '.cm-said': { padding: '2px var(--editor-pad, 20px) 6px', fontFamily: 'var(--font-sans)', fontSize: '13px', lineHeight: '1.5', color: 'var(--danger)', whiteSpace: 'pre-line' },
   '.cm-said span': { display: 'block', color: 'var(--fg-muted)' },
-  '.cm-tooltip.cm-tooltip': { backgroundColor: 'var(--surface)', border: 'none', borderRadius: '12px', boxShadow: 'var(--shadow-float)', overflow: 'hidden' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', padding: '6px', maxHeight: '260px' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { fontSize: '13px', lineHeight: '20px', padding: '4px 10px', borderRadius: '8px' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--surface-3)', color: 'var(--fg)' },
-  '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
   '.cm-completionDetail': { marginLeft: '12px', fontStyle: 'normal', fontSize: '12px', color: 'var(--fg-subtle)' },
 })
 
 const base: Extension = [
-  drawSelection(),
-  history(),
-  indentOnInput(),
-  bracketMatching(),
-  closeBrackets(),
+  codeEditor,
   EditorView.lineWrapping,
-  indentUnit.of('  '),
-  EditorState.tabSize.of(2),
-  syntaxHighlighting(highlight),
   theme,
   markField,
   keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),

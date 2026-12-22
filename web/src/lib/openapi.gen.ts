@@ -2976,6 +2976,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/use-instead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment. */
+        post: operations["useInstead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/variables": {
         parameters: {
             query?: never;
@@ -7204,6 +7221,12 @@ export interface components {
         RenameWorkspaceRequest: {
             name: string;
         };
+        Repointed: {
+            /** @description The services whose variables lead to this database now. */
+            services: string[];
+            /** @description The shared variables that do. */
+            shared: string[];
+        };
         ResetBucketCredentialsResponse: {
             accessKeyId: string;
             redeployed: string[] | null;
@@ -7478,6 +7501,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             projectId: string;
+            /**
+             * Format: uuid
+             * @description The database it was made from by a restore to a moment.
+             */
+            restoredFrom?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -15516,6 +15544,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    useInstead: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repointed"];
                 };
             };
             default: {

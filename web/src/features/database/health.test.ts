@@ -6,9 +6,6 @@ const table = (over: object) => ({ schema: 'public', name: 'orders', rows: 14310
 const postgres = {
   version: '18.7',
   databaseBytes: 80_647_871,
-  maxConnections: 100,
-  connections: { total: 12, active: 2, idle: 10, idleInTransaction: 0, waiting: 0 },
-  cache: { hit: 999_000, read: 1000, commits: 980, rollbacks: 20, deadlocks: 0, tempBytes: 0 },
   statements: [{ query: 'select 1', calls: 1200, totalMs: 90_000, meanMs: 75, rows: 1 }],
   tables: [table({}), table({ schema: 'billing', name: 'invoices', dead: 900, dataBytes: 4000, lastVacuum: '2026-12-01T10:00:00Z' })],
   unusedIndexes: [],
@@ -26,21 +23,20 @@ describe('what a person should see to', () => {
 
 describe('the numbers', () => {
   it('of a PostgreSQL database', () => {
-    expect(of(postgres)).toEqual({ 'Slowest queries': undefined, Tables: '2 · 77 MB', Connections: '12 of 100', 'Read from disk': '0.1%', 'Rolled back': '2%' })
+    expect(of(postgres)).toEqual({ 'Slowest queries': undefined, Tables: '2 · 77 MB' })
   })
   it('of a new one, that nobody asked anything yet', () => {
-    const none = { ...postgres, statements: null, tables: [], cache: { ...postgres.cache, hit: 0, read: 0, rollbacks: 0 } } as PGHealth
-    expect(of(none)).toEqual({ Tables: '0 · 77 MB', Connections: '12 of 100' })
+    const none = { ...postgres, statements: null, tables: [] } as PGHealth
+    expect(of(none)).toEqual({ Tables: '0 · 77 MB' })
     expect(factsOf(none).every((f) => !f.opens)).toBe(true)
   })
-  it('of MySQL and MongoDB, with those the server counts', () => {
-    const h = { engine: 'mysql', version: '9.7', uptimeSeconds: 1, sizeBytes: 2048, connections: { current: 3, max: 151 }, numbers: [{ label: 'Queries', value: '2/s', hint: 'since it started' }], objects: [], findings: [], long: [] } as EngineHealth
+  it('of MySQL and MongoDB, with those the server counts and no finding speaks of', () => {
+    const h = { engine: 'mysql', version: '9.7', uptimeSeconds: 1, sizeBytes: 2048, connections: { current: 3, max: 151 }, numbers: [{ label: 'Queries', value: '2/s', hint: 'since it started' }, { label: 'Most connections', value: '9 of 151' }, { label: 'Read from disk', value: '0.1%' }], objects: [], findings: [], long: [] } as EngineHealth
     expect(factsOf(h)).toEqual([
       { name: 'Tables', value: '0 · 2 KB', opens: undefined },
-      { name: 'Connections', value: '3 of 151' },
       { name: 'Queries', value: '2/s', hint: 'Since it started' },
     ])
-    expect(of({ ...h, engine: 'mongo', connections: { current: 6, max: 101_545 } } as EngineHealth)).toMatchObject({ Collections: '0 · 2 KB', Connections: '6' })
+    expect(of({ ...h, engine: 'mongo', numbers: [{ label: 'Cache', value: '1 MB of 256 MB' }] } as EngineHealth)).toEqual({ Collections: '0 · 2 KB' })
   })
   const redis = (over: Record<string, Record<string, string>> = {}) =>
     ({
@@ -49,14 +45,13 @@ describe('the numbers', () => {
       info: {
         memory: { used_memory: '1048576', maxmemory: '0', maxmemory_policy: 'noeviction' },
         keyspace: { db0: 'keys=954,expires=804,avg_ttl=20332370' },
-        stats: { keyspace_hits: '900', keyspace_misses: '100', instantaneous_ops_per_sec: '12' },
-        clients: { connected_clients: '3' },
+        stats: { instantaneous_ops_per_sec: '12' },
         persistence: { rdb_last_save_time: '0', aof_enabled: '1' },
         ...over,
       },
     }) as unknown as RedisHealth
   it('of Redis', () => {
-    expect(of(redis())).toEqual({ Memory: '1 MB', Keys: '954 · 804 expire', Clients: '3', Commands: '12/s', 'Hit rate': '90%', 'Last snapshot': 'Never', 'Append-only file': 'On' })
+    expect(of(redis())).toEqual({ Memory: '1 MB', Keys: '954 · 804 expire', Commands: '12/s', 'Last snapshot': 'Never', 'Append-only file': 'On' })
   })
   it('of Redis with a limit, several databases, or nothing in it', () => {
     const h = redis({ memory: { used_memory: '1048576', maxmemory: '2097152', maxmemory_policy: 'allkeys-lru' }, keyspace: { db0: 'keys=1,expires=0', db3: 'keys=2,expires=0' } })

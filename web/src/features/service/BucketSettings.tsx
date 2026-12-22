@@ -11,7 +11,7 @@ import { Input, Switch } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
-import { pluralize } from '@/lib/format'
+import { who } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { keys, useUpdateService } from '@/lib/queries'
 import type { BucketInfo } from '@/lib/types'
@@ -156,6 +156,3 @@ function KeysRow({ ctx }: { ctx: ServiceContext }) {
     </>
   )
 }
-
-/** "api", "api and web", "api, web and worker", "5 services". */
-const who = (names: string[]): string => (names.length > 3 ? pluralize(names.length, 'service') : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and '))

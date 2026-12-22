@@ -5,12 +5,13 @@ import { toast } from 'sonner'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { dayTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
-import { keys, useBackups, useCanvas, useCreateBackup, useProject, usePutConfig, useRecovery } from '@/lib/queries'
-import type { Backup, BackupConfig, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
+import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, usePutConfig, useRecovery } from '@/lib/queries'
+import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
+import { serves } from '@/lib/status'
 import { useIsProjectAdmin, useWorkspace } from '@/lib/workspace'
 import { normalize } from '../service/normalize'
 import { restoreFailure } from './reasons'
-import { imported, inSentence, isRunning, type Protection } from './words'
+import { imported, inSentence, isRunning, type Away, type Protection } from './words'
 
 /** What is backed up: a database, or the volume of an app. */
 export interface Subject {
@@ -23,8 +24,18 @@ export interface Subject {
   isVolume: boolean
   /** Backups are only made of what runs. */
   running: boolean
+  /** Its server does not answer. */
+  away?: Away
   /** Something changed that waits for a deploy. */
   markPending: () => void
+}
+
+/** Whether it runs now, or which server stopped answering: as the state of its service says (ADR 0101). */
+export function useRuns({ state, deployment }: CanvasService): Pick<Subject, 'running' | 'away'> {
+  const lost = state?.is === 'unknown'
+  const nodes = useNodes(lost ? 30_000 : false)
+  const node = lost ? nodes.data?.find((n) => n.id === deployment?.nodeId) : undefined
+  return { running: serves(state) && state?.is !== 'asleep', away: lost ? { server: node?.name ?? 'Its server', since: (node as ClusterNode | undefined)?.lastSeenAt ?? null } : undefined }
 }
 
 type Restore = NonNullable<RecoveryInfo['restore']>
@@ -212,6 +223,7 @@ export function useProtection(s: Subject) {
     drills: s.isVolume ? undefined : tests.data,
     config: s.config.backup,
     running: s.running,
+    away: s.away,
     asked: !!asked && !asked.base,
   }
   return {

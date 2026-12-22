@@ -10885,6 +10885,55 @@
         "x-servera-access": "member"
       }
     },
+    "/services/{serviceID}/use-instead": {
+      "post": {
+        "description": "Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment.",
+        "operationId": "useInstead",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repointed"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
     "/services/{serviceID}/variables": {
       "get": {
         "description": "",
@@ -25202,6 +25251,30 @@
         ],
         "type": "object"
       },
+      "Repointed": {
+        "properties": {
+          "services": {
+            "description": "The services whose variables lead to this database now.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shared": {
+            "description": "The shared variables that do.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "shared"
+        ],
+        "type": "object"
+      },
       "ResetBucketCredentialsResponse": {
         "properties": {
           "accessKeyId": {
@@ -26138,6 +26211,11 @@
             "type": "string"
           },
           "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "restoredFrom": {
+            "description": "The database it was made from by a restore to a moment.",
             "format": "uuid",
             "type": "string"
           },

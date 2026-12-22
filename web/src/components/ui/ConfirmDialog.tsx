@@ -1,6 +1,6 @@
 import * as RD from '@radix-ui/react-dialog'
 import { TriangleAlert } from 'lucide-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import { Button } from './Button'
@@ -44,6 +44,15 @@ export function ConfirmDialog({
 }) {
   const [typed, setTyped] = useState('')
   const before = useRef<HTMLElement | null>(null)
+  // It may become another question in its place, such as "without a backup?". That one is read anew, and
+  // the second half of a double click does not answer it.
+  const content = useRef<HTMLDivElement>(null)
+  const asked = useRef({ open, label: confirmLabel, at: 0 })
+  useEffect(() => {
+    const another = open && asked.current.open && asked.current.label !== confirmLabel
+    asked.current = { open, label: confirmLabel, at: another ? Date.now() : asked.current.at }
+    if (another) content.current?.focus()
+  }, [open, confirmLabel])
   const ok = !confirmText || typed === confirmText
   function change(o: boolean) {
     if (!o) setTyped('') // Cancel too: a dialog opened again asks for the name again
@@ -54,6 +63,7 @@ export function ConfirmDialog({
       <RD.Portal>
         <RD.Overlay className={overlayClass} />
         <RD.Content
+          ref={content}
           className={cn(
             'fixed top-[max(0.75rem,10dvh)] left-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-[440px] -translate-x-1/2 sm:top-[22vh] sm:w-[calc(100vw-2rem)]',
             sheetClass,
@@ -76,7 +86,7 @@ export function ConfirmDialog({
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (ok) onConfirm()
+              if (ok && Date.now() - asked.current.at > 600) onConfirm()
             }}
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">

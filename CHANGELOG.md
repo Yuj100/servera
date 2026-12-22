@@ -116,6 +116,8 @@ How to write an entry:
 - **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
   that is taken is refused now, for a new environment and for a renamed one.
 - The page of an offline server no longer lists what already runs on another.
+- **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
+  dialog says why and asks once more. The other databases are still backed up.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

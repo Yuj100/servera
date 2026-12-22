@@ -26,6 +26,9 @@ export function moments(points: MetricPoint[], measure: Measure): Moment[] {
   })
 }
 
+/** The measurement closest to a time. */
+export const nearest = (list: Moment[], t: number): Moment | undefined => list.reduce<Moment | undefined>((best, m) => (best && Math.abs(best.at - t) <= Math.abs(m.at - t) ? best : m), undefined)
+
 /** The line's pieces: a span in which nothing was measured stays empty. */
 export function pieces(list: Moment[], step: number): Moment[][] {
   const out: Moment[][] = []

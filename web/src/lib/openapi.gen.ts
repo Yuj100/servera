@@ -1567,7 +1567,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Returns 409 if the environment is the project's last or if a running database's final backup fails. Preview environments skip final backups. */
+        /** @description Makes a final backup of each running database, except in a preview. A failed backup prevents deletion and returns 409 final_backup_failed unless skipFinalBackup is true. Returns 409 also if the environment is the project's last. */
         delete: operations["deleteEnvironment"];
         options?: never;
         head?: never;
@@ -5073,6 +5073,8 @@ export interface components {
         DeleteEnvironmentRequest: {
             /** @description The environment's name, typed to confirm. */
             confirmName: string;
+            /** @description Delete even when a final backup fails (409 final_backup_failed). */
+            skipFinalBackup?: boolean;
         };
         DeleteProjectRequest: {
             /** @description The project's name, typed to confirm. */

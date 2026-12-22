@@ -1,15 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { withViewTransition } from '@/lib/motion'
 import { keys, useProjects } from '@/lib/queries'
 import type { Environment, Project } from '@/lib/types'
+import { DeleteDialog } from './DeleteDialog'
 import { whatStops } from './stops'
 
 interface Props {
@@ -82,7 +81,7 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
   const projects = useProjects().data
   const back = useWayBack(name)
   const del = useMutation({
-    mutationFn: () => api.deleteEnvironment(projectId, id, name),
+    mutationFn: (skipFinalBackup: boolean) => api.deleteEnvironment(projectId, id, name, skipFinalBackup),
     // The dialog shows a failure itself.
     meta: { silent: true },
     onSuccess: () => {
@@ -96,22 +95,18 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
     },
   })
   return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
+    <DeleteDialog
+      name={name}
       title={preview ? `Delete the Preview of #${preview.number}?` : `Delete ${name}?`}
       description={
         preview
           ? 'It stops and its data goes, without a backup. The pull request gets a new one when it is reopened.'
           : whatStops(projects, projectId, id) + back.says
       }
-      confirmLabel="Delete"
       confirmText={preview ? undefined : back.confirmText}
-      danger
-      loading={del.isPending}
-      onConfirm={() => del.mutate()}
-    >
-      {del.error && <ErrorState message={errorMessage(del.error)} />}
-    </ConfirmDialog>
+      del={del}
+      open={open}
+      onClose={onClose}
+    />
   )
 }

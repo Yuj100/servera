@@ -96,9 +96,9 @@ export function EmailAddress({ children }: { children: string }) {
 }
 
 /** What else can be done here, in words under the form. */
-export function QuietButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+export function QuietButton({ children, busy, onClick }: { children: ReactNode; /** It is under way. */ busy?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="rounded-xs px-1.5 py-1 text-body text-fg-muted transition-colors hover:text-fg">
+    <button type="button" aria-busy={busy || undefined} onClick={onClick} className="rounded-xs px-1.5 py-1 text-body text-fg-muted transition-colors hover:text-fg aria-busy:opacity-60">
       {children}
     </button>
   )

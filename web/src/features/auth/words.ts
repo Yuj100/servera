@@ -1,5 +1,6 @@
 import { AWAY, errorMessage, isApiError } from '@/lib/api'
 import { isAway, isOffline } from '@/lib/away'
+import { browserTrouble } from '@/lib/passkeys'
 
 export const MIN_PASSWORD = 12
 
@@ -37,6 +38,16 @@ export function troubleOf(err: unknown): Trouble {
   if (says('enter your name')) return { field: 'name', text: 'Enter your name.' }
   if (says('password')) return { field: 'password', text: `Use at least ${MIN_PASSWORD} characters.` }
   return { text: fullSentence(text) }
+}
+
+/** Why a passkey did not sign them in: in the server's words, or the browser's. */
+export function passkeyTrouble(err: unknown): string {
+  if (isAway(err)) return isOffline() ? OFFLINE : AWAY
+  if (!isApiError(err)) return browserTrouble(err) ?? fullSentence(errorMessage(err))
+  if (err.status === 429) return patience(err.message)
+  if (err.message.includes('disabled')) return 'This account is disabled. Ask your administrator.'
+  if (err.message.includes('identity provider')) return 'Only administrators sign in with a passkey here.'
+  return fullSentence(err.message)
 }
 
 const address = (pattern: RegExp) => (v: string) => (pattern.test(v.trim()) ? undefined : v.trim() ? 'This is not an email address.' : 'Enter your email.')

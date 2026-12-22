@@ -3,6 +3,7 @@
 import type { components, operations } from './openapi.gen'
 import { sentence } from './sentence'
 import type {
+  AccountPasskeys,
   AccountSecurity,
   GitConnection,
   Invitation,
@@ -57,6 +58,7 @@ import type {
   MoveResult,
   NodeJoin,
   Project,
+  Passkey,
   ProjectDetail,
   ProjectListItem,
   RailwayProject,
@@ -224,6 +226,14 @@ export const api = {
   login: (input: Schemas['LoginRequest']) =>
     request<Schemas['LoginResponse']>('POST', '/auth/login', { body: input }),
   loginTwoStep: (input: Schemas['LoginTwoStepRequest']) => request<User>('POST', '/auth/login/two-step', { body: input }),
+  // Passkeys (ADR 0111): signing in with one, and the account's own.
+  passkeyOptions: () => request<Schemas['PasskeyOptions']>('POST', '/auth/passkey/options'),
+  passkeyLogin: (input: Schemas['PasskeyLoginRequest']) => request<User>('POST', '/auth/passkey/login', { body: input }),
+  passkeys: () => request<AccountPasskeys>('GET', '/account/passkeys'),
+  passkeyAddOptions: (input: Schemas['PasskeyConfirm']) => request<Schemas['PasskeyOptions']>('POST', '/account/passkeys/options', { body: input }),
+  addPasskey: (input: Schemas['AddPasskeyRequest']) => request<Passkey>('POST', '/account/passkeys', { body: input }),
+  renamePasskey: (id: UUID, name: string) => request<Passkey>('PATCH', `/account/passkeys/${id}`, { body: { name } satisfies Schemas['RenamePasskeyRequest'] }),
+  removePasskey: (id: UUID, input: Schemas['RemovePasskeyRequest']) => request<void>('DELETE', `/account/passkeys/${id}`, { body: input }),
   accountSecurity: () => request<AccountSecurity>('GET', '/me/security'),
   changePassword: (input: Schemas['ChangePasswordRequest']) => request<void>('POST', '/me/password', { body: input }),
   twoStepSetup: () => request<TwoStepSetup>('POST', '/me/two-step/setup'),

@@ -34,6 +34,15 @@ describe('auditSentence', () => {
     expect(says('signin.provider.delete', undefined, { id: 'p1' })).toBe('removed a way to sign in')
   })
 
+  it('says how a session began, and what became of a passkey', () => {
+    expect(says('auth.login', undefined, { ip: '203.0.113.7' })).toBe('signed in')
+    expect(says('auth.login', undefined, { ip: '203.0.113.7', passkey: '1Password' })).toBe('signed in with a passkey')
+    expect(auditDetails(entry('auth.login', { data: { passkey: '1Password' } })).facts).toEqual([['Passkey', '1Password']])
+    expect(says('auth.passkey.add', undefined, { passkey: '1Password' })).toBe('added the passkey 1Password')
+    expect(says('auth.passkey.remove', undefined, { passkey: '1Password' })).toBe('removed the passkey 1Password')
+    expect(says('auth.passkey.refused', undefined, { passkey: '1Password' })).toBe('was not let in with the passkey 1Password, which may have been copied')
+  })
+
   it('has words for what has no name, or no longer has one', () => {
     expect(says('volume.delete')).toBe('deleted a volume')
     expect(says('deployment.create')).toBe('deployed a deleted service')

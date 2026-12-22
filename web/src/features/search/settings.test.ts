@@ -76,6 +76,8 @@ test('offers what only an admin or an owner can do to them alone', () => {
   const you = (twoStep: boolean) => INSTALLATION.you!.filter((e) => mayDo(e, { twoStep })).map((e) => e.name)
   expect(you(true)).toContain('Recovery codes')
   expect(you(false)).not.toContain('Recovery codes')
+  expect(INSTALLATION.you!.filter((e) => mayDo(e, { passkeys: true })).map((e) => e.name)).toContain('Passkeys')
+  expect(you(true)).not.toContain('Passkeys')
 })
 
 test('calls everything what its own page calls it', () => {

@@ -10,8 +10,8 @@ export interface Entry {
   words: string
   /** What it is as good as called. */
   is?: string
-  /** Who has it: an admin of the workspace, its owner, whoever has a second step. Everyone, without it. */
-  needs?: 'admin' | 'owner' | 'two-step'
+  /** Who has it: an admin of the workspace, its owner, whoever has a second step, whoever is where passkeys work. Everyone, without it. */
+  needs?: 'admin' | 'owner' | 'two-step' | 'passkeys'
 }
 
 // ---- the installation -----------------------------------------------------------------------------
@@ -23,12 +23,15 @@ export interface Rights {
   role?: Role
   /** The person signs in with a second step. */
   twoStep?: boolean
+  /** Passkeys work at this address. */
+  passkeys?: boolean
 }
 
 /** Whether what an entry leads to is there for this person. */
-export function mayDo({ needs }: Entry, { role, twoStep }: Pick<Rights, 'role' | 'twoStep'>): boolean {
+export function mayDo({ needs }: Entry, { role, twoStep, passkeys }: Pick<Rights, 'role' | 'twoStep' | 'passkeys'>): boolean {
   if (needs === 'owner') return role === 'owner'
   if (needs === 'admin') return role === 'owner' || role === 'admin'
+  if (needs === 'passkeys') return !!passkeys
   return needs !== 'two-step' || !!twoStep
 }
 
@@ -58,6 +61,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Email', 'mail address'),
     e('Password', 'change password reset password'),
     e('Two-step sign-in', '2fa two factor mfa totp authenticator otp security'),
+    e('Passkeys', 'passkey webauthn fido fingerprint face touch id hello security key passwordless', { needs: 'passkeys' }),
     e('Recovery codes', 'two step backup codes', { needs: 'two-step' }),
     e('Where you are signed in', 'sessions browsers devices sign out everywhere'),
     e('Connect iPhone or Mac', 'apps ios ipad mobile phone pair qr'),

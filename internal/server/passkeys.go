@@ -556,11 +556,11 @@ func (s *Server) mayUsePassword(ctx context.Context, u *User) bool {
 // parsePasskeyAnswer reads what the browser answered.
 func parsePasskeyAnswer[T any](raw json.RawMessage, parse func([]byte) (*T, error)) (*T, error) {
 	if len(raw) == 0 || len(raw) > passkeyAnswerMax {
-		return nil, validationError{errors.New("credential is not a passkey's answer")}
+		return nil, validationError{errors.New("this is not a passkey's answer")}
 	}
 	out, err := parse(raw)
 	if err != nil {
-		return nil, validationError{errors.New("credential is not a passkey's answer")}
+		return nil, validationError{errors.New("this is not a passkey's answer")}
 	}
 	return out, nil
 }

@@ -97,7 +97,7 @@ func TestBackupsAreFollowedToTheirEnd(t *testing.T) {
 		{restore, "running gone", "", "Servera restarted"},
 		{"postgres pitr --to 10m", "running succeeded", "14:02 Postgres", ""},
 		{"backup drill", "gone running succeeded", "restored 3 tables", ""},
-		{"backup drill", "running gone", "", "Servera restarted"},
+		{"backup drill", "running gone", "", "broken off"},
 	} {
 		b := &backups{states: strings.Fields(c.states)}
 		srv := httptest.NewServer(b)

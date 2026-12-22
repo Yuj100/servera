@@ -83,7 +83,9 @@ test('tells for three days why one failed, and that nothing changed', () => {
     after: 'The database runs as before.',
   })
   expect(failed('Servera restarted during the rebuild; the database runs as before')).toMatchObject({ text: 'The upgrade failed 3 hr ago: Servera restarted during the rebuild; the database runs as before.' })
-  // It does not run: what it says has to stand alone.
+  // It takes no writes yet, or does not run: what it says has to stand alone.
+  const readOnly = rebuild({ status: 'failed', step: '', detail: 'agent disconnected; the database takes no writes until it can be reached', finishedAt: ago(3) }, { readOnly: 'agent disconnected' })
+  expect(rebuildState(readOnly, NOW)).toMatchObject({ text: expect.stringMatching(/takes no writes until it can be reached\.$/), after: undefined })
   expect(failed('the rebuilt database did not start (x), and going back failed too (y): deploy the database to retry')).toMatchObject({ text: expect.stringMatching(/to retry\.$/) })
   expect(failed('x', 80)).toBeUndefined()
 })

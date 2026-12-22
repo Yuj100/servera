@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,6 +50,9 @@ type rebuildDoc struct {
 	Tables    int                    `json:"tables"`
 	Rows      int64                  `json:"rows"`
 	Counts    []protocol.ImportCount `json:"counts,omitempty"`
+	// ReadOnly is set when the rebuild, or going back, ended with the old data still read-only: what the
+	// detail says once it takes writes again.
+	ReadOnly string `json:"readOnly,omitempty" description:"Set while the old data takes no writes although the rebuild failed: why it failed."`
 	// Writes are the rows written since the switch, known when a Put Back is asked for.
 	Deployment *uuid.UUID `json:"deployment,omitempty"`
 }
@@ -95,9 +99,13 @@ func (s *Store) UpdateRebuild(ctx context.Context, rb Rebuild) error {
 	raw, _ := json.Marshal(rb.Doc)
 	_, err := s.db.Exec(ctx, `UPDATE rebuilds SET status=$2, step=$3, detail=$4, doc=$5, updated_at=now(),
 		switched_at=CASE WHEN $2='switched' AND switched_at IS NULL THEN now() ELSE switched_at END,
-		finished_at=CASE WHEN $2 IN ('failed','rolled-back','finished') THEN now() ELSE finished_at END
+		finished_at=CASE WHEN $2 IN ('failed','rolled-back','finished') THEN coalesce(finished_at, now()) ELSE finished_at END
 		WHERE id=$1`, rb.ID, rb.Status, rb.Step, rb.Detail, raw)
 	return err
+}
+
+func (s *Store) GetRebuild(ctx context.Context, id uuid.UUID) (Rebuild, error) {
+	return scanRebuild(s.db.QueryRow(ctx, `SELECT `+rebuildCols+` FROM rebuilds WHERE id=$1`, id))
 }
 
 // LatestRebuild is a database's newest rebuild.
@@ -150,9 +158,11 @@ func (s *Store) SwitchedRebuilds(ctx context.Context, envID uuid.UUID) map[uuid.
 	return out
 }
 
-// RebuildsByStatus lists the rebuilds in a status, every database.
-func (s *Store) RebuildsByStatus(ctx context.Context, status string) ([]Rebuild, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+rebuildCols+` FROM rebuilds WHERE status=$1 ORDER BY created_at`, status)
+// UnsettledRebuilds lists the rebuilds that are on their way, or ended without the old data taking
+// writes again, every database.
+func (s *Store) UnsettledRebuilds(ctx context.Context) ([]Rebuild, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+rebuildCols+` FROM rebuilds
+		WHERE status='running' OR (status='switched' AND step<>'') OR doc->>'readOnly'<>'' ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +365,10 @@ func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequ
 	if info.Rebuild != nil && (info.Rebuild.Status == "running" || info.Rebuild.Status == "switched") {
 		return Rebuild{}, conflictError{errors.New("this database has a rebuild that is not finished: finish it, or put the old data back, first")}
 	}
+	if info.Rebuild != nil && info.Rebuild.Doc.ReadOnly != "" {
+		// What makes it writable again would do so in the middle of the new copy.
+		return Rebuild{}, conflictError{errors.New("the last rebuild of this database is still being undone: try again in a minute")}
+	}
 	in.Image = strings.TrimSpace(in.Image)
 	var custom *protocol.PGProbeResult
 	if in.Image != "" {
@@ -478,13 +492,7 @@ func (s *Server) runRebuild(rb Rebuild, t dbTarget, by *uuid.UUID) {
 		rb.Step = st
 		_ = s.store.UpdateRebuild(ctx, rb)
 	}
-	fail := func(err error) {
-		s.log.Warn("database rebuild failed", "service", t.sv.Name, "err", err)
-		s.pgWritable(ctx, &t)
-		rb.Status, rb.Detail = "failed", err.Error()
-		_ = s.store.UpdateRebuild(context.WithoutCancel(ctx), rb)
-		s.emitRebuild(EventRebuildFailed, rb, "the rebuild failed and the database runs as before: "+err.Error())
-	}
+	fail := func(err error) { s.failRebuild(ctx, rb, err.Error()) }
 
 	step("read-only")
 	if err := s.pgReadOnly(ctx, &t); err != nil {
@@ -530,7 +538,6 @@ func (s *Server) runRebuild(rb Rebuild, t dbTarget, by *uuid.UUID) {
 		}
 	}
 	if len(bad) > 0 {
-		s.pgRemoveDir(ctx, &t, rb.Doc.ToPGData)
 		if len(bad) > 5 {
 			bad = append(bad[:5], fmt.Sprintf("and %d more", len(bad)-5))
 		}
@@ -542,20 +549,156 @@ func (s *Server) runRebuild(rb Rebuild, t dbTarget, by *uuid.UUID) {
 	if err := s.switchCluster(ctx, &t, rb.Doc, true, by, "rebuild"); err != nil {
 		// The new cluster did not come up: back onto the previous one.
 		s.log.Warn("switching to the rebuilt cluster failed; back to the previous one", "service", t.sv.Name, "err", err)
-		if berr := s.switchCluster(ctx, &t, rb.Doc, false, by, "rebuild"); berr != nil {
-			rb.Status, rb.Detail = "failed", fmt.Sprintf("the rebuilt database did not start (%v), and going back failed too (%v): deploy the database to retry", err, berr)
-			_ = s.store.UpdateRebuild(context.WithoutCancel(ctx), rb)
-			return
-		}
-		s.pgRemoveDir(ctx, &t, rb.Doc.ToPGData)
-		fail(fmt.Errorf("the rebuilt database did not start: %w", err))
+		s.unswitch(ctx, rb, &t, by, "switching to the copy failed: "+err.Error())
 		return
 	}
+	s.rebuilt(ctx, rb, t)
+}
+
+// rebuilt ends a rebuild whose database runs on the copy.
+func (s *Server) rebuilt(ctx context.Context, rb Rebuild, t dbTarget) {
 	rb.Status, rb.Step, rb.Detail = "switched", "", ""
 	rb.Doc.Deployment = &t.dep.ID
 	_ = s.store.UpdateRebuild(ctx, rb)
 	s.emitRebuild(EventRebuildSwitched, rb, fmt.Sprintf("runs PostgreSQL %s on the rebuilt data: %d tables, %d rows verified", rb.Doc.ToMajor, rb.Doc.Tables, rb.Doc.Rows))
 	s.afterSwitch(ctx, t, rb.Doc)
+}
+
+// unswitch runs the database on the previous cluster again after a switch that did not succeed.
+func (s *Server) unswitch(ctx context.Context, rb Rebuild, t *dbTarget, by *uuid.UUID, why string) {
+	ctx = context.WithoutCancel(ctx)
+	if err := s.switchCluster(ctx, t, rb.Doc, false, by, "rebuild"); err != nil {
+		rb.Status, rb.Doc.ReadOnly = "failed", why
+		rb.Detail = fmt.Sprintf("%s, and going back failed too (%v): deploy the database to retry", why, err)
+		_ = s.store.UpdateRebuild(ctx, rb)
+		s.emitRebuild(EventRebuildFailed, rb, "the rebuild failed: "+rb.Detail)
+		s.untilWritable(ctx, rb)
+		return
+	}
+	s.failRebuild(ctx, rb, why)
+}
+
+// rebuildPatience is how long a failed rebuild tries to make its database writable before it says
+// that it is not: an agent that restarted, or a lost connection, is back within seconds.
+var (
+	rebuildPatience = time.Minute
+	rebuildRetry    = 3 * time.Second
+)
+
+// failRebuild ends a rebuild whose database runs on the previous cluster. It was made read-only, which
+// outlasts restarts, and what broke the rebuild off can keep that from being undone just now: it is
+// tried until it is, and nothing else is said meanwhile.
+func (s *Server) failRebuild(ctx context.Context, rb Rebuild, why string) {
+	s.log.Warn("database rebuild failed", "service", rb.ServiceID, "err", why)
+	ctx = context.WithoutCancel(ctx)
+	err := s.undoReadOnly(ctx, rb, rebuildPatience)
+	rb.Status, rb.Detail = "failed", why
+	if err == nil {
+		_ = s.store.UpdateRebuild(ctx, rb)
+		s.emitRebuild(EventRebuildFailed, rb, "the rebuild failed and the database runs as before: "+why)
+		return
+	}
+	rb.Doc.ReadOnly = why
+	rb.Detail += "; the database takes no writes until it can be reached"
+	_ = s.store.UpdateRebuild(ctx, rb)
+	s.emitRebuild(EventRebuildFailed, rb, "the rebuild failed, and the database takes no writes until it can be reached: "+why)
+	s.untilWritable(ctx, rb)
+}
+
+// untilWritable waits until the previous cluster takes writes again, however long, and ends the rebuild.
+func (s *Server) untilWritable(ctx context.Context, rb Rebuild) {
+	if s.undoReadOnly(ctx, rb, 0) != nil {
+		return
+	}
+	rb.Detail, rb.Doc.ReadOnly = rb.Doc.ReadOnly, ""
+	if rb.Status == "switched" { // the deployment that going back waited for in vain came up after all
+		rb.Status, rb.Detail = "rolled-back", ""
+	}
+	_ = s.store.UpdateRebuild(ctx, rb)
+}
+
+// undoReadOnly makes the previous cluster writable, trying until the database answers on it, for as
+// long as patience says (0: for good). It fails when that ran out or the rebuild went another way.
+func (s *Server) undoReadOnly(ctx context.Context, rb Rebuild, patience time.Duration) error {
+	for began, said := time.Now(), ""; ; {
+		now, err := s.store.GetRebuild(ctx, rb.ID)
+		if errors.Is(err, ErrNotFound) || err == nil && rb.Status == "switched" && (now.Status != rb.Status || now.Step != rb.Step) {
+			return errors.New("the rebuild is over")
+		}
+		if err == nil {
+			err = s.previousWritable(ctx, rb)
+		}
+		if err == nil {
+			return nil
+		}
+		if err.Error() != said {
+			said = err.Error()
+			s.log.Warn("making the database writable again failed; trying again", "service", rb.ServiceID, "err", err)
+		}
+		if patience > 0 && time.Since(began) >= patience {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(rebuildRetry):
+		}
+	}
+}
+
+// previousWritable undoes, once, what a rebuild did to the previous cluster: it takes writes, its WAL is
+// back where it belongs, and the copy is gone. It fails while the database does not run on it.
+func (s *Server) previousWritable(ctx context.Context, rb Rebuild) error {
+	t, err := s.rebuildTarget(ctx, rb)
+	if err != nil {
+		return err
+	}
+	if t.dep.NodeID == nil {
+		return errors.New("the database does not run")
+	}
+	if on, err := s.runsOn(ctx, t.dep, rb.Doc.ToPGData); err != nil || on {
+		return cmp.Or(err, errors.New("the database runs on the copy"))
+	}
+	if err := s.pgWritable(ctx, t); err != nil {
+		return err
+	}
+	// Its own segments only, so nothing is overwritten.
+	merge := fmt.Sprintf(`set -e; a=%[1]s; d=%[2]s; [ -d "$a" ] || exit 0; mkdir -p "$d/.shipped"
+for f in "$a"/.shipped/* "$a"/*; do [ -f "$f" ] || continue; case "$f" in */.shipped/*) t="$d/.shipped/${f##*/}";; *) t="$d/${f##*/}";; esac; [ -e "$t" ] || mv "$f" "$t"; done
+chown -R postgres:postgres "$d"; rm -rf "$a"`, rb.Doc.Archive, walArchiveDir)
+	res, err := s.dbExec(ctx, t, []string{"sh", "-c", merge}, nil, "", 10*time.Minute)
+	if cutOff(err) {
+		return err
+	}
+	if err != nil || res.ExitCode != 0 {
+		s.log.Warn("putting the WAL archive back failed", "service", t.sv.Name, "err", err, "stderr", resStderr(res))
+	}
+	s.pgRemoveDir(ctx, t, rb.Doc.ToPGData)
+	s.pgRemoveDir(ctx, t, rb.Doc.Archive+"-rolled-back")
+	return nil
+}
+
+// rebuildTarget is a rebuild's database with the deployment it runs now, if any.
+func (s *Server) rebuildTarget(ctx context.Context, rb Rebuild) (*dbTarget, error) {
+	sv, err := s.store.GetService(ctx, rb.ServiceID)
+	if err != nil {
+		return nil, err
+	}
+	env, err := s.store.GetEnvironment(ctx, rb.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	t := &dbTarget{sv: sv, env: env, engine: "postgres"}
+	if t.dep, err = s.store.ActiveDeployment(ctx, sv.ID, env.ID); err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	return t, nil
+}
+
+// runsOn says whether a deployment's data directory is dir.
+func (s *Server) runsOn(ctx context.Context, dep Deployment, dir string) (bool, error) {
+	env, err := s.store.DeploymentEnv(ctx, dep.ID)
+	return env["PGDATA"] == dir, err
 }
 
 // afterSwitch starts the new cluster's recovery chain: the previous cluster's last WAL goes
@@ -592,11 +735,32 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 	if !toNew {
 		aside = doc.Archive + "-rolled-back"
 	}
-	if cur, err := s.store.ActiveDeployment(ctx, t.sv.ID, t.env.ID); err == nil && cur.NodeID != nil {
+	for {
+		cur, err := s.store.ActiveDeployment(ctx, t.sv.ID, t.env.ID)
+		if err != nil || cur.NodeID == nil {
+			break
+		}
 		t.dep = cur
-		mv := fmt.Sprintf(`[ ! -d %[1]s ] || { rm -rf %[2]s && mv %[1]s %[2]s; }`, walArchiveDir, aside)
-		if res, err := s.dbExec(ctx, t, []string{"sh", "-c", mv}, nil, "", time.Minute); err != nil || res.ExitCode != 0 {
+		// Asked twice when the answer was lost: what the first time moved is added to.
+		mv := fmt.Sprintf(`[ ! -d %[1]s ] || if [ -d %[2]s ]; then cp -a %[1]s/. %[2]s/ && rm -rf %[1]s; else mv %[1]s %[2]s; fi`, walArchiveDir, aside)
+		if !toNew {
+			if on, err := s.runsOn(ctx, cur, doc.ToPGData); err == nil && (!on || cur.Status == StatusCrashed) {
+				break // it never left the previous cluster, whose archive this is, or nothing runs to ask
+			}
+			mv = fmt.Sprintf(`[ ! -d %[1]s ] || { rm -rf %[2]s && mv %[1]s %[2]s; }`, walArchiveDir, aside)
+		}
+		res, err := s.dbExec(ctx, t, []string{"sh", "-c", mv}, nil, "", time.Minute)
+		if err == nil && res.ExitCode == 0 {
+			break
+		}
+		if !cutOff(err) {
 			return fmt.Errorf("could not move the WAL archive aside: %v %s", err, resStderr(res))
+		}
+		// Its data is on that server and nowhere else: the switch goes on when it is back.
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("could not move the WAL archive aside: %w", err)
+		case <-time.After(rebuildRetry):
 		}
 	}
 	if _, err := s.store.ChangeInstanceConfig(ctx, t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
@@ -630,17 +794,6 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 		return errors.New("the database has no running deployment")
 	}
 	t.dep = cur
-	if !toNew {
-		// The previous cluster was left read-only, and its WAL waits aside: back where it belongs
-		// (its own segments only, so nothing is overwritten).
-		s.pgWritable(ctx, t)
-		merge := fmt.Sprintf(`set -e; a=%[1]s; d=%[2]s; [ -d "$a" ] || exit 0; mkdir -p "$d/.shipped"
-for f in "$a"/.shipped/* "$a"/*; do [ -f "$f" ] || continue; case "$f" in */.shipped/*) t="$d/.shipped/${f##*/}";; *) t="$d/${f##*/}";; esac; [ -e "$t" ] || mv "$f" "$t"; done
-chown -R postgres:postgres "$d"; rm -rf "$a"`, doc.Archive, walArchiveDir)
-		if res, err := s.dbExec(ctx, t, []string{"sh", "-c", merge}, nil, "", 10*time.Minute); err != nil || res.ExitCode != 0 {
-			s.log.Warn("putting the WAL archive back failed", "service", t.sv.Name, "err", err, "stderr", resStderr(res))
-		}
-	}
 	return nil
 }
 
@@ -657,6 +810,9 @@ func (s *Server) waitDeployment(ctx context.Context, id uuid.UUID, limit time.Du
 	for {
 		d, err := s.store.GetDeployment(ctx, id)
 		if err == nil {
+			if strings.HasPrefix(d.StatusDetail, waitingForServer) {
+				deadline = time.Now().Add(limit) // it starts once its server is back
+			}
 			switch {
 			case d.Status == StatusActive:
 				return nil
@@ -689,11 +845,10 @@ SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE pid <> pg_ba
 }
 
 // pgWritable undoes pgReadOnly.
-func (s *Server) pgWritable(ctx context.Context, t *dbTarget) {
-	if _, _, err := s.pgRun(context.WithoutCancel(ctx), t, `ALTER SYSTEM RESET default_transaction_read_only;
-SELECT pg_reload_conf();`, time.Minute); err != nil {
-		s.log.Warn("making the database writable again failed", "service", t.sv.Name, "err", err)
-	}
+func (s *Server) pgWritable(ctx context.Context, t *dbTarget) error {
+	_, _, err := s.pgRun(ctx, t, `ALTER SYSTEM RESET default_transaction_read_only;
+SELECT pg_reload_conf();`, time.Minute)
+	return err
 }
 
 // pgRemoveDir removes a data directory that no cluster runs on (a failed copy, a rolled-back or
@@ -717,28 +872,33 @@ func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rb, err := s.store.LatestRebuild(r.Context(), t.sv.ID, t.env.ID)
-	if err != nil || rb.Status != "switched" {
+	if err != nil || rb.Status != "switched" || rb.Step != "" {
 		s.fail(w, conflictError{errors.New("there is no old data to put back")})
 		return
 	}
 	uid := principal(r.Context()).UserID
 	s.audit(r, &t.sv.ProjectID, "database.rebuild.rollback", "service", &t.sv.ID, nil)
-	rb.Step = "rolling-back"
+	rb.Step, rb.Doc.ReadOnly = "rolling-back", ""
 	_ = s.store.UpdateRebuild(r.Context(), rb)
-	go func(t dbTarget) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-		defer cancel()
-		if err := s.switchCluster(ctx, &t, rb.Doc, false, &uid, "rollback"); err != nil {
-			rb.Step, rb.Detail = "", "Going back failed: "+err.Error()
-			_ = s.store.UpdateRebuild(ctx, rb)
-			return
-		}
-		s.pgRemoveDir(ctx, &t, rb.Doc.ToPGData)
-		s.pgRemoveDir(ctx, &t, rb.Doc.Archive+"-rolled-back")
-		rb.Status, rb.Step, rb.Detail = "rolled-back", "", ""
-		_ = s.store.UpdateRebuild(ctx, rb)
-	}(*t)
+	go s.putBack(context.Background(), rb, *t, &uid)
 	writeJSON(w, http.StatusAccepted, rb)
+}
+
+// putBack runs the database on the previous cluster again. Done twice, after a restart of Servera in the
+// middle of it, it comes to the same.
+func (s *Server) putBack(ctx context.Context, rb Rebuild, t dbTarget, by *uuid.UUID) {
+	if err := s.switchCluster(ctx, &t, rb.Doc, false, by, "rollback"); err != nil {
+		rb.Step, rb.Detail = "", "Going back failed: "+err.Error()
+		rb.Doc.ReadOnly = rb.Detail
+		_ = s.store.UpdateRebuild(ctx, rb)
+		s.untilWritable(ctx, rb)
+		return
+	}
+	if s.undoReadOnly(ctx, rb, 0) != nil {
+		return
+	}
+	rb.Status, rb.Step, rb.Detail = "rolled-back", "", ""
+	_ = s.store.UpdateRebuild(ctx, rb)
 }
 
 // POST /services/{id}/database/rebuild/finish
@@ -800,37 +960,71 @@ func (s *Server) dbUpdateImage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dbUpdateImageResponse{Image: info.UpdateImage})
 }
 
-// recoverRebuilds runs at start: a rebuild that was copying when the server stopped did not
-// switch, so its database is made writable again and the half-written directory removed. A
-// rebuild started by this process (after started) is running and is left alone.
+// recoverRebuilds runs at start: what a restart broke off is brought to its end, each rebuild on its own,
+// since one can wait for its server. One that this process works on (touched after started) is left alone.
 func (s *Server) recoverRebuilds(ctx context.Context, started time.Time) {
-	rbs, err := s.store.RebuildsByStatus(ctx, "running")
+	rbs, err := s.store.UnsettledRebuilds(ctx)
 	if err != nil {
+		s.log.Error("read the rebuilds a restart broke off", "err", err)
 		return
 	}
 	for _, rb := range rbs {
-		if !rb.CreatedAt.Before(started) {
-			continue
+		if rb.UpdatedAt.Before(started) {
+			go s.recoverRebuild(ctx, rb)
 		}
-		sv, err := s.store.GetService(ctx, rb.ServiceID)
-		if err != nil {
-			continue
+	}
+}
+
+func (s *Server) recoverRebuild(ctx context.Context, rb Rebuild) {
+	const why = "Servera restarted during the rebuild"
+	switching := rb.Status == "running" && rb.Step == "switching"
+	switch {
+	case rb.Doc.ReadOnly != "":
+		s.untilWritable(ctx, rb)
+		return
+	case rb.Status == "running" && !switching: // it did not switch
+		s.failRebuild(ctx, rb, why)
+		return
+	}
+	t, onCopy, err := s.settledTarget(ctx, rb)
+	switch {
+	case err != nil:
+	case !switching:
+		s.putBack(ctx, rb, *t, nil)
+	case onCopy && t.dep.Status == StatusActive:
+		s.rebuilt(ctx, rb, *t)
+	default:
+		s.unswitch(ctx, rb, t, nil, why)
+	}
+}
+
+// settledTarget waits for the deployment that was on its way, which goes on by itself after a restart,
+// and says where the database runs then. It fails when the rebuild is gone, or Servera stops.
+func (s *Server) settledTarget(ctx context.Context, rb Rebuild) (t *dbTarget, onCopy bool, err error) {
+	for {
+		if _, err := s.store.GetRebuild(ctx, rb.ID); errors.Is(err, ErrNotFound) {
+			return nil, false, err
 		}
-		env, err := s.store.GetEnvironment(ctx, rb.EnvironmentID)
-		if err != nil {
-			continue
-		}
-		dep, err := s.store.ActiveDeployment(ctx, rb.ServiceID, rb.EnvironmentID)
-		if err == nil && dep.NodeID != nil {
-			t := &dbTarget{sv: sv, env: env, dep: dep, engine: "postgres"}
-			if dep.Image == rb.Doc.FromImage || rb.Step != "switching" {
-				s.pgWritable(ctx, t)
-				if rb.Step == "copying" || rb.Step == "verifying" {
-					s.pgRemoveDir(ctx, t, rb.Doc.ToPGData)
-				}
+		busy, err := s.store.deploymentUnderWay(ctx, rb.ServiceID, rb.EnvironmentID)
+		if err == nil && !busy {
+			if t, err = s.rebuildTarget(ctx, rb); err == nil && t.dep.NodeID != nil {
+				onCopy, err = s.runsOn(ctx, t.dep, rb.Doc.ToPGData)
+			}
+			if err == nil {
+				return t, onCopy, nil
 			}
 		}
-		rb.Status, rb.Detail = "failed", "Servera restarted during the rebuild; the database runs as before"
-		_ = s.store.UpdateRebuild(ctx, rb)
+		select {
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		case <-time.After(rebuildRetry):
+		}
 	}
+}
+
+// deploymentUnderWay says whether a service has a deployment that is queued, building or starting.
+func (s *Store) deploymentUnderWay(ctx context.Context, serviceID, envID uuid.UUID) (busy bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments WHERE service_id=$1 AND environment_id=$2 AND status `+sqlIn(inProgressStatuses())+`)`,
+		serviceID, envID).Scan(&busy)
+	return busy, err
 }

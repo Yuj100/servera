@@ -7950,6 +7950,8 @@ export interface components {
             fromPgdata: string;
             fromPrefix: string;
             fromVersion: string;
+            /** @description Set while the old data takes no writes although the rebuild failed: why it failed. */
+            readOnly?: string;
             /** Format: int64 */
             rows: number;
             /** Format: int64 */

@@ -96,16 +96,9 @@ func (s *Server) restoreDrill(ctx context.Context, id, serviceID, envID uuid.UUI
 	if engine == "" {
 		return RestoreDrill{}, errors.New("test restores are for databases")
 	}
-	var backup *Backup
-	bs, err := s.store.ListBackups(ctx, serviceID, envID)
+	backup, err := s.drillBackup(ctx, serviceID, envID)
 	if err != nil {
 		return RestoreDrill{}, err
-	}
-	for i := range bs {
-		if bs[i].Kind == "logical" && bs[i].Status == "succeeded" {
-			backup = &bs[i]
-			break
-		}
 	}
 	d := RestoreDrill{ID: id, ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, Status: "running", StartedAt: time.Now().UTC()}
 	if backup != nil {
@@ -116,6 +109,13 @@ func (s *Server) restoreDrill(ctx context.Context, id, serviceID, envID uuid.UUI
 		return d, err
 	}
 	res, derr := s.drill(ctx, sv, envID, engine, backup)
+	if cutOff(derr) || errors.Is(derr, errDrillUnreachable) {
+		// Nothing was tested, so nothing failed: the next one is due as if this had not been.
+		if _, err := s.store.db.Exec(context.WithoutCancel(ctx), `DELETE FROM restore_drills WHERE id=$1`, d.ID); err != nil {
+			s.log.Error("remove a restore drill that was broken off", "err", err)
+		}
+		return RestoreDrill{}, fmt.Errorf("the test restore was broken off, test it again: %w", derr)
+	}
 	now := time.Now().UTC()
 	d.FinishedAt = &now
 	if derr != nil {
@@ -135,25 +135,42 @@ func (s *Server) restoreDrill(ctx context.Context, id, serviceID, envID uuid.UUI
 	return d, derr
 }
 
+// drillBackup is the backup a test restore takes: the newest good one, nil when there is none.
+func (s *Server) drillBackup(ctx context.Context, serviceID, envID uuid.UUID) (*Backup, error) {
+	bs, err := s.store.ListBackups(ctx, serviceID, envID)
+	for i := range bs {
+		if bs[i].Kind == "logical" && bs[i].Status == "succeeded" {
+			return &bs[i], err
+		}
+	}
+	return nil, err
+}
+
+var errDrillUnreachable = errors.New("the server holding the backup is offline, and no copy of it is kept elsewhere")
+
+// drillNode picks the server a backup is tested on: the one holding the file, or any online one when
+// the off-site copy can be used.
+func (s *Server) drillNode(b Backup, ref *protocol.OffsiteRef) (uuid.UUID, error) {
+	if b.NodeID != nil && s.hub.Online(*b.NodeID) {
+		return *b.NodeID, nil
+	}
+	if ref == nil {
+		return uuid.Nil, errDrillUnreachable
+	}
+	if online := s.hub.OnlineNodes(); len(online) > 0 {
+		return online[0], nil
+	}
+	return uuid.Nil, ErrNodeOffline
+}
+
 func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine string, b *Backup) (*protocol.RestoreDrillResult, error) {
 	if b == nil {
 		return nil, errors.New("there is no successful backup to restore")
 	}
 	ref := s.offsiteRef(ctx, *b)
-	// Pick the node: the one holding the file, or any online node when the off-site copy
-	// can be used.
-	var nodeID uuid.UUID
-	switch {
-	case b.NodeID != nil && s.hub.Online(*b.NodeID):
-		nodeID = *b.NodeID
-	case ref != nil:
-		online := s.hub.OnlineNodes()
-		if len(online) == 0 {
-			return nil, errors.New("no server is online")
-		}
-		nodeID = online[0]
-	default:
-		return nil, errors.New("the server holding the backup is offline, and no copy of it is kept elsewhere")
+	nodeID, err := s.drillNode(*b, ref)
+	if err != nil {
+		return nil, err
 	}
 	image := ""
 	if dep, err := s.store.ActiveDeployment(ctx, sv.ID, envID); err == nil && dep.Image != "" {
@@ -167,7 +184,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	var res protocol.RestoreDrillResult
-	err := s.hub.RequestOK(ctx, nodeID, protocol.RequestRestoreDrill, protocol.RestoreDrillRequest{
+	err = s.hub.RequestOK(ctx, nodeID, protocol.RequestRestoreDrill, protocol.RestoreDrillRequest{
 		BackupID: b.ID.String(), Engine: engine, Image: image, Location: b.Location, SHA256: b.SHA256,
 		Offsite: ref, PreferOffsite: ref != nil, MemoryMB: 2048,
 	}, nil, &res)
@@ -256,6 +273,12 @@ func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
 	if engineOf(sv.Template) == "" {
 		writeError(w, http.StatusUnprocessableEntity, "test restores are for databases")
 		return
+	}
+	if b, err := s.drillBackup(r.Context(), sv.ID, env.ID); err == nil && b != nil {
+		if _, err := s.drillNode(*b, s.offsiteRef(r.Context(), *b)); err != nil {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 	}
 	run, err := s.beginRestoreDrill(sv.ID, env.ID, "manual")
 	if err != nil {

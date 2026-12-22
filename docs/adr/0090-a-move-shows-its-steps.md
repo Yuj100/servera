@@ -54,7 +54,8 @@ for the minutes of a move.
 ### 4. A restart in the middle
 
 At start, a move left `moving` goes on on the target when its data got there (the volume points at
-it), and otherwise fails and the service runs on its server again.
+it), and otherwise fails and the service runs on its server again. What starts it there waits for that
+server as long as it is away.
 
 ## Consequences
 

@@ -511,7 +511,11 @@ func (s *Server) runMove(sv Service, envID uuid.UUID, inst ServiceInstance, vol 
 	}
 	// Once it stopped, a move that cannot go on runs the service on its server again.
 	restart := func(why string) {
-		failed(why + "; it runs on " + src.Name + " again")
+		again := "; it runs on " + src.Name + " again"
+		if !s.hub.Online(src.ID) {
+			again += " once that server is back"
+		}
+		failed(why + again)
 		_, _ = s.enqueueDeployment(ctx, sv.ID, envID, "move-rollback", by)
 	}
 
@@ -693,8 +697,13 @@ func (s *Server) recoverMoves(ctx context.Context) {
 			s.queueMoved(ctx, sv, dep.EnvironmentID, dep)
 			continue
 		}
-		_ = s.store.SetDeploymentStatus(ctx, dep.ID, StatusFailed, "Servera restarted during the move; it runs on its server again")
-		if _, err := s.store.ActiveDeployment(ctx, dep.ServiceID, dep.EnvironmentID); err != nil {
+		_, err = s.store.ActiveDeployment(ctx, dep.ServiceID, dep.EnvironmentID)
+		now := "runs"
+		if err != nil {
+			now = "starts"
+		}
+		_ = s.store.SetDeploymentStatus(ctx, dep.ID, StatusFailed, "Servera restarted during the move; it "+now+" on its server again")
+		if err != nil {
 			_, _ = s.enqueueDeployment(ctx, dep.ServiceID, dep.EnvironmentID, "move-rollback", dep.TriggeredBy)
 		}
 	}

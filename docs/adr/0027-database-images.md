@@ -47,7 +47,9 @@ needs are different; the platform cannot be the reason one is not met.
    the new image, the data is copied into it (roles, owners and grants included) and verified by
    counting the rows of every table on both sides, and the service is switched to it. The previous
    directory and image stay until the person finishes the rebuild, so **Roll Back** is a restart.
-   Writes are refused only while the copy runs; reads keep working.
+   Writes are refused only while the copy runs; reads keep working. The setting that refuses them
+   outlasts restarts, so a rebuild that broke off is undone until the database has answered, also
+   after a restart of Servera, and until then it says that the database takes no writes.
    In practice: the new cluster always gets a directory of its own
    (`/var/lib/postgresql/<major>/rebuild-<id>`), because the official 18+ entrypoint refuses to
    initialise its default directory while another cluster's data is on the volume. Each cluster has

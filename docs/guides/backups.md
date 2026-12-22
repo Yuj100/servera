@@ -267,7 +267,8 @@ The databases themselves are never touched. The Backups page says when the last 
 Restores…** behind ⋯ lists what each found and runs one now, as do `servera backup drill` and
 `servera backup drills`, and the MCP tools `run-restore-drill` and `list-restore-drills`. One that fails
 leads the page in red and is sent to the project's webhooks as `backup.drill_failed`
-([alerts](alerts.md)).
+([alerts](alerts.md)). One that was broken off, because a server went away or Servera restarted, tested
+nothing: it is not listed, and a scheduled one is tried again within the hour.
 
 A test needs disk space for one restored copy while it runs, and fails when there is too little. It is
 limited to 2 GB of memory, and two run at a time per installation. Base backups (for point-in-time

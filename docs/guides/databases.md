@@ -81,7 +81,8 @@ off its steps; closed, the row goes on saying which one it is at.
    own on the same volume (`/var/lib/postgresql/<major>/rebuild-…`): roles with their passwords, every
    database with its owner, settings, grants, extensions and data.
 3. **Every table is counted on both sides.** If a count differs, or anything fails, the new directory
-   is removed and the database is writable again, as it was.
+   is removed and the database is writable again, as it was. When its server cannot be reached just
+   then, that happens as soon as it can, and Version says so until it has.
 4. **The database restarts on the new data** (a few seconds), and a base backup of the new cluster is
    taken right away, so point-in-time recovery covers it from the start.
 5. **The old data stays** until you **Finish…**: **Put Back…** restarts the database on it, as it was

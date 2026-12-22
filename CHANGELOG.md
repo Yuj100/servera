@@ -40,6 +40,8 @@ How to write an entry:
 - **Alerts can be edited**, and are named by what they watch for ("CPU above 80%") when you give them no
   name. A service's alerts say so when nobody would hear one: no webhook, no channel and no phone.
   ([guide](docs/guides/alerts.md))
+- **Another image for a database**, such as your own build with other extensions: in the menu of its
+  image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
 
 ### Changed
 

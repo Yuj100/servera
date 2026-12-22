@@ -82,11 +82,11 @@ it took and the body. It is there for a function that answers requests.
 
 - **Requests:** add a [domain](domains.md), or call it from another service on the private network
   as `http://<name>:8080`.
-- **Cron:** give it a schedule (Settings → Deploy → Cron, or start from the Cron job starter). Each
-  run calls `scheduled()` once, or runs the file's top level, then exits; a run that comes due while
-  the last one still runs is skipped ([cron jobs](cron-jobs.md)).
-- **Worker:** with Settings → Source → Runs set to **Always, as a worker** (`source.mode:
-  "worker"` in the API), the code runs and keeps running.
+- **Cron:** give it a schedule (Settings → Deploy → Advanced → **Cron schedule**, or start from the
+  Cron job starter). Each run calls `scheduled()` once, or runs the file's top level, then exits; a
+  run that comes due while the last one still runs is skipped ([cron jobs](cron-jobs.md)).
+- **Worker:** with Settings → Source → **Runs** set to **Always** (`source.mode: "worker"` in the
+  API), the code runs and keeps running.
 - **Invoke:** `servera functions invoke`, `POST /api/v1/services/{id}/invoke` and the MCP tool
   `invoke-function` send it one request without a domain.
 
@@ -126,7 +126,7 @@ from its private name alike:
 - when every running instance has as many requests as it takes, another starts, up to the maximum;
   requests beyond that wait for a free one.
 
-Settings → Source → **Scale to zero** turns it off (the function then runs like any service) or sets
+Settings → Scale → **Scale to zero** turns it off (the function then runs like any service). **Instances** tunes
 it: instances always running (0 lets it stop), the most it may run (3), requests one instance takes at
 once (50), when it pauses and stops, and how long one request may take (60 s, then 504). The
 Overview says what runs now (**Idle**, **1 instance**) and lists its last requests, with the ones

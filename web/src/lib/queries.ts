@@ -223,8 +223,13 @@ export const useSharedVariables = (projectId: UUID, envId: UUID) =>
 export const useDeployments = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.deployments(id, envId), queryFn: () => api.deployments(id, envId), refetchInterval: 3000 })
 
+/** A service's domains, read again while one is looked up or waits for its certificate. */
 export const useDomains = (id: UUID, envId: UUID) =>
-  useQuery({ queryKey: keys.domains(id, envId), queryFn: () => api.domains(id, envId) })
+  useQuery({
+    queryKey: keys.domains(id, envId),
+    queryFn: () => api.domains(id, envId),
+    refetchInterval: (q) => (q.state.data?.some((d) => d.dns.state === 'unchecked' || d.dns.state === 'ready') ? 4000 : false),
+  })
 export const useTCPProxies = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.tcpProxies(id, envId), queryFn: () => api.tcpProxies(id, envId) })
 
@@ -505,11 +510,13 @@ export function usePutPooling(serviceId: UUID, envId: UUID) {
   })
 }
 
-export function useUpdateService(projectId: UUID) {
+/** `silent`: the caller shows a failure itself, at the field. */
+export function useUpdateService(projectId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: UUID; name?: string; canvasX?: number; canvasY?: number }) =>
+    mutationFn: ({ id, ...input }: { id: UUID; name?: string; icon?: string; canvasX?: number; canvasY?: number }) =>
       api.updateService(id, input),
+    meta: { silent },
     onSuccess: (svc: Service) => {
       // Patch every cached canvas of this project so the new name/position shows at once.
       qc.setQueriesData<Canvas>({ queryKey: keys.projectCanvases(projectId) }, (old) =>

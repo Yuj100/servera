@@ -182,7 +182,8 @@ else: a compose file's URL and container registries never reach a private addres
 
 ## Monitors
 
-Dashboard: service → Settings → **Monitors**. CLI and MCP:
+Dashboard: service → Settings → **Alerts** → **Add Alert**; the ⋯ menu of an alert edits, pauses and
+deletes it. CLI and MCP:
 
 ```bash
 servera monitor add memory_percent --threshold 90 --for 10      # 10 minutes above 90%
@@ -200,7 +201,7 @@ MCP tools: `list-monitors`, `create-monitor`, `update-monitor`, `delete-monitor`
 |---|---|
 | `cpu_percent` | CPU in % of one core, summed over replicas |
 | `memory_mb` | memory in MB, summed over replicas |
-| `memory_percent` | memory in % of the limit (of the node's memory without a limit) |
+| `memory_percent` | memory in % of the limit (of the server's memory without a limit) |
 | `restarts` | container restarts within the window |
 | `http_error_rate` | % of responses that were 5xx within the window ([HTTP logs](http-logs.md)) |
 | `http_p95_ms` | 95th percentile response time within the window |
@@ -213,5 +214,9 @@ after two healthy checks in a row, which avoids flapping. When the service is no
 have no data and resolve. Monitor state survives control-plane restarts; the breach counters
 restart from zero.
 
-Monitors notify through the project's webhooks: add at least one webhook subscribed to
-`monitor.triggered`.
+A monitor without a name is called after what it watches for: "Memory above 90%".
+
+Monitors reach whatever hears of the project's events: a
+[notification channel](#notification-channels-and-platform-alerts), a [webhook](#webhooks) subscribed
+to `monitor.triggered`, and [phones](phones.md) that take alerts. While none of them does, Settings →
+Alerts says so.

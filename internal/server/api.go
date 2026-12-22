@@ -1729,7 +1729,7 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 	if cfg.Source.Type == model.SourceRepo && isChangeRef(cfg.Source.Branch) {
 		sha, err := s.store.ApprovedCommit(ctx, envID)
 		if err != nil || sha == "" {
-			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
+			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Settings → Environments")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
 	}

@@ -61,7 +61,7 @@ CLI), check the terminal's name, its address and when it asked, and choose **All
 an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
 sessions, containers). A paired phone approves it too: in the Servera app,
-**Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
+**Settings → You → Agents and Tokens → Approve a Sign-In**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
 
 An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
 <hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.

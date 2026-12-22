@@ -321,7 +321,7 @@ func (s *Server) sendChannel(ctx context.Context, c NotificationChannel, ev *Eve
 			return err
 		}
 		if !ok {
-			return errors.New("set up SMTP in Settings → Notifications first")
+			return errors.New("set up the email server in Settings → Notifications first")
 		}
 		subject := "[Servera] " + words.Cut(strings.SplitN(ev.Message, "\n", 2)[0], 120)
 		return sendMail(ctx, st, c.cfg.Email, subject, text+"\n\nEvent: "+ev.Type+"\nTime: "+ev.Timestamp.Format(time.RFC1123))

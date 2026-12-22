@@ -128,7 +128,7 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 		showErr(tui.Header("Log in to "+hostOf(base)) + "\n" +
 			"  " + tui.Muted.Render("Your code") + "   " + tui.Title.Render(start.UserCode) + "\n\n" +
 			"  " + tui.Muted.Render(how) + "\n" +
-			"  " + tui.Muted.Render("or in the Servera app on a paired phone (Settings → CLI Sign-in).") + "\n")
+			"  " + tui.Muted.Render("or in the Servera app: Settings → You → Agents and Tokens → Approve a Sign-In.") + "\n")
 		if !browserless {
 			openBrowser(start.VerifyURL)
 		}
@@ -139,7 +139,7 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 	} else {
 		fmt.Fprintf(os.Stderr, "Your login code: %s\n", bold(start.UserCode))
 		if browserless || !isTTY(os.Stdout) {
-			fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the login,\nor approve it in the Servera app on a paired phone (Settings → CLI Sign-in).\n", start.VerifyURL)
+			fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the sign-in,\nor approve it in the Servera app: Settings → You → Agents and Tokens → Approve a Sign-In.\n", start.VerifyURL)
 		} else {
 			fmt.Fprintf(os.Stderr, "Opening %s: enter the code above and approve the login.\n", start.VerifyURL)
 			openBrowser(start.VerifyURL)

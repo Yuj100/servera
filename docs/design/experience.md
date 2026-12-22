@@ -4,8 +4,8 @@ This document is the source of truth for how Servera looks, reads and behaves, i
 Mac app and the iPhone app. Every screen, control and sentence should be explainable from it. When
 the code and this document disagree, one of them is wrong.
 
-What each app does in its own way (menus, sheets, gestures) is in the apps' repository:
-`docs/mac-design.md` and `docs/iphone-design.md`. Everything not named there is the same.
+What the Mac and the iPhone app do in their own way (menus, sheets, gestures) is in the apps'
+repository, in `docs/design.md`. Everything not named there is the same.
 
 ## What Servera is to the person using it
 
@@ -119,8 +119,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
   and travels to the next. 1 to 9 choose them by the order they stand in.
 - **On the right, what is always at hand**, the same everywhere: Search (⌘K), Add (⇧⌘K), the state
   control, the account.
-- **On a phone** the places float at the foot of the window, where the thumb is, and an arrow stands
-  in the logo's place inside a service.
+- **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
+  home an arrow back stands in the logo's place.
 - **A page has no title of its own**: the bar names it.
 
 **Search** finds every project, service, page and setting, and does what can be done to them. It is
@@ -224,8 +224,9 @@ The level comes from the line itself, never from the stream it was written to. I
 by itself and stops while someone reads further up. Apps with a domain switch between **Output** and
 **Requests**; downloading is in the menu.
 
-**Variables** is a list of names and values; values are masked, a click shows one, references are
-chips. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
+**Variables** is a list of names and values; values are masked and a click shows one. A reference
+shows where it leads: the mark and name of the service it comes from, or the globe of the shared
+ones. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
 ones Servera provides are one folded row.
 
 **Settings** has the form of all settings (below). A field that was changed raises the pill of what

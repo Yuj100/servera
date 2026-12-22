@@ -48,6 +48,17 @@ How to write an entry:
 
 ### Changed
 
+- **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
+  card opens into its map, a service's card into its page, and Back, Escape or the name in the bar takes
+  you out again. One thin bar says where you are, everywhere; the rail and the panel beside the map are
+  gone. The Mac and the iPhone app have the same pages in the same words.
+- **Much less on every page.** What is well is quiet, a row says one thing and keeps the rest in its menu,
+  and nothing is said twice. Nothing you could do is gone: Search (⌘K) finds every setting and does
+  what can be done to a service.
+- **Settings has seven panes**, and a service's and a project's settings have the same form. A field saves
+  when you leave it. Old links lead to where things are now.
+- **One + starts everything** (⇧⌘K). It takes a repository's link, an image's name, a `docker run` line, a
+  Compose file or a word such as "wordpress".
 - A service that runs well says "Online" everywhere, as servers and projects do.
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its

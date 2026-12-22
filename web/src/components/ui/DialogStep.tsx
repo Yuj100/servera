@@ -8,14 +8,14 @@ const field = 'input:not([type=hidden]):not([disabled]):not([readonly]), textare
  */
 export function DialogStep({ step, children }: { step: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const height = useRef(0)
+  const size = useRef({ width: 0, height: 0 })
   const shown = useRef(step)
 
-  // Its height while a step is open, so that the next one starts from there.
+  // Its size while a step is open, so that the next one starts from there.
   useEffect(() => {
     const dialog = ref.current?.closest<HTMLElement>('[role=dialog]')
     if (!dialog) return
-    const seen = new ResizeObserver(() => (height.current = dialog.offsetHeight))
+    const seen = new ResizeObserver(() => (size.current = { width: dialog.offsetWidth, height: dialog.offsetHeight }))
     seen.observe(dialog)
     return () => seen.disconnect()
   }, [])
@@ -26,9 +26,11 @@ export function DialogStep({ step, children }: { step: string; children: ReactNo
     const dialog = ref.current?.closest<HTMLElement>('[role=dialog]')
     if (!dialog) return
     for (const a of dialog.getAnimations()) if (a.id === 'step') a.cancel()
-    const [from, to] = [height.current, dialog.offsetHeight]
-    if (from && from !== to && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      dialog.animate([{ height: `${from}px` }, { height: `${to}px` }], { id: 'step', duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+    const from = size.current
+    const to = { width: dialog.offsetWidth, height: dialog.offsetHeight }
+    if (from.height && (from.height !== to.height || from.width !== to.width) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const frame = ({ width, height }: typeof to) => ({ maxWidth: `${width}px`, height: `${height}px` })
+      dialog.animate([frame(from), frame(to)], { id: 'step', duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
     }
     ;(ref.current?.querySelector<HTMLElement>(field) ?? dialog).focus({ preventScroll: true })
   }, [step])

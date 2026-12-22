@@ -139,7 +139,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
                 </span>
                 <Input
                   id="domain-base"
-                  className="pl-6"
+                  className="pl-[22.5px]"
                   value={own.base}
                   placeholder={example.base}
                   spellCheck={false}

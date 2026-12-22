@@ -57,7 +57,7 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
         <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={secret} aria-invalid={!!create.error} onChange={(e) => setSecret(e.target.value)} />
       </Field>
       {workspaces.length > 1 && (
-        <Field label="Workspaces that may use it" className="-mb-2 gap-0.5">
+        <Field label="Workspaces that may use it" className="-mb-2">
           <PickList label="Workspaces that may use it">
             {workspaces.map((w) => (
               <Tick key={w.id} title={w.name} on={!off.includes(w.id)} onChange={(on) => setOff(on ? off.filter((x) => x !== w.id) : [...off, w.id])} />

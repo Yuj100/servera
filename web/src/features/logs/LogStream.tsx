@@ -66,8 +66,8 @@ export function LogStream({
   envId: string
   /** The one service it shows. */
   service?: { id: string; name: string }
-  /** The names of all of them, where it shows more than one. */
-  services: string[]
+  /** The names of all of them, where it shows more than one; the lines wait for them, for their column. */
+  services?: string[]
   /** Something here runs more than once. */
   replicas: boolean
   place: Place
@@ -103,7 +103,7 @@ export function LogStream({
   const lines = useMemo(() => records.map(lineOf), [records])
   const words = useMemo(() => wordsIn(view.feed.query.q), [view.feed])
   const showReplica = replicas && (service ? look.ownReplica : look.replica)
-  const longest = Math.max(4, ...services.map((s) => s.length))
+  const longest = Math.max(4, ...(services ?? []).map((s) => s.length))
   const columns = useMemo(
     () => [
       ...(!service && look.service ? [{ id: 'service', width: `${Math.min(longest, 20)}ch` } satisfies Column] : []),
@@ -115,11 +115,11 @@ export function LogStream({
   const attributes = useQuery({ queryKey: keys.logAttributes(projectId, envId), queryFn: () => api.logAttributes(projectId, envId), enabled: !service, staleTime: 60_000 })
   const vocabulary = useMemo(
     (): Vocabulary => ({
-      services: service ? [] : services,
+      services: services ?? [],
       fields: () => [...new Set([...(attributes.data?.attributes ?? []), ...fieldsIn(feed.get().lines)])].sort(),
       valuesOf: (field) => valuesIn(feed.get().lines, field),
     }),
-    [service, services, attributes.data, feed],
+    [services, attributes.data, feed],
   )
 
   const { from, until } = view.state
@@ -148,7 +148,7 @@ export function LogStream({
     return `${window.location.origin}${at}&log=${id}`
   }
 
-  const status = view.state.status
+  const status = !service && !services ? 'loading' : view.state.status
   return (
     <div className="relative flex h-full flex-col">
       <Toolbar
@@ -186,12 +186,12 @@ export function LogStream({
       </Toolbar>
 
       <div className="mt-5 h-15 shrink-0 px-5 sm:px-8">
-        {records.length > 0 && <Histogram bars={bars} what="line" onPick={(s) => go({ ...s, log: undefined }, true)} />}
+        {status === 'ready' && records.length > 0 && <Histogram bars={bars} what="line" onPick={(s) => go({ ...s, log: undefined }, true)} />}
       </div>
 
       <div className="mt-5 flex min-h-0 flex-1">
         {status === 'loading' ? (
-          <LineShapes />
+          <LineShapes stacked={columns.length > 0} />
         ) : status === 'failed' ? (
           <Failed error={view.state.error} onRetry={view.feed.retry} onClear={q ? () => go({ q: undefined }) : undefined} />
         ) : records.length === 0 ? (
@@ -248,13 +248,13 @@ export function LogStream({
   )
 }
 
-/** Lines on their way. */
-export function LineShapes() {
+/** Lines on their way. `stacked`: on a phone each has words of its own above it. */
+export function LineShapes({ stacked = false }: { stacked?: boolean }) {
   return (
     <div role="status" aria-label="Loading" className="flex-1 overflow-hidden px-5 animate-appear sm:px-8">
       {Array.from({ length: 12 }, (_, i) => (
-        <div key={i} className="flex h-6 items-center gap-4">
-          <Skeleton className="h-2.5 w-14 shrink-0" />
+        <div key={i} className={cn('flex h-6 items-center gap-4', stacked && 'max-sm:h-12 max-sm:flex-col max-sm:items-start max-sm:justify-center max-sm:gap-2.5')}>
+          <Skeleton className={cn('h-2.5 w-14 shrink-0', stacked && 'max-sm:w-24')} />
           <Skeleton className={cn('h-2.5 max-w-full', ['w-1/2', 'w-2/3', 'w-1/3', 'w-3/5'][i % 4])} />
         </div>
       ))}

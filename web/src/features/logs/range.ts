@@ -36,6 +36,13 @@ export function covers({ from, until }: Span, at: number, now = Date.now()): boo
 /** The spans the range control offers, as the server is asked for them. */
 export const PRESETS = RANGES.map((r) => ({ from: `${r.hours}h`, name: r.name }))
 
+/** What a menu of spans lists: the usual ones, and the one shown when it reaches back otherwise. */
+export function offered({ from }: Span): { from: string; name: string }[] {
+  if (!isBack(from)) return PRESETS
+  const usual = PRESETS.map((p) => (backMs(p.from) === backMs(from) ? { ...p, from } : p))
+  return usual.some((p) => p.from === from) ? usual : [...usual, { from, name: spanName({ from }) }].sort((a, b) => backMs(a.from) - backMs(b.from))
+}
+
 /** What a span is called on its control: "Last hour", "14:02 – 14:31", "20 Dec, 23:50 – 21 Dec, 00:10". */
 export function spanName({ from, until }: Span, now = Date.now()): string {
   const m = SPAN.exec(from)

@@ -140,16 +140,21 @@ export function replicaName(container: string): string {
   return i < 0 ? container : `#${i + 1}`
 }
 
-/** How a line stands to the one before it, as flags. */
+/** How a line stands to the one before it: these flags, and above them how many lines ago its second was said. */
 export type Mark = number
 /** It goes on from it: a stack trace, a printed object. */
 export const GOES_ON = 1
 /** It is an error, or part of one. */
 export const FAILS = 2
-/** It was written in the same second. */
+/** It was written in the same second, which a line a little above it says. */
 export const SAME_TIME = 4
-/** It was written at the same place. */
-export const SAME_PLACE = 8
+/** It was written by the same service. */
+export const SAME_SERVICE = 8
+/** It was written at the same place, which is one replica of a service. */
+export const SAME_PLACE = 16
+const AGO = 5
+/** A second that goes on for longer is said again every so many lines, so that the time is always in sight. */
+const AGAIN = 8
 
 /** How a line begins that goes on from any before it: blank, set in, closing what was opened, or a step of a stack trace. */
 const GOES = /^(\s*$|\s{2}|\t|[}\])]+[;,]?$|at |Caused by\b|\.{3} \d+ more|goroutine \d+ \[|created by |Stack trace:$|#\d+ (\S+\(\d+\)|\{main\})|During handling of the above |The above exception )/
@@ -165,6 +170,8 @@ function goesOn(l: Line, prev: Line | undefined): boolean {
   return GOES.test(l.text) || AFTER.some(([line, before]) => line.test(l.text) && before.test(prev.text))
 }
 
+const second = (l: Line) => Math.floor(Date.parse(l.ts) / 1000)
+
 /**
  * What a program writes in one breath over several lines arrives as lines of their own: the ones that
  * go on from the first share its red.
@@ -172,8 +179,17 @@ function goesOn(l: Line, prev: Line | undefined): boolean {
 export function markOf(l: Line, prev: Line | undefined, prevMark: Mark): Mark {
   const on = goesOn(l, prev)
   const fails = l.error || (on && !!(prevMark & FAILS))
-  const second = (x: Line | undefined) => (x ? Math.floor(Date.parse(x.ts) / 1000) : NaN)
-  return (on ? GOES_ON : 0) | (fails ? FAILS : 0) | (second(l) === second(prev) ? SAME_TIME : 0) | (l.place !== undefined && l.place === prev?.place ? SAME_PLACE : 0)
+  let ago = prev && second(l) === second(prev) ? (prevMark >> AGO) + 1 : 0
+  if (ago >= AGAIN && !on) ago = 0
+  const placed = l.place !== undefined && prev?.place !== undefined
+  return (
+    (on ? GOES_ON : 0) |
+    (fails ? FAILS : 0) |
+    (ago ? SAME_TIME : 0) |
+    (placed && l.cells?.service === prev.cells?.service ? SAME_SERVICE : 0) |
+    (placed && l.place === prev.place ? SAME_PLACE : 0) |
+    (ago << AGO)
+  )
 }
 
 /** The first and the last line of the message that the line at a place is part of. */
@@ -206,7 +222,7 @@ export interface Chunk {
   marks: Mark[]
 }
 
-const FULL = 64
+export const FULL = 64
 
 const dayOf = (ts: string) => new Date(ts).toDateString()
 

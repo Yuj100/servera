@@ -56,10 +56,10 @@ export function sourcesOf(status: GitHubStatus | undefined, servers: GitConnecti
 
 function installationTrouble(i: Installation): Source['trouble'] {
   if (!i.approved) return { text: 'Installed the app by itself, so it waits for your approval', tone: 'warning' }
-  if (i.missingPermissions?.length) return { text: 'The app may not show deployments on GitHub yet', tone: 'warning' }
+  if (i.missingPermissions?.length) return { text: 'The app cannot show deployments on GitHub yet', tone: 'warning' }
 }
 
-/** A reason from the server ("the token may not …") as a sentence of its own. */
+/** A reason from the server ("the token cannot …") as a sentence of its own. */
 const sentence = (reason: string) => `${reason[0].toUpperCase()}${reason.slice(1).replace(/\.$/, '')}.`
 
 /** A server's address as people say it; plain HTTP is worth the scheme. */

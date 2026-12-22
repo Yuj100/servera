@@ -24,7 +24,7 @@ export interface Says {
 export function Head({ says: s, action, menu }: { says: Says; action?: ReactNode; menu?: ReactNode }) {
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-      <h1 className="flex min-h-9 items-start gap-3.5 pr-2 text-heading leading-tight font-semibold tracking-[-0.025em] sm:pr-4">
+      <h2 className="flex min-h-9 items-start gap-3.5 pr-2 text-heading leading-tight font-semibold tracking-[-0.025em] sm:pr-4">
         {s.mark === 'done' ? (
           <DrawnCheck className="mt-[7.5px] -mr-1 -ml-1 size-5 shrink-0 text-success" />
         ) : (
@@ -36,7 +36,7 @@ export function Head({ says: s, action, menu }: { says: Says; action?: ReactNode
           </span>
           {s.aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{s.aside}</span>}
         </span>
-      </h1>
+      </h2>
       {action && <div className="col-span-full row-start-3 mt-5 pl-[26px] sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:mt-0 sm:pl-0">{action}</div>}
       {menu && (
         <MenuRoot>

@@ -32,14 +32,14 @@ describe('sourcesOf', () => {
   it('says what holds an account up', () => {
     const list = sourcesOf(
       status({ staticToken: true, installations: [installation(1, 'a', { approved: false, missingPermissions: ['checks'] }), installation(2, 'b', { missingPermissions: ['checks'] })] }),
-      [server({ hookError: 'the token may not add webhooks to acme/web' })],
+      [server({ hookError: 'the token cannot add webhooks to acme/web' })],
       [],
     )
     expect(list.map((s) => s.trouble?.text)).toEqual([
       'Installed the app by itself, so it waits for your approval',
-      'The app may not show deployments on GitHub yet',
+      'The app cannot show deployments on GitHub yet',
       undefined,
-      'The token may not add webhooks to acme/web. New commits are found within 30 seconds.',
+      'The token cannot add webhooks to acme/web. New commits are found within 30 seconds.',
     ])
   })
 })

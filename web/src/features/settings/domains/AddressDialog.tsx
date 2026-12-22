@@ -331,7 +331,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
             (m.renames > 0
               ? `${pluralize(m.renames, 'service address changes', 'service addresses change')} to ${m.renames === 1 ? 'a name' : 'names'} under *.${m.base}.`
               : `New services get their addresses under *.${m.base}.`),
-          'The old addresses keep answering until you retire them. Until then you can move back.',
+          'The old addresses keep answering until you retire them, and you can move back.',
         ].filter((s) => s !== false)}
       </Steps>
       {tellFirst && (

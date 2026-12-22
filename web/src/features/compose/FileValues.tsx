@@ -15,12 +15,14 @@ export function FileValues({
   variables,
   typed,
   onType,
+  onSubmit,
   asked,
   className,
 }: {
   variables: ComposeVariable[]
   typed: Record<string, string>
   onType: (name: string, value: string) => void
+  onSubmit: () => void
   /** The import was pressed: what is still empty says so. */
   asked: boolean
   className?: string
@@ -48,6 +50,7 @@ export function FileValues({
                 value={value}
                 placeholder={made ? 'Generated' : v.required ? 'Required' : v.default || 'Empty'}
                 onChange={(e) => onType(v.name, e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && onSubmit()}
                 aria-invalid={(asked && v.required && !made && !value.trim()) || undefined}
                 aria-required={v.required && !made}
                 autoComplete="off"

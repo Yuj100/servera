@@ -235,7 +235,8 @@ function Review({
       const added = remarks(res.plan).filter((r) => !known.has(r))
       if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
       void qc.invalidateQueries({ queryKey: keys.projects })
-      void navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
+      // Under way until the project is there, so that nothing is pressed again.
+      return navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
     },
     // The pill says a failure itself.
     meta: { silent: true },

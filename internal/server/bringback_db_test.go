@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -79,5 +80,83 @@ func TestStoppedServiceWaitsForItsServer(t *testing.T) {
 	back.Trigger = "manual"
 	if _, err := f.s.deployer.placeWaiting(ctx, back, &buildSlot{d: f.s.deployer}); !errors.Is(err, errNoNodeOnline) {
 		t.Errorf("one a person deployed: %v", err)
+	}
+}
+
+// What waits for a server that may never come back holds nothing else up: no update of Servera, and it ends
+// with its service.
+func TestWaitingForServerHoldsNothingUp(t *testing.T) {
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	dep := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, Trigger: "move-rollback"}
+	if err := f.store.CreateDeployment(ctx, &dep); err != nil {
+		t.Fatal(err)
+	}
+	dep, err := f.store.ClaimQueuedDeployment(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := func(want int) {
+		t.Helper()
+		if n, err := f.store.DeploysInProgress(ctx); err != nil || n != want {
+			t.Errorf("%d deployments in progress, %v; want %d", n, err, want)
+		}
+	}
+	busy(1)
+	ended := make(chan error, 1)
+	go func() {
+		_, err := f.s.deployer.placeWaiting(ctx, dep, &buildSlot{d: f.s.deployer})
+		ended <- err
+	}()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if d, err := f.store.GetDeployment(ctx, dep.ID); err == nil && d.StatusDetail == waitingForServer {
+			break
+		}
+	}
+	busy(0)
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-ended:
+		if !errors.Is(err, errOver) {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("its service is deleted, and it waits on")
+	}
+}
+
+type noStorage func(*http.Request)
+
+func (f noStorage) RoundTrip(r *http.Request) (*http.Response, error) {
+	f(r)
+	return nil, errors.New("no answer")
+}
+
+// Only waiting for a server has no end: what a bucket's deployment asks of the storage has one.
+func TestBucketDeploymentHasAnEnd(t *testing.T) {
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	asked, ends := false, false
+	f.s.cfg.StorageAdminToken = "test"
+	f.s.garage = &garageClient{url: "http://storage.test", token: "test", layoutOK: true, http: &http.Client{Transport: noStorage(func(r *http.Request) {
+		asked = true
+		_, ends = r.Context().Deadline()
+	})}}
+	sv, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "Uploads", Kind: "bucket", Template: bucketTemplate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep := Deployment{ServiceID: sv.ID, EnvironmentID: f.env.ID, Trigger: "manual"}
+	if err := f.store.CreateDeployment(ctx, &dep); err != nil {
+		t.Fatal(err)
+	}
+	if dep, err = f.store.ClaimQueuedDeployment(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	f.s.deployer.process(ctx, dep, &buildSlot{d: f.s.deployer})
+	if !asked || !ends {
+		t.Errorf("the storage was asked: %v, with an end: %v", asked, ends)
 	}
 }

@@ -649,9 +649,10 @@ func (s *Server) releaseByVersion(ctx context.Context, version string) (*Release
 }
 
 // DeploysInProgress counts the deployments being built or rolled out now: an upgrade restarts the
-// control plane in the middle of them.
+// control plane in the middle of them. One that waits for its server is not in the middle of anything, and
+// a server that is gone for good would hold updates back for ever.
 func (s *Store) DeploysInProgress(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM deployments WHERE status `+sqlIn(inProgressStatuses())).Scan(&n)
+	err := s.db.QueryRow(ctx, `SELECT count(*) FROM deployments WHERE status `+sqlIn(inProgressStatuses())+` AND status_detail <> $1`, waitingForServer).Scan(&n)
 	return n, err
 }

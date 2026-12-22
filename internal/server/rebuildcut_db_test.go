@@ -460,6 +460,25 @@ func TestRestartLeavesRebuiltDatabaseWritable(t *testing.T) {
 	})
 }
 
+// A restore waits for its new database for ten minutes, however it is: it holds back updates and the next
+// restore. A rebuild waits for as long as the server of its database is away.
+func TestWaitDeploymentWithoutItsServer(t *testing.T) {
+	f := newKeptFixture(t)
+	d := Deployment{ServiceID: f.service.ID, EnvironmentID: f.env.ID, Trigger: "restore"}
+	if err := f.store.CreateDeployment(t.Context(), &d); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET status='building', status_detail=$2 WHERE id=$1`, d.ID, waitingForServer)
+	ctx, stop := context.WithTimeout(t.Context(), 7*time.Second)
+	defer stop()
+	if err := f.s.waitDeployment(ctx, d.ID, time.Second, false); err == nil || ctx.Err() != nil {
+		t.Errorf("a restore: %v", err)
+	}
+	if err := f.s.waitDeployment(ctx, d.ID, time.Second, true); ctx.Err() == nil {
+		t.Errorf("a rebuild: %v", err)
+	}
+}
+
 // What a server that is gone for good keeps waiting asks less often than what a lost connection does.
 func TestRebuildPauseGrows(t *testing.T) {
 	patience, retry := rebuildPatience, rebuildRetry

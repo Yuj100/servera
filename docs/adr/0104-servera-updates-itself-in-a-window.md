@@ -34,7 +34,8 @@ window the owner sets, on the same path. Services already update their image in 
    recovery, the rebuild of a database, a service on its way to another server, a move from Railway,
    and a cron run. The button refuses during those, and says which one it is. A cron run counts only
    while it is younger than 50 minutes, less than the shortest window, and only when the run before it
-   began at least ten minutes earlier, so that no job can hold every update back.
+   began at least ten minutes earlier, so that no job can hold every update back. Nor can a server that
+   is gone: a deployment that waits for it does not count, nor a rebuild that has switched for half an hour.
 5. **Each release is tried once.** One that failed is not tried again the next night: Settings →
    Updates and Projects say that it failed and why, and Try Again is a person's button. The next
    release of the series gets its own try. Turning it off and on again forgets the failed one.

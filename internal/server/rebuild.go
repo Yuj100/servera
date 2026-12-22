@@ -802,7 +802,7 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 	if err != nil {
 		return err
 	}
-	if err := s.waitDeployment(ctx, dep.ID, 15*time.Minute); err != nil {
+	if err := s.waitDeployment(ctx, dep.ID, 15*time.Minute, true); err != nil {
 		return err
 	}
 	cur, err := s.store.ActiveDeployment(ctx, t.sv.ID, t.env.ID)
@@ -820,13 +820,14 @@ func resStderr(res *protocol.ExecCaptureResult) string {
 	return strings.TrimSpace(res.Stderr)
 }
 
-// waitDeployment waits for a deployment to run, or reports how it ended.
-func (s *Server) waitDeployment(ctx context.Context, id uuid.UUID, limit time.Duration) error {
+// waitDeployment waits for a deployment to run, or reports how it ended. With away, the time its server
+// is away does not count.
+func (s *Server) waitDeployment(ctx context.Context, id uuid.UUID, limit time.Duration, away bool) error {
 	deadline := time.Now().Add(limit)
 	for {
 		d, err := s.store.GetDeployment(ctx, id)
 		if err == nil {
-			if d.StatusDetail == waitingForServer {
+			if away && d.StatusDetail == waitingForServer {
 				deadline = time.Now().Add(limit)
 			}
 			switch {

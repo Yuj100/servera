@@ -1,7 +1,7 @@
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
-import { StatusDot } from '@/components/ui/Badge'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'

@@ -277,7 +277,7 @@ is said at its place in the text. A statement PostgreSQL runs only outside a tra
 DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
 `DELIMITER` is the client's command and does not run here.
 
-Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a change in a read-only
+Queries are **read-only** unless **Allow writes** is on: PostgreSQL refuses a change in a read-only
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -118,9 +118,7 @@ function Zones({ st }: { st: CloudflareStatus }) {
           ))}
           {shown.length < domains.length && (
             <li>
-              <button type="button" onClick={() => setAll(true)} className="flex min-h-[52px] w-full items-center rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-                Show {domains.length - shown.length} More
-              </button>
+              <ShowMore left={domains.length - shown.length} onPress={() => setAll(true)} />
             </li>
           )}
         </ul>

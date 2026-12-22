@@ -1,7 +1,7 @@
 import * as RP from '@radix-ui/react-popover'
 import { useRouter } from '@tanstack/react-router'
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { StatusDot } from '@/components/ui/Badge'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { MenuContent, MenuItem, menuRow, MenuRoot, MenuSeparator, menuSurface, MenuTrigger } from '@/components/ui/Menu'
 import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
 import { searchRow } from '@/components/ui/SearchField'

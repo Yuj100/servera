@@ -69,7 +69,8 @@ reach: in a menu, a dialog, Search, or a guide.
    of that row its menu. Nothing stands above the list for it.
 6. **A heading only when there are two things to tell apart.** One list needs none.
 7. **One primary button on a page**, and none where nothing has to be done.
-8. **Empty says one line** and offers the first step.
+8. **Empty is the row that adds**, and no words. A sentence stands there only when having nothing has
+   a consequence ("Files it writes are lost with each deployment").
 9. **No key hints in fields and buttons.** They are in menus, tooltips and the ? dialog.
 10. **Colour, boxes, icons and lines are cut the same way**: a line is drawn only where space alone
     does not separate; a chart is drawn in the text's colour unless it has to tell series apart.
@@ -98,8 +99,7 @@ A project                Services · Logs · Health · Settings
 ```
 
 A project's card grows into its map, and a service's card into its page. A deployment and a terminal
-are one step closer still. **Back** (the arrow, Escape, the browser's button, the name before it in
-the bar) returns to where the thing stands. Nothing lies half over something else: no panel beside
+are one step closer still. **Back** (the arrow, Escape, the name before it in the bar) returns to where the thing stands. Nothing lies half over something else: no panel beside
 the map, no drawer.
 
 ### One frame
@@ -382,7 +382,7 @@ column names with their types, values in mono, NULL as a small italic word, numb
 row or key opens in a sheet inside the tab, reading first; **Edit** turns values into fields. Edits
 follow the change colour: the grid shows staged values in blue under a blue "N changes to apply" bar
 with **Discard** and **Apply**, as the map does for changes that wait for a deploy. Query is read-only until
-**Allow Writes**, which outlines the editor in blue. Health leads with findings in words (amber to
+**Allow writes**, which outlines the editor in blue. Health leads with findings in words (amber to
 act, red when something failed, a green check when all is well), each with its button, and the
 numbers come after. Binary values are described, never dumped. ([guide](../guides/databases.md))
 
@@ -458,8 +458,8 @@ formatters write, differs.
 
 ### Writing
 
-- **Title Case** for buttons, menu items, tabs, names of places, and titles of pages and dialogs.
-  **Sentence case** for sentences, headings inside a page, labels and placeholders. No articles in
+- **Title Case** for buttons, menu items, tabs, names of places, and titles of pages and dialogs,
+  the ones that ask too ("Delete Service?"). **Sentence case** for sentences, headings inside a page, labels and placeholders. No articles in
   buttons ("Add Domain").
 - **An ellipsis** on what asks for more before it acts ("Delete Service…"). The button in the dialog
   has the bare verb ("Delete").
@@ -544,7 +544,14 @@ screen). No other size.
 ### Icons
 
 Lucide, 1.75 px strokes, drawn bare at 16 (beside text), 20 (alone, or leading a row) and 28 px (an
-empty state); 20, 24 and 28 on the iPhone. The same thing has the same icon in all three apps.
+empty state); 20, 24 and 28 on the iPhone. The same thing has the same icon in all three apps,
+and so has the same act: `components/ui/acts.ts` holds those of leaving, deploying, disconnecting, renaming
+and backing up. One arrow leads back, at one place.
+
+### Search
+
+There is one search field, round, with the glass before and a cross once something is in it. "/" leads
+to it on every page that has one. In a menu it is the first row, without a ground of its own.
 
 ### Sizes
 
@@ -552,7 +559,7 @@ empty state); 20, 24 and 28 on the iPhone. The same thing has the same icon in a
 |---|---|---|
 | A button | 36 (32 in a row, 44 alone on an empty page) | 50 at the foot, 36 seen and 44 to touch elsewhere |
 | A field | 40, corner 12 | 50, corner 12 |
-| A row of a pane | 52 | 52 |
+| A row of a pane | 52, and a switch in it is pressed anywhere on it by a finger | 52 |
 | The bar | 56 | the system's |
 
 - **One primary button per view**, filled with the accent. Secondary is raised grey, plain is text.
@@ -594,7 +601,8 @@ wait.
   take the second half.
 - **Results stay on their object**: a channel's test shows on its row ("Delivered in 120 ms" or the
   error).
-- **Toasts** are for what happens away from where you are, and for Put Back. Bottom right, on the
+- **Toasts** are for what happens away from where you are, and for Put Back. What somebody else deleted
+  is said on the list of projects and in the project it was in. Bottom right, on the
   phone at the bottom; red only for an error, which stays until it is read.
 - On the iPhone what is done gives one light tap, what failed one heavier.
 

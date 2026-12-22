@@ -340,7 +340,6 @@ export const api = {
     request<void>('PATCH', `/projects/${projectId}/shared-variables`, { query: env(environmentId), body: patch }),
 
   // services
-  service: (id: UUID) => request<Service>('GET', `/services/${id}`),
   references: (projectId: UUID, environmentId: UUID) =>
     request<References>('GET', `/projects/${projectId}/references`, { query: env(environmentId) }),
   arrangeCanvas: (projectId: UUID, environmentId: UUID) =>
@@ -775,7 +774,6 @@ export const api = {
   copyFromRailway: (projectId: UUID, environmentId: UUID, input: Schemas['MigrationCopyRequest'] = {}) =>
     request<Migration>('POST', `/projects/${projectId}/migration/copy`, { query: env(environmentId), body: input }),
   finishMigration: (projectId: UUID) => request<Migration>('POST', `/projects/${projectId}/migration/finish`),
-  forgetRailwayToken: (projectId: UUID) => request<void>('DELETE', `/projects/${projectId}/migration/token`),
 
   // Railway import. The token is sent with each call; the import keeps it, sealed, with the move.
   railwayProjects: (token: string) =>

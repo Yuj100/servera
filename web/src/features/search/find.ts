@@ -307,6 +307,7 @@ const DOING_WORDS: Record<ServiceAction['id'], string> = {
   redeploy: 'deploy restart again rebuild',
   run: 'cron job trigger execute',
   wake: 'start sleeping',
+  cancel: 'stop abort build',
   terminal: 'shell ssh console bash exec command line',
   stop: 'pause shut down turn off',
   delete: 'remove destroy',

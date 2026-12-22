@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayInWords, dayTime, duration, latency, monthYear, percent, perMinute, relativeTime, short, span, stopwatch } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -49,4 +49,16 @@ test('names a day inside a sentence', () => {
 
 test('a clock that runs counts minutes, then hours', () => {
   expect([0, 900, 42_000, 725_400, 3_725_000, -500].map(stopwatch)).toEqual(['0:00', '0:00', '0:42', '12:05', '1:02:05', '0:00'])
+})
+
+test('says how long something has held in one unit, rounded down', () => {
+  const now = Date.UTC(2026, 2, 4, 12)
+  const since = (minutes: number) => span(new Date(now - minutes * 60_000).toISOString(), now)
+  const day = 24 * 60
+  expect([0, 48, 61, 23.9 * 60, day, 12 * day, 31 * day, 364 * day, 365 * day, 800 * day].map(since)).toEqual(['just now', '48 min', '1 hr', '23 hr', '1 day', '12 days', '1 month', '11 months', '1 year', '2 years'])
+  expect(span(undefined)).toBe('')
+})
+
+test('writes a rate by the minute', () => {
+  expect([0, 0.04, 0.4, 12, 1250].map(perMinute)).toEqual(['0/min', '<0.1/min', '0.4/min', '12/min', '1,250/min'])
 })

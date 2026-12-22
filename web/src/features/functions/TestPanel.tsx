@@ -7,7 +7,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Textarea } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { latency, sentence, stopwatch } from '@/lib/format'
+import { capital, latency, stopwatch } from '@/lib/format'
 import { useKept } from '@/lib/kept'
 import { stripAnsi } from '@/lib/logStreams'
 import { useMediaQuery } from '@/lib/mediaQuery'
@@ -292,7 +292,7 @@ function Result({
           {sent.idle ? 'Starting' : 'Waiting'} {clock}
         </p>
       )}
-      {error && <p className="text-body break-words text-danger">{sentence(error)}</p>}
+      {error && <p className="text-body break-words text-danger">{capital(error)}</p>}
       {a && (
         <>
           <p className="flex h-7 items-center gap-2.5 text-body tabular-nums">

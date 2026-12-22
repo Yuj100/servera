@@ -127,6 +127,7 @@ How to write an entry:
   between servers goes on while the connection is away. If the agent restarted, the job fails at
   once and the service runs again.
 - **Trying a failed move again** no longer stops at "target volume is not empty".
+- A double click on a button no longer closes the dialog that it opens.
 - A moved Postgres keeps the start options its extensions and point-in-time recovery need.
 - **The browser's error page while Servera restarts.** Going to a page that had not been loaded yet
   ended there. The dashboard now says that it cannot reach Servera, tries again by itself, and opens

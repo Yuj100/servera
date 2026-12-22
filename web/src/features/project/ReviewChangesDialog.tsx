@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Undo2 } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, pluralize, relativeTime } from '@/lib/format'
+import { DOUBLE_CLICK } from '@/lib/motion'
 import { useCanvas, useDiscardSome, useEnvironmentChanges } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import { useDeployWaiting } from './deployWaiting'
@@ -214,6 +215,12 @@ function whatDiscardDoes({ undo, kept }: ReturnType<typeof discardAll>, review: 
     .join(' ')
 }
 
+interface PutBack {
+  busy: boolean
+  /** Whether the press was taken. */
+  run: () => boolean
+}
+
 /** One service, or what its services share: its name, who changed it and when, and the changes. */
 function Part({
   title,
@@ -229,7 +236,7 @@ function Part({
   rows: ReviewRow[]
   /** Whether it is deployed with the rest, where there is more than one. */
   choice?: { on: boolean; toggle: () => void }
-  back?: (row: ReviewRow) => { busy: boolean; run: () => void }
+  back?: (row: ReviewRow) => PutBack
   /** Keeps room for Put Back in every row, so what they say ends in one line. */
   column?: boolean
 }) {
@@ -261,7 +268,11 @@ function Part({
           )}
         </header>
       )}
-      <ul className={cn('transition-opacity', choice && 'pl-7.5', choice && !choice.on && 'opacity-40')}>
+      <ul
+        className={cn('transition-opacity', choice && 'pl-7.5', choice && !choice.on && 'opacity-40')}
+        // Enter held down stays with the one change it was pressed on.
+        onKeyDown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
+      >
         {rows.map((row) => (
           <Change key={row.id} row={row} signed={row.by !== author?.by} back={row.undo && back?.(row)} column={column} />
         ))}
@@ -280,7 +291,7 @@ function Author({ by, at }: { by: string; at?: string }) {
 }
 
 /** A change: its name, then what it was and will be. What does not fit beside the name goes under it. */
-function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean; back?: { busy: boolean; run: () => void }; column?: boolean }) {
+function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean; back?: PutBack; column?: boolean }) {
   return (
     <li className={cn('grid transition-[grid-template-rows,opacity] duration-press', back?.busy ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]')}>
       <div className="min-h-0 overflow-hidden border-t border-border [li:first-child>&]:border-t-0">
@@ -299,7 +310,14 @@ function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean
           {column && (
             <span className="mt-1.5 -mr-2 size-8 shrink-0">
               {back && (
-                <IconButton label="Put Back" size="sm" disabled={back.busy} onClick={back.run}>
+                <IconButton
+                  label="Put Back"
+                  size="sm"
+                  disabled={back.busy}
+                  onClick={(e) => {
+                    if (back.run() && e.detail === 0) goOn(e.currentTarget)
+                  }}
+                >
                   <Undo2 className="size-4" />
                 </IconButton>
               )}
@@ -309,6 +327,13 @@ function Change({ row, signed, back, column }: { row: ReviewRow; signed: boolean
       </div>
     </li>
   )
+}
+
+/** A row that is put back takes its button along: the keyboard goes on with the next one. */
+function goOn(pressed: HTMLElement) {
+  const all = [...(pressed.closest('form')?.querySelectorAll<HTMLElement>('li button:enabled') ?? [])]
+  const at = all.indexOf(pressed)
+  ;(all[at + 1] ?? all[at - 1])?.focus()
 }
 
 /** "1 → 3": what runs now, then what will, each on a line of its own where they are long. */
@@ -346,6 +371,7 @@ function usePutBack(projectId: string, environmentId: string, review: Review) {
   const [all, setAll] = useState(false)
   const [used, setUsed] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
+  const lastPress = useRef(0)
   // Gone from the list, so done: the same setting changed again is a new change.
   const listed = new Set(review.services.flatMap((s) => s.rows.map((r) => `${s.id}:${r.id}`)))
   if ([...busy].some((id) => !listed.has(id))) setBusy(new Set([...busy].filter((id) => listed.has(id))))
@@ -356,6 +382,9 @@ function usePutBack(projectId: string, environmentId: string, review: Review) {
     used,
     problems,
     run: (serviceId: string, row: ReviewRow) => {
+      // The next row slides under the pointer: the second half of a double click is not meant for it.
+      if (Date.now() - lastPress.current < DOUBLE_CLICK) return false
+      lastPress.current = Date.now()
       const id = `${serviceId}:${row.id}`
       setProblems([])
       setBusy((was) => new Set([...was, id]))
@@ -366,6 +395,7 @@ function usePutBack(projectId: string, environmentId: string, review: Review) {
           setProblems([errorMessage(err)])
         },
       )
+      return true
     },
     runAll: async (undo: ReturnType<typeof discardAll>['undo']) => {
       setProblems([])

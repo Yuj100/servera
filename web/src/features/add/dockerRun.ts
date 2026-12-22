@@ -5,7 +5,8 @@ const ALONE = new Set(['detach', 'init', 'interactive', 'no-healthcheck', 'oom-k
 const SHORT: Record<string, string> = { d: 'detach', e: 'env', h: 'hostname', i: 'interactive', l: 'label', m: 'memory', p: 'publish', P: 'publish-all', q: 'quiet', t: 'tty', u: 'user', v: 'volume', w: 'workdir' }
 
 /** Stands for what the shell would have worked out: "$(openssl rand -hex 32)". */
-const WORKED_OUT = '\u0000'
+const WORKED_OUT = '\uE000'
+const known = (value: string) => !value.includes(WORKED_OUT)
 
 /** The command in one line, wherever in a text it stands: a line that ends in "\\" goes on in the next. */
 export const runLine = (text: string) => /^\s*(?:\$\s+|sudo\s+)*((?:docker|podman)\s+(?:container\s+)?run\s.+)$/m.exec(text.replace(/\s*\\\s*\n\s*/g, ' '))?.[1]
@@ -34,9 +35,10 @@ export function readRun(text: string): { image: string; content: string } | unde
   const [image, ...args] = words.slice(i)
   if (!image) return undefined
 
-  const every = (name: string) => options.filter(([n, value]) => n === name && !value.includes(WORKED_OUT)).map(([, value]) => value)
+  const given = (name: string) => options.filter(([n]) => n === name).map(([, value]) => value)
+  const every = (name: string) => given(name).filter(known)
   const one = (name: string) => every(name).at(-1)
-  const mounts = [...every('volume').map(bind), ...every('mount').map(mounted)].filter((m) => m !== undefined)
+  const mounts = [...given('volume').map(bind), ...given('mount').map(mounted)].filter((m) => m !== undefined)
   const named = mounts.filter((m) => /^\w[^:]*:/.test(m)).map((m) => m.slice(0, m.indexOf(':')))
   const network = one('network') ?? one('net')
   const name = (one('name') ?? imageName(image)).toLowerCase().replace(/^[^a-z0-9]+/, '').replace(/[^a-z0-9_-]+/g, '-')
@@ -44,7 +46,7 @@ export function readRun(text: string): { image: string; content: string } | unde
   const service = {
     image,
     entrypoint: one('entrypoint'),
-    command: args,
+    command: args.filter(known),
     ports: every('publish'),
     expose: every('expose'),
     volumes: mounts,
@@ -67,7 +69,10 @@ export function readRun(text: string): { image: string; content: string } | unde
   return { image, content: yaml({ services: { [name]: service }, volumes: Object.fromEntries(named.map((v) => [v, null])) }) }
 }
 
-/** The words of a command, as a shell tells them apart. A "$" that it would leave alone is doubled, as Compose writes one. */
+/**
+ * The words of a command, as a shell tells them apart, up to where the next one begins. A "$" that it
+ * would leave alone is doubled, as Compose writes one.
+ */
 function split(command: string): string[] {
   const words: string[] = []
   let word: string | undefined
@@ -85,7 +90,8 @@ function split(command: string): string[] {
     } else if (/\s/.test(c)) {
       if (word !== undefined) words.push(word)
       word = undefined
-    } else word = (word ?? '') + c
+    } else if (/[;&|<>]/.test(c) || (c === '#' && word === undefined)) break
+    else word = (word ?? '') + c
   }
   return word === undefined ? words : [...words, word]
 }
@@ -95,11 +101,11 @@ function variable(text: string): [key: string, value: string] {
   const at = text.indexOf('=')
   const key = at < 0 ? text : text.slice(0, at)
   const value = text.slice(at + 1)
-  return [key, at < 0 || value.includes(WORKED_OUT) ? `\${${key}}` : value]
+  return [key, at < 0 || !known(value) ? `\${${key}}` : value]
 }
 
-/** A folder of the machine is one wherever it is; its path may hang on that machine's variables. */
-const bind = (volume: string) => volume.replace(/^[^:]*\$\{?\w+\}?[^:]*/, '.')
+/** A folder of the machine is one wherever it is; its path may be one that only that machine knows. */
+const bind = (volume: string) => volume.replace(/^[^:]*[$\uE000][^:]*/, '.')
 
 /** "type=volume,source=data,target=/data" as "data:/data". */
 function mounted(mount: string): string | undefined {

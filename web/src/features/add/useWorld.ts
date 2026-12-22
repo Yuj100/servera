@@ -13,7 +13,7 @@ import type { Code, Step, Use } from './steps'
 import { beginTrip, sendManifest } from './trip'
 import { understand } from './understand'
 import { useCreate, type Place } from './useCreate'
-import { isOpen } from './views/compose'
+import { needsALook } from './views/compose'
 import { code } from './views/git'
 import type { ComposeFile, Reading, World } from './world'
 
@@ -157,7 +157,7 @@ export function useWorld({
     openCompose,
     importCompose: async (given) => {
       const { content, plan } = await qc.fetchQuery(composeQuery(place?.projectId, given))
-      if (isOpen(plan)) return openCompose({ content })
+      if (needsALook(plan)) return openCompose({ content })
       const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
       return create.compose(app?.name ?? 'compose', content)
     },

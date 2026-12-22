@@ -3,6 +3,8 @@ import { readRun, runLine } from './dockerRun'
 import { understand } from './understand'
 
 describe('a docker run command', () => {
+  const file = (command: string) => readRun(command)!.content
+
   it('becomes the Compose file that starts the same', () => {
     expect(readRun('docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1')).toEqual({
       image: 'louislam/uptime-kuma:1',
@@ -19,8 +21,6 @@ volumes:
 `,
     })
   })
-
-  const file = (command: string) => readRun(command)!.content
 
   it('is read over several lines, with quotes and short options in one', () => {
     const command = `$ sudo docker run -it -dp 8080:80 \\
@@ -49,6 +49,14 @@ volumes:
     expect(readRun(block)?.image).toBe('acme/app:2')
   })
 
+  it('ends where the next command begins', () => {
+    for (const rest of ['&& docker ps', '; docker logs web', '| tee log', '> /dev/null', '# starts the web server', '&']) {
+      expect(readRun(`docker run -d nginx ${rest}`)).toEqual({ image: 'nginx', content: 'services:\n  nginx:\n    image: "nginx"\n' })
+    }
+    expect(file('docker run -e "Q=a && b; c" -e COLOR=#fff nginx')).toContain('Q: "a && b; c"\n      COLOR: "#fff"')
+    expect(file('docker run alpine echo $(date) done')).toContain('command:\n      - "echo"\n      - "done"')
+  })
+
   it('asks for a value that only the shell of another machine knows', () => {
     expect(file('docker run -e SECRET_KEY=$(openssl rand -hex 32) -e API_KEY -e "URL=$URL" --user $(id -u):$(id -g) acme/app')).toBe(`services:
   app:
@@ -63,7 +71,7 @@ volumes:
   it('takes a folder of that machine as a folder, wherever it is', () => {
     const mounts = (options: string) => /volumes:\n((?: {6}.*\n)+)/.exec(file(`docker run ${options} nginx`))?.[1].match(/"[^"]+"/g)
     expect(mounts('-v $(pwd)/html:/usr/share/nginx/html:ro')).toEqual(['"./html:/usr/share/nginx/html:ro"'])
-    expect(mounts('-v "$HOME/data":/data -v ${PWD}:/app -v /cache')).toEqual(['".:/data"', '".:/app"', '"/cache"'])
+    expect(mounts('-v "$HOME/data":/data -v ${PWD}:/app -v /cache -v $(git rev-parse --show-toplevel)/etc:/etc/app')).toEqual(['".:/data"', '".:/app"', '"/cache"', '".:/etc/app"'])
     expect(mounts('--mount type=volume,source=db,target=/var/lib/db --mount type=bind,src=/srv,dst=/srv')).toEqual(['"db:/var/lib/db"', '"/srv:/srv"'])
   })
 

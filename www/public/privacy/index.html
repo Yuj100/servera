@@ -166,7 +166,7 @@ Keychain. The app’s own widgets share them, to show your installation’s stat
 the app deletes them, and the installation can revoke the device at any time.</p>
 <p><b>Camera.</b> On iPhone and iPad, only to scan the pairing code your dashboard shows. Nothing it sees is stored or sent
 anywhere.</p>
-<p><b>Face ID and Touch ID.</b> To confirm a redeploy, a rollback or a stop. Your device checks and tells the app
+<p><b>Face ID and Touch ID.</b> To confirm a redeploy, putting a deployment back, or a stop. Your device checks and tells the app
 only whether it matched.</p>
 <p><b>On a Mac.</b> Once a day the app asks GitHub whether there is a new version. If you choose Use This Mac, it
 downloads Ubuntu from its publisher and Servera from GitHub, and runs them on your Mac.</p>
@@ -182,7 +182,7 @@ your device’s settings to share analytics with app developers, Apple may pass 
 <div>
 <p>They are off until you turn them on.</p>
 <p><b>What the relay keeps.</b> The app gets a push token from Apple and registers it with
-<code>relay.servera.build</code>. The relay stores that token, whether it belongs to a development or an released
+<code>relay.servera.build</code>. The relay stores that token, whether it belongs to a development or a released
 build, and a fingerprint (a SHA-256 hash) of a random key it gives the app. That is all it keeps about you.</p>
 <p><b>What it can read.</b> Not the notifications: each is sealed on your installation with a key that only your
 device holds. The relay hands it to Apple’s push service, which delivers it under

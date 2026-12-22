@@ -4,7 +4,7 @@ A function is a service whose source is a few files of code instead of a reposit
 a webhook receiver, a small JSON endpoint, a cron job that calls an API. You write it in the
 dashboard or push it from a folder, and it is live in seconds, without a build
 ([ADR 0067](../adr/0067-functions.md)). Everything a service has, a function has: domains,
-variables, the private network, logs, metrics, cron, rollbacks, change sets, environments.
+variables, the private network, logs, metrics, cron, putting an older deployment back, change sets, environments.
 
 ## Making one
 

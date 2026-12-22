@@ -37,18 +37,18 @@ an identity provider has no password to confirm, and makes these changes in the 
 ## Sign an app out
 
 Choose **Sign Out** in the app's ⋯ menu under **Settings → You → Where you are signed in**, or
-**Unpair** in the app's own account menu. Either signs the app out at once.
+**Sign Out** in the app's own account menu. Either signs the app out at once.
 
 ## Approve a CLI sign-in
 
-`servera login` shows a code. In the app, **Settings → CLI Sign-in** for the installation, type it:
-the app shows the machine's name, its address and when it asked, and approves with Face ID or the
+`servera login` shows a code. In the app, **Settings → You → Agents and Tokens → Approve a Sign-In**,
+type it: the app shows the machine's name, its address and when it asked, and approves with Face ID or the
 passcode. As in the dashboard, the code is typed, never followed from a link, so a code someone
 sends you is a reason to stop. The token the CLI receives expires no later than the phone's own.
 
 ## Notifications
 
-In the app, open **Settings → Phone notifications** and turn **Notifications** on. iOS asks for
+In the app, open **Settings → Notifications** and turn **Notifications** on. iOS asks for
 permission the first time. The phone then receives what you choose there: by default every event
 that is critical or a warning (a crash, a failed deploy or backup, a takeover, an alert of a service),
 and, if you administer the installation, a server going offline, a disk filling up or failing.

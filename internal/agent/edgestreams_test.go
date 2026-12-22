@@ -43,7 +43,7 @@ func TestEdgeStreamGuard(t *testing.T) {
 	}
 	keys := map[string]string{}
 	for _, r := range cfg.Apps.HTTP.Servers["http"].Routes {
-		if len(r.Match) == 0 || len(r.Match[0].Host) == 0 {
+		if len(r.Match) == 0 || len(r.Match[0].Host) == 0 || r.Handle[0]["status_code"] == 204.0 { // domain checks carry no stream
 			continue
 		}
 		host := r.Match[0].Host[0]

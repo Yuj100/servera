@@ -3,6 +3,8 @@ package server
 import (
 	"log/slog"
 	"testing"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // The projects page's lines follow the variables, and are read again only when something changed.
@@ -30,6 +32,9 @@ func TestProjectLinks(t *testing.T) {
 		return sv
 	}
 	web, db := service("web", "app", 0, 0), service("postgres", "database", 40, 420)
+	if err := store.UpdateInstanceConfig(ctx, web.ID, env.ID, model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceImage, Image: "docker.io/library/nginx:1"}}); err != nil {
+		t.Fatal(err)
+	}
 	s := &Server{store: store, log: slog.New(slog.DiscardHandler)}
 	links := func() []ProjectLink {
 		all := s.projectLinks(ctx, []Project{p, empty})
@@ -63,7 +68,10 @@ func TestProjectLinks(t *testing.T) {
 		t.Fatalf("links after a private name: %v", got)
 	}
 	got := store.ProjectPreviews(ctx)[p.ID]
-	if len(got) != 2 || got[1].CanvasX != 40 || got[1].CanvasY != 420 || got[1].Volume {
+	if len(got) != 2 || got[0].Image != "docker.io/library/nginx:1" || got[1].Image != "" {
+		t.Fatalf("a preview without its image has another logo on the projects page: %+v", got)
+	}
+	if got[1].CanvasX != 40 || got[1].CanvasY != 420 || got[1].Volume {
 		t.Fatalf("previews %+v", got)
 	}
 	volume, err := store.CreateVolume(ctx, p.ID, env.ID, db.ID, "pgdata", "/var/lib/postgresql")

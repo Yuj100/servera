@@ -3,6 +3,8 @@ package server
 import (
 	"strings"
 	"testing"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 func TestReferencedService(t *testing.T) {
@@ -15,20 +17,21 @@ func TestReferencedService(t *testing.T) {
 	}
 }
 
-// A queued deployment says what it waits for only while every slot is taken.
+// A queued deployment says what it waits for only while as many are built as may be, and only when it
+// builds something itself.
 func TestSayWhyQueued(t *testing.T) {
-	d := &deployer{sem: make(chan struct{}, maxConcurrentBuilds)}
-	d.started.Store(true)
-	d.sem <- struct{}{}
-	queued, building := Deployment{Status: StatusQueued}, Deployment{Status: StatusBuilding}
-	d.sayWhyQueued(&queued, &building, nil)
+	d := newDeployer(nil)
+	d.builds <- struct{}{}
+	code := model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceRepo}}
+	queued, image, building := Deployment{Status: StatusQueued, Config: code}, Deployment{Status: StatusQueued}, Deployment{Status: StatusBuilding, Config: code}
+	d.sayWhyQueued(&queued, &image, &building, nil)
 	if queued.StatusDetail != "" {
-		t.Errorf("a slot is free, and it says %q", queued.StatusDetail)
+		t.Errorf("there is room for one more, and it says %q", queued.StatusDetail)
 	}
-	d.sem <- struct{}{}
-	d.sayWhyQueued(&queued, &building, nil)
-	if queued.StatusDetail != "Waiting for 2 other deployments" || building.StatusDetail != "" {
-		t.Errorf("queued says %q, building %q", queued.StatusDetail, building.StatusDetail)
+	d.builds <- struct{}{}
+	d.sayWhyQueued(&queued, &image, &building, nil)
+	if queued.StatusDetail != "Waiting for 2 other builds" || image.StatusDetail != "" || building.StatusDetail != "" {
+		t.Errorf("queued says %q, an image %q, building %q", queued.StatusDetail, image.StatusDetail, building.StatusDetail)
 	}
 	(*deployer)(nil).sayWhyQueued(&queued)
 }

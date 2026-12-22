@@ -2,11 +2,12 @@ package server
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // How a service is, decided here and nowhere else (ADR 0101). The API sends it wherever a service
@@ -106,6 +107,8 @@ type instanceState struct {
 	// Why the settled one failed, and when; empty when it did not.
 	Reason   string
 	FailedAt *time.Time
+	// The server the settled one was put on.
+	node *uuid.UUID
 }
 
 // instanceStates reads the state of every service in every live environment; of one project, with
@@ -118,14 +121,14 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		coalesce(settled.status, ''), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(doing.image, false),
 		coalesce(i.config->'deploy'->>'cronSchedule', '') <> '', i.asleep_at IS NOT NULL,
-		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at)
+		coalesce(doing.id, settled.id), coalesce(doing.trigger, settled.trigger, ''), coalesce(doing.created_at, settled.created_at), settled.node_id
 		FROM service_instances i
 		JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
 		JOIN environments e ON e.id = i.environment_id AND e.deleted_at IS NULL
 		LEFT JOIN LATERAL (SELECT id, node_id FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
 			ORDER BY created_at DESC LIMIT 1) live ON true
-		LEFT JOIN LATERAL (SELECT id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
+		LEFT JOIN LATERAL (SELECT id, node_id, status, status_detail, trigger, created_at, updated_at, finished_at FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
 			-- While nothing serves, the one that ended last: a service stopped after a failed deploy is stopped.
 			ORDER BY CASE WHEN live.id IS NULL THEN finished_at END DESC NULLS LAST, created_at DESC LIMIT 1) settled ON true
@@ -146,7 +149,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		var ended *time.Time
 		var node *uuid.UUID
 		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &reason, &ended, &in.doing,
-			&in.image, &in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At); err != nil {
+			&in.image, &in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At, &n.node); err != nil {
 			return n, err
 		}
 		in.lost = node != nil && lost[*node]
@@ -171,16 +174,7 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 
 // firstSentence is the start of a reason, short enough for a card: up to the first full stop that
 // ends a sentence, or the first line.
-func firstSentence(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	if i := strings.Index(s, ". "); i >= 0 {
-		s = s[:i]
-	}
-	return strings.TrimSuffix(s, ".")
-}
+func firstSentence(s string) string { return words.FirstSentence(s) }
 
 // lostAfter is how long a server may be away before what runs on it is called unknown: an agent
 // that restarts, or a line that drops for a moment, changes nothing on any screen.

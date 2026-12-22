@@ -168,6 +168,7 @@ const rules: Rule[] = [
   [/^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The function could not be prepared', detail: line ? undefined : exit(code), line, fix: { label: 'Edit Code', tab: 'code' } })],
   [/^this server's agent is older than ([^:]+)/, () => ({ title: 'Its server needs an update first', fix: { label: 'Updates', pane: 'updates' } })],
   [/^the previous deployment did not stop within 2 minutes/, () => ({ title: 'The previous deployment did not stop', detail: 'Its volume can only be used by one at a time.' })],
+  [/^server offline: the (?:server|node) holding this service's volume is offline/, () => ({ title: 'The server its volume is on does not answer', fix: { label: 'Servers', servers: true } })],
   [/^server offline: ([\s\S]*)$/, ([, why]) => ({ title: 'No server could take it', detail: sentence(why), fix: { label: 'Servers', servers: true } })],
   [/^(?:deployment failed: )?(?:container was killed: )?out of memory/, () => ({ title: 'It ran out of memory', fix: MEMORY })],
   [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? START : undefined) })],
@@ -246,7 +247,7 @@ export function asideOf(d: Deployment, now = Date.now()): string {
  */
 export function waitsFor(d: Deployment): string {
   const { status, statusDetail: said } = d
-  if (status === 'waiting') return capital(said.replace(/^Waiting for (.*)$/, (_, names: string) => (names === 'CI' ? '' : listed(names.split(', ')))))
+  if (status === 'waiting') return capital(said.replace(/^Waiting for (.*)$/, (_, names: string) => (/^(CI|Checks)$/.test(names) ? '' : listed(names.split(', ')))))
   const port = /^port (\d+) is not accepting/.exec(said)
   if (port) return `Port ${port[1]} does not answer`
   const check = /^health check (\S+?):? (returned \d+|.*)/.exec(said)

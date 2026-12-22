@@ -226,6 +226,59 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// What a restart would break off, one at a time; the button says what it is.
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.s.store.db.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := sv.ID.String() + "/" + env.ID.String()
+	backup, err := f.s.store.CreateBackup(ctx, sv.ID, env.ID, "logical", "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish := func() { exec(`UPDATE backups SET status='succeeded', finished_at=now() WHERE id=$1`, backup.ID) }
+	finish()
+	rebuild := uuid.New()
+	exec(`INSERT INTO rebuilds (id, service_id, environment_id, status) VALUES ($1,$2,$3,'finished')`, rebuild, sv.ID, env.ID)
+	m := &Migration{ProjectID: p.ID, RailwayProjectID: "r", RailwayProjectName: "shop", Environments: []MigrationEnv{{Name: "production", EnvironmentID: env.ID, Copies: []MigrationCopy{{ServiceID: sv.ID, State: "done"}}}}}
+	if err := f.s.store.CreateMigration(ctx, m, "token"); err != nil {
+		t.Fatal(err)
+	}
+	copying := func(state string) func() {
+		return func() {
+			if _, err := f.s.store.UpdateMigration(ctx, p.ID, func(m *Migration) error { m.Environments[0].Copies[0].State = state; return nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, c := range []struct {
+		starts, ends func()
+		says         string
+	}{
+		{func() { exec(`UPDATE backups SET status='running' WHERE id=$1`, backup.ID) }, finish, "the backup of web"},
+		{func() { exec(`UPDATE rebuilds SET status='running' WHERE id=$1`, rebuild) }, func() { exec(`UPDATE rebuilds SET status='finished' WHERE id=$1`, rebuild) }, "the rebuild of web"},
+		{func() { exec(`UPDATE deployments SET status='moving' WHERE id=$1`, dep.ID) }, func() { exec(`UPDATE deployments SET status='failed' WHERE id=$1`, dep.ID) }, "the move of web to another server"},
+		{copying("running"), copying("done"), "the move of shop from Railway"},
+		{func() { f.s.restores.by = map[string]*RestoreState{key: {Kind: "moment"}} }, func() { f.s.restores.by = nil }, "the restore of web"},
+		{func() { f.s.restores.by = map[string]*RestoreState{key: {Kind: "import"}} }, func() { f.s.restores.by = nil }, "the import into web"},
+	} {
+		c.starts()
+		f.look(t, night)
+		if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 1 || under[0] != c.says || f.starts() != 0 {
+			t.Errorf("%s: it says %q (%v), %d started", c.says, under, err, f.starts())
+		}
+		w := httptest.NewRecorder()
+		if !f.s.waitsForWork(w, httptest.NewRequest(http.MethodPost, "/", nil)) || w.Code != http.StatusConflict || !strings.Contains(strings.ToLower(w.Body.String()), strings.ToLower(c.says)+" is still running") {
+			t.Errorf("the button during %s: %d %s", c.says, w.Code, w.Body)
+		}
+		c.ends()
+		if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 0 {
+			t.Fatalf("after %s: %q %v", c.says, under, err)
+		}
+	}
+
 	f.s.updates.releases[0].Notes = "### Upgrade notes\n\n- Save your keys first.\n"
 	f.look(t, night)
 	if i := f.s.autoUpgradeInfo(ctx); f.starts() != 0 || i.Asks != "v0.4.3" || i.Next != "" {

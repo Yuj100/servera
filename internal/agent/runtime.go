@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/distribution/reference"
 	"io"
 	"log/slog"
 	"net"
@@ -17,12 +16,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/distribution/reference"
+
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Labels put on every object Servera manages. Objects without the managed label are
@@ -994,10 +996,7 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
-	if len(line) > 200 {
-		line = line[:200] + "…"
-	}
-	return line
+	return words.Cut(line, 200)
 }
 
 // slowStart is how long a container may take to answer before what its check finds is worth telling:

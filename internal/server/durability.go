@@ -18,6 +18,7 @@ import (
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/offsite"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Durability: backups, off-site copies, WAL archiving and point-in-time recovery.
@@ -1020,8 +1021,8 @@ func restoredName(name string, src Service, target time.Time) string {
 	if name = strings.TrimSpace(name); name == "" {
 		name = fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
 	}
-	if r := []rune(name); len(r) > 64 {
-		name = string(r[:64])
+	if r := []rune(name); len(r) > serviceNameMax {
+		name = string(r[:serviceNameMax])
 	}
 	return name
 }
@@ -1288,7 +1289,7 @@ func (s *Server) runControlPlaneBackups(ctx context.Context) {
 		if _, err := s.controlPlaneBackup(ctx); err != nil {
 			s.log.Error("control-plane backup failed", "err", err)
 			s.dispatchChannels(ctx, &Event{ID: ids.New(), Type: EventControlPlaneBkp, Timestamp: time.Now().UTC(), URL: s.publicURL() + "/settings",
-				Message: "🔴 The daily backup of Servera's own database failed: " + truncate(err.Error(), 200) + ". Without it, projects and settings cannot be recovered after losing the server."})
+				Message: "🔴 The daily backup of Servera's own database failed: " + words.Cut(err.Error(), 200) + ". Without it, projects and settings cannot be recovered after losing the server."})
 		}
 	}
 }

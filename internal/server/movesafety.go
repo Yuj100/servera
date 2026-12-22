@@ -220,7 +220,7 @@ func (s *Server) watchMove(sv Service, envID uuid.UUID, vol Volume, source, targ
 			}
 			if err := s.returnVolume(ctx, sv, envID, vol, source, target, by, why); err != nil {
 				s.log.Warn("move: could not go back", "service", sv.Name, "err", err)
-				s.deployer.logf(depID, "build", "Could not go back to %s on its own: %v. Move it back from its Settings → Server.", source.Name, err)
+				s.deployer.logf(depID, "build", "Could not go back to %s on its own: %v. Move it back in its Settings → Scale → Server.", source.Name, err)
 			}
 			return
 		case StatusRemoved, StatusCancelled:

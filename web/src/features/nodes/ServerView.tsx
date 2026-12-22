@@ -397,7 +397,7 @@ function TakerRow({ taker: t }: { taker: Taker }) {
         s ? (
           <ServiceIcon
             service={{ kind: s.serviceKind as 'app', template: s.serviceTemplate, icon: s.serviceIcon }}
-            source={{ type: s.sourceType, repo: s.repo } as SourceConfig}
+            source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
             size="sm"
           />
         ) : (

@@ -236,6 +236,7 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up: connection refused' }))).toBe('/up does not answer')
   const image = config({ source: { type: 'image', autoDeploy: false } })
   expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])
+  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')
 })
 
 test('its settings, and where today differs', () => {

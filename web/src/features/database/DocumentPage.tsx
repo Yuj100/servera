@@ -7,12 +7,11 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
-import { errorMessage } from '@/lib/api'
 import type { MongoDocument } from '@/lib/types'
 import type { Mark } from './Editor'
 import { JsonTree } from './JsonTree'
-import { readProblem } from './problem'
+import { LoadingLines } from './Loading'
+import { Refused } from './Refused'
 import { shellText } from './shell'
 import { readDocument } from './shellRead'
 
@@ -76,7 +75,6 @@ export function DocumentPage({
     else if (how === 'stop') stop()
     else onClose()
   }
-  const refused = save.isError ? readProblem(errorMessage(save.error)) : undefined
   const json = doc && JSON.stringify(doc)
 
   return (
@@ -130,12 +128,7 @@ export function DocumentPage({
     >
       {writing ? (
         <div className="flex h-full flex-col">
-          {refused && (
-            <p className="mx-auto w-full max-w-[920px] px-5 pt-1 text-caption text-danger">
-              {refused.text}
-              {refused.more && <span className="block text-fg-muted">{refused.more}</span>}
-            </p>
-          )}
+          {save.isError && <Refused error={save.error} className="mx-auto w-full max-w-[920px] px-5 pt-1" />}
           <div className="min-h-0 flex-1 [&_.cm-content]:mx-auto! [&_.cm-content]:max-w-[920px] [&_.cm-content]:pb-(--foot)">
             <Suspense>
               <Editor
@@ -159,7 +152,7 @@ export function DocumentPage({
         <PageError className="h-full" title="The document could not be read" {...failed} />
       ) : (
         <div className="h-full overflow-y-auto">
-          <div className="mx-auto w-full max-w-[920px] px-5 pt-4 pb-(--foot)">{doc && json ? <JsonTree key={json} value={doc} expand={json.length < 6000 ? 'all' : 'auto'} className="-ml-[18px]" /> : <SkeletonRows rows={8} />}</div>
+          <div className="mx-auto w-full max-w-[920px] px-5 pt-4 pb-(--foot)">{doc && json ? <JsonTree key={json} value={doc} expand={json.length < 6000 ? 'all' : 'auto'} /> : <LoadingLines lines={12} />}</div>
         </div>
       )}
       <ConfirmDialog

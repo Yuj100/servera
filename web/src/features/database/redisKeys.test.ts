@@ -33,8 +33,8 @@ test('says how long is left in the largest unit', () => {
 
 test('says what a key is in one line, and what of it is shown', () => {
   const list = { type: 'list', size: 12_400, memory: 2048, ttl: 7_200_000, partial: true, items: [text('a'), text('b')] } as RedisKeyDetail
-  expect(keyFacts(list)).toBe('list, 12,400 items, 2 KB, first 2 shown, expires in 2 hr')
-  expect(keyFacts({ type: 'string', size: 5, memory: 60, ttl: -1, partial: false, value: text('hello') })).toBe('string, 5 B')
+  expect(keyFacts(list)).toBe('list · 12,400 items · 2 KB · first 2 shown · expires in 2 hr')
+  expect(keyFacts({ type: 'string', size: 5, memory: 60, ttl: -1, partial: false, value: text('hello') })).toBe('string · 5 B')
 })
 
 test('makes a table of a stream: one column for each field', () => {
@@ -47,7 +47,7 @@ test('makes a table of a stream: one column for each field', () => {
   })
   expect(t.columns.map((c) => c.name)).toEqual(['id', 'path', 'ms'])
   expect(t.rows[1].cells).toEqual(['1-0', undefined, undefined])
-  expect(t.rows[1].blank).toEqual(['', 'PNG image, 2 KB', ''])
+  expect(t.rows[1].blank).toEqual(['', 'PNG image · 2 KB', ''])
 })
 
 test('reads a flat reply as rows and leaves a deeper one alone', () => {

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Brush, Copy, SquareTerminal, Table2 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Closer } from '@/components/Closer'
 import { Page } from '@/components/Page'
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { bytes, pluralize } from '@/lib/format'
 import { keys } from '@/lib/queries'
@@ -21,6 +21,8 @@ import { DataGrid } from './DataGrid'
 import { spanOf, type GridHandle, type GridRow, type Spot } from './grid'
 import { dropIndex, inOrder, type List } from './health'
 import type { DataPlace } from './place'
+import { refusal } from './problem'
+import { Refused } from './Refused'
 import { RowPage } from './RowPage'
 import { toSheet } from './rowView'
 
@@ -150,7 +152,7 @@ function useVacuum({ serviceId, envId }: Of) {
   return (table: string, name: string) =>
     void toast.promise(
       api.dbAction(serviceId, envId, 'vacuum', table).finally(() => void qc.invalidateQueries({ queryKey: keys.dbHealth(serviceId, envId) })),
-      { loading: `Vacuuming ${name}…`, success: `${name} was vacuumed`, error: (e: unknown) => errorMessage(e) },
+      { loading: `Vacuuming ${name}…`, success: `${name} was vacuumed`, error: refusal },
     )
 }
 
@@ -178,7 +180,17 @@ export function UnusedIndexes({ of, indexes, canDrop, place, onClose }: { of: Of
               {indexes.map((i) => (
                 <Row
                   key={`${i.schema}.${i.name}`}
-                  title={<span className="font-mono text-caption wrap-anywhere whitespace-normal">{i.name}</span>}
+                  title={
+                    <span className="font-mono text-caption wrap-anywhere whitespace-normal">
+                      {/* A long name breaks after an underscore. */}
+                      {i.name.split(/(?<=_)/).map((part, n) => (
+                        <Fragment key={n}>
+                          {n > 0 && <wbr />}
+                          {part}
+                        </Fragment>
+                      ))}
+                    </span>
+                  }
                   note={<span className="sm:hidden">{facts(i)}</span>}
                   value={<span className="max-sm:hidden">{facts(i)}</span>}
                   menuLabel={`${i.name}: more`}
@@ -205,7 +217,7 @@ export function UnusedIndexes({ of, indexes, canDrop, place, onClose }: { of: Of
         </Page>
         <DropDialog
           index={dropping}
-          problem={drop.error ? errorMessage(drop.error) : undefined}
+          problem={drop.error}
           loading={drop.isPending}
           onConfirm={(i) => drop.mutate(i)}
           onCancel={() => {
@@ -228,7 +240,7 @@ function DropDialog({
   onCancel,
 }: {
   index: PGHealth['unusedIndexes'][number] | undefined
-  problem: string | undefined
+  problem: unknown
   loading: boolean
   onConfirm: (i: PGHealth['unusedIndexes'][number]) => void
   onCancel: () => void
@@ -247,11 +259,7 @@ function DropDialog({
       loading={loading}
       onConfirm={() => last && onConfirm(last)}
     >
-      {problem && (
-        <p role="alert" className="text-caption break-words whitespace-pre-line text-danger">
-          {problem}
-        </p>
-      )}
+      {!!problem && <Refused error={problem} />}
     </ConfirmDialog>
   )
 }

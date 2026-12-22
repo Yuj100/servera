@@ -225,7 +225,7 @@ function Field({
 function Content({ value, column, binary, blank, plain }: { value: string | null | undefined; column: GridColumn; binary: ReturnType<typeof describeBinary>; blank?: string; plain: boolean }) {
   const json = useMemo(() => (value && !plain ? parseJSON(value) : undefined), [value, plain])
   if (binary) return binary.image && value ? <Picture value={value} mime={binary.image} text={binary.text} /> : <Value value={value} kind="binary" />
-  if (json !== undefined && value) return <JsonTree value={json} expand={value.length < 1500 ? 'all' : 'auto'} className="-ml-[18px]" />
+  if (json !== undefined && value) return <JsonTree value={json} expand={value.length < 1500 ? 'all' : 'auto'} />
   if (!value) return <Value value={value} kind={column.kind} blank={blank} />
   return value
 }

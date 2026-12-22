@@ -15,6 +15,7 @@ import type { ServiceContext } from '../service/ServicePage'
 import { chosen, inShort, isChosen, shelves } from './extensions'
 import { FindField } from './FindField'
 import { sentence } from './format'
+import { Refused } from './Refused'
 import { useStaged } from './useStaged'
 import { useVersion } from './useVersion'
 
@@ -119,11 +120,7 @@ function Extension({ ctx, e }: { ctx: ServiceContext; e: DBExtension }) {
         ) : (
           e.comment && <span className="mt-0.5 block text-caption text-fg-muted">{sentence(e.comment.replace(/\.$/, ''))}</span>
         )}
-        {set.error && (
-          <span role="alert" className="mt-0.5 block text-caption break-words text-danger">
-            {errorMessage(set.error)}
-          </span>
-        )}
+        {set.error && <Refused error={set.error} className="mt-0.5" />}
       </span>
       {done ? (
         <Done>Installed</Done>

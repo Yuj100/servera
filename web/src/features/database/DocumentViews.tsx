@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from '
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
 import { copyText } from '@/lib/clipboard'
 import { bytes, pluralize } from '@/lib/format'
 import type { MongoDocument } from '@/lib/types'
@@ -12,6 +11,7 @@ import { naturalWidth } from './columns'
 import { DataGrid } from './DataGrid'
 import { spanOf, type GridHandle, type Spot } from './grid'
 import { JsonTree } from './JsonTree'
+import { LoadingLines } from './Loading'
 import { condition, docId, documentTable, plainValue, readSort, tooLarge, withCondition, writeSort } from './mongoDocs'
 import { shellLine } from './shell'
 
@@ -90,7 +90,7 @@ export function DocumentTree({ docs, more = false, onMore, onOpen, items }: { do
       <div ref={end}>
         {more && (
           <div className="px-12 pt-4 max-md:px-5">
-            <SkeletonRows rows={3} />
+            <LoadingLines lines={4} />
           </div>
         )}
       </div>
@@ -102,8 +102,8 @@ function TreeDocument({ doc, onOpen, items }: { doc: MongoDocument; onOpen: () =
   const [expand, setExpand] = useState<'auto' | 'all' | 'none'>('auto')
   const size = tooLarge(doc)
   return (
-    <li className="relative py-3 pr-14 pl-12 [contain-intrinsic-size:auto_240px] [content-visibility:auto] first:pt-1 max-md:pl-5">
-      <JsonTree key={expand} expand={expand} value={size === undefined ? doc : { _id: doc._id }} className="-ml-[18px]" />
+    <li className="group/doc relative py-3 pr-14 pl-12 max-md:pr-11 [contain-intrinsic-size:auto_240px] [content-visibility:auto] first:pt-1 max-md:pl-5">
+      <JsonTree key={expand} expand={expand} value={size === undefined ? doc : { _id: doc._id }} />
       {size !== undefined && (
         <div className="mt-2 flex items-center gap-3 text-caption text-fg-muted">
           {bytes(size)}
@@ -112,7 +112,7 @@ function TreeDocument({ doc, onOpen, items }: { doc: MongoDocument; onOpen: () =
           </Button>
         </div>
       )}
-      <span className="absolute top-1.5 right-3.5">
+      <span className="absolute top-1.5 right-3.5 group-first/doc:-top-0.5 max-md:right-2">
         <MenuRoot>
           <MenuTrigger asChild>
             <IconButton size="sm" label="More" tooltip={false} className="text-fg-subtle">

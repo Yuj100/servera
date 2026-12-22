@@ -8,8 +8,7 @@ import { CopyButton } from '@/components/ui/CopyButton'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, ApiError, errorMessage } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { pluralize } from '@/lib/format'
 import { useKept } from '@/lib/kept'
@@ -21,8 +20,11 @@ import { DataGrid } from './DataGrid'
 import { compactJSON, parseJSON, prettyJSON, rewriteJSON } from './format'
 import { spanOf, type GridHandle, type Spot } from './grid'
 import { JsonTree } from './JsonTree'
+import { LoadingLines } from './Loading'
 import { ExpiryDialog } from './RedisDialogs'
+import { refusal } from './problem'
 import { addressHex, bytesWord, keyFacts, keyTable } from './redisKeys'
+import { Refused } from './Refused'
 import { RowPage } from './RowPage'
 import { toJSON, toSheet } from './rowView'
 import { useWriteKey } from './useWriteKey'
@@ -69,7 +71,7 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
 
   if (detail.isError && !d) {
     const gone = detail.error instanceof ApiError && detail.error.status === 404
-    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" message={errorMessage(detail.error)} onRetry={() => void detail.refetch()} />
+    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
   }
   return (
     <div className="flex h-full flex-col">
@@ -125,11 +127,11 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
             </>
           ))}
       </div>
-      {write.isError && editing && <p className="px-12 pb-2 text-caption text-danger max-md:px-5">{errorMessage(write.error)}</p>}
+      {write.isError && editing && <Refused error={write.error} className="px-12 pb-2 max-md:px-5" />}
       <div className="min-h-0 flex-1">
         {!d ? (
           <div className="px-12 pt-2 max-md:px-5">
-            <SkeletonRows rows={5} />
+            <LoadingLines />
           </div>
         ) : editing ? (
           <Suspense>
@@ -157,9 +159,12 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
           />
           <ConfirmDialog
             open={asking === 'delete'}
-            onOpenChange={(o) => setAsking(o ? 'delete' : undefined)}
+            onOpenChange={() => {
+              setAsking(undefined)
+              write.reset()
+            }}
             title={`Delete ${address}?`}
-            description={write.isError ? errorMessage(write.error) : 'Only a backup brings it back.'}
+            description="Only a backup brings it back."
             confirmLabel="Delete"
             danger
             loading={write.isPending}
@@ -175,7 +180,9 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
                 },
               )
             }
-          />
+          >
+            {write.isError && <Refused error={write.error} />}
+          </ConfirmDialog>
         </>
       )}
     </div>
@@ -196,7 +203,7 @@ function StringValue({ d }: { d: RedisKeyDetail }) {
       ) : text === undefined ? (
         <span className="text-micro text-fg-subtle italic">{v && bytesWord(v)}</span>
       ) : json !== undefined ? (
-        <JsonTree value={json} className="-ml-[18px]" />
+        <JsonTree value={json} />
       ) : text === '' ? (
         <span className="text-micro text-fg-subtle italic">empty</span>
       ) : (

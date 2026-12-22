@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { compactJSON, parseJSON, prettyJSON, rewriteJSON, statusWords } from './format'
+import { compactJSON, parseJSON, prettyJSON, rewriteJSON, sentence, statusWords } from './format'
 
 const LONG = '{"id":12345678901234567890,"price":1.0,"name":"a: {b}, \\"c\\"","tags":[],"in":{"x":[1,2]}}'
 
@@ -31,6 +31,17 @@ test('writes a value back the way it was', () => {
   expect(rewriteJSON('{"a":1}', '{\n  "a": 2\n}')).toBe('{"a":2}')
   expect(rewriteJSON('{\n "a": 1\n}', '{\n  "a": 2\n}')).toBe('{\n  "a": 2\n}')
   expect(rewriteJSON('{"a":1}', '{oops')).toBe('{oops')
+})
+
+test('begins a sentence with a capital, and a name as it is written', () => {
+  expect(['permission denied for table orders', "can't reach it", 'node2 is offline', 'fsn1-a is offline', 'pg_trgm is missing', 'Fine'].map(sentence)).toEqual([
+    'Permission denied for table orders',
+    "Can't reach it",
+    'node2 is offline',
+    'fsn1-a is offline',
+    'pg_trgm is missing',
+    'Fine',
+  ])
 })
 
 test('says what a statement did', () => {

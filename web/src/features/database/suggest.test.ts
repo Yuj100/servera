@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { DBTable } from '@/lib/types'
 import type { Catalog } from './catalog'
-import { suggestMongo, suggestRedis, suggestSQL } from './suggest'
+import { isWhole, suggestMongo, suggestRedis, suggestSQL } from './suggest'
 
 const catalog: Catalog = {
   columns: new Map([
@@ -55,4 +55,16 @@ test('offers collections, what they can do, and Redis commands', () => {
   expect(suggestMongo('db.articles.find({ a: 1 }).s', 28, tables, 'app')?.options[0].label).toBe('sort()')
   expect(suggestRedis('hg', 2)?.options.find((o) => o.label === 'HGETALL')).toEqual({ label: 'HGETALL', detail: 'key', kind: 'word', apply: 'HGETALL ' })
   expect(suggestRedis('GET us', 6)).toBeNull()
+})
+
+test('has nothing more to offer for a whole word, unless a longer one begins with it or it needs quotes', () => {
+  const options = [...at('select f| from users')!.options, { label: 'orders_old', kind: 'table' as const }]
+  expect(isWhole('users', options)).toBe(true)
+  expect(isWhole('DESC', options)).toBe(true)
+  expect(isWhole('user', options)).toBe(false)
+  expect(isWhole('orders', options)).toBe(false)
+  expect(isWhole('fullName', options)).toBe(false)
+  expect(isWhole('', options)).toBe(false)
+  expect(isWhole('HGETALL', suggestRedis('HGETALL', 7)!.options)).toBe(true)
+  expect(isWhole('GET', suggestRedis('GET', 3)!.options)).toBe(false)
 })

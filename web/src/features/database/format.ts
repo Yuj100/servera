@@ -76,5 +76,5 @@ export function remember(key: string, query: string) {
   localStorage.setItem(key, JSON.stringify(list))
 }
 
-/** With a capital at its start, as a sentence has. */
-export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+/** With a capital at its start, as a sentence has, unless a name stands there: `node2 is offline`. */
+export const sentence = (s: string) => (/^[a-z]+(?![\w.-])/.test(s) ? s.charAt(0).toUpperCase() + s.slice(1) : s)

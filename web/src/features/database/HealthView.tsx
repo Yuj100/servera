@@ -9,7 +9,7 @@ import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { keys, useDatabaseAction } from '@/lib/queries'
 import type { DatabaseEngine, DBFinding } from '@/lib/types'
 import type { ServiceContext } from '../service/ServicePage'
@@ -17,6 +17,7 @@ import { Reload, TopLine } from './DataFrame'
 import { factsOf, listOf, toSee, type Health } from './health'
 import { HealthList, UnusedIndexes } from './HealthLists'
 import type { DataPlace } from './place'
+import { refusal } from './problem'
 
 const TONES: Record<DBFinding['level'], [Tone, string?]> = { critical: ['danger', 'Urgent'], warning: ['warning', 'Warning'], info: ['neutral'], good: ['success'] }
 
@@ -59,7 +60,7 @@ export function HealthView({
           </Groups>
         </Page>
       ) : health.isError ? (
-        <PageError className="h-full" title="The health could not be read" message={errorMessage(health.error)} onRetry={() => void health.refetch()} />
+        <PageError className="h-full" title="The health could not be read" message={refusal(health.error)} onRetry={() => void health.refetch()} />
       ) : (
         <Page>
           <Groups>

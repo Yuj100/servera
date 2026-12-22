@@ -61,11 +61,9 @@ export function GitHubInstall({ status, installing, onInstall, onBack }: { statu
     <DialogFooter>
       <Button onClick={onBack}>Back</Button>
       {isPrivate(status) ? (
-        <a href={status.app?.advancedUrl} target="_blank" rel="noreferrer" className="inline-flex rounded-full">
-          <Button variant="primary" tabIndex={-1}>
-            Open GitHub
-          </Button>
-        </a>
+        <Button variant="primary" onClick={() => window.open(status.app?.advancedUrl, '_blank', 'noopener,noreferrer')}>
+          Open GitHub
+        </Button>
       ) : (
         <Button variant="primary" loading={installing} onClick={onInstall}>
           Continue on GitHub

@@ -4,8 +4,9 @@
 server, database and secret of the installation, so its sign-in is worth a second step.
 
 You sign in with your email address, or through an identity provider when the installation has one:
-each has a row here with **Connect** ([Signing in with an identity provider](sign-in.md)). An account
-that a provider made has no password and no two-step sign-in here: the provider looks after both.
+each has a row here, such as **Sign In with Google**, with **Connect**
+([Signing in with an identity provider](sign-in.md)). An account that a provider made has no password
+and no two-step sign-in here: the provider looks after both.
 
 ## Your name and picture
 

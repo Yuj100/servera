@@ -98,6 +98,8 @@ export function useWaiting(paths: SettingPath[]): string | undefined {
   const { config, deployed } = useSettings()
   const waiting = paths.filter((p) => isWaiting(config, deployed, p))
   if (!deployed || waiting.length === 0) return undefined
-  const runs = waiting.length === 1 && settingValue(waiting[0], valueAt(deployed, waiting[0]))
-  return runs ? `Not deployed yet · now ${runs}` : 'Not deployed yet'
+  return notDeployed(waiting.length === 1 ? settingValue(waiting[0], valueAt(deployed, waiting[0])) : null)
 }
+
+/** What the mark of a change says, with what runs now where that is one value. */
+export const notDeployed = (runs?: string | null): string => (runs ? `Not deployed yet · now ${runs}` : 'Not deployed yet')

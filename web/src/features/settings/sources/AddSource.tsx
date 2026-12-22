@@ -59,14 +59,14 @@ export function AddSource({
   }
   const head: { title: string; description?: string } =
     step.at === 'pick'
-      ? { title: github ? 'Add a source' : 'Add a registry' }
+      ? { title: github ? 'Add Source' : 'Add Registry' }
       : step.at === 'github'
         ? !github?.configured
           ? { title: 'Connect GitHub', description: 'GitHub makes an app of your own for Servera, then asks which repositories it may read.' }
           : isPrivate(github)
-            ? { title: 'Let other accounts use the app', description: `GitHub installs ${github.app?.name} on ${github.app?.owner} only, while it is private. Choose Make public there, then come back.` }
-            : { title: 'Add a GitHub account', description: 'The app is public now. GitHub asks which account, and which of its repositories Servera may read.' }
-        : { title: `Connect ${step.title === 'Another Registry' ? 'a registry' : step.title}`, description: step.at === 'registry' && manyWorkspaces ? `For the services of ${workspace?.name}.` : undefined }
+            ? { title: 'Let Other Accounts Use the App', description: `GitHub installs ${github.app?.name} on ${github.app?.owner} only, while it is private. Choose Make public there, then come back.` }
+            : { title: 'Add GitHub Account', description: 'The app is public now. GitHub asks which account, and which of its repositories Servera may read.' }
+        : { title: `Connect ${step.title === 'Another Registry' ? 'Registry' : step.title}`, description: step.at === 'registry' && manyWorkspaces ? `For the services of ${workspace?.name}.` : undefined }
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>

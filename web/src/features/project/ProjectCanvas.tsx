@@ -182,7 +182,10 @@ export function ProjectCanvas({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // For who may only look a card is a link, with the browser's own menu.
+  const hasMenu = (id?: string) => !id || mayChange
   const ask = (at: Point, id?: string) => {
+    if (!hasMenu(id)) return
     setAsked((was) => ({ id, ...at, finger, n: (was?.n ?? 0) + 1 }))
     setMenuOpen(true)
   }
@@ -191,6 +194,7 @@ export function ProjectCanvas({
     return { x: card?.left ?? 0, y: card?.bottom ?? 0 }
   }
   const askWith = (e: MouseEvent | ReactMouseEvent, id?: string) => {
+    if (!hasMenu(id)) return
     e.preventDefault()
     if (finger) return // some browsers say this too while a finger is held
     // The menu key has no place of its own: the card has.

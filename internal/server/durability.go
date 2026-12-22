@@ -420,6 +420,15 @@ func (s *Server) shipWAL(ctx context.Context, target *offsite.Target) {
 				msg = err.Error()
 				s.log.Warn("WAL shipping failed", "service", sv.Name, "err", err)
 			}
+			switch key := d.ServiceID.String() + "/" + d.EnvironmentID.String(); {
+			case err != nil:
+			case res.WholeSince == nil:
+				s.wholeSince.Delete(key)
+			default:
+				if _, known := s.wholeSince.Swap(key, *res.WholeSince); !known {
+					s.log.Warn("a part of the WAL archive is missing", "service", sv.Name, "whole since", *res.WholeSince)
+				}
+			}
 			if res.OffsitePruned > 0 {
 				s.log.Info("off-site WAL outside the recovery window deleted", "service", sv.Name, "files", res.OffsitePruned)
 			}
@@ -757,7 +766,18 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	defer cancel()
 	var res protocol.PITRResult
 	if err := s.hub.RequestOK(cctx, node, protocol.RequestPITR, req, nil, &res); err != nil {
-		return nsv, fmt.Errorf("prepare recovery: %w", err)
+		return nsv, err
+	}
+	if res.Short {
+		s.restores.short(src.ID, envID, res.Reached)
+		if req.SourceContainer != "" {
+			// Replay does not pass the gap from the base backups before it: a new one starts after it.
+			go func() {
+				if _, err := s.runBackupKind(ctx, src.ID, envID, "base", "schedule"); err != nil {
+					s.log.Warn("base backup after a gap in the WAL failed", "service", src.ID, "err", err)
+				}
+			}()
+		}
 	}
 	if _, err := s.enqueueDeployment(ctx, nsv.ID, envID, "restore", by); err != nil {
 		return nsv, err
@@ -1051,6 +1071,7 @@ type recoveryInfo struct {
 	Earliest    **time.Time    `json:"earliest,omitempty"`
 	WALShipping **WALStatus    `json:"walShipping,omitempty"`
 	Offsite     bool           `json:"offsite"`
+	WholeSince  *time.Time     `json:"wholeSince,omitempty" description:"Postgres: a part of the log from before this moment is missing, so recovery starts after it."`
 	Latest      **time.Time    `json:"latest,omitempty" description:"MySQL or MariaDB: the last binary log event copied out."`
 	Binlog      *MySQLRecovery `json:"binlog,omitempty"`
 	Restore     *RestoreState  `json:"restore,omitempty" description:"The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."`
@@ -1078,6 +1099,10 @@ func (s *Server) recoveryInfo(w http.ResponseWriter, r *http.Request) {
 		earliest := s.pitrEarliest(r.Context(), sv.ID, env.ID, days)
 		wal, _ := s.store.GetWALShipping(r.Context(), sv.ID, env.ID)
 		out.Earliest, out.WALShipping = &earliest, &wal
+		if since, ok := s.wholeSince.Load(sv.ID.String() + "/" + env.ID.String()); ok && out.PITR {
+			at := since.(time.Time)
+			out.WholeSince = &at
+		}
 	}
 	if engineOf(sv.Template) == "mysql" {
 		rec := s.mysqlRecovery(r.Context(), sv.ID, env.ID)

@@ -5,6 +5,7 @@ import { Input, Select } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import { clockTime, dayLabel, relativeTime } from '@/lib/format'
+import { still } from '@/lib/motion'
 import type { Backup } from '@/lib/types'
 import { clockOf, dayOf, daysIn, firstMoment, happenings, momentOf, momentOfLine, stepAt, timeline, wholeSeconds, type Happening, type Line } from './moments'
 import type { useDeployed } from './useProtection'
@@ -159,7 +160,7 @@ function Timeline({ lines, after, moment, onChoose }: { lines: Line[]; after: nu
     const el = box.current
     if (!el) return
     if (y < el.scrollTop + LINE || y + CUT > el.scrollTop + el.clientHeight - LINE) {
-      el.scrollTo({ top: y + CUT / 2 - el.clientHeight / 2, behavior: settled.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+      el.scrollTo({ top: y + CUT / 2 - el.clientHeight / 2, behavior: settled.current && !still() ? 'smooth' : 'instant' })
     }
     settled.current = true
   }, [y])

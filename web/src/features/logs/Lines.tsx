@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Dot } from '@/components/Pane'
 import { cn } from '@/lib/cn'
 import { clockTime, dayLabel } from '@/lib/format'
+import { still } from '@/lib/motion'
 import { type Chunk, chunked, type Column, FAILS, GOES_ON, type Line, type Mark, messageAt, pieces, SAME_PLACE, SAME_TIME } from './line'
 
 /** How near the first or the last line someone comes before more is read, in pixels. */
@@ -307,7 +308,7 @@ const rowOf = (el: HTMLElement, key: string) => el.querySelector<HTMLElement>(`[
 
 /** To the newest line; of a long way only the last bit is seen. */
 function toEnd(el: HTMLElement, seen = false) {
-  if (!seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return void (el.scrollTop = 0)
+  if (!seen || still()) return void (el.scrollTop = 0)
   if (-el.scrollTop > el.clientHeight) el.scrollTop = -el.clientHeight
   el.scrollTo({ top: 0, behavior: 'smooth' })
 }

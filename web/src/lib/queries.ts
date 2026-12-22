@@ -86,7 +86,6 @@ export const keys = {
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,
-  volumes: (id: UUID, envId: UUID) => ['service', id, envId, 'volumes'] as const,
   standby: (id: UUID, envId: UUID) => ['service', id, envId, 'standby'] as const,
   /** Everything read from inside a database, so a write to it refreshes all of it. */
   database: (id: UUID, envId: UUID) => ['service', id, envId, 'db'] as const,
@@ -249,9 +248,6 @@ export const useDomains = (id: UUID, envId: UUID) =>
   })
 export const useTCPProxies = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.tcpProxies(id, envId), queryFn: () => api.tcpProxies(id, envId) })
-
-export const useVolumes = (id: UUID, envId: UUID) =>
-  useQuery({ queryKey: keys.volumes(id, envId), queryFn: () => api.volumes(id, envId) })
 
 /**
  * Backups of a database or a volume, newest first. Read again while one runs, while a copy is on its

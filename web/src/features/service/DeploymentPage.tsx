@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Closer } from '@/components/Closer'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -20,7 +20,7 @@ import { sourceOf } from '@/lib/deploymentSource'
 import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
-import { isTypingTarget, overlayOpen } from '@/lib/platform'
+import { isTypingTarget, overlayOpen, stayInField } from '@/lib/platform'
 import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
@@ -61,15 +61,20 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   const person = usePeople(ctx.projectId, d ? [d] : [])
   const actions = useDeploymentActions(ctx, (started) => onOpen(started.id))
   const log = useRef<DeploymentLogHandle>(null)
+  const field = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
 
+  const search = () => {
+    setQuery((q) => q ?? '')
+    field.current?.focus()
+  }
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || overlayOpen()) return
+    e.preventDefault()
+    search()
+  })
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || overlayOpen()) return
-      e.preventDefault()
-      setQuery((q) => q ?? '')
-    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -113,10 +118,11 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           <Ellipsis className="size-[18px]" />
         </IconButton>
       </MenuTrigger>
-      <MenuContent>
+      <MenuContent onCloseAutoFocus={stayInField}>
         {actions.items(d, newest, next === 'open' ? undefined : next)}
         <MenuSeparator />
-        <MenuItem icon={<Search />} disabled={lines.length === 0} onSelect={() => setQuery((q) => q ?? '')}>
+        {/* The menu lets go of the focus a moment after the press. */}
+        <MenuItem icon={<Search />} disabled={lines.length === 0} onSelect={() => requestAnimationFrame(search)}>
           Search Log
         </MenuItem>
         <MenuItem icon={<Download />} disabled={lines.length === 0} onSelect={() => download(`${service.slug}-${d.source.commit?.slice(0, 7) ?? d.id.slice(0, 8)}.txt`, lines.map((l) => `${l.ts} ${l.line}`).join('\n'))}>
@@ -160,7 +166,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
         </Head>
         <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-1 sm:pr-6 sm:pl-15">
           <Steps steps={steps} onShow={(seq) => log.current?.show(seq)} />
-          {query !== null && <LogSearch value={query} onChange={setQuery} onClose={() => setQuery(null)} />}
+          {query !== null && <LogSearch ref={field} value={query} onChange={setQuery} onClose={() => setQuery(null)} />}
         </div>
         <DeploymentLog
           ref={log}
@@ -252,7 +258,8 @@ function Facts({ d, who }: { d: Deployment; who: string }) {
     ],
     [
       'when',
-      !busy && (
+      // While it runs its clock says it, unless the line would be empty until then.
+      (!busy || !who) && (
         <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
           {relativeTime(d.createdAt, now)}
         </time>
@@ -307,11 +314,12 @@ function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void
   )
 }
 
-function LogSearch({ value, onChange, onClose }: { value: string; onChange: (v: string) => void; onClose: () => void }) {
+function LogSearch({ ref, value, onChange, onClose }: { ref: Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; onClose: () => void }) {
   return (
     <span className="relative ml-auto w-full animate-fade-in sm:w-72">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden />
       <Input
+        ref={ref}
         autoFocus
         data-escape
         aria-label="Search log"

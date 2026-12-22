@@ -7,9 +7,11 @@ import { MenuItem } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
 import { pluralize, stopwatch } from '@/lib/format'
 import { newsOf } from '@/lib/releaseNotes'
+import { sentence } from '@/lib/sentence'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
 import { autoRow, isRelease, laggingWhy, phaseOf, plain, serversOf, standing, unreachableWhy, type AutoRow, type Standing } from '@/lib/upgrade'
 import { useNow } from '@/lib/useNow'
+import { NameLine } from './NameLine'
 import { AutoUpdateDialog, Commands, LastUpgradeDialog, NewsDialog, TerminalDialog, UpgradeQuestion } from './updates/dialogs'
 import { Head, Waiting, type Says } from './updates/Head'
 import { LogGroup } from './updates/Log'
@@ -139,12 +141,16 @@ export function UpdatesSection() {
 
 const AutoUpdates = ({ value, hours, note, tone, onPress }: AutoRow & { onPress: () => void }) => (
   <Row
-    title="Update automatically"
-    value={
-      <>
-        {value}
-        {hours && <span className="max-sm:hidden">{hours}</span>}
-      </>
+    title={
+      <NameLine
+        name="Update automatically"
+        value={
+          <>
+            {value}
+            {hours && <span className="max-sm:hidden">{hours}</span>}
+          </>
+        }
+      />
     }
     note={note}
     tone={tone}
@@ -169,7 +175,7 @@ function saysOf(at: Standing, v: VersionInfo, u: UpgradeInfo, { away, greets }: 
     case 'failed':
       return { mark: 'danger', title: `The upgrade to ${plain(at.to)} failed`, aside: `still on ${version}`, why: at.why }
     case 'new':
-      return { mark: v.mustUpdate ? 'warning' : 'success', title: `${plain(at.release.version)} is available`, aside: `you run ${version}`, why: u.available ? (v.mustUpdate ? urgency(v) : undefined) : u.reason }
+      return { mark: v.mustUpdate ? 'warning' : 'success', title: `${plain(at.release.version)} is available`, aside: `you run ${version}`, why: u.available ? (v.mustUpdate ? urgency(v) : undefined) : sentence(u.reason ?? '') }
     case 'behind': {
       const [n] = at.servers
       const why = at.servers.map((x) => (x.online ? laggingWhy(u, x.name) : '')).find(Boolean)

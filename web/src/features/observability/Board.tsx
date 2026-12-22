@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
+import { still } from '@/lib/motion'
 import type { DashboardBlock } from '@/lib/types'
 import { BlockDialog } from './BlockDialog'
 import { Block } from './blocks'
@@ -26,7 +27,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
   )
   useEffect(() => {
     const el = fresh && grid.current?.querySelector(`[data-block="${CSS.escape(fresh)}"]`)
-    if (el) el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    if (el) el.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
   }, [fresh, grid])
 
   /** The menu goes with its block, so the one of the next takes the focus. */

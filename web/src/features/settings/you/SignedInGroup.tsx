@@ -1,19 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Laptop, LogOut, Plus, Smartphone, Tablet } from 'lucide-react'
+import { Laptop, LogOut, Plus, Smartphone, Tablet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
-import { ActionRow, Group, Row } from '@/components/Pane'
+import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { ErrorState } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { Tooltip } from '@/components/ui/Tooltip'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, pluralize, relativeTime } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, meQuery } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { AccountSecurity, Device } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { MenuFacts } from '../MenuFacts'
+import { Unread } from '../Unread'
 import { Whole } from '../Whole'
 import { ConnectAppDialog } from './ConnectAppDialog'
 import { signedIn, type SignedIn } from './signedIn'
@@ -26,6 +27,8 @@ export function SignedInGroup() {
   const qc = useQueryClient()
   const security = useQuery({ queryKey: keys.accountSecurity, queryFn: api.accountSecurity })
   const devices = useQuery({ queryKey: keys.devices, queryFn: api.devices })
+  const noBrowsers = useFailure(security)
+  const noApps = useFailure(devices)
   // A private installation (ADR 0099) answers on its own computer only: a phone would not find it.
   const isPrivate = useQuery(meQuery).data?.door === 'none'
   const [all, setAll] = useState(false)
@@ -70,27 +73,19 @@ export function SignedInGroup() {
   )
 
   const title = 'Where you are signed in'
-  if (security.isPending || devices.isPending)
+  const shown = all || list.length <= FIRST + 1 ? list : list.slice(0, FIRST)
+  const lastTime = useRowsLastTime('signed-in', security.data && devices.data && shown.length + 1 + Number(shown.length < list.length), 3)
+  if (!(security.data || noBrowsers) || !(devices.data || noApps))
     return (
       <section>
         <h2 className="mb-2.5 flex min-h-8 items-center px-1 text-subtitle font-semibold tracking-[-0.01em]">{title}</h2>
-        <SkeletonRows rows={3} mark />
+        <SkeletonRows rows={lastTime} mark />
       </section>
     )
-  const failed = security.isError ? security : devices.isError ? devices : undefined
-  const shown = all || list.length <= FIRST + 1 ? list : list.slice(0, FIRST)
-  const connect = (
-    <ActionRow icon={<Plus />} disabled={isPrivate} onPress={() => setConnecting(true)}>
-      Connect iPhone or Mac
-    </ActionRow>
-  )
   return (
     <Group title={title}>
-      {failed && (
-        <div className="px-5 py-3.5">
-          <ErrorState message={errorMessage(failed.error)} onRetry={() => void failed.refetch()} />
-        </div>
-      )}
+      {noBrowsers && <Unread title="Browsers" error={noBrowsers} busy={security.isFetching} onRetry={security.refetch} />}
+      {noApps && <Unread title="iPhone and Mac" error={noApps} busy={devices.isFetching} onRetry={devices.refetch} />}
       {shown.map((x) => {
         const Shape = SHAPES[x.shape]
         return (
@@ -129,16 +124,16 @@ export function SignedInGroup() {
         )
       })}
       {shown.length < list.length && (
-        <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>
+        <ActionRow icon={<span className="w-5" />} onPress={() => setAll(true)}>
           Show {list.length - shown.length} More
         </ActionRow>
       )}
       {isPrivate ? (
-        <Tooltip content="An app can connect once this installation is published.">
-          <div>{connect}</div>
-        </Tooltip>
+        <EmptyRow>An iPhone or a Mac can connect once this installation is published</EmptyRow>
       ) : (
-        connect
+        <ActionRow icon={<Plus />} onPress={() => setConnecting(true)}>
+          Connect iPhone or Mac
+        </ActionRow>
       )}
 
       <ConnectAppDialog open={connecting} onOpenChange={setConnecting} onConnected={connected} />

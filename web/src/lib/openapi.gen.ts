@@ -3000,7 +3000,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Stops exposing the volume to the service. 409 while the service is running. */
+        /** @description Stops exposing the volume to the service. 409 while the service runs with it. */
         delete: operations["deleteVolume"];
         options?: never;
         head?: never;
@@ -7018,6 +7018,11 @@ export interface components {
             /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
             restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
+            /**
+             * Format: date-time
+             * @description Postgres: a part of the log from before this moment is missing, so recovery starts after it.
+             */
+            wholeSince?: string;
         };
         RecoveryKey: {
             identity: string;
@@ -7205,6 +7210,13 @@ export interface components {
              * @enum {string}
              */
             kind: "backup" | "moment" | "import";
+            /**
+             * Format: date-time
+             * @description The last change the new database holds then, when that is known.
+             */
+            reached?: string;
+            /** @description A part of the database's log is missing: the new database ends before the moment chosen. */
+            short?: boolean;
             /** Format: date-time */
             startedAt: string;
             /**

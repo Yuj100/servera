@@ -1,9 +1,9 @@
-import { Check, ChevronDown } from 'lucide-react'
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Segmented } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { useNodes } from '@/lib/queries'
@@ -35,6 +35,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
   const [state, setState] = useState<'connecting' | 'live' | 'over'>('connecting')
   // Why the last one ended: it stays while the next one is on its way.
   const [end, setEnd] = useState<{ why: End; blank: boolean } | null>(null)
+  const screen = useRef<HTMLDivElement>(null)
   if (running && !session.of) setSession({ ...session, of: running.id })
 
   const start = (to: Partial<Pick<typeof session, 'mode' | 'replica'>> = {}) => {
@@ -75,7 +76,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
                 ]}
               />
             )}
-            {(replicas?.length ?? 0) > 1 && <Replicas ctx={ctx} value={session.replica} onChange={(replica) => change({ replica })} />}
+            {(replicas?.length ?? 0) > 1 && <Replicas ctx={ctx} value={session.replica} onChange={(replica) => change({ replica })} onClosed={() => screen.current?.querySelector('textarea')?.focus()} />}
           </>
         )
       }
@@ -85,7 +86,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
       ) : !session.of ? (
         <Off ctx={ctx} />
       ) : (
-        <div className="relative h-full" data-escape={state === 'live' || undefined}>
+        <div ref={screen} className="relative h-full" data-escape={state === 'live' || undefined}>
           <div className={cn('h-full pl-4 max-md:pb-(--foot) sm:pl-15', end ? 'pb-(--foot)' : 'md:pb-3')}>
             <Loaded>
               <Suspense>
@@ -127,7 +128,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
   )
 }
 
-function Replicas({ ctx, value, onChange }: { ctx: ServiceContext; value: number; onChange: (replica: number) => void }) {
+function Replicas({ ctx, value, onChange, onClosed }: { ctx: ServiceContext; value: number; onChange: (replica: number) => void; onClosed: () => void }) {
   const nodes = useNodes(30_000)
   const replicas = replicasWithNodes(ctx.node.deployment, ctx.node.replicas ?? [], nodes.data)
   const spread = new Set(replicas.map((r) => r.node)).size > 1
@@ -139,18 +140,20 @@ function Replicas({ ctx, value, onChange }: { ctx: ServiceContext; value: number
           <ChevronDown className="size-3.5 text-fg-muted" aria-hidden />
         </Button>
       </MenuTrigger>
-      {/* The new session has the keyboard already. */}
-      <MenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
-        {replicas.map((r) => (
-          <MenuItem
-            key={r.name}
-            icon={r.index === value ? <Check aria-label="Open" /> : <span className="block size-4" />}
-            hint={spread ? (r.node ?? undefined) : undefined}
-            onSelect={() => r.index !== value && onChange(r.index)}
-          >
-            Replica {r.index + 1}
-          </MenuItem>
-        ))}
+      {/* The keyboard is the terminal's, whatever was chosen. */}
+      <MenuContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          onClosed()
+        }}
+      >
+        <MenuChoices value={String(value)} onChange={(v) => Number(v) !== value && onChange(Number(v))}>
+          {replicas.map((r) => (
+            <MenuChoice key={r.name} value={String(r.index)} hint={spread ? (r.node ?? undefined) : undefined}>
+              Replica {r.index + 1}
+            </MenuChoice>
+          ))}
+        </MenuChoices>
       </MenuContent>
     </MenuRoot>
   )

@@ -11038,7 +11038,7 @@
     },
     "/services/{serviceID}/volumes/{volumeID}": {
       "delete": {
-        "description": "Stops exposing the volume to the service. 409 while the service is running.",
+        "description": "Stops exposing the volume to the service. 409 while the service runs with it.",
         "operationId": "deleteVolume",
         "parameters": [
           {
@@ -24586,6 +24586,11 @@
                 "$ref": "#/components/schemas/WALStatus"
               }
             ]
+          },
+          "wholeSince": {
+            "description": "Postgres: a part of the log from before this moment is missing, so recovery starts after it.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -25226,6 +25231,15 @@
               "import"
             ],
             "type": "string"
+          },
+          "reached": {
+            "description": "The last change the new database holds then, when that is known.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "short": {
+            "description": "A part of the database's log is missing: the new database ends before the moment chosen.",
+            "type": "boolean"
           },
           "startedAt": {
             "format": "date-time",

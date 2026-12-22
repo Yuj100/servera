@@ -13,8 +13,8 @@ import { registryName, typedRegistry } from '@/lib/sources'
 /** Where a registry's sign-in comes from, for the ones whose way is known. */
 const SIGN_IN: Record<string, { user: string; token: string; hint: ReactNode }> = {
   'ghcr.io': {
-    user: 'GitHub Username',
-    token: 'Access Token',
+    user: 'GitHub username',
+    token: 'Access token',
     hint: (
       <>
         <Ext href="https://github.com/settings/tokens/new?scopes=read:packages&description=Servera">Create a classic one</Ext> with read:packages.
@@ -22,8 +22,8 @@ const SIGN_IN: Record<string, { user: string; token: string; hint: ReactNode }> 
     ),
   },
   'docker.io': {
-    user: 'Docker Hub Username',
-    token: 'Access Token',
+    user: 'Docker Hub username',
+    token: 'Access token',
     hint: (
       <>
         <Ext href="https://app.docker.com/settings/personal-access-tokens">Create one</Ext> with read-only access.
@@ -32,7 +32,7 @@ const SIGN_IN: Record<string, { user: string; token: string; hint: ReactNode }> 
   },
   'registry.gitlab.com': {
     user: 'Username',
-    token: 'Deploy Token',
+    token: 'Deploy token',
     hint: (
       <>
         <Ext href="https://docs.gitlab.com/user/project/deploy_tokens/">Create one</Ext> with read_registry. GitLab shows its username beside it.
@@ -118,11 +118,7 @@ export function RegistryForm({
       <Field label={signIn?.user ?? 'Username'} htmlFor="rg-user">
         <Input id="rg-user" spellCheck={false} autoCapitalize="none" autoComplete="off" value={username} onChange={edit(setUsername)} />
       </Field>
-      <Field
-        label={signIn?.token ?? 'Password or Token'}
-        htmlFor="rg-token"
-        hint={signIn?.hint}
-      >
+      <Field label={signIn?.token ?? 'Password or token'} htmlFor="rg-token" hint={signIn?.hint}>
         <Input id="rg-token" type="password" autoComplete="new-password" placeholder={registry ? 'Unchanged' : undefined} value={password} onChange={edit(setPassword)} />
       </Field>
       {problem && <ProblemNote problem={problem.is} raw={problem.raw} />}
@@ -159,7 +155,7 @@ export function ChangeRegistry({
   const close = () => onOpenChange(false)
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={<span className="break-words">Change the credentials for {registryName(registry.registry)}</span>}>
+      <DialogContent title={<span className="break-words">Change Credentials for {registryName(registry.registry)}</span>}>
         <RegistryForm
           workspace={workspace}
           host={registry.registry}

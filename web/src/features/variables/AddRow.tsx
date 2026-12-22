@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { isValidKey, pastedEnv, type ParsedEnv } from '@/lib/dotenv'
 import type { References } from '@/lib/types'
@@ -7,6 +8,7 @@ import { asName, refusal } from './model'
 import { hold, show } from './rowElement'
 import { useGone } from './useGone'
 import { usePressed } from './usePressed'
+import { useUnsaved } from './useUnsaved'
 import { ValueField } from './ValueField'
 
 export interface Draft {
@@ -96,7 +98,12 @@ export function AddRow({
       close()
     } else setAsked(true)
   }
-  useGone(() => onLeave(null))
+  useGone(() => {
+    // The page is gone, and with it what says why it could not be added.
+    if (!over.current && value && (why || !name)) toast.error(`${name || 'The new variable'} was not added`, { duration: 10_000, description: why ?? 'It has no name' })
+    onLeave(null)
+  })
+  useUnsaved(!!name || !!value)
   const onEnv = (e: ClipboardEvent) => {
     const env = pastedEnv(e.clipboardData.getData('text'))
     const found = Object.entries(env?.values ?? {})
@@ -183,7 +190,13 @@ export function AddRow({
             <Note tone="danger">
               {asked && why ? why : draft.error}
               {exists && (
-                <Button size="sm" onClick={() => onEditThat(name, value)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    over.current = true
+                    onEditThat(name, value)
+                  }}
+                >
                   Edit It
                 </Button>
               )}

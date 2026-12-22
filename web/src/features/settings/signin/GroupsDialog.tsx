@@ -10,15 +10,13 @@ import { PickList, Tick } from '@/components/ui/PickList'
 import { api } from '@/lib/api'
 import type { GroupMapping, SignInProvider } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
-import { useKept } from '../useKept'
 import { savedAs } from './providers'
 import { RoleSelect } from './ProviderDialog'
 
 /** A provider's groups that give workspaces (ADR 0073). A membership made by hand is never changed by them. */
-export function GroupsDialog({ provider, onSaved, onClose }: { provider?: SignInProvider; onSaved: () => void; onClose: () => void }) {
-  const p = useKept(provider)
+export function GroupsDialog({ open, provider: p, onSaved, onClose }: { open: boolean; provider?: SignInProvider; onSaved: () => void; onClose: () => void }) {
   return (
-    <DialogRoot open={provider !== undefined} onOpenChange={(o) => !o && onClose()}>
+    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       {p && (
         <DialogContent size="lg" title={`Groups of ${p.name}`} description="Whoever joins a group gets its workspace, and loses it on leaving.">
           <GroupsForm
@@ -63,6 +61,7 @@ function GroupsForm({ provider, onSaved, onCancel }: { provider: SignInProvider;
   return (
     <form
       className="flex flex-col gap-5"
+      onChange={() => save.isError && save.reset()}
       onSubmit={(e) => {
         e.preventDefault()
         save.mutate()
@@ -105,9 +104,7 @@ function GroupsForm({ provider, onSaved, onCancel }: { provider: SignInProvider;
       )}
       <FormError error={save.error} />
       <DialogFooter>
-        <Button onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" loading={save.isPending}>
           Save
         </Button>

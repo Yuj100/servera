@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
+import { DialogOverlay } from './DialogOverlay'
 import { Input } from './Input'
 
 /**
@@ -61,7 +62,7 @@ export function ConfirmDialog({
   return (
     <RD.Root open={open} onOpenChange={change}>
       <RD.Portal>
-        <RD.Overlay className={overlayClass} />
+        <DialogOverlay className={overlayClass} />
         <RD.Content
           ref={content}
           className={cn(

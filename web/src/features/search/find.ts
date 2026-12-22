@@ -261,7 +261,8 @@ const KINDS = 'service create database bucket function template postgres redis m
 const newProject = page('page:new', 'New Project', `${KINDS} add deploy start`, 'add', '/new')
 /** The ways to begin that have a page of their own. */
 const beginnings = (w: World): Line[] => [
-  newProject,
+  // Without a project to add it to, a new service begins one.
+  { ...newProject, is: w.projectId ? undefined : 'new service' },
   { ...page('page:compose', 'Compose File', 'docker import yaml yml stack', 'add', address('/import/compose', { project: w.projectId })), where: w.projects.find((p) => p.id === w.projectId)?.name ?? newProject.name },
   { ...page('page:railway', 'Move from Railway', 'import migrate migration', 'add', '/#import'), where: newProject.name },
 ]
@@ -492,16 +493,16 @@ function look(query: string, typed: string[], w: World): Found {
     ...projectDoings(w),
     ...always(w),
   ])
-  return { lines: found, ready: clear(query, found[0], asked, w), ask: asked.map((s) => s.at) }
+  return { lines: found, ready: clear(query, found[0], inServices.guess ? services : inServices.of, w), ask: asked.map((s) => s.at) }
 }
 
 /** "restart", and nothing says which: what is done at once is only ready when no other service fits as well. */
-function clear(query: string, first: Line | undefined, asked: ServiceHost[], w: World): boolean {
+function clear(query: string, first: Line | undefined, services: ServiceHost[], w: World): boolean {
   if (first?.does?.do !== 'service' || first.name.endsWith('…')) return true
   const { action, at } = first.does
-  const of = asked.find((s) => s.id === at.serviceId)!
+  const of = services.find((s) => s.id === at.serviceId)!
   const fits = (s: ServiceHost) => fit(query, { ...first, ...placed(s), near: 0 })
-  // One that has not answered yet may have it too.
-  const has = (s: ServiceHost) => w.doings[s.id]?.some((a) => a.id === action) ?? true
-  return of.id === w.serviceId || !asked.some((s) => s !== of && has(s) && (s.here || !of.here) && fits(s) === fits(of))
+  // One that was not asked or has not answered yet may have it too.
+  const has = (s: ServiceHost) => !s.look && (w.doings[s.id]?.some((a) => a.id === action) ?? true)
+  return of.id === w.serviceId || !services.some((s) => s !== of && has(s) && (s.here || !of.here) && fits(s) === fits(of))
 }

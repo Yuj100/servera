@@ -1,4 +1,5 @@
 import type { SourceLogoKind } from '@/components/SourceLogo'
+import { sentence } from '@/lib/sentence'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
 
 export type Installation = NonNullable<GitHubStatus['installations']>[number]
@@ -43,7 +44,7 @@ export function sourcesOf(status: GitHubStatus | undefined, servers: GitConnecti
       logo: c.flavor ?? c.kind,
       name: c.account,
       where: serverAddress(c.baseUrl),
-      trouble: c.hookError ? { text: `${sentence(c.hookError)} New commits are found within 30 seconds.`, tone: 'warning' } : undefined,
+      trouble: c.hookError ? { text: `${sentence(c.hookError).replace(/[^.!?…]$/, '$&.')} New commits are found within 30 seconds.`, tone: 'warning' } : undefined,
       account: `${c.kind}:${c.id}`,
       of: { server: c },
     })
@@ -59,12 +60,16 @@ function installationTrouble(i: Installation): Source['trouble'] {
   if (i.missingPermissions?.length) return { text: 'The app cannot show deployments on GitHub yet', tone: 'warning' }
 }
 
-/** A reason from the server ("the token cannot …") as a sentence of its own. */
-const sentence = (reason: string) => `${reason[0].toUpperCase()}${reason.slice(1).replace(/\.$/, '')}.`
-
 /** A server's address as people say it; plain HTTP is worth the scheme. */
 export function serverAddress(baseUrl: string): string {
   return baseUrl.replace(/^https:\/\//i, '').replace(/\/+$/, '')
+}
+
+/** A server's address as it is typed or pasted: "git.acme.dev/" is https://git.acme.dev. */
+export function typedServer(typed: string): string {
+  const base = typed.trim().replace(/\/+$/, '')
+  if (!base) return ''
+  return /^https?:\/\//i.test(base) ? base.replace(/^https?/i, (s) => s.toLowerCase()) : `https://${base}`
 }
 
 /** The registry a set of credentials is for, by the name people know. */

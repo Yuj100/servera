@@ -64,8 +64,9 @@ before the service starts there ([multi-node](multi-node.md)).
 ## Deleting a volume
 
 An app's volume can be deleted from its Settings once the app is stopped, and the next deploy starts
-without it. A database needs its volume; it goes when the database is deleted, and the database's
-backups stay where they are. Deleting a service, an environment or a project deletes its volumes.
+without it. One that no deploy has mounted yet can go at any time. A database needs its volume; it
+goes when the database is deleted, and the database's backups stay where they are. Deleting a
+service, an environment or a project deletes its volumes.
 
 A deleted volume keeps its data for a week and [can be put back](deleted.md). After that the data is
 removed and the space comes back.

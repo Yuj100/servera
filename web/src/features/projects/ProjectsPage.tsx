@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Page } from '@/components/Page'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -15,7 +15,6 @@ import { useProjects } from '@/lib/queries'
 import { lastStage, stageStyle } from '@/lib/stage'
 import type { ProjectListItem } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
-import { ImportRailwayDialog } from './ImportRailwayDialog'
 import { projectNote, type ProjectNote } from './projectNote'
 
 /** The latest thing that happened in a project: its newest deployment, else its last edit. */
@@ -30,13 +29,7 @@ const byUse = (a: ProjectListItem, b: ProjectListItem) => Number(b.favorite) - N
 /** Projects (experience.md, "Projects"): each as its map, seen from afar, and its name. */
 export function ProjectsPage() {
   const projects = useProjects()
-  // Links from guides and older versions open the import with #import.
-  const [importOpen, setImportOpen] = useState(() => window.location.hash === '#import')
   const { current } = useWorkspace()
-
-  useEffect(() => {
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
-  }, [])
 
   // The current workspace's projects (ADR 0042); Search and the state cover every workspace.
   const list = useMemo(() => (projects.data ?? []).filter((p) => !current || p.workspaceId === current.id).sort(byUse), [projects.data, current])
@@ -68,7 +61,6 @@ export function ProjectsPage() {
         </ul>
       )}
       <RecentlyDeletedLink className="mt-10 flex justify-center" />
-      <ImportRailwayDialog open={importOpen} onOpenChange={setImportOpen} />
     </Page>
   )
 }

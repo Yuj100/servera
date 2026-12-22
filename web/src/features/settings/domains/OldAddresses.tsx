@@ -41,7 +41,7 @@ export function OldAddresses({
   const both = two ? `${prev.panel} and *.${prev.base}` : prev.panel !== d.panel ? prev.panel : `*.${prev.base}`
   const them = two ? 'them' : 'it'
   const head = {
-    list: { title: 'Old addresses', description: `${both} still ${two ? 'answer' : 'answers'}, so nothing that uses ${them} breaks.${again ? ` Retire ${them} before you change the addresses again.` : ''}` },
+    list: { title: 'Old Addresses', description: `${both} still ${two ? 'answer' : 'answers'}, so nothing that uses ${them} breaks.${again ? ` Retire ${them} before you change the addresses again.` : ''}` },
     back: { title: `Move back to ${prev.panel !== d.panel ? prev.panel : `*.${prev.base}`}?`, description: 'Every name made since the move goes back too. The addresses in use now keep answering until you retire them.' },
     retire: {
       title: `Retire ${two ? 'the old addresses' : both}?`,
@@ -88,7 +88,7 @@ function Todo({ t }: { t: DomainTodo }) {
   const values = t.values ?? []
   if (t.state === 'done') {
     return (
-      <li className="flex min-h-[52px] items-center gap-4 text-body text-fg-muted">
+      <li className="flex min-h-[53px] items-center gap-4 text-body text-fg-muted first:min-h-[52px]">
         <DrawnCheck className="size-4 text-success" />
         {t.title}
       </li>
@@ -116,7 +116,7 @@ function Todo({ t }: { t: DomainTodo }) {
                   <dt className="w-32 shrink-0">{v.label}</dt>
                   <dd className="flex min-w-0 flex-1 items-center gap-1 text-fg">
                     <span className="min-w-0 break-all">{v.value}</span>
-                    {!v.value.includes(' ') && <CopyButton value={v.value} label={`Copy ${v.label}`} />}
+                    <CopyButton value={v.value} label={`Copy ${v.label}`} />
                   </dd>
                 </div>
               ))}

@@ -41,7 +41,7 @@ export function WorkspacesDialog({
   })
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={<span className="break-words">Who uses {name}</span>} description="Its private repositories can be deployed in the workspaces you choose.">
+      <DialogContent title={<span className="break-words">Workspaces for {name}</span>} description="Its private repositories can be deployed in the workspaces you choose.">
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {

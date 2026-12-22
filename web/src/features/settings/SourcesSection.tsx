@@ -14,13 +14,13 @@ import { pluralize } from '@/lib/format'
 import { useGitHubReturn } from '@/lib/githubReturn'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
+import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 import { NameLine } from './NameLine'
 import { AddSource } from './sources/AddSource'
 import { newAccount, rememberAccounts } from './sources/github'
 import { ChangeRegistry } from './sources/RegistryForm'
-import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import { WorkspacesDialog } from './sources/WorkspacesDialog'
 
 const FIRST = 12
@@ -237,7 +237,13 @@ function SourceRow({
           Approve
         </Button>
       )
-    } else if (i.missingPermissions?.length) action = <OnGitHub href={app?.permissionsUrl}>Allow on GitHub</OnGitHub>
+    } else if (i.missingPermissions?.length) {
+      action = (
+        <Button size="sm" onClick={() => inNewTab(app?.permissionsUrl)}>
+          Allow on GitHub
+        </Button>
+      )
+    }
     menu = (
       <>
         <MenuLink icon={<ListChecks />} href={i.htmlUrl}>
@@ -320,20 +326,11 @@ function SourceRow({
   )
 }
 
-/** A step that is taken on GitHub, in a tab of its own. */
-function OnGitHub({ href, children }: { href: string | undefined; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="inline-flex rounded-full">
-      <Button size="sm" tabIndex={-1}>
-        {children}
-      </Button>
-    </a>
-  )
-}
+const inNewTab = (href?: string) => window.open(href, '_blank', 'noopener,noreferrer')
 
 function MenuLink({ icon, href, children }: { icon: ReactNode; href: string; children: ReactNode }) {
   return (
-    <MenuItem icon={icon} onSelect={() => window.open(href, '_blank', 'noopener,noreferrer')}>
+    <MenuItem icon={icon} onSelect={() => inNewTab(href)}>
       {children}
     </MenuItem>
   )
@@ -348,19 +345,19 @@ function RemoveDialog({ asking, accounts, loading, onCancel, onConfirm }: { aski
     : last.remove === 'github'
       ? {
           title: 'Disconnect GitHub?',
-          description: `Servera forgets its app${accounts.length > 0 ? ` and with it ${accounts.length > 3 ? pluralize(accounts.length, 'account') : accounts.join(', ')}` : ''}. Private repositories cannot be built again until you connect GitHub anew; what runs keeps running. The app itself stays on GitHub: delete it there if you no longer need it.`,
+          description: `Servera forgets its app${accounts.length > 0 ? `, and ${accounts.length > 3 ? `${accounts.length} accounts` : new Intl.ListFormat('en-GB').format(accounts)} with it` : ''}. Private repositories cannot be built until you connect GitHub again; what runs keeps running. The app stays on GitHub: delete it there if you no longer need it.`,
           label: 'Disconnect',
         }
       : last.remove === 'server'
         ? {
             title: `Remove ${last.server.account} on ${serverAddress(last.server.baseUrl)}?`,
-            description: 'Servera takes its webhooks there away. Services from its private repositories cannot be built again; what runs keeps running.',
+            description: 'Servera deletes its webhooks there. Services from its private repositories cannot be built until you add it again; what runs keeps running.',
             label: 'Remove',
           }
         : {
             title: `Remove ${last.registry.username} on ${registryName(last.registry.registry)}?`,
             description: last.registry.usedBy
-              ? `${pluralize(last.registry.usedBy, 'service pulls its image', 'services pull their images')} with it. What runs keeps running, but cannot pull its image again, on a deploy or a move to another server.`
+              ? `${pluralize(last.registry.usedBy, 'service pulls its image', 'services pull their images')} with it. ${last.registry.usedBy === 1 ? 'It keeps' : 'They keep'} running, but a deploy or a move to another server fails.`
               : 'No service uses it now.',
             label: 'Remove',
           }

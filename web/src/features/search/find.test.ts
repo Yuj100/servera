@@ -151,7 +151,7 @@ describe('settings', () => {
     const at = (query: string) => [says(first(query, home)), first(query, home).href]
     expect(at('2fa')).toEqual(['Two-Step Sign-In · You', '/settings/you'])
     expect(at('password')).toEqual(['Password · You', '/settings/you'])
-    expect(at('smtp')).toEqual(['Email Server · Notifications', '/settings/notifications'])
+    expect(at('smtp')).toEqual(['Email server · Notifications', '/settings/notifications'])
     expect(at('gitlab')).toEqual(['Git servers · Sources', '/settings/sources'])
     expect(at('audit')).toEqual(['Activity Log · Settings', '/settings/activity'])
     expect(at('settings')).toEqual(['Settings', '/settings/you'])
@@ -207,7 +207,7 @@ describe('settings', () => {
     expect(top('open settings', home)).toEqual(['Settings'])
     expect(top('project settings', api)).toEqual(['Settings · storefront'])
     expect(top('change password', home)).toEqual(['Password · You'])
-    expect(top('new service', map)).toEqual(['Add… · storefront'])
+    expect([top('new service', map), top('new service', home)]).toEqual([['Add… · storefront'], ['New Project']])
     // A name may have such a word.
     expect(top('the shop', { ...home, projects: [project('the-shop', []), project('shop', [])] })).toEqual(['the-shop'])
     expect(top('go', { ...home, projects: [project('go', [])] })).toEqual(['go'])
@@ -306,6 +306,11 @@ describe('doings', () => {
     expect(ready('redeploy', { ...map, doings })).toBe('Redeploy · api: false')
     expect(ready('redeploy web', { ...map, doings })).toBe('Redeploy · web: true')
     expect(ready('redeploy web', { ...home, projects: [shop, project('docs', [{ name: 'web' }])], doings: some('storefront/web') })).toBe('Redeploy · web · storefront: false')
+    const many = ['a', 'b', 'c', 'd', 'e'].map((n) => project(n, [{ name: 'web' }]))
+    expect(ready('redeploy web', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    expect(ready('redeploy', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    // The only one here that can be.
+    expect(ready('redeploy', { ...map, projects: [project('storefront', [{ name: 'web' }, { name: 'api' }]), ...many], doings: { ...some('storefront/web'), 'storefront/api': [] } })).toBe('Redeploy · web: true')
     // The one here is meant, though another project has one too; from outside either may be.
     expect(ready('redeploy api', { ...map, doings })).toBe('Redeploy · api: true')
     expect(ready('redeploy api', { ...home, doings })).toBe('Redeploy · api · storefront: false')

@@ -59,7 +59,7 @@ one.
 
 ### The email server
 
-**Email Server** on the same page is what email channels and
+**Email server** on the same page is what email channels and
 [invitations](workspaces.md#members-and-invitations) go through: its host and port, how it is
 encrypted, the account, and the address mail comes from. The security follows the port (TLS on 465,
 STARTTLS on the others) until you choose it; *None* is for a local relay. **Test and Save** first

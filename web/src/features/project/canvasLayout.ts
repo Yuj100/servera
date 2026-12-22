@@ -73,11 +73,21 @@ export function restingPlace(at: Point, others: Point[]): Point {
   return best
 }
 
-/** A free spot to the right of the existing cards, for newly created services. */
-export function nextFreePosition(items: CanvasService[]): Point {
-  if (!items.length) return { x: 0, y: 0 }
-  const pos = [...layoutPositions(items).values()]
-  const maxX = Math.max(...pos.map((p) => p.x))
-  const minY = Math.min(...pos.map((p) => p.y))
-  return { x: Math.round(maxX + COLUMN), y: Math.round(minY) }
+/**
+ * Where newly created services go: the first free places, read from the top left, on a map as wide as it
+ * is or four cards wide. Beside the last one it would only grow into a line too long to read.
+ */
+export function freePlaces(items: Array<{ service: Pick<CanvasService['service'], 'id' | 'canvasX' | 'canvasY'> }>, count: number): Point[] {
+  const taken = [...layoutPositions(items).values()]
+  const left = taken.length ? Math.min(...taken.map((p) => p.x)) : 0
+  const top = taken.length ? Math.min(...taken.map((p) => p.y)) : 0
+  const right = Math.max(left + (COLUMNS - 1) * COLUMN, ...taken.map((p) => p.x))
+  const free: Point[] = []
+  for (let y = top; free.length < count; y += ROW) {
+    for (let x = left; x <= right && free.length < count; x += COLUMN) {
+      const place = { x, y }
+      if (!taken.some((o) => overlap(o, place))) free.push(place)
+    }
+  }
+  return free
 }

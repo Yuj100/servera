@@ -21,8 +21,8 @@ func TestLayeredLayout(t *testing.T) {
 	if !(y("studio") < y("api") && y("api") < y("pg")) {
 		t.Fatalf("a used service must sit below its user: %v", p)
 	}
-	if y("web") != y("studio") || p["web"][0] == p["studio"][0] {
-		t.Fatalf("services nobody uses start at the top: %v", p)
+	if y("web") != y("api") {
+		t.Fatalf("a service nobody uses stands right above what it uses: %v", p)
 	}
 	if y("redis") != y("pg") {
 		t.Fatalf("an unused database belongs on the bottom row: %v", p)

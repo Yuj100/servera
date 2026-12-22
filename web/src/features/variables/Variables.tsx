@@ -198,7 +198,7 @@ export function Variables({
   const seal = (key: string) =>
     ask({
       title: `Seal ${key}?`,
-      description: 'Deployments still get it, but nobody can read it again, and copies of the environment leave it out. This cannot be undone.',
+      description: 'Nobody can read it again, only replace it. Deployments still get it, copies of the environment do not.',
       confirmLabel: 'Seal',
       about: key,
       yes: () => edit({ seal: [key] }).finally(() => follow(() => rowOf(key))),
@@ -217,7 +217,13 @@ export function Variables({
   const closeText = (unsaved?: TextDraft) => {
     setText(null)
     follow(() => pageMenu.current)
-    if (unsaved) toast('The text was not saved', { duration: 10_000, action: { label: 'Put Back', onClick: () => setText(unsaved) } })
+    if (!unsaved) return
+    const again = () => {
+      // Once a message loses the focus it hands it back to what had it before, over the text that opens.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      setText(unsaved)
+    }
+    toast('The text was not saved', { duration: 10_000, action: { label: 'Put Back', onClick: again } })
   }
   const canGiveBack = (key: string) => (putBack ? list!.changes[key]?.change === 'edited' : key in before)
 

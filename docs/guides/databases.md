@@ -7,6 +7,19 @@ after it, the row says so in amber and the database is listed as needing attenti
 upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
 
+## Licences
+
+| Database | Licence |
+| --- | --- |
+| PostgreSQL | PostgreSQL License |
+| Redis (Valkey) | BSD-3-Clause |
+| Redis | AGPL-3.0 |
+| MySQL, MariaDB | GPL-2.0 |
+| MongoDB | SSPL-1.0 |
+
+The SSPL asks something of whoever offers MongoDB itself to others as a service, not of an app that uses
+it. What the AGPL asks is told under [Redis](#redis-valkey-or-redis-itself).
+
 ## PostgreSQL versions and image
 
 A new PostgreSQL database runs Servera's PostgreSQL image ([ADR 0027](../adr/0027-database-images.md)):

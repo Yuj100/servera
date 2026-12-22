@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { FunctionRuntime, GitHubRepo, Stack, Template } from '@/lib/types'
-import { find, findDatabases, findRepos, findTemplates, inShort, versionOf, type Catalogue, type Found } from './find'
+import { find, findDatabases, findRepos, findTemplates, inShort, isCertain, versionOf, type Catalogue, type Found } from './find'
 
 // The real catalogue: what people type has to find what is there today.
 const folder = new URL('../../../../templates/', import.meta.url)
@@ -97,8 +97,17 @@ describe('the first answer is the one meant', () => {
     ['nginx:1.27', 'nginx:1.27'],
     ['ghcr.io/acme/web', 'ghcr.io/acme/web'],
     ['an app where my team votes on lunch', 'prompt'],
-    ['frobnicator', 'prompt'],
+    ['frobnicator', 'frobnicator'],
+    ['Frobnicator', 'frobnicator'],
+    ['müzik', 'prompt'],
   ])('%s', (text, first) => expect(answers(text)[0]).toBe(first))
+})
+
+it('takes a word nothing here is called for an image, until the repositories say otherwise', () => {
+  expect(answers('frobnicator')).toEqual(['frobnicator', 'prompt'])
+  const first = (text: string) => find(text, all, true)[0]
+  expect(isCertain('frobnicator', first('frobnicator'))).toBe(false)
+  for (const text of ['nginx', 'ghcr.io/acme/web']) expect(isCertain(text, first(text)), text).toBe(true)
 })
 
 it('answers a need with everything of its kind', () => {
@@ -118,6 +127,8 @@ it('finds nothing by signs and pictures', () => {
 it('offers the earlier majors of a database that is named, and only the one asked for', () => {
   expect(answers('postgres')).toEqual(['postgres 18', 'postgres 17', 'postgres 16'])
   expect(answers('postgres 16')).toEqual(['postgres 16'])
+  expect(answers('redis 8.2')).toEqual(['redis 8.2', 'valkey 8'])
+  expect(answers('redis 8')[0]).toBe('valkey 8')
   expect(answers('postgres 12')).toEqual(['postgres 18', 'postgres 17', 'postgres 16'])
   expect(findDatabases(databases, '').map(versionOf)).toEqual(['18', '9', '8.2', '9.7', '12.3', '8'])
   expect(findDatabases(databases, '8').map((d) => `${d.database.key} ${versionOf(d)}`)).toEqual(['valkey 8', 'redis 8.2', 'redis 8.12', 'mysql 8.4', 'mongo 8'])

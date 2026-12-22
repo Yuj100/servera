@@ -13,7 +13,7 @@ import { promptItem } from './start'
 
 type At<T extends Step['at']> = Extract<Step, { at: T }>
 
-/** What is written in a language's own name says enough; these run TypeScript under another. */
+/** Found by what is written in them as well as by their own names. */
 const TYPESCRIPT = ['bun', 'node', 'deno']
 
 export function languageView(text: string, { schedule }: At<'language'>, w: World): View {
@@ -26,8 +26,6 @@ export function languageView(text: string, { schedule }: At<'language'>, w: Worl
         id: runtime.key,
         mark: <LanguageMark runtime={runtime.key} />,
         name: runtime.name,
-        hint: TYPESCRIPT.includes(runtime.key) ? 'TypeScript' : undefined,
-        end: runtime.version.replace(/-\d+$/, ''),
         act: () => w.go(schedule ? { at: 'when', job: { is: 'function', runtime } } : { at: 'starter', runtime }),
       })),
       w,

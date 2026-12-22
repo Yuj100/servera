@@ -4,6 +4,7 @@ import { ChevronLeft, Ellipsis } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { CheckRow } from '@/components/CheckRow'
+import { Page } from '@/components/Page'
 import { EmptyRow, Group, Groups, Row } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { Button } from '@/components/ui/Button'
@@ -12,6 +13,9 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Input, Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { arrive } from '@/features/add/arrive'
+import { OnlyLooking } from '@/features/add/OnlyLooking'
+import { useMayAdd } from '@/features/add/useMayAdd'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -35,7 +39,7 @@ const LONG = 10
  */
 export function ImportRailwayPage() {
   const { step } = useSearch({ strict: false }) as { step?: 'project' | 'review' }
-  const { current: workspace } = useWorkspace()
+  const mayAdd = useMayAdd()
   const navigate = useNavigate()
   const router = useRouter()
   const qc = useQueryClient()
@@ -83,11 +87,18 @@ export function ImportRailwayPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  if (!mayAdd) {
+    return (
+      <Page width="wide">
+        <h1 className="sr-only">Move from Railway</h1>
+        <OnlyLooking />
+      </Page>
+    )
+  }
   if (at === 'review') {
     return <Review key={project!.id} token={token} project={project!} left={left} onLeave={setLeft} copyData={copyData} onCopyData={setCopyData} onBack={back} />
   }
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
-  if (workspace?.role === 'viewer') return <Question title="Move from Railway" line="Viewers cannot import" />
   return (
     <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow>
       <form
@@ -226,6 +237,10 @@ function Review({
     retry: false,
     staleTime: 60_000,
   })
+  const { history } = useRouter()
+  const [{ __TSR_key: visit }] = useState(history.location.state)
+  /** Whether the page is still open. */
+  const here = () => history.location.state.__TSR_key === visit
   const run = useMutation({
     mutationFn: (deploy: boolean) =>
       api.railwayImport({ token, projectId: project.id, ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
@@ -236,7 +251,11 @@ function Review({
       if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
       void qc.invalidateQueries({ queryKey: keys.projects })
       // Under way until the project is there, so that nothing is pressed again.
-      return navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
+      const waited = here()
+      return arrive(waited, res.project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: waited }))
+    },
+    onError: (err) => {
+      if (!here()) toast.error(`${project.name} was not imported: ${errorMessage(err)}`)
     },
     // The pill says a failure itself.
     meta: { silent: true },

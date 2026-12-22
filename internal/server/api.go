@@ -1120,6 +1120,8 @@ type createServiceRequest struct {
 	// A function's first files (source.type code, ADR 0067): these, or the runtime's starter.
 	Files   []codebundle.File `json:"files,omitempty"`
 	Starter string            `json:"starter,omitempty" enum:"http,webhook,cron," description:"Without files, the runtime's starter to begin from: http (the default), webhook or cron."`
+	// CronSchedule comes with the service, not after it: one that exists without it would run all the time.
+	CronSchedule string `json:"cronSchedule,omitempty" description:"An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time."`
 	// NodeID: the server it runs on from its first deployment, instead of the one placement picks
 	// (ADR 0091); a server behind a router (a Mac, ADR 0088) takes work only this way or by a move.
 	NodeID *uuid.UUID `json:"nodeId,omitempty" description:"The server it runs on from the start (GET /nodes), instead of the one Servera picks. It stays there, as after a move."`
@@ -1172,7 +1174,7 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, err)
 				return
 			}
-			if in.Starter != "cron" && ns.Config.Source.Mode != model.FunctionModeWorker {
+			if in.Starter != "cron" && in.CronSchedule == "" && ns.Config.Source.Mode != model.FunctionModeWorker {
 				// A new function that answers requests is serverless: none of it runs until called
 				// (ADR 0067).
 				ns.Config.Deploy.Scale = &model.ScaleConfig{}
@@ -1184,6 +1186,9 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+		}
+		if in.CronSchedule != "" {
+			ns.Config.Deploy.CronSchedule = in.CronSchedule
 		}
 		if ns.Name == "" {
 			ns.Name = defaultServiceName(ns.Config.Source)

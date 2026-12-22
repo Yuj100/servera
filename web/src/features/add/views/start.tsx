@@ -4,7 +4,7 @@ import { repoLabel, repoProvider } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
 import { CHOICES, choiceName, type Choice } from '../choices'
 import { find, inShort, isCertain, versionOf, type Found } from '../find'
-import { ChoiceLogos, ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
+import { ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
 import { readSchedule } from '../schedule'
 import type { Item, View } from '../steps'
 import { understand } from '../understand'
@@ -13,14 +13,14 @@ import { composeItems } from './compose'
 
 export function startView(text: string, w: World): View {
   const ask = 'Paste a link, or say what you need'
-  if (!text.trim()) return { ask, items: CHOICES.map(({ key }) => choiceItem(key, w, true)) }
+  if (!text.trim()) return { ask, items: CHOICES.map(({ key }) => choiceItem(key, w)) }
   if (/^\s*https?:\/\/\S*\s*$/i.test(text) && !understand(text).length) return { ask, items: [], note: { text: 'This is not a link to a repository, an image or a Compose file' } }
   const found = w.ready ? find(text, w.all, w.home) : []
   if (!w.ready || (w.repos.pending && w.patient && !isCertain(text, found[0]))) return { ask, items: [], waiting: true }
   return { ask, items: found.slice(0, 30).flatMap((f) => foundItems(f, text, w)) }
 }
 
-function choiceItem(key: Choice, w: World, logos = false): Item {
+function choiceItem(key: Choice, w: World): Item {
   const start: Record<Choice, () => unknown> = {
     git: () => w.go({ at: 'git', use: { for: 'app' } }),
     database: () => w.go({ at: 'database' }),
@@ -34,7 +34,7 @@ function choiceItem(key: Choice, w: World, logos = false): Item {
     empty: w.create.empty,
     prompt: () => w.go({ at: 'prompt' }),
   }
-  return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), end: logos && <ChoiceLogos choice={key} />, act: start[key] }
+  return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), act: start[key] }
 }
 
 function foundItems(f: Found, text: string, w: World): Item[] {

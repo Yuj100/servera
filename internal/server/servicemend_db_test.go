@@ -97,6 +97,13 @@ func TestPutBackLeavesNothingWaiting(t *testing.T) {
 	if latest[0].Trigger != "rollback" || latest[0].Source.PutBack != first.ID.String() {
 		t.Errorf("trigger %q, puts back %q", latest[0].Trigger, latest[0].Source.PutBack)
 	}
+	// Its image is pulled after that, and says where it came from.
+	if err := f.store.SetDeploymentBuilt(ctx, latest[0].ID, "nginx:1.27", DeploymentSource{Image: "nginx:1.27"}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := f.store.GetDeployment(ctx, latest[0].ID); err != nil || d.Source.PutBack != first.ID.String() || d.Source.Image != "nginx:1.27" {
+		t.Errorf("once its image is there it comes from %+v, %v", d.Source, err)
+	}
 }
 
 // A schedule waits for a deploy as every setting does: what runs is the live deployment's.

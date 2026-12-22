@@ -54,6 +54,7 @@ describe('what was deployed', () => {
     expect(title({ settings: [set('networking.port', 9999)] })).toBe('Port 9999')
     expect(title({ settings: [set('deploy.startCommand', null)], variables: [{ key: 'GREETING', change: 'added' }] })).toBe('Start command removed, GREETING added')
     expect(title({ settings: [set('deploy.startCommand', `node ${'x'.repeat(40)}`)] })).toBe('Start command changed')
+    expect(title({ settings: [set('deploy.replicas', null), set('deploy.resources.memoryMB', null)] })).toBe('Replicas 1, Memory limit removed')
     expect(title({ settings: [set('source.branch', 'next'), set('deploy.replicas', 3)], variables: [{ key: 'A', change: 'removed' }] })).toBe('Branch: next and 2 more')
     // The image is the title where it is what changed, and a commit where there is another one.
     expect(title({ settings: [set('source.image', 'acme/api:2.1'), set('networking.port', 80)] })).toBe('acme/api:2.1')

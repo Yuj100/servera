@@ -41,7 +41,8 @@ function changesOf(changes: NonNullable<Deployment['changes']>): string {
   const all = [
     ...changes.settings.map(({ path, to }) => {
       const [name, value] = [settingLabel(path), settingValue(path, to)]
-      if (value === null) return `${name} removed`
+      // "Replicas 1", where what it falls back to is a figure.
+      if (value === null) return /^\d/.test(unsetValue(path)) ? `${name} ${unsetValue(path)}` : `${name} removed`
       if (value.length > SHORT) return `${name} changed`
       return typeof to === 'number' ? `${name} ${value}` : `${name}: ${value}`
     }),

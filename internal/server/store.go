@@ -1946,9 +1946,11 @@ func (s *Store) SetDeploymentReplicaNodes(ctx context.Context, id uuid.UUID, nod
 	return err
 }
 
+// SetDeploymentBuilt records the image a deployment runs and what it was made of. What it puts back was
+// known when it was asked for, and stays.
 func (s *Store) SetDeploymentBuilt(ctx context.Context, id uuid.UUID, image string, src DeploymentSource) error {
 	raw, _ := json.Marshal(src)
-	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3, updated_at=now() WHERE id=$1`, id, image, raw)
+	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3::jsonb || jsonb_strip_nulls(jsonb_build_object('putBack', source->'putBack')), updated_at=now() WHERE id=$1`, id, image, raw)
 	return err
 }
 

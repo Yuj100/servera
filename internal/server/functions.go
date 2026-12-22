@@ -393,7 +393,7 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		dep.Image = pinImage(image, insp.Digest)
 	}
 	rt, _ := functionRuntime(src.Runtime)
-	dep.Source = DeploymentSource{Runtime: src.Runtime, RuntimeVersion: src.RuntimeVersion, Bundle: src.Bundle, PutBack: dep.Source.PutBack,
+	dep.Source = DeploymentSource{Runtime: src.Runtime, RuntimeVersion: src.RuntimeVersion, Bundle: src.Bundle,
 		Message: firstNonEmpty(dep.Source.Message, "Function code")}
 	if fromRepo != nil {
 		dep.Source.Repo, dep.Source.Branch, dep.Source.Commit = src.Repo, src.Branch, fromRepo.Commit

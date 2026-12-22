@@ -93,7 +93,8 @@ const STEPS = [
  */
 export function roundTimes(from: number, until: number, most: number): { at: number[]; step: number } {
   for (const step of STEPS) {
-    if ((until - from) / step > most + 1) continue
+    // Over many days a noon between each two of them says nothing.
+    if ((until - from) / step > most + 1 || (step < DAY && until - from > 4 * DAY)) continue
     const at = timesOf(from, until, step)
     if (at.length <= most) return { at, step }
   }
@@ -120,4 +121,23 @@ export function roundName(t: number, step: number): string {
   const iso = new Date(t).toISOString()
   if (step >= DAY || (step >= 3_600_000 && midnight(iso))) return shortDate(iso)
   return clockTime(iso, { seconds: step < 60_000 })
+}
+
+/**
+ * The times an axis of a width names and where each one stands: under its moment, but never over the
+ * end, nor further before the start than there is room. One that had to move and would now touch the
+ * next one is left out.
+ */
+export function axisTimes(from: number, until: number, width: number, room = 0): { t: number; name: string; x: number }[] {
+  if (until <= from || !width) return []
+  // However wide it is, eight are enough to read any moment off.
+  const { at, step } = roundTimes(from, until, Math.max(2, Math.min(8, Math.floor(width / 84))))
+  const all = at.map((t) => {
+    const name = roundName(t, step)
+    const half = name.length * 3.3
+    const own = ((t - from) / (until - from)) * width
+    return { t, name, half, own, x: Math.max(half - room, Math.min(own, width - half)) }
+  })
+  const free = (i: number) => [all[i - 1], all[i + 1]].every((b) => !b || Math.abs(all[i].x - b.x) > all[i].half + b.half + 8)
+  return all.filter((a, i) => a.x === a.own || free(i)).map(({ t, name, x }) => ({ t, name, x }))
 }

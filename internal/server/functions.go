@@ -580,6 +580,7 @@ func (s *Server) getFunctionActivity(w http.ResponseWriter, r *http.Request) {
 		for _, f := range st.Functions {
 			if f.ServiceID == sv.ID.String() && f.EnvironmentID == env.ID.String() {
 				out.Serverless, out.FunctionStatus = true, f
+				out.LastError = startFailure(f.LastError)
 				if out.Recent == nil {
 					out.Recent = []protocol.Invocation{}
 				}
@@ -587,6 +588,16 @@ func (s *Server) getFunctionActivity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// startFailure is why an instance did not start, with the one line of its output that tells instead
+// of the last few, which the agent sends in a row.
+func startFailure(why string) string {
+	how, printed, ok := strings.Cut(why, " while starting: ")
+	if !ok {
+		return why
+	}
+	return how + " while starting; it last printed: " + tellingLine(strings.Split(printed, " | "))
 }
 
 // idleFunctions are an environment's serverless functions that run no instance now, by service,

@@ -7,20 +7,19 @@ at once.
 
 ## Runs
 
-The service's **Overview** lists its runs, newest first, with when the next one is due
-([ADR 0055](../adr/0055-cron-runs.md)):
+The service's **Overview** says when the next run is due and lists the last ones, newest first
+([ADR 0055](../adr/0055-cron-runs.md)): how long each took, or that it failed and why, in the words
+the job printed when it printed any. **Skipped** is one that came due while the one before it still
+ran.
 
-- how it started: **Scheduled**, or **Run by** the person who pressed Run Now;
-- how it ended: exit 0, the exit code it failed with, why it could not start, or **skipped** (the
-  previous run was still running);
-- how long it took, and when it started.
+Click a run for what it printed, who started it when a person did, and its exit code. One that is
+running goes on printing there, and the one you start with **Run Now** opens by itself. A run keeps the
+last 64 KiB of its output; **Show All** leads to the deployment's log, which has all of it.
 
-Click a run for the end of its output (its last 64 KiB). The whole output is in the deployment's
-log as before. The last 100 runs are kept per service and environment. A run that Servera was
-restarted during is marked failed, as its end was never heard; the deployment's log says how it
-ended.
+The last 100 runs are kept per service and environment. A run that Servera was restarted during is
+marked failed, as its end was never heard; the deployment's log says how it ended.
 
 A failed run sends the **Cron run failed** alert (`cron.failed`) to the notification channels and
 webhooks that receive failed deployments ([alerts](alerts.md)).
 
-Through the API: `GET /api/v1/services/{id}/cron-runs?environment=…`.
+Through the API: `GET /api/v1/services/{id}/cron-runs?environment=…`, with `limit` for the newest few.

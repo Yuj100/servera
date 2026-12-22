@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -37,7 +37,8 @@ const pressable = 'transition-colors hover:bg-surface-2/70 focus-visible:-outlin
  * One line of a pane: what it is, and at its end its control, its value or its menu. A second line is
  * for a problem, or for what tells two rows apart, never for an explanation.
  *
- * With `to` or `onPress` the whole row leads somewhere, and a chevron says so.
+ * With `to` or `onPress` the whole row leads somewhere, and a chevron says so; with `open` it folds
+ * out what stands under it instead.
  */
 export function Row({
   lead,
@@ -50,6 +51,7 @@ export function Row({
   children,
   to,
   onPress,
+  open,
   className,
 }: {
   /** What identifies it before it is read: a logo, a dot, a person. */
@@ -67,6 +69,7 @@ export function Row({
   children?: ReactNode
   to?: LinkProps
   onPress?: () => void
+  open?: boolean
   className?: string
 }) {
   const body = (
@@ -93,7 +96,12 @@ export function Row({
       <MenuContent align="end">{menu}</MenuContent>
     </MenuRoot>
   )
-  const chevron = <ChevronRight className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
+  const chevron =
+    open === undefined ? (
+      <ChevronRight className="-mr-1 size-4 shrink-0 text-fg-subtle" aria-hidden />
+    ) : (
+      <ChevronDown className={cn('-mr-1 size-4 shrink-0 text-fg-subtle transition-transform duration-surface', open && 'rotate-180')} aria-hidden />
+    )
   if (to || onPress) {
     // The menu is not inside the link: a row has one thing to press and one beside it.
     const press = cn('flex min-w-0 flex-1 items-center gap-4 py-2.5 pl-5', menu ? 'pr-2' : 'pr-5')
@@ -105,7 +113,7 @@ export function Row({
             {!menu && chevron}
           </Link>
         ) : (
-          <button type="button" onClick={onPress} className={cn(press, 'text-left')}>
+          <button type="button" aria-expanded={open} onClick={onPress} className={cn(press, 'text-left')}>
             {body}
             {!menu && chevron}
           </button>
@@ -128,14 +136,14 @@ export function Row({
   )
 }
 
-/** A row that does something to the list it ends: "Add Variable", "Show 9 More". */
+/** A row that does something to the list it ends: "Add Variable", "Show 9 More". Its icon takes the 20 px of the rows' own, so the words line up. */
 export function ActionRow({ icon, children, onPress, danger, disabled }: { icon?: ReactNode; children: ReactNode; onPress: () => void; danger?: boolean; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onPress}
       disabled={disabled}
-      className={cn(row, pressable, 'gap-2.5 text-body font-medium disabled:opacity-50 [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
+      className={cn(row, pressable, 'text-body font-medium disabled:opacity-50 [&>svg]:mx-px [&>svg]:size-[18px]', danger ? 'text-danger' : 'text-fg-muted hover:text-fg')}
     >
       {icon}
       {children}

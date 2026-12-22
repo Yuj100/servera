@@ -106,7 +106,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
           />
         ))}
         {(list.data.length === FIRST && !older.data) && (
-          <ActionRow onPress={() => setAll(true)} disabled={older.isFetching}>
+          <ActionRow icon={<span className="size-2" />} onPress={() => setAll(true)} disabled={older.isFetching}>
             Show Older
           </ActionRow>
         )}

@@ -429,7 +429,8 @@ export const api = {
     request<Schemas['ChangeSetsResponse']>('GET', `/projects/${projectId}/change-sets`, { query: env(environmentId) }),
   /** A cron job's run outside its schedule. */
   runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
-  cronRuns: (id: UUID, environmentId: UUID) => request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: env(environmentId) }),
+  cronRuns: (id: UUID, environmentId: UUID, limit?: number) =>
+    request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: { ...env(environmentId), limit } }),
   /** A Postgres database's connection pooler (ADR 0062): applied at once, no deploy. */
   /** Wakes a preview's app that sleeps (ADR 0066). */
   wakeService: (id: UUID, environmentId: UUID) => request<void>('POST', `/services/${id}/wake`, { query: env(environmentId) }),

@@ -2272,7 +2272,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The service's last 100 runs, newest first, and when the next is due. */
+        /** @description The service's last runs, newest first, and when the next is due. One that is running has what it printed so far. */
         get: operations["listCronRuns"];
         put?: never;
         post?: never;
@@ -13349,6 +13349,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description A limit outside 1-100 gives the default. */
+                limit?: number;
             };
             header?: never;
             path: {

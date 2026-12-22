@@ -16,13 +16,13 @@ import (
 var registryRoutes = []route{
 	{Method: http.MethodGet, Path: "/workspaces/{workspaceID}/registries", Access: accessMember,
 		Request: workspaceParams{}, Response: registriesResponse{}, Handler: (*Server).listRegistries},
-	{Method: http.MethodPost, Path: "/workspaces/{workspaceID}/registries", Access: accessAdmin,
+	{Method: http.MethodPost, Path: "/workspaces/{workspaceID}/registries", Access: accessAdmin, NoAsk: onlyAdds,
 		Description: "Signs in to the registry with the credentials first, unless skipCheck is set; a refused sign-in is reported in problem and nothing is saved.",
 		Request:     saveRegistryRequest{}, Response: saveRegistryResponse{}, Handler: (*Server).createRegistry},
-	{Method: http.MethodPatch, Path: "/workspaces/{workspaceID}/registries/{registryID}", Access: accessAdmin,
+	{Method: http.MethodPatch, Path: "/workspaces/{workspaceID}/registries/{registryID}", Access: accessAdmin, NoAsk: enteredAgain,
 		Description: "Changes the username or the token; a token left empty keeps the saved one. Checked like a new set.",
 		Request:     updateRegistryRequest{}, Response: saveRegistryResponse{}, Handler: (*Server).updateRegistry},
-	{Method: http.MethodDelete, Path: "/workspaces/{workspaceID}/registries/{registryID}", Access: accessAdmin,
+	{Method: http.MethodDelete, Path: "/workspaces/{workspaceID}/registries/{registryID}", Access: accessAdmin, NoAsk: enteredAgain,
 		Description: "Containers that run keep running; a new server or a redeploy can no longer pull the images it covered.",
 		Request:     registryParams{}, Status: http.StatusNoContent, Handler: (*Server).deleteRegistry},
 }

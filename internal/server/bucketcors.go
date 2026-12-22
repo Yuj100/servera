@@ -20,7 +20,7 @@ import (
 // config.bucket keeps whatever rule it has: Servera does not touch it.
 
 var bucketCORSRoutes = []route{
-	{Method: http.MethodPut, Path: "/services/{serviceID}/bucket/cors", Access: accessMember,
+	{Method: http.MethodPut, Path: "/services/{serviceID}/bucket/cors", Access: accessMember, NoAsk: changesBack,
 		Description: "Lets browsers on any site use the bucket with presigned URLs (CORS), or stops them. Takes effect at once in the environment.",
 		Request:     putBucketCORSRequest{}, Response: model.BucketConfig{}, Handler: (*Server).putBucketCORS},
 }

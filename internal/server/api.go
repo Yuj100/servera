@@ -674,6 +674,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	was := p.Name
 	if in.Name != nil {
 		p.Name = strings.TrimSpace(*in.Name)
 	}
@@ -696,7 +697,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &p.ID, "project.update", "project", &p.ID, map[string]*string{"name": in.Name, "description": in.Description})
+	s.audit(r, &p.ID, "project.update", "project", &p.ID, map[string]*string{"name": in.Name, "description": in.Description, "was": formerName(was, p.Name)})
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -795,7 +796,8 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if env, err := s.store.GetEnvironment(r.Context(), envID); err != nil || env.ProjectID != p.ID {
+	old, err := s.store.GetEnvironment(r.Context(), envID)
+	if err != nil || old.ProjectID != p.ID {
 		s.fail(w, ErrNotFound)
 		return
 	}
@@ -814,7 +816,7 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &p.ID, "environment.rename", "environment", &env.ID, map[string]string{"name": env.Name})
+	s.audit(r, &p.ID, "environment.rename", "environment", &env.ID, map[string]*string{"name": &env.Name, "was": formerName(old.Name, env.Name)})
 	writeJSON(w, http.StatusOK, env)
 }
 
@@ -1295,11 +1297,24 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if in.Name != "" {
-		s.audit(r, &sv.ProjectID, "service.update", "service", &sv.ID, in)
-	}
+	was := sv.Name
 	sv, _ = s.store.GetService(r.Context(), sv.ID)
+	if in.Name != "" {
+		s.audit(r, &sv.ProjectID, "service.update", "service", &sv.ID, struct {
+			updateServiceRequest
+			Was *string `json:"was,omitempty"`
+		}{in, formerName(was, sv.Name)})
+	}
 	writeJSON(w, http.StatusOK, sv)
+}
+
+// formerName is what something was called, when it is called something else now: a question about it
+// says both for a day (ADR 0108).
+func formerName(was, now string) *string {
+	if was == now {
+		return nil
+	}
+	return &was
 }
 
 type deleteServiceRequest struct {
@@ -2100,7 +2115,7 @@ func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &sv.ProjectID, "domain.delete", "domain", &d.ID, map[string]string{"hostname": d.Hostname})
+	s.audit(r, &sv.ProjectID, "domain.delete", "domain", &d.ID, map[string]any{"hostname": d.Hostname, "service": d.ServiceID, "environment": d.EnvironmentID, "protected": d.Protected})
 	s.hub.PushAll(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -99,6 +99,10 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "no such replica")
 		return
 	}
+	r, ok := s.askFirst(w, r, askExec)
+	if !ok {
+		return
+	}
 	cols, _ := strconv.Atoi(q.Get("cols"))
 	rows, _ := strconv.Atoi(q.Get("rows"))
 	s.audit(r, &sv.ProjectID, "service.exec", "service", &sv.ID, map[string]any{"mode": q.Get("mode"), "cmd": cmd})
@@ -110,6 +114,12 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	defer ws.CloseNow()
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Hour)
 	defer cancel()
+	// A yes for a database covers an hour, and so does what was started in it (ADR 0108).
+	until := approvedUntil(r.Context())
+	if !until.IsZero() {
+		ctx, cancel = context.WithDeadline(ctx, until)
+		defer cancel()
+	}
 
 	out := make(chan execMsg, 256)
 	send, wait, err := s.hub.Interactive(ctx, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
@@ -183,6 +193,11 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 			_ = ws.Close(websocket.StatusNormalClosure, "")
 			return
 		case <-ctx.Done():
+			if !until.IsZero() && !time.Now().Before(until) && r.Context().Err() == nil {
+				say, stop := context.WithTimeout(r.Context(), 5*time.Second)
+				_ = wsjson.Write(say, ws, execMsg{Type: "error", Message: "the hour this was allowed for is over: run it again to ask again"})
+				stop()
+			}
 			return
 		}
 	}

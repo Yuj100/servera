@@ -27,7 +27,7 @@ import (
 const poolerPort = 6432
 
 var poolingRoutes = []route{
-	{Method: http.MethodPut, Path: "/services/{serviceID}/pooling", Access: accessMember,
+	{Method: http.MethodPut, Path: "/services/{serviceID}/pooling", Access: accessMember, NoAsk: changesBack,
 		Description: "Turns a Postgres database's connection pooler (PgBouncer) on or off. Takes effect at once; the database keeps running.",
 		Request:     putPoolingRequest{}, Response: model.PoolingConfig{}, Handler: (*Server).putPooling},
 }

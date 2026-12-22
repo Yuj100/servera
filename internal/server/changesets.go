@@ -264,7 +264,7 @@ var changeSetRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/changes", Access: accessViewer,
 		Description: "Every service with changes waiting for a deploy in the environment, in detail.",
 		Request:     projectEnvParams{}, Response: environmentChanges{}, Handler: (*Server).environmentChangesHandler},
-	{Method: http.MethodPost, Path: "/projects/{projectID}/changes/deploy", Access: accessMember,
+	{Method: http.MethodPost, Path: "/projects/{projectID}/changes/deploy", Access: accessMember, NoAsk: shipsCode,
 		Description: "Deploys the listed services (every service with changes when none is listed) as one change set, with its note.",
 		Request:     deployChangesRequest{}, Response: deployChangesResponse{}, Status: http.StatusCreated, Handler: (*Server).deployChanges},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/change-sets", Access: accessViewer,

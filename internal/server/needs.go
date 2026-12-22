@@ -46,7 +46,7 @@ const (
 // NeedAction is where a row ends, and what its button says.
 type NeedAction struct {
 	Label string `json:"label"`
-	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings" description:"The screen the button opens."`
+	Place string `json:"place" enum:"deployment,service,project,previews,health,server,servers,settings,approval" description:"The screen the button opens."`
 	// Tab, Section and Target name the part of that screen: a service's tab and the item in it, or a
 	// section of Settings.
 	Tab           string     `json:"tab,omitempty"`
@@ -75,6 +75,8 @@ type Need struct {
 	adminOnly  bool       // about the installation: its administrators
 	notAdmin   bool       // administrators see a better row for the same thing
 	user       *uuid.UUID // about this person's own account
+
+	answers *approvalAnswerer // a question: who may answer it (ADR 0108)
 }
 
 // NeedFact is one thing the server has checked: together they are why it may say that all is fine.
@@ -250,6 +252,8 @@ func (v needsViewer) sees(n Need) bool {
 		return false
 	case n.user != nil:
 		return *n.user == v.user
+	case n.answers != nil:
+		return n.answers.sees(v)
 	case n.adminOnly:
 		return v.admin
 	case n.notAdmin && v.admin:
@@ -397,7 +401,7 @@ var needsRoutes = []route{
 	{Method: http.MethodGet, Path: "/needs", Access: accessSignedIn,
 		Description: "Everything that needs a person, for the one asking: their projects, and the installation for administrators. A row leaves by itself when it is no longer true. The facts say what was checked, and when.",
 		Response:    NeedsList{}, Handler: (*Server).getNeeds},
-	{Method: http.MethodPost, Path: "/needs/snooze", Access: accessSignedIn,
+	{Method: http.MethodPost, Path: "/needs/snooze", Access: accessSignedIn, NoAsk: changesNone,
 		Description: "Hides a row for 30 days, for you. Returns 409 for a row about something broken or waiting on you.",
 		Request:     snoozeNeedRequest{}, Response: NeedsList{}, Handler: (*Server).snoozeNeed},
 }
@@ -502,6 +506,8 @@ func (s *Server) needURL(a NeedAction) string {
 		return base + "/servers"
 	case "settings":
 		return base + "/settings/" + a.Section
+	case "approval":
+		return base + "/approve/" + a.Target
 	}
 	if a.ProjectID == nil {
 		return base + "/"

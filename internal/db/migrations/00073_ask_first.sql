@@ -1,0 +1,49 @@
+-- What would lose data or open it to strangers waits for a person's yes when it is asked for with an
+-- API token (ADR 0108). A question is kept here until it is answered and used, so a restart of Servera
+-- loses none; the activity log says which token, and which agent behind it, did what.
+
+-- +goose Up
+-- Tokens that exist keep working as they are; new ones are created with asks = true.
+ALTER TABLE api_tokens ADD COLUMN asks boolean NOT NULL DEFAULT false;
+
+ALTER TABLE audit_log ADD COLUMN token_id   uuid;
+ALTER TABLE audit_log ADD COLUMN token_name text;  -- as it was then: a revoked token is gone
+ALTER TABLE audit_log ADD COLUMN agent_name text;  -- what the caller says it is
+
+CREATE TABLE approvals (
+    id             uuid PRIMARY KEY,
+    token_id       uuid        NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
+    user_id        uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,  -- whose token
+    workspace_id   uuid        REFERENCES workspaces (id) ON DELETE CASCADE,      -- null: about the installation
+    project_id     uuid        REFERENCES projects (id) ON DELETE CASCADE,        -- null: about the workspace
+    environment_id uuid,
+    service_id     uuid,
+    -- once: the same call passes one time. database: the token works in this database for an hour.
+    kind           text        NOT NULL DEFAULT 'once' CHECK (kind IN ('once', 'database')),
+    binding        text        NOT NULL,                       -- what a yes is for: a hash of the call, or the database
+    method         text        NOT NULL,
+    path           text        NOT NULL,
+    role           text        NOT NULL,                       -- the least role of who may answer
+    asker          text        NOT NULL,                       -- as the question names it
+    what           text        NOT NULL,
+    facts          text[]      NOT NULL DEFAULT '{}',
+    state          text        NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'allowed', 'used', 'refused', 'expired')),
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    expires_at     timestamptz NOT NULL,                       -- waiting: for an answer; allowed: for its use
+    decided_at     timestamptz,
+    decided_by     uuid        REFERENCES users (id) ON DELETE SET NULL,
+    decided_on     text        NOT NULL DEFAULT '',            -- the paired app's name; empty: the dashboard
+    used_at        timestamptz,
+    notified_at    timestamptz
+);
+-- The same call asked twice at once is one question.
+CREATE UNIQUE INDEX approvals_waiting ON approvals (token_id, binding) WHERE state = 'waiting';
+CREATE INDEX approvals_binding ON approvals (token_id, binding, created_at DESC);
+CREATE INDEX approvals_open ON approvals (expires_at) WHERE state IN ('waiting', 'allowed');
+
+-- +goose Down
+DROP TABLE approvals;
+ALTER TABLE audit_log DROP COLUMN agent_name;
+ALTER TABLE audit_log DROP COLUMN token_name;
+ALTER TABLE audit_log DROP COLUMN token_id;
+ALTER TABLE api_tokens DROP COLUMN asks;

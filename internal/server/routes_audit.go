@@ -51,6 +51,15 @@ type AuditEntry struct {
 	ProjectID  *uuid.UUID      `json:"projectId,omitempty"`
 	Project    string          `json:"project,omitempty"`
 	Data       json.RawMessage `json:"data" description:"What the action recorded: names, settings changed, never secret values."`
+	// Token is what the person's token was, for what was not done at a screen (ADR 0108).
+	Token *AuditToken `json:"token,omitempty" description:"The API token or paired app it was done with. Absent for the dashboard, for the system, and for entries from before tokens were recorded."`
+}
+
+// AuditToken is a token as it was when it was used: it may be revoked since.
+type AuditToken struct {
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Agent string    `json:"agent,omitempty" description:"What its holder said it is, such as Claude Code."`
 }
 
 type AuditActor struct {
@@ -152,7 +161,8 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 	rows, err := s.db.Query(ctx, `SELECT a.id, a.created_at, a.actor_kind, a.actor_id, coalesce(u.name, ''), coalesce(u.email, ''), u.avatar_updated_at,
 			a.action, a.target_kind, a.target_id, a.data,
 			coalesce(sv.name, dsv.name, p.name, e.name, n.name, w.name, ''),
-			coalesce(sp.id, dp.id, p.id, ep.id), coalesce(sp.name, dp.name, p.name, ep.name, '')
+			coalesce(sp.id, dp.id, p.id, ep.id, qp.id), coalesce(sp.name, dp.name, p.name, ep.name, qp.name, ''),
+			a.token_id, coalesce(a.token_name, ''), coalesce(a.agent_name, '')
 		FROM audit_log a
 		LEFT JOIN users u ON u.id = a.actor_id
 		LEFT JOIN services sv ON a.target_kind = 'service' AND sv.id = a.target_id
@@ -165,6 +175,8 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		LEFT JOIN projects ep ON ep.id = e.project_id
 		LEFT JOIN nodes n ON a.target_kind = 'node' AND n.id = a.target_id
 		LEFT JOIN workspaces w ON a.target_kind = 'workspace' AND w.id = a.target_id
+		LEFT JOIN approvals q ON a.target_kind = 'approval' AND q.id = a.target_id
+		LEFT JOIN projects qp ON qp.id = q.project_id
 		WHERE (a.workspace_id = $1 OR ($2 AND a.workspace_id IS NULL))
 			AND ($3::timestamptz IS NULL OR (a.created_at, a.id) < ($3, $4))
 			AND ($5 = '' OR a.action = $5 OR a.action LIKE $5 || '.%')
@@ -180,9 +192,14 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		var e AuditEntry
 		var data []byte
 		var avatar *time.Time
+		var token *uuid.UUID
+		var tokenName, agent string
 		if err := rows.Scan(&e.ID, &e.At, &e.Actor.Kind, &e.Actor.ID, &e.Actor.Name, &e.Actor.Email, &avatar, &e.Action, &e.TargetKind, &e.TargetID,
-			&data, &e.TargetName, &e.ProjectID, &e.Project); err != nil {
+			&data, &e.TargetName, &e.ProjectID, &e.Project, &token, &tokenName, &agent); err != nil {
 			return nil, err
+		}
+		if token != nil {
+			e.Token = &AuditToken{ID: *token, Name: tokenName, Agent: agent}
 		}
 		if avatar != nil && e.Actor.ID != nil {
 			e.Actor.Avatar = userAvatarURL(*e.Actor.ID, *avatar)
@@ -203,7 +220,7 @@ func auditDataName(data []byte) string {
 	if json.Unmarshal(data, &m) != nil {
 		return ""
 	}
-	for _, k := range []string{"name", "hostname", "registry", "email", "image"} {
+	for _, k := range []string{"name", "hostname", "registry", "email", "image", "what"} {
 		if v, ok := m[k].(string); ok && v != "" {
 			return v
 		}

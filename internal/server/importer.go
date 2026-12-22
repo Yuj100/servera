@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/codebundle"
+	"github.com/servera-build/servera/internal/compose"
 	"github.com/servera-build/servera/internal/dbengine"
 	"github.com/servera-build/servera/internal/model"
 )
@@ -778,6 +779,11 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 		}
 		if s.private() {
 			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: not created, %s", tp, errPrivate("it can be added")))
+			continue
+		}
+		// What opens a database to the internet waits for a person, on its own (ADR 0108).
+		if principal(ctx).asks() && (sv.Kind == "database" || compose.IsDatabaseImage(cfg.Source.Image)) {
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: not created, opening a database to the internet needs a person's yes: create it when you need it", tp))
 			continue
 		}
 		if _, err := s.store.CreateTCPProxy(ctx, sv.ID, env.ID, tp, lo, hi); err != nil {

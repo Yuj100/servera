@@ -29,7 +29,9 @@ type cliLogin struct {
 	deviceCode string
 	userCode   string
 	client     string
-	ip         string // where the request came from, shown on the approval page
+	agent      string    // the coding agent the command line runs under, as it says itself
+	project    uuid.UUID // the project linked to its folder, offered on the approval page
+	ip         string    // where the request came from, shown on the approval page
 	userAgent  string
 	created    time.Time
 	approvedBy *uuid.UUID
@@ -78,7 +80,9 @@ func userCode() string {
 }
 
 type cliLoginStartRequest struct {
-	Client string `json:"client,omitempty"`
+	Client    string `json:"client,omitempty"`
+	Agent     string `json:"agent,omitempty" description:"The coding agent the command line runs under, when it knows."`
+	ProjectID string `json:"projectId,omitempty" description:"The project linked to the folder: offered on the approval page, never granted by itself."`
 }
 
 type cliLoginStartResponse struct {
@@ -97,7 +101,8 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(), client: truncate(in.Client, 80),
-		ip: s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+		agent: cleanAgent(in.Agent), ip: s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+	l.project, _ = uuid.Parse(in.ProjectID)
 	s.cli.mu.Lock()
 	s.cli.gc()
 	s.cli.byCode[l.deviceCode] = l
@@ -154,26 +159,47 @@ type cliLoginInfoResponse struct {
 	RequestedFromHere bool      `json:"requestedFromHere"`
 	UserAgent         string    `json:"userAgent"`
 	UserCode          string    `json:"userCode"`
+	// Agent and Project are what the page offers first: "My agent, on this project" (ADR 0108).
+	Agent   string           `json:"agent,omitempty" description:"The coding agent the command line says it runs under. When present, offer to limit it to a project first."`
+	Project *cliLoginProject `json:"project,omitempty" description:"The project linked to the folder it was started in, when you can see it."`
+}
+
+type cliLoginProject struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 // cliLoginInfo lets the approval page show what is being approved.
 func (s *Server) cliLoginInfo(w http.ResponseWriter, r *http.Request) {
 	s.cli.mu.Lock()
-	defer s.cli.mu.Unlock()
 	l := s.cli.byUserCode(r.URL.Query().Get("code"))
 	if l == nil || time.Since(l.created) > cliLoginTTL {
+		s.cli.mu.Unlock()
 		writeError(w, http.StatusNotFound, "this login code is unknown or expired")
 		return
 	}
-	writeJSON(w, http.StatusOK, cliLoginInfoResponse{
-		UserCode: l.userCode, Client: l.client, CreatedAt: l.created,
+	project := l.project
+	out := cliLoginInfoResponse{
+		UserCode: l.userCode, Client: l.client, Agent: l.agent, CreatedAt: l.created,
 		IP: l.ip, UserAgent: l.userAgent, RequestedFromHere: l.ip == s.clientIP(r), Approved: l.token != "",
-	})
+	}
+	s.cli.mu.Unlock()
+	if project != uuid.Nil && s.authorizeProject(r, project, "viewer") == nil {
+		if p, err := s.store.GetProject(r.Context(), project); err == nil {
+			out.Project = &cliLoginProject{ID: p.ID, Name: p.Name}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
+
+// agentTokenFor is how long a token made for an agent lasts.
+const agentTokenFor = 30 * 24 * time.Hour
 
 type cliLoginApproveRequest struct {
 	UserCode string `json:"userCode"`
 	Approve  bool   `json:"approve,omitempty" description:"True to approve or false to deny."`
+	// ProjectID is the answer to "what is it for": an agent, on this project.
+	ProjectID *uuid.UUID `json:"projectId,omitempty" description:"For an agent: its token sees and changes only this project, and ends after 30 days. Omitted: everything the person may do."`
 }
 
 func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +220,17 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		// The new token lasts no longer than the phone's own.
 		via, expires = "cli-login-phone", s.store.tokenExpiry(r.Context(), p.Scope.TokenID)
 	}
+	var projects []uuid.UUID
+	if in.Approve && in.ProjectID != nil {
+		if err := s.authorizeProject(r, *in.ProjectID, "viewer"); err != nil {
+			s.fail(w, err)
+			return
+		}
+		projects = []uuid.UUID{*in.ProjectID}
+		if end := time.Now().Add(agentTokenFor); expires == nil || end.Before(*expires) {
+			expires = &end
+		}
+	}
 	s.cli.mu.Lock()
 	l := s.cli.byUserCode(in.UserCode)
 	if l == nil || time.Since(l.created) > cliLoginTTL || l.token != "" || l.denied || l.approving {
@@ -213,10 +250,16 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	s.cli.mu.Unlock()
 	tok, hash := newToken(tokenPrefix)
 	name := "CLI"
-	if l.client != "" {
-		name = "CLI on " + l.client
+	if projects != nil {
+		if name = l.agent; name == "" {
+			name = "Agent"
+		}
 	}
-	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, nil, s.capProviderToken(r, expires))
+	if l.client != "" {
+		name += " on " + l.client
+	}
+	// Every sign-in of the command line asks before it loses data or opens it to strangers.
+	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, projects, s.capProviderToken(r, expires), true)
 	if err != nil {
 		s.cli.mu.Lock()
 		l.approving = false
@@ -224,7 +267,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]string{"name": name, "via": via})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]any{"name": name, "via": via, "projects": projects})
 	s.cli.mu.Lock()
 	l.token, l.approvedBy = tok, &p.UserID
 	s.cli.mu.Unlock()

@@ -179,6 +179,8 @@ type phonePayload struct {
 	Environment  *uuid.UUID `json:"environment,omitempty"`
 	Service      *uuid.UUID `json:"service,omitempty"`
 	Node         string     `json:"node,omitempty"`
+	// Approval is the question a tap opens (ADR 0108); an app that does not know it opens the service.
+	Approval *uuid.UUID `json:"approval,omitempty"`
 }
 
 func sealForPhone(publicKey []byte, plaintext []byte) ([]byte, error) {
@@ -287,22 +289,28 @@ func (s *Server) sendPhone(ctx context.Context, p phoneSubscription, ev *Event) 
 	if err != nil {
 		return err
 	}
+	info, _ := eventInfo(ev.Type)
+	return s.pushPhone(ctx, p, payload, thread, info.Severity != "info")
+}
+
+// pushPhone seals a notification for a phone and hands it to the phone's relay, trying again when the
+// relay does not answer. A test is tried once.
+func (s *Server) pushPhone(ctx context.Context, p phoneSubscription, payload phonePayload, thread string, urgent bool) error {
 	plain, _ := json.Marshal(payload)
 	sealed, err := sealForPhone(p.PublicKey, plain)
 	if err != nil {
 		return err
 	}
-	info, _ := eventInfo(ev.Type)
 	body, _ := json.Marshal(map[string]any{
 		"ciphertext":   base64.StdEncoding.EncodeToString(sealed),
 		"installation": payload.Installation.String(),
 		"thread":       thread,
-		"urgent":       info.Severity != "info",
+		"urgent":       urgent,
 	})
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			if ev.Type == EventTest {
+			if payload.Type == EventTest {
 				break
 			}
 			time.Sleep(webhookRetryDelays[attempt-1])

@@ -105,6 +105,169 @@
         "x-servera-access": "signed-in"
       }
     },
+    "/approvals": {
+      "get": {
+        "description": "The questions that wait for a person and that you can see, oldest first (ADR 0108). From the dashboard or a paired app; an API token gets 403.",
+        "operationId": "listApprovals",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Approval"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/approvals/{approvalID}": {
+      "get": {
+        "description": "One question. An API token sees only the questions it asked itself: it waits here for the answer.",
+        "operationId": "getApproval",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Answer only when the question is no longer waiting, or after so many seconds.",
+            "schema": {
+              "description": "Answer only when the question is no longer waiting, or after so many seconds.",
+              "maximum": 30,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "approvalID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/approvals/{approvalID}/allow": {
+      "post": {
+        "description": "Lets the held call pass once, or a token into one database for an hour. From the dashboard or a paired app, never with an API token; needs the role the action needs. 409 when it was answered already or its ten minutes are over.",
+        "operationId": "allowApproval",
+        "parameters": [
+          {
+            "name": "approvalID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/approvals/{approvalID}/refuse": {
+      "post": {
+        "description": "Refuses the held call, and the same call again for ten minutes. From the dashboard or a paired app, never with an API token; needs the role the action needs.",
+        "operationId": "refuseApproval",
+        "parameters": [
+          {
+            "name": "approvalID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/auth/login": {
       "post": {
         "description": "Starts a session or returns a challenge when the account uses two-step sign-in.",
@@ -468,9 +631,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/cli/login": {
@@ -913,9 +1087,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/deployments/{deploymentID}/restart": {
@@ -1246,9 +1431,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/domains/{domainID}/check": {
@@ -3170,9 +3366,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "instance-admin"
+        "x-servera-access": "instance-admin",
+        "x-servera-asks": true
       },
       "patch": {
         "description": "",
@@ -3567,9 +3774,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "owner"
+        "x-servera-access": "owner",
+        "x-servera-asks": true
       },
       "patch": {
         "description": "",
@@ -3932,9 +4150,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/dashboard": {
@@ -4200,9 +4429,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/environments/{environmentID}": {
@@ -4252,9 +4492,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       },
       "patch": {
         "description": "Renames the environment and changes its slug to match.",
@@ -4980,9 +5231,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/migration/cutover": {
@@ -5086,9 +5348,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/migration/finish": {
@@ -5277,9 +5550,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/observability": {
@@ -5696,9 +5980,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/references": {
@@ -5894,9 +6189,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/projects/{projectID}/stacks/{key}": {
@@ -6832,9 +7138,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       },
       "patch": {
         "description": "",
@@ -7432,9 +7749,20 @@
           },
           "202": {
             "description": "Accepted"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/changes": {
@@ -7751,9 +8079,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/cron-runs": {
@@ -8177,9 +8516,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/extensions": {
@@ -8286,9 +8636,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/health": {
@@ -8444,9 +8805,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/keys": {
@@ -8622,9 +8994,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/rebuild": {
@@ -8681,9 +9064,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/rebuild/finish": {
@@ -8779,9 +9173,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/reset-password": {
@@ -8992,9 +9397,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/database/tables": {
@@ -9390,9 +9806,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/function-activity": {
@@ -9726,9 +10153,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/invoke": {
@@ -10562,9 +11000,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/uploads": {
@@ -10739,9 +11188,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "member"
+        "x-servera-access": "member",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/volumes": {
@@ -10899,9 +11359,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/services/{serviceID}/wake": {
@@ -12860,6 +13331,54 @@
           }
         },
         "x-servera-access": "signed-in"
+      },
+      "patch": {
+        "description": "Sets whether a token asks a person first (ADR 0108). From the dashboard or a paired app, never with an API token.",
+        "operationId": "updateToken",
+        "parameters": [
+          {
+            "name": "tokenID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIToken"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
       }
     },
     "/users/{userID}/avatar": {
@@ -13149,9 +13668,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "owner"
+        "x-servera-access": "owner",
+        "x-servera-asks": true
       },
       "patch": {
         "description": "",
@@ -13360,9 +13890,20 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/workspaces/{workspaceID}/invites/{inviteID}": {
@@ -13669,9 +14210,20 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
           }
         },
-        "x-servera-access": "admin"
+        "x-servera-access": "admin",
+        "x-servera-asks": true
       }
     },
     "/workspaces/{workspaceID}/registries": {
@@ -13866,6 +14418,10 @@
     "schemas": {
       "APIToken": {
         "properties": {
+          "asks": {
+            "description": "What would lose data or open it to strangers waits for a person's yes. False for tokens from before this existed, until a person turns it on.",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -13919,7 +14475,8 @@
           "projects",
           "createdAt",
           "lastUsedAt",
-          "expiresAt"
+          "expiresAt",
+          "asks"
         ],
         "type": "object"
       },
@@ -14085,6 +14642,102 @@
         ],
         "type": "object"
       },
+      "Approval": {
+        "properties": {
+          "asker": {
+            "description": "What the caller says it is, or its token's name.",
+            "type": "string"
+          },
+          "canAnswer": {
+            "description": "Whether the person asking for it may answer: they need the role the action needs.",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedOn": {
+            "description": "The paired app it was answered on; empty for the dashboard.",
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "Waiting: when it is refused without an answer. Allowed: until when the yes stands.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "facts": {
+            "description": "What the server measured when it was asked, a line each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forMinutes": {
+            "description": "A yes covers everything this token does in this database for so many minutes. Absent: a yes is for this one call.",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "allowed",
+              "refused",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "token": {
+            "description": "The name of the API token it uses.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "what": {
+            "description": "What it wants, to be read after its name and \"wants to\".",
+            "type": "string"
+          },
+          "where": {
+            "description": "The project, and the environment when the project has more than one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "asker",
+          "token",
+          "what",
+          "facts",
+          "canAnswer",
+          "createdAt",
+          "expiresAt",
+          "url"
+        ],
+        "type": "object"
+      },
       "ApproveGitHubAccountRequest": {
         "properties": {
           "account": {
@@ -14211,6 +14864,10 @@
           },
           "targetName": {
             "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/AuditToken",
+            "description": "The API token or paired app it was done with. Absent for the dashboard, for the system, and for entries from before tokens were recorded."
           }
         },
         "required": [
@@ -14243,6 +14900,26 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "AuditToken": {
+        "properties": {
+          "agent": {
+            "description": "What its holder said it is, such as Claude Code.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -15201,6 +15878,11 @@
             "description": "True to approve or false to deny.",
             "type": "boolean"
           },
+          "projectId": {
+            "description": "For an agent: its token sees and changes only this project, and ends after 30 days. Omitted: everything the person may do.",
+            "format": "uuid",
+            "type": "string"
+          },
           "userCode": {
             "type": "string"
           }
@@ -15212,6 +15894,10 @@
       },
       "CliLoginInfoResponse": {
         "properties": {
+          "agent": {
+            "description": "The coding agent the command line says it runs under. When present, offer to limit it to a project first.",
+            "type": "string"
+          },
           "approved": {
             "type": "boolean"
           },
@@ -15224,6 +15910,10 @@
           },
           "ip": {
             "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/CliLoginProject",
+            "description": "The project linked to the folder it was started in, when you can see it."
           },
           "requestedFromHere": {
             "type": "boolean"
@@ -15246,9 +15936,33 @@
         ],
         "type": "object"
       },
+      "CliLoginProject": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "CliLoginStartRequest": {
         "properties": {
+          "agent": {
+            "description": "The coding agent the command line runs under, when it knows.",
+            "type": "string"
+          },
           "client": {
+            "type": "string"
+          },
+          "projectId": {
+            "description": "The project linked to the folder: offered on the approval page, never granted by itself.",
             "type": "string"
           }
         },
@@ -16277,6 +16991,10 @@
       },
       "CreateTokenRequest": {
         "properties": {
+          "asks": {
+            "description": "Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app.",
+            "type": "boolean"
+          },
           "expiresInDays": {
             "description": "Zero means the token never expires.",
             "maximum": 3650,
@@ -16311,6 +17029,9 @@
       },
       "CreateTokenResponse": {
         "properties": {
+          "asks": {
+            "type": "boolean"
+          },
           "expiresAt": {
             "format": "date-time",
             "type": [
@@ -16344,6 +17065,7 @@
           }
         },
         "required": [
+          "asks",
           "expiresAt",
           "id",
           "projects",
@@ -16544,6 +17266,9 @@
       },
       "CurrentAPITokenResponse": {
         "properties": {
+          "asks": {
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -16575,6 +17300,7 @@
           }
         },
         "required": [
+          "asks",
           "id",
           "kind",
           "projects",
@@ -19700,6 +20426,57 @@
         ],
         "type": "object"
       },
+      "HeldApproval": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where a person answers it.",
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "what",
+          "facts",
+          "expiresAt",
+          "url"
+        ],
+        "type": "object"
+      },
+      "HeldCall": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/HeldApproval",
+            "description": "With the code needs_approval: the question that waits for a person. The same call passes once after the yes."
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
       "ImageGCOutcome": {
         "properties": {
           "bytes": {
@@ -21326,7 +22103,8 @@
               "health",
               "server",
               "servers",
-              "settings"
+              "settings",
+              "approval"
             ],
             "type": "string"
           },
@@ -26838,6 +27616,21 @@
         },
         "required": [
           "requireTls"
+        ],
+        "type": "object"
+      },
+      "UpdateTokenRequest": {
+        "properties": {
+          "asks": {
+            "description": "Whether what would lose data or open it to strangers waits for a person's yes.",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "asks"
         ],
         "type": "object"
       },

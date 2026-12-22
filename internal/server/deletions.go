@@ -423,10 +423,10 @@ var deletionRoutes = []route{
 	{Method: http.MethodGet, Path: "/deleted", Access: accessSignedIn,
 		Description: "What was deleted and can still be put back, newest first.",
 		Request:     listDeletedRequest{}, Response: deletedList{}, Handler: (*Server).listDeleted},
-	{Method: http.MethodPost, Path: "/deleted/{deletedID}/restore", Access: accessSignedIn,
+	{Method: http.MethodPost, Path: "/deleted/{deletedID}/restore", Access: accessSignedIn, NoAsk: changesBack,
 		Description: "Puts it back with its data, domains and ports, and starts what was running. It takes the role that deleting it takes. 409 while what it belongs to is itself deleted.",
 		Request:     deletedParams{}, Response: restoreDeletedResponse{}, Handler: (*Server).restoreDeleted},
-	{Method: http.MethodDelete, Path: "/deleted/{deletedID}", Access: accessSignedIn,
+	{Method: http.MethodDelete, Path: "/deleted/{deletedID}", Access: accessSignedIn, NoAsk: personOnly,
 		Description: "Removes it for good now. Only from the dashboard or a paired app: no API token can.",
 		Request:     deletedParams{}, Status: http.StatusNoContent, Handler: (*Server).purgeDeleted},
 }

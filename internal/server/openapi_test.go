@@ -223,9 +223,15 @@ func openAPIDocument() ([]byte, error) {
 		if rt.AlternateStatus != 0 {
 			oc.AddRespStructure(rt.AlternateResponse, openapi.WithHTTPStatus(rt.AlternateStatus))
 		}
+		if rt.Ask != nil { // it may wait for a person (ADR 0108)
+			oc.AddRespStructure(heldCall{}, openapi.WithHTTPStatus(http.StatusConflict))
+		}
 		oc.AddRespStructure(apiError{}, func(cu *openapi.ContentUnit) { cu.IsDefault = true })
 		op := oc.(openapi31.OperationExposer).Operation()
 		op.WithMapOfAnythingItem("x-servera-access", string(rt.Access))
+		if rt.Ask != nil {
+			op.WithMapOfAnythingItem("x-servera-asks", true)
+		}
 		if err := r.AddOperation(oc); err != nil {
 			return nil, err
 		}

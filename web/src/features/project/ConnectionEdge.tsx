@@ -14,7 +14,7 @@ import { CARD_WITH_VOLUME, NODE_WIDTH } from './canvasLayout'
 import { anchors, roundedPath, route, type Box } from './connectionPath'
 
 /** A connection is quiet, and lit while the pointer is on a service it touches. */
-export type ConnectionEdgeData = { keys: string[]; active: boolean }
+export type ConnectionEdgeData = { keys: string[]; active: boolean; /** The number of the used one among all that are. */ track: number }
 export type ConnectionEdgeType = Edge<ConnectionEdgeData, 'connection'>
 
 /** Length and half-width of the arrowhead. */
@@ -38,8 +38,8 @@ const INTO = { [Position.Top]: [0, -ARROW], [Position.Bottom]: [0, ARROW], [Posi
 const RADIUS = 12
 
 /** The line and where its arrow points. */
-function drawn(from: Box, to: Box, others: Box[]) {
-  const { points, end, direct } = route(from, to, others)
+function drawn(from: Box, to: Box, others: Box[], track: number) {
+  const { points, end, direct } = route(from, to, others, track)
   const tip = points.at(-1)!
   const [ex, ey] = INTO[end as Position]
   // The line stops at the arrow's base; the arrow covers the rest up to the card. It is drawn from
@@ -72,6 +72,7 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
   const s = useInternalNode(source)
   const t = useInternalNode(target)
   const nodes = useNodes()
+  const track = data?.track ?? 0
   const line = useMemo(() => {
     if (!s || !t) return null
     const others = nodes.filter((n) => n.id !== source && n.id !== target)
@@ -79,8 +80,9 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
       box(s),
       box(t),
       others.map((n) => ({ ...n.position, w: n.measured?.width ?? NODE_WIDTH, h: n.measured?.height ?? CARD_WITH_VOLUME })),
+      track,
     )
-  }, [s, t, nodes, source, target])
+  }, [s, t, nodes, source, target, track])
   if (!line || !data) return null
   const lit = data.active && 'is-active'
   const { x, y } = line.tip

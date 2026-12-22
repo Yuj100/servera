@@ -47,7 +47,9 @@ function ledTo({ from, to }: VariableChange, services: Named[]): ReviewRow['valu
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
   const nameOf = (scope: string) => (same(scope, 'shared') ? 'Shared' : (services.find((s) => same(s.name, scope)) ?? services.find((s) => same(s.slug, scope)))?.name ?? scope)
   const say = ({ scope, key }: typeof was) => (!scope ? key : was.key === is.key ? nameOf(scope) : `${nameOf(scope)} ${key}`)
-  return { now: say(was), next: say(is), code: false }
+  const [now, next] = [say(was), say(is)]
+  // The same place, written in another way.
+  return now === next ? undefined : { now, next, code: false }
 }
 
 /** `services` are those of the environment, whose names a reference is said with. */

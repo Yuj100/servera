@@ -84,6 +84,7 @@ export function PlanMap({ preview, onOpen }: { preview?: ComposePreview; onOpen:
   )
   const edges = useMemo<ConnectionEdgeType[]>(() => {
     const names = new Set(services.map((s) => s.name))
+    const used = [...new Set(services.flatMap((s) => s.uses ?? []))]
     return services.flatMap((s) =>
       (s.uses ?? [])
         .filter((u) => names.has(u))
@@ -98,7 +99,7 @@ export function PlanMap({ preview, onOpen }: { preview?: ComposePreview; onOpen:
             focusable: false,
             zIndex: active ? 1 : 0,
             ariaLabel: `${s.name} uses ${u}`,
-            data: { keys: [], active },
+            data: { keys: [], active, track: used.indexOf(u) },
           }
         }),
     )

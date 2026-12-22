@@ -108,6 +108,7 @@ type needsSnapshot struct {
 	backups       map[uuid.UUID]projectBackups
 	disks         []diskForecast
 	disksAt       time.Time
+	unread        []uuid.UUID // projects whose settings could not be read for longer than they are kept
 }
 
 type addressSeen struct {
@@ -354,6 +355,10 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 		default:
 			add("requests", snap.trafficAt, needsStale, "%s of %s in the last hour failed", words.Count(t.Failed), words.Plural(t.Requests, "request", "requests"))
 		}
+	}
+
+	if slices.ContainsFunc(snap.unread, func(p uuid.UUID) bool { _, ok := v.projects[p]; return ok }) {
+		add("settings", snap.at, 0, "Not every project's settings can be read")
 	}
 
 	var dbs int

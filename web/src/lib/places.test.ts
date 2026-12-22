@@ -12,6 +12,7 @@ test('old addresses lead to where things are now', () => {
   expect(projectPane('danger')).toBe('general')
   expect(serviceTab('database')).toBe('data')
   expect(serviceTab('metrics')).toBe('overview')
+  expect(serviceTab('bucket')).toBe('overview')
   expect(serviceTab('logs')).toBe('logs')
   expect(serviceTab('nonsense')).toBeUndefined()
 })

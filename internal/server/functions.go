@@ -597,7 +597,7 @@ func startFailure(why string) string {
 	if !ok {
 		return why
 	}
-	return how + " while starting; it last printed: " + tellingLine(strings.Split(printed, " | "))
+	return how + " while starting" + lastPrinted + tellingLine(strings.Split(printed, " | "))
 }
 
 // idleFunctions are an environment's serverless functions that run no instance now, by service,

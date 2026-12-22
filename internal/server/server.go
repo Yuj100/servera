@@ -269,6 +269,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.recoverMigrations(ctx)
 	s.recoverMoves(ctx)
+	s.recoverBucketRestores(ctx)
 	started := time.Now()
 	go func() {
 		// The agents reconnect first: the recovery runs commands in the databases.

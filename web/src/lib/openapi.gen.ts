@@ -4287,6 +4287,10 @@ export interface components {
             mirroredAt: null | string;
             /** Format: int64 */
             mirroredObjects: number;
+            /** @description Whether copies go to another storage at all. */
+            offsite: boolean;
+            /** @description Why the last backup or restore failed, in a few words. */
+            reason?: string;
             restoreDetail: string;
             /** @enum {string} */
             restoreState: "running" | "succeeded" | "failed" | "";
@@ -4300,11 +4304,13 @@ export interface components {
             /** @description The off-site copy and the last restore from it. */
             backup?: components["schemas"]["BucketBackupInfo"];
             bucket: string;
-            /** @description Whether browsers on any site may use the bucket (ADR 0080); absent when Servera leaves its CORS rule alone. */
+            /** @description Whether browsers on any site may use the bucket (ADR 0080); absent when it has a CORS rule that was not set here. */
             cors?: boolean;
             /** Format: date-time */
             createdAt: string;
             endpoint: string;
+            /** @description The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again. */
+            gone?: boolean;
             objects?: number;
             region: string;
             /** @description Available to project members and admins. */
@@ -13417,6 +13423,8 @@ export interface operations {
         parameters: {
             query: {
                 environment: string;
+                /** @description The bucket is right as it is, although it is empty or its restore did not finish: what is missing from it leaves the backup too. Without it such a bucket is not backed up. */
+                asIs?: boolean;
             };
             header?: never;
             path: {

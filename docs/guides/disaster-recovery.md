@@ -43,8 +43,8 @@ cannot be decrypted at all.
 6. **Restore each database** into a new one: open it → Backups → **Restore…**, choose the last moment (or
    a known-good one). Servera reads the backup and the log from elsewhere. A MongoDB is started empty
    first; then **Restore…** puts its newest backup back.
-7. **Restore each bucket**: open it → Bucket → **Restore from copy**. The bucket is created again
-   with the same name and a new key, its objects come back from the copy elsewhere, and the services
+7. **Restore each bucket**: open it → **Restore**. The bucket is created again with the same name
+   and a new key, its objects come back from the copy elsewhere, and the services
    that use it are redeployed with the new key ([buckets](buckets.md)).
 8. **Redeploy the apps** (each builds from its last commit). Point app variables at the restored
    databases if their names changed.

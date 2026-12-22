@@ -7514,6 +7514,15 @@
             }
           },
           {
+            "name": "asIs",
+            "in": "query",
+            "description": "The bucket is right as it is, although it is empty or its restore did not finish: what is missing from it leaves the backup too. Without it such a bucket is not backed up.",
+            "schema": {
+              "description": "The bucket is right as it is, although it is empty or its restore did not finish: what is missing from it leaves the backup too. Without it such a bucket is not backed up.",
+              "type": "boolean"
+            }
+          },
+          {
             "name": "serviceID",
             "in": "path",
             "required": true,
@@ -14999,6 +15008,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "offsite": {
+            "description": "Whether copies go to another storage at all.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why the last backup or restore failed, in a few words.",
+            "type": "string"
+          },
           "restoreDetail": {
             "type": "string"
           },
@@ -15013,6 +15030,7 @@
           }
         },
         "required": [
+          "offsite",
           "mirroredAt",
           "mirrorError",
           "mirroredObjects",
@@ -15046,7 +15064,7 @@
             "type": "string"
           },
           "cors": {
-            "description": "Whether browsers on any site may use the bucket (ADR 0080); absent when Servera leaves its CORS rule alone.",
+            "description": "Whether browsers on any site may use the bucket (ADR 0080); absent when it has a CORS rule that was not set here.",
             "type": "boolean"
           },
           "createdAt": {
@@ -15055,6 +15073,10 @@
           },
           "endpoint": {
             "type": "string"
+          },
+          "gone": {
+            "description": "The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again.",
+            "type": "boolean"
           },
           "objects": {
             "type": "integer"

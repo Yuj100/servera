@@ -5,7 +5,7 @@ import { DatabaseTab } from '../database/DatabaseTab'
 import { CodeTab } from '../functions/CodeTab'
 import { BackupsTab } from './BackupsTab'
 import { BucketOverview } from './BucketOverview'
-import { BucketTab } from './BucketTab'
+import { BucketSettings } from './BucketSettings'
 import { DeploymentPage } from './DeploymentPage'
 import { DeploymentsTab } from './DeploymentsTab'
 import { LogsTab } from './LogsTab'
@@ -79,8 +79,6 @@ export function ServicePage({
   // Each place brings its own page: how wide it is and how it scrolls is its business.
   const page = () => {
     switch (place) {
-      case 'files':
-        return <BucketTab ctx={ctx} />
       case 'code':
         return <CodeTab ctx={ctx} />
       case 'data':
@@ -94,7 +92,7 @@ export function ServicePage({
       case 'backups':
         return <BackupsTab ctx={ctx} />
       case 'settings':
-        return <SettingsTab ctx={ctx} onDeleted={onClose} />
+        return isBucket ? <BucketSettings ctx={ctx} onDeleted={onClose} /> : <SettingsTab ctx={ctx} onDeleted={onClose} />
       default:
         return isBucket ? <BucketOverview ctx={ctx} /> : <OverviewTab ctx={ctx} onShowLogs={() => onTabChange('logs')} />
     }

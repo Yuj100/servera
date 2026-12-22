@@ -548,9 +548,10 @@ export const api = {
       `/services/${id}/bucket/credentials`,
       { query: env(environmentId) },
     ),
-  mirrorBucket: (id: UUID, environmentId: UUID) =>
+  /** `asIs`: what is missing from the bucket is to leave its backup too. */
+  mirrorBucket: (id: UUID, environmentId: UUID, asIs: boolean) =>
     request<Schemas['MirrorStats']>('POST', `/services/${id}/bucket/mirror`, {
-      query: env(environmentId),
+      query: { ...env(environmentId), asIs: asIs || undefined },
     }),
   restoreBucket: (id: UUID, environmentId: UUID) =>
     request<void>('POST', `/services/${id}/bucket/restore`, { query: env(environmentId) }),

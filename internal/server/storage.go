@@ -65,6 +65,20 @@ type garageBucket struct {
 	Bytes   int64  `json:"bytes"`
 }
 
+// garageError is the storage saying no.
+type garageError struct {
+	status int
+	text   string
+}
+
+func (e garageError) Error() string { return e.text }
+
+// notInStorage reports whether the storage does not know the bucket or the key at all.
+func notInStorage(err error) bool {
+	var e garageError
+	return errors.As(err, &e) && e.status == http.StatusNotFound
+}
+
 func (g *garageClient) call(ctx context.Context, method, path string, query url.Values, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -93,7 +107,7 @@ func (g *garageClient) call(ctx context.Context, method, path string, query url.
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("object storage: %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(raw)))
+		return garageError{resp.StatusCode, fmt.Sprintf("object storage: %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(raw)))}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)
@@ -170,7 +184,7 @@ func (g *garageClient) allow(ctx context.Context, bucketID, keyID string) error 
 
 func (g *garageClient) deleteKey(ctx context.Context, keyID string) error {
 	err := g.call(ctx, http.MethodPost, "/v2/DeleteKey", url.Values{"id": {keyID}}, nil, nil)
-	if err != nil && strings.Contains(err.Error(), "404") {
+	if notInStorage(err) {
 		return nil // already gone
 	}
 	return err
@@ -185,7 +199,7 @@ func (g *garageClient) bucketInfo(ctx context.Context, id string) (garageBucket,
 func (g *garageClient) deleteBucket(ctx context.Context, id string) error {
 	_ = g.call(ctx, http.MethodPost, "/v2/CleanupIncompleteUploads", nil, map[string]any{"bucketId": id, "olderThanSecs": 0}, nil)
 	err := g.call(ctx, http.MethodPost, "/v2/DeleteBucket", url.Values{"id": {id}}, nil, nil)
-	if err != nil && strings.Contains(err.Error(), "404") {
+	if notInStorage(err) {
 		return nil
 	}
 	return err
@@ -351,16 +365,25 @@ func (s *Server) bucketVariables(b BucketInstance) map[string]string {
 	}
 }
 
-// deployBucket is a bucket service's whole deployment: the bucket exists, nothing runs.
+// deployBucket is a bucket service's whole deployment: the bucket exists, nothing runs. One that the
+// storage lost with its disk is created again, empty and with a new key.
 func (d *deployer) deployBucket(ctx context.Context, dep Deployment, sv Service) {
 	b, created, err := d.srv.ensureBucket(ctx, sv, dep.EnvironmentID)
+	again := false
+	if err == nil && !created {
+		b, again, err = d.srv.reprovisionBucket(ctx, b)
+	}
 	if err != nil {
 		d.fail(dep, err)
 		return
 	}
-	if created {
+	switch {
+	case created:
 		d.logf(dep.ID, "deploy", "Created bucket %s", b.BucketName)
-	} else {
+	case again:
+		d.logf(dep.ID, "deploy", "The storage no longer had bucket %s: created it again, empty", b.BucketName)
+		d.srv.redeployReferencing(ctx, sv, dep.EnvironmentID, "bucket-recreated")
+	default:
 		d.logf(dep.ID, "deploy", "Bucket %s is ready", b.BucketName)
 	}
 	if err := d.srv.applyBucketCORS(ctx, b, dep.Config); err != nil {
@@ -549,10 +572,11 @@ type bucketInfo struct {
 	CreatedAt       time.Time         `json:"createdAt"`
 	AccessKeyID     *string           `json:"accessKeyId,omitempty" description:"Available to project members and admins."`
 	SecretAccessKey *string           `json:"secretAccessKey,omitempty" description:"Available to project members and admins."`
+	Gone            bool              `json:"gone,omitempty" description:"The storage no longer has it, as after its disk was lost. Restoring its copy, or deploying it, creates it again."`
 	Objects         *int64            `json:"objects,omitempty"`
 	SizeBytes       *int64            `json:"sizeBytes,omitempty"`
 	Backup          *bucketBackupInfo `json:"backup,omitempty" description:"The off-site copy and the last restore from it."`
-	CORS            *bool             `json:"cors,omitempty" description:"Whether browsers on any site may use the bucket (ADR 0080); absent when Servera leaves its CORS rule alone."`
+	CORS            *bool             `json:"cors,omitempty" description:"Whether browsers on any site may use the bucket (ADR 0080); absent when it has a CORS rule that was not set here."`
 }
 
 type resetBucketCredentialsResponse struct {
@@ -588,13 +612,17 @@ func (s *Server) getBucket(w http.ResponseWriter, r *http.Request) {
 	if s.authorizeProject(r, sv.ProjectID, "member") == nil {
 		out.AccessKeyID, out.SecretAccessKey = &b.AccessKeyID, &b.Secret
 	}
-	if info, err := s.garage.bucketInfo(r.Context(), b.GarageBucketID); err == nil {
+	info, err := s.garage.bucketInfo(r.Context(), b.GarageBucketID)
+	if err == nil {
 		out.Objects, out.SizeBytes = &info.Objects, &info.Bytes
 	}
-	out.Backup = s.store.bucketBackupStatus(r.Context(), sv.ID, env.ID)
-	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil && inst.Config.Bucket != nil {
-		on := inst.Config.Bucket.CORS
-		out.CORS = &on
+	out.Gone = notInStorage(err)
+	if out.Backup = s.store.bucketBackupStatus(r.Context(), sv.ID, env.ID); out.Backup != nil {
+		t, _ := s.backupTarget(r.Context())
+		out.Backup.Offsite = t != nil
+	}
+	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil {
+		out.CORS = s.browsersMayUse(r.Context(), b, inst.Config)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

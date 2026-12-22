@@ -36,11 +36,11 @@ export interface Place<T extends string> {
   label: string
 }
 
-export const SERVICE_TABS = ['overview', 'code', 'data', 'deployments', 'files', 'backups', 'logs', 'variables', 'settings'] as const
+export const SERVICE_TABS = ['overview', 'code', 'data', 'deployments', 'backups', 'logs', 'variables', 'settings'] as const
 export type ServiceTab = (typeof SERVICE_TABS)[number]
 
 export function serviceTab(name: unknown): ServiceTab | undefined {
-  const old: Record<string, ServiceTab> = { bucket: 'files', database: 'data', metrics: 'overview', terminal: 'overview' }
+  const old: Record<string, ServiceTab> = { bucket: 'overview', database: 'data', files: 'overview', metrics: 'overview', terminal: 'overview' }
   if (typeof name !== 'string') return undefined
   return SERVICE_TABS.includes(name as ServiceTab) ? (name as ServiceTab) : old[name]
 }
@@ -51,7 +51,7 @@ const place = (id: ServiceTab, label: string): Place<ServiceTab> => ({ id, label
 export function servicePlaces(service: { kind: string; standbyOf?: string | null }, isFunction: boolean): Place<ServiceTab>[] {
   const overview = place('overview', 'Overview')
   const settings = place('settings', 'Settings')
-  if (service.kind === 'bucket') return [overview, place('files', 'Files'), settings]
+  if (service.kind === 'bucket') return [overview, settings]
   if (service.kind === 'database') {
     return [
       overview,

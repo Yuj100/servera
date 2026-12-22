@@ -807,11 +807,15 @@ func tellingLine(lines []string) string {
 	return pick
 }
 
+// lastPrinted stands before a program's own words in what is said of its end; the dashboard and the
+// apps read them out of it.
+const lastPrinted = "; it last printed: "
+
 // commandFailure says how a command ended and, when its output tells, why.
 func commandFailure(code int, out *tailBuffer) string {
 	how := fmt.Sprintf("exited with code %d", code)
 	if why := tellingLine(out.last(40)); why != "" {
-		how += "; it last printed: " + why
+		how += lastPrinted + why
 	}
 	return how
 }
@@ -968,7 +972,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			// The failure says why in the app's own words when its output does: the line people
 			// otherwise dig out of the logs (a refused connection, a missing variable).
 			if why := tellingLine(d.appendContainerLogs(ctx, cur)); why != "" && !strings.Contains(detail, why) {
-				detail = strings.TrimSuffix(detail, "; check the deploy logs") + "; it last printed: " + why
+				detail = strings.TrimSuffix(detail, "; check the deploy logs") + lastPrinted + why
 			}
 			d.fail(cur, fmt.Errorf("deployment failed: %s", detail))
 			d.restorePrevious(ctx, cur)

@@ -105,7 +105,7 @@ func (s *Server) lookForNeeds(ctx context.Context) (*needsSnapshot, error) {
 	}
 	snap := &needsSnapshot{at: sc.now, services: map[uuid.UUID][2]int{}, traffic: map[uuid.UUID]protocol.HTTPSummary{}, backups: map[uuid.UUID]projectBackups{}}
 	for _, source := range []func(context.Context, *needScope, *needsSnapshot) error{
-		s.serviceNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
+		s.serviceNeeds, s.addressNeeds, s.requestNeeds, s.backupNeeds, s.bucketNeeds, s.watchNeeds, s.attentionNeeds, s.serverNeeds, s.installationNeeds, s.accountNeeds,
 	} {
 		if err := source(ctx, sc, snap); err != nil {
 			return nil, err
@@ -343,6 +343,58 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	return err
 }
 
+// bucketNeeds: buckets whose backup, a copy in another storage, falls behind, and restores that broke
+// off. A storage that does not answer fails every backup, and is one row for those who can mend it.
+func (s *Server) bucketNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
+	if t, err := s.backupTarget(ctx); err != nil || t == nil {
+		return err
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT b.service_id, b.environment_id, b.mirror_error, b.restore_state = 'failed', b.restore_detail, coalesce(b.mirrored_at, b.created_at)
+		FROM bucket_instances b JOIN services sv ON sv.id = b.service_id AND sv.deleted_at IS NULL
+		WHERE b.revoked_at IS NULL AND (b.mirror_error <> '' OR b.restore_state = 'failed') ORDER BY b.service_id, b.environment_id`)
+	if err != nil {
+		return err
+	}
+	behind := map[string][]Need{}
+	var reasons []string
+	var service, env uuid.UUID
+	var why, detail string
+	var brokeOff bool
+	var since time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&service, &env, &why, &brokeOff, &detail, &since}, func() error {
+		if !sc.counts(env) {
+			return nil
+		}
+		name, open := sc.services[service].Name, NeedAction{Label: "Open Bucket"}
+		if brokeOff {
+			row := sc.service("bucket-restore", needWaiting, "The last restore of "+name+" failed", service, env, open)
+			how, why := restoreEnd(detail)
+			row.Detail = asSentence(strings.TrimSuffix(how+": "+why, ": "))
+			snap.rows = append(snap.rows, row)
+			return nil
+		}
+		row := sc.service("bucket-backup", needWaiting, "The last backup of "+name+" failed", service, env, open)
+		row.Detail, row.Since = asSentence(storageReason(why)), since
+		if behind[why] == nil {
+			reasons = append(reasons, why)
+		}
+		behind[why] = append(behind[why], row)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, why := range reasons {
+		b := behind[why]
+		if len(b) == 1 || strings.HasPrefix(why, emptiedBucket) {
+			snap.rows = append(snap.rows, b...)
+			continue
+		}
+		snap.rows = append(snap.rows, Need{ID: "bucket-backups:" + b[0].ID, Rank: needWaiting, Title: "The last backups of " + plural(len(b), "bucket") + " failed", Detail: b[0].Detail, Since: b[0].Since,
+			adminOnly: true, Action: NeedAction{Label: "Open Backups", Place: "settings", Section: "backups"}})
+	}
+	return nil
+}
+
 func later(a, b *time.Time) *time.Time {
 	if a == nil || b != nil && b.After(*a) {
 		if b == nil {
@@ -380,7 +432,7 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 		snap.rows = append(snap.rows, row)
 	}
 
-	rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (r.service_id, r.environment_id) r.service_id, r.environment_id, r.status, coalesce(r.finished_at, r.started_at)
+	rows, err = s.store.db.Query(ctx, `SELECT DISTINCT ON (r.service_id, r.environment_id) r.service_id, r.environment_id, r.status, r.detail, coalesce(r.finished_at, r.started_at)
 		FROM cron_runs r JOIN service_instances i ON i.service_id = r.service_id AND i.environment_id = r.environment_id
 			AND coalesce(i.config->'deploy'->>'cronSchedule', '') <> ''
 		JOIN services sv ON sv.id = r.service_id AND sv.deleted_at IS NULL
@@ -391,10 +443,14 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	var service, env, id, project uuid.UUID
 	var status, text string
 	var at time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&service, &env, &status, &at}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&service, &env, &status, &text, &at}, func() error {
 		if status == cronFailed && sc.counts(env) {
-			row := sc.service("cron", needWaiting, "The last run of "+sc.services[service].Name+" failed", service, env, NeedAction{Label: "See Run", Tab: "deployments", Section: "runs"})
-			row.Since = at
+			// Its runs are on its first page.
+			row := sc.service("cron", needWaiting, "The last run of "+sc.services[service].Name+" failed", service, env, NeedAction{Label: "See Run"})
+			if _, printed, ok := strings.Cut(text, lastPrinted); ok {
+				text = printed
+			}
+			row.Detail, row.Since = asSentence(firstSentence(text)), at
 			snap.rows = append(snap.rows, row)
 		}
 		return nil

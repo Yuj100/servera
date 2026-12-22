@@ -5,7 +5,7 @@ import { useMarker } from './useMarker'
 
 export const segmentRow = 'relative isolate inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-surface-2 p-0.5 [scrollbar-width:none]'
 export const segment =
-  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-caption font-medium whitespace-nowrap text-fg-muted transition-colors hover:text-fg [&>svg]:size-4'
+  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-caption font-medium whitespace-nowrap text-fg-muted transition-colors hover:text-fg aria-checked:text-fg [&>svg]:size-4'
 
 /** The raised piece under the chosen segment; it travels to the next one. */
 export function Thumb() {
@@ -41,7 +41,7 @@ export function Segmented<T extends string>({
           aria-label={o.name}
           title={o.name}
           onClick={() => onChange(o.value)}
-          className={cn(segment, o.name && 'px-2.5', o.value === value && 'text-fg')}
+          className={cn(segment, o.name && 'px-2.5')}
         >
           {o.label}
         </button>

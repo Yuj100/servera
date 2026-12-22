@@ -165,8 +165,8 @@ func first(h map[string][]string, k string) string {
 
 func (a *AccessLog) ingest(line []byte) {
 	var e caddyEntry
-	if json.Unmarshal(line, &e) != nil || e.Request.Host == "" {
-		return
+	if json.Unmarshal(line, &e) != nil || e.Request.Host == "" || e.Request.URI == protocol.DomainCheckPath {
+		return // Servera's own look at a domain is nobody's visit
 	}
 	host := strings.ToLower(e.Request.Host)
 	if h, _, err := net.SplitHostPort(host); err == nil {

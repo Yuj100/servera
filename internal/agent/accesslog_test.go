@@ -18,8 +18,9 @@ func TestAccessLogAttributesAndFilters(t *testing.T) {
 	}
 	a.ingest(line("web.example.com:443", "GET", "/ok", 200, 0.004))
 	a.ingest(line("WEB.example.com", "POST", "/fail", 503, 0.3))
-	a.ingest(line("panel.example.com", "GET", "/", 200, 0.001)) // no service: ignored
-	a.ingest(line("other.example.com", "GET", "/", 200, 0.001)) // unknown host: ignored
+	a.ingest(line("panel.example.com", "GET", "/", 200, 0.001))                    // no service: ignored
+	a.ingest(line("other.example.com", "GET", "/", 200, 0.001))                    // unknown host: ignored
+	a.ingest(line("web.example.com", "GET", protocol.DomainCheckPath, 204, 0.001)) // Servera's own check: nobody's visit
 	a.ingest([]byte(`not json`))
 
 	all := a.Logs(protocol.HTTPLogsRequest{ServiceID: "svc", EnvironmentID: "env"})

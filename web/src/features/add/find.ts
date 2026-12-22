@@ -315,11 +315,14 @@ export function find(text: string, all: Catalogue, home: boolean): Found[] {
   // "every ni", "weekdays at 8", "30 2 * * *": what is said is when.
   if (/^\s*every(?:\s+\S*){1,3}$/i.test(text) || (/\s/.test(text.trim()) && readSchedule(text))) return [{ is: 'choice', choice: 'cron' }]
 
-  const words = wanted(text)
   const typed = fold(text).split(' ')
+  const image = text.trim().toLowerCase()
+  // "home-assistant" is one name: all of it counts, and what answers half of it is not meant.
+  const oneName = /^[a-z0-9][a-z0-9._-]*$/.test(image)
+  const words = oneName ? typed : wanted(text)
   const scored: Array<Scored<Found>> = [
     ...CHOICES.map((c) => lift(fit({ is: 'choice' as const, choice: c.key }, text, words, { names: [fold(choiceName(c.key, home))], words: c.words }), 2)),
-    ...all.templates.map((template) => lift(fit({ is: 'template' as const, template }, text, words, templateEntry(template), true), 1)),
+    ...all.templates.map((template) => lift(fit({ is: 'template' as const, template }, text, words, templateEntry(template), !oneName), 1)),
     ...databases.map((found) => ({ found, score: CALLED + 1 })),
     ...all.runtimes.map((runtime) => ({ found: { is: 'function' as const, runtime }, score: functionScore(runtime, words) })),
     ...byPush(all.repos).map((r) => fit(asRepo(r), text, typed, repoEntry(r))),
@@ -327,14 +330,13 @@ export function find(text: string, all: Catalogue, home: boolean): Found[] {
   const results = best(scored)
   if (!results.length) results.push(...guesses(words, all))
   // A sentence, or a wish that nothing answers whole, is work for an agent: before what answers half of it.
-  if (typed.length > 3 || (words.length > 1 && !scored.some((x) => x.score > 0 && !x.partly))) {
+  if (!oneName && (typed.length > 3 || (words.length > 1 && !scored.some((x) => x.score > 0 && !x.partly)))) {
     const half = words.length > 2 && scored.every((x) => x.score < SENTENCE)
     results.splice(half ? 0 : results.length, 0, { is: 'prompt' })
   }
   if (results.length) return results
   // One word nothing here is called: an image, before it is a wish.
-  const image = text.trim().toLowerCase()
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(image)) return [{ is: 'prompt' }]
+  if (!oneName) return [{ is: 'prompt' }]
   return KNOWN_IMAGES.includes(image) ? [{ is: 'image', image }] : [{ is: 'image', image }, { is: 'prompt' }]
 }
 
@@ -358,7 +360,7 @@ const lift = <T,>(s: Scored<T>, by: number): Scored<T> => (s.score > 0 ? { ...s,
 function functionScore(r: FunctionRuntime, words: string[]): number {
   const names = [r.key, ...(LANGUAGES[r.key] ?? '').split(' ').filter(Boolean)]
   const language = words.find((w) => names.includes(w) || (w.length > 3 && names.some((n) => n.startsWith(w))))
-  if (!language || words.some((w) => w !== language && !has(FUNCTION_WORDS, w))) return 0
+  if (!language || words.some((w) => w !== language && !names.includes(w) && !has(FUNCTION_WORDS, w))) return 0
   return r.key === language ? NAME : CALLED
 }
 

@@ -13,7 +13,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Input, Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { arrive } from '@/features/add/arrive'
+import { arrive, staying } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
@@ -238,13 +238,11 @@ function Review({
     staleTime: 60_000,
   })
   const { history } = useRouter()
-  const [{ __TSR_key: visit }] = useState(history.location.state)
-  /** Whether the page is still open. */
-  const here = () => history.location.state.__TSR_key === visit
   const run = useMutation({
     mutationFn: (deploy: boolean) =>
       api.railwayImport({ token, projectId: project.id, ...chosen(plan.data!, left), deploy, copyData: deploy && copyData && copies, workspaceId: workspace?.id }),
-    onSuccess: (res) => {
+    onMutate: () => staying(history),
+    onSuccess: (res, _, here) => {
       // What went wrong while it was made was not in the plan.
       const known = new Set(remarks(plan.data!))
       const added = remarks(res.plan).filter((r) => !known.has(r))
@@ -254,8 +252,8 @@ function Review({
       const waited = here()
       return arrive(waited, res.project.name, () => navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: waited }))
     },
-    onError: (err) => {
-      if (!here()) toast.error(`${project.name} was not imported: ${errorMessage(err)}`)
+    onError: (err, _, here) => {
+      if (!here?.()) toast.error(`${project.name} was not imported: ${errorMessage(err)}`)
     },
     // The pill says a failure itself.
     meta: { silent: true },

@@ -33,6 +33,7 @@ const repos = [
 ]
 const runtimes = [
   { key: 'bun', name: 'Bun' },
+  { key: 'node', name: 'Node' },
   { key: 'python', name: 'Python' },
   { key: 'go', name: 'Go' },
 ] as FunctionRuntime[]
@@ -99,12 +100,18 @@ describe('the first answer is the one meant', () => {
     ['an app where my team votes on lunch', 'prompt'],
     ['frobnicator', 'frobnicator'],
     ['Frobnicator', 'frobnicator'],
+    ['home-assistant', 'home-assistant'],
+    ['my-tool', 'my-tool'],
+    ['postgres-exporter', 'postgres-exporter'],
+    ['password-manager', 'vaultwarden'],
+    ['node.js', 'node function'],
     ['müzik', 'prompt'],
   ])('%s', (text, first) => expect(answers(text)[0]).toBe(first))
 })
 
 it('takes a word nothing here is called for an image, until the repositories say otherwise', () => {
   expect(answers('frobnicator')).toEqual(['frobnicator', 'prompt'])
+  expect(answers('it-tools')).toEqual(['it-tools', 'prompt'])
   const first = (text: string) => find(text, all, true)[0]
   expect(isCertain('frobnicator', first('frobnicator'))).toBe(false)
   for (const text of ['nginx', 'ghcr.io/acme/web']) expect(isCertain(text, first(text)), text).toBe(true)

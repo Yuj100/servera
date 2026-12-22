@@ -5,6 +5,7 @@ import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
+import { staying } from './arrive'
 import { runLine } from './dockerRun'
 import { OnlyLooking } from './OnlyLooking'
 import { Rows } from './Rows'
@@ -76,8 +77,8 @@ function Surface({ place, page = false, trip, onDone, onLeave, closed = false, a
     gone.current = closed
   })
   const still = useCallback(() => {
-    const [then, { href }] = [moment.current, history.location]
-    return () => then === moment.current && !gone.current && href === history.location.href
+    const [then, here] = [moment.current, staying(history)]
+    return () => then === moment.current && !gone.current && here()
   }, [history])
   const follow = useRef(false)
   /** Enter came before the answer did. */

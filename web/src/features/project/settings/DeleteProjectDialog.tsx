@@ -7,7 +7,7 @@ import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys } from '@/lib/queries'
-import type { Project } from '@/lib/types'
+import type { Project, ProjectListItem } from '@/lib/types'
 
 /**
  * Deletes a project, which can be put back for a week (ADR 0100). When a database cannot be backed up
@@ -26,6 +26,8 @@ export function DeleteProjectDialog({ project, open, onClose }: { project: Proje
     onError: (e) => setNotBackedUp(finalBackupFailure(e)),
     onSuccess: () => {
       onClose()
+      // Home opens without it, before the list is fetched again.
+      qc.setQueryData<ProjectListItem[]>(keys.projects, (list) => list?.filter((p) => p.id !== project.id))
       void qc.invalidateQueries({ queryKey: keys.projects })
       sayDeleted(qc, project)
       void navigate({ to: '/' })
@@ -38,7 +40,7 @@ export function DeleteProjectDialog({ project, open, onClose }: { project: Proje
         onOpenChange={(o) => !o && onClose()}
         warning
         title={`Delete ${project.name} Without a Backup?`}
-        description={`Backing up one of its databases failed, so nothing was deleted. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
+        description={`Backing up one of its databases failed, so nothing was deleted yet. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
         confirmLabel="Delete Without Backup"
         danger
         loading={del.isPending}

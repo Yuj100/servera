@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
@@ -80,6 +81,8 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
   const back = useWayBack(name)
   const del = useMutation({
     mutationFn: () => api.deleteEnvironment(projectId, id, name),
+    // The dialog shows a failure itself.
+    meta: { silent: true },
     onSuccess: () => {
       onClose()
       // The row leaves in place before the list is fetched again.
@@ -105,6 +108,8 @@ export function DeleteEnvironmentDialog({ environment, open, onClose }: Props) {
       danger
       loading={del.isPending}
       onConfirm={() => del.mutate()}
-    />
+    >
+      {del.error && <ErrorState message={errorMessage(del.error)} />}
+    </ConfirmDialog>
   )
 }

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListChecks, Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -27,7 +26,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
   const qc = useQueryClient()
   const key = keys.webhooks(projectId)
   const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api.webhooks(projectId), refetchInterval: 30_000 })
-  const refresh = () => void qc.invalidateQueries({ queryKey: key })
+  const refresh = () => qc.invalidateQueries({ queryKey: key })
   const admin = useIsProjectAdmin(projectId)
   const [fresh, markFresh] = useFresh(2400)
   const editing = useDialog<Webhook | undefined>()
@@ -39,7 +38,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
       deleting.close()
       // The row leaves in place before the list is fetched again.
       withViewTransition(() => qc.setQueryData<{ webhooks: Webhook[] }>(key, (d) => d && { ...d, webhooks: d.webhooks.filter((w) => w.id !== id) }))
-      refresh()
+      void refresh()
     },
   })
   if (error && !data) return <PageError message={errorMessage(error)} onRetry={() => void refetch()} />
@@ -92,7 +91,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
         onClose={editing.close}
         onSaved={(w) => {
           markFresh(w.id)
-          refresh()
+          void refresh()
         }}
       />
       {looking.item && <DeliveriesDialog key={`look-${looking.key}`} webhook={looking.item} catalog={catalog} open={looking.open} onClose={looking.close} />}
@@ -127,7 +126,7 @@ function WebhookRow({
   /** Another one has the same title: what it sends tells them apart. */
   alike: boolean
   fresh: boolean
-  onChanged: () => void
+  onChanged: () => Promise<void>
   onLook: () => void
   onEdit: () => void
   onDelete: () => void
@@ -135,25 +134,29 @@ function WebhookRow({
   const admin = useIsProjectAdmin(w.projectId)
   const deploys = useCanDeploy(w.projectId)
   const title = titleOf(w)
-  const [sent, flashSent] = useFlash(2400)
-  const toggle = useMutation({ mutationFn: () => api.updateWebhook(w.id, { enabled: !w.enabled }), onSuccess: onChanged })
+  const [tested, flashTested] = useFlash(2400)
+  const turn = useMutation({ mutationFn: (enabled: boolean) => api.updateWebhook(w.id, { enabled }), onSuccess: onChanged })
   const test = useMutation({
-    mutationFn: () => api.testWebhook(w.id),
-    onSuccess: (d) => {
-      if (d.error) toast.error(`${title}: ${plainError(d.error)}`)
-      else flashSent()
-      onChanged()
+    mutationFn: async () => {
+      const d = await api.testWebhook(w.id)
+      // The list knows by then why it failed, and the row says it.
+      await onChanged()
+      return d
     },
+    onSuccess: flashTested,
   })
-  const failing = w.enabled && w.lastError
+  // What was chosen shows at once.
+  const on = turn.isPending ? turn.variables : w.enabled
+  const failing = (on || test.data?.error) && w.lastError
+  const outcome = test.data?.error ? <span className="text-danger">Not delivered</span> : <Done>Delivered</Done>
   return (
     <div style={{ viewTransitionName: `webhook-${w.id}` }} className={cn(fresh && 'animate-row-fresh')}>
       <Row
-        lead={<ChannelMark kind={w.format} className={cn('size-5', !w.enabled && 'opacity-50')} />}
+        lead={<ChannelMark kind={w.format} className={cn('size-5', !on && 'opacity-50')} />}
         title={title}
         note={failing ? plainError(w.lastError) : alike ? facts.join(' · ') : undefined}
         tone={failing ? 'danger' : undefined}
-        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !w.enabled ? 'Paused' : undefined}
+        value={test.isPending ? 'Sending…' : tested ? outcome : !on ? 'Paused' : undefined}
         menuLabel={`More for ${title}`}
         menu={
           <>
@@ -171,8 +174,8 @@ function WebhookRow({
                 <MenuItem icon={<Pencil />} onSelect={onEdit}>
                   Edit…
                 </MenuItem>
-                <MenuItem icon={w.enabled ? <Pause /> : <Play />} onSelect={() => toggle.mutate()}>
-                  {w.enabled ? 'Pause' : 'Resume'}
+                <MenuItem icon={on ? <Pause /> : <Play />} onSelect={() => turn.mutate(!on)}>
+                  {on ? 'Pause' : 'Resume'}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem danger icon={<Trash2 />} onSelect={onDelete}>

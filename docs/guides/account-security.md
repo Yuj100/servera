@@ -43,7 +43,7 @@ browser or on a paired phone. **API tokens are not asked for a code**: a token i
 limited to the projects and role you chose, and revocable under **Agents and Tokens**
 ([API tokens](api-tokens.md)). A token cannot change how the account signs in.
 
-The owner sees *Two-step sign-in* on the setup checklist until it is on.
+An administrator without it is reminded once there is a project ([Is everything fine?](needs.md)).
 
 ## Password
 

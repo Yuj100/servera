@@ -24,12 +24,12 @@ export const suggestion = (list: NeedsList): Need | undefined => (list.state ===
 /** What makes "All fine" true. How much traffic there is does not, unless that cannot be told. */
 export const proof = (list: NeedsList): NeedFact[] => list.facts.filter((f) => f.id !== 'requests' || !f.fresh)
 
-/** Why, and what it is in, on one quiet line; the open project need not be named. */
-export function quietLine(row: Need, projectId?: string): string {
-  const own = !!projectId && row.projectId === projectId
-  const where = own ? row.where?.split(' · ').slice(1).join(' · ') : row.where
-  return [row.detail?.replace(/\.$/, ''), where].filter(Boolean).join(' · ')
-}
+/** What it is in; the open project need not be named. */
+export const needWhere = (row: Need, projectId?: string): string | undefined =>
+  (projectId && row.projectId === projectId ? row.where?.split(' · ').slice(1).join(' · ') : row.where) || undefined
+
+/** Why, and what it is in, on one quiet line. */
+export const quietLine = (row: Need, projectId?: string): string => [row.detail?.replace(/\.$/, ''), needWhere(row, projectId)].filter(Boolean).join(' · ')
 
 /** A row's place in this dashboard: the path of the address the server gives it. */
 export function needPath(row: Need): string {

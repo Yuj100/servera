@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { proof, quietLine, stateWord, suggestion, troubles } from './needs'
+import { needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
 import type { Need, NeedFact, NeedsList } from './types'
 
 const row = (id: string, rank: Need['rank'], projectId?: string) => ({ id, rank, projectId, title: id }) as Need
@@ -41,4 +41,6 @@ test('says why and where on one line', () => {
   expect(quietLine(down, 'p1')).toBe('It ran out of memory · staging')
   expect(quietLine({ ...down, where: 'Storefront' }, 'p1')).toBe('It ran out of memory')
   expect(quietLine({ ...down, detail: undefined }, 'p2')).toBe('Storefront · staging')
+  expect(needWhere(down, 'p2')).toBe('Storefront · staging')
+  expect(needWhere({ ...down, where: 'Storefront' }, 'p1')).toBeUndefined()
 })

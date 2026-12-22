@@ -8,7 +8,7 @@ import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Pop
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
-import { needPath, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
+import { needPath, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
 import { keys, useNeeds } from '@/lib/queries'
 import type { Need, NeedFact, NeedsList } from '@/lib/types'
 
@@ -47,7 +47,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
             All fine
           </span>
         ) : (
-          <span key={word.label} className="whitespace-nowrap tabular-nums animate-label-in">
+          <span key={word.label} className={cn('whitespace-nowrap tabular-nums animate-label-in', !trouble && 'hidden sm:inline')}>
             {/* On a phone the dot says that all is well; a number says how many need someone. */}
             {trouble && <span className="sm:hidden">{needs.data?.count}</span>}
             <span className="hidden sm:inline">{word.label}</span>
@@ -126,30 +126,36 @@ function Fact({ fact }: { fact: NeedFact }) {
 
 const dots: Record<Need['rank'], string | undefined> = { broken: 'bg-danger', waiting: 'bg-warning', idea: undefined }
 
-/** One sentence and why, all of it the way to where it is mended. */
+/** One sentence and why, all of it the way to where it is mended. What is only worth doing stays as calm as the facts above it: a line, and why when pointed at. */
 function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; projectId?: string; onLeave: () => void; onAside?: () => void; waiting: boolean }) {
   const router = useRouter()
   const path = needPath(need)
-  const quiet = quietLine(need, projectId)
+  const idea = need.rank === 'idea'
+  const quiet = !idea && quietLine(need, projectId)
+  const where = idea && needWhere(need, projectId)
   return (
-    <li className="relative flex gap-3 rounded-control px-3.5 py-2.5 transition-colors hover:bg-surface-2">
+    <li className={cn('relative flex gap-3 rounded-control px-3.5 transition-colors hover:bg-surface-2', idea ? 'py-2' : 'py-2.5')}>
       <span aria-hidden className="flex h-[1.5em] w-4 shrink-0 items-center justify-center text-body">
         <span className={cn('size-2 rounded-full', dots[need.rank])} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-4 text-body">
-          <a
-            href={path}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey) return
-              e.preventDefault()
-              onLeave()
-              router.history.push(path)
-            }}
-            className="min-w-0 font-medium break-words outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:shadow-[inset_0_0_0_2px_var(--ring)]"
-          >
-            {need.title}
-          </a>
+          <span className="min-w-0 break-words">
+            <a
+              href={path}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return
+                e.preventDefault()
+                onLeave()
+                router.history.push(path)
+              }}
+              title={idea ? need.detail : undefined}
+              className={cn('outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:shadow-[inset_0_0_0_2px_var(--ring)]', !idea && 'font-medium')}
+            >
+              {need.title}
+            </a>
+            {where && <span className="ml-2 text-fg-subtle">{where}</span>}
+          </span>
           {onAside ? (
             <button
               type="button"

@@ -10,8 +10,8 @@ export function Closer({ title, aside, onClose, children }: { title: ReactNode; 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper]')) return
-      // In a terminal Escape belongs to the program that runs there; a search field closes itself first.
-      if ((e.target as HTMLElement | null)?.closest?.('.xterm, [data-escape]')) return
+      // Escape belongs to the program that runs in a terminal, and closes a search field first.
+      if ((e.target as HTMLElement | null)?.closest?.('[data-escape]')) return
       e.stopImmediatePropagation()
       onClose()
     }

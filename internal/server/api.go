@@ -1101,7 +1101,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 			}
 		}
 		n.countAddedVolumes()
-		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
+		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, replicas: n.Replicas, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
 		if rb, ok := rebuilds[sv.ID]; ok {
@@ -1472,7 +1472,7 @@ func stale(r *http.Request, cfg model.ServiceConfig) bool {
 }
 
 // errStale is a change made from settings that are not the current ones any more (412).
-var errStale = errors.New("somebody changed these settings in the meantime: read them again")
+var errStale = errors.New("somebody changed this in the meantime: read it again")
 
 type putConfigRequest struct {
 	serviceEnvParams
@@ -1570,6 +1570,8 @@ type serviceVariables struct {
 	Sealed   []string `json:"sealed" nullable:"false" description:"Names whose resolved value is not returned: sealed variables, and variables that reference one."`
 	Warnings []string `json:"warnings" nullable:"false"`
 	Provided []string `json:"provided" nullable:"false" description:"Names of the variables Servera provides."`
+	// Port is what "Automatic" came to: the image's own port, PORT, or 8080.
+	Port int `json:"port,omitempty" description:"The port the running deployment is asked on, where none is set."`
 }
 
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
@@ -1616,7 +1618,13 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(provided)
-	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided})
+	port := 0
+	if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil && sv.Kind == "app" && dep.Config.Networking.Port == 0 {
+		if ran, err := s.store.DeploymentEnv(r.Context(), dep.ID); err == nil {
+			port = servicePort(0, ran)
+		}
+	}
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Port: port})
 }
 
 type patchVariablesRequest struct {

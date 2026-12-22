@@ -20,6 +20,8 @@ export function CodePill({
   ctx,
   flight: { d, up },
   changed,
+  clashes,
+  onCompare,
   unborn,
   saving,
   onDeploy,
@@ -28,6 +30,9 @@ export function CodePill({
   ctx: ServiceContext
   flight: Flight
   changed: number
+  /** Files somebody else saved while they were changed here. */
+  clashes: string[]
+  onCompare: () => void
   /** It was never deployed. */
   unborn: boolean
   saving: boolean
@@ -41,6 +46,19 @@ export function CodePill({
   const [said, setSaid] = useState('')
   if (waits && waits !== said) setSaid(waits)
 
+  if (clashes.length > 0) {
+    return (
+      <div data-first className={changesPill}>
+        <Dot tone="warning" />
+        <span role="status" className="mr-3 ml-1.5 truncate font-medium">
+          Changed meanwhile
+        </span>
+        <Button variant="primary" size="sm" onClick={onCompare}>
+          Compare
+        </Button>
+      </div>
+    )
+  }
   if (waits || saving) {
     return (
       <div data-first className={changesPill}>

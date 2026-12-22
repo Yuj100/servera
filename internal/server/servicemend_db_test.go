@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -163,5 +164,44 @@ func TestNoBuildPlaceFails(t *testing.T) {
 	got, err := f.store.GetDeployment(t.Context(), d.ID)
 	if err != nil || got.Status != StatusFailed || !strings.Contains(got.StatusDetail, "within an hour") {
 		t.Errorf("%s: %s, %v", got.Status, got.StatusDetail, err)
+	}
+}
+
+// Code written on what somebody else replaced meanwhile is refused; without a base it is written as ever.
+func TestFunctionCodeKeepsTheirs(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	sv, err := f.store.CreateService(t.Context(), NewService{ProjectID: f.project.ID, Name: "fn", Kind: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(content, base string) (int, FunctionCode) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"runtime": "bun", "base": base, "files": []map[string]string{{"path": "index.ts", "content": content}}})
+		rec := f.ask(t, http.MethodPut, "/services/"+sv.ID.String()+"/code?environment="+f.env.ID.String(), string(body))
+		var out FunctionCode
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Code, out
+	}
+	code, first := put("export default 1", "")
+	if code != http.StatusOK {
+		t.Fatalf("the first code: %d", code)
+	}
+	code, second := put("export default 2", first.Bundle)
+	if code != http.StatusOK || second.Bundle == first.Bundle {
+		t.Fatalf("a write on the newest code: %d", code)
+	}
+	if code, _ := put("export default 3", first.Bundle); code != http.StatusPreconditionFailed {
+		t.Errorf("a write on older code: %d", code)
+	}
+	if code, _ := put("export default 2", first.Bundle); code != http.StatusOK {
+		t.Errorf("the same code again: %d", code)
+	}
+	if code, _ := put("export default 4", ""); code != http.StatusOK {
+		t.Errorf("a write without a base: %d", code)
 	}
 }

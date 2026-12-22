@@ -14673,6 +14673,13 @@
           "kind": {
             "type": "string"
           },
+          "ports": {
+            "description": "kind port: the ports the service listens on, where Servera could look.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "section": {
             "type": "string"
           },
@@ -24406,6 +24413,10 @@
       },
       "PutFunctionCodeRequest": {
         "properties": {
+          "base": {
+            "description": "The bundle the files were made from. With it, the write is refused (412) when somebody saved other code since.",
+            "type": "string"
+          },
           "files": {
             "description": "Every file of the function: a file left out is removed.",
             "items": {
@@ -26663,6 +26674,10 @@
       },
       "ServiceVariables": {
         "properties": {
+          "port": {
+            "description": "The port the running deployment is asked on, where none is set.",
+            "type": "integer"
+          },
           "provided": {
             "description": "Names of the variables Servera provides.",
             "items": {
@@ -28754,6 +28769,12 @@
           "ip": {
             "type": "string"
           },
+          "listening": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -28773,6 +28794,9 @@
             "type": "boolean"
           },
           "restarts": {
+            "type": "integer"
+          },
+          "silentPort": {
             "type": "integer"
           },
           "startedAt": {

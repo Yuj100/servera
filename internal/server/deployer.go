@@ -1050,7 +1050,9 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 				healthy++
 			case protocol.StateStarting:
 				// A container that keeps crashing while it starts will not become healthy.
-				if w.Restarts >= 3 {
+				if w.Restarts >= 3 && w.ExitCode == 0 && !w.OOMKilled {
+					failed, detail = true, "container exited with code 0" // it did what it does, and ended
+				} else if w.Restarts >= 3 {
 					failed = true
 					detail = fmt.Sprintf("the container crashed %d times while starting; check the deploy logs", w.Restarts)
 				} else {

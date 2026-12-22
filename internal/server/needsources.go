@@ -724,6 +724,8 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 		switch a.Kind {
 		case "domain":
 			continue // addressNeeds
+		case "port":
+			title += " of " + n.Service.Name
 		case "variables":
 			label = "Open Variables"
 			title += " in " + n.Service.Name

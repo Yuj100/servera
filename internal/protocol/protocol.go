@@ -619,6 +619,11 @@ type WorkloadStatus struct {
 	NetRxBytes uint64 `json:"netRxBytes,omitempty"`
 	NetTxBytes uint64 `json:"netTxBytes,omitempty"`
 	IP         string `json:"ip,omitempty"` // address on its environment network
+	// SilentPort is the port requests go to while nothing there accepts them, although the workload is
+	// healthy: it got its address after it was live. Listening are the ports it does listen on, where its
+	// image lets the agent look. Older agents leave both empty.
+	SilentPort int   `json:"silentPort,omitempty"`
+	Listening  []int `json:"listening,omitempty"`
 }
 
 // Event is a notable change observed by the agent.

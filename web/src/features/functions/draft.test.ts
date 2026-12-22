@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeTo, entryOf, pathProblem, realEdits, withEdits } from './draft'
+import { changeTo, clashesOf, entryOf, linesBetween, pathProblem, realEdits, withEdits } from './draft'
 
 const saved = [
   { path: 'lib/db.ts', content: 'db' },
@@ -30,6 +30,31 @@ describe('realEdits', () => {
   })
   it('does not count what was taken back', () => {
     expect(realEdits(saved, { 'index.ts': 'a', 'never.ts': null })).toEqual({})
+  })
+})
+
+describe('clashesOf', () => {
+  const base = { bundle: 'a', files: saved }
+  const stored = { bundle: 'b', files: [{ path: 'index.ts', content: 'theirs' }, ...saved.filter((f) => f.path !== 'index.ts')] }
+  it('is a file both of us changed', () => {
+    expect(clashesOf(base, stored, { 'index.ts': 'mine', 'package.json': '{1}' })).toEqual(['index.ts'])
+    expect(clashesOf(base, stored, { 'index.ts': null })).toEqual(['index.ts'])
+  })
+  it('is none while theirs are other files, the same words, or nothing new', () => {
+    expect(clashesOf(base, stored, { 'package.json': '{1}' })).toEqual([])
+    expect(clashesOf(base, stored, { 'index.ts': 'theirs' })).toEqual([])
+    expect(clashesOf(base, { ...stored, bundle: 'a' }, { 'index.ts': 'mine' })).toEqual([])
+    expect(clashesOf(undefined, stored, { 'index.ts': 'mine' })).toEqual([])
+  })
+})
+
+describe('linesBetween', () => {
+  const said = (a: string, b: string) => linesBetween(a, b, 1).map((l) => ({ same: ' ', theirs: '-', mine: '+', gap: '~' })[l.is] + l.text)
+  it('is what differs, with the lines around it', () => {
+    expect(said('a\nb\nc\nd', 'a\nB\nc\nd')).toEqual([' a', '-b', '+B', ' c'])
+    expect(said('1\n2\n3\n4\n5\n6', 'x\n2\n3\n4\n5\ny')).toEqual(['-1', '+x', ' 2', '~…', ' 5', '-6', '+y'])
+    expect(said('a', 'a')).toEqual([])
+    expect(said('', 'new')).toEqual(['-', '+new'])
   })
 })
 

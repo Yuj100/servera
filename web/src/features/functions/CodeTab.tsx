@@ -10,7 +10,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Field, Input } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api } from '@/lib/api'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { repoFolder } from '@/lib/deploymentSource'
 import { useKept } from '@/lib/kept'
@@ -22,7 +22,8 @@ import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import type { CodeEditorHandle } from './CodeEditor'
 import { CodePill } from './CodePill'
-import { draftOf, entryOf, pathProblem, realEdits, setDraft, useDraft, withEdits } from './draft'
+import { TheirsDialog } from './TheirsDialog'
+import { baseOf, clashesOf, draftOf, entryOf, pathProblem, realEdits, setBase, setDraft, useBase, useDraft, withEdits } from './draft'
 import { useFlight } from './flight'
 import { TestPanel } from './TestPanel'
 
@@ -78,8 +79,17 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
   const names = useMemo(() => {
     const v = variables.data
     // The function's own variables first, then the ones Servera provides.
-    return v ? [...new Set([...v.variables.map((x) => x.key).sort(), ...[...v.provided].sort()])] : []
+    return v ? [...new Set([...v.variables.map((x) => x.key).sort(), ...[...(v.provided ?? [])].sort()])] : []
   }, [variables.data])
+
+  // Somebody else may save the code while it is written here. What they changed in other files is simply
+  // there; a file both changed is looked at first.
+  const base = useBase(key)
+  const clashes = useMemo(() => clashesOf(base, code, edits), [base, code, edits])
+  const [comparing, setComparing] = useState(false)
+  useEffect(() => {
+    if (clashes.length === 0 && baseOf(key)?.bundle !== code.bundle) setBase(key, code)
+  }, [clashes, code, key])
 
   const put = (change: Record<string, string | null | undefined>) => {
     const next = { ...draftOf(key), ...change }
@@ -96,9 +106,18 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
 
   const deploy = useDeploy(ctx.projectId, envId)
   const save = useMutation({
+    meta: { silent: true },
+    onError: (e) => {
+      if (!isApiError(e) || e.status !== 412) toast.error(errorMessage(e))
+    },
     mutationFn: async (written: CodeFile[]) => {
       if (changed.length > 0) {
-        const saved = await api.putFunctionCode(service.id, envId, { files: written })
+        const saved = await api.putFunctionCode(service.id, envId, { files: written, base: baseOf(key)?.bundle || undefined }).catch((e: unknown) => {
+          // Theirs is newer: it is read, and the pill says so.
+          if (isApiError(e) && e.status === 412) void qc.invalidateQueries({ queryKey: keys.functionCode(service.id, envId) })
+          throw e
+        })
+        setBase(key, saved)
         qc.setQueryData(keys.functionCode(service.id, envId), saved)
       }
       await deploy.mutateAsync(service.id)
@@ -106,7 +125,8 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
   })
   const unborn = mayWrite && !deployment && files.length > 0
   const run = () => {
-    if (mayWrite && !save.isPending && (changed.length > 0 || unborn)) save.mutate(files)
+    if (clashes.length > 0) setComparing(true)
+    else if (mayWrite && !save.isPending && (changed.length > 0 || unborn)) save.mutate(files)
   }
 
   // The keys of an editor work wherever the cursor is, before the browser takes them.
@@ -242,7 +262,23 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
           }}
         />
       )}
-      <CodePill ctx={ctx} flight={flight} changed={changed.length} unborn={unborn} saving={save.isPending} onDeploy={run} onDiscard={discard} />
+      <CodePill ctx={ctx} flight={flight} changed={changed.length} clashes={clashes} onCompare={() => setComparing(true)} unborn={unborn} saving={save.isPending} onDeploy={run} onDiscard={discard} />
+      <TheirsDialog
+        open={comparing && clashes.length > 0}
+        onClose={() => setComparing(false)}
+        paths={clashes}
+        theirs={code.files}
+        mine={files}
+        onTheirs={() => {
+          put(Object.fromEntries(clashes.map((path) => [path, undefined])))
+          setBase(key, code)
+          setComparing(false)
+        }}
+        onMine={() => {
+          setBase(key, code)
+          setComparing(false)
+        }}
+      />
       <DialogRoot open={!!naming} onOpenChange={(o) => !o && setNaming(null)}>
         {naming && (
           <DialogContent title={naming === 'new' ? 'Add File' : `Rename ${nameOf(shown.path)}`}>

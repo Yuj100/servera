@@ -338,6 +338,13 @@ func (d *deployer) hold(dep Deployment, c DeploymentCheck) bool {
 		}
 		_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "deploy", lines)
 	}
+	if leaks := c.newLeaks(); len(leaks) > 2 { // the sentence counts them: here is each
+		for _, l := range leaks {
+			if l.Name != pagecheck.GitName {
+				d.logf(dep.ID, "deploy", "%s can be read in %s", l.Name, l.Path)
+			}
+		}
+	}
 	held, err := d.srv.store.HoldDeployment(context.Background(), dep.ID, detail, c)
 	if err != nil {
 		d.srv.log.Error("hold a deployment back", "deployment", dep.ID, "err", err)
@@ -407,6 +414,9 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	}
 	before := s.hub.healthyContainers(prev.ID)
 	if len(before) == 0 {
+		if s.hub.unsettled(prev) {
+			return nil, "", errVisitCutOff // it may well serve: nobody can say yet
+		}
 		return nil, "", nil // nothing serves
 	}
 
@@ -489,6 +499,39 @@ func (h *Hub) healthyContainers(deployment uuid.UUID) map[uuid.UUID]protocol.Wor
 		}
 	}
 	return out
+}
+
+// unsettled says that a deployment without a healthy container may have one all the same: the agent that
+// knows was started, or went away, a moment ago. One that starts reports every container as starting
+// until it has seen each of them answer, and the new version's can be the first.
+func (h *Hub) unsettled(d Deployment) bool {
+	const moment = time.Minute
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	servers := map[uuid.UUID]bool{} // where it runs, and whether it is starting there
+	if d.NodeID != nil {
+		servers[*d.NodeID] = false
+	}
+	for node, st := range h.status {
+		for _, w := range st.Workloads {
+			if w.DeploymentID == d.ID.String() {
+				servers[node] = servers[node] || w.State == protocol.StateStarting
+			}
+		}
+	}
+	for node, starting := range servers {
+		agent := h.agents[node]
+		if agent == nil {
+			if time.Since(h.disconnectedAt[node]) < moment || time.Since(h.started) < moment {
+				return true
+			}
+			continue
+		}
+		if _, reported := h.status[node]; !reported || starting && time.Since(agent.connected) < moment {
+			return true
+		}
+	}
+	return false
 }
 
 // secretNames are the variables of a deployment that are secret whatever they look like: those that

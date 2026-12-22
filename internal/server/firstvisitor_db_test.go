@@ -332,6 +332,24 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 	}
 }
 
+// The sentence of a deployment counts more than two secrets; its log names every one.
+func TestFirstVisitNamesEverySecret(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		out, _ := same(req)
+		out.Leaks = []protocol.Leak{{Name: "A_KEY", Path: "/app.js"}, {Name: "B_KEY", Path: "/app.js"}, {Name: "C_KEY", Path: "/.env"}}
+		return out, nil
+	})
+	_, is := f.watch(t)
+	if want := "Not switched: A_KEY can be read in /app.js, and 2 other secrets can be read too. Visitors still have the version before."; is.StatusDetail != want {
+		t.Errorf("detail %q", is.StatusDetail)
+	}
+	if log := f.log(t); !strings.Contains(log, "\nA_KEY can be read in /app.js\nB_KEY can be read in /app.js\nC_KEY can be read in /.env\n") {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
 // A check that cannot be made never holds a deploy, and says that it was not made.
 func TestFirstVisitThatCannotBeMade(t *testing.T) {
 	t.Parallel()
@@ -446,6 +464,73 @@ func TestFirstVisitAgentRestarts(t *testing.T) {
 	<-done
 	if was.Status != StatusActive || is.Status != StatusFailed || is.StatusDetail != "Not switched: / answers nothing on the new version. Visitors still have the version before." {
 		t.Errorf("before %s, new %s: %s", was.Status, is.Status, is.StatusDetail)
+	}
+}
+
+// An agent that has just started calls every container "starting" until it has seen it answer. When the
+// new version's is the first, the one before still serves: the visit waits for it. One that is really
+// down is not waited for, so that whatever repairs it is live at once.
+func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		state     string
+		connected time.Duration // how long the agent has been there; 0 when it is away
+		gone      time.Duration
+		held      bool
+	}{
+		"the agent has just started":     {protocol.StateStarting, time.Second, 0, true},
+		"it went away a moment ago":      {protocol.StateHealthy, 0, time.Second, true},
+		"it has been starting for hours": {protocol.StateStarting, time.Hour, 0, false},
+		"its server is gone for hours":   {protocol.StateHealthy, 0, time.Hour, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVisitFixture(t)
+			f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+				out, _ := same(req)
+				out.Pages[0].After, out.Pages[0].Broken = 500, true
+				return out, nil
+			})
+			// The version before runs on a server of its own, whose agent the test speaks for.
+			hub, other := f.s.hub, uuid.New()
+			f.exec(t, `UPDATE deployments SET node_id=NULL WHERE id=$1`, f.old.ID)
+			report := func(state string, agent *agentConn) {
+				hub.mu.Lock()
+				defer hub.mu.Unlock()
+				for node, st := range hub.status {
+					if node != other {
+						st.Workloads = slices.DeleteFunc(slices.Clone(st.Workloads), func(w protocol.WorkloadStatus) bool { return w.DeploymentID == f.old.ID.String() })
+						hub.status[node] = st
+					}
+				}
+				hub.status[other] = protocol.NodeStatus{Workloads: []protocol.WorkloadStatus{{Name: "old", DeploymentID: f.old.ID.String(), State: state, IP: "10.9.0.2"}}}
+				if delete(hub.agents, other); agent != nil {
+					hub.agents[other] = agent
+				}
+			}
+			hub.mu.Lock()
+			hub.started, hub.disconnectedAt[other] = time.Now().Add(-time.Hour), time.Now().Add(-c.gone)
+			hub.mu.Unlock()
+			var agent *agentConn
+			if c.connected > 0 {
+				agent = &agentConn{connected: time.Now().Add(-c.connected)}
+			}
+			report(c.state, agent)
+			go func() {
+				time.Sleep(1500 * time.Millisecond)
+				if c.held {
+					report(protocol.StateHealthy, &agentConn{connected: time.Now()})
+				}
+			}()
+			start := time.Now()
+			_, is := f.watch(t)
+			if want := map[bool]DeploymentStatus{true: StatusFailed, false: StatusActive}[c.held]; is.Status != want {
+				t.Errorf("%s (%s) after %s, check %+v\n%s", is.Status, is.StatusDetail, time.Since(start), is.Check, f.log(t))
+			}
+			if !c.held && is.Check != nil {
+				t.Errorf("check %+v", is.Check)
+			}
+		})
 	}
 }
 

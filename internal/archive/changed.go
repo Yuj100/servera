@@ -32,8 +32,11 @@ func Changed(ctx context.Context, was, now *os.File) (string, error) {
 		switch {
 		case !had:
 			note(name, "added")
-		// A page that is also the front page (Folder.Write) is one file to whoever changed it.
-		case c.from != c.to && !seen[c]:
+		case c.from != c.to:
+			// A page that is also the front page (Folder.Write) is one file to whoever changed it.
+			if name == "index.html" && seen[c] {
+				continue
+			}
 			seen[c] = true
 			note(name, "changed")
 		}

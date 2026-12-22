@@ -38,6 +38,12 @@ func TestAPageThatIsAlsoTheFrontPageChangesOnce(t *testing.T) {
 	if got, err := Changed(context.Background(), open(t, tarOf(t, page("1")...)), open(t, tarOf(t, page("2")...))); err != nil || got != "resume.html changed" {
 		t.Errorf("%q %v", got, err)
 	}
+	alike := func(body string) []item {
+		return []item{{name: "a/x.json", body: body}, {name: "b/x.json", body: body}}
+	}
+	if got, err := Changed(context.Background(), open(t, tarOf(t, alike("1")...)), open(t, tarOf(t, alike("2")...))); err != nil || got != "2 files changed" {
+		t.Errorf("two files that are alike: %q %v", got, err)
+	}
 	if _, err := Changed(context.Background(), open(t, []byte("no archive")), open(t, tarOf(t, page("2")...))); err == nil {
 		t.Error("what cannot be read has no changes")
 	}

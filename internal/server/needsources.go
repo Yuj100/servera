@@ -323,7 +323,7 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		switch {
 		case last == "failed":
 			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
-			row.Detail, row.Since = asSentence(firstSentence(lastDetail)), *lastAt
+			row.Detail, row.Since = asSentence(firstSentence(backupFailure(lastDetail))), *lastAt
 			snap.rows = append(snap.rows, row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.

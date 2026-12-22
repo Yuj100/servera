@@ -43,6 +43,9 @@ const TRIGGERS: Record<string, string> = {
   'pre-upgrade': 'Before an upgrade',
 }
 
+/** Why nothing can be done with it now: its server does not answer, or it does not run. */
+export const whyNot = ({ away, running, name }: { away?: Away; running: boolean; name: string }): string | undefined => (away ? `${away.server} does not answer` : running ? undefined : `${name} does not run`)
+
 /** An error of the server, as a sentence; what a tool printed stays as it is. */
 export const sentence = (text: string): string => (/^[a-z]+[ ,]/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text)
 
@@ -51,6 +54,9 @@ function said(error: string): string {
   const [, before, answer] = /^(.*elsewhere could not be read: )([^]+)$/.exec(error) ?? []
   return sentence(answer ? before + storageReason(answer).replace(/^The storage/, 'the storage') : withoutFiles(error))
 }
+
+/** Why a backup failed. */
+export const reasonOf = (b: Backup): string => said(b.statusDetail) || 'The server gave no reason'
 
 /** Why a backup was made, when not by the schedule. */
 export const triggerWord = (b: Backup): string | undefined => TRIGGERS[b.trigger]
@@ -63,6 +69,12 @@ export interface Trouble {
   reason: string
 }
 
+export interface Away {
+  server: string
+  /** When it was last heard; only the installation's admins are told. */
+  since: string | null
+}
+
 export interface Protection {
   /** Newest first, as the server lists them. */
   list: readonly Backup[]
@@ -72,6 +84,8 @@ export interface Protection {
   config: BackupConfig
   /** Whether what is backed up runs: only then are backups made. */
   running: boolean
+  /** The server it is on does not answer: whether it runs, nobody can say. */
+  away?: Away
   /** One was asked for that the server does not list yet. */
   asked?: boolean
 }
@@ -123,12 +137,13 @@ export interface Reach {
 }
 
 /** From when the data can be brought back. */
-export function reach({ list, recovery, running }: Pick<Protection, 'list' | 'recovery' | 'running'>): Reach {
+export function reach({ list, recovery, running, away }: Pick<Protection, 'list' | 'recovery' | 'running' | 'away'>): Reach {
   const good = list.find((b) => isOwn(b) && b.status === 'succeeded')
   if (!recovery?.pitr || !recovery.earliest) return { good }
   const log = recovery.binlog
   // A stopped database's log is only what was copied of it; without a copy it cannot be read at all.
-  const to = running ? (log?.error ? log.shippedAt : undefined) : log ? log.latest : recovery.offsite ? recovery.walShipping?.lastShippedAt : null
+  // One on a server that does not answer has its whole log there, up to when it was last heard.
+  const to = away ? (away.since ?? null) : running ? (log?.error ? log.shippedAt : undefined) : log ? log.latest : recovery.offsite ? recovery.walShipping?.lastShippedAt : null
   if (to === null || (to && Date.parse(to) <= Date.parse(recovery.earliest))) return { good }
   return { from: recovery.earliest, to, good }
 }
@@ -170,7 +185,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
   const all = troubles(p, now)
   const can = reach(p)
   const span = anySecond(can, now)
-  const facts = [startFact(p), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
+  const facts = [awayFact(p), startFact(p), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
 
   const doing = recovery?.restore
   if (doing && !doing.finishedAt) {
@@ -189,7 +204,9 @@ export function headline(p: Protection, now = Date.now()): Headline {
     }
   }
 
-  const [trouble, ...more] = all
+  const [trouble, ...others] = all
+  // A reason that was just given is not given again.
+  const more = others.map((t, i) => (t.reason === all[i].reason ? { ...t, reason: '' } : t))
   if (trouble) {
     return {
       tone: 'danger',
@@ -239,6 +256,9 @@ function startFact({ recovery, running }: Protection): Fact | undefined {
   return { id: 'start', text: recovery.wholeSince ? 'Point-in-time recovery starts again: a part of the log is missing' : 'Point-in-time recovery is starting' }
 }
 
+/** Why nothing can be done here now. */
+const awayFact = ({ away }: Protection): Fact | undefined => away && { id: 'why', text: `${away.server} does not answer` }
+
 /** Why it reaches back less far than it is set to. */
 function gapFact({ recovery }: Protection, { from }: Reach): Fact | undefined {
   return from && recovery?.wholeSince ? { id: 'gap', text: 'Before that, a part of the log is missing' } : undefined
@@ -248,6 +268,7 @@ function gapFact({ recovery }: Protection, { from }: Reach): Fact | undefined {
 function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | undefined {
   if (from || (good && goodTone(good, p, now) === 'success')) return undefined
   if (!p.config.schedule) return good && { id: 'next', text: 'No backups are scheduled' }
+  if (p.away) return undefined
   if (!p.running) return { id: 'next', text: good ? 'The next one is made when it runs again' : 'The first one is made when it runs' }
   // A new database has its first within minutes, where point-in-time recovery needs one to start from.
   // Whether MySQL keeps the log for it is known once it was asked.
@@ -262,7 +283,8 @@ function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fac
 }
 
 /** What still holds while something is wrong. */
-function stillFact(t: Trouble, { list, drills, recovery }: Protection, can: Reach, now: number): Fact {
+function stillFact(t: Trouble, { list, drills, recovery, away }: Protection, can: Reach, now: number): Fact {
+  if (away) return { id: 'still', text: `${away.server} does not answer: nothing can be restored until it does.` }
   if (t.id === 'test') {
     if (drills?.[0]?.status === 'running') return { id: 'still', text: 'Testing again…' }
     const passed = drills?.find((d) => d.status === 'succeeded')

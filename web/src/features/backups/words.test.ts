@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, troubleTime, type Protection } from './words'
+import { firstStep, headline, imported, inSentence, reach, sentence, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -192,4 +192,29 @@ describe('an import', () => {
     expect(imported({ counts: null, warnings: ['Accounts other than root are not copied: app@%.'] }, 'mysql')).toEqual({ held: undefined, doubt: 'Accounts other than root are not copied: app@%.' })
     expect(imported({ counts: [{ name: '0', source: 5, target: 5 }] }, 'redis').held).toBe('1 database, 5 keys')
   })
+})
+
+describe('a server that does not answer', () => {
+  const away = (since: string | null) => ({ server: 'node2', since })
+  const on = { list: [backup(3)], recovery: recovery({ pitr: true, earliest: ago(100) }) }
+  it('is never green, and reaches up to when it was last heard', () => {
+    expect(says({ ...on, running: false, away: away(ago(1)) })).toMatchObject({ tone: 'neutral', title: `Any second from ${day(100)} to ${day(1)}`, facts: ['node2 does not answer', 'No test restore yet'] })
+    // Who may not know when that was still sees the newest backup.
+    expect(says({ ...on, running: false, away: away(null) })).toMatchObject({ tone: 'neutral', title: 'Backed up 3 hr ago', facts: ['node2 does not answer', 'No test restore yet'] })
+  })
+  it('says so under what else is wrong', () => {
+    expect(says({ ...on, list: [backup(3, { status: 'failed', statusDetail: 'x' })], running: false, away: away(ago(1)) })).toMatchObject({ tone: 'danger', facts: ['node2 does not answer: nothing can be restored until it does.'] })
+  })
+  it('is why nothing can be done', () => {
+    expect(whyNot({ name: 'postgres', running: false, away: away(null) })).toBe('node2 does not answer')
+    expect(whyNot({ name: 'postgres', running: false })).toBe('postgres does not run')
+    expect(whyNot({ name: 'postgres', running: true })).toBeUndefined()
+  })
+})
+
+it('gives a reason once', () => {
+  const gone = { status: 'failed' as const, statusDetail: 'the database was not running on its server' }
+  const h = headline({ list: [backup(1, gone), backup(2, { ...gone, kind: 'base' })], recovery: recovery({ pitr: true }), drills: [drill(3, 'failed', 'wrong checksum')], config: { schedule: daily }, running: true }, now)
+  expect(h.trouble?.reason).toBe('The database was not running on its server')
+  expect(h.more.map((t) => [t.id, t.reason])).toEqual([['base', ''], ['test', 'Wrong checksum']])
 })

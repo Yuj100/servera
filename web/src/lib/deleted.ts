@@ -24,6 +24,9 @@ const span = (hours: number) => (hours === 168 ? 'a week' : hours % 24 === 0 ? p
 /** Ids this page deleted or put back itself: it has said so already. */
 const own = new Set<string>()
 
+/** Something is about to be deleted here, or was not after all: the news of it may be here before the answer. */
+export const expectDeleted = (id: string, now = true) => void (now ? own.add(id) : own.delete(id))
+
 /** " by Ayşe", or " with Ayşe's token" when a script or an agent did it in that person's name. */
 export const deletedBy = (d: Deleted) => (d.deletedBy ? (d.byToken ? ` with ${d.deletedBy}'s token` : ` by ${d.deletedBy}`) : '')
 

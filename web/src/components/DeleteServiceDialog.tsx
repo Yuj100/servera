@@ -4,7 +4,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
-import { sayDeleted, useWayBack } from '@/lib/deleted'
+import { expectDeleted, sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys } from '@/lib/queries'
 import type { Service } from '@/lib/types'
 
@@ -41,7 +41,11 @@ export function DeleteServiceDialog({
   const del = useMutation({
     mutationFn: ({ s, skipFinalBackup }: { s: Deleted; skipFinalBackup: boolean }) => api.deleteService(s.id, s.name, skipFinalBackup),
     meta: { silent: true }, // the dialog shows a failure itself
-    onError: (err) => setFailed({ says: errorMessage(err), backup: finalBackupFailure(err) }),
+    onMutate: ({ s }) => expectDeleted(s.id),
+    onError: (err, { s }) => {
+      expectDeleted(s.id, false)
+      setFailed({ says: errorMessage(err), backup: finalBackupFailure(err) })
+    },
     onSuccess: (_d, { s }) => {
       onOpenChange(false)
       sayDeleted(qc, s)

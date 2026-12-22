@@ -342,6 +342,10 @@ func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "deploy the service before running it")
 		return
 	}
+	if _, busy := s.cronRunning.Load(cronKey(sv.ID, env.ID)); busy {
+		writeError(w, http.StatusConflict, "the last run has not ended yet: stop it first, or wait")
+		return
+	}
 	s.audit(r, &sv.ProjectID, "cron.run", "service", &sv.ID, nil)
 	uid := principal(r.Context()).UserID
 	go s.runCron(context.Background(), inst, cronByHand, &uid)

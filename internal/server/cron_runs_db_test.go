@@ -102,4 +102,16 @@ func TestCronRunThatGoesOn(t *testing.T) {
 	if few, err := store.CronRuns(ctx, sv.ID, env.ID, 3); err != nil || few[0].Status != cronSkipped {
 		t.Errorf("after its end the newest come first: %+v, %v", few, err)
 	}
+	// One that a person stops is neither a success nor a failure.
+	hung, err := store.StartCronRun(ctx, CronRun{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: cronBySchedule, Status: cronRunning})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hung.Status = cronStopped
+	if err := store.FinishCronRun(ctx, hung); err != nil {
+		t.Fatal(err)
+	}
+	if few, err := store.CronRuns(ctx, sv.ID, env.ID, 1); err != nil || few[0].Status != cronStopped || few[0].FinishedAt == nil {
+		t.Errorf("a stopped run: %+v, %v", few, err)
+	}
 }

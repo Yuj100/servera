@@ -806,7 +806,7 @@ func volumeCmd() *cobra.Command {
 
 func cronCmd() *cobra.Command {
 	var t targetFlags
-	c := &cobra.Command{Use: "cron", Short: "Run a cron service off-schedule"}
+	c := &cobra.Command{Use: "cron", Short: "Run a cron service off-schedule, or stop its run"}
 	run := &cobra.Command{Use: "run", Short: "Trigger a cron service now", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
@@ -818,8 +818,20 @@ func cronCmd() *cobra.Command {
 		fmt.Println("Started", tg.service.Service.Name, "- follow it with `servera logs -d`")
 		return nil
 	}}
+	stop := &cobra.Command{Use: "stop", Short: "Stop the run that is under way; the schedule goes on", RunE: func(cmd *cobra.Command, _ []string) error {
+		tg, err := resolve(cmd.Context(), t, true)
+		if err != nil {
+			return err
+		}
+		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/stop"+tg.envQ(), nil, nil); err != nil {
+			return err
+		}
+		fmt.Println("Stopping", tg.service.Service.Name)
+		return nil
+	}}
 	addTargetFlags(run, &t, true)
-	c.AddCommand(run, cronListCmd())
+	addTargetFlags(stop, &t, true)
+	c.AddCommand(run, stop, cronListCmd())
 	return c
 }
 

@@ -1131,6 +1131,14 @@ func NewMCPServer() *mcp.Server {
 		return "started", tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/run"+tg.envQ(), nil, nil)
 	})
 
+	tool(s, "stop-cron", "Stop the run of a cron service that is under way. Its schedule goes on.", func(ctx context.Context, in serviceIn) (any, error) {
+		tg, err := resolve(ctx, in.flags(), true)
+		if err != nil {
+			return nil, err
+		}
+		return "stopping", tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/stop"+tg.envQ(), nil, nil)
+	})
+
 	type metricsIn struct {
 		serviceIn
 		Since string `json:"since,omitempty" jsonschema:"Also return stored history for this window, e.g. 1h, 24h, 168h (kept 7 days)"`

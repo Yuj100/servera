@@ -36,6 +36,8 @@ How to write an entry:
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
   any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
   ([guide](docs/guides/needs.md))
+- **Stop a cron run that hangs.** Open the run on the service's Overview and press **Stop**, or use
+  `servera cron stop`. The schedule goes on. ([guide](docs/guides/cron-jobs.md))
 - **Your visitors see a page, not an empty window.** When an app does not answer, its server is offline
   or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
   opens the app by itself as soon as it answers.

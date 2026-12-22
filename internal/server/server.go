@@ -126,7 +126,7 @@ const shutdownGrace = 2 * time.Second
 type Server struct {
 	takeovers      takeoverState // automatic takeover (ADR 0033)
 	cfg            Config
-	cronRunning    sync.Map                   // "serviceID/envID" of a cron run in progress to the end of its output (*tailBuffer)
+	cronRunning    sync.Map                   // "serviceID/envID" of a cron run in progress to the run (*cronJob)
 	logQueue       chan []protocol.ShippedLog // shipped runtime logs on their way to the store
 	log            *slog.Logger
 	store          *Store

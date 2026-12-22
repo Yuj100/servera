@@ -1,12 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -110,12 +112,41 @@ var errForbidden = errors.New("forbidden")
 var errOthersImage = errors.New("this image was built by Servera for another service; deploy that service's source instead")
 
 func decode(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<20))
+	var raw bytes.Buffer
+	if err := decodeAny(r, v, &raw); err != nil {
+		return err
+	}
+	if hasZeroByte(raw.Bytes()) {
+		return validationError{errors.New("the text has a zero byte in it, which nothing here can keep: copy it again as plain text")}
+	}
+	return nil
+}
+
+// decodeData is decode for what goes into somebody's own database, which may hold any byte.
+func decodeData(r *http.Request, v any) error { return decodeAny(r, v, io.Discard) }
+
+func decodeAny(r *http.Request, v any, seen io.Writer) error {
+	dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(nil, r.Body, 4<<20), seen))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return validationError{fmt.Errorf("invalid request body: %w", err)}
 	}
 	return nil
+}
+
+// hasZeroByte says whether a string in valid JSON has \u0000 in it. PostgreSQL's text cannot hold it, and
+// neither can a variable of a container.
+func hasZeroByte(raw []byte) bool {
+	for i := 0; i < len(raw)-5; i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		if string(raw[i+1:i+6]) == "u0000" {
+			return true
+		}
+		i++ // what is escaped is no beginning of another one
+	}
+	return false
 }
 
 func chiParam(r *http.Request, name string) string { return chi.URLParam(r, name) }
@@ -1242,6 +1273,12 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if strings.TrimSpace(in.Name) != "" { // a name nobody chose is made free instead
+		if err := s.serviceNameFree(r.Context(), p.ID, uuid.Nil, ns.Name); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	if in.NodeID != nil {
 		if _, err := s.chosenNode(r, *in.NodeID); err != nil {
 			s.fail(w, err)
@@ -1355,7 +1392,10 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Name = strings.TrimSpace(in.Name); in.Name != "" {
-		if in.Name, err = givenName(in.Name, serviceNameMax); err != nil {
+		if in.Name, err = givenName(in.Name, serviceNameMax); err == nil {
+			err = s.serviceNameFree(r.Context(), sv.ProjectID, sv.ID, in.Name)
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}

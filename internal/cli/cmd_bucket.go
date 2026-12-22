@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,10 +66,8 @@ func findBucket(ctx context.Context, tg *target, ref string) (CanvasService, err
 		}
 		return CanvasService{}, fmt.Errorf("several buckets; name one: %s", strings.Join(names, ", "))
 	}
-	for _, b := range bs {
-		if strings.EqualFold(b.Service.Name, ref) || b.Service.ID == ref || strings.EqualFold(b.Service.Slug, ref) {
-			return b, nil
-		}
+	if b, err := pickService(bs, ref); b != nil || err != nil {
+		return *cmp.Or(b, &CanvasService{}), err
 	}
 	for _, b := range bs { // the S3 bucket name
 		if info, err := getBucket(ctx, tg, b); err == nil && info.Bucket == ref {

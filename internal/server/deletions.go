@@ -248,8 +248,15 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 		if err != nil {
 			return err
 		}
-		name := o.Name + strings.ReplaceAll(strings.TrimPrefix(next, slug), "-", " ") // postgres 2
-		if next != slug {
+		name := o.Name
+		if table == "services" { // another may have been given its name and has a slug of its own
+			if name, err = freeServiceName(ctx, tx, parent, name); err != nil {
+				return err
+			}
+		} else {
+			name += strings.ReplaceAll(strings.TrimPrefix(next, slug), "-", " ") // Shop 2
+		}
+		if name != o.Name {
 			o.Notes = append(o.Notes, fmt.Sprintf("Another %s is called %s now, so this one came back as %s.", o.Kind, o.Name, name))
 		}
 		_, err = tx.Exec(ctx, `UPDATE `+table+` SET deleted_at=NULL, deletion_id=NULL, slug=$2, name=$3 WHERE id=$1`, subject, next, name)

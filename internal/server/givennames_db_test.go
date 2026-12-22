@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"context"
 	"fmt"
 	"net/http"
@@ -64,5 +65,82 @@ func TestNamesAreCountedInLetters(t *testing.T) {
 		if code, body := call(c.method, c.path, strings.Repeat(letter, c.max+1)); code != http.StatusUnprocessableEntity || !strings.Contains(body, fmt.Sprintf("at most %d characters", c.max)) {
 			t.Errorf("%s %s with one more: %d %s", c.method, c.path, code, body)
 		}
+	}
+}
+
+// Two services with one name are told apart by nobody who names them, so a taken one is refused, and a
+// name nobody chose is made free.
+func TestServiceNamesAreTheirOwn(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ask := f.signedIn(t)
+	ctx := t.Context()
+	services := "/projects/" + f.project.ID.String() + "/services"
+	name := func(w *httptest.ResponseRecorder) string {
+		var sv Service
+		_ = json.Unmarshal(w.Body.Bytes(), &sv)
+		return sv.Name
+	}
+	made := ask(ctx, http.MethodPost, services, `{"name":"web"}`)
+	if made.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", made.Code, made.Body)
+	}
+	var web Service
+	_ = json.Unmarshal(made.Body.Bytes(), &web)
+	if w := ask(ctx, http.MethodPost, services, `{"name":" Web "}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "there is already a service called web") {
+		t.Errorf("a second web: %d %s", w.Code, w.Body)
+	}
+	path := "/services/" + f.service.ID.String()
+	if w := ask(ctx, http.MethodPatch, path, `{"name":"WEB"}`); w.Code != http.StatusConflict {
+		t.Errorf("renamed to a taken name: %d %s", w.Code, w.Body)
+	}
+	if w := ask(ctx, http.MethodPatch, "/services/"+web.ID.String(), `{"name":"Web"}`); w.Code != http.StatusOK || name(w) != "Web" {
+		t.Errorf("its own name in capitals: %d %s", w.Code, w.Body)
+	}
+	image := `{"source":{"type":"image","image":"example.com/tools/web:1"}}`
+	if w := ask(ctx, http.MethodPost, services, image); w.Code != http.StatusCreated || name(w) != "web-2" {
+		t.Errorf("an image's name that is taken: %d %s", w.Code, w.Body)
+	}
+	// What comes back after a delete takes another name when somebody has its own by then.
+	if err := f.store.SoftDeleteService(ctx, web.ID, f.drop(deletedService, web.ID, "Web")); err != nil {
+		t.Fatal(err)
+	}
+	if w := ask(ctx, http.MethodPatch, path, `{"name":"Web"}`); w.Code != http.StatusOK {
+		t.Fatalf("the name of a deleted service: %d %s", w.Code, w.Body)
+	}
+	back, err := f.store.Restore(ctx, web.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sv, err := f.store.GetService(ctx, web.ID); err != nil || sv.Name != "Web 2" || len(back.Notes) == 0 {
+		t.Errorf("came back as %q with %v (%v)", sv.Name, back.Notes, err)
+	}
+}
+
+// Text with a zero byte is refused where it is typed, not by the database or the container it ends in.
+func TestZeroBytesAreRefused(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ask := f.signedIn(t)
+	for _, c := range [][3]string{
+		{http.MethodPost, "/projects", `{"name":"a\u0000b"}`},
+		{http.MethodPatch, "/services/" + f.service.ID.String() + "/variables?environment=" + f.env.ID.String(), `{"set":{"A":"x\u0000"}}`},
+		{http.MethodPost, "/projects", `{"name":"\u200b\u2060"}`},
+		{http.MethodPost, "/projects", `{"name":"one\ntwo"}`},
+	} {
+		if w := ask(t.Context(), c[0], c[1], c[2]); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s %s %s: %d %s", c[0], c[1], c[2], w.Code, w.Body)
+		}
+	}
+	for in, want := range map[string]bool{`"a\u0000"`: true, `"\\u0000"`: false, `"\\\u0000"`: true, `"\u00001"`: true, `"\u0001"`: false, `"\u000`: false} {
+		if hasZeroByte([]byte(in)) != want {
+			t.Errorf("%s: want %v", in, want)
+		}
+	}
+	if got, err := givenName(" \u200bShop\ufeff ", 80); err != nil || got != "Shop" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if got, err := givenName("👩‍💻 Büro", 80); err != nil || got != "👩‍💻 Büro" {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

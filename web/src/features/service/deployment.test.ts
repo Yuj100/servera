@@ -88,6 +88,11 @@ describe('why it failed', () => {
     expect(says('build failed: exit 1', { config: config({ source: { type: 'image', autoDeploy: false } }) })[2]).toBeUndefined()
   })
 
+  test('a function that cannot be prepared', () => {
+    expect(says('preparing the function failed (exit code 1); it last printed: index.ts: Failed to scan imports')).toEqual(['The function could not be prepared', 'index.ts: Failed to scan imports', 'code'])
+    expect(says('preparing the function failed (exit code 1)')).toEqual(['The function could not be prepared', 'Exit code 1.', 'code'])
+  })
+
   test('what cannot be reached', () => {
     expect(says('cannot access https://github.com/acme/api.git: not found, or this installation may not read it')).toEqual(['The repository cannot be read', 'acme/api is private or does not exist.', 'sources'])
     expect(says('pull image: ghcr.io/acme/api:3 is private or does not exist: check the name')).toEqual(['The image cannot be pulled', 'ghcr.io/acme/api:3 is private or does not exist.', 'source'])

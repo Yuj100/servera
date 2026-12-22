@@ -50,7 +50,7 @@ export function Trouble({ trouble: { failures, silent, unread, retry }, view, ch
         ))}
         <ShowMore left={kept.failures.length - shown.length} onPress={() => setAll(true)} />
         {kept.unread && (
-          <Row title="Errors cannot be read">
+          <Row title={kept.failures.length > 0 ? 'Some errors cannot be read' : 'Errors cannot be read'}>
             <Retry onRetry={retry} />
           </Row>
         )}

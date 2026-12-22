@@ -5429,7 +5429,7 @@ export interface components {
         DiscardServiceChangesRequest: {
             /** @description Only these variables of the service. */
             keys?: string[];
-            /** @description Only these settings, as fields lists them: deploy.replicas. */
+            /** @description Only these settings: as fields lists them (deploy.replicas), or database and backup, as settings does. */
             paths?: string[];
             /** @default true */
             settings?: boolean;
@@ -8249,7 +8249,11 @@ export interface components {
             by?: string;
             /** @enum {string} */
             change: "added" | "edited" | "removed";
+            /** @description The reference it was, where both values are one: ${{Postgres.DATABASE_URL}}. */
+            from?: string;
             key: string;
+            /** @description The reference it is now. */
+            to?: string;
         };
         VariableDiff: {
             /** @enum {string} */

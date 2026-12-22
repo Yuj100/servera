@@ -248,28 +248,31 @@ export function SettingsFrame({
     // After each navigation the router scrolls an element to where it was before, found by this name: a new
     // pane is another element to it, and the one that Back leads to is the same again.
     <div ref={page} data-scroll-restoration-id={pane} className="h-full scroll-pb-(--foot) overflow-y-auto overscroll-contain scrollbar-gutter-stable">
-      <div className="mx-auto flex w-full max-w-[976px] flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14">
-        <nav
-          ref={list}
-          data-scroll-restoration-id={`${pane}/words`}
-          aria-label={label}
-          className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 max-md:fade-more [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
-        >
-          {items.map((i) => (
-            <Link
-              key={i.id}
-              {...i.to}
-              activeOptions={{ exact: true }}
-              aria-current={i.current ? 'page' : undefined}
-              className={cn(
-                'flex h-9 shrink-0 items-center rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors [@media(pointer:coarse)_and_(min-height:32rem)]:h-11',
-                i.current ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
-              )}
-            >
-              {i.label}
-            </Link>
-          ))}
-        </nav>
+      <div className={cn('mx-auto flex w-full flex-col px-5 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14', items.length > 1 ? 'max-w-[976px] pt-2' : 'max-w-[744px] pt-6')}>
+        {/* One word is nothing to choose from. */}
+        {items.length > 1 && (
+          <nav
+            ref={list}
+            data-scroll-restoration-id={`${pane}/words`}
+            aria-label={label}
+            className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 max-md:fade-more [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"
+          >
+            {items.map((i) => (
+              <Link
+                key={i.id}
+                {...i.to}
+                activeOptions={{ exact: true }}
+                aria-current={i.current ? 'page' : undefined}
+                className={cn(
+                  'flex h-9 shrink-0 items-center rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors [@media(pointer:coarse)_and_(min-height:32rem)]:h-11',
+                  i.current ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
+                )}
+              >
+                {i.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         <div key={pane} className="min-w-0 flex-1">
           {children}
         </div>

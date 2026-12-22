@@ -490,6 +490,16 @@ func TestDeletedAPI(t *testing.T) {
 	if rec := call(admin, http.MethodPost, at+"/restore", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("restored what is gone: %d", rec.Code)
 	}
+	// Removed for good, a project takes along what was deleted in it before.
+	other, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "Older", Kind: "database", Template: "postgres", VolumeMount: "/data"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE volumes SET node_id=$2 WHERE service_id=$1`, other.ID, f.deployment.NodeID)
+	if rec := call("", http.MethodDelete, "/services/"+other.ID.String(), `{"confirmName":"Older"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete the other: %d %s", rec.Code, rec.Body.String())
+	}
+	before := f.due(t)
 	// Who deleted a project is its workspace's to know afterwards.
 	if rec := call("", http.MethodDelete, "/projects/"+f.project.ID.String(), `{"confirmName":"Test Project"}`); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete project: %d %s", rec.Code, rec.Body.String())
@@ -498,6 +508,12 @@ func TestDeletedAPI(t *testing.T) {
 	f.one(t, &scoped, `SELECT workspace_id IS NOT NULL FROM audit_log WHERE action='project.delete'`)
 	if !scoped {
 		t.Error("the workspace's audit log does not say who deleted the project")
+	}
+	if rec := call("", http.MethodDelete, "/deleted/"+f.project.ID.String(), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove the project for good: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := f.due(t); n != before+1 {
+		t.Errorf("%d volumes due after removing the project for good, want %d", n, before+1)
 	}
 }
 

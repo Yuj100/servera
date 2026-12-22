@@ -102,10 +102,12 @@ type needsSnapshot struct {
 	services  map[uuid.UUID][2]int // project: services that serve, services deployed
 	addresses []addressSeen
 	traffic   map[uuid.UUID]protocol.HTTPSummary
-	trafficAt time.Time
-	backups   map[uuid.UUID]projectBackups
-	disks     []diskForecast
-	disksAt   time.Time
+	trafficAt time.Time // the oldest count in traffic
+	// trafficUnread: a connected server has not said how its requests go.
+	trafficUnread bool
+	backups       map[uuid.UUID]projectBackups
+	disks         []diskForecast
+	disksAt       time.Time
 }
 
 type addressSeen struct {
@@ -128,6 +130,7 @@ type needsKeeper struct {
 	said      string // what was published last
 	attention map[uuid.UUID]projectAttention
 	dirty     map[uuid.UUID]bool
+	traffic   map[uuid.UUID]nodeTraffic // by server; only the collection under way touches it
 	disks     []diskForecast
 	disksAt   time.Time
 }
@@ -331,7 +334,11 @@ func (snap *needsSnapshot) factsFor(v needsViewer, now time.Time) []NeedFact {
 		add("addresses", oldest, addressCheckFor, "%s %s", ofAll(live, addresses, "address", "addresses"), verb)
 	}
 
-	if !snap.trafficAt.IsZero() {
+	if snap.trafficUnread {
+		if addresses > 0 {
+			add("requests", snap.at, 0, "Not every server says how its requests go")
+		}
+	} else if !snap.trafficAt.IsZero() {
 		var t protocol.HTTPSummary
 		for p := range v.projects {
 			t.Requests += snap.traffic[p].Requests

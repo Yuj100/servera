@@ -164,7 +164,8 @@ its shape before its name is read. Under the pane stands one line: the name and 
 carries colour, with a word only when there is something to say ("Down", "Deploying", "2 of 6
 online"); the dot is green only when everything runs. The name has the room, and the word leaves first.
 On the map only trouble has a colour: a failed service has a red edge, one that deploys an amber one; a
-stopped one is faint. A card too small for a name shows the service's mark alone. Pointing at a service
+stopped one is faint. A map names all of its services, or, where one name has no room, none: the marks
+stand alone. Pointing at a service
 names it and its state; pressing it goes straight to that service. A finger opens the project, and the
 keyboard goes from project to project, not through their services. A project's own picture shows beside its name;
 without one there is none, since the same mark on every card says nothing.
@@ -203,8 +204,10 @@ whom. A deploy is the one thing that comes alive on it.
 - **A volume** hangs under its service's card as a strip with its name, and opens like a card.
 - **Connections** come from the services' variables: a reference (`${{Postgres.DATABASE_URL}}`,
   directly or through a shared variable) or a private hostname. A dashed, right-angled line leaves and
-  enters on the sides that face each other and ends in an arrowhead on the service used. Pointing at a
+  enters on the sides that face each other and ends in an arrowhead on the service used. It never runs
+  behind a third card, which would seem to be the one it comes from: it goes around. Pointing at a
   service lights its lines and sets them flowing.
+- **A database restored as a new one** stands beside the one it came from.
 - **What waits for a deploy** is one pill at the foot of the window: "2 changes", **Review**,
   **Deploy**. It stands at the same place in a service, for that service alone. After a failed deploy,
   when nothing was changed since, it has no Deploy: that would only fail again.
@@ -264,7 +267,7 @@ has Escape, Tab, Control and the arrows. A screen reader can read its lines.
 How the environment does over time: requests, response time, CPU and memory, a chart each, two by two.
 One that nothing was measured for is left out. Errors come above them, only when there are any, or when
 they cannot be read: silence would say that all is well. Under them **Activity**: what changed and who
-changed it, the last few lines, then **Show More**. One range drives everything, and it is always
+changed it, the last few lines, then **Show More**. One range drives everything, chosen from the same menu as in the logs, and it is always
 live. **Edit** ends the page's bar: there charts are added, moved and removed, and **Default Charts**
 puts the first ones back ([guide](../guides/observability.md)).
 
@@ -278,7 +281,8 @@ last stands at the right end. A line has 1.5 px; the others fade while one is po
 
 One stream for the environment over any range the store keeps: a search field with a small query
 language and suggestions, the range, and the lines, each with its time and service. Above them a low
-histogram, grey, with errors in red. A line opens its detail beside the list; export is in the menu
+histogram, grey, with errors in red. A stack trace is one message, red and opened as a whole, also where
+another service wrote in between. A line opens its detail beside the list; export is in the menu
 ([guide](../guides/logs.md)).
 
 ### Servers
@@ -308,8 +312,9 @@ Servera's own has seven, in this order. The first is open.
 | **Updates** | The version, what is new, when it may update itself |
 
 A person without administrator rights sees the panes they can use. A project's settings have the same
-form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments** (with
-previews), **Tokens** (the project's), **Webhooks**. So have a service's: **General**, **Source**,
+form, with two panes: **General** (name, picture, workspace, then the groups **Environments** with the
+previews, **Tokens** and **Webhooks**, each ending in what adds one, and Delete Project last) and
+**Variables** (the shared ones). So have a service's: **General**, **Source**,
 **Networking**, **Running** (commands, health check, restarts), **Scale** (with its server and its
 volume), **Alerts**. What most services leave alone is folded under **Advanced** at the end of its pane;
 a value that differs from its default always shows. A database has so few that they are one page, without
@@ -384,7 +389,8 @@ Redeploy.
 
 A change is saved at once and applied by **Deploy**; until then the service is blue everywhere it
 appears. **Review** lists every change by service, with its running and its saved value, who made it
-and when, and **Put Back** for each. A value edited and put back is no change. Deploy makes them one
+and when, and **Put Back** for each. A variable's value is a secret and only "Edited"; one that leads to
+another service says from which to which. A value edited and put back is no change. Deploy makes them one
 change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with its note. **Discard All…**
 restores the running deployment's variables and settings and redeploys nothing; shared variables stay,
 since every service uses them ([ADR 0018](../adr/0018-deployment-variable-snapshots.md)).
@@ -421,8 +427,8 @@ everything that will happen before anything does, and **Move Back…** undoes it
 ### Delete
 
 What can be put back is deleted after one plain question, which says what goes, which services use it
-and that it is kept for a week. The toast has **Put Back**, and Recently Deleted keeps it ([ADR
-0100](../adr/0100-deleted-things-can-be-put-back.md)). What cannot be put back (Delete for Good, an
+and that it is kept for a week. The toast has **Put Back**, and Recently Deleted keeps it, with how long
+each has left ([ADR 0100](../adr/0100-deleted-things-can-be-put-back.md)). What cannot be put back (Delete for Good, an
 installation that keeps nothing) says so and asks for the name.
 
 ## Language
@@ -487,7 +493,7 @@ against the cases in `words.json`.
 | Share | <0.1%, 3.4%, 12% |
 | Response time | 240 ms, 1.3 s |
 | Count | 14,310; where there is little room 6.3k |
-| Range | 1 hr · 6 hr · 24 hr · 7 days; in a menu "Last hour", "Last 7 days" |
+| Range | In a menu "Last hour", "Last 7 days"; on one chart's own control 1 hr · 24 hr · 7 days |
 | Missing | — |
 
 Figures that change have digits of equal width; where a figure is the point, only its changed digits
@@ -566,7 +572,7 @@ to it on every page that has one. In a menu it is the first row, without a groun
 - **A main button that cannot be pressed** is `surface-3` with `fg-subtle` text, not a faded black
   slab.
 - **Words with a ground that travels** for places, in the bar and in a list of settings. **A segmented
-  control** for ranges and for views of the same data. No underlined tabs, no chips.
+  control** for views of the same data and for the range of a single chart; a page's range is a menu. No underlined tabs, no chips.
 - **A switch** that is on is black (white in dark), so that green keeps its one meaning.
 
 ### Motion

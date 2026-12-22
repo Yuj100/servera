@@ -18860,7 +18860,7 @@
             "type": "array"
           },
           "paths": {
-            "description": "Only these settings, as fields lists them: deploy.replicas.",
+            "description": "Only these settings: as fields lists them (deploy.replicas), or database and backup, as settings does.",
             "items": {
               "type": "string"
             },
@@ -28780,7 +28780,15 @@
             ],
             "type": "string"
           },
+          "from": {
+            "description": "The reference it was, where both values are one: ${{Postgres.DATABASE_URL}}.",
+            "type": "string"
+          },
           "key": {
+            "type": "string"
+          },
+          "to": {
+            "description": "The reference it is now.",
             "type": "string"
           }
         },

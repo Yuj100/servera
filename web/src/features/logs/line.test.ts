@@ -135,12 +135,24 @@ describe('a message of several lines', () => {
 
   it('is found from any of its lines', () => {
     const lines = written('ready\nError: refused\n    at a (b.js:1:2)\n    at c (d.js:3:4)\nready')
-    for (const at of [1, 2, 3]) expect(messageAt(lines, at)).toEqual([1, 3])
-    expect(messageAt(lines, 0)).toEqual([0, 0])
-    expect(messageAt(lines, 4)).toEqual([4, 4])
+    for (const at of [1, 2, 3]) expect(messageAt(lines, at)).toEqual([1, 2, 3])
+    expect(messageAt(lines, 0)).toEqual([0])
+    expect(messageAt(lines, 4)).toEqual([4])
     const records = lines.map((l, i) => record({ id: i, ts: l.ts, message: l.text }))
     expect(messageOf(records, 3).map((r) => r.id)).toEqual([1, 2, 3])
     expect(messageOf(records, 9)).toEqual([])
+  })
+
+  it('stays one when another service writes in between', () => {
+    const at = (place: string) => ({ place, cells: { service: place } })
+    const lines = [line(1, 'Error: refused', { error: true, ...at('worker') }), line(1.01, 'GET / 200', at('api')), line(1.02, '    at a (b.js:1:2)', at('worker')), line(1.03, '  "id": 1', at('api')), line(1.04, 'retrying', at('worker'))]
+    for (const i of [0, 2]) expect(messageAt(lines, i)).toEqual([0, 2])
+    expect(messageAt(lines, 1)).toEqual([1, 3])
+    expect(firstLines(lines).map((l) => l.text)).toEqual(['Error: refused', 'GET / 200', 'retrying'])
+    const marks = chunked(lines, []).flatMap((c) => c.marks)
+    // It is as red as its first line, and says its service again: the line above is another one's.
+    expect(marks.map((m) => !!(m & FAILS))).toEqual([true, false, true, false, false])
+    expect(marks.some((m) => m & GOES_ON)).toBe(false)
   })
 })
 
@@ -191,6 +203,13 @@ describe('chunks', () => {
     expect(a[0].marks[0]).toBe(0)
     const b = chunked([line(1, 'Error: no', { error: true }), frame, line(3)], a)
     expect(b.flatMap((c) => c.marks).map((m) => m & (GOES_ON | FAILS))).toEqual([FAILS, GOES_ON | FAILS, 0])
+  })
+
+  it('learn it also when another service wrote in between', () => {
+    const [head, other, frame] = [line(1, 'Error: no', { error: true }), line(1.2, 'ready', { place: 'api' }), line(1.5, '    at a (b.js:1)')]
+    const a = chunked([other, frame], [])
+    expect(a[0].marks[1] & FAILS).toBe(0)
+    expect(chunked([head, other, frame], a).flatMap((c) => c.marks).map((m) => m & FAILS)).toEqual([FAILS, 0, FAILS])
   })
 
   it('give a line its time once the one it shared it with is gone', () => {

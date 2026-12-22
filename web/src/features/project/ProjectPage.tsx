@@ -59,7 +59,9 @@ export function ProjectPage() {
   // the service that was edited, until it is deployed.
   const idle = selected && !selected.next && (!selected.deployment || selected.deployment.status === 'removed') ? selected.service.id : undefined
   const [edited, setEdited] = useState<string>()
-  if (edited && selected?.service.id === edited && !idle) setEdited(undefined)
+  // One that was left without a source has nothing to deploy again.
+  const sourced = !!selected && (!!selected.config.source.type || !!selected.deployment?.source.upload)
+  if (edited && selected?.service.id === edited && (!idle || !sourced)) setEdited(undefined)
   const stage = useRef<HTMLDivElement>(null)
   const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
@@ -82,7 +84,8 @@ export function ProjectPage() {
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <div ref={stage} className="absolute inset-0" style={stageStyle()} inert={!!openKey}>
+      {/* Behind a page it has no picture of its own: a view transition would show it over the page. */}
+      <div ref={stage} className="absolute inset-0" style={stageStyle(!openKey)} inert={!!openKey}>
         {env && (
           <div className="pointer-events-none absolute top-16 right-3 left-3 z-20 flex flex-col items-stretch sm:right-auto sm:left-4 sm:items-start">
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />

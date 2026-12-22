@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogClose, DialogFooter } from '@/components/ui/Dialog'
 import { Field, Input, Switch } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
+import { cn } from '@/lib/cn'
 import type { Check } from './checks'
 import { useSettings } from './useSettings'
 
@@ -70,6 +71,48 @@ export function DialogForm({
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+/** Text in a dialog. What is wrong with it is said when it is left or Enter is pressed, not while it is typed. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  check,
+  hint,
+  mono,
+  ...input
+}: {
+  label: string
+  value: string
+  onChange: (text: string) => void
+  check?: Check
+  hint?: ReactNode
+  mono?: boolean
+} & Pick<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'inputMode' | 'autoFocus'>) {
+  const id = useId()
+  const [done, setDone] = useState(false)
+  const wrong = done && value.trim() ? check?.(value.trim()) : undefined
+  return (
+    <Field label={label} htmlFor={id} hint={hint} error={wrong}>
+      <Input
+        id={id}
+        spellCheck={false}
+        autoComplete="off"
+        autoCapitalize="none"
+        className={cn(mono && 'font-mono')}
+        value={value}
+        aria-invalid={!!wrong || undefined}
+        onChange={(e) => {
+          onChange(e.target.value)
+          setDone(false)
+        }}
+        onBlur={() => setDone(true)}
+        onKeyDown={(e) => e.key === 'Enter' && setDone(true)}
+        {...input}
+      />
+    </Field>
   )
 }
 

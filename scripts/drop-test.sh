@@ -236,8 +236,12 @@ echo 'STRIPE_KEY=' >.env.example
 echo 'STRIPE_KEY=canary-in-an-env' >.env
 printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\ncanary-in-a-key\n' >deploy_key
 cd ..
-# uploads that hold a text
-sent() { docker exec servera-server sh -c 'n=0; for f in $(find /var/lib/servera-server -path "*uploads*" -type f); do gzip -dc "$f" | grep -q "$0" && n=$((n + 1)); done; echo $n' "$1"; }
+# uploads of this project that hold a text: other tests leave theirs behind
+sent() {
+  local ids
+  ids=$(psql_cp "select string_agg(distinct d.source->>'upload', ' ') from deployments d join services s on s.id=d.service_id where s.project_id='$PROJECT'")
+  docker exec servera-server sh -c 'n=0; for id in $1; do f=/var/lib/servera-server/uploads/$id.tar.gz; [ -s "$f" ] || { echo "no upload $id"; exit; }; [ "$(gzip -dc "$f" | grep -c "$0")" = 0 ] || n=$((n + 1)); done; echo $n' "$1" "$ids"
+}
 up() { "$CLI" up from-a-terminal --json </dev/null 2>"$WORK/said" | tail -1 >"$WORK/up" || fail "servera up: $(cat "$WORK/said" "$WORK/up")"; }
 up
 PROJECT=$(psql_cp "select id from projects where name='from-a-terminal' and deleted_at is null")

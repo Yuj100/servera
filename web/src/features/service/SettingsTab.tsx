@@ -64,7 +64,7 @@ import { MySQLVersionSetting } from '../database/MySQLVersionSetting'
 import { RedisVersionSetting } from '../database/RedisVersionSetting'
 import { VersionSetting } from '../database/VersionSetting'
 import { MonitorsSection } from './MonitorsSection'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 import { SettingsFilter } from './settings/filter'
 import { filterSuggestions, folderSuggestions, watchSuggestions } from './settings/pathSuggestions'
 import { ChoiceList, OptionalSetting, Setting, SettingsSection, Slider, Stepper, TagList, ToggleSetting } from './settings/primitives'
@@ -79,7 +79,7 @@ type SectionDef = { id: string; title: string; icon: ReactNode; danger?: boolean
  * Deploy, Scale, Storage, …), with a filter and a jump bar on top. Optional settings stay folded
  * until used; edits collect in one draft that is saved together and applies on the next deploy.
  */
-export function SettingsTab({ ctx, onDeleted }: { ctx: ServicePanelContext; onDeleted: () => void }) {
+export function SettingsTab({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
   const { service } = ctx.node
   const config = useServiceConfig(service.id, ctx.environment.id)
   if (service.kind === 'bucket') {
@@ -269,7 +269,7 @@ type Draft = {
   setRes: (patch: Partial<ServiceConfig['deploy']['resources']>) => void
 }
 
-function ConfigEditor({ ctx, initial, onDeleted }: { ctx: ServicePanelContext; initial: ServiceConfig; onDeleted: () => void }) {
+function ConfigEditor({ ctx, initial, onDeleted }: { ctx: ServiceContext; initial: ServiceConfig; onDeleted: () => void }) {
   const { service } = ctx.node
   const isDatabase = service.kind === 'database'
   const fresh = () => ({
@@ -384,7 +384,7 @@ function ConfigEditor({ ctx, initial, onDeleted }: { ctx: ServicePanelContext; i
 
 // ---- sections -------------------------------------------------------------------------------
 
-function GeneralSettings({ ctx }: { ctx: ServicePanelContext }) {
+function GeneralSettings({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const [name, setName] = useState(service.name)
   const update = useUpdateService(ctx.projectId)
@@ -409,7 +409,7 @@ function GeneralSettings({ ctx }: { ctx: ServicePanelContext }) {
   )
 }
 
-function SourceSettings({ draft, ctx }: { draft: Draft; ctx: ServicePanelContext }) {
+function SourceSettings({ draft, ctx }: { draft: Draft; ctx: ServiceContext }) {
   if (draft.c.source.type === 'code') return <FunctionSourceSettings draft={draft} />
   return <RepoOrImageSettings draft={draft} ctx={ctx} />
 }
@@ -524,7 +524,7 @@ function ServerlessSettings({ draft }: { draft: Draft }) {
   )
 }
 
-function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServicePanelContext }) {
+function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServiceContext }) {
   const { c, set } = draft
   const isRepo = c.source.type === 'repo'
   const [editing, setEditing] = useState(!c.source.type)
@@ -724,7 +724,7 @@ function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServicePanelCo
   )
 }
 
-function NetworkingSettings({ ctx, draft }: { ctx: ServicePanelContext; draft: Draft }) {
+function NetworkingSettings({ ctx, draft }: { ctx: ServiceContext; draft: Draft }) {
   const { service } = ctx.node
   const isDatabase = service.kind === 'database'
   return (
@@ -791,7 +791,7 @@ function EndpointRow({ address, port, onRemove }: { address: string; port: numbe
   )
 }
 
-function PublicNetworking({ ctx }: { ctx: ServicePanelContext }) {
+function PublicNetworking({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const domains = useDomains(service.id, envId)
@@ -939,7 +939,7 @@ function PublicNetworking({ ctx }: { ctx: ServicePanelContext }) {
 }
 
 /** For databases: public access through a TCP proxy, one switch. */
-function TCPProxies({ ctx }: { ctx: ServicePanelContext }) {
+function TCPProxies({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const proxies = useTCPProxies(service.id, envId)
@@ -1207,7 +1207,7 @@ function DeploySettings({ draft, isDatabase }: { draft: Draft; isDatabase: boole
   )
 }
 
-function ScaleSettings({ ctx, draft }: { ctx: ServicePanelContext; draft: Draft }) {
+function ScaleSettings({ ctx, draft }: { ctx: ServiceContext; draft: Draft }) {
   const { c, set, setRes } = draft
   const nodes = useNodes(30_000)
   const node = nodes.data?.find((n) => n.id === ctx.node.deployment?.nodeId)
@@ -1260,7 +1260,7 @@ function ScaleSettings({ ctx, draft }: { ctx: ServicePanelContext; draft: Draft 
   )
 }
 
-function NodeSetting({ ctx }: { ctx: ServicePanelContext }) {
+function NodeSetting({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment, volumes } = ctx.node
   const nodes = useNodes(10_000)
   const qc = useQueryClient()
@@ -1360,7 +1360,7 @@ function MovingRow({ to, detail }: { to?: string; detail?: string }) {
   )
 }
 
-function VolumeSettings({ ctx }: { ctx: ServicePanelContext }) {
+function VolumeSettings({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const volumes = useVolumes(service.id, envId)
@@ -1475,7 +1475,7 @@ function DatabaseSettings({ draft }: { draft: Draft }) {
   )
 }
 
-function PasswordSetting({ ctx }: { ctx: ServicePanelContext }) {
+function PasswordSetting({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()
@@ -1528,7 +1528,7 @@ function PasswordSetting({ ctx }: { ctx: ServicePanelContext }) {
   )
 }
 
-function DangerSettings({ ctx, onDeleted }: { ctx: ServicePanelContext; onDeleted: () => void }) {
+function DangerSettings({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
   const { service } = ctx.node
   const isDatabase = service.kind === 'database'
   const [open, setOpen] = useState(false)

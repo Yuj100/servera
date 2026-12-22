@@ -6,13 +6,13 @@ import { useMarker } from './useMarker'
 export const TabsRoot = RT.Root
 export const TabsContent = RT.Content
 
-const segmentRow = 'relative isolate inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-control bg-surface-2 p-0.5 [scrollbar-width:none]'
+const segmentRow = 'relative isolate inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-surface-2 p-0.5 [scrollbar-width:none]'
 const segment =
-  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-caption font-medium whitespace-nowrap text-fg-muted transition-colors hover:text-fg [&>svg]:size-4'
+  'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-caption font-medium whitespace-nowrap text-fg-muted transition-colors hover:text-fg [&>svg]:size-4'
 
 /** The raised piece under the chosen segment; it travels to the next one. */
 function Thumb() {
-  return <span data-marker aria-hidden className="absolute top-0.5 bottom-0.5 left-0 -z-10 rounded-lg bg-[var(--segment)] shadow-raised duration-surface" />
+  return <span data-marker aria-hidden className="absolute top-0.5 bottom-0.5 left-0 -z-10 rounded-full bg-[var(--segment)] shadow-raised duration-surface" />
 }
 
 /** A segmented control as tabs: switches between views of the same thing (experience.md, "Sizes"). */

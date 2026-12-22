@@ -1,24 +1,27 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Command } from 'cmdk'
-import { ArrowDownToLine, Check, ChevronDown, ExternalLink, GitPullRequest, Plus } from 'lucide-react'
+import { ArrowDownToLine, Check, ExternalLink, GitPullRequest, HardDrive, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ProjectLogo } from '@/components/ProjectLogo'
+import { ServiceIcon } from '@/components/ServiceIcon'
+import { StatusDot } from '@/components/ui/Badge'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
 import { NewEnvironmentDialog } from '@/features/project/EnvironmentSwitcher'
 import { SyncEnvironmentDialog } from '@/features/project/SyncEnvironmentDialog'
 import { cn } from '@/lib/cn'
 import { paletteFilter } from '@/lib/paletteFilter'
 import { useProjects } from '@/lib/queries'
-import type { Environment } from '@/lib/types'
+import { serviceWord } from '@/lib/status'
+import type { CanvasService, Environment, Volume } from '@/lib/types'
+import { PathChevron } from './Bar'
+import { pathMenu, pathName } from './barStyles'
 
-const triggerClass =
-  'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-control px-1.5 text-subtitle sm:gap-2 sm:px-2.5 font-semibold text-fg transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2'
-
-/** A searchable list in a popover: what both pickers in the top bar are. */
+/** What else is here, behind a name in the path. Typing finds one; a field to type in shows only for a long list. */
 function Picker({
   trigger,
   label,
   placeholder,
+  long,
   children,
   footer,
   open,
@@ -27,40 +30,44 @@ function Picker({
   trigger: ReactNode
   label: string
   placeholder: string
+  long: boolean
   children: ReactNode
-  footer: ReactNode
+  footer?: ReactNode
   open: boolean
   onOpenChange: (o: boolean) => void
 }) {
   return (
     <PopoverRoot open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger aria-label={label} className={triggerClass}>
+      <PopoverTrigger aria-label={label} className={pathMenu}>
         {trigger}
-        <ChevronDown className="size-4 shrink-0 text-fg-subtle" />
+        <PathChevron />
       </PopoverTrigger>
-      <PopoverContent className="w-80">
+      <PopoverContent className="w-72">
         <Command filter={paletteFilter} loop>
           <Command.Input
-            autoFocus
+            autoFocus={long || window.matchMedia('(pointer: fine)').matches}
             placeholder={placeholder}
-            className="h-12 w-full border-b border-border bg-transparent px-4 text-lead outline-none placeholder:text-fg-subtle"
+            className={long ? 'h-12 w-full bg-transparent px-4 text-lead outline-none placeholder:text-fg-subtle' : 'sr-only'}
           />
-          <Command.List className="max-h-80 overflow-y-auto p-1.5">
+          <Command.List className={cn('max-h-80 overflow-y-auto p-1.5', long && 'pt-0')}>
             <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">Nothing found</Command.Empty>
             {children}
           </Command.List>
-          <div className="border-t border-border p-1.5">{footer}</div>
+          {footer && <div className="border-t border-border p-1.5">{footer}</div>}
         </Command>
       </PopoverContent>
     </PopoverRoot>
   )
 }
 
+/** Fewer than this are seen at a glance. */
+const LONG = 8
+
 const groupClass =
   '[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-1.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-micro [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-fg-subtle'
 
 const itemClass =
-  'flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-lead outline-none select-none data-[selected=true]:bg-surface-3'
+  'flex h-10 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none data-[selected=true]:bg-surface-3'
 
 export function ProjectPicker({ projectId, name }: { projectId: string; name: string }) {
   const [open, setOpen] = useState(false)
@@ -72,11 +79,12 @@ export function ProjectPicker({ projectId, name }: { projectId: string; name: st
       open={open}
       onOpenChange={setOpen}
       label={`Project: ${name}. Switch project`}
-      placeholder="Find a project…"
+      placeholder="Find a project"
+      long={(projects.data?.length ?? 0) > LONG}
       trigger={
         <>
-          <ProjectLogo logo={current?.logo} />
-          <span className="min-w-0 truncate sm:max-w-56">{name}</span>
+          <ProjectLogo logo={current?.logo} size="sm" />
+          <span className="min-w-0 truncate">{name}</span>
         </>
       }
       footer={
@@ -112,6 +120,53 @@ export function ProjectPicker({ projectId, name }: { projectId: string; name: st
   )
 }
 
+/** The service that is open, and the others beside it, in the order of their names. */
+export function ServicePicker({
+  projectId,
+  env,
+  services,
+  current,
+  volume,
+}: {
+  projectId: string
+  env: string | undefined
+  services: CanvasService[]
+  current: CanvasService
+  volume?: Volume
+}) {
+  const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  const name = volume?.name ?? current.service.name
+  const label = (
+    <>
+      {volume ? <HardDrive className="size-4 shrink-0 text-fg-muted" /> : <ServiceIcon service={current.service} source={current.config.source} size="xs" />}
+      <span className="min-w-0 truncate">{name}</span>
+    </>
+  )
+  if (services.length < 2) return <span className={pathName}>{label}</span>
+  return (
+    <Picker open={open} onOpenChange={setOpen} label={`${name}. Switch service`} placeholder="Find a service" long={services.length > LONG} trigger={label}>
+      {[...services]
+        .sort((a, b) => a.service.name.localeCompare(b.service.name))
+        .map((s) => (
+          <Command.Item
+            key={s.service.id}
+            value={`${s.service.name} ${s.service.id}`}
+            onSelect={() => {
+              setOpen(false)
+              void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env, service: s.service.id } })
+            }}
+            className={itemClass}
+          >
+            <ServiceIcon service={s.service} source={s.config.source} size="xs" />
+            <span className="min-w-0 flex-1 truncate">{s.service.name}</span>
+            <StatusDot info={serviceWord(s.state)} />
+          </Command.Item>
+        ))}
+    </Picker>
+  )
+}
+
 export function EnvironmentPicker({
   projectId,
   environments,
@@ -130,7 +185,7 @@ export function EnvironmentPicker({
   const go = (envId: string) =>
     void navigate({
       to: location.pathname,
-      search: { ...(location.search as object), env: envId, service: undefined },
+      search: { env: envId },
     } as never)
   return (
     <>
@@ -138,7 +193,8 @@ export function EnvironmentPicker({
         open={open}
         onOpenChange={setOpen}
         label={`Environment: ${current.name}. Switch environment`}
-        placeholder="Find an environment…"
+        placeholder="Find an environment"
+        long={environments.length > LONG}
         trigger={
           current.preview ? (
             <span className="flex min-w-0 items-center gap-1.5 sm:max-w-56">

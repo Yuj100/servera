@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/components/ui/Tabs'
 import { useIsAdmin } from '@/lib/queries'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 import { HealthView } from './HealthView'
 import { MongoData } from './MongoData'
 import { PgData } from './PgData'
@@ -16,7 +16,7 @@ type View = 'data' | 'query' | 'health'
  * The Database tab (experience.md, "Database"): Data to browse and edit, Query to ask, Health
  * for what the numbers mean. Everything runs inside the database's own container.
  */
-export function DatabaseTab({ ctx }: { ctx: ServicePanelContext }) {
+export function DatabaseTab({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node
   const envId = ctx.environment.id
   const canEdit = useIsAdmin()

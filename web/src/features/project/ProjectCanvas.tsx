@@ -1,125 +1,84 @@
 import {
   Background,
   BackgroundVariant,
-  ControlButton,
-  Controls,
-  Handle,
-  Position,
   ReactFlow,
-  useNodesInitialized,
   useNodesState,
   useReactFlow,
   type EdgeTypes,
-  type Node,
-  type NodeProps,
   type NodeTypes,
+  type ReactFlowInstance,
 } from '@xyflow/react'
-import { CircleAlert, HardDrive, LayoutDashboard, Plus } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { LayoutDashboard, Maximize, Minus, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
-import { ServiceIcon } from '@/components/ServiceIcon'
-import { AttentionMark } from '@/features/service/Attention'
 import { Button } from '@/components/ui/Button'
-import { cn } from '@/lib/cn'
-import { bytes, pluralize } from '@/lib/format'
-import { keys, useNodes, useUpdateService } from '@/lib/queries'
-import { pendingChanges } from '@/lib/pending'
-import { serviceWord } from '@/lib/status'
-import { openHost, primaryDomain } from '@/lib/domainState'
+import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { api } from '@/lib/api'
+import { keys, useUpdateService } from '@/lib/queries'
 import type { CanvasService, Connection } from '@/lib/types'
+import { ConnectionEdge, type ConnectionEdgeType } from './ConnectionEdge'
 import { layoutPositions, NODE_WIDTH } from './canvasLayout'
+import { OpenVolume } from './openVolume'
 import { PulseContext, usePulses } from './pulse'
-import { ServicePulse } from './ServicePulse'
-import { ConnectionEdge, type ConnectionEdgeType, type ConnectionState } from './ConnectionEdge'
-
-/** nodeName is set only when the installation has more than one node. */
-type ServiceNodeData = {
-  item: CanvasService
-  nodeName?: string
-  dimmed: boolean
-  linked: boolean
-  /** Its volume is open in a sheet: the volume is outlined, not the card. */
-  volumeOpen: boolean
-}
-type ServiceNodeType = Node<ServiceNodeData, 'service'>
+import { ServiceCard, type ServiceNodeType } from './ServiceCard'
 
 /** The canvas's dot spacing; cards snap to it. */
 const GRID = 20
 
+/** The map clears the bar above it and the places or the changes below it. */
+const FIT = { maxZoom: 1, padding: { top: '88px', bottom: '96px', x: '6%' } } as const
+
+/**
+ * The project as a map (experience.md, "The map"): its services where they were put, and who uses
+ * whom. Pressing one comes closer to it.
+ */
 export function ProjectCanvas({
   projectId,
   environmentId,
   services,
   connections,
-  selectedId,
-  onSelect,
+  onOpen,
   onOpenVolume,
-  openVolumeId,
   onCreate,
 }: {
   projectId: string
   environmentId: string
   services: CanvasService[]
   connections: Connection[]
-  selectedId: string | undefined
-  onSelect: (id: string | undefined) => void
+  onOpen: (id: string) => void
   onOpenVolume: (id: string) => void
-  openVolumeId?: string
   onCreate: () => void
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ServiceNodeType>([])
+  const flow = useRef<ReactFlowInstance<ServiceNodeType, ConnectionEdgeType> | null>(null)
   const update = useUpdateService(projectId)
   const positions = useMemo(() => layoutPositions(services), [services])
-  const clusterNodes = useNodes(10_000)
-  const nodeNames = useMemo(() => {
-    const list = clusterNodes.data ?? []
-    return list.length > 1 ? new Map(list.map((n) => [n.id, n.name])) : null
-  }, [clusterNodes.data])
-
   const pulse = usePulses(projectId, environmentId, services.length > 0)
+  const [hovered, setHovered] = useState<string | undefined>()
+  // Where the menu of the empty map was asked for.
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const arrange = useArrange(projectId, environmentId, () => void flow.current?.fitView({ ...FIT, duration: 440 }))
 
-  const [hoveredId, setHoveredId] = useState<string | undefined>()
-  const [refocus, setRefocus] = useState(0)
-  // Opened with a service or volume selected (a link, a reload): that is what the view shows, so
-  // the whole canvas is not fitted first, which would land after the centring and undo it.
-  const [fitOnLoad] = useState(() => !selectedId)
-  // The service whose connections are lit: the selected one, or the one under the pointer.
-  const focusId = selectedId ?? hoveredId
-  const neighbours = useMemo(() => {
-    const set = new Set<string>()
-    if (!selectedId) return set
-    for (const c of connections) {
-      if (c.from === selectedId) set.add(c.to)
-      if (c.to === selectedId) set.add(c.from)
-    }
-    return set
-  }, [connections, selectedId])
-  const ids = useMemo(() => new Set(services.map((s) => s.service.id)), [services])
-  const edges = useMemo<ConnectionEdgeType[]>(
-    () =>
-      connections
-        .filter((c) => ids.has(c.from) && ids.has(c.to))
-        .map((c) => {
-          const touches = focusId !== undefined && (c.from === focusId || c.to === focusId)
-          const state: ConnectionState = touches ? 'active' : selectedId ? 'faded' : 'idle'
-          const from = services.find((s) => s.service.id === c.from)?.service.name ?? ''
-          const to = services.find((s) => s.service.id === c.to)?.service.name ?? ''
-          return {
-            id: `${c.from}->${c.to}`,
-            type: 'connection' as const,
-            source: c.from,
-            target: c.to,
-            selectable: false,
-            focusable: false,
-            zIndex: touches ? 1 : 0,
-            ariaLabel: `${from} uses ${to} (${c.keys.join(', ')})`,
-            data: { keys: c.keys, state },
-          }
-        }),
-    [connections, ids, focusId, selectedId, services],
-  )
+  const edges = useMemo<ConnectionEdgeType[]>(() => {
+    const byId = new Map(services.map((s) => [s.service.id, s.service.name]))
+    return connections
+      .filter((c) => byId.has(c.from) && byId.has(c.to))
+      .map((c) => {
+        const touched = hovered !== undefined && (c.from === hovered || c.to === hovered)
+        return {
+          id: `${c.from}->${c.to}`,
+          type: 'connection' as const,
+          source: c.from,
+          target: c.to,
+          selectable: false,
+          focusable: false,
+          zIndex: touched ? 1 : 0,
+          ariaLabel: `${byId.get(c.from)} uses ${byId.get(c.to)} (${c.keys.join(', ')})`,
+          data: { keys: c.keys, active: touched },
+        }
+      })
+  }, [connections, hovered, services])
 
   // Merge fresh server data into the controlled nodes without disturbing a drag in progress.
   useEffect(() => {
@@ -128,21 +87,12 @@ export function ProjectCanvas({
       return services.map((item) => {
         const id = item.service.id
         const existing = byId.get(id)
-        const serverPos = positions.get(id) ?? { x: 0, y: 0 }
         const keepLocal = existing && (existing.dragging || update.isPending)
         return {
           id,
           type: 'service' as const,
-          position: keepLocal ? existing.position : serverPos,
-          data: {
-            item,
-            nodeName: item.deployment?.nodeId ? nodeNames?.get(item.deployment.nodeId) : undefined,
-            // A selected service's neighbours stay readable: the connection is the point.
-            dimmed: !!selectedId && id !== selectedId && !neighbours.has(id),
-            linked: !!selectedId && neighbours.has(id),
-            volumeOpen: !!openVolumeId && item.volumes.some((v) => v.id === openVolumeId),
-          },
-          selected: id === selectedId,
+          position: keepLocal ? existing.position : (positions.get(id) ?? { x: 0, y: 0 }),
+          data: { item },
           width: NODE_WIDTH,
           dragging: existing?.dragging,
         }
@@ -150,106 +100,111 @@ export function ProjectCanvas({
     })
     // update.isPending intentionally omitted: it only guards against snapping back mid-save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [services, positions, selectedId, neighbours, nodeNames, openVolumeId, setNodes])
+  }, [services, positions, setNodes])
 
   return (
     <OpenVolume.Provider value={onOpenVolume}>
-    <PulseContext.Provider value={pulse}>
-    <div className="h-full w-full" aria-label="Project canvas">
-      <ReactFlow<ServiceNodeType>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodeMouseEnter={(_e, n) => setHoveredId(n.id)}
-        onNodeMouseLeave={() => setHoveredId(undefined)}
-        onNodesChange={onNodesChange}
-        onNodeClick={(_e, n) => {
-          // A click on the open service brings it back to the centre after panning away.
-          if (n.id === selectedId) setRefocus((r) => r + 1)
-          onSelect(n.id)
-        }}
-        onPaneClick={() => onSelect(undefined)}
-        onNodeDragStop={(_e, _n, dragged) => {
-          // Persist the dragged cards, and pin any auto-placed cards where they are shown so
-          // the client-side layout does not reshuffle them once the stack is broken up.
-          const draggedIds = new Set(dragged.map((n) => n.id))
-          const current = nodes.map((n) => (draggedIds.has(n.id) ? (dragged.find((d) => d.id === n.id) ?? n) : n))
-          for (const n of current) {
-            const x = Math.round(n.position.x)
-            const y = Math.round(n.position.y)
-            const svc = n.data.item.service
-            if (svc.canvasX === x && svc.canvasY === y) continue
-            update.mutate({ id: n.id, canvasX: x, canvasY: y })
-          }
-        }}
-        nodesConnectable={false}
-        // Cards move dot by dot (the background's 20 px grid), so they line up by themselves.
-        snapToGrid
-        snapGrid={[GRID, GRID]}
-        elementsSelectable
-        selectNodesOnDrag={false}
-        fitView={fitOnLoad}
-        fitViewOptions={{ maxZoom: 1, padding: '12%' }}
-        minZoom={0.25}
-        maxZoom={1.75}
-        deleteKeyCode={null}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.4} color="var(--canvas-dot)" />
-        {/* With a service open the view follows it, and the controls would lie over its neighbours. */}
-        {!selectedId && (
-          <Controls showInteractive={false} position="bottom-left">
-            {services.length > 1 && <ArrangeButton projectId={projectId} environmentId={environmentId} />}
-          </Controls>
-        )}
-        <FocusSelected selectedId={selectedId} refocus={refocus} />
-        <RefitOnResize selectedId={selectedId} />
-      </ReactFlow>
-      {services.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-          <div className="pointer-events-auto flex max-w-sm flex-col items-center px-8 py-10 text-center animate-rise">
-            <h2 className="text-heading font-semibold">This project is empty</h2>
-            <p className="mt-2 text-subtitle leading-relaxed text-fg-muted">
-              Add an app from a Git repository or a container image, a database, or a bucket. It deploys as soon as you add it.
-            </p>
-            <Button variant="primary" className="mt-6" icon={<Plus className="size-4" />} onClick={onCreate}>
-              Add to Project
-            </Button>
-          </div>
+      <PulseContext.Provider value={pulse}>
+        <div
+          className="group/map h-full w-full"
+          aria-label="Services"
+          onKeyDown={(e) => {
+            const card = e.target as HTMLElement
+            if ((e.key !== 'Enter' && e.key !== ' ') || !card.matches('.react-flow__node')) return
+            e.preventDefault()
+            onOpen(card.dataset.id!)
+          }}
+        >
+          <ReactFlow<ServiceNodeType, ConnectionEdgeType>
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onInit={(i) => void (flow.current = i)}
+            onNodeMouseEnter={(_e, n) => setHovered(n.id)}
+            onNodeMouseLeave={() => setHovered(undefined)}
+            onNodesChange={onNodesChange}
+            onNodeClick={(_e, n) => onOpen(n.id)}
+            onPaneContextMenu={(e) => {
+              e.preventDefault()
+              setMenu({ x: e.clientX, y: e.clientY })
+            }}
+            onNodeDragStop={(_e, _n, dragged) => {
+              // Persist the dragged cards, and pin any auto-placed cards where they are shown so
+              // the client-side layout does not reshuffle them once the stack is broken up.
+              const moved = new Map(dragged.map((n) => [n.id, n]))
+              for (const n of nodes.map((n) => moved.get(n.id) ?? n)) {
+                const x = Math.round(n.position.x)
+                const y = Math.round(n.position.y)
+                const svc = n.data.item.service
+                if (svc.canvasX === x && svc.canvasY === y) continue
+                update.mutate({ id: n.id, canvasX: x, canvasY: y })
+              }
+            }}
+            nodesConnectable={false}
+            // Cards move dot by dot, so they line up by themselves.
+            snapToGrid
+            snapGrid={[GRID, GRID]}
+            elementsSelectable={false}
+            nodesFocusable
+            selectNodesOnDrag={false}
+            fitView
+            fitViewOptions={FIT}
+            minZoom={0.25}
+            maxZoom={1.75}
+            deleteKeyCode={null}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.4} color="var(--canvas-dot)" />
+            <RefitOnResize />
+            {services.length > 0 && <Zoom />}
+          </ReactFlow>
+          {services.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <Button variant="primary" size="lg" className="pointer-events-auto animate-rise" icon={<Plus className="size-[18px]" />} onClick={onCreate}>
+                Add Your First Service
+              </Button>
+            </div>
+          )}
+          <MenuRoot open={!!menu} onOpenChange={(o) => !o && setMenu(null)}>
+            <MenuTrigger asChild>
+              <span aria-hidden className="fixed size-0" style={{ left: menu?.x, top: menu?.y }} />
+            </MenuTrigger>
+            <MenuContent align="start">
+              <MenuItem icon={<Plus />} onSelect={onCreate}>
+                Add…
+              </MenuItem>
+              <MenuItem icon={<LayoutDashboard />} disabled={services.length < 2 || arrange.isPending} onSelect={() => arrange.mutate()}>
+                Arrange
+              </MenuItem>
+              <MenuItem icon={<Maximize />} disabled={services.length === 0} onSelect={() => void flow.current?.fitView({ ...FIT, duration: 280 })}>
+                Show Everything
+              </MenuItem>
+            </MenuContent>
+          </MenuRoot>
         </div>
-      )}
-    </div>
-    </PulseContext.Provider>
+      </PulseContext.Provider>
     </OpenVolume.Provider>
   )
 }
 
 /**
- * Selecting a service brings it to the centre of the space left of the inspector, a little
- * closer, the way a photo comes forward when you pick it (experience.md, "Inspector").
+ * Lays the map out again from the connections: apps above what they use, databases at the bottom.
+ * The cards glide to their places, and Undo puts them back.
  */
-/**
- * Lays the canvas out again from the connections (the layout an import uses): apps above what they
- * use, databases at the bottom. The cards glide to their places, and Undo puts them back.
- */
-function ArrangeButton({ projectId, environmentId }: { projectId: string; environmentId: string }) {
+function useArrange(projectId: string, environmentId: string, fit: () => void) {
   const qc = useQueryClient()
-  const flow = useReactFlow<ServiceNodeType>()
-  const glide = () => {
+  const settle = async () => {
     const el = document.querySelector('.react-flow')
     el?.classList.add('canvas-gliding')
     setTimeout(() => el?.classList.remove('canvas-gliding'), 600)
-  }
-  const settle = async () => {
-    glide()
     await qc.invalidateQueries({ queryKey: keys.projectCanvases(projectId) })
-    requestAnimationFrame(() => void flow.fitView({ duration: 450, maxZoom: 1, padding: '12%' }))
+    requestAnimationFrame(fit)
   }
-  const arrange = useMutation({
+  return useMutation({
     mutationFn: () => api.arrangeCanvas(projectId, environmentId),
     onSuccess: async ({ before }) => {
       await settle()
-      toast.success('Arranged by connections', {
+      toast.success('Arranged', {
         action: {
           label: 'Undo',
           onClick: () =>
@@ -258,269 +213,67 @@ function ArrangeButton({ projectId, environmentId }: { projectId: string; enviro
       })
     },
   })
+}
+
+/** Zooming by hand, for a mouse without a wheel; shown while the pointer is over the map. */
+function Zoom() {
+  const flow = useReactFlow()
+  const items = [
+    { label: 'Zoom Out', icon: <Minus />, run: () => flow.zoomOut({ duration: 220 }) },
+    { label: 'Show Everything', icon: <Maximize />, run: () => flow.fitView({ ...FIT, duration: 280 }) },
+    { label: 'Zoom In', icon: <Plus />, run: () => flow.zoomIn({ duration: 220 }) },
+  ]
   return (
-    <ControlButton
-      onClick={() => arrange.mutate()}
-      disabled={arrange.isPending}
-      title="Arrange by connections"
-      aria-label="Arrange by connections"
-    >
-      <LayoutDashboard />
-    </ControlButton>
+    <div className="absolute bottom-4 left-4 z-10 flex rounded-full bg-material p-1 opacity-0 shadow-float backdrop-blur-xl transition-opacity duration-surface group-hover/map:opacity-100 focus-within:opacity-100 pointer-coarse:hidden">
+      {items.map((i) => (
+        <button
+          key={i.label}
+          type="button"
+          title={i.label}
+          aria-label={i.label}
+          onClick={() => void i.run()}
+          className="flex size-8 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg [&>svg]:size-4"
+        >
+          {i.icon}
+        </button>
+      ))}
+    </div>
   )
 }
 
 /**
  * When the screen changes shape (a folding phone opened or closed, a tablet turned), the project
  * is fitted to it again, so it never sits half off the new screen (ADR 0049). Small changes, as an
- * address bar sliding away, leave the view where it is; so does an open inspector, which centres
- * its service itself.
+ * address bar sliding away, leave the view where it is.
  */
-function RefitOnResize({ selectedId }: { selectedId: string | undefined }) {
+function RefitOnResize() {
   const flow = useReactFlow<ServiceNodeType>()
-  const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
-  const fitted = useRef<{ width: number; height: number } | null>(null)
-  // The size settles over a few frames after a fold: the refit waits for the last of them, and
-  // a later, smaller step does not cancel it.
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     const el = document.querySelector('.react-flow')
     if (!el) return
-    const watch = new ResizeObserver(([e]) => setSize({ width: e.contentRect.width, height: e.contentRect.height }))
+    let fitted: { width: number; height: number } | null = null
+    // The size settles over a few frames after a fold: the refit waits for the last of them.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const watch = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect
+      if (!width || !height) return
+      const last = fitted
+      if (!last) return void (fitted = { width, height })
+      const turned = width > height !== last.width > last.height
+      const changed = Math.abs(width - last.width) / last.width > 0.2 || Math.abs(height - last.height) / last.height > 0.2
+      if (!turned && !changed) return
+      fitted = { width, height }
+      clearTimeout(timer)
+      timer = setTimeout(() => void flow.fitView({ ...FIT, duration: 280 }), 150)
+    })
     watch.observe(el)
     return () => {
       watch.disconnect()
-      clearTimeout(timer.current)
+      clearTimeout(timer)
     }
-  }, [])
-  useEffect(() => {
-    if (!width || !height) return
-    const last = fitted.current
-    if (!last) {
-      fitted.current = { width, height }
-      return
-    }
-    const turned = width > height !== last.width > last.height
-    const changed = Math.abs(width - last.width) / last.width > 0.2 || Math.abs(height - last.height) / last.height > 0.2
-    if (!turned && !changed) return
-    fitted.current = { width, height }
-    if (selectedId) return
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => void flow.fitView({ duration: 300, maxZoom: 1, padding: '12%' }), 150)
-  }, [width, height, selectedId, flow])
+  }, [flow])
   return null
 }
 
-function FocusSelected({ selectedId, refocus }: { selectedId: string | undefined; refocus: number }) {
-  const flow = useReactFlow<ServiceNodeType>()
-  // On a fresh load the cards are measured (and fitted to view) only after the first render:
-  // wait for that, or a selection from the URL would stay hidden under the inspector.
-  const ready = useNodesInitialized()
-  // Centre a service once when it is selected, and again only when it is clicked again: the cards
-  // are measured anew whenever the canvas refreshes, and following that brought the view back
-  // while someone panned away to look at other services.
-  const done = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (!selectedId) done.current = undefined
-  }, [selectedId])
-  useEffect(() => {
-    done.current = undefined
-  }, [refocus])
-  useEffect(() => {
-    if (!selectedId || !ready || done.current === selectedId) return
-    // Wait a frame for the inspector to mount so its edge is known.
-    const id = requestAnimationFrame(() => {
-      const node = flow.getNode(selectedId)
-      const pane = document.querySelector('.react-flow')
-      if (!node || !pane) return
-      const paneRect = pane.getBoundingClientRect()
-      const inspector = document.querySelector('[data-inspector]')
-      const visibleRight = inspector ? inspector.getBoundingClientRect().left : paneRect.right
-      // Below a laptop's width the inspector covers the canvas: there is nothing to centre in.
-      if (visibleRight - paneRect.left < 240) {
-        done.current = selectedId
-        return
-      }
-      const visibleWidth = Math.max(visibleRight - paneRect.left, 320)
-      const zoom = Math.min(Math.max(flow.getZoom(), 1), 1.15)
-      // Centre of the visible part, expressed as an offset from the pane's centre.
-      const offset = (paneRect.width - visibleWidth) / 2 / zoom
-      const cx = node.position.x + NODE_WIDTH / 2 + offset
-      const cy = node.position.y + (node.measured?.height ?? 140) / 2
-      // Marked here, once it moves: a frame cancelled by a re-measure must not count as done.
-      done.current = selectedId
-      void flow.setCenter(cx, cy, { zoom, duration: 520, ease: easeOutQuint })
-    })
-    return () => cancelAnimationFrame(id)
-  }, [selectedId, ready, flow, refocus])
-  return null
-}
-
-const easeOutQuint = (t: number) => 1 - Math.pow(1 - t, 5)
-
-/** Opens a volume's sheet from the strip under its service's card. */
-const OpenVolume = createContext<(id: string) => void>(() => {})
-
-/** Seconds since a moment, ticking once a second while `on`. */
-function useElapsed(since: string | null | undefined, on: boolean): string {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!on) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [on])
-  if (!since || !on) return ''
-  const s = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
-/**
- * A service on the canvas (experience.md, "Canvas"): what it is called, where it answers, and
- * whether it is well. Everything else lives in the inspector. A database's volume hangs under
- * its card; unsaved-to-production changes turn the card blue.
- */
-const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
-  const { item, dimmed, linked, volumeOpen } = data
-  // With its volume open, the volume is what is selected: it carries the outline.
-  const cardSelected = selected && !volumeOpen
-  const openVolume = useContext(OpenVolume)
-  const { service, config, deployment, domains, volumes } = item
-  // A newer deployment on its way shows as the card's state: something started the moment Deploy was pressed.
-  const current = item.next ?? deployment
-  const status = serviceWord(item.state)
-  const domain = primaryDomain(domains) ?? domains[0]
-  const volume = volumes[0]
-  const failed = status.tone === 'danger'
-  const busy = status.busy
-  const pending = pendingChanges(item)
-  const changed = pending.any && !busy
-  const elapsed = useElapsed(current?.buildStartedAt ?? current?.createdAt, busy)
-  const subtitle = (domain && openHost(domain)) ?? (service.kind === 'app' && !config.source.type ? 'No source yet' : '')
-  const tone = changed ? 'text-change' : failed ? 'text-danger' : busy ? 'text-warning' : 'text-fg-muted'
-  // Amber, still: works, but something needs a person (a domain not pointing here, a variable
-  // that does not resolve). In-progress amber pulses; this does not.
-  const attention = item.attention ?? []
-  return (
-    <div
-      role="button"
-      aria-label={`${service.name}, ${status.label}${changed ? `, ${pluralize(pending.count, 'change')} to deploy` : ''}${attention.length ? `, ${pluralize(attention.length, 'item')} need attention` : ''}`}
-      aria-pressed={selected}
-      className={cn(
-        'group/node relative rounded-card transition-[opacity,scale,filter,box-shadow] duration-surface',
-        // A translucent halo around the card (and its volume) while the pointer is on it.
-        'hover:shadow-[0_0_0_8px_color-mix(in_srgb,var(--fg)_13%,transparent)]',
-        selected && 'z-10 scale-[1.03]',
-        dimmed && 'scale-[0.97] opacity-40 saturate-0',
-      )}
-      style={{ width: NODE_WIDTH }}
-    >
-      {/* Connections are drawn between the cards' sides (ConnectionEdge); React Flow only needs
-          a handle of each kind to accept them. */}
-      <Handle type="target" position={Position.Top} isConnectable={false} className="!pointer-events-none !opacity-0" />
-      <Handle type="source" position={Position.Bottom} isConnectable={false} className="!pointer-events-none !opacity-0" />
-
-      <div
-        className={cn(
-          'node-card relative z-[1] rounded-card border px-5 pt-5 pb-[18px] transition-[background-color,border-color,box-shadow] duration-panel',
-          busy && 'node-busy',
-          changed
-            ? 'border-[color-mix(in_srgb,var(--change)_55%,transparent)] bg-[color-mix(in_srgb,var(--change)_9%,var(--surface))]'
-            : failed
-              ? 'border-[color-mix(in_srgb,var(--danger)_55%,transparent)] bg-surface'
-              : 'border-border-strong bg-surface',
-          cardSelected
-            ? 'shadow-[0_0_0_1.5px_var(--accent),0_24px_60px_-18px_rgb(0_0_0/0.5)]'
-            : selected
-              ? 'shadow-[0_24px_60px_-18px_rgb(0_0_0/0.5)]'
-              : linked
-              ? 'shadow-[0_0_0_1px_color-mix(in_srgb,var(--fg)_30%,transparent),0_12px_30px_-14px_rgb(0_0_0/0.35)]'
-              : 'shadow-[0_10px_30px_-16px_rgb(0_0_0/0.35)] group-hover/node:border-[color-mix(in_srgb,var(--fg)_22%,transparent)]',
-        )}
-      >
-        {changed && (
-          <span className="absolute top-3.5 right-3.5 rounded-xs bg-change px-2 py-[3px] text-micro font-semibold text-white">
-            Edited
-          </span>
-        )}
-        {/* Without a subtitle the name sits level with the icon's middle. */}
-        <div className={cn('flex gap-3.5', changed && 'pr-14', subtitle ? 'items-start' : 'items-center')}>
-          <ServiceIcon
-            service={service}
-            source={config.source}
-            className={cn('size-7 bg-transparent [&_img]:size-[28px] [&_svg]:size-[22px]', subtitle && 'mt-0.5')}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-subtitle leading-tight font-semibold">{service.name}</p>
-            {subtitle && <p className="mt-1 truncate text-body text-fg-muted">{subtitle}</p>}
-          </div>
-        </div>
-
-        <p className={cn('mt-7 flex items-center gap-2.5 text-body font-medium', tone)}>
-          {changed ? (
-            <>
-              <CircleAlert className="size-[18px]" />
-              {pluralize(pending.count, 'Change')}
-            </>
-          ) : (
-            <>
-              <span className="relative inline-flex size-[18px] items-center justify-center" aria-hidden>
-                <span className={cn('absolute size-[14px] rounded-full opacity-25', toneBg(status.tone))} />
-                <span className={cn('relative size-2 rounded-full', toneBg(status.tone), busy && 'animate-pulse-dot')} />
-              </span>
-              {status.label}
-              {busy && elapsed && <span className="font-mono text-caption tabular-nums opacity-80">{elapsed}</span>}
-            </>
-          )}
-          <span className="ml-auto flex items-center gap-2.5">
-            {status.tone === 'success' && !changed && <ServicePulse id={service.id} />}
-            {attention.length > 0 && (
-              <span title={attention.map((a) => a.title).join('\n')}>
-                <AttentionMark count={attention.length} />
-              </span>
-            )}
-          </span>
-        </p>
-        {failed && deployment?.statusDetail && (
-          <p className="mt-2 line-clamp-2 text-caption leading-snug text-danger/90">{deployment.statusDetail}</p>
-        )}
-        {/* A move's step, while it copies the data (ADR 0090). */}
-        {deployment?.status === 'moving' && deployment.statusDetail && (
-          <p className="mt-2 line-clamp-2 text-caption leading-snug text-fg-muted">{deployment.statusDetail}</p>
-        )}
-      </div>
-
-      {volume && (
-        // Opens the volume's own sheet; the card above opens the service.
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            openVolume(volume.id)
-          }}
-          aria-pressed={volumeOpen}
-          className={cn(
-            'nodrag -mt-4 flex w-full cursor-pointer items-center gap-2.5 rounded-b-card border border-t-0 px-5 pt-[26px] pb-3 text-left text-body transition-[color,background-color,border-color,box-shadow] duration-surface',
-            volumeOpen
-              ? 'border-[var(--accent)] bg-[color-mix(in_srgb,var(--fg)_7%,var(--bg))] text-fg shadow-[0_0_0_0.5px_var(--accent),0_18px_40px_-18px_rgb(0_0_0/0.5)]'
-              : cn(
-                  'text-fg-muted hover:text-fg',
-                  changed ? 'border-[color-mix(in_srgb,var(--change)_35%,transparent)]' : 'border-border-strong',
-                  'bg-[color-mix(in_srgb,var(--fg)_3%,var(--bg))] hover:bg-[color-mix(in_srgb,var(--fg)_6%,var(--bg))]',
-                ),
-          )}
-          title={`Volume mounted at ${volume.mountPath}: open it`}
-        >
-          <HardDrive className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{volume.name}</span>
-          {volume.usedBytes > 0 && <span className="text-caption tabular-nums">{bytes(volume.usedBytes)}</span>}
-        </button>
-      )}
-    </div>
-  )
-})
-
-const toneBg = (tone: string) =>
-  ({ success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger' })[tone] ?? 'bg-fg-subtle'
-
-const nodeTypes: NodeTypes = { service: ServiceNode as NodeTypes[string] }
+const nodeTypes: NodeTypes = { service: ServiceCard as NodeTypes[string] }
 const edgeTypes: EdgeTypes = { connection: ConnectionEdge as EdgeTypes[string] }

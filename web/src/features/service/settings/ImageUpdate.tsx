@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import { nextWindow } from '@/lib/updateWindow'
-import type { ServicePanelContext } from '../ServicePanel'
+import type { ServiceContext } from '../ServicePage'
 import { ImageCard, UpdateStrip } from './ImageCard'
 import { Setting } from './primitives'
 
@@ -23,7 +23,7 @@ function short(d?: string) {
  * it. A database restarts on it after the checks of ADR 0027, so it asks first. With an update
  * window, it is applied by itself there (ADR 0053).
  */
-export function ImageUpdate({ ctx }: { ctx: ServicePanelContext }) {
+export function ImageUpdate({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

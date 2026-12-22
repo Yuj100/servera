@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import { short } from '@/lib/format'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 import { Setting } from './settings/primitives'
 
 const UNITS: Record<string, string> = {
@@ -24,7 +24,7 @@ const UNITS: Record<string, string> = {
 }
 
 /** Threshold alerts for a service, delivered through the project's webhooks. */
-export function MonitorsSection({ ctx }: { ctx: ServicePanelContext }) {
+export function MonitorsSection({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

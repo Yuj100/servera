@@ -1,6 +1,6 @@
 import * as RT from '@radix-ui/react-tabs'
-import { ArrowLeft, Ban, ChevronRight, Container, Ellipsis, ExternalLink, RotateCcw, Rocket, ScrollText, Square, Undo2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Ban, ChevronRight, Container, Ellipsis, ExternalLink, RotateCcw, Rocket, ScrollText, Square, Undo2 } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { GitHubMark, ServiceIcon } from '@/components/ServiceIcon'
 import { GitProviderMark } from '@/components/GitProviderMark'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState'
+import { Closer } from '@/components/Closer'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -22,7 +23,7 @@ import { triggerName } from '@/lib/triggers'
 import { sourceOf } from '@/lib/deploymentSource'
 import type { Deployment, DeploymentStatus, Service } from '@/lib/types'
 import { LogViewer, type LogEntry } from './LogViewer'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 // ---- shared pieces --------------------------------------------------------------------------
 
@@ -109,7 +110,7 @@ function took(from: string | null | undefined, to: string | null | undefined): s
 
 type Actions = ReturnType<typeof useDeploymentActions>
 
-function useDeploymentActions(ctx: ServicePanelContext) {
+function useDeploymentActions(ctx: ServiceContext) {
   const deploy = useDeploy(ctx.projectId, ctx.environment.id)
   const redeploy = useRedeploy(ctx.projectId, ctx.environment.id)
   const cancel = useCancelDeployment(ctx.projectId, ctx.environment.id)
@@ -234,7 +235,7 @@ const statusWord: Record<string, { text: string; className: string } | undefined
 const PAGE = 30
 
 /** The deployments as a timeline: grouped by day, newest first, the exceptions in words. */
-export function DeploymentsTab({ ctx, onOpen }: { ctx: ServicePanelContext; onOpen: (id: string) => void }) {
+export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (id: string) => void }) {
   const { service } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const actions = useDeploymentActions(ctx)
@@ -423,7 +424,7 @@ export function DeploymentSheet({
   deploymentId,
   onClose,
 }: {
-  ctx: ServicePanelContext
+  ctx: ServiceContext
   deploymentId: string
   onClose: () => void
 }) {
@@ -436,16 +437,6 @@ export function DeploymentSheet({
   const [tab, setTab] = useState<SheetTab | null>(null)
   const current = tab ?? defaultTab(d)
   const src = d ? sourceOf(d) : null
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('[role="alertdialog"],[data-radix-popper-content-wrapper]')) return
-      e.stopImmediatePropagation()
-      onClose()
-    }
-    window.addEventListener('keydown', onKey, { capture: true })
-    return () => window.removeEventListener('keydown', onKey, { capture: true })
-  }, [onClose])
 
   const buildFinishedAt = d?.buildFinishedAt
   const buildStartedAt = d?.buildStartedAt
@@ -473,43 +464,16 @@ export function DeploymentSheet({
             : ''
 
   return (
-    <>
-      <div className="absolute inset-0 z-20 bg-black/25 animate-fade-in" onClick={onClose} aria-hidden />
-      <section
-        role="dialog"
-        aria-label="Deployment"
-        className="absolute inset-y-0 right-0 left-6 z-30 flex flex-col overflow-hidden rounded-panel bg-surface shadow-[-24px_0_60px_-24px_rgb(0_0_0/0.55),0_0_0_0.5px_var(--border-strong)] animate-slide-in"
-      >
-        <header className="flex items-center gap-3 px-6 pt-5 pb-4">
-          <IconButton label="Back to deployments" onClick={onClose}>
-            <ArrowLeft className="size-4" />
-          </IconButton>
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <h2 className="truncate text-title font-bold tracking-tight">
-                {ctx.node.service.name}
-                {src?.sha && <span className="ml-2 font-mono text-subtitle font-medium text-fg-muted">{src.sha}</span>}
-              </h2>
-              {d && <StatusPill status={d.status} />}
-            </div>
-            {d && (
-              <p className="mt-0.5 text-caption text-fg-muted" title={absoluteTime(d.createdAt)}>
-                {absoluteTime(d.createdAt)} · {triggerName(d.trigger)}
-              </p>
-            )}
-            {d?.changeMessage && <p className="mt-1 text-body break-words text-fg">“{d.changeMessage}”</p>}
-          </div>
-          {d && <DeploymentMenu d={d} isLive={isLive} actions={actions} />}
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg"
-          >
-            <X className="size-3.5" />
-          </button>
-        </header>
-
+    <Closer
+      onClose={onClose}
+      title={
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="truncate">{src?.title ?? 'Deployment'}</span>
+          {d && <StatusPill status={d.status} />}
+        </span>
+      }
+      aside={d && <DeploymentMenu d={d} isLive={isLive} actions={actions} />}
+    >
         <TabsRoot value={current} onValueChange={(v) => setTab(v as SheetTab)} className="flex min-h-0 flex-1 flex-col">
           <RT.List aria-label="Deployment sections" className="flex items-end gap-6 border-b border-border px-4 sm:px-7">
             {(
@@ -550,8 +514,7 @@ export function DeploymentSheet({
             </TabsContent>
           </div>
         </TabsRoot>
-      </section>
-    </>
+    </Closer>
   )
 }
 

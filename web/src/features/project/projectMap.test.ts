@@ -17,8 +17,8 @@ it('turns twice, with round corners, between cards that are offset', () => {
   expect(d).not.toContain('NaN')
 })
 
-const series = (metric: 'requests' | 'cpu', values: Array<number | null>): SeriesResult => ({
-  metric,
+const series = (values: Array<number | null>): SeriesResult => ({
+  metric: 'requests',
   since: '',
   step: '1m0s',
   times: [],
@@ -26,13 +26,11 @@ const series = (metric: 'requests' | 'cpu', values: Array<number | null>): Serie
   series: [{ id: 'a', name: 'a', values }],
 })
 
-it('shows requests where a service answers any, without the minute still running', () => {
-  const p = pulses(series('requests', [30, 30, 30, 30, 30, 2]), series('cpu', [0.1, 0.1])).get('a')
-  expect(p).toMatchObject({ kind: 'requests', now: '30/min' })
-  expect(p?.values).toHaveLength(5)
+it('shows the requests of the last hour without the minute still running', () => {
+  expect(pulses(series([30, null, 30, 2])).get('a')).toEqual([30, 0, 30])
 })
 
-it('falls back to CPU, and says nothing of a service without samples', () => {
-  expect(pulses(series('requests', [0, 0, 0]), series('cpu', [0.02, 0.02, 0.02])).get('a')).toMatchObject({ kind: 'cpu', now: '0.02 vCPU' })
-  expect(pulses(series('requests', [0, 0]), series('cpu', [null, null])).size).toBe(0)
+it('says nothing of a service that answered none', () => {
+  expect(pulses(series([0, 0, null, 5])).size).toBe(0)
+  expect(pulses(undefined).size).toBe(0)
 })

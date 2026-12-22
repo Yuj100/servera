@@ -1,0 +1,20 @@
+import { cn } from '@/lib/cn'
+
+/** What a link in Places looks like. */
+export const placeLink = (current: boolean) => ({
+  // The router marks links it takes for current by itself; only the exact address may count.
+  activeOptions: { exact: true, includeSearch: true, explicitUndefined: true },
+  'aria-current': current ? ('page' as const) : undefined,
+  className: cn(
+    'flex h-9 shrink-0 items-center rounded-full px-3 text-body font-medium whitespace-nowrap transition-colors max-md:px-2 max-md:text-caption',
+    current ? 'text-fg' : 'text-fg-muted hover:text-fg',
+  ),
+})
+
+const crumb = 'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-lead transition-colors hover:bg-surface-2'
+/** A name in the path that leads back to it. */
+export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-md:hidden')
+/** The name of what is open; pressing it shows what else is here. */
+export const pathMenu = cn(crumb, 'font-semibold data-[state=open]:bg-surface-2')
+/** The same without anything to press: nothing else is here. */
+export const pathName = 'inline-flex h-9 min-w-0 items-center gap-1.5 px-2.5 text-lead font-semibold'

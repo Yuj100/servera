@@ -13,7 +13,7 @@ import { keys, useDatabaseAction, usePutConfig } from '@/lib/queries'
 import type { Backup, BackupConfig, RecoveryInfo } from '@/lib/types'
 import { normalize } from './normalize'
 import { PointInTimePicker } from './PointInTimePicker'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 /** How far back point-in-time recovery can reach (ADR 0047). */
 const WINDOWS = [1, 3, 7, 14, 30]
@@ -31,7 +31,7 @@ export function PitrCard({
   takingRestorePoint,
   onTakeRestorePoint,
 }: {
-  ctx: ServicePanelContext
+  ctx: ServiceContext
   recovery: RecoveryInfo | undefined
   recoveryError: unknown
   /** Postgres: the newest base backup, the restore point recovery starts from. */
@@ -163,7 +163,7 @@ export function PitrCard({
 }
 
 /** One quiet line of facts: the window, the archive's size, the restore points, off-site shipping. */
-function PgFacts({ ctx, recovery, latestBase }: { ctx: ServicePanelContext; recovery: RecoveryInfo; latestBase?: Backup }) {
+function PgFacts({ ctx, recovery, latestBase }: { ctx: ServiceContext; recovery: RecoveryInfo; latestBase?: Backup }) {
   const { save, pending } = useSavePitr(ctx)
   const days = recovery.pitrDays ?? 7
   const size = recovery.walShipping?.archiveBytes
@@ -245,7 +245,7 @@ function Fact({ children }: { children: ReactNode }) {
 }
 
 /** MySQL and MariaDB before recovery is ready: the binary log's state, and turning it on for MariaDB. */
-function MySQLLogState({ ctx, recovery }: { ctx: ServicePanelContext; recovery: RecoveryInfo }) {
+function MySQLLogState({ ctx, recovery }: { ctx: ServiceContext; recovery: RecoveryInfo }) {
   const { service } = ctx.node
   const staged = service.template === 'mariadb' && /--log-bin/.test(ctx.node.config.deploy.startCommand ?? '')
   const enable = useDatabaseAction(service.id, ctx.environment.id, (r) => {
@@ -268,7 +268,7 @@ function MySQLLogState({ ctx, recovery }: { ctx: ServicePanelContext; recovery: 
 }
 
 /** Saves a Postgres database's point-in-time recovery settings (ADR 0047). */
-function useSavePitr(ctx: ServicePanelContext) {
+function useSavePitr(ctx: ServiceContext) {
   const { service, config } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()
@@ -285,7 +285,7 @@ function useSavePitr(ctx: ServicePanelContext) {
   return { save, pending: put.isPending }
 }
 
-function TurnOffPitr({ ctx, recovery }: { ctx: ServicePanelContext; recovery: RecoveryInfo }) {
+function TurnOffPitr({ ctx, recovery }: { ctx: ServiceContext; recovery: RecoveryInfo }) {
   const { save, pending } = useSavePitr(ctx)
   const [open, setOpen] = useState(false)
   const size = recovery.walShipping?.archiveBytes
@@ -308,7 +308,7 @@ function TurnOffPitr({ ctx, recovery }: { ctx: ServicePanelContext; recovery: Re
   )
 }
 
-function TurnOnPitr({ ctx }: { ctx: ServicePanelContext }) {
+function TurnOnPitr({ ctx }: { ctx: ServiceContext }) {
   const { save, pending } = useSavePitr(ctx)
   return (
     <Tooltip content="Restarts the database with its next deploy">

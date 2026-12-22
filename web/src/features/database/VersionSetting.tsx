@@ -18,7 +18,7 @@ import { keys, useIsAdmin } from '@/lib/queries'
 import type { DBRebuild, PGVersionInfo } from '@/lib/types'
 import { Setting } from '../service/settings/primitives'
 import { SupportRow } from './SupportRow'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 
 const STEPS: Array<{ step: DBRebuild['step']; title: string }> = [
   { step: 'read-only', title: 'Pause writes' },
@@ -31,7 +31,7 @@ const STEPS: Array<{ step: DBRebuild['step']; title: string }> = [
  * What PostgreSQL a database runs (ADR 0027): its version, image and sorting, and the rebuild that
  * moves it to another image, major or collation, verified, with Roll Back until it is finished.
  */
-export function VersionSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

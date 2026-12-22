@@ -28,7 +28,7 @@ export function MenuContent({
         collisionPadding={8}
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
-          'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-card bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
+          'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
           'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}
@@ -60,8 +60,8 @@ export function MenuItem({
       disabled={disabled}
       onSelect={onSelect}
       className={cn(
-        'flex cursor-default items-center gap-2 rounded-lg px-2 text-body outline-none select-none',
-        hint ? 'min-h-8 py-1.5 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-8',
+        'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none',
+        hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-9',
         'data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
         danger ? 'text-danger [&_.menu-icon]:text-danger data-[highlighted]:bg-danger-soft' : 'text-fg',
       )}

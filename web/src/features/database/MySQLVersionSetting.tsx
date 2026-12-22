@@ -9,7 +9,7 @@ import { api, errorMessage } from '@/lib/api'
 import { keys, useIsAdmin } from '@/lib/queries'
 import { Setting } from '../service/settings/primitives'
 import { SupportRow } from './SupportRow'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 
 const NAME = { mysql: 'MySQL', mariadb: 'MariaDB' } as const
 
@@ -18,7 +18,7 @@ const NAME = { mysql: 'MySQL', mariadb: 'MariaDB' } as const
  * one way, applied with a deploy that backs the database up first and refuses an image that cannot
  * open the data.
  */
-export function MySQLVersionSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function MySQLVersionSetting({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

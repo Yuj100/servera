@@ -38,7 +38,7 @@
   --danger-soft: rgb(255 69 58 / 0.14);
   --info: #a1a1a6;
   --info-soft: rgb(255 255 255 / 0.08);
-  --canvas-dot: rgb(255 255 255 / 0.11);
+  --canvas-dot: rgb(255 255 255 / 0.1);
   --edge: rgb(255 255 255 / 0.32);
   /* Chart series, in this fixed order (validated for colour-blind separation, dataviz skill). */
   --series-1: #338ced;
@@ -58,6 +58,7 @@
   --material: rgb(22 22 23 / 0.72);
   --segment: #3a3a3c;
   --field: #1c1c1e;
+  --card-shade: rgb(0 0 0 / 0.8);
   --shadow-sm: 0 1px 1px rgb(0 0 0 / 0.5);
   --shadow-md: 0 12px 32px -8px rgb(0 0 0 / 0.7);
   --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.8);
@@ -112,7 +113,8 @@
   --overlay: rgb(0 0 0 / 0.36);
   --material: rgb(246 246 248 / 0.78);
   --segment: #ffffff;
-  --field: #ffffff;
+  --field: #f5f5f7;
+  --card-shade: rgb(0 0 0 / 0.2);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
   --shadow-md: 0 12px 32px -8px rgb(0 0 0 / 0.18);
   --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.22);
@@ -155,6 +157,9 @@
   --color-overlay: var(--overlay);
   /* Three shadows (docs/design/experience.md, "Surfaces"): a control on its ground; menus, popovers
      and toasts; dialogs, the panel and the palette. Each floats with a hairline around it. */
+  /* A card on the map: enough to stand on the dots, a little more when it can be pressed. */
+  --shadow-card: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px var(--card-shade);
+  --shadow-card-hover: 0 0 0 1px var(--border-strong), 0 2px 4px rgb(0 0 0 / 0.05), 0 16px 36px -14px var(--card-shade);
   --shadow-raised: 0 0 0 1px var(--border), var(--shadow-sm);
   --shadow-float: 0 0 0 1px var(--border-strong), var(--shadow-md);
   --shadow-sheet: 0 0 0 1px var(--border-strong), var(--shadow-lg);
@@ -164,20 +169,21 @@
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
   /* The type scale and corner radii (#85; web/README.md, "Type and corners"). A text step has no
      line height of its own, as text-[13px] had none: a block keeps its parent's. */
-  --text-micro: 11px;
-  --text-caption: 12px;
-  --text-body: 13px;
-  --text-lead: 14px;
-  --text-subtitle: 15px;
-  --text-title: 18px;
-  --text-heading: 22px;
-  --text-display: 28px;
-  --text-hero: 40px;
-  --radius-xs: 6px;
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-panel: 18px;
-  --radius-dialog: 24px;
+  --text-micro: 12px;
+  --text-caption: 13px;
+  --text-body: 14px;
+  --text-lead: 15px;
+  --text-subtitle: 16px;
+  --text-title: 20px;
+  --text-heading: 28px;
+  --text-display: 40px;
+  --text-hero: 56px;
+  --radius-xs: 8px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-menu: 16px;
+  --radius-panel: 24px;
+  --radius-dialog: 28px;
   /* Motion (docs/design/experience.md, "Motion"): one curve in, one out, five times. What appears
      also leaves, faster than it came. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -202,6 +208,7 @@
   --animate-scale-out: scale-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-slide-in: slide-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-slide-out: slide-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-closer: closer 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-confetti: confetti 900ms cubic-bezier(0.16, 0.8, 0.3, 1) forwards;
   --animate-check-draw: check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -349,6 +356,10 @@
     opacity: 0;
   }
 }
+/* One step closer: what opens over a page comes toward you. */
+@keyframes closer {
+  from { transform: scale(0.985); opacity: 0; }
+}
 @keyframes rise {
   from { transform: translateY(6px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
@@ -362,6 +373,15 @@
   /* The app fills the visible screen, not the one behind the browser's bars: on a phone the
      address bar comes and goes, and a folding phone changes size while it is open, so the layout
      follows the dynamic viewport and never scrolls sideways (ADR 0049). */
+  /* What the end of a page clears: air, and on a phone the places that float there. */
+  :root {
+    --foot: 96px;
+  }
+  @media (max-width: 47.99rem) {
+    :root {
+      --foot: calc(88px + env(safe-area-inset-bottom));
+    }
+  }
   #root {
     height: 100dvh;
     overflow-x: clip;
@@ -440,7 +460,7 @@
   content: '';
   position: absolute;
   inset: -2px;
-  border-radius: 18px;
+  border-radius: 22px;
   padding: 2px;
   background: conic-gradient(from var(--ring-angle), transparent 0deg, var(--warning) 70deg, transparent 150deg, transparent 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -502,8 +522,8 @@
   outline: none;
 }
 .react-flow__node:focus-visible > div {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
 }
 
 .select-chevron {
@@ -577,7 +597,7 @@ html:active-view-transition-type(project-open, project-close) {
     animation-duration: 440ms;
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     overflow: clip;
-    border-radius: 18px;
+    border-radius: var(--radius-card);
   }
   &::view-transition-image-pair(project-stage) {
     isolation: isolate;

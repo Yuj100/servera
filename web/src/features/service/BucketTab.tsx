@@ -12,10 +12,10 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { bytes, count, pluralize, relativeTime } from '@/lib/format'
 import { keys, useDeploy } from '@/lib/queries'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 /** S3 bucket of a bucket service in the current environment: endpoint, usage and credentials. */
-export function BucketTab({ ctx }: { ctx: ServicePanelContext }) {
+export function BucketTab({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

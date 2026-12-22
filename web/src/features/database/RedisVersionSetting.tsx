@@ -8,7 +8,7 @@ import { api, errorMessage } from "@/lib/api";
 import { keys, useIsAdmin } from "@/lib/queries";
 import { Setting } from "../service/settings/primitives";
 import { SupportRow } from "./SupportRow";
-import type { ServicePanelContext } from "../service/ServicePanel";
+import type { ServiceContext } from "../service/ServicePage";
 
 const MODULES: Record<string, string> = {
   json: "JSON",
@@ -21,7 +21,7 @@ const MODULES: Record<string, string> = {
  * What a Redis database runs (ADR 0027): Valkey's version, its image and the modules it loads, and
  * the move to Valkey's bundle (JSON, Search, Bloom filters), checked against the data at deploy.
  */
-export function RedisVersionSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function RedisVersionSetting({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node;
   const envId = ctx.environment.id;
   const qc = useQueryClient();

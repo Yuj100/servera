@@ -29,6 +29,12 @@ export function projectPane(name: string | undefined): ProjectPane {
   return old[name ?? ''] ?? 'general'
 }
 
+/** A place in the bar: its word, and where it is. */
+export interface Place<T extends string> {
+  id: T
+  label: string
+}
+
 export const SERVICE_TABS = ['overview', 'code', 'data', 'deployments', 'files', 'backups', 'logs', 'variables', 'settings'] as const
 export type ServiceTab = (typeof SERVICE_TABS)[number]
 
@@ -37,3 +43,40 @@ export function serviceTab(name: unknown): ServiceTab | undefined {
   if (typeof name !== 'string') return undefined
   return SERVICE_TABS.includes(name as ServiceTab) ? (name as ServiceTab) : old[name]
 }
+
+const place = (id: ServiceTab, label: string): Place<ServiceTab> => ({ id, label })
+
+/** The places of a service, by what it is: the first one always answers "is it all right?". */
+export function servicePlaces(service: { kind: string; standbyOf?: string | null }, isFunction: boolean): Place<ServiceTab>[] {
+  const overview = place('overview', 'Overview')
+  const settings = place('settings', 'Settings')
+  if (service.kind === 'bucket') return [overview, place('files', 'Files'), settings]
+  if (service.kind === 'database') {
+    return [
+      overview,
+      place('data', 'Data'),
+      // A standby's backups are its database's (ADR 0032).
+      ...(service.standbyOf ? [] : [place('backups', 'Backups')]),
+      place('logs', 'Logs'),
+      settings,
+    ]
+  }
+  return [
+    overview,
+    // A function's files (ADR 0067), next to whether it runs.
+    ...(isFunction ? [place('code', 'Code')] : []),
+    place('deployments', 'Deployments'),
+    place('logs', 'Logs'),
+    place('variables', 'Variables'),
+    settings,
+  ]
+}
+
+/** The places of a volume. A database's is backed up as the database, in its own Backups. */
+export function volumePlaces(ofDatabase: boolean): Place<ServiceTab>[] {
+  return [place('overview', 'Usage'), ...(ofDatabase ? [] : [place('backups', 'Backups')]), place('settings', 'Settings')]
+}
+
+/** The place an address asks for, or the first one when this thing has no such place. */
+export const openPlace = (places: Place<ServiceTab>[], tab: ServiceTab | undefined): ServiceTab =>
+  places.some((p) => p.id === tab) ? tab! : places[0].id

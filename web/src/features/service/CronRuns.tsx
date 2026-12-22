@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn'
 import { absoluteTime, duration, relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { CronRun } from '@/lib/types'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 const tone: Record<string, string> = {
   succeeded: 'bg-success',
@@ -19,7 +19,7 @@ const tone: Record<string, string> = {
  * A cron service's runs (ADR 0055): how each started and ended, newest first, with when the next is
  * due. A run folds out the end of its output.
  */
-export function CronRuns({ ctx }: { ctx: ServicePanelContext }) {
+export function CronRuns({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const q = useQuery({

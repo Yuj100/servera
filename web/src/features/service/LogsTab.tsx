@@ -12,7 +12,7 @@ import { clockTime } from '@/lib/format'
 import { useRuntimeLogs } from '@/lib/logStreams'
 import { keys } from '@/lib/queries'
 import { LogViewer } from './LogViewer'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 type View = 'output' | 'http'
 
@@ -20,7 +20,7 @@ type View = 'output' | 'http'
  * What the service says (its output, from the log store, ADR 0020) and what it is asked (HTTP
  * requests through the edge). The full search across services is the project's Logs page.
  */
-export function LogsTab({ ctx }: { ctx: ServicePanelContext }) {
+export function LogsTab({ ctx }: { ctx: ServiceContext }) {
   const [view, setView] = useState<View>('output')
   const hasHTTP = ctx.node.service.kind !== 'database' && ctx.node.domains.length > 0
   const serviceQuery = `@service:${/\s/.test(ctx.node.service.name) ? `"${ctx.node.service.name}"` : ctx.node.service.name}`
@@ -72,7 +72,7 @@ export function LogsTab({ ctx }: { ctx: ServicePanelContext }) {
   )
 }
 
-function OutputLog({ ctx, lead, trail }: { ctx: ServicePanelContext; lead: ReactNode; trail: ReactNode }) {
+function OutputLog({ ctx, lead, trail }: { ctx: ServiceContext; lead: ReactNode; trail: ReactNode }) {
   const { service, deployment } = ctx.node
   const [paused, setPaused] = useState(false)
   // The stream starts over when a new deployment comes up, so its first lines show at once.
@@ -139,7 +139,7 @@ function OutputLog({ ctx, lead, trail }: { ctx: ServicePanelContext; lead: React
 
 const statusTone = (s: number) => (s >= 500 ? 'text-danger' : s >= 400 ? 'text-warning' : 'text-success')
 
-function HTTPLog({ ctx, lead, trail }: { ctx: ServicePanelContext; lead: ReactNode; trail: ReactNode }) {
+function HTTPLog({ ctx, lead, trail }: { ctx: ServiceContext; lead: ReactNode; trail: ReactNode }) {
   const { service } = ctx.node
   const [filter, setFilter] = useState('')
   const q = useQuery({

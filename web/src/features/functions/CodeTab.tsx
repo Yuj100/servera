@@ -14,7 +14,7 @@ import { cn } from '@/lib/cn'
 import { modKey } from '@/lib/platform'
 import { keys, useVariables } from '@/lib/queries'
 import type { CodeFile } from '@/lib/types'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 import { TestPanel } from './TestPanel'
 
 // CodeMirror is loaded only when the tab opens, so the dashboard's first load does not grow.
@@ -28,7 +28,7 @@ const RUNTIME_NAMES: Record<string, string> = { bun: 'Bun', node: 'Node', python
  * the environment's config and deploys the function at once; what has not been deployed yet is
  * marked on its file.
  */
-export function CodeTab({ ctx }: { ctx: ServicePanelContext }) {
+export function CodeTab({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

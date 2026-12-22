@@ -19,7 +19,7 @@ import { backupStatusInfo } from '@/lib/status'
 import type { Backup } from '@/lib/types'
 import { DrillsCard } from './DrillsCard'
 import { PitrCard } from './PitrCard'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 // What Import data from URL shows per database: the source URL's shape and the variable that holds it
 // on Railway.
@@ -36,7 +36,7 @@ const IMPORT_SOURCES: Record<string, ImportSource | undefined> = {
   redis: { placeholder: 'redis://default:password@host:port', railwayVariable: 'REDIS_PUBLIC_URL' },
 }
 
-export function BackupsTab({ ctx }: { ctx: ServicePanelContext }) {
+export function BackupsTab({ ctx }: { ctx: ServiceContext }) {
   const { service, config } = ctx.node
   const envId = ctx.environment.id
   // When a backup was requested; polling continues until it shows up as finished.
@@ -214,7 +214,7 @@ function OffsiteIcon({ backup: b }: { backup: Backup }) {
   )
 }
 
-function ImportDataSection({ ctx, onDone }: { ctx: ServicePanelContext; onDone: () => void }) {
+function ImportDataSection({ ctx, onDone }: { ctx: ServiceContext; onDone: () => void }) {
   const { service } = ctx.node
   const source = IMPORT_SOURCES[service.template]
   const [url, setUrl] = useState('')

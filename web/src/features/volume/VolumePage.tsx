@@ -1,17 +1,16 @@
-import * as RT from '@radix-ui/react-tabs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, FolderInput, HardDrive, Info, Server, Trash2, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { FolderInput, HardDrive, Info, Server, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Page } from '@/components/Page'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { TabsContent, TabsRoot } from '@/components/ui/Tabs'
 import { api, errorMessage } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { cn } from '@/lib/cn'
 import { bytes, relativeTime } from '@/lib/format'
-import { isTypingTarget, overlayOpen } from '@/lib/platform'
+import { openPlace, volumePlaces, type ServiceTab } from '@/lib/places'
 import { keys, useIsAdmin, useNodes } from '@/lib/queries'
 import type { CanvasService, Environment, Volume } from '@/lib/types'
 import { TimeChart } from '../observability/TimeChart'
@@ -29,16 +28,17 @@ const RANGES = [
 ] as const
 
 /**
- * A volume in a sheet of its own, opened from the strip under its service's card: how full it has
+ * A volume, up close, opened from the strip under its service's card: how full it has
  * been, where it is mounted and on which server, and what can be done with it. A volume shares its
  * server's disk (there is no size of its own to set): the disk's free space is what it can grow
  * into.
  */
-export function VolumePanel({
+export function VolumePage({
   projectId,
   environment,
   node,
   volume,
+  tab,
   onClose,
   onOpenService,
 }: {
@@ -46,10 +46,10 @@ export function VolumePanel({
   environment: Environment
   node: CanvasService
   volume: Volume
+  tab: ServiceTab | undefined
   onClose: () => void
   onOpenService: () => void
 }) {
-  const [tab, setTab] = useState<'metrics' | 'backups' | 'settings'>('metrics')
   // A database's volume is backed up as the database (dumps, base backups), in its own Backups tab.
   const isDatabase = node.service.kind === 'database'
   const nodes = useNodes(30_000)
@@ -57,78 +57,17 @@ export function VolumePanel({
   const capacity = server && 'capacity' in server ? server.capacity : undefined
   const multi = (nodes.data?.length ?? 0) > 1
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
+  const place = openPlace(volumePlaces(isDatabase), tab)
   return (
-    <aside
-      aria-label={`${volume.name} volume`}
-      data-inspector
-      className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-surface animate-slide-in sm:inset-3 sm:rounded-panel sm:shadow-[0_30px_80px_-20px_rgb(0_0_0/0.45),0_0_0_0.5px_var(--border-strong)] lg:left-auto lg:w-[clamp(560px,58vw,1040px)]"
-    >
-      <header className="flex items-center gap-3 px-4 pt-4 pb-3 sm:gap-3.5 sm:px-7 sm:pt-6 sm:pb-4">
-        <HardDrive className="size-10 shrink-0 stroke-[1.5] text-fg" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-heading leading-tight font-bold tracking-tight">{volume.name}</h2>
-          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body text-fg-muted">
-            <span className="shrink-0">Volume of</span>
-            <button type="button" onClick={onOpenService} className="inline-flex min-w-0 items-center gap-0.5 text-fg hover:underline">
-              <span className="truncate">{node.service.name}</span>
-              <ArrowUpRight className="size-3 shrink-0 text-fg-muted" />
-            </button>
-            {multi && server && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="truncate">on {server.name}</span>
-              </>
-            )}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label="Close (Esc)"
-          onClick={onClose}
-          className="-mr-1.5 inline-flex size-9 shrink-0 items-center justify-center text-fg-muted transition-colors hover:text-fg"
-        >
-          <X className="size-6 stroke-[1.75]" />
-        </button>
-      </header>
-      <TabsRoot value={tab} onValueChange={(v) => setTab(v as 'metrics' | 'backups' | 'settings')} className="flex min-h-0 flex-1 flex-col">
-        <RT.List aria-label="Volume sections" className="flex items-end gap-6 border-b border-border px-4 sm:px-7">
-          {(isDatabase ? (['metrics', 'settings'] as const) : (['metrics', 'backups', 'settings'] as const)).map((t) => (
-            <RT.Trigger
-              key={t}
-              value={t}
-              className={cn(
-                'relative flex h-11 items-center text-lead font-medium text-fg-muted capitalize transition-colors hover:text-fg',
-                'after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:bg-transparent after:transition-colors',
-                'data-[state=active]:text-fg data-[state=active]:after:bg-fg',
-              )}
-            >
-              {t}
-            </RT.Trigger>
-          ))}
-        </RT.List>
-        <div className="relative min-h-0 flex-1 overflow-hidden">
-          <TabsContent value="metrics" className="h-full overflow-y-auto focus:outline-none">
-            <VolumeMetrics projectId={projectId} environment={environment} node={node} volume={volume} free={capacity?.diskFree} total={capacity?.diskBytes} serverName={server?.name} />
-          </TabsContent>
-          {!isDatabase && (
-            <TabsContent value="backups" className="h-full overflow-y-auto focus:outline-none">
-              <VolumeBackups environment={environment} node={node} volume={volume} />
-            </TabsContent>
-          )}
-          <TabsContent value="settings" className="h-full overflow-y-auto focus:outline-none">
-            <VolumeSettings environment={environment} node={node} volume={volume} serverName={server?.name} free={capacity?.diskFree} total={capacity?.diskBytes} multi={multi} onDeleted={onClose} onOpenService={onOpenService} />
-          </TabsContent>
-        </div>
-      </TabsRoot>
-    </aside>
+    <Page>
+      {place === 'backups' ? (
+        <VolumeBackups environment={environment} node={node} volume={volume} />
+      ) : place === 'settings' ? (
+        <VolumeSettings environment={environment} node={node} volume={volume} serverName={server?.name} free={capacity?.diskFree} total={capacity?.diskBytes} multi={multi} onDeleted={onClose} onOpenService={onOpenService} />
+      ) : (
+        <VolumeMetrics projectId={projectId} environment={environment} node={node} volume={volume} free={capacity?.diskFree} total={capacity?.diskBytes} serverName={server?.name} />
+      )}
+    </Page>
   )
 }
 
@@ -161,7 +100,7 @@ function VolumeMetrics({
   const first = values.find((v) => v != null)
   const growth = first != null && latest != null ? latest - first : undefined
   return (
-    <div className="flex flex-col gap-5 px-4 sm:px-7 py-6">
+    <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
         <h3 className="text-body font-semibold text-fg-muted">Usage</h3>
         <div className="inline-flex h-7 items-center rounded-control bg-surface-2 p-0.5" role="radiogroup" aria-label="Time range">
@@ -278,8 +217,8 @@ function VolumeSettings({
     },
   })
   return (
-    <div className="px-8 pt-8 pb-6">
-      <div className="max-w-[720px]">
+    <div>
+      <div>
         <SettingsSection id="mount" title="Mount" icon={<FolderInput />}>
           <Setting title="Mount path" description={`Where ${service.name} sees this volume. Set when the volume was created.`}>
             <div className="flex items-center gap-3.5 rounded-card bg-surface-2/60 px-4 py-3">

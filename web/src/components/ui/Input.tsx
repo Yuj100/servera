@@ -2,21 +2,21 @@ import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAt
 import { cn } from '@/lib/cn'
 
 const field =
-  'w-full rounded-control border-0 bg-[var(--field)] px-3 text-body text-fg placeholder:text-fg-subtle ' +
-  'shadow-[inset_0_0_0_1px_var(--border-strong)] transition-shadow focus:outline-none focus-visible:outline-none ' +
-  'focus:shadow-[inset_0_0_0_1px_var(--fg-subtle),0_0_0_4px_var(--accent-soft)] disabled:opacity-60 ' +
-  'aria-[invalid=true]:shadow-[0_0_0_1px_var(--danger)]'
+  'w-full rounded-control border-0 bg-[var(--field)] px-3.5 text-body text-fg placeholder:text-fg-subtle ' +
+  'transition-[box-shadow,background-color] focus:outline-none focus-visible:outline-none ' +
+  'focus:bg-bg focus:shadow-[inset_0_0_0_1.5px_var(--fg)] disabled:opacity-60 ' +
+  'aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger)]'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
   ref,
 ) {
-  return <input ref={ref} className={cn(field, 'h-9', className)} {...rest} />
+  return <input ref={ref} className={cn(field, 'h-10', className)} {...rest} />
 })
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className, ...rest }, ref) {
-    return <textarea ref={ref} className={cn(field, 'py-2 leading-relaxed', className)} {...rest} />
+    return <textarea ref={ref} className={cn(field, 'py-2.5 leading-relaxed', className)} {...rest} />
   },
 )
 
@@ -25,7 +25,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select ref={ref} className={cn(field, 'h-9 appearance-none bg-no-repeat pr-8', 'select-chevron', className)} {...rest}>
+    <select ref={ref} className={cn(field, 'h-10 appearance-none bg-no-repeat pr-8', 'select-chevron', className)} {...rest}>
       {children}
     </select>
   )
@@ -53,11 +53,11 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-xs text-danger" role="alert">
+        <p className="text-caption text-danger" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-fg-subtle">{hint}</p>
+        <p className="text-caption text-fg-subtle">{hint}</p>
       ) : null}
     </div>
   )
@@ -86,14 +86,14 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-surface disabled:opacity-50',
-        checked ? 'bg-success' : 'bg-surface-3',
+        'relative inline-flex h-[26px] w-[44px] shrink-0 items-center rounded-full transition-colors duration-surface disabled:opacity-50',
+        checked ? 'bg-accent' : 'bg-surface-3',
       )}
     >
       <span
         className={cn(
-          'inline-block size-[18px] rounded-full bg-white shadow-[0_2px_4px_rgb(0_0_0/0.2)] transition-transform duration-surface',
-          checked ? 'translate-x-[18px]' : 'translate-x-[2px]',
+          'inline-block size-[22px] rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-[translate,background-color] duration-surface',
+          checked ? 'translate-x-5 bg-accent-fg' : 'translate-x-0.5 bg-white',
         )}
       />
     </button>

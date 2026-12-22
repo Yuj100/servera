@@ -12,6 +12,7 @@ import { pendingChanges } from '@/lib/pending'
 import { useDeployChanges, useDiscardChanges, useEnvironmentChanges } from '@/lib/queries'
 import { isInProgress } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
+import { changesPill } from './changesPill'
 import { ReviewChangesDialog } from './ReviewChangesDialog'
 
 /** The services that wait, by name: three, then how many more. */
@@ -103,7 +104,7 @@ export function PendingChangesBar({
   return (
     <div
       role="status"
-      className="pointer-events-auto flex max-w-full items-center gap-1 rounded-card bg-material py-1.5 pr-1.5 pl-3.5 shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise"
+      className={changesPill}
     >
       {/* Blue is the state, as on the cards: a dot and the button, on the canvas's own surface.
           Shared variables have the globe they have in a reference. */}

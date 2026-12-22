@@ -6,6 +6,7 @@ import { InfoTip } from '@/components/ui/InfoTip'
 import type { PendingChanges } from '@/lib/pending'
 import { useDiscardChanges, useServiceChanges } from '@/lib/queries'
 import type { ServiceChanges, VariableChange } from '@/lib/types'
+import { changesPill } from '../project/changesPill'
 import { ReviewChangesDialog } from '../project/ReviewChangesDialog'
 
 const sectionNames: Record<ServiceChanges['settings'][number], string> = {
@@ -64,7 +65,7 @@ export function ChangesBar({
   return (
     // The canvas's change bar in the panel (experience.md, "Change"): the panel's surface, blue only for
     // the state (the dot) and the way out (Deploy).
-    <div role="status" className="mx-6 mb-3 flex items-center gap-3 rounded-card bg-surface-2/60 py-1.5 pr-1.5 pl-4 text-body shadow-[inset_0_0_0_1px_var(--border)]">
+    <div role="status" className={changesPill}>
       <span className="size-2 shrink-0 rounded-full bg-change" aria-hidden />
       <button
         type="button"

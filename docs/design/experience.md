@@ -25,6 +25,10 @@ and nothing else is in the way.
 
 ## Principles
 
+**Less.** The craft is to say the most with the fewest things on screen. Every other principle
+serves this one, and it is the first question asked of any screen: *what is lost if this goes?* If
+the answer is nothing, it goes.
+
 **Clarity.** The state of everything is readable at a glance, in words, not only colours. Numbers
 come with their unit and their meaning ("18 objects", "deployed 2 hr ago").
 
@@ -45,14 +49,33 @@ everywhere.
 **Truth.** A screen never says more than was measured. "All fine" is said when it was checked, a
 chart is empty where nothing was recorded, and what cannot be read says so.
 
-### Adding something
+### Less, in rules
 
-Every page, button and sentence costs everyone who does not need it. Before one is added it answers:
+A screen is judged by what is on it, not by what it can do. Everything Servera can do stays within
+reach: in a menu, a dialog, Search, or a guide.
 
-1. Which of the four things does it help with, and for whom?
-2. Which place does it belong to? If to none, it is probably not a page.
-3. What does it take away or replace?
-4. Can it appear only when it is needed, by a fixed rule, never by guessing?
+1. **Nothing is said twice.** The name, the state, the address of a thing stand once on a screen.
+   What the bar, the tab or the row before it already said is not repeated as a title or a caption.
+2. **What is well is quiet.** A healthy thing shows its dot and no word. Words, numbers and colour
+   come when something is wrong, on its way, or waits for a person.
+3. **A number stands only where someone would act on it.** No totals beside headings, no peaks, no
+   "of 8 vCPU", no build times in a list.
+4. **A setting is its title and its control.** A line under it only where the title alone would
+   mislead someone, never to define it. There is no (i): what needs explaining is explained in the
+   dialog where it is decided, or in a guide.
+5. **A row is one line.** A second one is for a problem, or for what tells two rows apart. What can
+   be done to a row is in its menu (⋯), not a line of icons; one action may stand beside it when it
+   is what the row is for.
+6. **A heading only when there are two things to tell apart.** One list needs none.
+7. **One primary button on a page**, and none where nothing has to be done.
+8. **Empty says one line** and offers the first step.
+9. **No key hints in fields and buttons.** They are in menus, tooltips and the ? dialog.
+10. **Colour, boxes, icons and lines are cut the same way**: a line is drawn only where space alone
+    does not separate; a chart is drawn in the text's colour unless it has to tell series apart.
+
+A change that adds something to a screen takes something away from it. A new ability is a behaviour
+first (it happens by itself, or where the person already is) and a new page last. Before one is
+added it answers which of the four things it helps with, for whom, and which place it belongs to.
 
 There is no inbox. Something that needs a person is a condition in the one list; something that
 happened is a line in Activity. A third kind does not exist.
@@ -70,23 +93,23 @@ Bucket     Overview · Files · Settings
 Volume     Usage · Settings
 ```
 
-Two bars, one at home and one in a project, with the same ends:
+One bar, the same in both, a row high:
 
 ```
-Home       logo | workspace                                     Search  ● All fine  account
-           Projects  Servers  Settings
-Project    logo | project ▾ / environment ▾            Activity  Search  Add  ● All fine
+Home       logo   Projects  Servers  Settings                    search  +  ● All fine  account
+Project    logo   project ▾  environment ▾                       search  +  ● All fine
 ```
 
-- **The left end says where you are.** The logo leads to all projects. The workspace's name is a
-  menu once there is a second workspace or another person; the environment shows once there is a
-  second one.
-- **The state control ends the bar on every page**, so that it is always in the same corner. At home
-  the account stands after it; in a project the account is at the foot of the rail.
-- **Search** (⌘K) finds every project, service, page and setting, folded or not, and does what can
-  be done to them. It is called Search everywhere, never Find or Command Palette.
-- **Tabs move between places and never hold actions.** At home they are underlined words under the
-  bar; in a project they are the rail: an icon with its word under it.
+- **The left end says where you are.** The logo leads to all projects. A workspace's name stands
+  beside it, as a menu, once there is a second workspace or another person; the environment shows
+  once there is a second one.
+- **The right end is the same on every page**: Search (⌘K), Add, the state control. At home the
+  account stands after them; in a project it is at the foot of the rail.
+- **Search** finds every project, service, page and setting, folded or not, and does what can be
+  done to them. It is called Search everywhere, never Find or Command Palette.
+- **Tabs move between places and never hold actions.** At home they are words in the bar, underlined
+  where you are; in a project they are the rail: an icon with its word under it.
+- **A page has no title of its own** where the bar, the rail or the side list already names it.
 
 ### The state control
 
@@ -94,43 +117,44 @@ A dot and a few words: **All fine**, **2 need you**, **Cannot check** ([ADR
 0101](../adr/0101-one-state-one-list.md)). It replaces every other sign of attention: there is no
 bell, no triangle, no dot on a tab, no banner and no checklist.
 
-It opens the one list. A row has a dot, one sentence ("api is down"), a quiet line (why, which
-project, since when) and one button that leads to where it is fixed. Rows stand under **Broken
-now**, **Waiting for you** and **Worth doing**; only the first two are counted. **Not Now** puts a
-suggestion aside for 30 days. Without rows it shows the facts that make "All fine" true, each with a
-check: "All 14 services online", "All 6 addresses answer", "Newest backup 2 hr ago; last test
-restore passed on Sunday". A fact that is too old loses its check and says when it was last seen.
+It opens the one list. A row is a dot, one sentence ("api is down") and a quiet line (why, which
+project, since when); choosing it leads to where it is mended. What is broken comes first, then what
+waits. In a project its own rows come first. The list is the same on every page: it is about
+everything the person keeps.
 
-The list is the same on every page: it is about everything the person keeps, and each row names its
-project. In a project its own rows come first.
+When nothing needs anyone, it shows the few facts that make "All fine" true, each with a check: "All
+14 services online", "All 6 addresses answer", "Newest backup 2 hr ago; last test restore passed on
+Sunday", "Every disk has room". A fact that is too old loses its check and says when it was last
+seen. Under them stands **one** suggestion, the most useful one, with **Not Now** to put it aside for
+30 days. Suggestions never stand beside trouble.
 
 A dot is green, red (something is broken now), amber (something waits) or grey (nobody can say).
 
 ### Projects
 
-Each project is a card that shows its **map**: the canvas seen from afar, on the canvas's dots, with
-the services where they stand there and the lines between them. A project is recognised by its shape
-before its name is read. Under the map: the name, how it is in words with the one dot that carries
-colour ("5/5 online", or what is wrong: "api is down"), and when it last changed. On the map only
-trouble has a colour: a failed service is outlined in red, one that deploys in amber; a stopped one
-is faint. A card too small for a name shows the service's mark alone. Hovering a service names it
-and its state; clicking it opens that service in its project. A project's own logo shows beside its
-name; without one there is none, since the same mark on every card says nothing.
+The page is its projects, and nothing else. Each is a card that shows its **map**: the canvas seen
+from afar, on the canvas's dots, with the services where they stand there and the lines between them.
+A project is recognised by its shape before its name is read. Under the map is one line: the name,
+and at its end the one dot that carries colour, with words only when there is something to say ("api
+is down", "cms is deploying"). On the map only trouble has a colour: a failed service is outlined in
+red, one that deploys in amber; a stopped one is faint. A card too small for a name shows the
+service's mark alone. Hovering a service names it and its state; clicking it opens that service in
+its project. A project's own logo shows beside its name; without one there is none, since the same
+mark on every card says nothing.
 
 Opening a project comes closer to its map: the map grows into the canvas, its services staying where
 they are, and going back returns it to the card (`travel`, View Transitions; none with Reduced
 Motion or where the browser has none). Choosing a service is the same step once more.
 
-**New Project** stands at the right of the first row. From nine projects that row also holds a
-filter field (`/`; project, description and service names), the sort (Recent Activity, Name, Date
-Created) and a grid / list switch, both remembered. The list shows the same facts as rows. Starred
-projects stand first, under **Favorites**. A line at the foot says how many things were deleted in
-the last week and opens **Recently Deleted**.
+Starred projects stand first, then the ones that changed last. From nine projects one quiet control
+at the top right holds the rest: the order (Recent Activity, Name, Date Created) and **Show as
+List**, both remembered. There is no filter field: Search is one key away. **Recently Deleted** is a
+quiet line at the foot, only while something is in it.
 
 ### Add
 
-One list starts everything, on `/new` for a new project and in a dialog (**Add**, ⇧⌘K) in an open
-one. A field on top takes anything: a repository's link, an image's name, a Compose file, a sentence
+One list starts everything, behind the **+** of the bar (⇧⌘K): at home on `/new` for a new project,
+in a project as a dialog. A field on top takes anything: a repository's link, an image's name, a Compose file, a sentence
 for a template ("wordpress"). Under it, always in this order:
 
 Git Repository · Database · Template · Container Image · Function · Cron Job · Bucket · Compose File
@@ -145,16 +169,17 @@ a new installation is this page.
 The project's canvas: services as cards, arranged freely, on the dot grid. A project is one picture,
 seen from near and far, and a deploy is the one thing that comes alive on it.
 
-- **A card** shows the icon, the name, the address, the state and its **pulse**; everything else is
-  in the panel. The pulse is a line of the last hour and what the service does now: requests a
-  minute where it answers any ("284/min"), else its CPU ("0.04 vCPU"). It shows what is measured and
-  nothing else: a service without samples has none, and a line between services does not move for
-  traffic nobody counted. A healthy state is written in quiet grey beside its green dot. A
-  database's volume hangs under its card as a strip with the volume's name. Healthy cards have one
-  height, 120 px.
+- **A card** has the logo, the name, one line under it, and its dot. The line is the most important
+  thing to know about the service, one of these in this order: what is wrong ("Down: it ran out of
+  memory"), what it is doing ("Building · 42 s"), what waits ("2 changes"), its address. A healthy
+  service without an address has only its name. All cards have one height.
+- **The pulse** is a thin, pale line of the last hour's requests along the foot of a card that
+  answers any. It shows what is measured and nothing else, has no figure (the panel has it), and a
+  service without requests has none. A database's volume hangs under its card as a strip with its
+  size.
 - **Distance.** From three quarters of full size a card shows all of the above. Smaller, it keeps
   the logo, the name at a size that stays readable (13 px on the screen) and the dot, with a red or
-  amber edge and its word when there is something to say. Smaller still, only the logo, ringed for
+  amber edge when there is something to say. Smaller still, only the logo, ringed for
   trouble or work. The steps cross-fade and have some slack, so that nothing flickers at the edge.
 - **Connections**: a dashed, right-angled line joins a service to every service it uses, derived
   from its variables: a reference (`${{Postgres.DATABASE_URL}}`, directly or through a shared
@@ -164,57 +189,62 @@ seen from near and far, and a deploy is the one thing that comes alive on it.
 - **Choosing a service** opens its panel. The card grows a little (1.03) and moves to the middle of
   the space the panel leaves; the others shrink a little (.97) and turn grey (opacity .40, no
   colour). Closing the panel brings the canvas back to where it was, unless it was moved meanwhile.
-- **Changes** that wait for a deploy turn a card blue, with "2 changes" beside its state. A bar over
-  the canvas names them all: **Review**, **Deploy**.
+- **Changes** that wait for a deploy turn a card's line blue. A bar over the canvas counts them all:
+  **Review**, **Deploy**.
+- **The controls of the canvas** (nearer, further, all of it) are one small pill at the bottom left,
+  there while the pointer moves over the canvas. Arranging the cards is in the canvas's menu
+  (right-click) and in Search.
 
 ### The panel
 
 What is chosen on the canvas opens in a panel over its right side (radius 18, inset 12 px). Its head
-has the name, the state in words, and the actions; under it one row of underlined tabs. The first
-tab always answers "is it OK?".
+has the logo, the name, and the state in words with how long it has held ("Online · 48 min"); at its
+end **Open** (where it has an address), the menu (⋯: Redeploy, Restart, Stop, Terminal, Rename,
+Delete) and the close. Under it one row of underlined tabs.
 
-**Overview** answers four questions in order, without repeating what the head and the other tabs
-show:
+**Overview** answers two questions, and when something is wrong a third before them:
 
-1. **Is it OK?** One state word and one line of facts: how long it has been live, its replicas and
-   server, restarts, disk used. While something newer is on its way, the word is what that is doing,
-   and the line says what still serves ("v1.27 stays online until it is ready"). A failure turns
-   this into the failure card: what happened, in words a person can act on, the lines of the log
-   that show it, and the button to the very thing that mends it.
-2. **How do I reach it?** Addresses (a database: **Connect**, with its connection string and
-   variables), each with Copy.
-3. **How much does it use?** **Usage**: requests, errors and response time where it has a domain,
-   CPU and memory, each a figure with its line. One range drives them all.
-4. **What changed?** The last three deployments, and **All Deployments**.
+1. **What happened?** Only when it is down or its last deploy failed: the failure card, with the
+   reason in words a person can act on, the lines of the log that show it, and the button to the very
+   thing that mends it.
+2. **How do I reach it?** Its addresses, each with Copy (a database: its connection string and
+   **Connect**). The private address shows only where there is no public one.
+3. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its
+   figure now, and its line of the last day in the text's colour. The range is changed in Health.
 
-**Deployments** leads with the live one (green dot, Live, its commit, how long it has been live),
-work in flight above it in amber with its running time, and the rest below as a quieter list. Every
-deployment has the same menu: Redeploy, Put This One Back, Cancel, Stop. Opening one slides its
-sheet over the panel, leaving the panel's edge in view: a bar only for a failure, what was deployed
-once, and its steps with clock time and duration; **Build Logs** and **Deploy Logs** beside it. It
-opens on the tab that matters.
+Its server, replicas, image and past deployments are in Settings and Deployments; a problem with one
+of them is in the head.
 
-**Logs** is a table: time, message, and a red bar at the left of an error. The level comes from the
-line itself, never from the stream it was written to. `/` focuses the field. Apps with a domain
-switch between **Output** and **Requests**.
+**Deployments** is one list, newest first: what was deployed (the commit's subject or the image) and
+when. The live one has the green dot and "Live"; one in flight is amber with its running time; a
+failed one is red with its reason. Every row has the same menu: Redeploy, Put This One Back, Cancel,
+Stop. Opening one slides its sheet over the panel, leaving the panel's edge in view: what was
+deployed, its steps with their duration, and **Build Logs** and **Deploy Logs** beside them. Who
+deployed it and how long each part took are only there. It opens on the tab that matters.
 
-**Variables**: values are masked; a click shows one. References are chips. Each row has Copy and a
-menu.
+**Logs** is lines: time and message, without a frame or column names, with a red bar at the left of an
+error. The level comes from the line itself, never from the stream it was written to. It follows new
+lines by itself, and stops while someone reads further up. Apps with a domain switch between
+**Output** and **Requests**; downloading is in the menu.
+
+**Variables** is a list of names and values; values are masked, a click shows one, references are
+chips. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
+ones Servera provides are one folded row.
 
 **Settings** is one page of sections with a row of chips on top that follows the scroll, at every
-width. Each setting is a title, at most one line saying what it does, and its control. Settings most
-services leave alone are folded under **Advanced** at the end of their section; one that differs
-from its default always shows. Danger Zone is last, with an ordinary label and a red icon. A field
-that was changed raises one bar: **Discard · Save for Later · Deploy**.
+width. Settings most services leave alone are folded under **Advanced** at the end of their section;
+one that differs from its default always shows. Delete is last. A field that was changed raises one
+bar: **Discard · Save for Later · Deploy**.
 
 **Terminal** opens over the panel from the service's menu and from ⌘K.
 
 ### Health
 
-How the environment does over time: requests, errors, response time, CPU, memory, disk, and the
-newest errors. It draws itself from what runs there. **Edit** adds, moves and removes blocks; a
-chart can be added from a sheet with a live preview. One range drives everything, refreshing while
-Live is on ([guide](../guides/observability.md)).
+How the environment does over time: requests, response time, CPU and memory, a chart each, two by two.
+Errors come above them, only when there are any. Under them **Activity**: what changed and who
+changed it, the last few lines, then **Show More**. One range drives everything, and it is always
+live. Other charts are added, moved and removed under **Edit** in the page's menu
+([guide](../guides/observability.md)).
 
 Charts draw one line per service in a fixed colour slot (the series palette in `index.css`,
 validated for colour-blind separation), one y axis, a legend, and a crosshair listing every value.
@@ -225,20 +255,19 @@ last stands at the right end. A line has 1.5 px; the others fade while one is po
 ### Logs
 
 One stream for the environment over any range the store keeps: a search field with a small query
-language and suggestions, a histogram by level, a line's detail beside the list, live tail and
-export ([guide](../guides/logs.md)). Ordinary lines are grey, never blue.
+language and suggestions, the range, and the lines, each with its time and service. Above them a low
+histogram, grey, with errors in red. A line opens its detail beside the list; export is in the menu
+([guide](../guides/logs.md)).
 
 ### Servers
 
-With one server, Servers opens that server. With more: one line for the servers as a whole, the
-problem that matters most or that all are well ("home is offline", "hel1-b is almost full", "All 3
-servers online"), then **Add Server** beside the title and a row per server: its state when it is
-not simply online, "runs Servera", its address, and CPU, memory and disk as meters. Meters are
-neutral and turn red only past 90 %, with the figure red too. Problems come first. A server waiting
-to join is not a problem.
+With one server, Servers opens that server. With more, a row each: its name, and CPU, memory and disk
+as meters; its state only when it is not simply online. Problems come first. **Add Server** stands
+above them. Meters are neutral and turn red only past 90 %, with the figure red too.
 
-A server's page has the same form: its state, its details, usage as one chart, the services on it,
-the volumes kept there, its disks, and what can be done with it.
+A server's page is its name and address, the three meters (choosing one draws its last day), and what
+runs on it with the memory each takes, the largest first. Its system, versions, private address and
+disks are under **Details** in its menu, with what can be done with it.
 
 ### Settings
 
@@ -246,30 +275,31 @@ Seven panes in a side list, in this order. The first is open.
 
 | Pane | Holds |
 |---|---|
-| **You** | Name, picture, email, password, second step, passkeys, where you are signed in; **API Tokens** › and **Agents** › |
+| **You** | Name and picture, email, password, second step, passkeys, where you are signed in; **Agents and Tokens** › |
 | **Notifications** | The channels, and what each hears about |
-| **Backups** | The copy elsewhere, Servera's own backup, the recovery kit |
+| **Backups** | The copy elsewhere, the recovery kit, Servera's own backup |
 | **Domains** | The installation's domain, addresses for new services, Cloudflare |
-| **Sources** | Git accounts and servers, container registries |
+| **Sources** | One list of Git accounts, Git servers and container registries, with one **Add** |
 | **People** | Members and invitations, the workspace's name and picture; **Sign-In** › and **Activity Log** › |
 | **Updates** | The version, what is new, when it may update itself |
 
 A person without administrator rights sees the panes they can use. A project's settings have the
-same form: **General** (name, picture, description, Danger Zone), **Variables** (shared ones, with
-their own environment switch), **Environments** (with previews), **Access** (who may do what, and
-the project's tokens), **Webhooks**.
+same form: **General** (name, picture, Delete Project), **Variables** (shared ones), **Environments**
+(with previews), **Access** (the project's tokens), **Webhooks**.
 
-Every pane is built from the same few parts (`web/src/components/Pane.tsx`), and so are Servers and
-Agents:
+**Agents and Tokens** is one page because an agent is a token with a name: **Copy Prompt** sets up an
+agent, **Create Token** makes a key, and one list shows both with when each was last used.
 
-- **A status line** where the pane answers a question (are backups kept elsewhere, does anyone hear
-  about problems, is this version current): a dot, a sentence, a line of detail, and the one action
-  that fits.
-- **Sections**: a title (with a count and an (i) for what it is), an action of 28 px beside it.
-- **Setting rows**: a title and a line on what it does on the left, its control on the right,
-  hairlines between.
-- **Lists**: rows divided by hairlines, the state in words after its dot, the most important first;
-  a long list shows its first few and "Show 9 More".
+Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
+
+- **Setting rows**: a title on the left, its control on the right, hairlines between. A field saves
+  when it is left and says so; there is no Save button for one field.
+- **Lists**: one line a row; the state in words only when it is not well, with the reason under it.
+  A long list shows its first few and "Show 9 More".
+- **A status line** only when the pane has something to say ("Backups stay on this server only"),
+  with the one action that fits.
+- **What a pane rarely needs** (steps for a token, a matrix of workspaces, a history) is in the
+  dialog that opens from its row.
 
 Nothing sits in a card inside a card. Adding or changing something happens in a dialog; forms open
 filled with what is stored (write-only secrets stay empty, with a hint that empty keeps them).
@@ -282,7 +312,7 @@ an iPad mini, a phone turned) and the laptop (from 1024 px). The layout follows 
 changes, so opening or turning a folding phone moves nothing sideways, and the canvas fits the
 project to the new screen. Nothing zooms in when a field takes focus, and nothing scrolls sideways.
 
-On a phone the project's rail is a tab bar at the bottom, the panel takes the whole screen, sections
+On a phone the places are a tab bar at the bottom, at home as in a project, the panel takes the whole screen, sections
 of settings are a row that scrolls sideways, a setting's control goes under what it sets, tables
 keep their name and status columns and say the rest in a line, and dialogs sit near the top, as wide
 as the screen. On a tablet the laptop's structure stays, with the panel over the canvas. Without a
@@ -434,8 +464,8 @@ formatters write, differs.
 - **Errors** say what happened, then what to do, and wrap instead of being cut. Never only "Error".
 - **Empty**: what this place is for, and the first action. An empty list inside a page is one quiet
   line ("No registries").
-- **Few words.** No paragraph explains a screen. What really needs an explanation has it behind an
-  (i), in the dialog, or in a guide.
+- **Few words.** No sentence explains a screen, a section or a control that a person can see. What
+  really needs an explanation has it in the dialog where it is decided, or in a guide.
 - Say "address", not "upstream"; "email", not "e-mail".
 
 ### Numbers and times
@@ -558,7 +588,8 @@ wait.
 
 ## Accessibility
 
-Every state has a word, not only a colour. Every control has a label. Focus is always visible (a
+Every state has a word, not only a colour: what is well and shows only its dot says it on hover and
+to a screen reader, and trouble always comes with its word. Every control has a label. Focus is always visible (a
 ring in the accent colour). Contrast meets WCAG AA in both modes. Everything works from the
 keyboard: ⌘K to search, ? for shortcuts, Esc to close, 1–5 for the panel's tabs, ⌘1–⌘4 for the
 project's places in the Mac app. Text can be enlarged without anything being cut off.

@@ -35,7 +35,7 @@ export function PopoverContent({
         }}
         className={cn(
           // Never wider than the screen, so a popover on a phone stays whole (ADR 0049).
-          'z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card bg-surface shadow-float focus:outline-none',
+          'z-50 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-menu bg-surface shadow-float focus:outline-none',
           'origin-(--radix-popover-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}

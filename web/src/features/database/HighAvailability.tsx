@@ -12,7 +12,7 @@ import { bytes, relativeTime } from '@/lib/format'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { StandbyStatus, TakeoverView } from '@/lib/types'
 import { Setting } from '../service/settings/primitives'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 
 const stateWords: Record<string, { label: string; tone: string }> = {
   copying: { label: 'Copying the database', tone: 'bg-warning' },
@@ -26,7 +26,7 @@ const stateWords: Record<string, { label: string; tone: string }> = {
  * High availability for Postgres (ADR 0032): a standby on another server that follows the database,
  * and, when the database's server is lost, one confirmed click that makes the standby the database.
  */
-export function HighAvailabilitySetting({ ctx }: { ctx: ServicePanelContext }) {
+export function HighAvailabilitySetting({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

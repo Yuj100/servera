@@ -6,10 +6,10 @@ import { InfoTip } from '@/components/ui/InfoTip'
 import { api, errorMessage } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 /** Restore drills: the latest backup restored into a throwaway database and verified. */
-export function DrillsCard({ ctx, intervalDays }: { ctx: ServicePanelContext; intervalDays?: number }) {
+export function DrillsCard({ ctx, intervalDays }: { ctx: ServiceContext; intervalDays?: number }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

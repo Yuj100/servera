@@ -6,9 +6,9 @@ import { pendingChanges } from '@/lib/pending'
 import { usePatchVariables, useServiceChanges, useVariables } from '@/lib/queries'
 import type { VariablesPatch } from '@/lib/types'
 import { VariablesEditor } from '../variables/VariablesEditor'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
-export function VariablesTab({ ctx }: { ctx: ServicePanelContext }) {
+export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const q = useVariables(service.id, envId)

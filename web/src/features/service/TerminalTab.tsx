@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/ui/Spinner'
 import { cn } from '@/lib/cn'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 import type { TerminalMode, TerminalState } from './TerminalView'
 
 // xterm.js is loaded only when the tab opens, so the dashboard's first load does not grow.
@@ -15,7 +15,7 @@ const TerminalView = lazy(() => import('./TerminalView'))
  * also offers its own client (psql, mysql, valkey-cli, mongosh), which the server allows admins
  * only, as `servera connect` does.
  */
-export function TerminalTab({ ctx }: { ctx: ServicePanelContext }) {
+export function TerminalTab({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment, replicas } = ctx.node
   const isDatabase = service.kind === 'database'
   const [mode, setMode] = useState<TerminalMode>(isDatabase ? 'db' : 'shell')

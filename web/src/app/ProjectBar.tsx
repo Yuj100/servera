@@ -1,0 +1,110 @@
+import { Link, useRouterState } from '@tanstack/react-router'
+import { ChevronLeft } from 'lucide-react'
+import { openPlace, servicePlaces, volumePlaces } from '@/lib/places'
+import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import type { ProjectSearch } from './router'
+import { Bar, PathStep } from './Bar'
+import { pathLink, placeLink } from './barStyles'
+import { EnvironmentPicker, ProjectPicker, ServicePicker } from './ProjectPickers'
+import { usePageTitle } from './usePageTitle'
+
+const PLACES = { map: 'Services', logs: 'Logs', health: 'Health', settings: 'Settings' } as const
+type ProjectPlace = keyof typeof PLACES
+
+/** The bar inside a project: its places, or those of the service or volume that is open in it. */
+export function ProjectBar({ projectId }: { projectId: string }) {
+  const location = useRouterState({ select: (s) => s.location })
+  const search = location.search as ProjectSearch
+  const project = useProject(projectId)
+  const environments = project.data?.environments ?? []
+  const env = environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
+  const canvas = useCanvas(projectId, env?.id)
+  const services = canvas.data?.services ?? []
+  const name = project.data?.project.name ?? ''
+  const rest = location.pathname.split('/')[3]
+  const place: ProjectPlace = rest === 'health' || rest === 'logs' || rest === 'settings' ? rest : 'map'
+
+  const node = place === 'map' ? services.find((s) => (search.volume ? s.volumes.some((v) => v.id === search.volume) : s.service.id === search.service)) : undefined
+  const volume = node?.volumes.find((v) => v.id === search.volume)
+  const open = volume?.name ?? node?.service.name
+  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code') : []
+  const current = node ? openPlace(places, search.tab) : undefined
+  usePageTitle(open ?? (place === 'map' ? name : name && PLACES[place]), open || place !== 'map' ? name : undefined)
+
+  // The environment is part of the address only when it is not the one a project opens on.
+  const to = { params: { projectId }, search: { env: search.env } }
+  const several = environments.length > 1
+  return (
+    <Bar
+      level={volume?.id ?? node?.service.id ?? projectId}
+      label={open ?? name}
+      projectId={projectId}
+      back={
+        node && (
+          <Link to="/projects/$projectId" {...to} aria-label={`Back to ${name}`} className="flex size-9 shrink-0 items-center justify-center rounded-full md:hidden">
+            <ChevronLeft className="size-5" />
+          </Link>
+        )
+      }
+      path={
+        name && (
+          <>
+            {node ? (
+              <Link to="/projects/$projectId" {...to} className={pathLink}>
+                <span className="truncate">{name}</span>
+              </Link>
+            ) : (
+              <ProjectPicker projectId={projectId} name={name} />
+            )}
+            {/* One environment needs no name: it is the project. */}
+            {env && several && (
+              <span className={node ? 'hidden min-w-0 items-center md:flex' : 'flex min-w-0 items-center'}>
+                <PathStep />
+                <EnvironmentPicker projectId={projectId} environments={environments} current={env} />
+              </span>
+            )}
+            {node && (
+              <>
+                <span className="hidden md:inline">
+                  <PathStep />
+                </span>
+                <ServicePicker projectId={projectId} env={search.env} services={services} current={node} volume={volume} />
+              </>
+            )}
+          </>
+        )
+      }
+      places={
+        node ? (
+          places.map((p) => (
+            <Link
+              key={p.id}
+              to="/projects/$projectId"
+              params={{ projectId }}
+              search={{ env: search.env, service: search.service, volume: search.volume, tab: p.id === places[0].id ? undefined : p.id }}
+              replace
+              {...placeLink(p.id === current)}
+            >
+              {p.label}
+            </Link>
+          ))
+        ) : (
+          <>
+            <Link to="/projects/$projectId" {...to} {...placeLink(place === 'map')}>
+              {PLACES.map}
+            </Link>
+            <Link to="/projects/$projectId/logs" {...to} {...placeLink(place === 'logs')}>
+              {PLACES.logs}
+            </Link>
+            <Link to="/projects/$projectId/health" {...to} {...placeLink(place === 'health')}>
+              {PLACES.health}
+            </Link>
+            <Link to="/projects/$projectId/settings/$pane" params={{ projectId, pane: 'general' }} search={to.search} {...placeLink(place === 'settings')}>
+              {PLACES.settings}
+            </Link>
+          </>
+        )
+      }
+    />
+  )
+}

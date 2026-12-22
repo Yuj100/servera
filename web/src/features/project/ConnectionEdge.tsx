@@ -11,12 +11,8 @@ import { memo } from 'react'
 import { cn } from '@/lib/cn'
 import { anchors, type Box } from './connectionPath'
 
-/**
- * How a connection looks: quiet when nothing is selected, lit when it touches the selected or
- * hovered service, faded when it does not.
- */
-export type ConnectionState = 'idle' | 'active' | 'faded'
-export type ConnectionEdgeData = { keys: string[]; state: ConnectionState }
+/** A connection is quiet, and lit while the pointer is on a service it touches. */
+export type ConnectionEdgeData = { keys: string[]; active: boolean }
 export type ConnectionEdgeType = Edge<ConnectionEdgeData, 'connection'>
 
 /** Length and half-width of the arrowhead. */
@@ -54,15 +50,14 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
     targetX: a.tx + ex,
     targetY: a.ty + ey,
     targetPosition: a.tp as Position,
-    borderRadius: 5,
+    borderRadius: 12,
     offset: 20,
   })
-  const active = data.state === 'active'
-  const faded = data.state === 'faded'
+  const { active } = data
   const color = active ? 'var(--fg)' : 'var(--edge)'
 
   return (
-    <g className={cn('connection transition-opacity duration-panel', faded && 'opacity-[0.12]')}>
+    <g className="connection">
       <BaseEdge
         id={id}
         path={path}

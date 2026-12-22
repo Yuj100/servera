@@ -1,12 +1,13 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
+import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
 import { useLiveChanges } from '@/lib/liveChanges'
 import { isTypingTarget } from '@/lib/platform'
 import { HomeBar } from './HomeBar'
-import { ProjectLayout } from './ProjectLayout'
+import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
@@ -17,8 +18,8 @@ const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ d
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 
 /**
- * The window (experience.md, "The places"): the bar of the place that is open, its page, and the
- * layers that can be called from anywhere, one at a time.
+ * The window (experience.md, "One frame"): one bar, the page under it, and the layers that can be
+ * called from anywhere, one at a time.
  */
 export function AppShell() {
   const [layer, setLayer] = useState<Layer | null>(null)
@@ -27,6 +28,8 @@ export function AppShell() {
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
+  // A project's map fills the window and lies under the bar; every other page begins below it.
+  const map = /^\/projects\/[^/]+\/?$/.test(location.pathname)
   const environmentId = (location.search as { env?: string }).env
   useLiveChanges()
   useDeletedNews()
@@ -74,17 +77,12 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      {/* Inside a project the window belongs to the project: its own bar, rail and places. */}
-      {projectId ? (
-        <ProjectLayout projectId={projectId} />
-      ) : (
-        <div className="flex h-full flex-col bg-bg">
-          <HomeBar />
-          <main id="main" className="relative min-h-0 flex-1">
-            <Outlet />
-          </main>
-        </div>
-      )}
+      <div className="relative h-full overflow-hidden bg-bg">
+        <main id="main" className={cn('absolute inset-x-0 bottom-0', map ? 'top-0' : 'top-14')}>
+          <Outlet />
+        </main>
+        {projectId ? <ProjectBar projectId={projectId} /> : <HomeBar />}
+      </div>
       <Suspense>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
         {projectId && opened.includes('add') && <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />}

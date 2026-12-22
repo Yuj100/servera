@@ -20,7 +20,7 @@ import { keys, useDeploy, useDeployments, useNodes, useRedeploy, useTCPProxies }
 import { deploymentReason, deploymentStatusInfo, isInProgress, serviceWord } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import { sourceOf } from '@/lib/deploymentSource'
-import type { ServicePanelContext } from './ServicePanel'
+import type { ServiceContext } from './ServicePage'
 
 const RANGES = [
   { id: '1h', label: '1H', metrics: '1h', http: '1h' },
@@ -50,7 +50,7 @@ export function OverviewTab({
   onShowDeployments,
   onOpenDeployment,
 }: {
-  ctx: ServicePanelContext
+  ctx: ServiceContext
   onShowLogs: () => void
   onShowDeployments: () => void
   onOpenDeployment: (id: string) => void
@@ -86,7 +86,7 @@ function Heading({ children, aside }: { children: ReactNode; aside?: ReactNode }
 
 // ---- status -----------------------------------------------------------------------------------
 
-function StatusHero({ ctx, onShowLogs }: { ctx: ServicePanelContext; onShowLogs: () => void }) {
+function StatusHero({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
   const { service, deployment: d, domains, config, replicas } = ctx.node
   const qc = useQueryClient()
   const asleep = ctx.node.asleep && !ctx.node.next
@@ -237,7 +237,7 @@ function Row({ label, children, copy }: { label: string; children: ReactNode; co
 }
 
 /** How to reach the service and where it runs, one fact a row. */
-function Facts({ ctx }: { ctx: ServicePanelContext }) {
+function Facts({ ctx }: { ctx: ServiceContext }) {
   const { service, domains, config, deployment: d, replicas, volumes } = ctx.node
   const proxies = useTCPProxies(service.id, ctx.environment.id)
   const nodes = useNodes(30_000)
@@ -330,7 +330,7 @@ function Facts({ ctx }: { ctx: ServicePanelContext }) {
 // ---- activity ---------------------------------------------------------------------------------
 
 /** How it is doing, as numbers with a trend beside them; the Metrics view has the charts. */
-function Activity({ ctx, running }: { ctx: ServicePanelContext; running: boolean }) {
+function Activity({ ctx, running }: { ctx: ServiceContext; running: boolean }) {
   const [range, setRange] = useState<Range>(RANGES[2])
   const { service, config, domains } = ctx.node
   const envId = ctx.environment.id
@@ -536,7 +536,7 @@ function Trend({
 const replicaTone: Record<string, string> = { idle: 'bg-fg-subtle', healthy: 'bg-success', starting: 'bg-warning', exited: 'bg-fg-subtle', failed: 'bg-danger', unresponsive: 'bg-danger' }
 
 /** Only when there is something to say: several replicas, or one that is not healthy. */
-function Replicas({ ctx }: { ctx: ServicePanelContext }) {
+function Replicas({ ctx }: { ctx: ServiceContext }) {
   const nodes = useNodes(30_000)
   const replicas = replicasWithNodes(ctx.node.deployment, ctx.node.replicas ?? [], nodes.data)
   const spread = new Set(replicas.map((r) => r.node)).size > 1
@@ -582,7 +582,7 @@ function Replicas({ ctx }: { ctx: ServicePanelContext }) {
 // ---- recent deploys -----------------------------------------------------------------------------
 
 /** The last three deployments as rows: a dot for how it went, what was deployed, and when. */
-function RecentDeploys({ ctx, onOpen, onShowAll }: { ctx: ServicePanelContext; onOpen: (id: string) => void; onShowAll: () => void }) {
+function RecentDeploys({ ctx, onOpen, onShowAll }: { ctx: ServiceContext; onOpen: (id: string) => void; onShowAll: () => void }) {
   const { service } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const recent = (list.data ?? []).slice(0, 3)

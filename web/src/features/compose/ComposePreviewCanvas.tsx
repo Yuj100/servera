@@ -14,7 +14,7 @@ import { EthernetPort, Globe, HardDrive, Lock, Wrench } from 'lucide-react'
 import { memo, useEffect, useMemo } from 'react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { AttentionMark } from '@/features/service/Attention'
-import { ConnectionEdge, type ConnectionEdgeType, type ConnectionState } from '@/features/project/ConnectionEdge'
+import { ConnectionEdge, type ConnectionEdgeType } from '@/features/project/ConnectionEdge'
 import { NODE_WIDTH } from '@/features/project/canvasLayout'
 import { cn } from '@/lib/cn'
 import type { ComposePreview, ComposeService, SourceConfig } from '@/lib/types'
@@ -170,7 +170,6 @@ export function ComposePreviewCanvas({
           .filter((t): t is ComposeService => !!t)
           .map((t) => {
             const touches = !!selected && (s.name === selected || t.name === selected)
-            const state: ConnectionState = touches ? 'active' : selected ? 'faded' : 'idle'
             return {
               id: `${s.name}->${t.name}`,
               type: 'connection' as const,
@@ -180,7 +179,7 @@ export function ComposePreviewCanvas({
               focusable: false,
               zIndex: touches ? 1 : 0,
               ariaLabel: `${s.name} uses ${t.name}`,
-              data: { keys: connectionKeys(s, t), state },
+              data: { keys: connectionKeys(s, t), active: touches },
             }
           }),
       ),

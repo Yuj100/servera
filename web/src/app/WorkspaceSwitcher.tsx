@@ -1,7 +1,7 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Plus, Settings2, X } from 'lucide-react'
+import { Check, Plus, Settings2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { GitHubAccountChecklist } from '@/components/GitHubAccounts'
@@ -15,9 +15,11 @@ import { cn } from '@/lib/cn'
 import { gitConnectionsQuery, githubQuery, keys, meQuery, useIsAdmin, useProjects } from '@/lib/queries'
 import type { MyInvitation, Workspace } from '@/lib/types'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
+import { PathChevron } from './Bar'
+import { pathMenu } from './barStyles'
 
 /**
- * The workspace in the bar (ADR 0042). Someone alone in their only workspace sees its name; with a
+ * The workspace in the bar (ADR 0042). Someone alone in their only workspace sees the product's name; with a
  * second workspace, another person or an invitation it is a menu: switch, join, see who is in it.
  */
 export function WorkspaceSwitcher() {
@@ -40,12 +42,7 @@ export function WorkspaceSwitcher() {
   })
   const shared = (people.data?.members.length ?? 1) > 1
   if (workspaces.length < 2 && invitations.length === 0 && !shared) {
-    return (
-      <span className="flex min-w-0 items-center gap-2.5 text-subtitle font-semibold">
-        {current && <WorkspaceLogo workspace={current} size="sm" />}
-        <span className="truncate">{current?.name ?? 'Servera'}</span>
-      </span>
-    )
+    return <span className="px-1 text-lead font-semibold tracking-tight">Servera</span>
   }
   // Rows keep their names in line when only some workspaces have a logo.
   const anyLogo = workspaces.some((w) => w.logo)
@@ -53,16 +50,13 @@ export function WorkspaceSwitcher() {
     <>
       <DM.Root open={open} onOpenChange={setOpen}>
         <DM.Trigger
-          className={cn(
-            '-ml-1.5 flex h-9 max-w-[300px] items-center gap-2.5 rounded-control pr-2 pl-1.5 text-subtitle font-semibold outline-none transition-colors',
-            'hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/30 data-[state=open]:bg-surface-2',
-          )}
+          className={cn(pathMenu, 'max-w-[300px] outline-none')}
           aria-label={`Workspace: ${current?.name ?? 'none'}${invitations.length ? `, ${invitations.length} ${invitations.length === 1 ? 'invitation' : 'invitations'}` : ''}`}
         >
           {current && <WorkspaceLogo workspace={current} size="sm" />}
-          <span className={cn('truncate', !current?.logo && 'pl-1')}>{current?.name ?? 'Servera'}</span>
+          <span className="truncate">{current?.name ?? 'Servera'}</span>
           {invitations.length > 0 && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
-          <ChevronsUpDown className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+          <PathChevron />
         </DM.Trigger>
         <DM.Portal>
           <DM.Content

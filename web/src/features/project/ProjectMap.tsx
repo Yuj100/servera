@@ -6,14 +6,11 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 import { deploymentStatusInfo, isInProgress } from '@/lib/status'
 import type { ProjectListItem, SourceConfig } from '@/lib/types'
-import { layoutPositions, NODE_WIDTH } from './canvasLayout'
+import { CARD_HEIGHT as CARD, CARD_WITH_VOLUME as WITH_VOLUME, layoutPositions, NODE_WIDTH } from './canvasLayout'
 import { anchors, stepPath, type Box } from './connectionPath'
 
 type Preview = NonNullable<ProjectListItem['preview']>[number]
 
-/** Heights a card has on the canvas, without and with the volume under it. */
-const CARD = 126
-const WITH_VOLUME = 168
 /** Below this width a card shows its mark alone; a name would not be readable. */
 const NAMED = 64
 /** Room kept around the map, and the largest a card gets, so a single service does not fill it. */

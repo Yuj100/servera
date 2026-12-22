@@ -1,9 +1,9 @@
 import { useNavigate } from '@tanstack/react-router'
 import { FileCode2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MarkLoader } from '@/app/Logo'
-import { projectRoute } from '@/app/router'
+import { projectRoute, type ProjectSearch } from '@/app/router'
 import { useWindowActions } from '@/app/windowActions'
 import { PageError } from '@/components/ui/EmptyState'
 import { errorMessage } from '@/lib/api'
@@ -12,9 +12,10 @@ import { setCurrentWorkspace } from '@/lib/workspace'
 import type { ServiceTab } from '@/lib/places'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
-import { ServicePanel } from '../service/ServicePanel'
-import { VolumePanel } from '../volume/VolumePanel'
+import { ServicePage } from '../service/ServicePage'
+import { VolumePage } from '../volume/VolumePage'
 import { COMPOSE_HANDOFF } from '../compose/composeText'
+import { Approach } from './Approach'
 import { MigrationPanel } from './MigrationPanel'
 import { PendingChangesBar } from './PendingChangesBar'
 import { ProjectCanvas } from './ProjectCanvas'
@@ -39,31 +40,31 @@ export function ProjectPage() {
   const services = useMemo(() => canvas.data?.services ?? [], [canvas.data])
   const selected = services.find((s) => s.service.id === search.service)
   const volumeOwner = search.volume ? services.find((s) => s.volumes.some((v) => v.id === search.volume)) : undefined
-  const openVolume = volumeOwner?.volumes.find((v) => v.id === search.volume)
+  const volume = volumeOwner?.volumes.find((v) => v.id === search.volume)
 
-  const setSearch = useCallback(
-    (patch: Partial<typeof search>) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true }),
+  const envParam = search.env
+  // Coming closer is a step in the browser's history, so Back returns to the map; a change of place is not.
+  const go = useCallback(
+    (to: Partial<ProjectSearch>) => void navigate({ search: { env: envParam, ...to } }),
+    [navigate, envParam],
+  )
+  const set = useCallback(
+    (patch: Partial<ProjectSearch>, replace = true) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace }),
     [navigate],
   )
-  const selectService = useCallback(
-    (id: string | undefined, tab?: ServiceTab) =>
-      setSearch({ service: id, tab: id ? tab : undefined, deployment: undefined, volume: undefined, terminal: undefined }),
-    [setSearch],
-  )
-  const selectVolume = useCallback(
-    (id: string | undefined) => setSearch({ volume: id, service: undefined, tab: undefined, deployment: undefined }),
-    [setSearch],
-  )
+  const back = useCallback(() => go({}), [go])
+  const openService = useCallback((id: string, tab?: ServiceTab) => go({ service: id, tab }), [go])
+  const openVolume = useCallback((id: string) => go({ volume: id }), [go])
+  const stage = useRef<HTMLDivElement>(null)
+  const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && search.service && !search.volume && !isTypingTarget(e.target) && !overlayOpen()) {
-        selectService(undefined)
-      }
+      if (e.key === 'Escape' && openKey && !isTypingTarget(e.target) && !overlayOpen()) back()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [search.service, search.volume, selectService])
+  }, [openKey, back])
 
   if (project.isError) {
     return (
@@ -72,10 +73,12 @@ export function ProjectPage() {
   }
 
   return (
-    <div className="absolute inset-0 flex">
+    <div className="absolute inset-0 overflow-hidden">
       <div
-        className="relative min-w-0 flex-1"
+        ref={stage}
+        className="absolute inset-0"
         style={stageStyle()}
+        inert={!!openKey}
         onDragOver={(e) => {
           if (!env || !Array.from(e.dataTransfer.items).some((i) => i.kind === 'file')) return
           e.preventDefault()
@@ -112,22 +115,11 @@ export function ProjectPage() {
           </div>
         )}
         {env && (
-          // The left column: changes waiting for a deploy, then the move from Railway.
-          // On a phone it sits across the top, as wide as the screen.
-          <div className="pointer-events-none absolute top-3 right-3 left-3 z-30 flex flex-col items-stretch gap-2 sm:top-4 sm:right-auto sm:left-4 sm:items-start">
-            <PendingChangesBar
-              projectId={projectId}
-              environmentId={env.id}
-              services={services}
-            />
-            <MigrationPanel
-              projectId={projectId}
-              environment={env}
-              services={services}
-              onSelect={(id) => selectService(id, 'overview')}
-            />
+          <div className="pointer-events-none absolute top-16 right-3 left-3 z-20 flex flex-col items-stretch sm:right-auto sm:left-4 sm:items-start">
+            <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />
           </div>
         )}
+        {env && <PendingChangesBar projectId={projectId} environmentId={env.id} services={services} />}
         {canvas.isError ? (
           <PageError className="h-full" message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
         ) : !canvas.data || !env ? (
@@ -138,46 +130,43 @@ export function ProjectPage() {
             environmentId={env.id}
             services={services}
             connections={canvas.data?.connections ?? []}
-            selectedId={search.service ?? volumeOwner?.service.id}
-            onSelect={(id) => selectService(id, search.tab)}
-            onOpenVolume={selectVolume}
-            openVolumeId={openVolume?.id}
+            onOpen={openService}
+            onOpenVolume={openVolume}
             onCreate={add}
           />
         )}
       </div>
 
-      {selected && env && (
-        <ServicePanel
-          key={`${selected.service.id}:${env.id}`}
-          projectId={projectId}
-          environment={env}
-          node={selected}
-          allServices={services}
-          tab={search.tab ?? 'overview'}
-          onTabChange={(tab) => setSearch({ tab, deployment: undefined })}
-          terminal={!!search.terminal}
-          onTerminalChange={(terminal) => setSearch({ terminal: terminal || undefined })}
-          deploymentId={search.deployment}
-          onDeploymentChange={(id) => setSearch({ deployment: id })}
-          onClose={() => selectService(undefined)}
-          onSelectService={(id) => selectService(id, 'overview')}
-        />
-      )}
-
-      {openVolume && volumeOwner && env && (
-        <VolumePanel
-          key={openVolume.id}
-          projectId={projectId}
-          environment={env}
-          node={volumeOwner}
-          volume={openVolume}
-          onClose={() => selectVolume(undefined)}
-          onOpenService={() => selectService(volumeOwner.service.id, 'overview')}
-        />
-      )}
-
+      <Approach openKey={openKey} stage={stage}>
+        {volume && volumeOwner && env ? (
+          <VolumePage
+            key={volume.id}
+            projectId={projectId}
+            environment={env}
+            node={volumeOwner}
+            volume={volume}
+            tab={search.tab}
+            onClose={back}
+            onOpenService={() => openService(volumeOwner.service.id)}
+          />
+        ) : selected && env ? (
+          <ServicePage
+            key={`${selected.service.id}:${env.id}`}
+            projectId={projectId}
+            environment={env}
+            node={selected}
+            allServices={services}
+            tab={search.tab}
+            onTabChange={(tab) => set({ tab, deployment: undefined })}
+            terminal={!!search.terminal}
+            onTerminalChange={(terminal) => set({ terminal: terminal || undefined })}
+            deploymentId={search.deployment}
+            onDeploymentChange={(id) => set({ deployment: id }, !id)}
+            onClose={back}
+            onSelectService={openService}
+          />
+        ) : null}
+      </Approach>
     </div>
   )
 }
-

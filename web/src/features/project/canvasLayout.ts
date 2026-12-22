@@ -1,10 +1,12 @@
 import type { CanvasService } from '@/lib/types'
 
-export const NODE_WIDTH = 292
-const GRID_X = NODE_WIDTH + 48
-const GRID_Y = 210
-/** Height a card occupies for collision checks (cards are about 150–190 px tall). */
-const CARD_H = 190
+export const NODE_WIDTH = 280
+const GRID_X = NODE_WIDTH + 60
+const GRID_Y = 180
+/** Height of a card, and of one with its volume under it. */
+export const CARD_HEIGHT = 80
+export const CARD_WITH_VOLUME = 113
+const CARD_H = CARD_WITH_VOLUME
 const COLUMNS = 4
 
 

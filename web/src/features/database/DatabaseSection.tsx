@@ -14,7 +14,7 @@ import { cn } from '@/lib/cn'
 import { keys, useIsAdmin, usePutPooling, useServiceConfig, useVariables } from '@/lib/queries'
 import type { DBExtension } from '@/lib/types'
 import { Setting, Slider, ToggleSetting } from '../service/settings/primitives'
-import type { ServicePanelContext } from '../service/ServicePanel'
+import type { ServiceContext } from '../service/ServicePage'
 
 const CREDENTIALS: Record<string, { user?: string; userDefault?: string; password: string; database?: string }> = {
   postgres: { user: 'POSTGRES_USER', password: 'POSTGRES_PASSWORD', database: 'POSTGRES_DB' },
@@ -26,7 +26,7 @@ const CREDENTIALS: Record<string, { user?: string; userDefault?: string; passwor
 }
 
 /** The credentials, from the database's own variables: shown, copied, never guessed. */
-export function ConnectionSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function ConnectionSetting({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const vars = useVariables(service.id, ctx.environment.id)
   const [shown, setShown] = useState(false)
@@ -65,7 +65,7 @@ export function ConnectionSetting({ ctx }: { ctx: ServicePanelContext }) {
  * PgBouncer beside a Postgres database (ADR 0062). It takes effect as it is switched, without a
  * deploy, and the database keeps running; apps opt in by using DATABASE_POOL_URL.
  */
-export function PoolingSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function PoolingSetting({ ctx }: { ctx: ServiceContext }) {
   const { service } = ctx.node
   const envId = ctx.environment.id
   const config = useServiceConfig(service.id, envId)
@@ -159,7 +159,7 @@ const CLOSED: PickerState = { open: false, added: [], q: '' }
 /** Extensions most databases reach for first: listed before the rest when nothing is searched. */
 const FEATURED = ['vector', 'postgis', 'pg_cron', 'timescaledb', 'pg_trgm', 'pgcrypto', 'uuid-ossp', 'pg_stat_statements']
 
-export function ExtensionsSetting({ ctx }: { ctx: ServicePanelContext }) {
+export function ExtensionsSetting({ ctx }: { ctx: ServiceContext }) {
   const { service, deployment } = ctx.node
   const envId = ctx.environment.id
   const qc = useQueryClient()

@@ -75,6 +75,8 @@ This keeps an agent from losing data by Servera's own doors. It is not a wall ar
 - **Databases Servera does not know as one**: a database you run from an image of your own, as a plain
   container. Its volume still waits.
 - **Your browser.** An agent that drives a browser where you are signed in acts as you.
+- **What a shell left behind.** A session in a database ends with its hour; a program it started in the
+  background goes on.
 - **Tokens that do not ask**, and a yes given without reading.
 
 [Backups](backups.md) in another place, and a token for one project, are for the rest.

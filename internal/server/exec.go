@@ -114,15 +114,17 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	defer ws.CloseNow()
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Hour)
 	defer cancel()
-	// A yes for a database covers an hour, and so does what was started in it (ADR 0108).
-	until := approvedUntil(r.Context())
-	if !until.IsZero() {
-		ctx, cancel = context.WithDeadline(ctx, until)
-		defer cancel()
+	// A yes for a database covers an hour, and a session ends with it (ADR 0108). Only the command does:
+	// the connection still says why.
+	work := ctx
+	if until := approvedUntil(r.Context()); !until.IsZero() {
+		var stop context.CancelFunc
+		work, stop = context.WithDeadline(ctx, until)
+		defer stop()
 	}
 
 	out := make(chan execMsg, 256)
-	send, wait, err := s.hub.Interactive(ctx, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
+	send, wait, err := s.hub.Interactive(work, dep.NodeOf(replica), protocol.RequestExecTTY, protocol.ExecTTYRequest{
 		Container: workloadName(sv.Slug, dep.ID, replica), Cmd: cmd, TTY: q.Get("tty") != "0",
 		Cols: uint(max(cols, 0)), Rows: uint(max(rows, 0)),
 	}, func(lines []protocol.LogLine) {
@@ -183,7 +185,9 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 			for len(out) > 0 {
 				_ = wsjson.Write(ctx, ws, <-out)
 			}
-			if !res.OK {
+			if errors.Is(work.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+				_ = wsjson.Write(ctx, ws, execMsg{Type: "error", Message: "the hour this was allowed for is over: run it again to ask again"})
+			} else if !res.OK {
 				_ = wsjson.Write(ctx, ws, execMsg{Type: "error", Message: res.Error})
 			} else {
 				var er protocol.ExecResult
@@ -193,11 +197,6 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 			_ = ws.Close(websocket.StatusNormalClosure, "")
 			return
 		case <-ctx.Done():
-			if !until.IsZero() && !time.Now().Before(until) && r.Context().Err() == nil {
-				say, stop := context.WithTimeout(r.Context(), 5*time.Second)
-				_ = wsjson.Write(say, ws, execMsg{Type: "error", Message: "the hour this was allowed for is over: run it again to ask again"})
-				stop()
-			}
 			return
 		}
 	}

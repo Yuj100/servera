@@ -187,7 +187,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
   const empty = !frame.text && frame.file === undefined
   return (
     <div className={cn('relative flex flex-col', view.agent && 'ai-edge', className)}>
-      <div className="flex h-16 shrink-0 items-center gap-3.5 px-5">
+      <label htmlFor={`${id}-field`} className="flex h-16 shrink-0 items-center gap-3.5 px-5">
         {trail.length > 1 ? (
           <button type="button" aria-label="Back" onClick={back} className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
             <ArrowLeft className="size-5 stroke-[1.75]" />
@@ -203,6 +203,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
           )}
           <input
             ref={field}
+            id={`${id}-field`}
             data-add
             autoFocus={!touch}
             type={view.secret ? 'password' : 'text'}
@@ -224,7 +225,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, className, ref }:
             className="relative h-full w-full bg-transparent text-title outline-none max-sm:text-subtitle"
           />
         </span>
-      </div>
+      </label>
       <div className="h-[492px] max-h-(--room)">
         <div key={`${trail.length}-${frame.step.at}`} className={cn('flex h-full flex-col', way === 'in' && 'animate-closer', way === 'out' && 'animate-farther')}>
           {view.note && (

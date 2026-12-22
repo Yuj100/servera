@@ -77,6 +77,8 @@ export function Rows({
       role="listbox"
       aria-label={label}
       aria-busy={!!busy}
+      // The focus stays in the field.
+      onMouseDown={(e) => e.preventDefault()}
       onScroll={(e) => {
         measure()
         const el = e.currentTarget
@@ -113,8 +115,6 @@ function Row({ id, item, lit, selected, busy, problem, onPointerMove, onChoose }
         aria-selected={selected}
         data-lit={selected || undefined}
         onPointerMove={onPointerMove}
-        // The focus stays in the field.
-        onMouseDown={(e) => e.preventDefault()}
         onClick={onChoose}
         className={cn('flex min-h-11 cursor-default items-center gap-3 rounded-menu px-2.5 py-1 text-lead select-none', lit && 'bg-surface-2')}
       >

@@ -192,7 +192,8 @@ in `servera-build/ios`.
 - Data model: workspace → project → environment → service → deployment; volumes; variables
 - Users, teams, roles (owner/admin/member/viewer), API tokens, sessions; ✅ two-step sign-in with
   recovery codes, password changes, session list and recovery on the server
-  ([guide](guides/account-security.md), [ADR 0034](adr/0034-account-security.md)); ○ passkeys
+  ([guide](guides/account-security.md), [ADR 0034](adr/0034-account-security.md)); ✅ passkeys
+  ([ADR 0111](adr/0111-passkeys.md))
 - ✅ Workspaces: switch, create, rename, delete, move projects between them, and an installation
   administrator apart from workspace owners ([guide](guides/workspaces.md),
   [ADR 0042](adr/0042-workspaces.md)); ✅ members and invitations by link or email

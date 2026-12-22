@@ -27,7 +27,7 @@ What is broken comes first, then what waits for you. In a project, its own rows 
 | Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A pull request from a fork that runs only when you run it |
 
 While nothing needs you there may be **one suggestion** under what was checked: an update is ready, a
-database has a newer image, your account has no second step. Suggestions are not counted, and never
+database has a newer image, your account has neither two-step sign-in nor a passkey. Suggestions are not counted, and never
 stand beside trouble.
 
 **Not Now** hides a row for 30 days, only for you. What is broken, or stops a project from working,

@@ -1,12 +1,12 @@
 # Your account
 
-**Settings → You** ([ADR 0034](../adr/0034-account-security.md)). The dashboard controls every
+**Settings → You** ([ADR 0034](../adr/0034-account-security.md), [ADR 0111](../adr/0111-passkeys.md)). The dashboard controls every
 server, database and secret of the installation, so its sign-in is worth a second step.
 
 You sign in with your email address, or through an identity provider when the installation has one:
 each has a row here, such as **Sign In with Google**, with **Connect**
-([Signing in with an identity provider](sign-in.md)). An account that a provider made has no password
-and no two-step sign-in here: the provider looks after both.
+([Signing in with an identity provider](sign-in.md)). An account that a provider made has no password,
+no two-step sign-in and no passkeys here: the provider looks after how you sign in.
 
 ## Your name and picture
 
@@ -44,7 +44,45 @@ browser or on a paired phone. **API tokens are not asked for a code**: a token i
 limited to the projects and role you chose, and revocable under **Agents and Tokens**
 ([API tokens](api-tokens.md)). A token cannot change how the account signs in.
 
-An administrator without it is reminded once there is a project ([Is everything fine?](needs.md)).
+An administrator with neither this nor a passkey is reminded once there is a project
+([Is everything fine?](needs.md)).
+
+## Passkeys
+
+A passkey signs you in with a fingerprint, a face or a PIN: nothing is typed, so there is nothing to
+type into a page that only looks like yours. It is kept by your computer, your phone, a password manager
+or a security key.
+
+**Settings → You → Passkeys → Add** asks for your password (and a code with two-step sign-in), then the
+browser asks where to keep it. It gets a name by itself, such as **iCloud Keychain** or **Chrome on Mac**;
+**Rename…** and **Remove…** are in its ⋯. An account has at most 20.
+
+On the sign-in page the browser suggests it in the email field. **Use a Passkey**, below, asks for one
+that is not suggested, for example on a phone nearby or a security key. No code is asked after it: a
+passkey is both steps. A security key without a PIN or a fingerprint is refused.
+
+**Your password stays**, and signs you in wherever the passkey is not. Changing the password leaves the
+passkeys as they are; look through the list if somebody else knew it.
+
+**A passkey belongs to one address**, the dashboard's name on the day it was made:
+
+- When the dashboard moves, the old ones stop working. Sign in with your password at the new address, add
+  a new one and remove the old. The list says where each was made ([Moving domains](moving-domains.md)).
+- Where the dashboard has only an IP address there are no passkeys, and the row is not there.
+- On [your own computer](your-own-computer.md) they work in the browser at `http://localhost` and at the
+  dashboard's name under `.localhost`, each with its own.
+
+**A device was lost or stolen:** sign in elsewhere with your password and remove its passkey. That signs out
+the browsers that came in with it. Sign out the device itself too, under **Where you are signed in**, if
+it had signed in with the password.
+
+**"This passkey may have been copied"**: some security keys count how often they were used, and this one
+came with a number that was used already. It is refused, and the Activity Log says so. Sign in with your
+password, remove it, and add the key again if you still have it.
+
+The Activity Log has each passkey that was added or removed, and says of a sign-in that it was with one.
+`servera login` works as always: it is approved in the browser you signed in to. An API token can neither
+add nor remove a passkey.
 
 ## Password
 
@@ -77,12 +115,16 @@ The sign-in page has the command with your address in it: **Forgot it?** after a
 run commands there already has the server and its secret key, so this opens nothing new):
 
 ```bash
-# Lost the phone and the recovery codes: two-step sign-in off, signed out everywhere.
+# Lost the phone and the recovery codes: two-step sign-in off, passkeys removed, signed out everywhere.
 docker exec servera-server servera-server account reset-two-step you@example.com
 
-# Forgot the password: a new random one is printed once; change it after signing in.
+# Forgot the password: a new random one is printed once, passkeys removed; change it after signing in.
 docker exec servera-server servera-server account reset-password you@example.com
 ```
+
+Both remove every passkey of the account: one that somebody else added, or has on a stolen device, would
+outlive the new password. Add yours again after signing in. A stolen device alone needs neither command
+while you know your password ([Passkeys](#passkeys)).
 
 Both are in the Activity Log. There is no reset by email: an installation has no mail server it can
 count on.
@@ -92,4 +134,6 @@ count on.
 ```bash
 scripts/two-step-test.sh   # setup, sign-in with codes and recovery codes, replay, tokens,
                            # password change, sessions, and both server commands
+node scripts/passkey-test.mjs   # passkeys through the real pages, with a hidden Chrome and a virtual
+                                # authenticator (after `npm run build` in web/)
 ```

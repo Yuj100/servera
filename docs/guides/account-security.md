@@ -13,7 +13,7 @@ and no two-step sign-in here: the provider looks after both.
 The first row opens both. The people in your workspaces see them in People, in the Activity Log and
 on invitations, on the dashboard and in the apps.
 
-**Choose Picture…** takes any image and crops it to a square from its centre; without one, your
+**Choose Picture…** takes any image and crops it to a square from its center; without one, your
 initials stand there, and **Remove** brings them back. In the iPhone and Mac apps, tap the circle
 beside your name ([ADR 0084](../adr/0084-a-persons-picture.md)). An API token cannot change either
 (`PATCH /api/v1/me`, from a dashboard session or the Servera app).

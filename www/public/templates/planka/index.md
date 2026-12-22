@@ -16,7 +16,7 @@ Generated for it: DEFAULT_ADMIN_PASSWORD, PLANKA_SECRET_KEY, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-admin or admin@example.com (DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_EMAIL) with DEFAULT_ADMIN_PASSWORD. Planka has no sign-up page; make accounts for people in its admin settings. It applies these variables on every start, so the password is the variable: change it there and redeploy. While DEFAULT_ADMIN_EMAIL is set, that account cannot be edited or deleted in Planka. Its licence allows personal and internal use, not a paid service for others.
+admin or admin@example.com (DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_EMAIL) with DEFAULT_ADMIN_PASSWORD. Planka has no sign-up page; make accounts for people in its admin settings. It applies these variables on every start, so the password is the variable: change it there and redeploy. While DEFAULT_ADMIN_EMAIL is set, that account cannot be edited or deleted in Planka. Its license allows personal and internal use, not a paid service for others.
 
 ## Start it
 

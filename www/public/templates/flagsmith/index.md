@@ -16,7 +16,7 @@ Generated for it: DJANGO_SECRET_KEY, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-The first person to sign up becomes the organisation's administrator: sign up right after deploying.
+The first person to sign up becomes the organization's administrator: sign up right after deploying.
 
 ## Start it
 

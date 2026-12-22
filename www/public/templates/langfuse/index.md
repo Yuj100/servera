@@ -20,7 +20,7 @@ Generated for it: CLICKHOUSE_PASSWORD, LANGFUSE_ENCRYPTION_SECRET, LANGFUSE_INIT
 
 ## The first sign-in
 
-admin@example.com (LANGFUSE_INIT_USER_EMAIL) with LANGFUSE_INIT_USER_PASSWORD, as owner of the organisation and its first project. Langfuse creates them itself at each start (the first start migrates for a minute or two) and changes nothing that exists, so change the password in Langfuse afterwards, not in the variables. Sign-up is off: invite people from the organisation's settings. The project's API keys are the Langfuse service's LANGFUSE_INIT_PROJECT_PUBLIC_KEY and LANGFUSE_INIT_PROJECT_SECRET_KEY variables; give them to your apps' SDKs with LANGFUSE_BASE_URL set to the domain. Media goes from the browser straight to the bucket, so the installation's S3 endpoint must be reachable from people's browsers. Creating it needs object storage on the installation; it wants 16 GB of memory.
+admin@example.com (LANGFUSE_INIT_USER_EMAIL) with LANGFUSE_INIT_USER_PASSWORD, as owner of the organization and its first project. Langfuse creates them itself at each start (the first start migrates for a minute or two) and changes nothing that exists, so change the password in Langfuse afterwards, not in the variables. Sign-up is off: invite people from the organization's settings. The project's API keys are the Langfuse service's LANGFUSE_INIT_PROJECT_PUBLIC_KEY and LANGFUSE_INIT_PROJECT_SECRET_KEY variables; give them to your apps' SDKs with LANGFUSE_BASE_URL set to the domain. Media goes from the browser straight to the bucket, so the installation's S3 endpoint must be reachable from people's browsers. Creating it needs object storage on the installation; it wants 16 GB of memory.
 
 ## Start it
 

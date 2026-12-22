@@ -7,9 +7,9 @@ after it, the row says so in amber and the database is listed as needing attenti
 upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
 
-## Licences
+## Licenses
 
-| Database | Licence |
+| Database | License |
 | --- | --- |
 | PostgreSQL | PostgreSQL License |
 | Redis (Valkey) | BSD-3-Clause |
@@ -71,7 +71,7 @@ off its steps; closed, the row goes on saying which one it is at.
 
 1. **Writes pause.** New transactions are read-only; sessions in the middle of a write are ended (their
    transaction rolls back), so nothing commits after the copy starts. Reads keep working.
-2. **Every database is copied** into a new cluster, initialised by the new image in a directory of its
+2. **Every database is copied** into a new cluster, initialized by the new image in a directory of its
    own on the same volume (`/var/lib/postgresql/<major>/rebuild-…`): roles with their passwords, every
    database with its owner, settings, grants, extensions and data.
 3. **Every table is counted on both sides.** If a count differs, or anything fails, the new directory

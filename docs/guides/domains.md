@@ -110,7 +110,7 @@ domain, one at a time:
 1. **Lower the TTL** of the record (to 60 or 300 seconds) a day ahead, so a move back is quick.
 2. **Start with a domain nobody depends on** (a staging or admin subdomain).
 3. **Change the record** to the one **Set Up** on the domain gives, or with **Set Up with Cloudflare** (above),
-   which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (grey
+   which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (gray
    cloud), so the first certificate request reaches the server directly and Servera can see the record.
 4. **Wait for Live.** Check Again, then open the domain once if it says Waiting for certificate.
 5. **Turn the Cloudflare proxy back on** if you want it, with SSL/TLS mode **Full (strict)**: the

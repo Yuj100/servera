@@ -1,6 +1,6 @@
 # Karakeep on Servera
 
-Bookmark manager for links, notes and images that tags and summarises them with AI, with full-text search on Meilisearch.
+Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
 
 - Category: Productivity
 - License: AGPL-3.0

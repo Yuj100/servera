@@ -40,7 +40,7 @@ scripts.
 
 - Detected by `package.json`. The package manager comes from the lock file (npm, pnpm, Yarn,
   Bun).
-- Runs the `start` script (or `main`). Frameworks are recognised: Next.js, Nuxt, Remix, Astro,
+- Runs the `start` script (or `main`). Frameworks are recognized: Next.js, Nuxt, Remix, Astro,
   SvelteKit, Vite SPAs (served as static files), NestJS…
 - Version: `engines.node` in `package.json`, `.nvmrc` or `.node-version`
   (`RAILPACK_NODE_VERSION`).
@@ -49,7 +49,7 @@ scripts.
 
 - Detected by `requirements.txt`, `pyproject.toml` (pip, Poetry, PDM, uv) or `Pipfile`.
 - Start command: a `Procfile` `web:` line is the clearest (`gunicorn app:app --bind 0.0.0.0:$PORT`).
-  Django is recognised, and so are FastAPI and FastHTML apps with a `main.py` and `uvicorn`.
+  Django is recognized, and so are FastAPI and FastHTML apps with a `main.py` and `uvicorn`.
 - Version: `.python-version`, `runtime.txt` or `pyproject.toml` (`RAILPACK_PYTHON_VERSION`).
 
 ## Go
@@ -61,7 +61,7 @@ scripts.
 ## PHP and Laravel
 
 - Detected by `index.php` or `composer.json`; served by FrankenPHP (Caddy) on `$PORT`.
-- Laravel is recognised: the document root is `public/` (`RAILPACK_PHP_ROOT_DIR` to change it), and
+- Laravel is recognized: the document root is `public/` (`RAILPACK_PHP_ROOT_DIR` to change it), and
   the configuration, routes and events are cached during the build. **Set `APP_KEY` (and the rest
   of the configuration) as variables before the first deploy**: a cached configuration does not
   read runtime variables. Run `php artisan migrate --force` as the pre-deploy command.
@@ -70,7 +70,7 @@ scripts.
 
 ## Ruby and Rails
 
-- Detected by `Gemfile`. Rails is recognised (assets precompiled, `rails server`); otherwise use a
+- Detected by `Gemfile`. Rails is recognized (assets precompiled, `rails server`); otherwise use a
   `Procfile` `web:` line. Bind to `0.0.0.0` and `$PORT` (Sinatra: `set :bind, "0.0.0.0"`).
 - Commit `Gemfile.lock` with the Linux platforms (`bundle lock --add-platform x86_64-linux
   aarch64-linux`).

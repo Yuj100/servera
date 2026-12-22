@@ -1,6 +1,6 @@
 # BookStack on Servera
 
-Documentation organised as shelves, books and pages, on MariaDB.
+Documentation organized as shelves, books and pages, on MariaDB.
 
 - Category: Content
 - License: MIT

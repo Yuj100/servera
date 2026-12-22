@@ -49,7 +49,7 @@ On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a pr
 ## Templates
 
 **Template** lists them by category (Publishing, Automation…); typing finds one by its name, its
-category or what it is for, and shows what it is, its licence and where it comes from. The app comes
+category or what it is for, and shows what it is, its license and where it comes from. The app comes
 with the databases it needs, a generated domain and new secrets of its own. The same templates are
 behind `servera add -t <key>` (`servera add -t list` lists them) and the `deploy-template` MCP tool.
 They are ordinary services afterwards: change anything.

@@ -1,6 +1,6 @@
 # Snipe-IT on Servera
 
-IT asset management for hardware, software licences, accessories and consumables, and who has them, on MariaDB.
+IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
 
 - Category: Productivity
 - License: AGPL-3.0

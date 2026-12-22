@@ -10,7 +10,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Apache Superset](https://servera.build/templates/superset/) (`superset`, Analytics): Business intelligence: dashboards, charts and SQL exploration over your databases, on Postgres and Valkey. Needs about 1 GB of memory.
 - [Audiobookshelf](https://servera.build/templates/audiobookshelf/) (`audiobookshelf`, Media): A server for audiobooks and podcasts, with apps that keep your progress in sync.
 - [Baserow](https://servera.build/templates/baserow/) (`baserow`, Productivity): A no-code database and Airtable alternative, with an app builder and automations, on Postgres and Redis.
-- [BookStack](https://servera.build/templates/bookstack/) (`bookstack`, Content): Documentation organised as shelves, books and pages, on MariaDB.
+- [BookStack](https://servera.build/templates/bookstack/) (`bookstack`, Content): Documentation organized as shelves, books and pages, on MariaDB.
 - [changedetection.io](https://servera.build/templates/changedetection/) (`changedetection`, Monitoring): Watch web pages for changes and get notified by email, ntfy or a webhook, with a headless browser for pages that need JavaScript.
 - [Chatwoot](https://servera.build/templates/chatwoot/) (`chatwoot`, Communication): A shared inbox for website live chat, email and social messages, with a help center, on Postgres with pgvector and Redis; needs about 2 GB of memory, and files live in a bucket on the control plane's disk.
 - [Crawl4AI](https://servera.build/templates/crawl4ai/) (`crawl4ai`, AI): A crawler that turns web pages into clean, LLM-ready Markdown and structured data, over an HTTP API and MCP.
@@ -34,7 +34,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Infisical](https://servera.build/templates/infisical/) (`infisical`, Security): Secrets management for teams and their apps, with environments, versioning, rotation and machine identities, on Postgres and Redis.
 - [Joplin Server](https://servera.build/templates/joplin-server/) (`joplin-server`, Productivity): Sync server for the Joplin notes apps, with sharing and multiple users, on Postgres.
 - [Kanboard](https://servera.build/templates/kanboard/) (`kanboard`, Productivity): A simple Kanban board for projects and tasks, with swimlanes, subtasks and automatic actions, on Postgres.
-- [Karakeep](https://servera.build/templates/karakeep/) (`karakeep`, Productivity): Bookmark manager for links, notes and images that tags and summarises them with AI, with full-text search on Meilisearch.
+- [Karakeep](https://servera.build/templates/karakeep/) (`karakeep`, Productivity): Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
 - [Keycloak](https://servera.build/templates/keycloak/) (`keycloak`, Security): Single sign-on and identity management with OpenID Connect and SAML, on Postgres.
 - [Langflow](https://servera.build/templates/langflow/) (`langflow`, AI): Build AI agents, RAG pipelines and MCP servers visually, and serve them as an API, on Postgres.
 - [Langfuse](https://servera.build/templates/langfuse/) (`langfuse`, AI): LLM observability for the AI apps you run, with traces, evaluations, prompt management and costs, on ClickHouse, Postgres and Redis; wants 16 GB of memory, and its files live in a bucket on the control plane's disk.
@@ -71,7 +71,7 @@ dashboard and type its name. Each has a page of its own in Markdown, `/templates
 - [Redmine](https://servera.build/templates/redmine/) (`redmine`, Developer tools): Project management with issue tracking, Gantt charts, time tracking, wikis and forums, on Postgres.
 - [SearXNG](https://servera.build/templates/searxng/) (`searxng`, AI): A private metasearch engine that queries dozens of search engines without tracking you, and the web search for your AI apps.
 - [Shlink](https://servera.build/templates/shlink/) (`shlink`, Marketing): A URL shortener with visit stats, custom slugs and a REST API, on Postgres.
-- [Snipe-IT](https://servera.build/templates/snipe-it/) (`snipe-it`, Productivity): IT asset management for hardware, software licences, accessories and consumables, and who has them, on MariaDB.
+- [Snipe-IT](https://servera.build/templates/snipe-it/) (`snipe-it`, Productivity): IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
 - [Stirling-PDF](https://servera.build/templates/stirling-pdf/) (`stirling-pdf`, Productivity): Merge, split, convert, sign and edit PDF files in the browser.
 - [Trilium Notes](https://servera.build/templates/trilium/) (`trilium`, Productivity): A hierarchical note-taking app for a personal knowledge base, with rich text, code and canvas notes, scripting and desktop sync.
 - [Umami](https://servera.build/templates/umami/) (`umami`, Analytics): Privacy-friendly web analytics, a Google Analytics alternative, on Postgres.

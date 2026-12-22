@@ -30,7 +30,7 @@ activate (Linux, your key) → **Reset** → `ssh root@<server-ip>` into the res
 
 ## 3. DNS
 
-At the DNS provider (Cloudflare here), with **DNS only** (grey cloud) for now:
+At the DNS provider (Cloudflare here), with **DNS only** (gray cloud) for now:
 
 | Type | Name | Value |
 |---|---|---|

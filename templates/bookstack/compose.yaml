@@ -4,7 +4,7 @@
 # BookStack has set up its database, so that login never works on a deployed instance.
 x-servera:
   name: BookStack
-  description: Documentation organised as shelves, books and pages, on MariaDB.
+  description: Documentation organized as shelves, books and pages, on MariaDB.
   category: Content
   website: https://www.bookstackapp.com
   license: MIT

@@ -8,7 +8,7 @@ logs -b` becomes `servera logs -b`, and so on. The full mapping is in the
 
 In a terminal its screens look like the dashboard: aligned tables, states as a dot and a word,
 lists to move through and filter, a deployment's steps redrawn in place. Piped, with `--json` or
-`--ci`, it prints plain text for scripts. `NO_COLOR` turns colours off, and `SERVERA_THEME=light`
+`--ci`, it prints plain text for scripts. `NO_COLOR` turns colors off, and `SERVERA_THEME=light`
 or `dark` skips asking the terminal for its background ([ADR 0092](../adr/0092-the-cli-looks-like-the-dashboard.md)).
 
 ## Install
@@ -282,7 +282,7 @@ name here (`servera delete`, `servera deploy -t`, `servera service logs`) work w
 
 Every listing command takes `--json`: its values are the API's and do not change, while a table says
 things in the dashboard's words. Commands that destroy something ask for confirmation in a
-terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colours.
+terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
 
 ## Exit codes
 

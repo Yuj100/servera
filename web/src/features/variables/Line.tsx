@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type AriaRole, type MouseEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { unfold } from './rowElement'
 
@@ -14,6 +14,7 @@ export function Line({
   note,
   fresh,
   tight = true,
+  role = 'listitem',
   onPress,
 }: {
   /** The variable it shows, to find its line by. */
@@ -26,6 +27,7 @@ export function Line({
   fresh?: boolean
   /** On a phone the value stands close under the name; a field keeps a step away from it. */
   tight?: boolean
+  role?: AriaRole
   /** The whole line can be pressed, except what stands at its end and the buttons under it. */
   onPress?: () => void
 }) {
@@ -35,17 +37,22 @@ export function Line({
     if (came.current && line.current) unfold(line.current)
     came.current = false
   }, [])
+  const down = useRef([0, 0])
   const press = (e: MouseEvent<HTMLDivElement>) => {
     const at = e.target as Element
-    // A press in the line's menu comes here too, and so does the end of a selection.
-    if (!e.currentTarget.contains(at) || at.closest('[data-end], button:not([data-value])') || window.getSelection()?.toString()) return
+    // A press in the line's menu comes here too.
+    if (!e.currentTarget.contains(at) || at.closest('[data-end], button:not([data-value])')) return
+    // So does the end of a selection. One that was there before says nothing about this press.
+    const drawn = e.detail > 0 && Math.hypot(e.clientX - down.current[0], e.clientY - down.current[1]) > 4
+    if (drawn && window.getSelection()?.toString()) return
     onPress?.()
   }
   return (
     <div
       ref={line}
-      role="listitem"
+      role={role}
       data-name={id}
+      onPointerDown={(e) => (down.current = [e.clientX, e.clientY])}
       onClick={onPress && press}
       className={cn('group min-h-[52px] scroll-mt-4 scroll-mb-(--foot)', onPress && 'cursor-default transition-colors hover:bg-surface-2/70', fresh && 'animate-row-fresh')}
     >

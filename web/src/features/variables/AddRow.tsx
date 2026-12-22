@@ -90,6 +90,7 @@ export function AddRow({
   return (
     <div ref={row} role="group" aria-label="New variable">
       <Line
+        role="presentation"
         tight={false}
         name={
           <input

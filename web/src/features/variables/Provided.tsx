@@ -54,7 +54,7 @@ function ProvidedRow({ name, value, shown }: { name: string; value: string; show
       }
       end={
         value && (
-          <span className="-mr-2 flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+          <span className="-mr-2 flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
             <CopyButton value={value} label="Copy Value" />
           </span>
         )

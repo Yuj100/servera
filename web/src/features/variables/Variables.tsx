@@ -321,9 +321,9 @@ export function Variables({
                     </Button>
                   }
                 >
-                  No variables
+                  No variables yet
                   {/* A phone has no .env file to copy from. */}
-                  <span className="max-sm:hidden">. A .env file can be pasted here</span>
+                  <span className="max-sm:hidden">. A .env file can be pasted here.</span>
                 </EmptyRow>
               ) : (
                 <ActionRow icon={<Plus />} onPress={startAdding}>

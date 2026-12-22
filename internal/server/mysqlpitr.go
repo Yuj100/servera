@@ -29,7 +29,7 @@ func binlogNumber(name string) int64 {
 
 // shipBinlogs copies every running MySQL or MariaDB database's newest binary log files out.
 func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
-	rows, err := s.store.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, d.node_id, sv.slug FROM deployments d
+	rows, err := s.store.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, d.node_id, sv.slug, d.live_at FROM deployments d
 		JOIN services sv ON sv.id = d.service_id AND sv.deleted_at IS NULL AND sv.standby_of IS NULL
 		WHERE d.status = 'active' AND sv.template IN ('mysql', 'mariadb') AND d.node_id IS NOT NULL`)
 	if err != nil {
@@ -38,11 +38,12 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 	type db struct {
 		dep, svc, env, node uuid.UUID
 		slug                string
+		live                *time.Time
 	}
 	var list []db
 	for rows.Next() {
 		var x db
-		if rows.Scan(&x.dep, &x.svc, &x.env, &x.node, &x.slug) == nil {
+		if rows.Scan(&x.dep, &x.svc, &x.env, &x.node, &x.slug, &x.live) == nil {
 			list = append(list, x)
 		}
 	}
@@ -51,7 +52,14 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 		if !s.hub.Online(x.node) {
 			continue
 		}
-		_, _ = s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
+		on, _ := s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
+		if !on || s.mysqlRecovery(ctx, x.svc, x.env).Earliest != nil {
+			continue
+		}
+		// The log is replayed on a dump: the first one is made at once, not in the first night.
+		if inst, err := s.store.GetInstance(ctx, x.svc, x.env); err == nil && inst.Config.Defaults().Backup.Schedule != "" {
+			s.firstBackup(context.WithoutCancel(ctx), x.svc, x.env, x.live, "logical")
+		}
 	}
 }
 
@@ -92,10 +100,11 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 	}
 	_, _ = s.store.db.Exec(ctx, `INSERT INTO binlog_shipping (service_id, environment_id, enabled, last_file, fresh_size, shipped_at, error)
 		VALUES ($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END,$7)
-		ON CONFLICT (service_id, environment_id) DO UPDATE SET enabled=$3, last_file=$4,
+		ON CONFLICT (service_id, environment_id) DO UPDATE SET enabled=$3 OR ($8 AND binlog_shipping.enabled), last_file=$4,
 			fresh_size=CASE WHEN $5 > 0 THEN $5 ELSE binlog_shipping.fresh_size END,
 			shipped_at=CASE WHEN $6 THEN now() ELSE binlog_shipping.shipped_at END, error=$7`,
-		svc, env, res.Enabled, last, res.FreshSize, err == nil && res.Error == "", msg)
+		svc, env, res.Enabled, last, res.FreshSize, err == nil && res.Error == "", msg,
+		err != nil) // a server that did not answer says nothing about the log being on
 	if err != nil {
 		return res.Enabled, err
 	}
@@ -157,7 +166,8 @@ type MySQLRecovery struct {
 func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRecovery {
 	var r MySQLRecovery
 	_ = s.store.db.QueryRow(ctx, `SELECT enabled, error, shipped_at FROM binlog_shipping WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Enabled, &r.Error, &r.ShippedAt)
-	_ = s.store.db.QueryRow(ctx, `SELECT min(created_at) FROM backups WHERE service_id=$1 AND environment_id=$2
+	// A dump holds the data as of some moment while it was made: from its end on, replay is exact.
+	_ = s.store.db.QueryRow(ctx, `SELECT min(coalesce(finished_at, created_at)) FROM backups WHERE service_id=$1 AND environment_id=$2
 		AND status='succeeded' AND binlog_file <> ''`, svc, env).Scan(&r.Earliest)
 	_ = s.store.db.QueryRow(ctx, `SELECT max(last_at) FROM binlog_files WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Latest)
 	return r
@@ -175,10 +185,11 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if running {
 		// The newest writes leave the database first, so a target a minute ago is reachable.
 		enabled, err := s.shipBinlogsOf(ctx, src.ID, envID, *srcDep.NodeID, workloadName(src.Slug, srcDep.ID, 0), offTarget, true)
-		if !enabled {
+		if err == nil && !enabled {
 			return Service{}, validationError{errors.New("the binary log of this database is off: turn on point-in-time recovery first")}
 		}
-		if err != nil {
+		// What was copied before is enough for a moment before that.
+		if rec := s.mysqlRecovery(ctx, src.ID, envID); err != nil && (rec.ShippedAt == nil || target.After(*rec.ShippedAt)) {
 			return Service{}, fmt.Errorf("copy the newest binary log: %w", err)
 		}
 	}
@@ -186,9 +197,9 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	var baseFile string
 	var basePos int64
 	if err := s.store.db.QueryRow(ctx, `SELECT id, binlog_file, binlog_pos FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND created_at <= $3 ORDER BY created_at DESC LIMIT 1`,
+		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND coalesce(finished_at, created_at) <= $3 ORDER BY created_at DESC LIMIT 1`,
 		src.ID, envID, target).Scan(&baseID, &baseFile, &basePos); err != nil {
-		return Service{}, validationError{errors.New("no backup with a binary log position exists before that time: take a backup (Back Up Now) and choose a later time")}
+		return Service{}, validationError{errors.New("no backup to start from was made before that moment: choose a later one")}
 	}
 	base, err := s.store.GetBackup(ctx, baseID)
 	if err != nil {

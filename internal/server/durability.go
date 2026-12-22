@@ -395,10 +395,12 @@ func (s *Server) shipWAL(ctx context.Context, target *offsite.Target) {
 			// The recovery window decides what is kept (ADR 0047); an agent from before it prunes
 			// by age, a day past the window.
 			// The window is read from the settings: changing it needs no deploy.
-			window := d.Config.Defaults().Backup.PITRDays
+			backup := d.Config.Defaults().Backup
 			if inst, err := s.store.GetInstance(ctx, d.ServiceID, d.EnvironmentID); err == nil {
-				window = inst.Config.Defaults().Backup.PITRDays
+				backup = inst.Config.Defaults().Backup
 			}
+			window := backup.PITRDays
+			s.startRecovery(context.WithoutCancel(ctx), d, backup.Schedule != "")
 			req := protocol.ShipWALRequest{Container: workloadName(sv.Slug, d.ID, 0), ArchiveDir: walArchiveDir,
 				Prefix: s.store.WALPrefix(ctx, d.ServiceID, d.EnvironmentID), RetainDays: window + 1, WindowDays: window, Offsite: target}
 			var res protocol.ShipWALResult
@@ -573,19 +575,6 @@ func isDirectChild(key, prefix string) bool {
 	return ok && name != "" && !strings.Contains(name, "/")
 }
 
-// pitrEarliest is the earliest time point-in-time recovery reaches (ADR 0047): the newest base
-// backup taken before the recovery window began, or the oldest one when the archive is younger
-// than the window. Nil when there is no base backup.
-func (s *Server) pitrEarliest(ctx context.Context, serviceID, envID uuid.UUID, days int) *time.Time {
-	var earliest *time.Time
-	_ = s.store.db.QueryRow(ctx, `SELECT coalesce(
-		  (SELECT max(created_at) FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind='base' AND status='succeeded'
-		     AND created_at <= now() - make_interval(days => $3)),
-		  (SELECT min(created_at) FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind='base' AND status='succeeded'))`,
-		serviceID, envID, days).Scan(&earliest)
-	return earliest
-}
-
 // pruneStandbyArchive keeps a standby's archive (ADR 0032) to what its database has not shipped
 // off-site yet: the WAL a takeover must still ship, so that recovery to times before it has no gap.
 // Without off-site storage there is nothing to fill, and the archive is emptied. Two days is the
@@ -627,15 +616,22 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	}
 	if inst, err := s.store.GetInstance(ctx, src.ID, envID); err == nil {
 		if !pitrOn(src, inst.Config) {
-			return Service{}, validationError{errors.New("point-in-time recovery is off for this database; turn it on in its Backups tab")}
+			return Service{}, validationError{errors.New("point-in-time recovery is off for this database: turn it on under Backups")}
 		}
 		if earliest := s.pitrEarliest(ctx, src.ID, envID, inst.Config.Defaults().Backup.PITRDays); earliest != nil && target.Before(*earliest) {
-			return Service{}, validationError{fmt.Errorf("the target time is before the recovery window, which starts at %s UTC", earliest.UTC().Format("2006-01-02 15:04:05"))}
+			return Service{}, validationError{fmt.Errorf("the target time is before the first moment it can go back to, %s UTC", earliest.UTC().Format("2006-01-02 15:04:05"))}
 		}
 	}
-	base, err := s.store.LatestBaseBackup(ctx, src.ID, envID, target)
-	if err != nil {
-		return Service{}, validationError{errors.New("no base backup exists before the target time; take one (Backups → Base backup) and try a later time")}
+	base, err := s.baseFor(ctx, src.ID, envID, target)
+	if errors.Is(err, errNoBase) {
+		return Service{}, validationError{err}
+	} else if err != nil {
+		return Service{}, err
+	}
+	offTarget, _ := s.backupTarget(ctx)
+	if _, err := s.store.ActiveDeployment(ctx, src.ID, envID); err != nil && offTarget == nil {
+		// Said before the new service is made: its WAL is only in its own volume.
+		return Service{}, validationError{errors.New("the database is not running, and its log is kept nowhere else: start it, then restore")}
 	}
 	tpl, _ := templateByKey("postgres")
 
@@ -716,7 +712,6 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if err != nil || len(vols) == 0 {
 		return nsv, errors.New("the restored service has no volume")
 	}
-	offTarget, _ := s.backupTarget(ctx)
 	identity, _, _ := s.backupIdentity(ctx)
 	req := protocol.PITRRequest{
 		Image: image, Volume: vols[0].DockerName(), MountPath: tpl.MountPath, PGData: pgDataOf(values),

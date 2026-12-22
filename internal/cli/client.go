@@ -282,6 +282,9 @@ type Deployment struct {
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
 	} `json:"source"`
+	// Check is what its first visit saw (ADR 0105); nil from an older Servera, and where there was
+	// nothing to compare.
+	Check *DeploymentCheck `json:"check,omitempty"`
 }
 
 type Domain struct {

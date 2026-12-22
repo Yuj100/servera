@@ -168,39 +168,9 @@ func upForPeople(ctx context.Context, tg *target, dir, message string, honourIgn
 		return err
 	}
 	p.label(1, "Uploaded")
-	p.at(2, "")
-	var node string
-	final, err := watchDeployment(ctx, tg.client, d.ID, func(l LogLine) { p.line(l.Line) }, func(dep Deployment) {
-		node = dep.NodeID
-		switch dep.Status {
-		case "building":
-			p.at(2, "")
-		case "deploying":
-			p.label(2, "Built")
-			p.at(3, "")
-		}
-	})
-	if err != nil {
-		if ctx.Err() != nil {
-			p.stop()
-			showErr(tui.Note("Stopped watching; the deployment goes on:", "servera logs -b "+d.ID))
-			return nil
-		}
-		p.fail()
+	final, err := p.follow(ctx, tg, d.ID, 2)
+	if final == nil {
 		return err
-	}
-	if final.Status != "active" {
-		why := final.StatusDetail
-		if why == "" {
-			why = "The deployment ended " + final.Status + "."
-		}
-		p.fail(tui.Failed("Not deployed", why), tui.Note("The whole log:", "servera logs -b "+d.ID))
-		return &exitError{code: 1}
-	}
-	p.label(2, "Built")
-	p.label(3, "Started")
-	if name := serverName(ctx, tg, node); name != "" {
-		p.detail(3, "on "+name)
 	}
 	url := ""
 	if len(tg.service.Domains) > 0 {
@@ -219,6 +189,59 @@ func upForPeople(ctx context.Context, tg *target, dir, message string, honourIgn
 		return ev != "error"
 	})
 	return nil
+}
+
+// follow watches a deployment to its end: step i is its build, the next one its start. It returns nil when
+// that ended the screen: it did not go live (an error with it), or Ctrl-C stopped the watching.
+func (p *process) follow(ctx context.Context, tg *target, id string, i int) (*Deployment, error) {
+	p.at(i, "")
+	final, err := followToEnd(ctx, tg.client, id, func(l LogLine) { p.line(l.Line) }, func(dep Deployment) {
+		switch dep.Status {
+		case "building":
+			p.at(i, "")
+		case "deploying":
+			p.label(i, "Built")
+			p.at(i+1, "")
+		}
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			p.stop()
+			showErr(tui.Note("Stopped watching; the deployment goes on:", "servera logs -b "+id))
+			return nil, nil
+		}
+		p.fail()
+		return nil, err
+	}
+	if final.Status != "active" {
+		p.failed(*final)
+		return nil, &exitError{code: 1}
+	}
+	p.label(i, "Built")
+	p.label(i+1, "Started")
+	if name := serverName(ctx, tg, final.NodeID); name != "" {
+		p.detail(i+1, "on "+name)
+	}
+	return final, nil
+}
+
+// failed ends the screen of a deployment that did not go live, with why. One that was held back shows what
+// is broken instead of the log's last lines: they say the same.
+func (p *process) failed(d Deployment) {
+	log := tui.Note("The whole log:", "servera logs -b "+d.ID)
+	if heldBack(d) {
+		p.mu.Lock()
+		p.tail = nil
+		p.mu.Unlock()
+		what, why, _ := strings.Cut(d.StatusDetail, ": ")
+		p.fail(tui.Failed(what, why), "", "  "+strings.Join(heldLines(d.Check), "\n  "), "", tui.Note("Deploy it all the same:", anywayCommand), log)
+		return
+	}
+	why := d.StatusDetail
+	if why == "" {
+		why = "The deployment ended " + d.Status + "."
+	}
+	p.fail(tui.Failed("Not deployed", why), log)
 }
 
 // serverName is a node's name when the installation has more than one server; "" otherwise.

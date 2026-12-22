@@ -100,13 +100,20 @@ func upCmd() *cobra.Command {
 				return err
 			}
 			if asJSON {
-				raw, _ := json.Marshal(map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
-					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name})
+				out := map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
+					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name}
+				if final.Check != nil {
+					out["check"] = final.Check
+				}
+				raw, _ := json.Marshal(out)
 				fmt.Println(string(raw))
 			}
 			if final.Status != "active" {
 				if final.StatusDetail != "" {
 					info("%s\n", red("✖ "+final.StatusDetail))
+				}
+				if heldBack(*final) { // the pages and what the app printed are the log's last lines
+					info("Deploy it all the same: %s\n", anywayCommand)
 				}
 				return &exitError{code: 1}
 			}
@@ -336,7 +343,7 @@ func walkFiles(dir string, honourIgnore bool) ([]string, error) {
 
 // followBuild streams a deployment's build and deploy logs until it reaches a final state.
 func followBuild(ctx context.Context, cl *Client, depID string, asJSON bool) (*Deployment, error) {
-	return watchDeployment(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
+	return followToEnd(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
 }
 
 // watchDeployment follows a deployment until it ends: each build or deploy line to line, each

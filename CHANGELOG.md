@@ -152,6 +152,8 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A bucket was Online on the map also when its storage did not answer.** It says Cannot reach then, and the
+  list of what needs you has it.
 - **`servera logs` marks what the dashboard marks,** as an error or a warning, and keeps a stack trace whole
   when another service wrote in between. `--json` says the level of each line.
 - **An app that closes well stayed down after its server was restarted,** when its restart policy was On

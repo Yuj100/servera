@@ -118,10 +118,10 @@ type instanceState struct {
 // instanceStates reads the state of every service in every live environment; of one project, with
 // a project given.
 func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]instanceState, error) {
-	idle, lost := s.idleFunctions(uuid.Nil), s.lostNodes()
+	idle, lost, storageLost := s.idleFunctions(uuid.Nil), s.lostNodes(), s.storageLost()
 	rows, err := s.store.db.Query(ctx, `SELECT sv.project_id, i.service_id, i.environment_id,
 		EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = i.environment_id),
-		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
+		sv.kind = 'bucket', live.id IS NOT NULL, live.node_id,
 		coalesce(settled.status, ''), coalesce(settled.held, false), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(doing.image, false),
 		coalesce(live.cron, false), i.asleep_at IS NOT NULL,
@@ -155,11 +155,13 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		var reason string
 		var ended *time.Time
 		var node *uuid.UUID
-		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &in.held, &reason, &ended, &in.doing,
+		var bucket bool
+		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &bucket, &in.live, &node, &in.settled, &in.held, &reason, &ended, &in.doing,
 			&in.image, &in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At, &n.node); err != nil {
 			return n, err
 		}
-		in.lost = node != nil && lost[*node]
+		in.live = in.live || bucket
+		in.lost = node != nil && lost[*node] || bucket && storageLost
 		in.idle = idle[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]
 		n.State = serviceState(in)
 		if n.State.LastFailed || n.State.Is == isDown {

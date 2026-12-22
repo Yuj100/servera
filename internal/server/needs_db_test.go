@@ -195,6 +195,18 @@ func TestNeedsComeAndGo(t *testing.T) {
 				f.exec(t, `DELETE FROM settings WHERE key=$1`, settingBackupTarget)
 			},
 			"The last backups of 2 buckets failed", needWaiting, "settings", ""},
+		{"a storage that does not answer",
+			func() {
+				f.exec(t, `INSERT INTO services (id, project_id, name, slug, kind) VALUES (gen_random_uuid(),$1,'files','files','bucket')`, f.project.ID)
+				f.exec(t, `INSERT INTO service_instances (id, service_id, environment_id) SELECT gen_random_uuid(), id, $1 FROM services WHERE kind='bucket'`, eid)
+				s.storageQuiet.Store(time.Now().Add(-time.Hour).Unix())
+			},
+			func() {
+				f.exec(t, `DELETE FROM service_instances WHERE service_id IN (SELECT id FROM services WHERE kind='bucket')`)
+				f.exec(t, `DELETE FROM services WHERE kind='bucket'`)
+				s.storageQuiet.Store(0)
+			},
+			"files cannot be reached", needBroken, "project", ""},
 		{"a server that is away",
 			func() {
 				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))

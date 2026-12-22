@@ -176,7 +176,9 @@ type Server struct {
 	// (SERVERA_RELEASES_URL), so they may be on a private network when the installation allows it.
 	releases *http.Client
 	garage   *garageClient
-	updates  updateState
+	// storageQuiet is since when the storage of the buckets does not answer, in Unix seconds; 0: it does.
+	storageQuiet atomic.Int64
+	updates      updateState
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
 	nodeUp nodeUpgrade
 	// autoUp guards the setting of updating by itself (ADR 0104) and the start of an update, which a
@@ -329,6 +331,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	go s.runBucketJanitor(ctx)
+	go s.runStorageWatch(ctx)
 	go s.runBucketMirror(ctx)
 	go s.serveStorageGateway(ctx)
 	if s.cfg.ControlPlaneDBContainer != "" {

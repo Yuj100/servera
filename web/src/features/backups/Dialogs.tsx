@@ -5,10 +5,11 @@ import { Choice } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { bytes, count, duration, pluralize } from '@/lib/format'
+import { bytes, duration } from '@/lib/format'
 import type { Backup, DatabaseEngine, RestoreDrill } from '@/lib/types'
+import { addressProblem, reasonOf } from './reasons'
 import { useRunTest, type Subject } from './useProtection'
-import { inSentence, isOwn, moment } from './words'
+import { counted, inSentence, isOwn, moment } from './words'
 
 /** What is asked to be put back: a backup, or one still to be chosen. */
 export interface Ask {
@@ -140,7 +141,7 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
               <Row
                 key={d.id}
                 title={moment(d.startedAt)}
-                note={d.status === 'failed' ? d.detail || 'The server gave no reason' : undefined}
+                note={d.status === 'failed' ? reasonOf(d.detail) : undefined}
                 tone={d.status === 'failed' ? 'danger' : undefined}
                 value={
                   d.status === 'running' ? (
@@ -149,7 +150,7 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
                     <span className="text-danger">Failed</span>
                   ) : (
                     <>
-                      {d.tables ? found(d) : 'Passed'}
+                      {counted(d, subject.service.database?.engine) ?? 'Passed'}
                       <span className="max-sm:hidden">, {duration(d.durationMs)}</span>
                     </>
                   )
@@ -159,20 +160,17 @@ export function TestsDialog({ open, onClose, subject, tests, member, possible }:
             {list.length > shown && <ActionRow onPress={() => setShown((n) => n + 20)}>Show {Math.min(20, list.length - shown)} More</ActionRow>}
           </div>
         )}
-        <DialogFooter>
-          <Button onClick={onClose}>Close</Button>
-          {member && (
+        {member && (
+          <DialogFooter>
             <Button variant="primary" loading={testing} disabled={!possible} onClick={() => run.mutate()}>
               Test Now
             </Button>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        )}
       </DialogContent>
     </DialogRoot>
   )
 }
-
-const found = (d: RestoreDrill) => (d.rows ? `${pluralize(d.tables, 'table')}, ${count(d.rows)} rows` : pluralize(d.tables, 'table'))
 
 /** Where each engine's data comes from most often, as its address is written. */
 const SOURCES: Record<DatabaseEngine, { address: string; railway: string }> = {
@@ -202,21 +200,38 @@ export function ImportDialog({ open, onClose, subject, onImport }: { open: boole
 
 function ImportForm({ subject, onCancel, onImport }: { subject: Subject; onCancel: () => void; onImport: (url: string) => void }) {
   const [url, setUrl] = useState('')
-  const source = SOURCES[subject.service.database?.engine ?? 'postgres']
+  const [wrong, setWrong] = useState<string>()
+  const engine = subject.service.database?.engine ?? 'postgres'
   const mariadb = subject.service.template === 'mariadb'
+  const { address, railway } = SOURCES[engine]
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (url.trim()) onImport(url.trim())
+        const problem = addressProblem(url.trim(), engine, mariadb ? undefined : railway)
+        setWrong(problem)
+        if (!problem) onImport(url.trim())
       }}
     >
       <Field
         label="Its address"
         htmlFor="import-url"
-        hint={!mariadb ? `On Railway it is the variable ${source.railway}. It is used once and not kept.` : 'It is used once and not kept.'}
+        hint={!mariadb ? `On Railway it is the variable ${railway}. It is used once and not kept.` : 'It is used once and not kept.'}
+        error={wrong}
       >
-        <Input id="import-url" type="password" autoComplete="off" spellCheck={false} className="font-mono" placeholder={source.address} value={url} onChange={(e) => setUrl(e.target.value)} />
+        <Input
+          id="import-url"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+          placeholder={address}
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setWrong(undefined)
+          }}
+        />
       </Field>
       <DialogFooter>
         <Button onClick={onCancel}>Cancel</Button>

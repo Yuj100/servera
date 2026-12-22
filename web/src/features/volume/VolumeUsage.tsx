@@ -8,8 +8,9 @@ import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
 import type { CanvasService, Volume } from '@/lib/types'
-import { inSentence, sentence } from '../backups/words'
+import { inSentence } from '../backups/words'
 import { firstIn, nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
 const HOUR = 3_600_000
@@ -56,7 +57,7 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
           name={range.name}
           made={Date.parse(volume.createdAt)}
         >
-          <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
+          {measured && <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />}
         </Chart>
       </section>
       {known && <Disk name={volume.name} server={server!.name} used={used} free={free} total={total} full={full} />}

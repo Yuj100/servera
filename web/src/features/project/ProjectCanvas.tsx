@@ -1,9 +1,10 @@
 import { Background, BackgroundVariant, ReactFlow, useNodesState, type EdgeTypes, type NodeTypes, type ReactFlowInstance } from '@xyflow/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { EmptyProject } from '@/features/add/EmptyProject'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys, useUpdateService } from '@/lib/queries'
 import type { CanvasService, Connection } from '@/lib/types'
@@ -96,7 +97,7 @@ export function ProjectCanvas({
     known.current = new Set(services.map((s) => s.service.id))
     setNodes((prev) => {
       const were = new Map(prev.map((n) => [n.id, n]))
-      const next = services.map((item): ServiceNodeType => {
+      const node = (item: CanvasService): ServiceNodeType => {
         const id = item.service.id
         const was = were.get(id)
         const at = places.get(id)!
@@ -105,10 +106,11 @@ export function ProjectCanvas({
         const className = was ? was.className : before && !before.has(id) ? 'is-new' : undefined
         if (was && was.position === position && was.data === data) return was
         return { ...was, id, type: 'service', position, data, className, width: NODE_WIDTH, domAttributes: PLAIN }
-      })
-      // Tab goes through them in this order.
-      const ordered = readingOrder(next.map((n) => ({ id: n.id, ...n.position, n }))).map((c) => c.n)
-      return ordered.length === prev.length && ordered.every((n, i) => n === prev[i]) ? prev : ordered
+      }
+      const now = new Map(services.map((item) => [item.service.id, node(item)]))
+      if (prev.length === 0) return inOrder([...now.values()])
+      const next = [...new Set([...were.keys(), ...now.keys()])].flatMap((id) => now.get(id) ?? [])
+      return next.length === prev.length && next.every((n, i) => n === prev[i]) ? prev : next
     })
     // One that was added somewhere else is brought into view.
     const added = before ? services.filter((s) => !before.has(s.service.id)).map((s) => places.get(s.service.id)!) : []
@@ -158,6 +160,9 @@ export function ProjectCanvas({
   const walking = useRef(false)
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     walking.current = e.key === 'Tab' || isArrow(e.key)
+    // Tab goes through the cards as they stand. Only now are they put in that order in the page as well: one
+    // that changes its place there cannot glide to its place on the map.
+    if (e.key === 'Tab') flushSync(() => setNodes(inOrder))
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isTypingTarget(e.target) || overlayOpen() || map.current?.closest('[inert]')) return
     const on = cardAt(document.activeElement)
     // The focus is nowhere, or on the map: elsewhere the keys belong to what has it.
@@ -168,7 +173,7 @@ export function ProjectCanvas({
     }
     if (!isArrow(e.key)) return
     const cards = nodes.map((n) => ({ id: n.id, ...n.position }))
-    const to = on ? cardTowards(cards, on, e.key) : (cards.find((c) => c.id === last.current) ?? cards[0])?.id
+    const to = on ? cardTowards(cards, on, e.key) : (cards.find((c) => c.id === last.current) ?? readingOrder(cards)[0])?.id
     e.preventDefault()
     if (to) goTo(to)
   })
@@ -315,6 +320,11 @@ export function ProjectCanvas({
   )
 }
 
+function inOrder(nodes: ServiceNodeType[]): ServiceNodeType[] {
+  const ordered = readingOrder(nodes.map((n) => ({ id: n.id, ...n.position, n }))).map((c) => c.n)
+  return ordered.every((n, i) => n === nodes[i]) ? nodes : ordered
+}
+
 /** The card an element belongs to, by its service. */
 const cardAt = (el: Element | null) => el?.closest<HTMLElement>('.react-flow__node')?.dataset.id
 
@@ -397,9 +407,14 @@ function usePlaces(projectId: string, services: CanvasService[]) {
  */
 function useArrange(projectId: string, environmentId: string, map: React.RefObject<HTMLElement | null>, fit: () => void) {
   const qc = useQueryClient()
+  // The new places are read first, so the cards glide to them however long that takes.
   const show = async () => {
+    const queryKey = keys.canvas(projectId, environmentId)
+    const canvas = await api.canvas(projectId, environmentId).catch(() => undefined)
+    await qc.cancelQueries({ queryKey, exact: true })
     settle(map.current, 'canvas-gliding', 600)
-    await qc.invalidateQueries({ queryKey: keys.projectCanvases(projectId) })
+    qc.setQueryData(queryKey, canvas)
+    void qc.invalidateQueries({ queryKey: keys.projectCanvases(projectId) })
     requestAnimationFrame(fit)
   }
   return useMutation({
@@ -410,7 +425,10 @@ function useArrange(projectId: string, environmentId: string, map: React.RefObje
         duration: 10_000,
         action: {
           label: 'Put Back',
-          onClick: () => void Promise.all(Object.entries(before).map(([id, p]) => api.updateService(id, { canvasX: p.x, canvasY: p.y }))).then(show),
+          onClick: () =>
+            void Promise.all(Object.entries(before).map(([id, p]) => api.updateService(id, { canvasX: p.x, canvasY: p.y })))
+              .then(show)
+              .catch((e: unknown) => toast.error(errorMessage(e))),
         },
       })
     },

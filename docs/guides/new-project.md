@@ -40,7 +40,8 @@ The first line under the field says what Enter does.
 | `a booking page for a barber shop` | copies a prompt for your agent |
 
 The arrow keys move through the list, and Escape goes one step back; on `/new` so does the browser's
-Back.
+Back. Whoever closes the list or goes to another page while something is being created stays where they
+are; a message says when it is there, with **Open**.
 
 On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a project from it
 ([guide](drop-a-folder.md)).

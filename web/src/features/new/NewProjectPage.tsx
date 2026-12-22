@@ -18,7 +18,7 @@ export function NewProjectPage() {
   return (
     <Page width="wide">
       <h1 className="sr-only">New Project</h1>
-      <Add trip={trip} onLeave={() => void navigate({ to: '/' })} className="pane mx-auto rounded-dialog mt-[4vh] max-w-[640px] [--room:calc(100dvh-14rem)]" />
+      <Add page trip={trip} onLeave={() => void navigate({ to: '/' })} className="pane mx-auto rounded-dialog mt-[4vh] max-w-[640px] [--room:calc(100dvh-14rem)]" />
     </Page>
   )
 }

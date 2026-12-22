@@ -12,6 +12,7 @@ import { tripProblem } from './trip'
 import { understand } from './understand'
 import type { Place } from './useCreate'
 import { useMayAdd } from './useMayAdd'
+import { useTrail } from './useTrail'
 import { useWorld } from './useWorld'
 import { databaseView, imageView, templateView } from './views/catalogue'
 import { cronView, languageView, promptView, starterView, whenView } from './views/code'
@@ -20,16 +21,6 @@ import { appsView, connectView, folderView, gitView, organizationView, serverVie
 import { promptItem, startView } from './views/start'
 import type { World } from './world'
 
-/** A step, what was typed in it, and the row it was left by. */
-interface Frame {
-  step: Step
-  text: string
-  /** A Compose file that was pasted or chosen: a field of one line cannot hold it. */
-  file?: string
-  left?: string
-}
-
-const START: Frame = { step: { at: 'start' }, text: '' }
 /** Steps that begin with writing: on a touch screen the keyboard comes with them. */
 const WRITTEN: Array<Step['at']> = ['organization', 'token', 'prompt']
 
@@ -42,6 +33,8 @@ export interface AddHandle {
 interface Props {
   /** The project and environment to add to; none at home, where each choice starts a project. */
   place?: Place
+  /** It is what the page is there for: the browser's Back goes one step back. */
+  page?: boolean
   /** How a trip to GitHub went that began here. */
   trip?: string
   onDone?: () => void
@@ -60,21 +53,15 @@ export function Add(props: Props) {
   return <p className="px-6 py-10 text-center text-lead text-fg-muted">{props.place ? 'You can look at this project, but not add to it' : 'You can look at this workspace, but not add to it'}</p>
 }
 
-function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
+function Surface({ place, page = false, trip, onDone, onLeave, className, ref }: Props) {
   const touch = useMediaQuery('(pointer: coarse)')
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const chooser = useRef<HTMLInputElement>(null)
 
-  // Back from GitHub it goes on with the repositories.
-  const [trail, setTrail] = useState<Frame[]>(() => (trip ? [START, { step: { at: 'git', use: { for: 'app' } }, text: '' }] : [START]))
-  const [way, setWay] = useState<'in' | 'out'>()
-  const [picked, setPicked] = useState<string>()
   const [busy, setBusy] = useState<string>()
   const [failed, setFailed] = useState<{ id: string; text: string }>()
   const [railway, setRailway] = useState(false)
-  const frame = trail[trail.length - 1]
-  const said = frame.file ?? frame.text
 
   // Changes with every step and letter: what was asked before has nothing to say any more.
   const moment = useRef(0)
@@ -91,42 +78,18 @@ function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
     setBusy(undefined)
   }, [])
 
-  const go = useCallback(
-    (step: Step) => {
-      turn()
-      setWay('in')
-      setPicked(undefined)
-      setTrail((t) => [...t.slice(0, -1), { ...t[t.length - 1], left: active.current }, { step, text: '' }])
-      if (!touch || WRITTEN.includes(step.at)) field.current?.focus()
-    },
-    [turn, touch],
-  )
-  const back = useCallback(() => {
-    turn()
-    if (trail.length > 1) {
-      setWay('out')
-      setPicked(trail[trail.length - 2].left)
-      setTrail(trail.slice(0, -1))
-    } else if (said) {
-      setPicked(undefined)
-      setTrail([START])
-    } else return false
+  const steps = useTrail({ trip: !!trip, page, onTurn: turn, leaving: useCallback(() => active.current, []) })
+  const { trail, way, picked, pick, write } = steps
+  const frame = trail[trail.length - 1]
+  const said = frame.file ?? frame.text
+  const go = (step: Step) => {
+    steps.go(step)
+    if (!touch || WRITTEN.includes(step.at)) field.current?.focus()
+  }
+  const back = () => {
+    if (!steps.back()) return false
     if (!touch) field.current?.focus()
     return true
-  }, [trail, said, turn, touch])
-  const settle = useCallback(() => {
-    turn()
-    setWay('out')
-    setPicked(undefined)
-    setTrail((t) => {
-      const git = t.findIndex((f) => f.step.at === 'git')
-      return git < 0 ? [START, { step: { at: 'git', use: { for: 'app' } }, text: '' }] : [...t.slice(0, git), { ...t[git], text: '' }]
-    })
-  }, [turn])
-  const write = (text: string, file?: string) => {
-    turn()
-    setPicked(undefined)
-    setTrail((t) => [...t.slice(0, -1), { ...t[t.length - 1], text, file }])
   }
 
   const world = useWorld({
@@ -135,7 +98,7 @@ function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
     place,
     trip: tripProblem(trip),
     go,
-    settle,
+    settle: steps.settle,
     still: () => {
       const then = moment.current
       return () => then === moment.current
@@ -187,14 +150,14 @@ function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
     return () => clearTimeout(t)
   }, [looked])
 
-  useImperativeHandle(ref, () => ({ back, focus: () => field.current?.focus() }), [back])
+  useImperativeHandle(ref, () => ({ back, focus: () => field.current?.focus() }))
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return
     const key = e.ctrlKey && !e.metaKey ? ({ n: 'ArrowDown', p: 'ArrowUp' }[e.key] ?? e.key) : e.key
     const move = (to: number) => {
       follow.current = true
-      setPicked(items[Math.max(0, Math.min(items.length - 1, to))]?.id)
+      pick(items[Math.max(0, Math.min(items.length - 1, to))]?.id)
     }
     if (key === 'ArrowDown') move(e.metaKey ? items.length - 1 : (at + 1) % items.length)
     else if (key === 'ArrowUp') move(e.metaKey ? 0 : (at - 1 + items.length) % items.length)
@@ -280,7 +243,7 @@ function Surface({ place, trip, onDone, onLeave, className, ref }: Props) {
               busy={busy}
               failed={failed}
               followRef={follow}
-              onPoint={setPicked}
+              onPoint={pick}
               onChoose={(i) => void choose(i)}
               className={cn('min-w-0 flex-1', view.beside && 'sm:max-w-[46%]')}
             />

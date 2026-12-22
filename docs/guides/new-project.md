@@ -37,7 +37,8 @@ The first line under the field says what Enter does.
 | a whole Compose file, or a link to one | imports its services |
 | `a booking page for a barber shop` | copies a prompt for your agent |
 
-The arrow keys move through the list, and Escape goes one step back.
+The arrow keys move through the list, and Escape goes one step back; on `/new` so does the browser's
+Back.
 
 On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a project from it
 ([guide](drop-a-folder.md)).

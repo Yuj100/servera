@@ -30,7 +30,7 @@ export function composeItems(file: ComposeFile & { image?: string }, w: World): 
   }
   const plan = data?.plan
   const count = plan?.services.length
-  const more = plan && isOpen(plan) ? '…' : ''
+  const more = plan && needsALook(plan) ? '…' : ''
   const what = file.image
     ? { verb: 'Run', name: file.image + more }
     : { verb: 'Import', name: (count ? pluralize(count, 'Service') : 'a Compose File') + more, hint: plan?.services.map((s) => s.name).join(', ') }
@@ -44,4 +44,4 @@ export function composeItems(file: ComposeFile & { image?: string }, w: World): 
 const ANSWERED = /^(?:container_name|healthcheck|routing labels|extra_hosts and dns|platform|sysctls and ulimits|network_mode: (?!host)|host directory (?!.* \/(?:etc|usr|docker-entrypoint)))/
 
 /** Whether a person should see the plan first: a value is missing, or something would not come along. */
-export const isOpen = ({ variables, services }: ComposePlan) => variables.some((v) => v.required) || services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`)))
+export const needsALook = ({ variables, services }: ComposePlan) => variables.some((v) => v.required) || services.some((s) => s.notCarried?.some((n) => !ANSWERED.test(`${n.what} ${n.why}`)))

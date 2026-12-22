@@ -291,6 +291,9 @@ func (r *Runtime) ShipWAL(ctx context.Context, req protocol.ShipWALRequest) (*pr
 			res.Pruned += n
 		}
 	}
+	if req.WindowDays > 0 {
+		res.WholeSince = wholeSince(ctx, sh, dir, req)
+	}
 	if out, err := sh(`du -sk "$1" | cut -f1`, dir); err == nil {
 		if kb, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64); err == nil {
 			res.ArchiveBytes = kb * 1024

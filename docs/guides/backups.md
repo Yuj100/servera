@@ -135,6 +135,10 @@ storage elsewhere, copies new segments there every minute. Losing the whole serv
 the last minute of writes. Zero loss needs a synchronous standby on a second server
 ([high availability](high-availability.md)).
 
+The archive is also checked for gaps every minute. When a part of it is missing, here and elsewhere, the
+Backups page gives the first moment that can be reached after the gap and says why, and a new base
+backup is made if there is none after it yet.
+
 ### The recovery window, and turning it off
 
 Point-in-time recovery reaches back **7 days** by default. Backups → **Point-in-time recovery** sets it

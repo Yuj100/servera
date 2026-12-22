@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -355,7 +356,8 @@ func (s *Server) httpSeries(ctx context.Context, res SeriesResult, svcs []Servic
 		wg.Add(1)
 		go func(i int, sv Service) {
 			defer wg.Done()
-			raw, problems := s.askAllNodes(ctx, protocol.RequestHTTPMetrics, protocol.HTTPMetricsRequest{ServiceID: sv.ID.String(), EnvironmentID: envID.String(), Since: since})
+			// From the start of the first step, so that it is counted whole.
+			raw, problems := s.askAllNodes(ctx, protocol.RequestHTTPMetrics, protocol.HTTPMetricsRequest{ServiceID: sv.ID.String(), EnvironmentID: envID.String(), Since: since.Truncate(step)})
 			var all []protocol.HTTPMetricBucket
 			for _, r := range raw {
 				var bs []protocol.HTTPMetricBucket
@@ -626,7 +628,7 @@ func validateBlocks(blocks []Block) error {
 		if !blockKinds[b.Kind] {
 			return validationError{errors.New("unknown block kind " + strconv.Quote(string(b.Kind)))}
 		}
-		if len(b.Title) > 120 || len(b.Description) > 500 || len(b.Query) > 200 || len(b.Services) > 100 {
+		if utf8.RuneCountInString(b.Title) > 120 || utf8.RuneCountInString(b.Description) > 500 || utf8.RuneCountInString(b.Query) > 200 || len(b.Services) > 100 {
 			return validationError{errors.New("block " + strconv.Quote(b.Title) + " is too long")}
 		}
 		if b.Status != "" {

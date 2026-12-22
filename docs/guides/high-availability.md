@@ -102,6 +102,11 @@ through the database's name: after a power cut on the database's server, every c
 told succeeded was in the promoted database, and the client wrote again 80 seconds after the power
 cut, without a restart.
 
+Measured for 72 hours on three servers of three providers in three countries, over the internet
+(`scripts/takeover-soak-test.sh`, December 2026), under constant writes with random power cuts,
+network cuts and restarts: 782 rounds and 189 automatic takeovers, 37 seconds each in the median and
+43 at most. Of the 2.7 million commits the client was told succeeded, none was lost.
+
 ## Your application's connections
 
 New connections reach the database wherever it runs: its name and address do not change. A

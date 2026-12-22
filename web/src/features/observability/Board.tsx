@@ -29,6 +29,17 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
     if (el) el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [fresh, grid])
 
+  /** The menu goes with its block, so the one of the next takes the focus. */
+  const drop = (b: DashboardBlock, i: number) => {
+    const next = blocks[i + 1] ?? blocks[i - 1]
+    const byKey = document.activeElement?.matches(':focus-visible')
+    remove(b)
+    setTimeout(() => {
+      const heir = grid.current?.querySelector(next ? `[data-block="${CSS.escape(next.id)}"]` : '[data-block]')
+      heir?.querySelector<HTMLElement>('[aria-haspopup=menu]')?.focus({ preventScroll: true, focusVisible: byKey })
+    })
+  }
+
   const menu = (b: DashboardBlock, i: number) => (
     <MenuRoot>
       <MenuTrigger asChild>
@@ -48,7 +59,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
           Move Down
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<Trash2 />} danger onSelect={() => remove(b)}>
+        <MenuItem icon={<Trash2 />} danger onSelect={() => drop(b, i)}>
           Remove
         </MenuItem>
       </MenuContent>

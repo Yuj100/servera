@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { PopoverAnchor, PopoverContent, PopoverRoot } from '@/components/ui/Popover'
@@ -13,13 +13,26 @@ import { atMinute, backMs, isBack, PRESETS, readClock, type Span, spanName } fro
  */
 export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: boolean; /** Nothing: as far back as it needs to go. */ onChange: (span: Span | undefined) => void }) {
   const [custom, setCustom] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const back = () => button.current?.focus({ preventScroll: true })
   return (
-    <PopoverRoot open={custom} onOpenChange={setCustom}>
+    <PopoverRoot
+      open={custom}
+      onOpenChange={(open) => {
+        setCustom(open)
+        // Who left it by pressing somewhere else has the focus there.
+        if (!open && document.activeElement?.closest('[role=dialog]')) back()
+      }}
+    >
       <PopoverAnchor asChild>
         <span className="flex h-9 min-w-0 shrink-0 items-center rounded-full bg-surface-2 text-body font-medium transition-colors hover:bg-surface-3">
           <MenuRoot>
             <MenuTrigger asChild>
-              <button type="button" className={cn('flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}>
+              <button
+                ref={button}
+                type="button"
+                className={cn('flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}
+              >
                 {spanName(span)}
                 {!chosen && <ChevronDown aria-hidden className="size-4 text-fg-muted" />}
               </button>
@@ -41,7 +54,10 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
             <button
               type="button"
               aria-label="Clear Range"
-              onClick={() => onChange(undefined)}
+              onClick={() => {
+                back()
+                onChange(undefined)
+              }}
               className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg"
             >
               <X className="size-4" />
@@ -54,6 +70,7 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
           span={span}
           onDone={(s) => {
             setCustom(false)
+            back()
             onChange(s)
           }}
         />

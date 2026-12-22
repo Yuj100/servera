@@ -63,7 +63,7 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 		err = cerr
 	}
 	if err == nil && wantSHA != "" && hex.EncodeToString(h.Sum(nil)) != wantSHA {
-		err = errors.New("off-site backup checksum mismatch: the copy is corrupted")
+		err = errors.New("the copy elsewhere is damaged: its checksum does not match")
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
@@ -77,14 +77,16 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 func localOrOffsite(ctx context.Context, backupDir, location, sha string, ref *protocol.OffsiteRef) (string, func(), error) {
 	local := filepath.Join(backupDir, filepath.Clean("/"+location))
 	if location != "" {
-		if err := verifyChecksum(local, sha); err == nil {
+		err := verifyChecksum(local, sha)
+		if err == nil {
 			return local, func() {}, nil
-		} else if ref == nil {
+		}
+		if ref == nil && !errors.Is(err, os.ErrNotExist) {
 			return "", nil, err
 		}
 	}
 	if ref == nil {
-		return "", nil, errors.New("backup file is not on this node and no off-site copy is configured")
+		return "", nil, errors.New("the backup's file is not on this server, and no copy of it is kept elsewhere")
 	}
 	tmp, err := fetchOffsite(ctx, backupDir, *ref, sha)
 	if err != nil {

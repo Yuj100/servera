@@ -306,7 +306,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		if f.node == nil || *f.node != *active.NodeID {
 			r.Location = ""
 			if r.Offsite == nil {
-				return nsv, fmt.Errorf("%s is on another server and has no off-site copy", f.name)
+				return nsv, fmt.Errorf("%s is on another server, and no copy of it is kept elsewhere", f.name)
 			}
 		}
 		req.Files = append(req.Files, r)

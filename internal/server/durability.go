@@ -166,7 +166,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 		if res.OffsiteError != "" {
 			status, detail = "failed", res.OffsiteError
 			s.log.Warn("off-site copy failed, will retry", "backup", b.ID, "err", res.OffsiteError)
-			s.emitBackupFailed(b, "the backup succeeded but its off-site copy failed (will retry): "+res.OffsiteError)
+			s.emitBackupFailed(b, "the backup succeeded, but copying it elsewhere failed and is tried again: "+res.OffsiteError)
 		}
 		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
 	}
@@ -730,7 +730,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	if base.NodeID != nil && *base.NodeID != node {
 		req.BaseLocation = "" // the local file is on another node: use the off-site copy
 		if req.BaseOffsite == nil {
-			return nsv, errors.New("the base backup is on another server and has no off-site copy; configure off-site storage or restore on that server")
+			return nsv, errors.New("the backup it starts from is on another server, and no copy of it is kept elsewhere")
 		}
 	}
 	if dep, err := s.store.ActiveDeployment(ctx, src.ID, envID); err == nil && dep.NodeID != nil && *dep.NodeID == node && sameCluster {
@@ -741,9 +741,9 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	}
 	if req.SourceContainer == "" && req.WALOffsite == nil {
 		if !sameCluster {
-			return nsv, errors.New("that time is before the database was rebuilt: its WAL is only off-site, and no off-site storage is configured")
+			return nsv, errors.New("that time is before the database was rebuilt: its log is only in the copies elsewhere, and no storage is set up for them")
 		}
-		return nsv, errors.New("the WAL archive is not reachable: the source database is not running on this node and no off-site storage is configured")
+		return nsv, errors.New("its log cannot be read: the database does not run on this server, and no copy of it is kept elsewhere")
 	}
 	cctx, cancel := context.WithTimeout(ctx, 3*time.Hour)
 	defer cancel()

@@ -9,7 +9,7 @@ off. Nothing is installed in your database, and nothing is written to it.
 
 ## What you see
 
-One row in [the list](needs.md), one [notification](alerts.md), one push, and the line on the database's card
+One row in [the list](needs.md), one [notification](alerts.md) that names the project, one push, and the line on the database's card
 in the project. The row leads to the database's
 Overview, which says it too, with the button:
 
@@ -71,7 +71,8 @@ given as "around".
 - temporary and unlogged tables, tables without rows, and tables that lived for less than an hour beside
   older ones
 - a queue that ran empty
-- one or two tables that a deploy's migration dropped while others stayed: a line in the activity.
+- one or two tables that a deploy's migration dropped while others stayed: a line in the
+  [Activity Log](workspaces.md#activity-log).
   `servera db missing` lists them, and `servera db reopen <ID>` opens them again too
 
 ## What it does not see

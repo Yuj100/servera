@@ -36,7 +36,7 @@ and then nobody knew which second to ask for. The night's restore began with an 
    the tables is used, and the words say so.
 4. **One alarm for each loss, with its button.** One row in the list, one notification. It ends when a copy
    was made and looked at, when the tables are back, or when a person says that it was meant (never an API
-   token: whatever dropped them could say so itself). It is only a line in the activity when that is
+   token: whatever dropped them could say so itself). It is only a line in the Activity Log when that is
    certain: the commit lies inside a deploy of a service that uses the database, nothing else was going on,
    and it dropped one or two tables while others stayed; or people have said twice in a month that these
    tables, with no more rows in them, are meant to go. That tables came back once excuses nothing.

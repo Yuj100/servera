@@ -1166,7 +1166,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the activity. Takes the member role; it refuses every API token. */
+        /** @description Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the Activity Log. Takes the member role; it refuses every API token. */
         post: operations["dismissLoss"];
         delete?: never;
         options?: never;
@@ -5614,7 +5614,7 @@ export interface components {
             problem?: string;
             /** Format: uuid */
             projectId: string;
-            /** @description A deploy dropped them, or it is known to happen: a line in the activity, not an alarm. */
+            /** @description A deploy dropped them, or it is known to happen: a line in the Activity Log, not an alarm. */
             quiet: boolean;
             /**
              * Format: int64

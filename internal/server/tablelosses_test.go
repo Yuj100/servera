@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What a person reads of a loss: which tables, about how many rows, and what else happened then.
@@ -52,6 +53,18 @@ func TestWhatALossSays(t *testing.T) {
 		if got := reason(errors.New(in)); got != want {
 			t.Errorf("reason %q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The same database name is in every project: a notification says which one.
+func TestWhatIsToldOfALoss(t *testing.T) {
+	l := DataLoss{Title: "The table users disappeared from postgres", Detail: "About 1,000 rows.", Exact: true, HappenedAt: time.Date(2026, 12, 22, 14, 2, 0, 0, time.UTC), lost: censusLost("users 1000")}
+	if got, want := l.told("postgres (storefront/production)", ""), "The table users disappeared from postgres (storefront/production) at 14:02 UTC. About 1,000 rows. Servera can open it again."; got != want {
+		t.Errorf("%q\nwant %q", got, want)
+	}
+	l.Exact, l.lost[0].Emptied = false, true
+	if got, want := l.told("postgres (storefront/production)", "There is no backup from before."), "The table users in postgres (storefront/production) lost its rows around 14:02 UTC. About 1,000 rows. There is no backup from before."; got != want {
+		t.Errorf("%q\nwant %q", got, want)
 	}
 }
 

@@ -376,7 +376,7 @@ func TestLossWhileADeployRuns(t *testing.T) {
 		t.Errorf("one table that a deploy dropped: %+v", l)
 	}
 	if len(f.rows(t)) != 0 {
-		t.Error("it is a line in the activity, not an alarm")
+		t.Error("it is a line in the Activity Log, not an alarm")
 	}
 	// Somebody drops one by hand, a minute after it went live.
 	f.log = went("13:03:00", shop[2])

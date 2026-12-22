@@ -90,7 +90,7 @@ type DataLoss struct {
 	ServiceID     uuid.UUID     `json:"serviceId"`
 	Service       string        `json:"service" description:"The database's name."`
 	State         string        `json:"state" enum:"open,copied,dismissed" description:"open: nobody has dealt with it. copied: a copy was made and looked at, or the tables were brought back. dismissed: it was meant, or it ended by itself."`
-	Quiet         bool          `json:"quiet" description:"A deploy dropped them, or it is known to happen: a line in the activity, not an alarm."`
+	Quiet         bool          `json:"quiet" description:"A deploy dropped them, or it is known to happen: a line in the Activity Log, not an alarm."`
 	Title         string        `json:"title" description:"The sentence, without the time."`
 	Detail        string        `json:"detail" description:"About how many rows, and what else happened then."`
 	Tables        []LostTable   `json:"tables" nullable:"false"`
@@ -573,7 +573,7 @@ func (s *Store) recordLoss(ctx context.Context, tx pgx.Tx, service, env uuid.UUI
 	return err
 }
 
-// tellLoss says it: a line in the activity always, a notification when it is an alarm.
+// tellLoss says it: a line in the Activity Log always, a notification when it is an alarm.
 func (s *Server) tellLoss(ctx context.Context, t *dbTarget, id uuid.UUID) {
 	l, err := s.store.loss(ctx, id)
 	if err != nil {
@@ -589,19 +589,6 @@ func (s *Server) tellLoss(ctx context.Context, t *dbTarget, id uuid.UUID) {
 	if l.Quiet {
 		return
 	}
-	at := "at " + l.HappenedAt.UTC().Format("15:04") + " UTC"
-	if !l.Exact {
-		at = "around " + l.HappenedAt.UTC().Format("15:04") + " UTC"
-	}
-	message := l.Title + " " + at + "."
-	if l.Detail != "" {
-		message += " " + l.Detail // it may begin with a table's name
-	}
-	if problem := s.copyProblem(ctx, l); problem != "" {
-		message += " " + problem
-	} else {
-		message += " Servera can open " + l.them() + " again."
-	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -609,9 +596,25 @@ func (s *Server) tellLoss(ctx context.Context, t *dbTarget, id uuid.UUID) {
 		if err != nil {
 			return
 		}
-		ev.Message = message
+		ev.Message = l.told(fmt.Sprintf("%s (%s/%s)", ev.Service.Name, ev.Project.Name, ev.Environment.Name), s.copyProblem(ctx, l))
 		s.dispatch(ctx, ev)
 	}()
+}
+
+// told is the notification: what went, from where and when, how much, and whether it can be opened again.
+func (l DataLoss) told(database, problem string) string {
+	at := " at "
+	if !l.Exact {
+		at = " around "
+	}
+	message := lossTitle(l.lost, database) + at + l.HappenedAt.UTC().Format("15:04") + " UTC."
+	if l.Detail != "" {
+		message += " " + l.Detail // it may begin with a table's name
+	}
+	if problem == "" {
+		problem = "Servera can open " + l.them() + " again."
+	}
+	return message + " " + problem
 }
 
 // endReturned ends the open losses that no longer need anybody: the tables are there again, a service
@@ -893,7 +896,7 @@ var lossRoutes = []route{
 		Description: "Copies the tables from the copy into the live database. A table that has rows there is never touched; everything else happens in one transaction per database, counted before it commits. Runs in the background: read bringBack.state. Takes the admin role.",
 		Request:     lossParams{}, Response: DataLoss{}, Status: http.StatusAccepted, Handler: (*Server).bringBackLoss},
 	{Method: http.MethodPost, Path: "/losses/{lossID}/dismiss", Access: accessSignedIn, NoAsk: personOnly,
-		Description: "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the activity. Takes the member role; it refuses every API token.",
+		Description: "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the Activity Log. Takes the member role; it refuses every API token.",
 		Request:     lossParams{}, Response: DataLoss{}, Handler: (*Server).dismissLoss},
 }
 

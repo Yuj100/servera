@@ -3185,7 +3185,7 @@
     },
     "/losses/{lossID}/dismiss": {
       "post": {
-        "description": "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the activity. Takes the member role; it refuses every API token.",
+        "description": "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the Activity Log. Takes the member role; it refuses every API token.",
         "operationId": "dismissLoss",
         "parameters": [
           {
@@ -19655,7 +19655,7 @@
             "type": "string"
           },
           "quiet": {
-            "description": "A deploy dropped them, or it is known to happen: a line in the activity, not an alarm.",
+            "description": "A deploy dropped them, or it is known to happen: a line in the Activity Log, not an alarm.",
             "type": "boolean"
           },
           "rows": {

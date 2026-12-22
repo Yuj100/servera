@@ -190,7 +190,7 @@ func (s *Server) emitCronFailed(run CronRun) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(run.Detail, 300))
+		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(run.Detail).String(), 300))
 		s.dispatch(ctx, ev)
 	}()
 }

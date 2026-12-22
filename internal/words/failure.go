@@ -75,7 +75,7 @@ func ended(title string) func([]string) Failure {
 const (
 	printed = `(?:; it last printed: ((?s:.+)))?`
 	notUp   = `^(?:deployment failed: )?not healthy before timeout: `
-	notRun  = "The database was not running on its server"
+	notRun  = "It was not running on its server"
 )
 
 // failures are the sentences that the control plane, the agent and the tools under them end with, and
@@ -166,7 +166,7 @@ var failures = []failureRule{
 
 	// Backups and test restores.
 	said(`(?i)no such container|container \S+ is (?:not running|restarting)`, always(notRun, "")),
-	said(`(?i)container \S+ is paused`, always("The database was paused on its server", "")),
+	said(`(?i)container \S+ is paused`, always("It was paused on its server", "")),
 	said(`(?i)^dump exited with code \d+: .*(?:when trying to connect|connection to server at \S+ port \d+ failed: (?:connection refused|could not connect))`, always("The database did not take the connection", "")),
 	said(`^dump exited with code \d+: ((?s:.*\S))`, func(m []string) Failure { return Failure{Title: "The database could not be read", Line: m[1]} }),
 	said(`^dump exited with code (\d+)`, func(m []string) Failure {

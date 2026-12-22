@@ -114,6 +114,7 @@ record supersedes an earlier one.
 | [0108](0108-ask-first.md) | Ask first | Accepted |
 | [0109](0109-no-request-is-lost-to-a-reload.md) | No request is lost to a reload of the edge | Accepted |
 | [0110](0110-an-image-brings-its-volume.md) | An image brings its volume | Accepted |
+| [0111](0111-passkeys.md) | Passkeys | Accepted |
 
 ## Template
 

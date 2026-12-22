@@ -352,6 +352,8 @@ export type CloudflareZoneDomain = Schemas['CfZoneDomain']
 
 /** The signed-in account's security (ADR 0034). */
 export type AccountSecurity = Schemas['AccountSecurity']
+export type AccountPasskeys = Schemas['AccountPasskeys']
+export type Passkey = Schemas['Passkey']
 
 /** A two-step sign-in being set up: the secret, its otpauth URI and the URI as a QR code (SVG). */
 export type TwoStepSetup = Schemas['TwoStepSetup']

@@ -48,7 +48,7 @@ link by email is not something it can count on.
 
 - **WebAuthn passkeys first:** stronger against phishing, but tied to the panel's exact domain (which
   changes when an installation moves from an address to a domain) and heavier to recover. A later
-  addition beside TOTP, not instead of it.
+  addition beside TOTP, not instead of it (it came with [ADR 0111](0111-passkeys.md)).
 - **Codes by email or SMS:** needs a provider the installation does not have, and SMS is the weakest
   second factor.
 - **A session before the second step, marked partial:** every route would have to check the mark;

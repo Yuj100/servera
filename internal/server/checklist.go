@@ -43,7 +43,8 @@ func (s *Server) exists(ctx context.Context, query string, args ...any) bool {
 func (s *Server) setupChecklist(ctx context.Context) checklist {
 	setting := func(key string) bool { return s.exists(ctx, `SELECT 1 FROM settings WHERE key=$1`, key) }
 	c := checklist{Items: []checklistItem{
-		{ID: "two-step", Done: s.exists(ctx, `SELECT 1 FROM users WHERE totp_enabled_at IS NOT NULL`)},
+		{ID: "two-step", Done: s.exists(ctx, `SELECT 1 FROM users u WHERE totp_enabled_at IS NOT NULL
+			OR EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id=u.id AND k.host = ANY($1))`, s.passkeyHosts())},
 		{ID: "backups", Done: setting(settingBackupTarget)},
 		{ID: "recovery-key", Done: s.exists(ctx, `SELECT 1 FROM audit_log WHERE action='settings.recovery_key.reveal'`)},
 		{ID: "notifications", Done: s.exists(ctx, `SELECT 1 FROM notification_channels`)},

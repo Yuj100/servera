@@ -151,7 +151,12 @@ const SAYS: Record<string, Says> = {
   'registry.update': (d) => `changed the registry ${text(d.registry)}`,
   'registry.delete': (d) => `removed the registry ${text(d.registry)}`,
 
-  'auth.login': (d) => (text(d.provider) ? `signed in with ${text(d.provider)}` : 'signed in'),
+  'auth.login': (d) => (text(d.provider) ? `signed in with ${text(d.provider)}` : d.passkey ? 'signed in with a passkey' : 'signed in'),
+  'auth.passkey.add': (d) => `added the passkey ${text(d.passkey)}`,
+  'auth.passkey.rename': (d) => `renamed the passkey ${text(d.was)} to ${text(d.passkey)}`,
+  'auth.passkey.remove': (d) => `removed the passkey ${text(d.passkey)}`,
+  // Its counter went backwards.
+  'auth.passkey.refused': (d) => `was not let in with the passkey ${text(d.passkey)}, which may have been copied`,
   'auth.two_step.enable': 'turned on two-step sign-in',
   'auth.two_step.disable': 'turned off two-step sign-in',
   'auth.two_step.reset': (_, e) => `turned off two-step sign-in for ${e.person || 'someone'}`,

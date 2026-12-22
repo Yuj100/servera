@@ -44,6 +44,10 @@ See [ADR 0016](../adr/0016-build-isolation.md); checked by `scripts/security-tes
 - Sign-in is rate-limited per client address (taken from `X-Forwarded-For` only when the request
   comes from the edge proxy) and failed attempts per account, so guessing from many addresses is
   slowed too.
+- A passkey ([ADR 0111](../adr/0111-passkeys.md)) is bound to the dashboard's configured name, not to a
+  request header (under `localhost` the request says the port, which the installation cannot know). The
+  user's verification is required, a challenge works once, for five minutes and in the browser that asked
+  for it, and removing a passkey ends the sessions it began.
 - CLI logins (device flow) require typing the code shown in the terminal; the approval page shows
   the requesting client, address and time. A code can be approved once.
 - The backup recovery key, the backup destination, upgrades and the sign-in providers can only be

@@ -25,10 +25,13 @@ type domainsState struct {
 	Fixed  bool `json:"fixed"`
 	Tunnel bool `json:"tunnel"`
 	// SignInProviders: identity providers use the dashboard's address; a move of it needs them updated.
-	SignInProviders int              `json:"signInProviders"`
-	Previous        *domainsPrev     `json:"previous,omitempty"`
-	Move            *domainMoveState `json:"move,omitempty"`
-	Todo            []domainTodo     `json:"todo"`
+	SignInProviders int `json:"signInProviders"`
+	// Passkeys: how many people's passkeys work at the dashboard's present address and stop working
+	// when it moves (ADR 0111).
+	Passkeys int              `json:"passkeys"`
+	Previous *domainsPrev     `json:"previous,omitempty"`
+	Move     *domainMoveState `json:"move,omitempty"`
+	Todo     []domainTodo     `json:"todo"`
 }
 
 type domainMoveState struct {
@@ -123,7 +126,7 @@ func (s *Server) domainsSettingFresh(ctx context.Context) (domainsSetting, error
 func (s *Server) domainsStateOf(ctx context.Context, st domainsSetting) domainsState {
 	out := domainsState{Panel: st.Panel, Base: st.Base, PanelURL: panelURLOf(st.Panel, s.tlsMode),
 		Free: strings.HasSuffix("."+st.Base, freeNameSuffix), Fixed: s.cfg.PublicURL != "", Tunnel: s.tunnelEnabled(),
-		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx)}
+		Previous: st.Previous, Todo: []domainTodo{}, SignInProviders: s.signInProviders(ctx), Passkeys: s.passkeysHere(ctx)}
 	if s.freeName() != "" {
 		s.freeNames.mu.Lock()
 		out.FreeNameError = s.freeNames.state.Error

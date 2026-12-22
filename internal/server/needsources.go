@@ -1093,20 +1093,27 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 	return nil
 }
 
-// accountNeeds: a second step for the administrators who sign in with a password only. On a
-// computer nobody else reaches there is no one to keep out.
+// accountNeeds: a second step for the administrators who sign in with a password only. A passkey that
+// works at the present address is enough (ADR 0111); one from an old address is not. On a computer
+// nobody else reaches there is no one to keep out.
 func (s *Server) accountNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	if s.private() || len(sc.projects) == 0 {
 		return nil
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT id FROM users WHERE admin AND totp_enabled_at IS NULL`)
+	hosts := s.passkeyHosts()
+	rows, err := s.store.db.Query(ctx, `SELECT id FROM users u WHERE admin AND totp_enabled_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id=u.id AND k.host = ANY($1))`, hosts)
 	if err != nil {
 		return err
+	}
+	detail := "With it, a stolen password is not enough to sign in."
+	if len(hosts) > 0 {
+		detail = "With it, a stolen password is not enough to sign in. With a passkey you no longer type one."
 	}
 	var id uuid.UUID
 	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {
 		user := id
-		snap.rows = append(snap.rows, Need{ID: "two-step:" + user.String(), Rank: needIdea, Title: "Your account has no second step", Detail: "With it, a stolen password is not enough to sign in.",
+		snap.rows = append(snap.rows, Need{ID: "two-step:" + user.String(), Rank: needIdea, Title: "Your account has no second step", Detail: detail,
 			user: &user, Snoozable: true, Action: NeedAction{Label: "Turn On", Place: "settings", Section: "you"}})
 		return nil
 	})

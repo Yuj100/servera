@@ -14,6 +14,7 @@ import { focused, giveFocusBack } from '@/lib/focus'
 import { serviceTab } from '@/lib/places'
 import { keys, meQuery, openingEnvironment, projectQuery, useCanvas, useProjects } from '@/lib/queries'
 import { useTheme } from '@/lib/theme'
+import { usePasskeys } from '@/features/settings/you/usePasskeys'
 import { useWorkspace } from '@/lib/workspace'
 import { beginning, find } from './find'
 import { LineIcon } from './LineIcon'
@@ -218,6 +219,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
   const { current, workspaces } = useWorkspace()
   const { preference } = useTheme()
   const me = useQuery(meQuery)
+  const passkeys = usePasskeys().shown
   const admin = me.data?.user.admin ?? false
   const projects = useProjects()
   const servers = useQuery({ queryKey: keys.nodes, queryFn: api.nodes, enabled: admin })
@@ -233,6 +235,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       admin,
       role: current?.role,
       twoStep: me.data?.user.twoStep,
+      passkeys,
       projects: projects.data ?? [],
       servers: servers.data ?? [],
       workspaces,
@@ -250,7 +253,7 @@ function useWorld(projectId: string | undefined, environmentId: string | undefin
       services: canvas.data?.services ?? [],
       doings,
     }),
-    [admin, current, projects.data, servers.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings, me.data],
+    [admin, current, projects.data, servers.data, workspaces, preference, visits, pathname, projectId, environmentId, opening, service, volume, tab, map, environments, canvas.data, doings, me.data, passkeys],
   )
   const failed = !projects.data && projects.failureCount > 0
   return { world, loading: !projects.data && !failed, failed }

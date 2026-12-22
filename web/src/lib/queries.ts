@@ -11,6 +11,7 @@ export const keys = {
   me: ['me'] as const,
   accountSecurity: ['account', 'security'] as const,
   devices: ['account', 'devices'] as const,
+  passkeys: ['account', 'passkeys'] as const,
   cliLogin: (code: string) => ['cli-login', code] as const,
   /** What waits for a person's yes (ADR 0108). A question's own key starts with it. */
   approvals: ['approvals'] as const,

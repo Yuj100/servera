@@ -199,7 +199,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     const to = columns && catalog?.refs.get(`${id}.${columns[col].name}`)
     if (!to) return undefined
     return {
-      label: `Open ${to.table.replace(/^public\./, '')}`,
+      label: `Open ${to.table.startsWith(`${table.schema}.`) ? to.table.slice(table.schema.length + 1) : to.table}`,
       open: () => {
         keep(filtersKey(of, to.table), [{ c: to.column, op: 'eq', v: value }] satisfies DBFilter[])
         place.go({ view: 'browse', open: to.table }, true)

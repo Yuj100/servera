@@ -78,7 +78,10 @@ export function RedisCollection({
       change(id, (t) => addRows(t, ...more))
       return grid.current?.select({ row: 0, col: 0 })
     }
-    if (at) change(id, (t) => laid(at, sheet).reduce((x, c) => (can(c.row, c.col) ? put(x, c.row, c.col, c.value) : x), t))
+    if (!at) return
+    change(id, (t) => laid(at, sheet).reduce((x, c) => (can(c.row, c.col) ? put(x, c.row, c.col, c.value) : x), t))
+    const over = at.row + sheet.length - rows.length
+    if (over > 0) toast.error(`${pluralize(over, 'row')} did not fit`)
   }
   const editing: GridEditing | undefined = canChange ? { can, set, nullable: () => false, choices: () => undefined, remove, paste } : undefined
 

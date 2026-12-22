@@ -144,6 +144,37 @@ func TestConnectionTrees(t *testing.T) {
 	}
 }
 
+// A repository on a public server is read without a connection, and without a token; on any other
+// server nothing is read.
+func TestPublicServers(t *testing.T) {
+	f, c := newFakeGit(t, gitKindGitLab, "")
+	old := publicServers
+	publicServers = []GitConnection{c}
+	defer func() { publicServers = old }()
+	srv := &Server{}
+	repo := c.BaseURL + "/acme/sub/app.git"
+	tree, err := srv.repoTree(t.Context(), uuid.Nil, repo, "")
+	if err != nil || tree.Commit != "beef" || len(folderMap(tree)) != 3 {
+		t.Fatalf("tree = %+v, %v", tree, err)
+	}
+	if def, _, branches, err := srv.repoBranches(t.Context(), uuid.Nil, repo); err != nil || def != "main" || len(branches) != 2 {
+		t.Errorf("branches = %q %v %v", def, branches, err)
+	}
+	for _, a := range f.auth {
+		if a != "" {
+			t.Errorf("a token was sent: %q", a)
+		}
+	}
+	if _, err := srv.repoTree(t.Context(), uuid.Nil, "https://git.example.com/acme/app", ""); !errors.Is(err, errRepoUnreadable) {
+		t.Errorf("a server nobody connected: %v", err)
+	}
+	// Nothing listens there any more: the reason has no token to hide.
+	gone := GitConnection{Kind: gitKindGitea, BaseURL: "http://127.0.0.1:1"}
+	if _, err := gone.api(t.Context(), http.MethodGet, "/x", nil, nil); err == nil || strings.Contains(err.Error(), "<token>") {
+		t.Errorf("an error without a token: %v", err)
+	}
+}
+
 func TestGiteaCompare(t *testing.T) {
 	ctx := context.Background()
 	_, c := newFakeGit(t, gitKindGitea, "gtok")

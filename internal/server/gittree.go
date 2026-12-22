@@ -102,7 +102,7 @@ func (s *Server) githubTree(w http.ResponseWriter, r *http.Request) {
 
 // repoTree reads a repository's folders at a branch's head (the default branch when empty), as
 // repoBranches reads its branches: a GitHub repository through the App, the token or anonymously,
-// any other through the workspace's connection on its host.
+// any other through repoReader.
 func (s *Server) repoTree(ctx context.Context, ws uuid.UUID, repo, branch string) (gitTreeResponse, error) {
 	if strings.ContainsAny(branch, "\x00\n\r") || strings.Contains(branch, "..") {
 		return gitTreeResponse{}, validationError{errors.New("branch is not a valid branch name")}
@@ -163,11 +163,11 @@ func (s *Server) repoTree(ctx context.Context, ws uuid.UUID, repo, branch string
 		storeTree(key, t)
 		return t, nil
 	}
-	cred := s.gitCredential(ctx, ws, repo)
-	if cred.conn == nil {
+	conn, name := s.repoReader(ctx, ws, repo)
+	if conn == nil {
 		return gitTreeResponse{}, errRepoUnreadable
 	}
-	t, err := cred.conn.tree(ctx, cred.repo, branch)
+	t, err := conn.tree(ctx, name, branch)
 	if err != nil {
 		return gitTreeResponse{}, errRepoUnreadable
 	}

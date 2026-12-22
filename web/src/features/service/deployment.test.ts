@@ -100,6 +100,8 @@ describe('why it failed', () => {
     expect(says(`pull image: pull acme/api:9: ${daemon}failed to resolve reference "docker.io/acme/api:9": docker.io/acme/api:9: not found`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
     expect(says(`pull image: pull ghcr.io/acme/api:9: ${daemon}manifest unknown`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
     expect(says(`pull image: pull nginx:1: ${daemon}toomanyrequests: You have reached your unauthenticated pull rate limit. https://www.docker.com/increase-rate-limit`)).toEqual(['Docker Hub lets no more be pulled for now', 'Wait a while, or give it an account.', 'sources'])
+    expect(says(`pull image: there is no image acme/api:9 (${daemon}docker.io/acme/api:9: not found)`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
+    expect(says('pull image: Docker Hub limits how often images can be pulled: try again later')[0]).toBe('Docker Hub lets no more be pulled for now')
     expect(says(`pull image: pull ghcr.io/acme/api:3: ${daemon}toomanyrequests: retry-after: 1s`)[0]).toBe('ghcr.io lets no more be pulled for now')
     expect(says(`pull image: pull nginx:1: ${daemon}Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host`)[1]).toBe('Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host.')
     expect(says('server offline: node hel1-b is not connected')).toEqual(['No server could take it', 'Node hel1-b is not connected.', 'servers'])

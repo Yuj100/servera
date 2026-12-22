@@ -1,4 +1,4 @@
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { css } from '@codemirror/lang-css'
 import { go } from '@codemirror/lang-go'
@@ -12,42 +12,63 @@ import { xml } from '@codemirror/lang-xml'
 import { yaml } from '@codemirror/lang-yaml'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { toml } from '@codemirror/legacy-modes/mode/toml'
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { Annotation, EditorState, type Extension } from '@codemirror/state'
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
+import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers, type Panel } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
-import { useEffect, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { createPortal } from 'react-dom'
+import { FindBar } from './FindBar'
+
+export interface CodeEditorHandle {
+  /** Opens the search in this file. */
+  find: () => void
+  /** Puts the cursor at a line and column, both from 1. */
+  go: (line: number, column: number) => void
+}
 
 /**
- * A function's code editor (ADR 0067): CodeMirror 6, loaded with the Code tab only. Colours come
- * from the dashboard's own tokens, so both themes follow; each file keeps its own undo history while
- * the editor stays open.
+ * A function's code editor (ADR 0067): CodeMirror 6, loaded with the Code place only. Its colours are
+ * the dashboard's own, and each file keeps its cursor and what can be taken back while it stays open.
  */
 export function CodeEditor({
   path,
   value,
   onChange,
-  onSave,
   variables,
   readOnly,
+  ref,
 }: {
   path: string
   value: string
   onChange: (path: string, value: string) => void
-  onSave: () => void
   /** The function's variable names, offered after process.env. or os.environ. */
   variables: string[]
-  readOnly?: boolean
+  readOnly: boolean
+  ref?: Ref<CodeEditorHandle>
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const states = useRef(new Map<string, EditorState>())
   const current = useRef(path)
-  // The latest callbacks and names, read by extensions made once.
-  const latest = useRef({ onChange, onSave, variables })
+  // Where the search is drawn while it is open. `n` counts what happened to the text since.
+  const [finding, setFinding] = useState<{ view: EditorView; dom: HTMLElement; n: number } | null>(null)
+  // The latest of what it calls, read by extensions made once.
+  const latest = useRef({ onChange, variables })
   useEffect(() => {
-    latest.current = { onChange, onSave, variables }
+    latest.current = { onChange, variables }
   })
+
+  const findPanel = (v: EditorView): Panel => {
+    const dom = document.createElement('div')
+    return {
+      dom,
+      top: true,
+      mount: () => setFinding({ view: v, dom, n: 0 }),
+      update: () => setFinding((f) => f && { ...f, n: f.n + 1 }),
+      destroy: () => setFinding((f) => (f?.dom === dom ? null : f)),
+    }
+  }
 
   const stateFor = (p: string, doc: string) =>
     EditorState.create({
@@ -55,24 +76,18 @@ export function CodeEditor({
       extensions: [
         language(p),
         base,
-        EditorState.readOnly.of(!!readOnly),
+        search({ top: true, createPanel: findPanel }),
+        EditorView.contentAttributes.of({ 'aria-label': p, ...(readOnly && { tabindex: '0' }) }),
+        readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : highlightActiveLineGutter(),
+        // On a phone a line goes on below instead of out of the screen.
+        window.matchMedia('(max-width: 47.99rem)').matches ? EditorView.lineWrapping : [],
         EditorView.updateListener.of((u) => {
           // A change from outside (the saved file shown again) is not an edit.
           if (u.docChanged && !u.transactions.some((tr) => tr.annotation(external))) {
             latest.current.onChange(current.current, u.state.doc.toString())
           }
         }),
-        keymap.of([
-          {
-            key: 'Mod-s',
-            preventDefault: true,
-            run: () => {
-              latest.current.onSave()
-              return true
-            },
-          },
-        ]),
-        autocompletion({ override: [(ctx: CompletionContext) => envCompletion(ctx, latest.current.variables)] }),
+        autocompletion({ icons: false, override: [(c: CompletionContext) => envCompletion(c, latest.current.variables)] }),
       ],
     })
 
@@ -88,7 +103,7 @@ export function CodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Another file: keep this one's state (its undo history), show the other's.
+  // Another file: this one's state is kept, with what can be taken back, and the other's is shown.
   useEffect(() => {
     const v = view.current
     if (!v || current.current === path) return
@@ -100,7 +115,7 @@ export function CodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path])
 
-  // The file changed from outside the editor (a reload after saving elsewhere): show it.
+  // The file changed from outside the editor (a deploy from elsewhere, edits discarded): show it.
   useEffect(() => {
     const v = view.current
     if (!v || current.current !== path) return
@@ -109,7 +124,27 @@ export function CodeEditor({
     }
   }, [value, path])
 
-  return <div ref={host} className="h-full min-h-0 overflow-hidden" />
+  useImperativeHandle(
+    ref,
+    () => ({
+      find: () => view.current && void openSearchPanel(view.current),
+      go: (n, column) => {
+        const v = view.current
+        if (!v) return
+        const line = v.state.doc.line(Math.min(Math.max(n, 1), v.state.doc.lines))
+        const at = Math.min(line.from + column - 1, line.to)
+        v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
+        v.focus()
+      },
+    }),
+    [],
+  )
+
+  return (
+    <div ref={host} className="h-full min-h-0 overflow-hidden">
+      {finding && createPortal(<FindBar view={finding.view} readOnly={readOnly} />, finding.dom)}
+    </div>
+  )
 }
 
 /** Marks a change the editor did not make: the file as saved, shown again. */
@@ -146,12 +181,12 @@ const highlight = HighlightStyle.define([
   { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--syntax-string)' },
   { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--syntax-number)' },
   { tag: [t.typeName, t.className, t.namespace], color: 'var(--syntax-literal)' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--fg)', fontWeight: '500' },
-  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: 'var(--fg-subtle)', fontStyle: 'italic' },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: 'var(--fg-subtle)' },
   { tag: [t.propertyName, t.attributeName], color: 'var(--fg-muted)' },
   { tag: t.definition(t.propertyName), color: 'var(--syntax-type)' }, // a YAML or TOML key
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--fg)' },
   { tag: [t.tagName, t.heading], color: 'var(--syntax-literal)', fontWeight: '600' },
-  { tag: [t.link, t.url], color: 'var(--syntax-number)', textDecoration: 'underline' },
+  { tag: [t.link, t.url], color: 'var(--syntax-number)' },
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: t.strong, fontWeight: '600' },
   { tag: [t.meta, t.processingInstruction], color: 'var(--fg-subtle)' },
@@ -159,32 +194,37 @@ const highlight = HighlightStyle.define([
   { tag: t.invalid, color: 'var(--danger)' },
 ])
 
+const share = (percent: number) => `color-mix(in srgb, var(--fg) ${percent}%, transparent)`
+
+// The code begins where a title does behind its way back (Closer), with the numbers in the margin.
 const theme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--fg)', fontSize: '13px' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.65', overflow: 'auto' },
-  '.cm-content': { padding: '12px 0', caretColor: 'var(--fg)' },
-  '.cm-line': { padding: '0 16px 0 8px' },
-  '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--fg-subtle)', border: 'none', paddingLeft: '8px' },
-  '.cm-lineNumbers .cm-gutterElement': { minWidth: '2.5ch', padding: '0 4px 0 0' },
-  '.cm-activeLine': { backgroundColor: 'var(--accent-soft)' },
-  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--fg)' },
+  '.cm-content': { padding: '4px 0 var(--foot)', caretColor: 'var(--fg)' },
+  '.cm-content:focus-visible': { outline: 'none' },
+  '.cm-line': { padding: '0 24px 0 0' },
+  '.cm-gutters': { backgroundColor: 'var(--bg)', color: 'var(--fg-subtle)', border: 'none', paddingLeft: 'var(--code-margin)' },
+  '.cm-lineNumbers .cm-gutterElement': { minWidth: '40px', padding: '0 16px 0 0' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent' },
+  '&.cm-focused .cm-activeLineGutter': { color: 'var(--fg)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fg)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'var(--change-soft) !important' },
-  '.cm-selectionMatch': { backgroundColor: 'var(--accent-soft)' },
-  '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--accent-soft)', outline: '1px solid var(--border-strong)' },
-  '.cm-tooltip': { backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '8px', overflow: 'hidden' },
-  '.cm-tooltip-autocomplete > ul > li': { fontFamily: 'var(--font-mono)', padding: '2px 8px' },
-  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-soft)', color: 'var(--fg)' },
-  '.cm-panels': { backgroundColor: 'var(--surface)', color: 'var(--fg)', borderColor: 'var(--border)' },
-  '.cm-searchMatch': { backgroundColor: 'var(--warning-soft)' },
-  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--change-soft)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: `${share(16)} !important` },
+  '.cm-selectionMatch': { backgroundColor: share(8) },
+  '&.cm-focused .cm-matchingBracket': { backgroundColor: share(14) },
+  '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent' },
+  '.cm-searchMatch': { backgroundColor: share(14) },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' },
+  '.cm-panels.cm-panels-top': { backgroundColor: 'transparent', color: 'var(--fg)', border: 'none', zIndex: '1' },
+  '.cm-tooltip.cm-tooltip': { backgroundColor: 'var(--surface)', border: 'none', borderRadius: '12px', boxShadow: 'var(--shadow-float)', overflow: 'hidden' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', padding: '6px', maxHeight: '260px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { fontSize: '13px', lineHeight: '20px', padding: '4px 10px', borderRadius: '8px' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--surface-3)', color: 'var(--fg)' },
+  '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
 })
 
 const base: Extension = [
   lineNumbers(),
-  highlightActiveLineGutter(),
-  highlightActiveLine(),
   drawSelection(),
   history(),
   indentOnInput(),
@@ -195,5 +235,5 @@ const base: Extension = [
   EditorState.tabSize.of(2),
   syntaxHighlighting(highlight),
   theme,
-  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
+  keymap.of([{ key: 'Tab', run: acceptCompletion }, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
 ]

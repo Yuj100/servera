@@ -2,19 +2,25 @@ import * as DM from '@radix-ui/react-dropdown-menu'
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 
 export const MenuRoot = DM.Root
 export const MenuTrigger = DM.Trigger
 
+/** The button that opened a menu. */
+const buttonOf = (menu: Element | null | undefined) => document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
+
 export function MenuContent({
   children,
   align = 'end',
+  alignOffset,
   side = 'bottom',
   className,
   onCloseAutoFocus,
 }: {
   children: ReactNode
   align?: 'start' | 'center' | 'end'
+  alignOffset?: number
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
   /** Call preventDefault() to keep focus where it is, e.g. when an item opened a dialog. */
@@ -24,12 +30,21 @@ export function MenuContent({
     <DM.Portal>
       <DM.Content
         align={align}
+        alignOffset={alignOffset}
         side={side}
         sideOffset={6}
         collisionPadding={8}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
+          if (e.defaultPrevented) return
+          e.preventDefault()
+          const button = buttonOf(e.currentTarget as HTMLElement)
+          // A dialog that an item opened has the focus already.
+          if (button && !document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
+        }}
         className={cn(
-          'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
+          'min-w-48',
+          menuSurface,
           'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}
@@ -59,7 +74,15 @@ export function MenuItem({
   return (
     <DM.Item
       disabled={disabled}
-      onSelect={onSelect}
+      onSelect={(e) => {
+        const button = buttonOf((e.currentTarget as HTMLElement).closest('[role="menu"]'))
+        // Once the menu has let the focus go: a dialog gives it back to what had it when it opened,
+        // which is to be the menu's button and not an item that is gone by then.
+        setTimeout(() => {
+          if (button) giveFocusBack(button)
+          onSelect?.()
+        })
+      }}
       className={cn(
         'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none',
         hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-9',
@@ -67,7 +90,7 @@ export function MenuItem({
         danger ? 'text-danger [&_.menu-icon]:text-danger data-[highlighted]:bg-danger-soft' : 'text-fg',
       )}
     >
-      {icon && <span className="menu-icon text-fg-muted [&>svg]:size-4">{icon}</span>}
+      {icon && <span className="menu-icon shrink-0 text-fg-muted [&>svg]:size-4">{icon}</span>}
       {hint ? (
         <span className="flex min-w-0 flex-col">
           <span>{children}</span>
@@ -77,6 +100,37 @@ export function MenuItem({
         children
       )}
     </DM.Item>
+  )
+}
+
+/** A menu that sets a value: one MenuChoice for each it can have, a check at the one it has. */
+export function MenuChoices<T extends string>({ value, onChange, children }: { value: T; onChange: (v: T) => void; children: ReactNode }) {
+  return (
+    <DM.RadioGroup value={value} onValueChange={(v) => onChange(v as T)}>
+      {children}
+    </DM.RadioGroup>
+  )
+}
+
+export function MenuChoice({ value, icon, hint, disabled, children }: { value: string; icon?: ReactNode; hint?: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <DM.RadioItem
+      value={value}
+      disabled={disabled}
+      className={cn(
+        'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
+        hint ? 'min-h-9 py-2' : 'h-9',
+      )}
+    >
+      {icon && <span className="flex w-4 shrink-0 items-center justify-center text-fg-muted [&>svg]:size-4">{icon}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{children}</span>
+        {hint && <span className="mt-0.5 block text-caption leading-snug text-fg-muted">{hint}</span>}
+      </span>
+      <DM.ItemIndicator className="shrink-0">
+        <Check className="size-4" aria-hidden />
+      </DM.ItemIndicator>
+    </DM.RadioItem>
   )
 }
 
@@ -97,10 +151,10 @@ export function MenuCheckItem({ children, checked, onChange }: { children: React
   )
 }
 
-export function MenuLabel({ children }: { children: ReactNode }) {
-  return <DM.Label className="px-2 pt-1.5 pb-1 text-micro font-semibold text-fg-subtle">{children}</DM.Label>
-}
-
 export function MenuSeparator() {
   return <DM.Separator className="mx-2 my-1 h-px bg-border" />
 }
+
+/** The surface and a row of a menu, also for a list that is more than one: with a field to find in. */
+export const menuSurface = 'z-50 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150'
+export const menuRow = 'flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none'

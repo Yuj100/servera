@@ -66,10 +66,10 @@ describe('changes deployed together', () => {
     expect(one('deploy.resources.cpus', 2)).toBe('Set CPU limit to 2 vCPU')
     expect(one('deploy.startCommand', null)).toBe('Removed the start command')
     expect(one('deploy.startCommand', 'node --max-old-space-size=2048 dist/server.js')).toBe('Changed the start command')
-    expect(one('source.waitForCI', true)).toBe('Turned wait for CI on')
+    expect(one('source.waitForCI', true)).toBe('Turned wait for checks on')
     const v = (key: string, change: 'added' | 'edited' | 'removed') => ({ key, change })
     expect(set([{ variables: [v('PORT', 'added')] }]).title).toBe('Added PORT')
-    expect(set([{ variables: [v('PORT', 'removed'), v('HOST', 'removed')] }]).title).toBe('Removed PORT and HOST')
+    expect(set([{ variables: [v('PORT', 'removed'), v('HOST', 'removed')] }]).title).toBe('Deleted PORT and HOST')
     expect(set([{ variables: [v('PORT', 'added'), v('HOST', 'edited'), v('KEY', 'edited')] }]).title).toBe('Changed PORT, HOST and KEY')
     expect(set([{ settings: [{ path: 'deploy.replicas', from: 1, to: 2 }], variables: [v('A', 'added'), v('B', 'added')] }, { shared: [v('A', 'added'), v('C', 'added')] }]).title).toBe(
       'Changed replicas, A and 2 more',

@@ -20,7 +20,7 @@ export function ServicePulse({ id }: { id: UUID }) {
   }, [pulse])
   if (!path) return null
   return (
-    <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-card">
+    <span aria-hidden className="map-pulse pointer-events-none absolute inset-0 overflow-hidden rounded-card">
       <svg viewBox={`0 0 ${NODE_WIDTH} ${H}`} preserveAspectRatio="none" className="absolute inset-x-0 bottom-0 h-4 w-full text-fg">
         <path d={path} fill="currentColor" opacity={0.07} />
       </svg>

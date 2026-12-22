@@ -16,3 +16,18 @@ export function CheckboxMark({ checked, mixed }: { checked: boolean; mixed?: boo
     </span>
   )
 }
+
+/** The same where one of several is chosen (role="radio"). */
+export function RadioMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-[18px] shrink-0 items-center justify-center rounded-full transition-colors',
+        checked ? 'bg-accent' : 'shadow-[inset_0_0_0_1.5px_var(--border-strong)]',
+      )}
+    >
+      {checked && <span className="size-1.5 rounded-full bg-accent-fg animate-fade-in" />}
+    </span>
+  )
+}

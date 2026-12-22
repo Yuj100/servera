@@ -138,6 +138,19 @@ def geometry():
     return halves, road, centre
 
 
+def spine(n=46, run_on=14.0):
+    """The road as `n` even steps of its centre line with half its width at each, from the near end to
+    the far end, and one long step on past both: what the sign-in pages measure the distance to."""
+    pts = centreline()
+    seg = np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]
+    t = np.linspace(0, 1, n)
+    line = np.c_[[np.interp(t, seg / seg[-1], pts[:, i]) for i in (0, 1)]].T
+    w = (W_FAR + (W_NEAR - W_FAR) * t * t * (3 - 2 * t)) / 2
+    away = lambda a, b: a + (a - b) / np.hypot(*(a - b)) * run_on
+    line = np.vstack([away(pts[0], pts[1]), line, away(pts[-1], pts[-2])])
+    return np.c_[line, np.r_[w[0], w, w[-1]]][::-1]
+
+
 def svg(paths, view=f"0 0 {f(BOX)} {f(BOX)}", fill=INK, extra=""):
     body = "".join(f'<path d="{p}"/>' for p in paths)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" fill="{fill}">'
@@ -173,7 +186,10 @@ def main():
           "/** The road between the halves, a little wider than drawn: the animation covers it, then opens it. */\n"
           f"export const MARK_ROAD =\n  {q(road)}\n\n"
           "/** The road's centre line from where you stand (lower left) to where it goes (upper right). */\n"
-          f"export const MARK_CENTRE =\n  {q(centre)}\n")
+          f"export const MARK_CENTRE =\n  {q(centre)}\n\n"
+          "/** The same line as points, each with half the road's width there; the first and the last lie far outside the circle. */\n"
+          "export const MARK_SPINE: ReadonlyArray<readonly [x: number, y: number, half: number]> = [\n"
+          + "".join(f"  [{x:.3f}, {y:.3f}, {w:.3f}],\n" for x, y, w in spine()) + "]\n")
     (ROOT / "web/src/app/mark.ts").write_text(ts)
     print("wrote brand/servera-mark.svg, servera-mark-white.svg, servera-icon.svg, web/public/favicon.svg, web/src/app/mark.ts")
 

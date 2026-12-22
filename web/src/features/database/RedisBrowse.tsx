@@ -1,0 +1,108 @@
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { api } from '@/lib/api'
+import { count } from '@/lib/format'
+import { useKept } from '@/lib/kept'
+import { keys } from '@/lib/queries'
+import type { RedisKey } from '@/lib/types'
+import { BackLine, Reload, Split, TopLine } from './DataFrame'
+import { FindField } from './FindField'
+import { KeyList } from './KeyList'
+import { useNarrow, type DataPlace } from './place'
+import { refusal } from './problem'
+import { AddKeyDialog } from './RedisDialogs'
+import { RedisKeyView } from './RedisKeyView'
+import { addressHex, byName, keyAddress, keyPattern } from './redisKeys'
+
+const NONE: RedisKey[] = []
+
+/** Browse, for Redis and Valkey: the keys, found by a part of their name, and what the open one holds. */
+export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; serviceId: string; envId: string }; place: DataPlace; canEdit: boolean }) {
+  const { serviceId, envId } = of
+  const qc = useQueryClient()
+  const narrow = useNarrow()
+  const [typed, setTyped] = useKept(`keys:${serviceId}:${envId}`, '')
+  const [adding, setAdding] = useState(false)
+  const [pattern, setPattern] = useState(() => keyPattern(typed))
+  useEffect(() => {
+    const t = setTimeout(() => setPattern(keyPattern(typed)), 250)
+    return () => clearTimeout(t)
+  }, [typed])
+
+  // SCAN, never KEYS, which would hold up everyone else; it answers in no order.
+  const found = useInfiniteQuery({
+    queryKey: keys.redisKeys(serviceId, envId, pattern),
+    queryFn: ({ pageParam }) => api.dbKeys(serviceId, envId, { pattern, cursor: pageParam, limit: 300 }),
+    initialPageParam: '0',
+    getNextPageParam: (last) => (last.cursor === '0' ? undefined : last.cursor),
+    placeholderData: keepPreviousData,
+  })
+  const { data, hasNextPage, isFetching, fetchNextPage } = found
+  const all = useMemo(() => (data ? [...new Map(data.pages.flatMap((p) => p.keys).map((k) => [k.hex, k])).values()].sort(byName) : NONE), [data])
+  const total = data?.pages.at(-1)?.total ?? 0
+  const more = useCallback(() => {
+    if (!isFetching) void fetchNextPage()
+  }, [fetchNextPage, isFetching])
+
+  // The first key opens by itself, and stays open while others are looked for.
+  const [opened, setOpened] = useState<string>()
+  if (opened === undefined && all.length > 0) setOpened(keyAddress(all[0]))
+  const open = place.open ?? (narrow ? undefined : (place.last ?? opened))
+  const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
+
+  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={refusal(found.error)} onRetry={() => void found.refetch()} />
+  const n = pattern === '*' ? total : all.length
+  const words = data && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
+  return (
+    <>
+      <TopLine>
+        {narrow && open !== undefined && <BackLine label="Keys" name={open} onBack={() => place.go({ view: 'browse' })} />}
+        <span className="min-w-0 flex-1" />
+        {!(narrow && open !== undefined) && (
+          <>
+            {words && !narrow && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
+            {!narrow && <Reload busy={isFetching} onReload={reload} />}
+            {canEdit && (
+              <Button className="ml-1" onClick={() => setAdding(true)}>
+                Add Key
+              </Button>
+            )}
+          </>
+        )}
+      </TopLine>
+      {data && total === 0 ? (
+        <EmptyState className="h-full" title="No keys yet" />
+      ) : (
+        <Split
+          wide
+          list={
+            <div className="flex h-full flex-col">
+              <div className="shrink-0 pr-3 pb-2 pl-5">
+                <FindField label="Find a key" placeholder="Find a key, or user:*" value={typed} onChange={setTyped} />
+              </div>
+              {!data ? (
+                <div role="status" aria-label="Loading" className="pr-3 pl-5 animate-appear">
+                  {['w-40', 'w-28', 'w-36', 'w-44', 'w-32', 'w-40'].map((w, i) => (
+                    <span key={i} className="flex h-9 items-center px-3.5">
+                      <Skeleton className={`h-2.5 ${w}`} />
+                    </span>
+                  ))}
+                </div>
+              ) : all.length === 0 && !hasNextPage ? (
+                <p className="px-8.5 py-2 text-body text-fg-muted">No key matches</p>
+              ) : (
+                <KeyList key={pattern} projectId={of.projectId} keys={all} open={open} more={hasNextPage} onMore={more} />
+              )}
+            </div>
+          }
+        >
+          {open !== undefined && <RedisKeyView key={open} of={of} address={open} canEdit={canEdit} narrow={narrow} onGone={() => place.go({ view: 'browse' })} />}
+        </Split>
+      )}
+      <AddKeyDialog open={adding} onOpenChange={setAdding} serviceId={serviceId} envId={envId} onAdded={(name) => place.go({ view: 'browse', open: keyAddress({ hex: addressHex(name), key: { kind: 'text', text: name, bytes: name.length } }) }, narrow)} />
+    </>
+  )
+}

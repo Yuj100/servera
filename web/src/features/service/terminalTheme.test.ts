@@ -15,7 +15,7 @@ function tokens(light: boolean): ThemeTokens {
     if (!m) throw new Error(`--${name} not found`)
     return m[1]
   }
-  return { bg: v('bg-subtle'), fg: v('fg'), fgMuted: v('fg-muted'), danger: v('danger'), success: v('success'), warning: v('warning') }
+  return { bg: v('bg'), fg: v('fg'), fgMuted: v('fg-muted'), danger: v('danger'), success: v('success'), warning: v('warning') }
 }
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const

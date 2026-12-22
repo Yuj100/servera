@@ -351,7 +351,7 @@ for kind in "${KINDS[@]}"; do
     sleep 3
   done
   why=$(api GET "/services/$S2/deployments?environment=$E2" | json 'd[0].get("statusDetail","")')
-  [ "$st2" = failed ] && [[ $why == *"Settings → Git"* ]] && ok "a workspace not given the connection cannot build the repository, nor reach its server over plain HTTP" || fail "the other workspace's build: $st2 ($why)"
+  [ "$st2" = failed ] && [[ $why == *"Settings → Sources"* ]] && ok "a workspace not given the connection cannot build the repository, nor reach its server over plain HTTP" || fail "the other workspace's build: $st2 ($why)"
 
   step "$kind: removing the connection"
   [ "$(code DELETE "/git/connections/$CID")" = 204 ] && ok "removed" || fail "removing the connection failed"

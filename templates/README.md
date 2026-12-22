@@ -1,7 +1,7 @@
 # Templates
 
 Each directory here is a template: an app people deploy as it is, with the databases it needs,
-created in one step from the dashboard's **Template** palette, `servera add` or an agent
+created in one step from the dashboard (**+ → Template**), with `servera add` or by an agent
 ([ADR 0030](../docs/adr/0030-stacks.md), [ADR 0040](../docs/adr/0040-templates-as-compose-files.md)).
 
 ```
@@ -68,7 +68,7 @@ x-servera:
   # icon: { full: true }            # or a full-colour logo, drawn as it is
 ```
 
-A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the palette, the
+A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the dashboard, the
 CLI and the agents' tools and cannot be created again, while services made from it keep running
 and keep its mark. Its file stays, so it still has to pass the tests.
 

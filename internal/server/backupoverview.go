@@ -27,6 +27,10 @@ type backupOverview struct {
 	// takes); Failed, those whose copy failed this week since the latest copy that worked.
 	Waiting int `json:"waiting"`
 	Failed  int `json:"failed"`
+	// LogsFailed is how many databases' latest changes did not arrive off-site.
+	LogsFailed int `json:"logsFailed"`
+	// FailedReason is why: of the newest of those backups, or else of a log.
+	FailedReason string `json:"failedReason,omitempty"`
 	// What there is to back up, across every project.
 	Databases int `json:"databases"`
 	Volumes   int `json:"volumes"`
@@ -54,15 +58,19 @@ func (s *Server) getBackupOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.Configured = t != nil
-	if err := s.store.db.QueryRow(ctx, `SELECT
+	if err := s.store.db.QueryRow(ctx, `WITH failed AS (SELECT created_at, offsite_detail FROM backups WHERE offsite_status='failed' AND created_at > now() - interval '7 days'
+			AND created_at > coalesce((SELECT max(offsite_at) FROM backups WHERE offsite_status='uploaded'), '-infinity')),
+		logs AS (SELECT w.updated_at, w.last_error FROM wal_shipping w JOIN deployments d ON d.service_id=w.service_id AND d.environment_id=w.environment_id AND d.status='active'
+			WHERE w.last_error <> '' AND $1)
+		SELECT
 		(SELECT max(offsite_at) FROM backups WHERE offsite_status='uploaded'),
 		(SELECT count(*) FROM backups WHERE status='succeeded' AND offsite_status='pending' AND created_at > now() - interval '14 days'),
-		(SELECT count(*) FROM backups WHERE offsite_status='failed' AND created_at > now() - interval '7 days'
-			AND created_at > coalesce((SELECT max(offsite_at) FROM backups WHERE offsite_status='uploaded'), '-infinity')),
+		(SELECT count(*) FROM failed), (SELECT count(*) FROM logs),
+		coalesce((SELECT offsite_detail FROM failed ORDER BY created_at DESC LIMIT 1), (SELECT last_error FROM logs ORDER BY updated_at DESC LIMIT 1), ''),
 		(SELECT count(*) FROM services WHERE kind='database' AND deleted_at IS NULL AND standby_of IS NULL),
 		(SELECT count(*) FROM volumes v JOIN services sv ON sv.id=v.service_id WHERE v.deleted_at IS NULL AND sv.deleted_at IS NULL AND sv.kind <> 'database'),
-		(SELECT count(*) FROM services WHERE kind='bucket' AND deleted_at IS NULL)`).
-		Scan(&o.LastOffsite, &o.Waiting, &o.Failed, &o.Databases, &o.Volumes, &o.Buckets); err != nil {
+		(SELECT count(*) FROM services WHERE kind='bucket' AND deleted_at IS NULL)`, o.Configured).
+		Scan(&o.LastOffsite, &o.Waiting, &o.Failed, &o.LogsFailed, &o.FailedReason, &o.Databases, &o.Volumes, &o.Buckets); err != nil {
 		s.fail(w, err)
 		return
 	}

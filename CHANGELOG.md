@@ -30,20 +30,52 @@ How to write an entry:
 - **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
+- **Watch a deploy on the map.** A light travels around the card of a service that builds, and the time
+  runs beside it. When it is live the edge closes in green; when it fails, the card says why.
 - **One answer to "is everything fine?"** Servera keeps one list of what needs a person: a service that is
   down, a domain that does not open, a disk that will be full on Thursday, a backup that failed. Each
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
   any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
   ([guide](docs/guides/needs.md))
+- **Your visitors see a page, not an empty window.** When an app does not answer, its server is offline
+  or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
+  opens the app by itself as soon as it answers.
+  ([guide](docs/guides/domains.md#when-the-app-does-not-answer))
+- **Servera can update itself.** Settings → Updates → **Update automatically** gives it days and hours.
+  In them it installs the fixes of the version you run (0.4.3 on 0.4.2, never 0.5), with a backup
+  first, and the other servers after it. Whatever asks something of you waits for you.
+  ([guide](docs/guides/upgrading.md#let-servera-update-itself))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
+- **Alerts can be edited**, and are named by what they watch for ("CPU above 80%") when you give them no
+  name. A service's alerts say so when nobody would hear one: no webhook, no channel and no phone.
+  ([guide](docs/guides/alerts.md))
+- **Another image for a database**, such as your own build with other extensions: in the menu of its
+  image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
 
 ### Changed
 
+- **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
+  card opens into its map, a service's card into its page, and Back, Escape or the name in the bar takes
+  you out again. One thin bar says where you are, everywhere; the rail and the panel beside the map are
+  gone. The Mac and the iPhone app have the same pages in the same words.
+- **Much less on every page.** What is well is quiet, a row says one thing and keeps the rest in its menu,
+  and nothing is said twice. Nothing you could do is gone: Search (⌘K) finds every setting and does
+  what can be done to a service.
+- **Settings has seven panes**, and a service's and a project's settings have the same form. A field saves
+  when you leave it. Old links lead to where things are now.
+- **One + starts everything** (⇧⌘K). It takes a repository's link, an image's name, a `docker run` line, a
+  Compose file or a word such as "wordpress".
 - A service that runs well says "Online" everywhere, as servers and projects do.
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
+  Deploy. Review shows what runs now beside what will, and puts back a single change.
+  ([guide](docs/guides/changes.md))
+- **The map answers a mouse, a finger and the keyboard.** A right-click, or a finger held down, opens what
+  can be done to a service; on the ground it opens Arrange and Show Everything. The arrow keys go from
+  card to card, and Enter comes closer.
 - Domains are checked every ten minutes instead of every six hours.
 - **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.
   They follow by themselves and stay where you read. A line opens beside them with what came before
@@ -55,8 +87,16 @@ How to write an entry:
 - Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
+- A new notification channel is told what goes wrong and when it works again, not every deployment that
+  goes well. **Everything** adds those. ([guide](docs/guides/alerts.md))
+- The email server is tried before it is saved, and an answer such as "Google refused the sign-in" says
+  what to do.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
+- The pages you come in by are new: creating the first account, signing in, joining from an invitation
+  and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
+  about, and show the password while you type it if you want, so nothing asks for it twice. If you
+  lost the password or the recovery codes, the page has the command that opens the account again.
 
 ### Fixed
 
@@ -64,6 +104,14 @@ How to write an entry:
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
 - **Images of deleted services** stayed on the server for good. They go with the service now.
+- **A service's icon** can go back to the logo of what it runs. Once you had chosen one, there was only
+  another to choose.
+- **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
+  change: nothing said that it waited for a deploy, and Discard left it.
+- A service that moves to another server says so from the first step, not only once its data is copied.
+- **A volume added to a running service** waits for a deploy like any other change, and can be discarded
+  like one. Nothing said that it was not mounted yet, and one with a wrong path could only be removed by
+  stopping the service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Healthy lines in red.** Whatever a program wrote to its error output counted as an error, and many
@@ -80,7 +128,19 @@ How to write an entry:
   once and the service runs again.
 - **Trying a failed move again** no longer stops at "target volume is not empty".
 - A moved Postgres keeps the start options its extensions and point-in-time recovery need.
+- **The browser's error page while Servera restarts.** Going to a page that had not been loaded yet
+  ended there. The dashboard now says that it cannot reach Servera, tries again by itself, and opens
+  the page when it is back.
+- **A button that turned for ever without a network.** What you pressed waited for the network and was
+  then done by itself, perhaps hours later. It is now refused at once, and signing in says that the
+  device is offline. Servera on the same computer does not need the network, and is not waited for.
 - A move is refused before anything stops when the target has no room for the data.
+- **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
+  that is taken is refused now, for a new environment and for a renamed one.
+- The page of an offline server no longer lists what already runs on another.
+- **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
+  dialog says why and asks once more. The other databases are still backed up.
+- Putting a project back no longer says that what was deleted in it long ago was deleted just now.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

@@ -2,203 +2,181 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { Field, Input } from '@/components/ui/Input'
-import { api, errorMessage } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { keys } from '@/lib/queries'
+import { forgetSignInProvider, useSignInOptions } from '@/lib/signIn'
 import type { Invitation } from '@/lib/types'
 import { setCurrentWorkspace } from '@/lib/workspace'
-import { AuthLayout } from './AuthLayout'
-import { forgetSignInProvider, useSignInOptions } from '@/lib/signIn'
-import { OrDivider, SignInButtons } from './SignInButtons'
+import { AuthLayout, EmailAddress } from './AuthLayout'
+import { DoorForm } from './DoorForm'
+import { useEnter } from './enter'
+import { once } from './once'
+import { SignInButtons } from './SignInButtons'
+import { checkName, checkNewPassword, troubleOf } from './words'
 
-const MIN_PASSWORD = 12
+const ROLE: Record<Invitation['role'], string> = { owner: 'an owner', admin: 'an admin', member: 'a member', viewer: 'a viewer' }
 
-const roleText = (role: Invitation['role']) => (role === 'owner' || role === 'admin' ? `an ${role}` : `a ${role}`)
+/** Why an invitation no longer lets anyone in. */
+const OVER = {
+  accepted: { title: 'Invitation Already Used', line: 'Sign in with the account it made.' },
+  revoked: { title: 'Invitation Withdrawn', line: 'Ask whoever sent it for a new one.' },
+  expired: { title: 'Invitation Expired', line: 'Ask whoever sent it for a new one.' },
+}
 
 /**
  * Joining a workspace from an invitation link (ADR 0043): create the invited address's account,
  * sign in to it, or join with the account already signed in.
  */
 export function InvitePage({ token }: { token: string }) {
-  const invitation = useQuery({ queryKey: keys.invitation(token), queryFn: () => api.invitation(token), retry: false })
-  const me = useQuery({ queryKey: keys.invitationAccount(token), queryFn: api.me, retry: false })
-  const qc = useQueryClient()
-  const sso = useSignInOptions()
-  const navigate = useNavigate()
-
-  const joined = async (workspaceId: string) => {
-    qc.clear()
-    await qc.fetchQuery({ queryKey: keys.me, queryFn: api.me })
-    setCurrentWorkspace(workspaceId)
-    await navigate({ to: '/' })
-  }
-  const accept = useMutation({
-    mutationFn: (input?: { name: string; password: string }) => api.acceptInvitation(token, input),
-    // The form shows a failure itself.
-    meta: { silent: true },
-    onSuccess: (res) => joined(res.workspaceId),
+  // A failure is an answer too: it stays on the page while it is asked again.
+  const invitation = useQuery({
+    queryKey: keys.invitation(token),
+    queryFn: () => api.invitation(token).then(
+      (invitation) => ({ invitation, error: undefined }),
+      (error: unknown) => ({ invitation: undefined, error }),
+    ),
   })
+  const me = useQuery({ queryKey: keys.invitationAccount(token), queryFn: () => api.me().catch(() => null) })
+  const options = useSignInOptions()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const enter = useEnter()
 
-  if (invitation.isPending || me.isPending) {
-    return <AuthLayout title="Invitation" subtitle="Opening it…">{null}</AuthLayout>
+  const join = async (account?: { name: string; password: string }) => {
+    const { workspaceId } = await api.acceptInvitation(token, account)
+    setCurrentWorkspace(workspaceId)
+    await enter('/')
   }
-  const inv = invitation.data
+  /** Refused because something changed since the page was opened: it shows how that is now, or else the reason. */
+  const look = async (err: unknown) => {
+    if (isApiError(err) && [403, 409].includes(err.status)) {
+      await Promise.all([keys.invitation(token), keys.invitationAccount(token), keys.signInOptions].map((queryKey) => qc.invalidateQueries({ queryKey })))
+    }
+    return troubleOf(err)
+  }
+  const [one] = useState(once)
+  const joining = useMutation({
+    mutationFn: () => join(),
+    // The page shows a failure itself.
+    meta: { silent: true },
+    onError: look,
+  })
+  const signOut = useMutation({
+    mutationFn: async () => {
+      forgetSignInProvider()
+      await api.logout()
+      qc.clear()
+      await me.refetch()
+    },
+  })
+  const toSignIn = ({ email, redirect }: { email?: string; redirect?: string } = {}) => void navigate({ to: '/login', search: { redirect }, state: { email } })
+
+  if (!invitation.data || !me.isFetched || !options.isFetched) return <AuthLayout />
+  const { invitation: inv, error } = invitation.data
   if (!inv) {
-    return (
-      <AuthLayout title="This link does not work" subtitle="The invitation may have been mistyped or deleted. Ask for a new one.">
-        {null}
+    return isApiError(error) && error.status === 404 ? (
+      <AuthLayout title="This Link Does Not Work" line="A part of it may be missing, or the invitation was deleted. Ask for a new one.">
+        <Button size="lg" className="w-full" onClick={() => toSignIn()}>
+          Go to Sign In
+        </Button>
+      </AuthLayout>
+    ) : (
+      <AuthLayout title="Cannot Open This Invitation" line={troubleOf(error).text}>
+        <Button variant="primary" size="lg" className="w-full" loading={invitation.isFetching} onClick={() => void invitation.refetch()}>
+          Try Again
+        </Button>
       </AuthLayout>
     )
   }
   if (inv.state !== 'pending') {
-    const why = { accepted: 'It has already been used.', revoked: 'It was revoked.', expired: 'It has expired.' }[inv.state]
+    const used = inv.state === 'accepted'
     return (
-      <AuthLayout title="This invitation is no longer valid" subtitle={`${why} Ask whoever invited you for a new one.`}>
-        <Button className="h-10 w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined } })}>
-          Sign In
+      <AuthLayout {...OVER[inv.state]}>
+        <Button variant={used ? 'primary' : 'secondary'} size="lg" className="w-full" onClick={() => toSignIn(used ? { email: inv.email } : {})}>
+          {used ? 'Sign In' : 'Go to Sign In'}
         </Button>
       </AuthLayout>
     )
   }
 
   const title = `Join ${inv.workspace}`
-  const subtitle = `${inv.invitedBy || 'Someone'} invited ${inv.email} as ${roleText(inv.role)}.`
   const user = me.data?.user
-
-  // Signed in: one button, if this is the invited address's account.
-  if (user) {
-    const same = user.email.toLowerCase() === inv.email.toLowerCase()
+  const mine = user?.email.toLowerCase() === inv.email.toLowerCase()
+  const line = (
+    <>
+      {inv.invitedBy || 'Someone'} invited {mine ? 'you' : <EmailAddress>{inv.email}</EmailAddress>} as {ROLE[inv.role]}.
+    </>
+  )
+  // Signed in as the one who is invited: one button.
+  if (user && mine) {
     return (
-      <AuthLayout title={title} subtitle={subtitle}>
-        <div className="flex flex-col gap-3">
-          {same ? (
-            <Button variant="primary" className="h-10 w-full text-lead" loading={accept.isPending} onClick={() => accept.mutate(undefined)}>
-              Join {inv.workspace}
-            </Button>
-          ) : (
-            <>
-              <p className="rounded-card bg-surface-2 px-4 py-3 text-center text-body text-fg-muted">
-                You are signed in as <span className="font-medium text-fg">{user.email}</span>. Sign out to join as {inv.email}.
-              </p>
-              <Button
-               
-                className="h-10 w-full"
-                onClick={async () => {
-                  forgetSignInProvider()
-                  await api.logout()
-                  qc.clear()
-                  window.location.reload()
-                }}
-              >
-                Sign Out
-              </Button>
-            </>
-          )}
-          {accept.error && <ErrorState message={errorMessage(accept.error)} />}
-        </div>
+      <AuthLayout title={title} line={line}>
+        <Button variant="primary" size="lg" className="w-full" loading={joining.isPending} onClick={() => void one(() => joining.mutateAsync())}>
+          Join
+        </Button>
+        {joining.isError && (
+          <p role="alert" className="mt-3 text-center text-caption text-balance text-danger">
+            {troubleOf(joining.error).text}
+          </p>
+        )}
       </AuthLayout>
     )
   }
-
-  // An account exists: sign in, then come back here.
+  // Signed in as someone else: they leave first.
+  if (user) {
+    return (
+      <AuthLayout
+        title={title}
+        line={
+          <>
+            {line}
+            <span className="mt-1 block">
+              You are signed in as <EmailAddress>{user.email}</EmailAddress>.
+            </span>
+          </>
+        }
+      >
+        <Button variant="primary" size="lg" className="w-full" loading={signOut.isPending} onClick={() => signOut.mutate()}>
+          Sign Out and Continue
+        </Button>
+      </AuthLayout>
+    )
+  }
+  // Someone with an account signs in to it, and comes back here.
   if (inv.account) {
     return (
-      <AuthLayout title={title} subtitle={subtitle}>
-        <div className="flex flex-col gap-5">
-        <SignInButtons redirect={`/invite/${token}`} />
-        {(sso.data?.providers.length ?? 0) > 0 && <OrDivider />}
-        <Button
-          variant="primary"
-          className="h-10 w-full text-lead"
-          onClick={() => void navigate({ to: '/login', search: { redirect: `/invite/${token}` } })}
-        >
-          Sign In as {inv.email}
-        </Button>
+      <AuthLayout title={title} line={line}>
+        <div className="flex flex-col gap-2.5">
+          {!options.data?.providersOnly && (
+            <Button variant="primary" size="lg" className="w-full" onClick={() => toSignIn({ email: inv.email, redirect: `/invite/${token}` })}>
+              Sign In
+            </Button>
+          )}
+          <SignInButtons redirect={`/invite/${token}`} />
         </div>
       </AuthLayout>
     )
   }
-
-  // A new account: through a provider (the invitation is accepted on the way, ADR 0065), or with a
-  // password unless the installation signs in through its providers only.
+  // A new account: with a password, or through a provider, which accepts the invitation on the way (ADR 0065).
   return (
-    <AuthLayout title={title} subtitle={subtitle}>
+    <AuthLayout title={title} line={line}>
       <div className="flex flex-col gap-5">
-        <SignInButtons redirect="/" verb="Join" />
-        {(sso.data?.providers.length ?? 0) > 0 && !sso.data?.providersOnly && <OrDivider />}
-        {!sso.data?.providersOnly && (
-          <NewAccount email={inv.email} pending={accept.isPending} error={accept.error} onSubmit={(input) => accept.mutate(input)} />
+        {!options.data?.providersOnly && (
+          <DoorForm
+            fields={[
+              { name: 'name', label: 'Name', autoComplete: 'name', autoFocus: true, check: checkName },
+              { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', placeholder: 'At least 12 characters', check: checkNewPassword },
+            ]}
+            button="Join"
+            send={(v) => join({ name: v.name.trim(), password: v.password })}
+            explain={look}
+          >
+            {/* What a password manager keeps the password under. */}
+            <input type="email" name="email" autoComplete="username" value={inv.email} readOnly tabIndex={-1} aria-hidden className="sr-only" />
+          </DoorForm>
         )}
+        <SignInButtons redirect="/" verb="Join" />
       </div>
     </AuthLayout>
-  )
-}
-
-function NewAccount({
-  email,
-  pending,
-  error,
-  onSubmit,
-}: {
-  email: string
-  pending: boolean
-  error: unknown
-  onSubmit: (input: { name: string; password: string }) => void
-}) {
-  const [name, setName] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [touched, setTouched] = useState(false)
-  const tooShort = password.length > 0 && password.length < MIN_PASSWORD
-  const mismatch = confirm.length > 0 && confirm !== password
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        setTouched(true)
-        if (!name.trim() || password.length < MIN_PASSWORD || password !== confirm) return
-        onSubmit({ name: name.trim(), password })
-      }}
-    >
-      <Field label="Email" htmlFor="invite-email">
-        <Input id="invite-email" type="email" autoComplete="username" value={email} readOnly className="text-fg-muted" />
-      </Field>
-      <Field label="Name" htmlFor="invite-name" error={touched && !name.trim() ? 'Enter your name.' : undefined}>
-        <Input id="invite-name" autoComplete="name" autoFocus required value={name} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <Field
-        label="Password"
-        htmlFor="invite-password"
-        hint={`At least ${MIN_PASSWORD} characters.`}
-        error={(touched || tooShort) && password.length < MIN_PASSWORD ? `Use at least ${MIN_PASSWORD} characters.` : undefined}
-      >
-        <Input
-          id="invite-password"
-          type="password"
-          autoComplete="new-password"
-          required
-          aria-invalid={tooShort || undefined}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </Field>
-      <Field label="Confirm password" htmlFor="invite-confirm" error={mismatch ? 'Passwords do not match.' : undefined}>
-        <Input
-          id="invite-confirm"
-          type="password"
-          autoComplete="new-password"
-          required
-          aria-invalid={mismatch || undefined}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-        />
-      </Field>
-      {error ? <ErrorState message={errorMessage(error)} /> : null}
-      <Button type="submit" variant="primary" className="mt-2 h-10 w-full text-lead" loading={pending}>
-        Create Account and Join
-      </Button>
-    </form>
   )
 }

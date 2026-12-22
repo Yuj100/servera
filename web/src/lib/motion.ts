@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => unknown }
+/** Whether the person asked for less motion: what moves then only changes. */
+export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => { ready?: Promise<unknown> } }
 
 /**
  * Runs a state change as a view transition where the browser has them (rows slide into or out of
@@ -9,8 +12,9 @@ type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void
  */
 export function withViewTransition(fn: () => void) {
   const doc = document as ViewTransitionDocument
-  if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    doc.startViewTransition(() => flushSync(fn))
+  if (doc.startViewTransition && !still()) {
+    // A page that cannot be seen skips its transition, and says so by failing.
+    doc.startViewTransition(() => flushSync(fn)).ready?.catch(() => {})
   } else {
     fn()
   }

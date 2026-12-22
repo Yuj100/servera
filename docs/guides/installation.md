@@ -140,7 +140,7 @@ and for every domain you add, each marked with the comment `servera:<installatio
 or removes only records with that comment: a name that already has another record is left alone,
 and the domain's status says so. The installer waits until the dashboard answers through Cloudflare.
 
-The token is stored as the installation's Cloudflare token (Settings → Cloudflare); one that
+The token is stored as the installation's Cloudflare token (Settings → Domains → **Cloudflare**); one that
 replaces it there needs the same permissions. A custom domain works when its zone is in the same
 Cloudflare account.
 
@@ -163,27 +163,28 @@ The installer is idempotent. It:
 The installer ends with a link like `https://servera.example.com/setup#token=…`: open it to create
 the owner account. Creating it needs the **setup token** (`SERVERA_SETUP_TOKEN` in
 `/opt/servera/.env`), so nobody who finds the new server before you can claim it. The token is in
-the link's fragment, which browsers never send to the server. Once the owner exists, the token has no
-further use. (A server without `SERVERA_SETUP_TOKEN`, such as one installed by an older installer,
-generates a token at start and keeps it in `/var/lib/servera-server/setup-token` inside the
-`servera-server` container until the owner is created.)
+the link's fragment, which browsers never send to the server; opened without it, the page asks for
+the token. Once the owner exists, the token has no further use. (A server without
+`SERVERA_SETUP_TOKEN`, such as one installed by an older installer, generates a token at start and
+keeps it in `/var/lib/servera-server/setup-token` inside the `servera-server` container until the
+owner is created.)
 
-Right after the owner is created, the **welcome steps** offer what to set up next: off-site backups
-and the recovery key, a notification channel, Cloudflare, GitHub, and a first project (for example
-an import from Railway). Every step is optional and can be done later in Settings; until they are
-done, Projects shows them as a short checklist.
+Once the account is created, the dashboard opens where you add your first project, for example an
+[import from Railway](import-from-railway.md). What an installation should not go without, such as
+copies of its backups elsewhere, the dashboard says by itself when it is time
+([Is everything fine?](needs.md)).
 
 ## After installing: five things to do
 
-1. **Settings → Profile & security:** turn on two-step sign-in, and save its recovery codes
+1. **Settings → You:** turn on two-step sign-in, and save its recovery codes
    ([your account](account-security.md)).
 2. **Back up `/opt/servera/.env` outside the server.** `SERVERA_SECRET_KEY` decrypts every variable.
-3. **Settings → Backups:** add off-site storage (a Hetzner Storage Box over SFTP, or S3-compatible
-   storage). See [backups](backups.md).
-4. **Settings → Git providers:** create the GitHub App so private repositories build and pushes deploy
+3. **Settings → Backups → Copies elsewhere → Set Up…:** a Hetzner Storage Box over SFTP, or S3 storage.
+   See [backups](backups.md#copies-elsewhere).
+4. **Settings → Sources:** add GitHub so private repositories build and pushes deploy
    instantly ([GitHub](github.md)).
-5. **Save the recovery kit** (Settings → Backups → Download Kit). Off-site backups are encrypted with
-   its key; it is the one thing you need to restore them on a brand-new server.
+5. **Save the recovery kit** (Settings → Backups → Recovery kit → Save…). The copies elsewhere are
+   encrypted with its key; it is the one thing you need to restore them on a brand-new server.
 
 ## Files and directories
 
@@ -192,7 +193,7 @@ done, Projects shows them as a short checklist.
 | `/opt/servera/.env` | configuration and secrets |
 | `/opt/servera/compose.yaml`, `caddy.json` | stack definition (replaced on upgrade) |
 | `/opt/servera/src` | source used to build the images |
-| `/var/lib/servera/backups` | local backups (off-site copies are separate) |
+| `/var/lib/servera/backups` | the backups of this server (copies elsewhere are separate) |
 | Docker volumes `servera-*` | control-plane database, certificates, build cache, CLI uploads (`servera-server-data`, kept 14 days) |
 | Docker volumes `servera-vol-*` | your services' volumes |
 

@@ -40,32 +40,30 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
   const s = useInternalNode(source)
   const t = useInternalNode(target)
   if (!s || !t || !data) return null
-  const a = anchors(box(s), box(t))
-  // The line stops at the arrow's base; the arrow covers the rest up to the card.
+  const [from, to] = [box(s), box(t)]
+  const a = anchors(from, to)
+  // It bends midway between the cards, so that lines from both sides run as one.
+  const sides = anchors(from, to, 0)
+  // The line stops at the arrow's base; the arrow covers the rest up to the card. It is drawn from
+  // there, so the dashes of lines that come in together lie on one another.
   const [ex, ey] = { [Position.Top]: [0, -ARROW], [Position.Bottom]: [0, ARROW], [Position.Left]: [-ARROW, 0], [Position.Right]: [ARROW, 0] }[a.tp as Position]
   const [path] = getSmoothStepPath({
-    sourceX: a.sx,
-    sourceY: a.sy,
-    sourcePosition: a.sp as Position,
-    targetX: a.tx + ex,
-    targetY: a.ty + ey,
-    targetPosition: a.tp as Position,
+    sourceX: a.tx + ex,
+    sourceY: a.ty + ey,
+    sourcePosition: a.tp as Position,
+    targetX: a.sx,
+    targetY: a.sy,
+    targetPosition: a.sp as Position,
+    centerX: (sides.sx + sides.tx) / 2,
+    centerY: (sides.sy + sides.ty) / 2,
     borderRadius: 12,
     offset: 20,
   })
-  const { active } = data
-  const color = active ? 'var(--fg)' : 'var(--edge)'
-
+  const lit = data.active && 'is-active'
   return (
-    <g className="connection">
-      <BaseEdge
-        id={id}
-        path={path}
-        interactionWidth={24}
-        className={cn('connection-line', active && 'is-active')}
-        style={{ stroke: color, strokeWidth: active ? 1.5 : 1.25, transition: 'stroke 200ms ease-out' }}
-      />
-      <path d={arrowhead(a.tx, a.ty, a.tp as Position)} style={{ fill: color, transition: 'fill 200ms ease-out' }} />
+    <g>
+      <BaseEdge id={id} path={path} interactionWidth={0} className={cn('connection-line', lit)} />
+      <path d={arrowhead(a.tx, a.ty, a.tp as Position)} style={{ transformOrigin: `${a.tx}px ${a.ty}px` }} className={cn('connection-arrow', lit)} />
     </g>
   )
 })

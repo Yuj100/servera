@@ -11,12 +11,15 @@ import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { plainError } from '@/lib/format'
+import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
-import { ChannelDialog } from './notifications/ChannelDialog'
+import { AddressRow } from './AddressRow'
+import { NameLine } from './NameLine'
+import { AddChannel, EditChannel } from './notifications/ChannelDialog'
 import { ChannelMark } from './notifications/ChannelMark'
+import { inOneLine, scopeOf } from './notifications/kinds'
 import { SmtpDialog } from './notifications/SmtpDialog'
 
 const key = keys.notifications
@@ -47,6 +50,17 @@ export function NotificationsSection() {
   const d = data.data
 
   const add = () => openDialog(null)
+  const form = {
+    open: dialog.open,
+    onOpenChange: (open: boolean) => setDialog((x) => ({ ...x, open })),
+    settings: d,
+    onSaved: (c: NotificationChannel) => {
+      // Its row stands there the moment the dialog goes, and not only once the list is fetched again.
+      qc.setQueryData<NotificationSettings>(key, (d) => (d ? { ...d, channels: d.channels.some((x) => x.id === c.id) ? d.channels.map((x) => (x.id === c.id ? c : x)) : [...d.channels, c] } : d))
+      markFresh(c.id)
+      refresh()
+    },
+  }
   return (
     <Groups>
       <Group>
@@ -70,29 +84,22 @@ export function NotificationsSection() {
         )}
       </Group>
       <Group>
-        <Row title="Email Server" value={d.smtp.configured ? `${d.smtp.host}:${d.smtp.port}` : 'Not set up'} onPress={() => setSmtpOpen(true)} />
+        {d.smtp.configured ? (
+          <AddressRow title="Email Server" address={d.smtp.host ?? ''} onPress={() => setSmtpOpen(true)} />
+        ) : (
+          <Row title="Email Server" value="Not set up" onPress={() => setSmtpOpen(true)} />
+        )}
       </Group>
 
-      <ChannelDialog
-        key={dialog.n}
-        open={dialog.open}
-        onOpenChange={(open) => setDialog((x) => ({ ...x, open }))}
-        channel={dialog.channel}
-        eventCount={d.events.length}
-        platformEvents={d.platformEvents}
-        smtpReady={d.smtp.configured}
-        onSaved={(c) => {
-          markFresh(c.id)
-          refresh()
-        }}
-      />
-      <SmtpDialog key={JSON.stringify(d.smtp)} open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} onSaved={refresh} />
+      {dialog.channel ? <EditChannel key={dialog.n} {...form} channel={dialog.channel} /> : <AddChannel key={dialog.n} {...form} />}
+      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.name ?? 'channel'}?`}
         description="Servera stops sending alerts there. To stop only for a while, pause it instead."
         confirmLabel="Delete Channel"
+        danger
         loading={del.isPending}
         onConfirm={() => deleting && del.mutate(deleting.id)}
       />
@@ -116,7 +123,7 @@ function ChannelRow({
   onEdit: () => void
   onDelete: () => void
 }) {
-  const everything = c.events.length >= d.events.length
+  const scope = scopeOf(c.events, d)
   const update = useMutation({
     mutationFn: (input: Parameters<typeof api.updateNotificationChannel>[1]) => api.updateNotificationChannel(c.id, input),
     onSuccess: onChanged,
@@ -130,14 +137,25 @@ function ChannelRow({
       onChanged()
     },
   })
+  const told = { problems: undefined, all: 'Everything', servers: 'Servers only', some: pluralize(c.events.length, 'event') }[scope]
+  const now = test.isPending ? (
+    'Sending…'
+  ) : sent ? (
+    <span className="flex">
+      <Done>Delivered</Done>
+    </span>
+  ) : c.enabled ? (
+    told
+  ) : (
+    'Paused'
+  )
   return (
     <div style={{ viewTransitionName: `channel-${c.id}` }} className={cn(fresh && 'animate-row-fresh')}>
       <Row
         lead={<ChannelMark kind={c.kind} className={cn('size-5', !c.enabled && 'opacity-50')} />}
-        title={c.name}
+        title={<NameLine name={c.name} value={now} />}
         note={c.enabled && c.lastError ? problemLine(c) : undefined}
         tone="danger"
-        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !c.enabled ? 'Paused' : everything ? undefined : 'Servers only'}
         menuLabel={`More for ${c.name}`}
         menu={
           <>
@@ -163,6 +181,5 @@ function ChannelRow({
 
 /** A failing channel's problem in one line: what went wrong, then what to do. */
 function problemLine(c: NotificationChannel): string {
-  if (!c.lastProblem) return plainError(c.lastError)
-  return c.lastProblem.fix ? `${c.lastProblem.summary}. ${c.lastProblem.fix}` : c.lastProblem.summary
+  return c.lastProblem ? inOneLine(c.lastProblem) : plainError(c.lastError)
 }

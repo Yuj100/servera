@@ -193,7 +193,7 @@ type RowsPage struct {
 	Columns []pgColumn `json:"columns" nullable:"false"`
 	resultRows
 	// Total is the number of rows that match; Exact is false when counting took too long and
-	// Total is the planner's estimate.
+	// Total is the planner's estimate, and when it was not asked for (-1).
 	Total int64 `json:"total"`
 	Exact bool  `json:"exact"`
 }
@@ -206,6 +206,32 @@ type rowsQuery struct {
 	Desc         bool
 	Filters      []rowFilter
 	Full         bool // no cell is shortened (a row's detail)
+	NoCount      bool // the total stands on another page: counting a large table takes seconds
+}
+
+// order is what a page's rows are sorted by: the column asked for, then the primary key, so rows
+// that share a value stand on one page only, however the database reads them.
+func (q rowsQuery) order(columns, pk []string, ident func(string) string, desc string) (string, error) {
+	var by []string
+	if q.Sort != "" {
+		if !slices.Contains(columns, q.Sort) {
+			return "", validationError{fmt.Errorf("no column %q", q.Sort)}
+		}
+		first := ident(q.Sort)
+		if q.Desc {
+			first += desc
+		}
+		by = append(by, first)
+	}
+	for _, c := range pk {
+		if c != q.Sort {
+			by = append(by, ident(c))
+		}
+	}
+	if len(by) == 0 {
+		return "", nil
+	}
+	return " order by " + strings.Join(by, ", "), nil
 }
 
 type rowFilter struct {
@@ -217,7 +243,8 @@ type rowFilter struct {
 func (q rowsQuery) table() string { return pgIdent(q.Schema) + "." + pgIdent(q.Name) }
 
 const columnsSQL = `select coalesce(json_agg(json_build_object('name', a.attname, 'type', format_type(a.atttypid, a.atttypmod),
-    'nullable', not a.attnotnull, 'default', pg_get_expr(d.adbin, d.adrelid),
+    'nullable', not a.attnotnull,
+    'default', case when a.attidentity = 'd' then 'identity' else pg_get_expr(d.adbin, d.adrelid) end,
     'pk', coalesce(a.attnum = any(i.indkey), false), 'generated', a.attgenerated <> '' or a.attidentity = 'a') order by a.attnum), '[]')
   from pg_attribute a
   left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
@@ -279,50 +306,41 @@ func (s *Server) pgRows(ctx context.Context, t *dbTarget, q rowsQuery) (*RowsPag
 	if err != nil {
 		return nil, err
 	}
-	order := ""
-	if q.Sort != "" {
-		found := false
-		for _, c := range cols {
-			found = found || c.Name == q.Sort
+	var names, pk []string
+	for _, c := range cols {
+		names = append(names, c.Name)
+		if c.PK {
+			pk = append(pk, c.Name)
 		}
-		if !found {
-			return nil, validationError{fmt.Errorf("no column %q", q.Sort)}
-		}
-		order = " order by " + pgIdent(q.Sort)
-		if q.Desc {
-			order += " desc nulls last"
-		}
-	} else {
-		var pk []string
-		for _, c := range cols {
-			if c.PK {
-				pk = append(pk, pgIdent(c.Name))
-			}
-		}
-		if len(pk) > 0 {
-			order = " order by " + strings.Join(pk, ", ")
-		}
+	}
+	order, err := q.order(names, pk, pgIdent, " desc nulls last")
+	if err != nil {
+		return nil, err
 	}
 	if q.Limit <= 0 || q.Limit > 200 {
 		q.Limit = 50
 	}
-	script := fmt.Sprintf(`begin read only;
-\pset tuples_only on
+	count := ""
+	if !q.NoCount {
+		count = fmt.Sprintf(`\pset tuples_only on
 \pset format unaligned
 \echo @@count
 savepoint c;
 set local statement_timeout = 3000;
 \set ON_ERROR_STOP off
-select count(*) from %[1]s%[2]s;
+select count(*) from %s%s;
 \set ON_ERROR_STOP on
 rollback to savepoint c;
-\echo @@rows
 \pset tuples_only off
+`, q.table(), where)
+	}
+	script := fmt.Sprintf(`begin read only;
+%[1]s\echo @@rows
 \pset format csv
 \pset null '%[3]s'
-select * from %[1]s%[2]s%[4]s limit %[5]d offset %[6]d;
+select * from %[2]s%[4]s%[5]s limit %[6]d offset %[7]d;
 commit;
-`, q.table(), where, pgNull, order, q.Limit, q.Offset)
+`, count, q.table(), pgNull, where, order, q.Limit, q.Offset)
 	out, truncated, err := s.pgRun(ctx, t, script, 20*time.Second)
 	if err != nil {
 		return nil, err
@@ -337,11 +355,13 @@ commit;
 		return nil, err
 	}
 	rs.Truncated = truncated
-	page := &RowsPage{Columns: cols, resultRows: rs.resultRows}
+	page := &RowsPage{Columns: cols, resultRows: rs.resultRows, Total: -1}
+	if q.NoCount {
+		return page, nil
+	}
 	if n, err := parseInt64(sec["count"]); err == nil {
 		page.Total, page.Exact = n, true
 	} else if ts, err := s.pgTables(ctx, t); err == nil {
-		page.Total = -1
 		for _, x := range ts {
 			if x.Schema == q.Schema && x.Name == q.Name {
 				page.Total = x.Estimate
@@ -593,6 +613,9 @@ type Finding struct {
 	Detail string `json:"detail,omitempty"`
 	// Action is what the dashboard offers: vacuum, enable-statements, cancel:<pid>, …
 	Action string `json:"action,omitempty"`
+	// Place is where it is looked into or mended, when no action does it by itself: the list of
+	// unused indexes, Redis's slow log, or a pane of the service's settings.
+	Place string `json:"place,omitempty" enum:"indexes,slow-log,scale,storage,database"`
 }
 
 const pgHealthSQL = `begin read only;
@@ -666,10 +689,10 @@ func pgFindings(h *PGHealth) []Finding {
 	out := []Finding{} // never null: the dashboard lists them
 	if h.XIDAge > 1_500_000_000 {
 		out = append(out, Finding{Level: "critical", Title: "Transaction IDs are close to wraparound",
-			Detail: fmt.Sprintf("The oldest unfrozen transaction is %d old; at 2 billion PostgreSQL stops accepting writes. Vacuum the database now.", h.XIDAge), Action: "vacuum"})
+			Detail: fmt.Sprintf("The oldest is %.1f billion transactions old; at 2 billion PostgreSQL stops accepting writes.", float64(h.XIDAge)/1e9), Action: "vacuum"})
 	} else if h.XIDAge > 1_000_000_000 {
 		out = append(out, Finding{Level: "warning", Title: "Transaction IDs are aging",
-			Detail: "Autovacuum is not keeping up with freezing old rows. Vacuum the database.", Action: "vacuum"})
+			Detail: "Autovacuum is not keeping up with freezing old rows.", Action: "vacuum"})
 	}
 	for _, q := range h.LongQueries {
 		out = append(out, Finding{Level: "warning", Title: fmt.Sprintf("A query has been running for %s", humanSeconds(q.Seconds)),
@@ -681,7 +704,7 @@ func pgFindings(h *PGHealth) []Finding {
 	}
 	if h.MaxConnections > 0 && h.Connections.Total*100 >= h.MaxConnections*80 {
 		out = append(out, Finding{Level: "warning", Title: fmt.Sprintf("%d of %d connections in use", h.Connections.Total, h.MaxConnections),
-			Detail: "New connections fail at the limit. A connection pool in the app, or fewer replicas, helps."})
+			Detail: "New connections fail at the limit. Pooling, or fewer replicas of the app, helps.", Place: "database"})
 	}
 	var vacuum []string
 	for _, t := range h.Tables {
@@ -702,7 +725,7 @@ func pgFindings(h *PGHealth) []Finding {
 		ratio := float64(h.Cache.Hit) / float64(reads) * 100
 		if ratio < 99 {
 			out = append(out, Finding{Level: "warning", Title: fmt.Sprintf("%.1f%% of reads come from memory", ratio),
-				Detail: "Below 99% the database reads from disk often; more memory (Settings → Scale) helps."})
+				Detail: "Below 99% the database reads from disk often; more memory helps.", Place: "scale"})
 		} else {
 			out = append(out, Finding{Level: "good", Title: fmt.Sprintf("%.1f%% of reads come from memory", ratio)})
 		}
@@ -717,7 +740,7 @@ func pgFindings(h *PGHealth) []Finding {
 			title = "1 index is never used"
 		}
 		out = append(out, Finding{Level: "info", Title: title,
-			Detail: fmt.Sprintf("%s that every write still maintains. Check before dropping: an index used rarely (monthly reports) shows here too.", words.Bytes(float64(bytes)))})
+			Detail: fmt.Sprintf("%s that every write still maintains. One used rarely, by a monthly report, shows here too.", words.Bytes(float64(bytes))), Place: "indexes"})
 	}
 	if !h.StatementsInstalled || !strings.Contains(h.Preload, "pg_stat_statements") {
 		out = append(out, Finding{Level: "info", Title: "Query statistics are off",
@@ -765,19 +788,19 @@ func (s *Server) pgAction(ctx context.Context, t *dbTarget, action, table string
 		if _, _, err := s.pgRun(ctx, t, "vacuum (analyze)"+target+";\n", 30*time.Minute); err != nil {
 			return "", err
 		}
-		return "Vacuumed and analyzed.", nil
+		return "Vacuumed and analyzed", nil
 	case action == "enable-statements":
 		return s.pgEnableStatements(ctx, t)
 	case action == "reset-statements":
 		_, _, err := s.pgRun(ctx, t, "select pg_stat_statements_reset();\n", 15*time.Second)
-		return "Query statistics reset.", err
+		return "Query statistics reset", err
 	case strings.HasPrefix(action, "cancel:"):
 		var pid int
 		if _, err := fmt.Sscan(strings.TrimPrefix(action, "cancel:"), &pid); err != nil || pid <= 0 {
 			return "", validationError{errors.New("cancel needs a process id")}
 		}
 		_, _, err := s.pgRun(ctx, t, fmt.Sprintf("select pg_cancel_backend(%d);\n", pid), 15*time.Second)
-		return "Asked the query to stop.", err
+		return "Asked the query to stop", err
 	}
 	return "", validationError{fmt.Errorf("unknown action %q", action)}
 }
@@ -789,7 +812,7 @@ func (s *Server) pgEnableStatements(ctx context.Context, t *dbTarget) (string, e
 	if err != nil || msg != "" {
 		return msg, err
 	}
-	return "Query statistics are on.", nil
+	return "Query statistics are on", nil
 }
 
 type pgExtension struct {

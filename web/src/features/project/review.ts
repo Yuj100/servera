@@ -1,0 +1,112 @@
+import { changeCount, settingIsCode, settingLabel, settingValue } from '@/lib/changes'
+import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
+
+/** One change that waits for a deploy, as Review shows it. */
+export interface ReviewRow {
+  id: string
+  name: string
+  /** A variable: its name is code, and its values are secrets, so only what happened to it is said. */
+  variable?: boolean
+  word?: string
+  /** A setting: what runs now, and what will. Null is not set. */
+  values?: { now: string | null; next: string | null; code: boolean }
+  by?: string
+  at?: string
+  /** What takes it back. Without it, only another edit does. */
+  undo?: { keys?: string[]; paths?: string[] }
+}
+
+export interface ReviewService {
+  id: string
+  name: string
+  rows: ReviewRow[]
+}
+
+export interface Review {
+  /** Services with changes of their own. */
+  services: ReviewService[]
+  /** What changed for every service that uses it, once each. */
+  shared: ReviewRow[]
+  /** Services that are only deployed for the shared variables' sake. */
+  others: Array<{ id: string; name: string }>
+  count: number
+}
+
+const words: Record<VariableChange['change'], string> = { added: 'Added', edited: 'Edited', removed: 'Deleted' }
+
+/** Parts of a configuration the server names only as a whole. */
+const sections: Record<string, string> = { database: 'Extensions loaded at start', backup: 'Point-in-time recovery' }
+
+export function reviewOf(changes: EnvironmentChanges['services']): Review {
+  const services: ReviewService[] = []
+  const others: Review['others'] = []
+  const shared = new Map<string, ReviewRow>()
+  for (const { service, changes: c } of changes) {
+    const rows: ReviewRow[] = [
+      ...c.fields.map((f) => ({
+        id: `setting:${f.path}`,
+        name: settingLabel(f.path),
+        // A function's code is known here by its fingerprint only.
+        ...(f.path === 'source.bundle' ? { word: words.edited } : { values: { now: settingValue(f.path, f.from), next: settingValue(f.path, f.to), code: settingIsCode(f.path) } }),
+        by: f.by,
+        at: f.at,
+        undo: { paths: [f.path] },
+      })),
+      ...c.settings.filter((s) => s in sections).map((s) => ({ id: `section:${s}`, name: sections[s], word: 'Changed' })),
+      ...c.variables.map((v) => ({
+        id: `variable:${v.key}`,
+        name: v.key,
+        variable: true,
+        word: words[v.change],
+        by: v.by,
+        at: v.at,
+        // A deployment from before its variables were kept has nothing to go back to.
+        undo: c.variablesRestorable ? { keys: [v.key] } : undefined,
+      })),
+    ]
+    for (const v of c.shared) {
+      if (!shared.has(v.key)) shared.set(v.key, { id: `shared:${v.key}`, name: v.key, variable: true, word: words[v.change], by: v.by, at: v.at })
+    }
+    if (rows.length > 0) services.push({ id: service.id, name: service.name, rows })
+    else if (changeCount(c) > 0) others.push({ id: service.id, name: service.name })
+  }
+  const all = [...shared.values()].sort((a, b) => a.name.localeCompare(b.name))
+  return { services, shared: all, others, count: services.reduce((n, s) => n + s.rows.length, all.length) }
+}
+
+/**
+ * Whether the listed changes are the ones the canvas counts. An edit reaches the canvas first; until
+ * the list has it too, its count is an old one.
+ */
+export function isInStep(waiting: CanvasService[], changes: EnvironmentChanges['services']): boolean {
+  return waiting.every((w) => {
+    const entry = changes.find((e) => e.service.id === w.service.id)
+    return !!entry && changeCount(entry.changes) === w.changes
+  })
+}
+
+/** Who made these changes, or most of them, and when they last did. The others are named beside theirs. */
+export function authorOf(rows: ReviewRow[]): { by: string; at?: string } | null {
+  const made = new Map<string, ReviewRow[]>()
+  for (const r of rows) if (r.by) made.set(r.by, [...(made.get(r.by) ?? []), r])
+  const [most] = [...made].sort((a, b) => b[1].length - a[1].length)
+  if (!most) return null
+  return { by: most[0], at: most[1].map((r) => r.at ?? '').sort().at(-1) || undefined }
+}
+
+/** What Discard All puts back, service by service; `kept` are the changes that have no way back. */
+export function discardAll({ services, shared }: Review) {
+  const undo = services
+    .map((s) => ({
+      serviceId: s.id,
+      name: s.name,
+      keys: s.rows.flatMap((r) => r.undo?.keys ?? []),
+      paths: s.rows.flatMap((r) => r.undo?.paths ?? []),
+    }))
+    .filter((s) => s.keys.length + s.paths.length > 0)
+  return {
+    undo,
+    count: undo.reduce((n, s) => n + s.keys.length + s.paths.length, 0),
+    kept: [...services.flatMap((s) => s.rows.filter((r) => !r.undo)), ...shared].map((r) => r.name),
+  }
+}

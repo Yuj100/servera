@@ -1,60 +1,71 @@
 import { expect, test } from 'vitest'
-import { fixesSecurity, headlines, noticeOf, summary } from './releaseNotes'
-import type { Release, VersionInfo } from './types'
+import { newsOf } from './releaseNotes'
+import type { Release } from './types'
 
-const notes = `## Unreleased
+const rel = (version: string, notes: string): Release => ({ version, url: `https://github.com/acme/servera/releases/tag/${version}`, publishedAt: '2026-12-16T00:00:00Z', notes, prerelease: false })
+
+const notes = `A release about functions.
 
 ### Added
 
 - **Functions.** A service can be a few files of code.
-- **Functions scale to zero.** A new function that answers requests runs nothing.
-- **A domain for every web service by itself.** An app whose first deployment answers.
+  They run without a build. ([guide](docs/guides/functions.md))
+- \`install.sh --node-name\` names the server.
 
-### Changed
+### Fixed
 
-- **Deploys go live sooner.** A new container's health is checked every 100 ms.
-- **Log times are written like every other time in the dashboard, the day before the month**, and so on.
+- **Trying a failed move again** no longer stops the database. It says why the first one failed.
 
 ### Upgrade notes
 
-- **Not a headline.** Upgrade notes are not.
+- The edge goes to 2.11.9-3: upgrading restarts it on each server once.
+- Nothing to do for apps behind a tunnel.
 `
 
-test('takes the bold leads, Added first, leaving out long ones and upgrade notes', () => {
-  expect(headlines(notes)).toEqual(['Functions', 'Functions scale to zero', 'A domain for every web service by itself', 'Deploys go live sooner'])
+test('reads each entry as a few words and the rest', () => {
+  expect(newsOf([rel('v0.2.0', notes)])).toEqual({
+    before: ['The edge goes to 2.11.9-3: upgrading restarts it on each server once.'],
+    items: [
+      {
+        title: 'Functions',
+        text: 'A service can be a few files of code. They run without a build. ([guide](https://github.com/acme/servera/blob/v0.2.0/docs/guides/functions.md))',
+        security: false,
+      },
+      { title: 'install.sh --node-name names the server', text: '', security: false },
+      { title: 'Trying a failed move again no longer stops the database', text: 'It says why the first one failed.', security: false },
+    ],
+    text: '',
+  })
 })
 
-test('sums a release up in a line', () => {
-  expect(summary(notes)).toBe('Functions · Functions scale to zero · 2 more')
-  expect(summary('### Fixed\n\n- **One.** x\n- **Two.** y')).toBe('One · Two')
-  expect(summary('### Added\n\n- **A.**\n- **B.**\n- **C.**')).toBe('A · B · C')
-  expect(summary('### Fixed\n\n- **Backups of large databases resume.** x\n- **The canvas keeps its zoom.** y')).toBe(
-    'Backups of large databases resume · The canvas keeps its zoom',
-  )
-  expect(summary('No entries.')).toBe('')
+test('puts several releases in one list: security first, fixes last, the newest release before the older', () => {
+  const news = newsOf([rel('v0.1.2', '### Fixed\n\n- One.\n\n### Added\n\n- Two.\n'), rel('v0.1.1', '### Security\n\n- **Three.** Why.\n\n### Added\n\n- Four.\n')])
+  expect(news.items.map((i) => i.title)).toEqual(['Three', 'Two', 'Four', 'One'])
+  expect(news.items.map((i) => i.security)).toEqual([true, false, false, false])
 })
 
-test('finds a Security section', () => {
-  expect(fixesSecurity(notes)).toBe(false)
-  expect(fixesSecurity('### Security\n\n- **A fix.**')).toBe(true)
+test('keeps notes that are no list, and lists without a heading', () => {
+  expect(newsOf([rel('v0.1.1', 'Small fixes.\n\nThank you.')])).toEqual({ before: [], items: [], text: 'Small fixes.\n\nThank you.' })
+  expect(newsOf([rel('v0.1.1', 'Small fixes.\n\n- A log keeps its place.\n* Ubuntu 26.04 works. So does Debian 13.')]).items).toEqual([
+    { title: 'A log keeps its place', text: '', security: false },
+    { title: 'Ubuntu 26.04 works', text: 'So does Debian 13.', security: false },
+  ])
+  expect(newsOf([rel('v0.1.1', '')])).toEqual({ before: [], items: [], text: '' })
 })
 
-const rel = (version: string): Release => ({ version, url: '', publishedAt: '2026-12-16T00:00:00Z', notes: '', prerelease: true })
-const base: VersionInfo = { current: 'v0.1.0-rc.18', updateAvailable: false, checkEnabled: true, behind: [], mustUpdate: false, notice: {} }
-
-test('offers a newer release until it is put aside, unless it must be taken', () => {
-  const v: VersionInfo = { ...base, updateAvailable: true, latest: rel('v0.1.0-rc.19'), behind: [rel('v0.1.0-rc.19')] }
-  expect(noticeOf(v)?.kind).toBe('available')
-  expect(noticeOf({ ...v, notice: { dismissed: 'v0.1.0-rc.19' } })).toBeNull()
-  expect(noticeOf({ ...v, notice: { dismissed: 'v0.1.0-rc.19' }, mustUpdate: true })?.kind).toBe('available')
-  expect(noticeOf({ ...v, notice: { dismissed: 'v0.1.0-rc.18' } })?.kind).toBe('available')
-})
-
-test('says once, for two weeks, that the installation was upgraded', () => {
-  const now = Date.parse('2026-12-20T00:00:00Z')
-  const v: VersionInfo = { ...base, installed: rel('v0.1.0-rc.18'), upgradedAt: '2026-12-16T00:00:00Z' }
-  expect(noticeOf(v, now)?.kind).toBe('upgraded')
-  expect(noticeOf({ ...v, notice: { seen: 'v0.1.0-rc.18' } }, now)).toBeNull()
-  expect(noticeOf(v, Date.parse('2027-01-10T00:00:00Z'))).toBeNull()
-  expect(noticeOf({ ...v, upgradedAt: undefined }, now)).toBeNull()
+test('a title is never a paragraph', () => {
+  const [a, b, c] = newsOf([
+    rel(
+      'v0.1.1',
+      [
+        '- **One answer to "is everything fine?"** Servera keeps one list.',
+        '- The installer says when a free name is given to a machine behind a router, where it opens from outside only with TCP 80 and 443 forwarded.',
+        '- Upgrades: when a release moves the database to a newer PostgreSQL, `upgrade.sh` moves the data with a dump and a restore, and counts it.',
+      ].join('\n'),
+    ),
+  ]).items
+  expect([a.title, a.text]).toEqual(['One answer to "is everything fine?"', 'Servera keeps one list.'])
+  expect(b.title).toBe('The installer says when a free name is given to a machine behind a router')
+  expect(b.text).toMatch(/^The installer .* forwarded\.$/)
+  expect(c.title).toBe('Upgrades: when a release moves the database to a newer PostgreSQL')
 })

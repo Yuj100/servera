@@ -49,7 +49,7 @@ export function CopyField({
         readOnly
         value={shown ? value : '•'.repeat(Math.min(value.length, 32))}
         onFocus={(e) => shown && e.currentTarget.select()}
-        className="min-w-0 flex-1 bg-transparent font-mono text-body text-fg outline-none"
+        className="min-w-0 flex-1 bg-transparent font-mono text-body text-ellipsis text-fg outline-none"
       />
       {secret && (
         <button
@@ -88,8 +88,9 @@ export function CodeBlock({
         <span className="flex-1" />
         <CopyInline value={copyValue ?? code} label={`Copy ${title ?? 'snippet'}`} />
       </div>
-      <pre className={cn('px-4 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'break-all whitespace-pre-wrap' : 'overflow-x-auto')}>
-        {code}
+      <pre className={cn('px-4 pb-3.5 font-mono text-caption leading-relaxed text-fg', wrap ? 'whitespace-pre-wrap' : 'overflow-x-auto')}>
+        {/* A command goes on at a space, not after the hyphens of "--version". */}
+        {wrap ? code.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} className="inline-block max-w-full break-all">{w}</span> : w)) : code}
       </pre>
     </div>
   )

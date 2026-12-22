@@ -68,7 +68,7 @@ function GroupsForm({ provider, onSaved, onCancel }: { provider: SignInProvider;
         save.mutate()
       }}
     >
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 max-sm:gap-5">
         {lines.map((l) => (
           <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] items-center gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_116px_40px]">
             <Input aria-label="Group" autoComplete="off" spellCheck={false} placeholder="engineering" className="max-sm:col-span-2" value={l.group} onChange={(e) => set(l.key, { group: e.target.value })} />

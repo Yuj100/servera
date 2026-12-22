@@ -465,8 +465,10 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
   ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ One-click upgrades from the dashboard ([ADR 0022](adr/0022-one-click-upgrades.md)): upgrader
   container started by the agent, progress that survives the restart, owner password and the
-  release's own images by digest, worker nodes upgraded one at a time; ○ later, optional automatic
-  patch upgrades in a maintenance window
+  release's own images by digest, the other servers upgraded one at a time
+- ✅ Servera updates itself, when asked to: within the series it runs, in a window, and never past a
+  release that asks for a person ([guide](guides/upgrading.md#let-servera-update-itself),
+  [ADR 0104](adr/0104-servera-updates-itself-in-a-window.md))
 - Operator documentation
 
 **Exit:** a clean Ubuntu VM goes from zero to a working Servera in one command; upgrade and DR drills pass.

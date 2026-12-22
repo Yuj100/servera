@@ -35,6 +35,10 @@ How to write an entry:
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
   any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
   ([guide](docs/guides/needs.md))
+- **Servera can update itself.** Settings → Updates → **Update automatically** gives it days and hours.
+  In them it installs the fixes of the version you run (0.4.3 on 0.4.2, never 0.5), with a backup
+  first, and the other servers after it. Whatever asks something of you waits for you.
+  ([guide](docs/guides/upgrading.md#let-servera-update-itself))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
 

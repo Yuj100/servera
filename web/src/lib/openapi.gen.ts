@@ -3498,6 +3498,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/upgrade/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets when Servera may update itself to patch releases of the series it runs, or turns that off. Requires a dashboard session or a paired app's token, and with a window the administrator's password. */
+        put: operations["putAutoUpgrade"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/upgrade/nodes": {
         parameters: {
             query?: never;
@@ -4038,6 +4055,21 @@ export interface components {
             actors?: components["schemas"]["AuditActor"][];
             entries: components["schemas"]["AuditEntry"][];
             next?: string;
+        };
+        AutoUpgradeInfo: {
+            /** @description The release it leaves to a person: its notes say that something has to be done or known first. */
+            asks?: string;
+            /** @description The release it takes in its next window. */
+            next?: string;
+            window: components["schemas"]["UpdateWindow"];
+        };
+        AutoUpgradeRequest: {
+            /** @description Authenticator or recovery code, required with a window while two-step sign-in is enabled. */
+            code?: string;
+            /** @description Required with a window. */
+            password?: string;
+            /** @description When Servera may update itself, in UTC. Leave it out to turn this off. */
+            window?: components["schemas"]["UpdateWindow"];
         };
         Backup: {
             /** Format: date-time */
@@ -7639,6 +7671,7 @@ export interface components {
             startHour: number;
         };
         UpgradeInfo: {
+            auto?: components["schemas"]["AutoUpgradeInfo"];
             available: boolean;
             nodes: components["schemas"]["UpgradeNode"][];
             nodesCurrent?: string;
@@ -7658,6 +7691,7 @@ export interface components {
             version: string;
         };
         UpgradePlan: {
+            auto?: boolean;
             detail?: string;
             /** Format: date-time */
             finishedAt?: string;
@@ -16551,6 +16585,36 @@ export interface operations {
         responses: {
             /** @description Accepted */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putAutoUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

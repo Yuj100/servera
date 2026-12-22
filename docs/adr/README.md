@@ -106,6 +106,10 @@ record supersedes an earlier one.
 | [0098](0098-from-your-computer-to-a-server.md) | From your own computer to a server | Accepted |
 | [0099](0099-a-private-installation-on-your-mac.md) | A private installation on your Mac | Accepted |
 | [0100](0100-deleted-things-can-be-put-back.md) | Deleted things can be put back | Accepted |
+| [0101](0101-one-state-one-list.md) | One state, and one list of what needs you | Accepted |
+| [0102](0102-three-places.md) | Three places, one Add, and settings by intent | Accepted |
+| [0103](0103-coming-closer.md) | One bar at every distance, and coming closer instead of a panel | Accepted |
+| [0104](0104-servera-updates-itself-in-a-window.md) | Servera updates itself in a window, within the series it runs | Accepted |
 
 ## Template
 

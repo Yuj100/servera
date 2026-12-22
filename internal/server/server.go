@@ -177,7 +177,9 @@ type Server struct {
 	garage   *garageClient
 	updates  updateState
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
-	nodeUp  nodeUpgrade
+	nodeUp nodeUpgrade
+	// autoUp guards the setting of updating by itself: its dialog and the loop both write it (ADR 0104).
+	autoUp  sync.Mutex
 	cfCache cloudflareCache
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
@@ -282,6 +284,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.followUpgradePlan(ctx)
 	go s.runImageChecks(ctx)
 	go s.runAutoImageUpdates(ctx)
+	go s.runAutoUpgrades(ctx)
 	go s.runStandbyWatch(ctx)
 	go s.runTakeovers(ctx)
 	go s.runMonitors(ctx)

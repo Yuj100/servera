@@ -9,7 +9,8 @@ off. Nothing is installed in your database, and nothing is written to it.
 
 ## What you see
 
-One row in [the list](needs.md), one [notification](alerts.md), one push. The row leads to the database's
+One row in [the list](needs.md), one [notification](alerts.md), one push, and the line on the database's card
+in the project. The row leads to the database's
 Overview, which says it too, with the button:
 
 > **14 tables disappeared from postgres at 14:02**

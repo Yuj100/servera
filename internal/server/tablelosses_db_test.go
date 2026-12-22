@@ -182,6 +182,46 @@ func (f *lossFixture) rows(t *testing.T) []Need {
 
 var shop = []string{"users 14310", "orders 90000", "carts 12", "drafts 0"}
 
+// The card on the map says that the tables are gone, in red, for as long as the list of needs does, which
+// says it once.
+func TestTheCardSaysThatTablesAreGone(t *testing.T) {
+	f := newLossFixture(t)
+	card := func() []Attention {
+		t.Helper()
+		list, _, _, err := f.s.environmentServices(t.Context(), f.project, f.env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list, func(n canvasService) bool { return n.Service.ID == f.service.ID })
+		return slices.DeleteFunc(list[i].Attention, func(a Attention) bool { return a.Kind != "tables" })
+	}
+	next := f.see(t, 0, shop, shop)
+	if got := card(); len(got) != 0 {
+		t.Fatalf("before: %+v", got)
+	}
+	f.see(t, next, []string{"drafts 0"}, []string{"drafts 0"})
+	if got := card(); len(got) != 1 || got[0].Title != "3 tables disappeared" || !got[0].Broken || got[0].Idea {
+		t.Errorf("gone: %+v", got)
+	}
+	snap, err := f.s.lookForNeeds(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := 0
+	for _, n := range snap.rows {
+		if strings.Contains(n.Title, "disappeared") {
+			said++
+		}
+	}
+	if said != 1 {
+		t.Errorf("the list says it %d times: %+v", said, snap.rows)
+	}
+	f.exec(t, `UPDATE data_losses SET state='dismissed', ended_why='meant', ended_at=now()`)
+	if got := card(); len(got) != 0 {
+		t.Errorf("after: %+v", got)
+	}
+}
+
 func TestCensusStoresWhatChanged(t *testing.T) {
 	f := newLossFixture(t)
 	lists := func() string {

@@ -270,21 +270,32 @@ func (s *Server) secretNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	var seen []CheckedLeak
 	var public []string
 	_, err = pgx.ForEachRow(rows, []any{&id, &service, &env, &since, &seen, &public}, func() error {
-		leaks := slices.DeleteFunc(seen, func(l CheckedLeak) bool { return slices.Contains(public, l.Name) })
+		leaks := notPublic(seen, public)
 		seen = nil
 		if len(leaks) == 0 || !sc.counts(env) {
 			return nil
 		}
-		dep, what := id, upperFirst(DeploymentCheck{Leaks: []CheckedLeak{{Name: leaks[0].Name, Path: leaks[0].Path}}}.finding())
+		dep := id
 		row := sc.service("secret", needWaiting, sc.services[service].Name+" shows everybody a secret", service, env, NeedAction{Label: "Open", Place: "deployment", DeploymentID: &dep})
-		if n := len(leaks) - 1; n > 0 {
-			what += fmt.Sprintf(", and %s more", words.Count(n))
-		}
-		row.Detail, row.Since = what+".", since
+		row.Detail, row.Since = leaksDetail(leaks), since
 		snap.rows = append(snap.rows, row)
 		return nil
 	})
 	return err
+}
+
+// leaksDetail says what everybody can read and where: "STRIPE_KEY can be read in /app.js, and 2 more."
+func leaksDetail(leaks []CheckedLeak) string {
+	what := upperFirst(DeploymentCheck{Leaks: []CheckedLeak{{Name: leaks[0].Name, Path: leaks[0].Path}}}.finding())
+	if n := len(leaks) - 1; n > 0 {
+		what += fmt.Sprintf(", and %s more", words.Count(n))
+	}
+	return what + "."
+}
+
+// notPublic leaves out what somebody said is meant to be public.
+func notPublic(leaks []CheckedLeak, public []string) []CheckedLeak {
+	return slices.DeleteFunc(slices.Clone(leaks), func(l CheckedLeak) bool { return slices.Contains(public, l.Name) })
 }
 
 // certSoon is how close to its end a certificate has to be before it is a row. The edge renews one
@@ -834,6 +845,8 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 		switch a.Kind {
 		case "domain":
 			continue // addressNeeds
+		case "tables", "secret":
+			continue // lossNeeds, secretNeeds
 		case "port":
 			title += " of " + n.Service.Name
 		case "variables":

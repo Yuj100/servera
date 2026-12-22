@@ -4582,6 +4582,8 @@ export interface components {
             };
         };
         Attention: {
+            /** @description Something is lost, although the service runs: red, and before everything else its card could say. */
+            broken?: boolean;
             /** @description A deleted service whose return mends it: POST /deleted/{id}/restore. */
             deleted?: components["schemas"]["GoneService"];
             detail?: string;

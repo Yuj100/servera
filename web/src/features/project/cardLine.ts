@@ -100,6 +100,9 @@ export function cardLine(item: CanvasService): CardLine | null {
     const oom = item.replicas?.some((r) => r.oomKilled)
     return { text: (oom ? 'It ran out of memory' : reasonOf(item.deployment)) || word.label, tone: 'danger' }
   }
+  // The tables are gone whatever became of the last deployment, and whether the server answers or not.
+  const lost = item.attention?.find((a) => a.broken)
+  if (lost) return { text: lost.title, tone: 'danger' }
   if (state?.lastFailed) return { text: reasonOf(item.failed) || 'Last deployment failed', tone: state.lastHeld ? 'warning' : 'danger' }
   // Nobody can say whether the rest is still so.
   if (state?.is === 'unknown') return { text: word.label, tone: 'quiet' }

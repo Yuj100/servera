@@ -46,8 +46,8 @@ import { useUsePort } from './usePort'
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
   const { service, config, state } = ctx.node
   // What is only worth doing is in the one list; but without a source this row is the only way on.
-  // A domain that does not lead here says so in its own row.
-  const attention = ctx.node.attention?.filter((a) => (!a.idea || a.kind === 'source') && a.kind !== 'domain')
+  // A domain that does not lead here and tables that are gone have rows of their own.
+  const attention = ctx.node.attention?.filter((a) => (!a.idea || a.kind === 'source') && a.kind !== 'domain' && a.kind !== 'tables')
   const cron = !!runsWith(ctx.node).deploy.cronSchedule
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)

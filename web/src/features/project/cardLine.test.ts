@@ -39,6 +39,13 @@ describe('the line of a card', () => {
     expect(cardLine(service({ ...all, attention: [], state: { is: 'online' } }))).toEqual({ text: '2 changes', tone: 'change' })
   })
 
+  it('says first what is lost for good, and still says that something is down', () => {
+    const gone = [{ kind: 'tables', title: '14 tables disappeared', broken: true }, ...attention!] as unknown as CanvasService['attention']
+    const line = { text: '14 tables disappeared', tone: 'danger' }
+    for (const state of [{ is: 'online' }, { is: 'online', lastFailed: true }, { is: 'unknown' }]) expect(cardLine(service({ domains, attention: gone, state } as Partial<CanvasService>))).toEqual(line)
+    expect(cardLine(service({ attention: gone, state: { is: 'down' }, deployment: deployment({ statusDetail: 'not responding' }) } as Partial<CanvasService>))?.text).toBe('It stopped answering its health check')
+  })
+
   it('says what held a deploy back, in amber: nothing is down', () => {
     const failed = deployment({ id: 'new', status: 'failed', statusDetail: 'Not switched: /checkout answers 500 on the new version, and 2 other pages are broken too. Visitors still have the version before.' })
     expect(cardLine(service({ domains, failed, state: { is: 'online', lastFailed: true, lastHeld: true } }))).toEqual({ text: 'Held back: /checkout answers 500, and 2 other pages are broken too', tone: 'warning' })

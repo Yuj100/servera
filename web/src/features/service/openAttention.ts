@@ -6,6 +6,7 @@ import type { Attention } from '@/lib/types'
 export function attentionPlace(a: Attention): string {
   if (a.tab === 'variables') return 'Variables'
   if (a.kind === 'port') return 'Port'
+  if (a.kind === 'secret') return 'Deployment'
   if (a.section === 'networking') return 'Domains'
   if (a.section === 'source') return 'Source'
   return 'Settings'
@@ -19,7 +20,7 @@ export function useOpenAttention(projectId: string) {
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },
-      search: (prev) => ({ ...prev, service: serviceId, tab, section: a.section, target: a.target, deployment: undefined }),
+      search: (prev) => ({ ...prev, service: serviceId, tab, section: a.section, ...(a.kind === 'secret' ? { target: undefined, deployment: a.target } : { target: a.target, deployment: undefined }) }),
     })
   }
 }

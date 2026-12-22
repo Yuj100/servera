@@ -21,12 +21,13 @@ import (
 // point here yet, a variable that does not resolve, an app with nothing to deploy. Broken things
 // are failures (red) and edits waiting for a deploy are changes (blue); these are amber
 // (experience.md, "Attention"). Each says where it is fixed, so the dashboard can take you there.
+// Tables that disappeared are the one kind that is red, although the service runs.
 type Attention struct {
-	Kind   string `json:"kind"` // domain | port | variables | source | database
+	Kind   string `json:"kind"` // tables | secret | domain | port | variables | source | database
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
 	// Tab is the inspector tab where it is fixed, Section the part of Settings (networking,
-	// source), Target the item there (a hostname).
+	// source), Target the item there (a hostname, a deployment).
 	Tab     string `json:"tab"`
 	Section string `json:"section,omitempty"`
 	Target  string `json:"target,omitempty"`
@@ -34,6 +35,8 @@ type Attention struct {
 	Ports []int `json:"ports,omitempty" description:"kind port: the ports the service listens on, where Servera could look."`
 	// Deleted is the service a variable leads to, while it can still be put back (ADR 0100).
 	Deleted *GoneService `json:"deleted,omitempty" description:"A deleted service whose return mends it: POST /deleted/{id}/restore."`
+	// Broken: it is red, not amber.
+	Broken bool `json:"broken,omitempty" description:"Something is lost, although the service runs: red, and before everything else its card could say."`
 	// Idea: nothing is wrong and nothing waits; it is worth doing. Such a one is only in the one list.
 	Idea bool `json:"idea,omitempty" description:"Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out."`
 }
@@ -65,6 +68,11 @@ type attentionInput struct {
 	// image is what the service runs now (tag@digest), update a newer image of its tag (ADR 0029).
 	image  string
 	update *ImageUpdate
+	// losses are the open alarms of tables that disappeared from it (ADR 0107), secrets what everybody
+	// can read of the version that serves (ADR 0105), which is the deployment serving.
+	losses  []DataLoss
+	secrets []CheckedLeak
+	serving uuid.UUID
 	// newerBuild: Servera's PostgreSQL image of this Servera version, when the database runs an
 	// older release's build of the same major (ADR 0027); the registry check never sees it, since
 	// each release's build has a tag of its own.
@@ -80,6 +88,14 @@ const rebuildWait = 7 * 24 * time.Hour
 // listed.
 func serviceAttention(in attentionInput) []Attention {
 	var out []Attention
+	// The list of needs says these two in rows of its own (lossNeeds, secretNeeds).
+	for _, l := range in.losses {
+		out = append(out, Attention{Kind: "tables", Title: lossTitle(l.lost, ""), Tab: "overview", Broken: true})
+	}
+	if len(in.secrets) > 0 {
+		out = append(out, Attention{Kind: "secret", Title: "Shows everybody a secret", Detail: leaksDetail(in.secrets),
+			Tab: "deployments", Target: in.serving.String()})
+	}
 	if in.service.Kind == "app" && in.config.Source.Type == "" && !in.uploaded {
 		out = append(out, Attention{Kind: "source", Title: "No source connected", Tab: "settings", Section: "source"})
 	}

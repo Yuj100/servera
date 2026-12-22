@@ -1065,6 +1065,10 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
 	rebuilds := s.store.SwitchedRebuilds(ctx, envID)
+	losses, err := s.store.losses(ctx, "l.environment_id=$1 AND l.state='open' AND NOT l.quiet", envID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	updates := map[uuid.UUID]ImageUpdate{}
 	if ups, err := s.store.ImageUpdates(ctx, p.ID, envID); err == nil {
 		for _, u := range ups {
@@ -1142,6 +1146,18 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, replicas: n.Replicas, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
+		for _, l := range losses {
+			if l.ServiceID == sv.ID {
+				in.losses = append(in.losses, l)
+			}
+		}
+		if d := n.Deployment; d != nil && d.Status == StatusActive && d.Check != nil && len(d.Check.Leaks) > 0 {
+			public, err := s.store.PublicVariables(ctx, sv.ID)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			in.secrets, in.serving = notPublic(d.Check.Leaks, public), d.ID
+		}
 		if rb, ok := rebuilds[sv.ID]; ok {
 			in.rebuild = &rb
 		}

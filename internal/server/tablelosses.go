@@ -118,9 +118,13 @@ type DataLoss struct {
 
 // ---- what it says ----------------------------------------------------------------------------------
 
-// lossTitle is the one sentence, without the time.
+// lossTitle is the one sentence, without the time. It leaves the database out where its name stands beside
+// it, as on its card.
 func lossTitle(tables []lostTable, database string) string {
-	gone, databases := 0, []string{}
+	gone, databases, from, in := 0, []string{}, "", ""
+	if database != "" {
+		from, in = " from "+database, " in "+database
+	}
 	for _, t := range tables {
 		if !t.Emptied {
 			gone++
@@ -132,15 +136,15 @@ func lossTitle(tables []lostTable, database string) string {
 	n := len(tables)
 	switch {
 	case len(databases) == 1 && !slices.ContainsFunc(tables, func(t lostTable) bool { return !t.NoDatabase }):
-		return fmt.Sprintf("The database %s disappeared from %s", databases[0], database)
+		return fmt.Sprintf("The database %s disappeared%s", databases[0], from)
 	case n == 1 && gone == 1:
-		return fmt.Sprintf("The table %s disappeared from %s", tables[0].Name, database)
+		return fmt.Sprintf("The table %s disappeared%s", tables[0].Name, from)
 	case n == 1:
-		return fmt.Sprintf("The table %s in %s lost its rows", tables[0].Name, database)
+		return fmt.Sprintf("The table %s%s lost its rows", tables[0].Name, in)
 	case gone == n:
-		return fmt.Sprintf("%s tables disappeared from %s", words.Count(n), database)
+		return fmt.Sprintf("%s tables disappeared%s", words.Count(n), from)
 	}
-	return fmt.Sprintf("%s tables in %s lost their rows", words.Count(n), database)
+	return fmt.Sprintf("%s tables%s lost their rows", words.Count(n), in)
 }
 
 // one: the sentence is about a single thing, a table or a database, and what follows says "it".

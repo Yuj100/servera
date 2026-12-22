@@ -80,6 +80,20 @@ func TestSecretsThatAreShown(t *testing.T) {
 	if len(got) != 1 || got[0].Title != "web shows everybody a secret" || got[0].Detail != "A_KEY can be read in /.env, and 1 more." || *got[0].Action.DeploymentID != f.new.ID {
 		t.Fatalf("rows %+v", got)
 	}
+	card := func() []Attention { // its card on the map, and its page
+		t.Helper()
+		list, _, _, err := f.s.environmentServices(t.Context(), f.project, f.env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(list[0].Attention, func(a Attention) bool { return a.Kind != "secret" })
+	}
+	if a := card(); len(a) != 1 || a[0].Detail != got[0].Detail || a[0].Target != f.new.ID.String() || a[0].Broken || a[0].Idea {
+		t.Errorf("card %+v", a)
+	}
+	if n := slices.IndexFunc(f.s.needs.latest().rows, func(n Need) bool { return strings.HasPrefix(n.ID, "attention-secret") }); n >= 0 {
+		t.Error("the list says it twice")
+	}
 	if log := f.log(t); !strings.Contains(log, "warning: A_KEY can be read in /.env. Replace it") {
 		t.Errorf("log:\n%s", log)
 	}
@@ -89,7 +103,7 @@ func TestSecretsThatAreShown(t *testing.T) {
 		t.Errorf("one is meant to be public: %+v", got)
 	}
 	f.call(t, http.MethodPost, path, map[string]any{"name": "B_KEY"})
-	if got = rows(); len(got) != 0 {
-		t.Errorf("both are: %+v", got)
+	if got = rows(); len(got) != 0 || len(card()) != 0 {
+		t.Errorf("both are: %+v, card %+v", got, card())
 	}
 }

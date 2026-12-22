@@ -492,7 +492,7 @@ func TestFinishAfterPutBackFailed(t *testing.T) {
 
 	t.Run("its settings name the old data", func(t *testing.T) {
 		a, removed := begin(t, "/var/lib/postgresql/data")
-		if rec := a.call(http.MethodPost, "/database/rebuild/finish"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "put it back first") {
+		if rec := a.call(http.MethodPost, "/database/rebuild/finish"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "finish it first") {
 			t.Errorf("finished: %d %s", rec.Code, rec.Body)
 		}
 		if len(*removed) != 0 || a.rebuild().Status != "switched" {

@@ -13,8 +13,11 @@ import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
-// Both are read once they are asked for: a page does not wait for a dialog nobody opened.
-const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
+// Search is read along with the page and is there before it is called: it gets the first letter typed after ⌘K.
+const search = () => import('@/features/search/SearchDialog')
+void search().catch(() => {})
+const SearchDialog = lazy(() => search().then((m) => ({ default: m.SearchDialog })))
+// Read once it is asked for: a page does not wait for a dialog nobody opened.
 const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
@@ -26,7 +29,7 @@ type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 export function AppShell() {
   const [layer, setLayer] = useState<Layer | null>(null)
   // A dialog stays once it was opened, so that it can leave the way it came.
-  const [opened, setOpened] = useState<Layer[]>([])
+  const [opened, setOpened] = useState<Layer[]>(['search'])
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
@@ -52,11 +55,6 @@ export function AppShell() {
     }),
     [show, navigate, projectId],
   )
-  // Search is there before it is called, so that it gets the first letter typed after it.
-  useEffect(() => {
-    const timer = setTimeout(() => setOpened((o) => (o.includes('search') ? o : [...o, 'search'])), 1000)
-    return () => clearTimeout(timer)
-  }, [])
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
 
   useEffect(() => {

@@ -14,7 +14,7 @@ import { useTheme } from '@/lib/theme'
 import { useWorkspace } from '@/lib/workspace'
 import { beginning, find } from './find'
 import { LineIcon } from './LineIcon'
-import type { Deed, Line, World } from './lines'
+import type { Line, World } from './lines'
 import { showEverything } from './map'
 import { ServiceDoings } from './ServiceDoings'
 import { useDeeds } from './useDeeds'
@@ -28,17 +28,31 @@ const ROWS = 9
  * to them. One field and one list, the first row ready.
  */
 export function SearchDialog({ open, onOpenChange, projectId, environmentId }: { open: boolean; onOpenChange: (o: boolean) => void; projectId?: string; environmentId?: string }) {
+  const router = useRouter()
   const { act, dialogs } = useDeeds(projectId, environmentId)
   const field = useRef<HTMLInputElement>(null)
+  /** What had the focus when Search was called. */
   const before = useRef<Element | null>(null)
-  const left = useRef(false)
-  const done = useCallback(
-    (to?: string) => {
-      left.current = !!to
-      onOpenChange(false)
-    },
-    [onOpenChange],
-  )
+  const giveBack = () => before.current instanceof HTMLElement && before.current.focus({ preventScroll: true })
+  const choose = ({ does, href, out }: Line, newTab: boolean) => {
+    // Trying again is answered here, and more may follow what is opened in a tab of its own.
+    if (does?.do === 'again') return act(does)
+    if (href && (newTab || out)) window.open(href, '_blank', 'noopener')
+    if (href && newTab) return
+    onOpenChange(false)
+    if (href && !out) {
+      // On another page the focus is that page's.
+      before.current = null
+      void router.navigate({ href })
+    }
+    // The focus is back before the deed: a question it opens returns it there, and a field it leads to keeps it.
+    if (does) {
+      setTimeout(() => {
+        giveBack()
+        act(does)
+      })
+    }
+  }
   return (
     <>
       <RD.Root open={open} onOpenChange={onOpenChange}>
@@ -49,18 +63,16 @@ export function SearchDialog({ open, onOpenChange, projectId, environmentId }: {
             onOpenAutoFocus={(e) => {
               e.preventDefault()
               before.current = document.activeElement
-              left.current = false
               field.current?.focus()
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault()
-              // It goes back to what had it, unless one went elsewhere or what was chosen has it by now.
-              if (!left.current && document.activeElement === document.body && before.current instanceof HTMLElement) before.current.focus({ preventScroll: true })
+              if (document.activeElement === document.body) giveBack()
             }}
             className={cn('fixed top-3 left-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-[640px] -translate-x-1/2 sm:top-[14vh] sm:w-[calc(100vw-2rem)]', sheetClass)}
           >
             <RD.Title className="sr-only">Search</RD.Title>
-            <Panel field={field} projectId={projectId} environmentId={environmentId} act={act} done={done} />
+            <Panel field={field} projectId={projectId} environmentId={environmentId} choose={choose} />
           </RD.Content>
         </RD.Portal>
       </RD.Root>
@@ -69,7 +81,7 @@ export function SearchDialog({ open, onOpenChange, projectId, environmentId }: {
   )
 }
 
-function Panel({ field, projectId, environmentId, act, done }: { field: RefObject<HTMLInputElement | null>; projectId?: string; environmentId?: string; act: (d: Deed) => void; done: (to?: string) => void }) {
+function Panel({ field, projectId, environmentId, choose }: { field: RefObject<HTMLInputElement | null>; projectId?: string; environmentId?: string; choose: (line: Line, newTab: boolean) => void }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [doings, setDoings] = useState<World['doings']>({})
@@ -85,17 +97,9 @@ function Panel({ field, projectId, environmentId, act, done }: { field: RefObjec
     // Without the projects it would be a list that moves once they are there.
     if (loading) return { lines: [], ask: [], gap: undefined }
     const { recent, here, ask } = beginning(world, ROWS - again.length)
-    return { lines: [...recent, ...here, ...again], ask, gap: recent.length > 0 ? here[0]?.id : undefined }
+    return { lines: [...again, ...recent, ...here], ask, gap: recent.length > 0 ? here[0]?.id : undefined }
   }, [query, world, loading, failed])
 
-  const choose = (line: Line, newTab = false) => {
-    // More may follow what is opened in a tab of its own, and trying again is answered here. The rest
-    // comes after Search is gone: what it opens takes its place.
-    if (!(newTab && line.href) && line.does?.do !== 'again') done(line.href)
-    if (line.href && (newTab || line.out)) window.open(line.href, '_blank', 'noopener')
-    else if (line.href) void router.navigate({ href: line.href })
-    else if (line.does) act(line.does)
-  }
   const { chosen, list, onKeyDown, point, reset } = useChoices(
     lines.map((l) => l.id),
     (id, newTab) => choose(lines.find((l) => l.id === id)!, newTab),

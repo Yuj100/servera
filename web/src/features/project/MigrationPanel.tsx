@@ -68,7 +68,7 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
   const details: Record<Step['id'], ReactNode> = {
     import: null,
     data: <Data projectId={projectId} m={m} env={env} onSelect={onSelect} onAsk={ask('copy')} onStarted={started} />,
-    services: <Services env={env} services={services} onSelect={onSelect} />,
+    services: <Services env={env} environment={environment} services={services} />,
     switch: <SwitchStep env={env} environment={environment} services={services} onSwitch={ask('switch')} onBack={ask('back')} />,
     finish: (
       <>
@@ -292,10 +292,13 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
   const copy = useCopyData(projectId, env, onStarted)
   // Nothing of it is here yet, so there is nothing to warn of; only a missing token is asked for.
   const start = () => (m.hasToken ? copy.mutate({ only: failed.map((d) => d.serviceId) }) : onAsk())
+  // Of many, those that are here already need one line together.
+  const here = all.filter((d) => d.state === 'done').length
+  const together = all.length > 5 && here > 1
   return (
     <>
       <ul>
-        {all.map((d) => (
+        {all.filter((d) => !together || d.state !== 'done').map((d) => (
           <Part
             key={d.serviceId}
             name={d.name}
@@ -306,6 +309,7 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
             onPress={() => onSelect(d.serviceId)}
           />
         ))}
+        {together && <Part name={`${here} copied`} state="done" />}
       </ul>
       {manages && !running && (
         <Actions>
@@ -321,7 +325,7 @@ function Data({ projectId, m, env, onSelect, onAsk, onStarted }: { projectId: UU
 /** A name in a sentence that leads to what it names. */
 const inline = 'rounded-xs font-medium break-words text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg'
 
-function Services({ env, services, onSelect }: { env: MigrationEnv; services: CanvasService[]; onSelect: (id: UUID) => void }) {
+function Services({ env, environment, services }: { env: MigrationEnv; environment: Environment; services: CanvasService[] }) {
   const { all, well, problems } = health(env, services)
   if (problems.length === 0) {
     return (
@@ -338,9 +342,9 @@ function Services({ env, services, onSelect }: { env: MigrationEnv; services: Ca
       {said.map((s, i) => (
         <Fragment key={s.id}>
           {i > 0 && (i === said.length - 1 && more === 0 ? ' and ' : ', ')}
-          <button type="button" onClick={() => onSelect(s.id)} className={inline}>
+          <Link to="/projects/$projectId" params={{ projectId: environment.projectId }} search={{ env: environment.id, service: s.id }} className={inline}>
             {s.name}
-          </button>
+          </Link>
         </Fragment>
       ))}
       {more > 0 && ` and ${more} more`} {problems.length > 1 ? 'are' : 'is'} not online

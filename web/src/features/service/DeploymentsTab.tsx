@@ -10,6 +10,7 @@ import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, relativeTime, stopwatch } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
+import { still } from '@/lib/motion'
 import { keys, useDeployments } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { isInProgress } from '@/lib/status'
@@ -51,7 +52,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
     return (d: Deployment) => ways.get(titleOf(d, by(d)))!.size > 1
   }, [rows])
   const person = usePeople(ctx.projectId, rows)
-  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
   if (failure) return <PageError message={errorMessage(failure)} onRetry={() => void list.refetch()} className="h-full" />

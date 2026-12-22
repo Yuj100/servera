@@ -22,7 +22,7 @@ import (
 
 // SCIM 2.0 (RFC 7643, 7644; ADR 0073): an identity provider keeps Servera's accounts and groups in
 // step with its directory. Each provider has its own bearer token; what it reaches is its own
-// users and groups, and the accounts of its e-mail domains. An administrator's account is never
+// users and groups, and the accounts of its email domains. An administrator's account is never
 // deactivated through SCIM: that stays a decision made in Servera.
 
 const (
@@ -321,11 +321,11 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	in := scimInputOf(u)
 	if !strings.Contains(in.email, "@") {
-		scimFail(w, http.StatusBadRequest, "invalidValue", "userName or a primary e-mail is the person's address")
+		scimFail(w, http.StatusBadRequest, "invalidValue", "userName or a primary email is the person's address")
 		return
 	}
 	if !p.reaches(in.email) {
-		scimFail(w, http.StatusForbidden, "", in.email+" is not of this provider's e-mail domains")
+		scimFail(w, http.StatusForbidden, "", in.email+" is not of this provider's email domains")
 		return
 	}
 	ctx := r.Context()

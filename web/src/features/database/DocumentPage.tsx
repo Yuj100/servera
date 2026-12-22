@@ -4,9 +4,11 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { useFlash } from '@/lib/motion'
 import type { MongoDocument } from '@/lib/types'
 import type { Mark } from './Editor'
 import { JsonTree } from './JsonTree'
@@ -47,12 +49,16 @@ export function DocumentPage({
   const [was, setWas] = useState(text)
   const [mark, setMark] = useState<Mark>()
   const [asking, setAsking] = useState<'stop' | 'close'>()
+  const [saved, flash] = useFlash()
   const writing = text !== undefined
   const save = useMutation({
     // What went wrong is said above the text.
     meta: { silent: true },
     mutationFn: async (json: string) => onSave?.(json),
-    onSuccess: () => end(),
+    onSuccess: () => {
+      end()
+      if (start === undefined) flash()
+    },
   })
   const end = () => {
     if (start !== undefined || edit) onClose()
@@ -91,6 +97,11 @@ export function DocumentPage({
           </span>
         ) : (
           <>
+            {saved && (
+              <span className="mr-2 flex">
+                <Done>Saved</Done>
+              </span>
+            )}
             {onSave && doc && (
               <Button
                 className="mr-1"

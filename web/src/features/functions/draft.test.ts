@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryOf, pathProblem, realEdits, withEdits } from './draft'
+import { changeTo, entryOf, pathProblem, realEdits, withEdits } from './draft'
 
 const saved = [
   { path: 'lib/db.ts', content: 'db' },
@@ -30,6 +30,20 @@ describe('realEdits', () => {
   })
   it('does not count what was taken back', () => {
     expect(realEdits(saved, { 'index.ts': 'a', 'never.ts': null })).toEqual({})
+  })
+})
+
+describe('changeTo', () => {
+  const made = (a: string, b: string) => {
+    const { from, to, insert } = changeTo(a, b)
+    return a.slice(0, from) + insert + a.slice(to)
+  }
+  it('touches only what differs', () => {
+    expect(changeTo('let a = 1\nend', 'let a = 23\nend')).toEqual({ from: 8, to: 9, insert: '23' })
+    expect(changeTo('ab', 'ab')).toEqual({ from: 2, to: 2, insert: '' })
+  })
+  it('makes the one of the other', () => {
+    for (const [a, b] of [['', 'x'], ['x', ''], ['aa', 'aaa'], ['aaa', 'aa'], ['abcabc', 'abc'], ['one', 'two']]) expect(made(a, b)).toBe(b)
   })
 })
 

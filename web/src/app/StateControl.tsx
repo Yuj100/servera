@@ -54,8 +54,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" focusPanel onKeyDown={steer} className="flex max-h-[min(560px,calc(100dvh-5rem))] w-[460px] flex-col">
-        <h2 className="sr-only">{word.label}</h2>
+      <PopoverContent align="end" focusPanel label={word.label} onKeyDown={steer} className="flex max-h-[min(560px,calc(100dvh-5rem))] w-[460px] flex-col">
         {failed ? (
           <div className="flex items-center justify-between gap-4 py-3 pr-3 pl-5">
             <p className="text-body">Servera does not answer</p>
@@ -146,6 +145,7 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey) return
                 e.preventDefault()
+                if (e.detail > 1) return
                 onLeave()
                 router.history.push(path)
               }}

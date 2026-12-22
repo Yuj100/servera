@@ -78,7 +78,11 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                   k.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
                   ) : k.lastUsed ? (
-                    <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span>
+                    <span title={absoluteTime(k.lastUsed)}>
+                      {/* On a phone the room is for the names. */}
+                      <span className="max-sm:sr-only">Used </span>
+                      {relativeTime(k.lastUsed)}
+                    </span>
                   ) : (
                     'Not used yet'
                   )

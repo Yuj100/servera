@@ -40,7 +40,9 @@ func TestHeldBackElsewhere(t *testing.T) {
 	}
 
 	// When the version that serves crashes, that is what is wrong, and the words are its own.
-	f.exec(t, `UPDATE deployments SET status='crashed', status_detail='exit code 137' WHERE id=$1`, f.old.ID)
+	if err := f.s.store.SetDeploymentStatus(ctx, f.old.ID, StatusCrashed, "exit code 137"); err != nil {
+		t.Fatal(err)
+	}
 	states, err = f.s.instanceStates(ctx, &f.project.ID)
 	if err != nil || states[0].State != (ServiceState{Is: isDown}) || states[0].Reason != "exit code 137" || *states[0].DeploymentID != f.old.ID {
 		t.Errorf("after a crash: %+v %v", states, err)

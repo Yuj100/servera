@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1437,6 +1438,36 @@ func (s *Store) UpdateInstanceConfig(ctx context.Context, serviceID, envID uuid.
 	return err
 }
 
+// ChangeInstanceConfig changes some of a service's settings and leaves the rest as they are at that
+// moment: it reads, changes and saves them in one go, so that two changes at once both stay. It
+// returns the settings as saved; an error from change saves nothing.
+func (s *Store) ChangeInstanceConfig(ctx context.Context, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
+	var cfg model.ServiceConfig
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
+			return mapErr(err)
+		}
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return err
+		}
+		before, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if err := change(&cfg); err != nil {
+			return err
+		}
+		next, err := json.Marshal(cfg)
+		if err != nil || bytes.Equal(before, next) {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
+		return err
+	})
+	return cfg, err
+}
+
 func (s *Store) SetInstanceNode(ctx context.Context, serviceID, envID, nodeID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `UPDATE service_instances SET node_id=$3 WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, nodeID)
 	return err
@@ -1830,10 +1861,13 @@ func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[u
 	return out, err
 }
 
-// LatestDeployments returns the newest deployment per service in an environment.
+// LatestDeployments returns one deployment per service in an environment: the one that serves, else the
+// one on its way, else the one that ended last.
 func (s *Store) LatestDeployments(ctx context.Context, envID uuid.UUID) ([]Deployment, error) {
+	// That one is not always the newest: a service can be stopped after its newest deployment failed.
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
-		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, created_at DESC`, envID)
+		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, (status = ANY($2)) DESC,
+			coalesce(finished_at, created_at) DESC, created_at DESC`, envID, shownAsDeployingStatuses())
 	if err != nil {
 		return nil, err
 	}

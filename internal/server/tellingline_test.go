@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,22 @@ func TestCommandFailure(t *testing.T) {
 	out.WriteLine(`ERROR: relation "orders" already exists`)
 	if got, want := commandFailure(1, out), `exited with code 1; it last printed: ERROR: relation "orders" already exists`; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A function whose files cannot be prepared says why; one that never got that far, what happened.
+func TestPrepareFailure(t *testing.T) {
+	out := newTailBuffer(1000)
+	failed := errors.New("preparing the function failed (exit code 1)")
+	if got := prepareFailure(failed, out).Error(); got != failed.Error() {
+		t.Errorf("got %q", got)
+	}
+	out.WriteLine("index.ts: Failed to scan imports")
+	if got, want := prepareFailure(failed, out).Error(), "preparing the function failed (exit code 1); it last printed: index.ts: Failed to scan imports"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := prepareFailure(errors.New("node hel1-b is not connected"), out).Error(); got != "node hel1-b is not connected" {
+		t.Errorf("got %q", got)
 	}
 }
 

@@ -36,7 +36,7 @@ const (
 type stateInput struct {
 	live    bool             // a deployment serves
 	lost    bool             // the server it runs on does not answer: nobody can say
-	settled DeploymentStatus // the newest deployment that came to an end or serves; not skipped, not cancelled
+	settled DeploymentStatus // the newest deployment, or the one that ended last when none serves; not skipped, not cancelled
 	held    bool             // that one was held back (ADR 0105)
 	doing   DeploymentStatus // the newest deployment on its way
 	cron    bool
@@ -124,12 +124,10 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		LEFT JOIN LATERAL (SELECT id, node_id FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
 			ORDER BY created_at DESC LIMIT 1) live ON true
-		-- One that was held back says something only while another serves: it changed nothing, so a service
-		-- that is down or stopped now is so for another reason.
 		LEFT JOIN LATERAL (SELECT id, status, coalesce(page_check->>'result', '') = 'held' AS held, status_detail, trigger, created_at, updated_at, finished_at
 			FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND NOT d.status = ANY($2)
-				AND (live.id IS NOT NULL OR coalesce(page_check->>'result', '') <> 'held')
-			ORDER BY created_at DESC LIMIT 1) settled ON true
+			-- While nothing serves, the one that ended last: a service stopped after a failed deploy is stopped.
+			ORDER BY CASE WHEN live.id IS NULL THEN finished_at END DESC NULLS LAST, created_at DESC LIMIT 1) settled ON true
 		LEFT JOIN LATERAL (SELECT id, status, trigger, created_at FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = ANY($3)
 			ORDER BY created_at DESC LIMIT 1) doing ON true

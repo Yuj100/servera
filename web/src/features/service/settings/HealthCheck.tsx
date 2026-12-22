@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { Field, Input } from '@/components/ui/Input'
+import { Field } from '@/components/ui/Input'
 import { Segmented } from '@/components/ui/Tabs'
 import type { ServiceConfig } from '@/lib/types'
 import { checkHTTPPath, wholeNumber } from './checks'
 import { CommandInput } from './CommandInput'
-import { DialogForm, NumberField, SwitchField } from './DialogForm'
+import { DialogForm, NumberField, SwitchField, TextField } from './DialogForm'
 import { SettingRow } from './fields'
 import { useSave, useSettings, useWaiting } from './useSettings'
 
@@ -22,14 +22,20 @@ const kindOf = ({ healthcheckPath, healthcheckCommand }: ServiceConfig['deploy']
 export function HealthCheckRow() {
   const { config, canEdit } = useSettings()
   const [open, setOpen] = useState(false)
-  const check = config.deploy.healthcheckCommand || config.deploy.healthcheckPath
+  const { healthcheckCommand, healthcheckPath, healthcheckTimeout } = config.deploy
+  const check = healthcheckCommand || healthcheckPath
   return (
     <>
       <SettingRow
         id="deploy.healthcheckPath"
         title="Health check"
         waiting={useWaiting(['deploy.healthcheckPath', 'deploy.healthcheckCommand', 'deploy.healthcheckTimeout', 'deploy.liveness'])}
-        value={check ? <span className="font-mono text-caption">{check}</span> : 'Automatic'}
+        value={
+          <>
+            {check ? <span className="font-mono text-caption">{check}</span> : 'Automatic'}
+            {!!healthcheckTimeout && ` · ${healthcheckTimeout} s`}
+          </>
+        }
         onPress={canEdit || check ? () => setOpen(true) : undefined}
       />
       <DialogRoot open={open} onOpenChange={setOpen}>
@@ -51,10 +57,9 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
   const [command, setCommand] = useState(deploy.healthcheckCommand ?? '')
   const [timeout, setTimeout] = useState(String(deploy.healthcheckTimeout || ''))
   const [liveness, setLiveness] = useState(!!deploy.liveness)
-  const wrong = path.trim() ? checkHTTPPath(path.trim()) : undefined
   return (
     <DialogForm
-      disabled={!!checkTimeout(timeout) || (kind === 'path' && (!path.trim() || !!wrong)) || (kind === 'command' && !command.trim())}
+      disabled={!!checkTimeout(timeout) || (kind === 'path' && (!path.trim() || !!checkHTTPPath(path.trim()))) || (kind === 'command' && !command.trim())}
       onDone={onDone}
       onSubmit={() =>
         save.mutateAsync((c) => ({
@@ -72,19 +77,7 @@ function HealthCheckForm({ onDone }: { onDone: () => void }) {
       <Segmented label="Kind of check" value={kind} onChange={setKind} options={KINDS} className="self-start" />
       {kind === 'automatic' && <p className="text-body text-fg-muted">It passes when its port accepts connections. A service without a domain passes once it has run for 5 seconds.</p>}
       {kind === 'path' && (
-        <Field label="Path" htmlFor="health-path" hint="It passes when it answers with a 2xx or a redirect within 5 seconds." error={wrong}>
-          <Input
-            id="health-path"
-            autoFocus
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="none"
-            className="font-mono"
-            value={path}
-            aria-invalid={!!wrong || undefined}
-            onChange={(e) => setPath(e.target.value)}
-          />
-        </Field>
+        <TextField label="Path" mono autoFocus hint="It passes when it answers with a 2xx or a redirect within 5 seconds." value={path} onChange={setPath} check={checkHTTPPath} />
       )}
       {kind === 'command' && (
         <Field label="Command" htmlFor="health-command" hint="Runs in the container. It passes when it exits with 0 within 10 seconds.">

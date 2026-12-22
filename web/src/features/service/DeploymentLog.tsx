@@ -42,7 +42,7 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
       setFollow(false)
       const el = scroller.current
       const line = el?.querySelector<HTMLElement>(`[data-seq="${seq}"]`)
-      if (el && line) el.scrollTo({ top: el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - 16, behavior: 'smooth' })
+      if (el && line) el.scrollTo({ top: el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - 16, behavior: still() ? 'auto' : 'smooth' })
     },
   }))
 
@@ -66,13 +66,7 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
               <Lines key={i} lines={shown} from={i * CHUNK} to={Math.min(shown.length, (i + 1) * CHUNK)} needle={needle} />
             ))}
       </div>
-      <LinesFoot
-        away={!follow && shown.length > 0}
-        onNewest={() => {
-          const el = scroller.current
-          el?.scrollTo({ top: el.scrollHeight, behavior: still() ? 'auto' : 'smooth' })
-        }}
-      />
+      <LinesFoot away={!follow && shown.length > 0} onNewest={() => setFollow(true)} />
     </div>
   )
 }

@@ -37,7 +37,7 @@ export function DatabaseTab({ ctx }: { ctx: ServiceContext }) {
   const member = useCanDeploy(ctx.projectId)
   const engine = service.database?.engine
   // Who may only look around may not read what is in it (internal/server/routes.go).
-  if (!member) return <EmptyState className="h-full" title="Viewers cannot see a database's data" />
+  if (!member) return <EmptyState className="h-full" title="Viewers cannot see a database’s data" />
   if (!engine) return <EmptyState className="h-full" title="This database cannot be browsed" description="servera connect opens it in its own client." />
   if (deployment?.status !== 'active') return <NotRunning ctx={ctx} />
   return <Data ctx={ctx} engine={engine} />

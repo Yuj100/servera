@@ -77,6 +77,7 @@ How to write an entry:
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -104,9 +105,18 @@ How to write an entry:
   and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
   about, and show the password while you type it if you want, so nothing asks for it twice. If you
   lost the password or the recovery codes, the page has the command that opens the account again.
+- **Agents, terminals and tokens are one list**, under Settings → You → Agents and Tokens, with when each
+  was last used. **Copy Prompt** sets up any agent in one paste, and the page says when it has signed
+  in. A new token starts with Deploy instead of everything you can do yourself; **Same as yours** is
+  still there. ([guide](docs/guides/agents.md))
+- **People and their invitations are one list** in Settings → People, with how they sign in and the Activity
+  Log under it. The log can be narrowed to one person. ([guide](docs/guides/workspaces.md))
+- **Where you are signed in** has the browsers and the apps together, this one first.
 
 ### Fixed
 
+- Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
+  off, and two settings of a service that change at the same moment both stay.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.

@@ -17,6 +17,7 @@ import { asName, leads, refusal, spoken, type Problem, type VariableList } from 
 import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
 import { useGone } from './useGone'
+import { usePressed } from './usePressed'
 import { Value } from './Value'
 import { ValueField } from './ValueField'
 
@@ -47,6 +48,7 @@ export function VariableRow({
   busy,
   saved,
   onOpen,
+  onRefused,
   onClose,
   onSave,
   onRename,
@@ -68,6 +70,8 @@ export function VariableRow({
   busy: boolean
   saved: boolean
   onOpen: (cell: Omit<Cell, 'key'>) => void
+  /** What was typed cannot be saved, whether its field is still open or not. */
+  onRefused: (cell: Omit<Cell, 'key'>) => void
   onClose: () => void
   onSave: (value: string) => void
   onRename: (name: string) => void
@@ -93,7 +97,7 @@ export function VariableRow({
       onPress={cell ? undefined : () => onOpen({ what: 'value' })}
       name={
         cell?.what === 'name' ? (
-          <RenameField from={v.key} cell={cell} names={names} onSave={onRename} onEscape={back} onClose={onClose} onRefused={(error, draft) => onOpen({ what: 'name', error, draft })} />
+          <RenameField from={v.key} cell={cell} names={names} onSave={onRename} onEscape={back} onClose={onClose} onRefused={(error, draft) => onRefused({ what: 'name', error, draft })} />
         ) : (
           <NameText>{v.key}</NameText>
         )
@@ -112,7 +116,7 @@ export function VariableRow({
               if (by === 'enter') back()
             }}
             onClose={(by) => (by === 'leave' ? onClose() : back())}
-            onRefused={(error, draft) => onOpen({ what: 'value', error, draft })}
+            onRefused={(error, draft) => onRefused({ what: 'value', error, draft })}
           />
         ) : (
           <>
@@ -277,9 +281,12 @@ function EditValue({
   const [text, setText] = useState(cell.draft ?? v.value)
   const field = useRef<HTMLTextAreaElement>(null)
   const over = useRef(false) // saved or closed: the blur that follows says nothing new
+  const opened = useRef(false)
   useLayoutEffect(() => {
     const el = field.current
-    if (!el) return
+    // Left with what it cannot save, it says so and leaves the focus where it went.
+    if (!el || (opened.current && cell.error)) return
+    opened.current = true
     el.focus({ preventScroll: true })
     // What was typed before goes on at its end; a value that stands there is typed over.
     if (cell.replace) el.setSelectionRange(...cell.replace)
@@ -318,7 +325,7 @@ function EditValue({
           over.current = true
           onClose('escape')
         }}
-        onLeave={() => finish('leave')}
+        onLeave={() => field.current && finish('leave')} // gone by now, it has said so itself
         className="-ml-3 max-sm:-mr-3"
       />
       {/* Its place stays while something else is typed, so nothing moves. */}
@@ -381,6 +388,7 @@ function RenameField({
     onSave(name)
   }
   useGone(() => finish('leave'))
+  const pressed = usePressed()
   return (
     <input
       ref={field}
@@ -401,7 +409,7 @@ function RenameField({
           onEscape()
         }
       }}
-      onBlur={(e) => document.activeElement !== e.currentTarget && finish('leave')}
+      onBlur={(e) => document.activeElement !== e.currentTarget && pressed.after(() => field.current && finish('leave'))}
       className={nameField}
     />
   )

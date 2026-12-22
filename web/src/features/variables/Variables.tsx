@@ -27,6 +27,10 @@ import { DeletedRow, VariableRow, type Cell } from './VariableRow'
 /** With more than this a list has a search field. */
 const MANY = 12
 
+/** The messages whose button opens something on the page. */
+const FIELD = 'variables.field'
+const TEXT = 'variables.text'
+
 /** Asked before what nobody can take back. */
 interface Question {
   title: string
@@ -94,12 +98,14 @@ export function Variables({
   const ready = !!list && known
   const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length + 1 + Number(list.provided.length > 0) : undefined)
 
-  /** Whether something is being written; undefined once the page is gone. */
-  const writing = useRef<boolean | undefined>(undefined)
+  /** Where something is being written: a row by its name, true for the new one, false for nowhere; undefined once the page is gone. */
+  const writing = useRef<string | boolean | undefined>(undefined)
   useEffect(() => {
-    writing.current = !!cell || !!draft?.name || !!draft?.value
+    writing.current = cell?.key ?? (!!draft?.name || !!draft?.value)
     return () => void (writing.current = undefined)
   }, [cell, draft])
+  // A message that opens something here goes with the page.
+  useEffect(() => () => [FIELD, TEXT].forEach((id) => toast.dismiss(id)), [])
   /** Another row may have been opened by the time this one is done. */
   const close = (key: string) => setCell((c) => (c?.key === key ? null : c))
 
@@ -143,9 +149,18 @@ export function Variables({
     })
   }
   /** A refusal is said where it was written, with what was typed; or beside it, once someone writes elsewhere or has left. */
-  const notSaved = (name: string, e: unknown, there: (error: string) => void, again: () => void) => {
+  const notSaved = (what: string, e: unknown, there: (error: string) => void, again: () => void) => {
     if (writing.current === false) return there(errorMessage(e))
-    toast.error(`${name} was not saved`, { duration: 10_000, description: errorMessage(e), action: { label: 'Try Again', onClick: again } })
+    toast.error(what, { duration: 10_000, description: errorMessage(e), action: { label: 'Try Again', onClick: again } })
+  }
+  /** The same for what cannot even be sent: trying it again takes its field, and that takes the page. */
+  const refusedIn = (c: Cell) => {
+    if (writing.current === c.key) return setCell(c)
+    toast.error(`${c.key} was not ${c.what === 'name' ? 'renamed' : 'saved'}`, {
+      duration: 10_000,
+      description: c.error,
+      ...(writing.current !== undefined && { id: FIELD, action: { label: 'Try Again', onClick: () => reopen(() => setCell(c)) } }),
+    })
   }
   const add = (name: string, value: string) => {
     if (!named(name, find)) setFind('')
@@ -155,7 +170,7 @@ export function Variables({
       edit({ set: { [name]: value } }).then(
         // In a long list it may have landed where nobody is looking.
         () => void (inView(name) || toast(`${name} added`)),
-        (e: unknown) => notSaved(name, e, (error) => setDraft({ name, value, error }), send),
+        (e: unknown) => notSaved(`${name} was not saved`, e, (error) => setDraft({ name, value, error }), send),
       )
     }
     send()
@@ -168,7 +183,7 @@ export function Variables({
         markSaved([key])
         if (!putBack && old && !old.sealed) setBefore((b) => (key in b ? b : { ...b, [key]: old.value }))
       },
-      (e: unknown) => notSaved(key, e, (error) => setCell({ key, what: 'value', draft: value, error }), () => save(key, value)),
+      (e: unknown) => notSaved(`${key} was not saved`, e, (error) => setCell({ key, what: 'value', draft: value, error }), () => save(key, value)),
     )
   }
   const rename = (from: string, to: string) => {
@@ -176,7 +191,7 @@ export function Variables({
     markFresh([to])
     follow(() => rowOf(to))
     edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) =>
-      notSaved(from, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to)),
+      notSaved(`${from} was not renamed`, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to)),
     )
   }
   const drop = async (key: string) => {
@@ -218,12 +233,7 @@ export function Variables({
     setText(null)
     follow(() => pageMenu.current)
     if (!unsaved) return
-    const again = () => {
-      // Once a message loses the focus it hands it back to what had it before, over the text that opens.
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-      setText(unsaved)
-    }
-    toast('The text was not saved', { duration: 10_000, action: { label: 'Put Back', onClick: again } })
+    toast('The text was not saved', { id: TEXT, duration: 10_000, action: { label: 'Put Back', onClick: () => reopen(() => setText(unsaved)) } })
   }
   const canGiveBack = (key: string) => (putBack ? list!.changes[key]?.change === 'edited' : key in before)
 
@@ -301,6 +311,7 @@ export function Variables({
                     busy={busy.has(key) || returning.has(key)}
                     saved={saved.has(key)}
                     onOpen={(c) => setCell({ key, ...c })}
+                    onRefused={(c) => refusedIn({ key, ...c })}
                     onClose={() => close(key)}
                     onSave={(value) => save(key, value)}
                     onRename={(to) => rename(key, to)}
@@ -390,6 +401,12 @@ export function Variables({
 }
 
 const refused = (e: unknown) => void toast.error(errorMessage(e))
+
+/** Opens something from a message. Once that loses the focus it hands it back to what had it before, over what opens. */
+const reopen = (open: () => void) => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  open()
+}
 
 async function copyAll(list: VariableList) {
   const { text, count, left } = toCopy(list)

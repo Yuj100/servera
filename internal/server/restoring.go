@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // RestoreState is data being brought back into a service now, or how the last time ended. It is
@@ -21,6 +23,8 @@ type RestoreState struct {
 	Short      bool       `json:"short,omitempty" description:"A part of the database's log is missing: the new database ends before the moment chosen."`
 	Reached    *time.Time `json:"reached,omitempty" description:"The last change the new database holds then, when that is known."`
 	ServiceID  *uuid.UUID `json:"serviceId,omitempty" description:"The new database a restore to a moment made, once it is there."`
+
+	Imported *protocol.ImportDBResult `json:"imported,omitempty" description:"What an import has copied, once it is done."`
 
 	loss bool // for lost tables (ADR 0107), whose own row says how it goes and how it ended
 }
@@ -80,6 +84,15 @@ func (rs *restores) made(serviceID, envID, database uuid.UUID) {
 	defer rs.mu.Unlock()
 	if st := rs.by[serviceID.String()+"/"+envID.String()]; st != nil && st.FinishedAt == nil {
 		st.ServiceID = &database
+	}
+}
+
+// imported notes what the import that runs has copied.
+func (rs *restores) imported(serviceID, envID uuid.UUID, res *protocol.ImportDBResult) {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if st := rs.by[serviceID.String()+"/"+envID.String()]; st != nil && st.FinishedAt == nil {
+		st.Imported = res
 	}
 }
 

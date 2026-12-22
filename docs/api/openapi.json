@@ -11202,7 +11202,7 @@
     },
     "/services/{serviceID}/import-data": {
       "post": {
-        "description": "Replaces the database with a copy from a connection URL after taking a safety backup.",
+        "description": "Replaces the database with a copy from a connection URL after taking a safety backup. With wait=false it is answered at once, and restore in the service's recovery says how it goes and what it copied.",
         "operationId": "importData",
         "parameters": [
           {
@@ -11212,6 +11212,18 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once: the service's recovery says how the import goes and what it copied.",
+            "schema": {
+              "description": "Set to false to be answered at once: the service's recovery says how the import goes and what it copied.",
+              "type": [
+                "null",
+                "boolean"
+              ]
             }
           },
           {
@@ -11251,6 +11263,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportDBResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
                 }
               }
             }
@@ -28567,6 +28589,10 @@
           "finishedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "imported": {
+            "$ref": "#/components/schemas/ImportDBResult",
+            "description": "What an import has copied, once it is done."
           },
           "kind": {
             "description": "A backup put back in place, a new database as it was at a moment, or data copied from another database.",

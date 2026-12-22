@@ -174,6 +174,8 @@ ok "promoted $(( $(date +%s) - T0 ))s after the power cut, with A, B, C and D"
 step "3. The new primary ships the WAL node 2 never shipped"
 for _ in $(seq 1 120); do grep -qx "$SEG" <<<"$(offsite_wal)" && break; sleep 2; done
 grep -qx "$SEG" <<<"$(offsite_wal)" || fail "$SEG is not off-site: $(offsite_wal | tail -5)"
+# The files go one after another, and the history after the segments of the timeline before it.
+for _ in $(seq 1 30); do grep -q '^00000002\.history$' <<<"$(offsite_wal)" && break; sleep 2; done
 grep -q '^00000002\.history$' <<<"$(offsite_wal)" || fail "the new timeline's history is not off-site"
 ok "$SEG and the new timeline's history are off-site"
 

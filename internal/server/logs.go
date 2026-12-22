@@ -468,7 +468,8 @@ type logHistogramResponse struct {
 }
 
 // GET /projects/{id}/logs/histogram?environment=&q=&from=&until= — line counts by level over
-// about 60 steps of the range.
+// about 60 steps of the range. The steps stand on round times (each minute, each quarter), the
+// first one whole, so a range that moves with now does not count its lines anew every time.
 func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 	sc, err := s.logScope(r, routeAccess(r))
 	if err != nil {
@@ -485,6 +486,8 @@ func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	from := sc.from.Truncate(step)
+	sc.args[1] = from // $2 of the scope: where the lines begin
 	args := append(sc.args, fmt.Sprintf("%d seconds", int(step.Seconds())))
 	rows, err := s.store.db.Query(r.Context(), fmt.Sprintf(`SELECT date_bin($%d::interval, ts, $2) AS bucket, level, count(*)
 		FROM service_logs WHERE %s GROUP BY bucket, level ORDER BY bucket`, len(args), sc.where), args...)
@@ -520,7 +523,7 @@ func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	out := []logHistogramBucket{}
-	for t := sc.from; t.Before(sc.until); t = t.Add(step) {
+	for t := from; t.Before(sc.until); t = t.Add(step) {
 		if b, ok := counts[t.UnixMicro()]; ok {
 			out = append(out, *b)
 		} else {

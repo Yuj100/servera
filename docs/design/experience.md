@@ -161,8 +161,8 @@ carries colour, with a word only when there is something to say ("Down", "Deploy
 online"); the dot is green only when everything runs. The name has the room, and the word leaves first.
 On the map only trouble has a colour: a failed service has a red edge, one that deploys an amber one; a
 stopped one is faint. A card too small for a name shows the service's mark alone. Pointing at a service
-names it and its state; pressing it goes straight to that service. A finger opens the project, and so
-does the keyboard, for which a project is one stop. A project's own picture shows beside its name;
+names it and its state; pressing it goes straight to that service. A finger opens the project, and the
+keyboard goes from project to project, not through their services. A project's own picture shows beside its name;
 without one there is none, since the same mark on every card says nothing.
 
 Starred projects stand first, then the ones that changed last. They keep their places while one looks:
@@ -217,7 +217,7 @@ whom. A deploy is the one thing that comes alive on it.
 
 1. **How is it?** The state in large words with how long it has held ("Online · 48 min"), and beside
    it **Open** (where it has an address) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
-2. **What happened?** Only when it is down or its last deploy failed: the reason in words a person can
+2. **What happened?** Only when it is down or its last deployment failed: the reason in words a person can
    act on, the lines of the log that show it, and the button to the very thing that mends it.
 3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string and
    **Connect**). The private address shows only where there is no public one.

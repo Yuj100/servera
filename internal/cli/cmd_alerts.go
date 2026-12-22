@@ -65,7 +65,7 @@ func webhookCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, yes bool
 	var events []string
-	c := &cobra.Command{Use: "webhook", Aliases: []string{"webhooks"}, Short: "Send deployment, backup and monitor events to a URL (Slack and Discord supported)"}
+	c := &cobra.Command{Use: "webhook", Aliases: []string{"webhooks"}, Short: "Send deployment, backup and alert events to a URL (Slack and Discord supported)"}
 	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the project's webhooks", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, false)
 		if err != nil {

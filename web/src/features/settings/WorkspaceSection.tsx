@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { NewWorkspaceDialog } from '@/app/NewWorkspaceDialog'
@@ -40,6 +40,11 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   // Workspaces run on the installation's servers: its administrator makes them. Owners delete theirs.
   const more = (isAdmin || workspace.role === 'owner') && (
     <>
+      {manages && (
+        <MenuItem icon={<Pencil />} onSelect={() => setOpen('workspace')}>
+          Name and Picture…
+        </MenuItem>
+      )}
       {isAdmin && (
         <MenuItem icon={<Plus />} onSelect={() => setOpen('new')}>
           New Workspace…
@@ -61,7 +66,7 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
       <NamePictureDialog
         open={open === 'workspace'}
         onOpenChange={(o) => !o && close()}
-        title="Workspace"
+        title="Name and Picture"
         name={workspace.name}
         picture={workspace.logo}
         maxLength={60}

@@ -53,6 +53,9 @@ link, shown to copy and send however you like. It works for 7 days, once, and on
   (which does not administer the installation) is signed in, already in the workspace;
 - with one, it asks to sign in, and the workspace is added to that account.
 
+An installation that only runs [on your own computer](your-own-computer.md) has to be published first:
+the link would open nowhere else.
+
 The link is not the only way in for someone who already has an account: their open invitations wait
 at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
 decline button, and signing in through an identity provider joins them on its own

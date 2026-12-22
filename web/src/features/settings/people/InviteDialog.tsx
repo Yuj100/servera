@@ -1,34 +1,42 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyField } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogStep } from '@/components/ui/DialogStep'
+import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
+import { keys } from '@/lib/queries'
 import type { Role, Workspace } from '@/lib/types'
-import { useKept } from '../useKept'
 import { rolesFor } from './people'
 
 export type Sent = Awaited<ReturnType<typeof api.createInvite>>
 
 /** Inviting someone: their email and role; then, when Servera sent no email itself, the link to pass on. */
 export function InviteDialog({
-  show,
+  open,
+  link,
   workspace,
-  onSent,
   onClose,
 }: {
-  /** The form, or the link of an invitation that was made. */
-  show: 'form' | Sent | undefined
+  open: boolean
+  /** The new link of an invitation there was; without it, the dialog asks whom to invite. */
+  link?: Sent
   workspace: Workspace
-  onSent: (sent: Sent) => void
-  onClose: () => void
+  /** With the invitation that was made, if one was. */
+  onClose: (made?: Sent) => void
 }) {
-  const shown = useKept(show)
-  const sent = typeof shown === 'object' ? shown : undefined
+  const [sent, setSent] = useState(link)
+  const [seen, setSeen] = useState(false)
+  const close = () => {
+    setSeen(true)
+    onClose(sent)
+  }
   return (
-    <DialogRoot open={show !== undefined} onOpenChange={(o) => !o && onClose()}>
+    // Left while the invitation was made, it comes back with the link.
+    <DialogRoot open={open || (!!sent && !seen)} onOpenChange={(o) => !o && close()}>
       <DialogContent
         hideClose={!!sent}
         title={sent ? 'Invitation Link' : `Invite to ${workspace.name}`}
@@ -40,25 +48,33 @@ export function InviteDialog({
           )
         }
       >
-        {sent ? (
-          <>
-            <CopyField value={`${window.location.origin}/invite/${sent.token}`} label="Copy invitation link" />
-            {sent.emailError && <p className="mt-2 text-caption break-words text-warning">The email could not be sent: {sent.emailError}</p>}
-            <DialogFooter>
-              <Button variant="primary" onClick={onClose}>
-                Done
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <InviteForm workspace={workspace} onSent={onSent} onCancel={onClose} />
-        )}
+        <DialogStep step={sent ? 'link' : 'form'}>
+          {sent ? (
+            <>
+              <CopyField value={`${window.location.origin}/invite/${sent.token}`} label="Copy invitation link" />
+              {sent.emailError && (
+                <div className="mt-3 flex flex-col gap-2">
+                  <p className="text-caption text-warning">It could not be emailed. Send this link yourself.</p>
+                  <ErrorDetails text={sent.emailError} />
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="primary" onClick={close}>
+                  Done
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <InviteForm workspace={workspace} onCancel={close} onSent={(s) => (s.emailed ? onClose(s) : setSent(s))} />
+          )}
+        </DialogStep>
       </DialogContent>
     </DialogRoot>
   )
 }
 
 function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onSent: (sent: Sent) => void; onCancel: () => void }) {
+  const qc = useQueryClient()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('member')
   const roles = rolesFor(workspace.role)
@@ -67,9 +83,14 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
     // The form shows a failure itself.
     meta: { silent: true },
     onSuccess: onSent,
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.workspaceMembers(workspace.id) }),
   })
+  const why = invite.error ? errorMessage(invite.error) : ''
+  // What is wrong with the address stands under it.
+  const about = /valid email|already a member/.test(why)
   return (
     <form
+      noValidate
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
@@ -77,8 +98,19 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
       }}
     >
       <div className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_132px]">
-        <Field label="Email" htmlFor="invite-email">
-          <Input id="invite-email" type="email" required autoComplete="off" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Email" htmlFor="invite-email" error={about && why}>
+          <Input
+            id="invite-email"
+            type="email"
+            autoComplete="off"
+            placeholder="name@example.com"
+            aria-invalid={about || undefined}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (invite.isError) invite.reset()
+            }}
+          />
         </Field>
         <Field label="Role" htmlFor="invite-role" className="max-sm:mt-3">
           <Select id="invite-role" aria-describedby="invite-role-hint" value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -89,15 +121,16 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
             ))}
           </Select>
         </Field>
-        <p id="invite-role-hint" className="text-caption text-fg-subtle sm:col-span-2">
-          {roles.find((r) => r.role === role)?.hint}
-        </p>
+        {/* What is wrong takes its line, so nothing moves. */}
+        {!about && (
+          <p id="invite-role-hint" className="text-caption text-fg-subtle sm:col-span-2">
+            {roles.find((r) => r.role === role)?.hint}
+          </p>
+        )}
       </div>
-      <FormError error={invite.error} />
+      <FormError error={!about && invite.error} />
       <DialogFooter>
-        <Button onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" loading={invite.isPending} disabled={!email.trim()}>
           Invite
         </Button>

@@ -82,6 +82,8 @@ func TestCheckSummary(t *testing.T) {
 		"Opened 6 pages on both versions: /a not found now; /b not found now; /c not found now; /d not found now; 1 more differ": {Result: checkPassed, Pages: []CheckedPage{
 			page("/", 200, 200, ""), page("/a", 200, 404, "Not found now."), page("/b", 200, 404, "Not found now."),
 			page("/c", 200, 404, "Not found now."), page("/d", 200, 404, "Not found now."), page("/e", 200, 404, "Not found now.")}},
+		"Pages not compared for want of time.": {Result: checkHeld, Pages: []CheckedPage{page("/", 0, 200, "Not compared: the version before took too long.")},
+			Leaks: []CheckedLeak{{Name: "A", Path: "/app.js"}}},
 		"Opened 1 page on both versions: / answers nothing, 200 before. Not compared for want of time: 2": {Result: checkHeld, Pages: []CheckedPage{
 			{Path: "/", Before: 200, Broken: true}, page("/a", 200, 0, "Not compared: there was no time left."), page("/b", 0, 200, "Not compared: the version before took too long.")}},
 		"Pages not checked. It took longer than 30 seconds.": {Result: checkSkipped, Why: "It took longer than 30 seconds."},

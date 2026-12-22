@@ -202,6 +202,9 @@ func (c DeploymentCheck) summary() string {
 			differ = append(differ, p.name()+" "+strings.ToLower(note[:1])+note[1:])
 		}
 	}
+	if left > 0 && left == len(c.Pages) { // held back for a secret all the same
+		return "Pages not compared for want of time."
+	}
 	what := fmt.Sprintf("Opened %d pages on both versions", len(c.Pages)-left)
 	if len(c.Pages)-left == 1 {
 		what = "Opened 1 page on both versions"
@@ -211,7 +214,7 @@ func (c DeploymentCheck) summary() string {
 	}
 	const most = 4
 	switch {
-	case len(differ) == 0 && len(c.newLeaks()) == 0 && left < len(c.Pages):
+	case len(differ) == 0 && len(c.newLeaks()) == 0:
 		what += ": the same"
 	case len(differ) > most:
 		what += fmt.Sprintf(": %s; %d more differ", strings.Join(differ[:most], "; "), len(differ)-most)

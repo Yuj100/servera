@@ -19,8 +19,8 @@ type PagesRequest struct {
 	EnvironmentID string `json:"environmentId,omitempty"`
 }
 
-// PageCount is how many people opened a page in the last day, each counted once an hour: only what answered with HTML, and only
-// once three different addresses had opened it. No address leaves the agent.
+// PageCount is how many people opened a page in the last day, each counted once an hour: only what
+// answered with HTML, and only once three different addresses had opened it. No address leaves the agent.
 type PageCount struct {
 	ServiceID     string    `json:"serviceId"`
 	EnvironmentID string    `json:"environmentId"`

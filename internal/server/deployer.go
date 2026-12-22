@@ -46,7 +46,7 @@ type deployer struct {
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
 	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
-	ctx     context.Context // ends when Servera stops; nil before run
+	ctx     context.Context    // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {

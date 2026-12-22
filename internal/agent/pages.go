@@ -42,8 +42,8 @@ type pageCount struct {
 	known bool
 }
 
-// add counts a visitor, once an hour. Access log lines may come a little out of order; one from an earlier hour counts
-// for the current one.
+// add counts a visitor, once an hour. Access log lines may come a little out of order; one from an
+// earlier hour counts for the current one.
 func (c *pageCount) add(ts time.Time, ip string) {
 	c.turn(ts)
 	if ts.After(c.seen) {

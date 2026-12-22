@@ -360,7 +360,8 @@ recovery kit) comes as rows of the one list, once there is something to lose.
 
 The page stays, with everything typed on it. The sign-in comes over the whole window, says "Your session
 ended" and has the email already. Once the same person is back, the page is as it was and what they had
-pressed is done. For anybody else the page is new. Nothing typed is written to the browser's storage.
+pressed is done; what was half typed waits in its field, not saved. For anybody else the page is new.
+Nothing typed is written to the browser's storage.
 
 ### Ship
 

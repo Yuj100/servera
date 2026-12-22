@@ -63,5 +63,5 @@ export const useSessionEnded = () => useSyncExternalStore(watch, hasSessionEnded
 /** How often somebody signed in again on this page: a stream that was refused is opened anew. */
 export const useSignIns = () => useSyncExternalStore(watch, () => signIns)
 
-/** Something was typed in this window, so leaving it might lose that. */
-export const hasTyped = () => typed
+/** Leaving this window would lose something: what was typed in it, or what a page asks about before it goes. */
+export const holdsSomething = () => typed || !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))

@@ -123,8 +123,8 @@ Two-step sign-in is the provider's job here: Servera does not ask for its own co
 
 A session started through a provider lasts **a day**. After that the sign-in page sends the browser
 back to the same provider on its own, which usually signs them in again without a word; someone the
-provider shut out is out of Servera within a day. When something was typed since the page was opened, it
-stays under the sign-in instead, and the provider opens in a tab of its own. An API token or a
+provider shut out is out of Servera within a day. When something was typed or pressed that this
+would lose, the page stays under the sign-in instead, and the provider opens in a tab of its own. An API token or a
 `servera login` made in such a session expires within 30 days, so it does not outlast the provider's say
 for long. Removing someone from a workspace takes effect at once, as always. Signing out forgets the
 provider, so the next sign-in is a choice.

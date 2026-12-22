@@ -7,7 +7,7 @@ import { readMe } from '@/features/auth/enter'
 import { SignIn } from '@/features/auth/SignIn'
 import { giveFocusBack } from '@/lib/focus'
 import { keys } from '@/lib/queries'
-import { hasTyped, pageStands, resumeSession, startAnew, useSessionEnded } from '@/lib/session'
+import { hasSessionEnded, holdsSomething, pageStands, resumeSession, startAnew, useSessionEnded } from '@/lib/session'
 import type { Me } from '@/lib/types'
 
 /**
@@ -18,10 +18,25 @@ export function SignInAgain() {
   const ended = useSessionEnded()
   const before = useRef<HTMLElement | null>(null)
   useEffect(pageStands, [])
+  useEffect(() => {
+    // Nobody left the field that the sign-in took the focus from: what is half typed in it is not saved for
+    // that, and what it stands in stays open.
+    const over = (el: EventTarget | null) => el instanceof Element && !!el.closest('[data-sign-in]')
+    const hush = (e: FocusEvent) => {
+      if (hasSessionEnded() && (e.type === 'focusin' ? over(e.target) && !over(e.relatedTarget) : !over(e.target))) e.stopImmediatePropagation()
+    }
+    window.addEventListener('focusout', hush, true)
+    window.addEventListener('focusin', hush, true)
+    return () => {
+      window.removeEventListener('focusout', hush, true)
+      window.removeEventListener('focusin', hush, true)
+    }
+  }, [])
   return (
     <RD.Root open={ended}>
       <RD.Portal>
         <RD.Content
+          data-sign-in=""
           aria-describedby={undefined}
           className="fixed inset-0 z-50 overflow-y-auto bg-bg outline-none data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
           // Its own fields take the focus.
@@ -45,7 +60,13 @@ export function SignInAgain() {
 
 function Again() {
   const qc = useQueryClient()
-  const [was] = useState(() => ({ me: qc.getQueryData<Me>(keys.me), title: document.title, href: window.location.href, typed: hasTyped() }))
+  const [was] = useState(() => ({
+    me: qc.getQueryData<Me>(keys.me),
+    title: document.title,
+    href: window.location.href,
+    // What was pressed waits here too.
+    holds: holdsSomething() || qc.isMutating() > 0,
+  }))
   const here = useLocation({ select: (l) => l.href })
   useEffect(
     () => () => {
@@ -67,8 +88,8 @@ function Again() {
       line="Your session ended."
       email={was.me?.user.email}
       redirect={here}
-      auto={!was.typed}
-      beside={was.typed}
+      auto={!was.holds}
+      beside={was.holds}
       onSignedIn={async () => {
         goOn(await readMe(qc))
         // The button works until this is gone.

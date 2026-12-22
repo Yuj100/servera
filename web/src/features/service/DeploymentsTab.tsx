@@ -18,7 +18,7 @@ import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { brokenNow, imageOf, reasonOf, runningSince, titleOf, wasStopped, whoOf, wordOf } from './deployment'
+import { brokenNow, imageOf, reasonOf, runningSince, titleOf, waitsFor, wasStopped, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
 import { usePeople } from './usePeople'
@@ -163,6 +163,8 @@ interface RowProps {
 function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOpen }: RowProps) {
   const phone = useMediaQuery('(max-width: 639px)')
   const reason = reasonOf(d)
+  // Why it failed, what it waits for, or else who made it.
+  const said = reason ?? ((isInProgress(d.status) && waitsFor(d)) || who)
   const when = <When d={d} at={at} now={now} failed={!!reason} />
   return (
     <div className={cn(fresh && 'animate-expand')}>
@@ -173,10 +175,10 @@ function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOp
           phone ? (
             <>
               <span className="block text-fg-muted">{when}</span>
-              {(reason || who) && <span className="mt-0.5 block">{reason ?? who}</span>}
+              {said && <span className="mt-0.5 block">{said}</span>}
             </>
           ) : (
-            (reason ?? who)
+            said
           )
         }
         tone={broken ? 'danger' : undefined}

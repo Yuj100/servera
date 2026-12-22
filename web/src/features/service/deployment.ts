@@ -155,7 +155,7 @@ const rules: Rule[] = [
   [/^(.+) is now at (\S+), not the commit (\S+?) this deployment builds/, ([, branch, head]) => ({ title: `${branch} has moved on`, detail: `Its newest commit is ${head}.`, fix: { label: 'Deploy Latest Commit', latest: true } })],
   [/^cannot build \S+: ([\s\S]*)$/, ([, why]) => ({ title: 'The repository cannot be built', detail: sentence(why), fix: ACCESS })],
   [/^pull image: (\S+) is private or does not exist/, ([, ref]) => ({ title: 'The image cannot be pulled', detail: `${ref} is private or does not exist.`, fix: SOURCE })],
-  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
+  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.,]?(?:\s|$)/, ([, ref]) => ({ title: `${ref ? registryOf(ref) : 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (\S+) has no build for this server's processor/, ([, ref]) => ({ title: "The image does not run on this server's processor", detail: `${ref} has no build for it.`, fix: SOURCE })],
   [/^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)/, ([, ref]) => ({ title: `There is no ${imageName(ref)}`, fix: SOURCE })],
   [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
@@ -174,6 +174,7 @@ const rules: Rule[] = [
   [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? START : undefined) })],
   [/^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?/, ([, n, line]) => ({ title: 'It keeps stopping while it starts', detail: line ? undefined : `${n} times in a row.`, line, fix: fixOfLine(line) })],
   [/^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)(?:; it last printed: ([\s\S]+))?/, ([, path, code, line]) => ({ title: 'It never passed its health check', detail: `${path} answered ${code}.`, line, fix: CHECK })],
+  [/^deployment failed: not healthy before timeout: health check \S+ Get [^;]*?:(\d+): connect: connection refused(?:; it last printed: ([\s\S]+))?/, ([, port, line]) => ({ title: `Nothing answers on port ${port}`, line, fix: PORT })],
   [/^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*?)(?:; it last printed: ([\s\S]+))?$/, ([, path, why, line]) => ({ title: `Nothing answered at ${path}`, detail: /refused/.test(why) ? 'Nothing listens on its port.' : /timeout|deadline/i.test(why) ? 'It took too long.' : sentence(why), line, fix: /refused/.test(why) ? PORT : CHECK })],
   [/^deployment failed: not healthy before timeout: port (\d+) is not accepting[^;]*(?:; it last printed: ([\s\S]+))?/, ([, port, line]) => ({ title: `Nothing answers on port ${port}`, line, fix: PORT })],
   [/^deployment failed: not healthy before timeout: health command exited with code (\d+)(?:: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It never passed its health check', detail: line ? undefined : exit(code), line, fix: CHECK })],
@@ -207,10 +208,14 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 
-/** The same in one line, for a row: what the app said itself, else what is known. */
+/**
+ * The same in one line, for a row: what the app said itself, else what is known. One that kept running and
+ * was never ready did not say why: its last line may be "Listening on :80".
+ */
 export function reasonOf(d: Deployment): string | null {
   const p = problemOf(d)
-  return p && (p.line ?? (p.detail ? `${p.title}. ${p.detail}` : p.title))
+  if (p?.line && !/not healthy before timeout: (?!health command)/.test(d.statusDetail)) return p.line
+  return p && (p.detail ? `${p.title}. ${p.detail}` : p.title)
 }
 
 /**
@@ -241,6 +246,9 @@ export function asideOf(d: Deployment, now = Date.now()): string {
   return d.liveAt ? `live for ${duration(Date.parse(d.updatedAt) - Date.parse(d.liveAt))}` : ''
 }
 
+/** The port a starting deployment was asked at and does not listen on: the app may use another one. */
+export const silentPort = (d: Deployment): string | undefined => /^(?:port (\d+) is not accepting|health check .*:(\d+): connect: connection refused)/.exec(d.statusDetail)?.slice(1).find(Boolean)
+
 /**
  * What it waits for or has found so far: the names of its checks alone, since its word says that it waits;
  * "Waiting for Postgres"; "Port 9999 does not answer"; "Copying the data to hel1-b: 72 MB of 118 MB".
@@ -248,8 +256,8 @@ export function asideOf(d: Deployment, now = Date.now()): string {
 export function waitsFor(d: Deployment): string {
   const { status, statusDetail: said } = d
   if (status === 'waiting') return capital(said.replace(/^Waiting for (.*)$/, (_, names: string) => (/^(CI|Checks)$/.test(names) ? '' : listed(names.split(', ')))))
-  const port = /^port (\d+) is not accepting/.exec(said)
-  if (port) return `Port ${port[1]} does not answer`
+  const port = silentPort(d)
+  if (port) return `Port ${port} does not answer`
   const check = /^health check (\S+?):? (returned \d+|.*)/.exec(said)
   if (check) return check[2].startsWith('returned ') ? `${check[1]} answers ${check[2].slice(9)}` : `${check[1]} does not answer`
   return capital(said)

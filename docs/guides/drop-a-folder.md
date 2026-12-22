@@ -1,4 +1,4 @@
-# Dropping a folder on the Mac app
+# Drop a folder
 
 Drag a project's folder, or a `.zip` of it, from Finder onto the Mac app:
 
@@ -35,8 +35,8 @@ When the folder is a clone of a repository this installation can build from (con
 GitHub or a [Git server](git-servers.md)), the plan offers to build from the repository instead:
 on the branch checked out, each app from its directory, deployed again on every push. What deploys
 is then the repository's: commits not pushed and changes not committed are not, and the plan
-warns when this Mac's branch differs from the repository's. **The files on this Mac** uploads them
-instead.
+warns when this Mac's branch differs from the repository's. **Source → This folder** uploads the
+files on this Mac instead.
 
 ## Values the apps need
 
@@ -58,13 +58,13 @@ files (but `.env.example` and the like) and private keys (`*.pem`, `*.key`, `*.p
 `id_ed25519*`). The plan lists what it left out.
 
 The values in a `.env` file are offered as variables instead: the root's for every service, an
-app's own for that app. Turn **Variables from .env** off to leave them out.
+app's own for that app. Turn **variables from .env** off to leave them out.
 
 An upload may be up to 1 GB; larger folders are refused before anything is created.
 
 ## When something goes wrong
 
-- **While creating**: each step shows; if one fails, what was created stays, and **Retry** carries
+- **While creating**: each step shows; if one fails, what was created stays, and **Try Again** carries
   on from the failed step.
 - **While building**: the project opens as it does after any deploy, with the failed deploy, its
   log and its diagnosis on the map.

@@ -27,7 +27,7 @@ import { FunctionRequests } from '../functions/FunctionActivity'
 import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
-import { problemOf, runningSince, waitsFor, type Problem } from './deployment'
+import { problemOf, runningSince, silentPort, waitsFor, type Problem } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { FixButton } from './FixButton'
 import { requestRate } from './requestRate'
@@ -45,6 +45,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   const admin = useIsProjectAdmin(ctx.projectId)
+  const member = useCanDeploy(ctx.projectId)
   const putBack = usePutBack()
   return (
     <Page>
@@ -55,6 +56,8 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
           <Group>
             {attention!.map((a) => {
               const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
+              // A viewer has no variables to be taken to.
+              if (a.tab === 'variables' && !member) return <Row key={a.kind + a.title} {...needs} />
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>
@@ -88,6 +91,13 @@ const Held = ({ since }: { since: string | null | undefined }) => (since ? <span
 /** How far the deployment on its way is: what it waits for or found, else its running clock. */
 function Under({ d }: { d: Deployment }) {
   const now = useNow(1000)
+  if (silentPort(d)) {
+    return (
+      <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'networking' })} className="hover:text-fg hover:underline">
+        {waitsFor(d)}
+      </Link>
+    )
+  }
   return waitsFor(d) || (d.buildStartedAt ? stopwatch(now - runningSince(d)) : null)
 }
 

@@ -5,8 +5,7 @@ Git hosting with pull requests, issues and CI, on Postgres.
 - Category: Developer tools
 - License: MIT
 - Website: https://about.gitea.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/gitea
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/gitea/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ gitadmin with GITEA_ADMIN_PASSWORD. The installer is locked and sign-up is close
 
 ## Start it
 
-On a Servera installation: New Project → Template → Gitea, or `servera add -t gitea`.
+`servera add -t gitea`, or press + on a Servera dashboard and type Gitea.

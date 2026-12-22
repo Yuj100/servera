@@ -5,8 +5,7 @@ Chat with AI models that Ollama runs on your server's CPU, where small models su
 - Category: AI
 - License: Open WebUI License
 - Website: https://openwebui.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/open-webui
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/open-webui/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@localhost with WEBUI_ADMIN_PASSWORD; sign-up stays closed. Pull a model in
 
 ## Start it
 
-On a Servera installation: New Project → Template → Open WebUI, or `servera add -t open-webui`.
+`servera add -t open-webui`, or press + on a Servera dashboard and type Open WebUI.

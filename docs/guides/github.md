@@ -1,4 +1,4 @@
-# Connecting GitHub
+# GitHub
 
 Servera connects to GitHub through a **private GitHub App that you own**. Each Servera installation
 creates its own app; no shared third-party app ever gets access to your code. GitLab, Gitea and

@@ -1,4 +1,4 @@
-# Moving to another domain
+# Move to another domain
 
 Servera answers to two names: the dashboard's, and the domain services get their names under
 (`web-shop.apps.example.com`). Both can change after install, from **Settings → Domains**, without

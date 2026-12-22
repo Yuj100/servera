@@ -5,8 +5,7 @@ Virtual whiteboard for hand-drawn-like diagrams; drawings stay in your browser a
 - Category: Productivity
 - License: MIT
 - Website: https://excalidraw.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/excalidraw
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/excalidraw/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ No sign-in: drawings stay in your browser, and nothing is stored on the server. 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Excalidraw, or `servera add -t excalidraw`.
+`servera add -t excalidraw`, or press + on a Servera dashboard and type Excalidraw.

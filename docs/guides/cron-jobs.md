@@ -17,8 +17,9 @@ the job printed when it printed any. **Skipped** is one that came due while the 
 ran.
 
 Click a run for what it printed, who started it when a person did, and its exit code. One that is
-running goes on printing there, and the one you start with **Run Now** opens by itself. A run keeps the
-last 64 KiB of its output; **Show All** leads to the deployment's log, which has all of it.
+running goes on printing there, and the one you start with **Run Now** opens by itself. While a job
+runs, that button is **Stop Run**: the job is asked to end (`SIGTERM`) and has ten seconds for that. The
+schedule goes on. A run keeps the last 64 KiB of its output; **Show All** leads to the deployment's log, which has all of it.
 
 The last 100 runs are kept per service and environment. A run that Servera was restarted during is
 marked failed, as its end was never heard; the deployment's log says how it ended.
@@ -27,4 +28,5 @@ A failed run sends the **Cron run failed** alert (`cron.failed`) to the notifica
 webhooks that receive failed deployments ([alerts](alerts.md)).
 
 Through the API: `cronSchedule` in the request that creates a service makes it a cron job from the start,
-and `GET /api/v1/services/{id}/cron-runs?environment=…` lists its runs, with `limit` for the newest few.
+`GET /api/v1/services/{id}/cron-runs?environment=…` lists its runs, with `limit` for the newest few, and
+`POST /api/v1/services/{id}/cron/stop?environment=…` (`servera cron stop`) stops the one that runs.

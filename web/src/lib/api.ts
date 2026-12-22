@@ -445,6 +445,7 @@ export const api = {
     request<Schemas['ActivityResponse']>('GET', `/projects/${projectId}/activity`, { query: { ...env(environmentId), before } }),
   /** A cron job's run outside its schedule. */
   runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
+  stopCron: (id: UUID, environmentId: UUID) => request<Schemas['StopCronResponse']>('POST', `/services/${id}/cron/stop`, { query: env(environmentId) }),
   cronRuns: (id: UUID, environmentId: UUID, limit?: number) =>
     request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: { ...env(environmentId), limit } }),
   /** A Postgres database's connection pooler (ADR 0062): applied at once, no deploy. */

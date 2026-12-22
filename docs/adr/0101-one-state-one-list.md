@@ -26,7 +26,7 @@ sends its answer as `state` wherever a service appears; no screen works it out a
 | Does it serve? | Newest deployment | `is` | `lastFailed` | In words |
 |---|---|---|---|---|
 | yes | went live | `online` | | Online |
-| yes | failed | `online` | yes | Online · last deploy failed |
+| yes | failed | `online` | yes | Online · last deployment failed |
 | no | failed or crashed | `down` | | Down |
 | no, on purpose | any | `stopped` | | Stopped |
 | never deployed | none | `none` | | Not deployed |

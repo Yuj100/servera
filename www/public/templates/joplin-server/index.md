@@ -5,8 +5,7 @@ Sync server for the Joplin notes apps, with sharing and multiple users, on Postg
 - Category: Productivity
 - License: Joplin Server Personal Use License
 - Website: https://joplinapp.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/joplin-server
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/joplin-server/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@localhost with DEFAULT_ADMIN_PASSWORD; change the email in your profile af
 
 ## Start it
 
-On a Servera installation: New Project → Template → Joplin Server, or `servera add -t joplin-server`.
+`servera add -t joplin-server`, or press + on a Servera dashboard and type Joplin Server.

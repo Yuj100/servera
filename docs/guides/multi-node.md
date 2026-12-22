@@ -1,3 +1,3 @@
 # Several servers
 
-This guide is now [Running Servera on several servers](servers.md).
+This guide is now [Several servers](servers.md).

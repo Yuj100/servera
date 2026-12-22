@@ -10,11 +10,11 @@ in the service's **Settings → Running → Health check**.
 - **Command:** a one-line command run in the container exits 0, for example
   `pg_isready -q` or `curl -fsS localhost:3000/health`. It runs with `sh -c`, so the image needs a
   shell; it has 10 seconds.
+- **Neither:** a service with a domain is healthy once its port accepts connections; one without
+  traffic (a worker) once it has kept running for a few seconds.
 
 While it waits, the deployment says what the last try met: nothing listens on the port, the path
 answered 404, the command ended with 1. When it fails, that is the reason it gives.
-- **Neither:** a service with a domain is healthy once its port accepts connections; one without
-  traffic (a worker) once it has kept running for a few seconds.
 
 The old deployment keeps serving until the new one is healthy. One that is not healthy within
 **Give up after** (300 seconds by default, with or without a path or a command) fails, and the old

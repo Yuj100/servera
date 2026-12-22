@@ -5,8 +5,7 @@ No-code automation with hundreds of integrations, AI agents and MCP, on Postgres
 - Category: Automation
 - License: MIT
 - Website: https://www.activepieces.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/activepieces
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/activepieces/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ The first account to sign up is the platform admin; after it, people join by inv
 
 ## Start it
 
-On a Servera installation: New Project → Template → Activepieces, or `servera add -t activepieces`.
+`servera add -t activepieces`, or press + on a Servera dashboard and type Activepieces.

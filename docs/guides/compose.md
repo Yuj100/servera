@@ -1,4 +1,4 @@
-# Importing a Docker Compose file
+# Compose files
 
 Most self-hosted apps publish a `docker-compose.yml`, and many apps people move to Servera have one
 of their own. Import it and each Compose service becomes a Servera service: its own deployments,

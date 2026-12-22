@@ -5,8 +5,7 @@ Community-run Git hosting with pull requests, issues, packages and CI, on Postgr
 - Category: Developer tools
 - License: GPL-3.0-or-later
 - Website: https://forgejo.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/forgejo
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/forgejo/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The first account to register is the admin. Close sign-up afterwards with FORGEJ
 
 ## Start it
 
-On a Servera installation: New Project → Template → Forgejo, or `servera add -t forgejo`.
+`servera add -t forgejo`, or press + on a Servera dashboard and type Forgejo.

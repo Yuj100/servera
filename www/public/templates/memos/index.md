@@ -5,8 +5,7 @@ A lightweight, self-hosted notes stream in Markdown, on Postgres.
 - Category: Productivity
 - License: MIT
 - Website: https://usememos.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/memos
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/memos/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The first account made on the sign-up page is the admin. Others can sign up unti
 
 ## Start it
 
-On a Servera installation: New Project → Template → Memos, or `servera add -t memos`.
+`servera add -t memos`, or press + on a Servera dashboard and type Memos.

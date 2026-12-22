@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Ban, Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
+import { Ban, CircleStop, Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
 import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
@@ -49,8 +49,11 @@ export function useServiceActions(projectId: string, environmentId: string, node
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, environmentId) })
     },
   })
+  // What the list of runs last saw: nothing is asked for here.
+  const runs = useQuery({ queryKey: keys.cronRuns(service.id, environmentId), queryFn: () => api.cronRuns(service.id, environmentId), enabled: false })
+  const running = runs.data?.runs.some((r) => r.status === 'running')
   const runNow = useMutation({
-    mutationFn: () => api.runCron(service.id, environmentId),
+    mutationFn: async () => void (running ? await api.stopCron(service.id, environmentId) : await api.runCron(service.id, environmentId)),
     // It says so itself: it opens in the list of runs as soon as it is recorded.
     onSuccess: () => {
       for (const ms of [200, 1000]) setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), ms)
@@ -68,7 +71,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
       actions.push({ id: 'cancel', label: 'Cancel Deployment', icon: <Ban />, pending: cancel.isPending, run: () => cancel.mutate({ id: going.id, serviceId: service.id }) })
     } else {
       if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, button: 'side', pending: wake.isPending, run: () => wake.mutate() })
-      if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
+      if (config.deploy.cronSchedule && up) {
+        actions.push({ id: 'run', label: running ? 'Stop Run' : 'Run Now', icon: running ? <CircleStop /> : <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
+      }
       if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
       if (d) {
         actions.push({

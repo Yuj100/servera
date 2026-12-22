@@ -5,8 +5,7 @@ A headless CMS and data studio over Postgres, with a REST and GraphQL API.
 - Category: Content
 - License: BSL-1.1
 - Website: https://directus.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/directus
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/directus/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin@example.com with ADMIN_PASSWORD; change both after signing in.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Directus, or `servera add -t directus`.
+`servera add -t directus`, or press + on a Servera dashboard and type Directus.

@@ -1,0 +1,84 @@
+# Servera templates
+
+79 apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
+
+- [Activepieces](https://servera.build/templates/activepieces/) (`activepieces`, Automation): No-code automation with hundreds of integrations, AI agents and MCP, on Postgres and Redis.
+- [Actual Budget](https://servera.build/templates/actual/) (`actual`, Finance): Personal budgeting with envelope budgets, synced across your devices.
+- [AnythingLLM](https://servera.build/templates/anythingllm/) (`anythingllm`, AI): Chat with your documents and run agents on the LLM provider you choose, with a vector database built in.
+- [Apache Answer](https://servera.build/templates/apache-answer/) (`apache-answer`, Communication): Q&A for a team or a community, with questions, answers, tags, votes and reputation, on Postgres.
+- [Apache Superset](https://servera.build/templates/superset/) (`superset`, Analytics): Business intelligence: dashboards, charts and SQL exploration over your databases, on Postgres and Valkey. Needs about 1 GB of memory.
+- [Audiobookshelf](https://servera.build/templates/audiobookshelf/) (`audiobookshelf`, Media): A server for audiobooks and podcasts, with apps that keep your progress in sync.
+- [Baserow](https://servera.build/templates/baserow/) (`baserow`, Productivity): A no-code database and Airtable alternative, with an app builder and automations, on Postgres and Redis.
+- [BookStack](https://servera.build/templates/bookstack/) (`bookstack`, Content): Documentation organized as shelves, books and pages, on MariaDB.
+- [changedetection.io](https://servera.build/templates/changedetection/) (`changedetection`, Monitoring): Watch web pages for changes and get notified by email, ntfy or a webhook, with a headless browser for pages that need JavaScript.
+- [Chatwoot](https://servera.build/templates/chatwoot/) (`chatwoot`, Communication): A shared inbox for website live chat, email and social messages, with a help center, on Postgres with pgvector and Redis; needs about 2 GB of memory, and files live in a bucket on the control plane's disk.
+- [Crawl4AI](https://servera.build/templates/crawl4ai/) (`crawl4ai`, AI): A crawler that turns web pages into clean, LLM-ready Markdown and structured data, over an HTTP API and MCP.
+- [Dify](https://servera.build/templates/dify/) (`dify`, AI): Build LLM apps, agents, workflows and RAG pipelines on the models you choose, on Postgres with pgvector; files live in a bucket on the control plane's disk.
+- [Directus](https://servera.build/templates/directus/) (`directus`, Content): A headless CMS and data studio over Postgres, with a REST and GraphQL API.
+- [Docmost](https://servera.build/templates/docmost/) (`docmost`, Productivity): Collaborative wiki and documentation, with spaces, pages and permissions, on Postgres and Redis.
+- [DocuSeal](https://servera.build/templates/docuseal/) (`docuseal`, Productivity): Create, fill and sign documents online, with a PDF form builder, signing links by email and an API, on Postgres.
+- [Excalidraw](https://servera.build/templates/excalidraw/) (`excalidraw`, Productivity): Virtual whiteboard for hand-drawn-like diagrams; drawings stay in your browser and live collaboration uses Excalidraw's room server.
+- [Firefly III](https://servera.build/templates/firefly-iii/) (`firefly-iii`, Finance): A personal finance manager for budgets, accounts, bills and recurring transactions, on Postgres.
+- [Flagsmith](https://servera.build/templates/flagsmith/) (`flagsmith`, Developer tools): Feature flags and remote config for web, mobile and server apps, on Postgres.
+- [Forgejo](https://servera.build/templates/forgejo/) (`forgejo`, Developer tools): Community-run Git hosting with pull requests, issues, packages and CI, on Postgres.
+- [FreshRSS](https://servera.build/templates/freshrss/) (`freshrss`, Content): Self-hosted RSS and Atom feed aggregator with API access and extensions, on Postgres.
+- [Ghost](https://servera.build/templates/ghost/) (`ghost`, Publishing): Publishing for blogs and newsletters, on MySQL 8.4.
+- [Ghostfolio](https://servera.build/templates/ghostfolio/) (`ghostfolio`, Finance): Track stocks, ETFs and crypto across your accounts in one private wealth dashboard.
+- [Gitea](https://servera.build/templates/gitea/) (`gitea`, Developer tools): Git hosting with pull requests, issues and CI, on Postgres.
+- [GlitchTip](https://servera.build/templates/glitchtip/) (`glitchtip`, Monitoring): Error tracking that works with Sentry's SDKs, with uptime monitoring, on Postgres and Redis.
+- [Gotify](https://servera.build/templates/gotify/) (`gotify`, Communication): A simple server for sending and receiving push messages in real time.
+- [Grafana](https://servera.build/templates/grafana/) (`grafana`, Monitoring): Dashboards and alerts for your metrics, logs and traces, with its data in SQLite.
+- [Healthchecks](https://servera.build/templates/healthchecks/) (`healthchecks`, Monitoring): Cron job and background task monitoring that alerts you when a ping is late, on Postgres.
+- [HedgeDoc](https://servera.build/templates/hedgedoc/) (`hedgedoc`, Productivity): Collaborative Markdown notes, edited together in real time, on Postgres.
+- [Infisical](https://servera.build/templates/infisical/) (`infisical`, Security): Secrets management for teams and their apps, with environments, versioning, rotation and machine identities, on Postgres and Redis.
+- [Joplin Server](https://servera.build/templates/joplin-server/) (`joplin-server`, Productivity): Sync server for the Joplin notes apps, with sharing and multiple users, on Postgres.
+- [Kanboard](https://servera.build/templates/kanboard/) (`kanboard`, Productivity): A simple Kanban board for projects and tasks, with swimlanes, subtasks and automatic actions, on Postgres.
+- [Karakeep](https://servera.build/templates/karakeep/) (`karakeep`, Productivity): Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
+- [Keycloak](https://servera.build/templates/keycloak/) (`keycloak`, Security): Single sign-on and identity management with OpenID Connect and SAML, on Postgres.
+- [Langflow](https://servera.build/templates/langflow/) (`langflow`, AI): Build AI agents, RAG pipelines and MCP servers visually, and serve them as an API, on Postgres.
+- [Langfuse](https://servera.build/templates/langfuse/) (`langfuse`, AI): LLM observability for the AI apps you run, with traces, evaluations, prompt management and costs, on ClickHouse, Postgres and Redis; wants 16 GB of memory, and its files live in a bucket on the control plane's disk.
+- [Leantime](https://servera.build/templates/leantime/) (`leantime`, Productivity): Project management for non-project-managers, with tasks as lists, boards and timelines, goals, ideas and time tracking, on MySQL.
+- [LibreChat](https://servera.build/templates/librechat/) (`librechat`, AI): A ChatGPT-style chat for OpenAI, Anthropic, Google and many more providers at once, with agents, file chat, search and multi-user accounts, on MongoDB and Meilisearch; files live in a bucket on the control plane's disk. Plan on about 1 GB of memory.
+- [LightRAG](https://servera.build/templates/lightrag/) (`lightrag`, AI): Retrieval-augmented generation over a knowledge graph built from your documents, with a web UI and an API, on the LLM provider you choose.
+- [Linkwarden](https://servera.build/templates/linkwarden/) (`linkwarden`, Productivity): Bookmark manager that keeps a copy of every page, with collections, tags and search, on Postgres and Meilisearch.
+- [listmonk](https://servera.build/templates/listmonk/) (`listmonk`, Marketing): Newsletters and mailing lists, with subscribers, campaigns and templates, on Postgres.
+- [LiteLLM](https://servera.build/templates/litellm/) (`litellm`, AI): One OpenAI-compatible gateway to 100+ LLM providers, with virtual keys, budgets, spend tracking and an admin UI, on Postgres.
+- [LocalAI](https://servera.build/templates/localai/) (`localai`, AI): An OpenAI-compatible API that runs open models for text, images, audio and embeddings on your server's CPU.
+- [Matomo](https://servera.build/templates/matomo/) (`matomo`, Analytics): Web analytics on your own server, with goals and ecommerce, and funnels or heatmaps through plugins, on MariaDB.
+- [Mattermost](https://servera.build/templates/mattermost/) (`mattermost`, Communication): Team chat with channels, threads, calls and integrations, on Postgres.
+- [Mealie](https://servera.build/templates/mealie/) (`mealie`, Productivity): A recipe manager and meal planner with shopping lists, on Postgres.
+- [Meilisearch](https://servera.build/templates/meilisearch/) (`meilisearch`, Developer tools): A fast, typo-tolerant search engine for your apps, behind a REST API and a master key.
+- [Memos](https://servera.build/templates/memos/) (`memos`, Productivity): A lightweight, self-hosted notes stream in Markdown, on Postgres.
+- [Metabase](https://servera.build/templates/metabase/) (`metabase`, Analytics): Business intelligence: dashboards and questions over your databases.
+- [Miniflux](https://servera.build/templates/miniflux/) (`miniflux`, Content): A minimalist feed reader for RSS, Atom and JSON Feed, on Postgres.
+- [n8n](https://servera.build/templates/n8n/) (`n8n`, Automation): Workflow automation with 400+ integrations, on Postgres.
+- [Navidrome](https://servera.build/templates/navidrome/) (`navidrome`, Media): Music server that streams your own collection to the browser and to Subsonic-compatible apps.
+- [Nextcloud](https://servera.build/templates/nextcloud/) (`nextcloud`, Productivity): Files, calendars, contacts and office documents in your own cloud, on Postgres and Redis.
+- [NocoDB](https://servera.build/templates/nocodb/) (`nocodb`, Developer tools): Spreadsheet views, forms and an API over your tables, an Airtable alternative, on Postgres.
+- [Node-RED](https://servera.build/templates/node-red/) (`node-red`, Automation): Low-code automation that wires devices, APIs and online services together as flows in the browser.
+- [ntfy](https://servera.build/templates/ntfy/) (`ntfy`, Monitoring): Push notifications to your phone and desktop over HTTP.
+- [Odoo](https://servera.build/templates/odoo/) (`odoo`, Business): Open-source business apps (CRM, sales, invoicing, inventory, projects, website) in one suite, on Postgres.
+- [Open WebUI](https://servera.build/templates/open-webui/) (`open-webui`, AI): Chat with AI models that Ollama runs on your server's CPU, where small models suit best.
+- [Outline](https://servera.build/templates/outline/) (`outline`, Productivity): Team wiki and knowledge base with real-time collaborative editing, signing in through your OpenID Connect provider or emailed links, on Postgres and Redis; files live in a bucket on the control plane's disk.
+- [Paperless-ngx](https://servera.build/templates/paperless-ngx/) (`paperless-ngx`, Productivity): Scan, OCR, tag and search your paper documents, on Postgres and Redis.
+- [Penpot](https://servera.build/templates/penpot/) (`penpot`, Design): Open-source design and prototyping for teams, a Figma alternative, on Postgres and Valkey; needs about 3-4 GB of memory (a JVM backend and a Chromium exporter), and files live in a bucket on the control plane's disk.
+- [Phoenix](https://servera.build/templates/phoenix/) (`phoenix`, AI): Tracing, evaluation and prompt management for LLM apps and agents, on OpenTelemetry and Postgres.
+- [Plane](https://servera.build/templates/plane/) (`plane`, Productivity): Project management for teams, with work items, cycles, modules, pages and views, on Postgres, Redis and RabbitMQ; files live in a bucket on the control plane's disk.
+- [Planka](https://servera.build/templates/planka/) (`planka`, Productivity): Kanban boards for projects and teams, with real-time updates, attachments and notifications, on Postgres.
+- [Pocket ID](https://servera.build/templates/pocket-id/) (`pocket-id`, Security): Lightweight, passkey-only OpenID Connect provider for single sign-on, on Postgres.
+- [Qdrant](https://servera.build/templates/qdrant/) (`qdrant`, AI): Vector database and similarity search for embeddings, with a REST API and a web dashboard.
+- [Redmine](https://servera.build/templates/redmine/) (`redmine`, Developer tools): Project management with issue tracking, Gantt charts, time tracking, wikis and forums, on Postgres.
+- [SearXNG](https://servera.build/templates/searxng/) (`searxng`, AI): A private metasearch engine that queries dozens of search engines without tracking you, and the web search for your AI apps.
+- [Shlink](https://servera.build/templates/shlink/) (`shlink`, Marketing): A URL shortener with visit stats, custom slugs and a REST API, on Postgres.
+- [Snipe-IT](https://servera.build/templates/snipe-it/) (`snipe-it`, Productivity): IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
+- [Stirling-PDF](https://servera.build/templates/stirling-pdf/) (`stirling-pdf`, Productivity): Merge, split, convert, sign and edit PDF files in the browser.
+- [Trilium Notes](https://servera.build/templates/trilium/) (`trilium`, Productivity): A hierarchical note-taking app for a personal knowledge base, with rich text, code and canvas notes, scripting and desktop sync.
+- [Umami](https://servera.build/templates/umami/) (`umami`, Analytics): Privacy-friendly web analytics, a Google Analytics alternative, on Postgres.
+- [Unleash](https://servera.build/templates/unleash/) (`unleash`, Developer tools): Feature flags with gradual rollouts, targeting and A/B tests, on Postgres.
+- [Uptime Kuma](https://servera.build/templates/uptime-kuma/) (`uptime-kuma`, Monitoring): Uptime monitoring and status pages for your sites and services.
+- [Vaultwarden](https://servera.build/templates/vaultwarden/) (`vaultwarden`, Security): A password manager that works with the Bitwarden apps, on Postgres.
+- [Vikunja](https://servera.build/templates/vikunja/) (`vikunja`, Productivity): Tasks and projects as lists, boards, Gantt charts and tables, on Postgres.
+- [Wallabag](https://servera.build/templates/wallabag/) (`wallabag`, Content): Read-it-later app that saves web pages to read without clutter, on Postgres.
+- [Wiki.js](https://servera.build/templates/wikijs/) (`wikijs`, Content): A wiki with a visual and a Markdown editor, versioned pages and search, on Postgres.
+- [WordPress](https://servera.build/templates/wordpress/) (`wordpress`, Publishing): Websites and blogs with themes and plugins, on MySQL 8.4.

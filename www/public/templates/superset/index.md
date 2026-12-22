@@ -5,8 +5,7 @@ Business intelligence: dashboards, charts and SQL exploration over your database
 - Category: Analytics
 - License: Apache-2.0
 - Website: https://superset.apache.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/superset
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/superset/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin (SUPERSET_ADMIN_USERNAME) with SUPERSET_ADMIN_PASSWORD. The container crea
 
 ## Start it
 
-On a Servera installation: New Project → Template → Apache Superset, or `servera add -t superset`.
+`servera add -t superset`, or press + on a Servera dashboard and type Apache Superset.

@@ -13,8 +13,9 @@ page:
   disk it stands on: this volume, everything else on it, and what is free.
 - **Backups** (an app's volume): when it was backed up last, its backups, **Restore…**, and how it is
   backed up (below). A database's volume is backed up as the database, in the database's own Backups.
-- **Settings** (an app's volume): where it is mounted and in which service, the server that keeps it with **Move…** to
-  another one, and **Delete Volume…**. A database moves with its volume, from its own Settings.
+- **Settings** (an app's volume): where it is mounted and in which service, the
+  server that keeps it with **Move…** to another one, and **Delete Volume…**. A database moves with its
+  volume, from its own Settings.
 
 ## Backups
 

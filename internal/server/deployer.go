@@ -45,6 +45,7 @@ type deployer struct {
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
+	ctx     context.Context // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
@@ -121,6 +122,9 @@ func (d *deployer) cancel(id uuid.UUID) {
 }
 
 func (d *deployer) run(ctx context.Context) {
+	d.mu.Lock()
+	d.ctx = ctx
+	d.mu.Unlock()
 	if n, err := d.srv.store.RequeueInterrupted(ctx); err == nil && n > 0 {
 		d.srv.log.Info("requeued interrupted builds", "count", n)
 	}
@@ -416,12 +420,26 @@ func reaches(refs map[uuid.UUID]map[uuid.UUID]bool, from, to uuid.UUID) bool {
 	return walk(from)
 }
 
+// fail ends a deployment that cannot go live, and tells about it. One that was cancelled or overtaken
+// meanwhile did not fail: what broke off is its own end. Nor did one that breaks off because Servera
+// stops: it keeps its status and goes on after the start.
 func (d *deployer) fail(dep Deployment, err error) {
+	d.mu.Lock()
+	stops := d.ctx != nil && d.ctx.Err() != nil
+	d.mu.Unlock()
+	if stops {
+		return
+	}
+	switch failed, dbErr := d.srv.store.FailDeployment(context.Background(), dep.ID, err.Error()); {
+	case dbErr != nil:
+		d.srv.log.Error("record a failed deployment", "deployment", dep.ID, "err", dbErr)
+	case !failed:
+		return
+	}
 	d.srv.reportStatus(dep, "failure", err.Error())
 	d.srv.emitDeployment(dep, EventDeploymentFailed, err.Error())
 	d.srv.log.Warn("deployment failed", "deployment", dep.ID, "err", err)
 	d.logf(dep.ID, "deploy", "✖ %s", err)
-	_ = d.srv.store.SetDeploymentStatus(context.Background(), dep.ID, StatusFailed, err.Error())
 	d.srv.hub.PushAll(context.Background())
 }
 
@@ -442,6 +460,9 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 	if ids, err := d.srv.store.SupersedeQueued(ctx, dep); err == nil {
 		for _, id := range ids {
 			d.cancel(id)
+			if old, err := d.srv.store.GetDeployment(ctx, id); err == nil {
+				d.srv.reportStatus(old, "cancelled", "Superseded by a newer deployment")
+			}
 		}
 	}
 	sv, err := d.srv.store.GetService(ctx, dep.ServiceID)
@@ -1301,7 +1322,9 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 		return
 	}
 	out := newTailBuffer(cronOutputMax)
-	if _, busy := s.cronRunning.LoadOrStore(key, out); busy {
+	job, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	if _, busy := s.cronRunning.LoadOrStore(key, &cronJob{out: out, stop: stop}); busy {
 		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run skipped: the previous run is still running"}})
 		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
 			Trigger: trigger, TriggeredBy: by, Status: cronSkipped, Detail: "the previous run was still running"})
@@ -1358,7 +1381,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 			req.User, req.WorkingDir = "", "" // the launcher's own
 		}
 	}
-	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
+	err = s.hub.RequestOK(job, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
 		ls := make([]LogLine, len(lines))
 		for i, l := range lines {
 			ls[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
@@ -1368,6 +1391,9 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	}, &res)
 	msg := fmt.Sprintf("Cron run finished with exit code %d", res.ExitCode)
 	switch {
+	case err != nil && errors.Is(context.Cause(job), errCronStopped):
+		msg = "Cron run stopped"
+		finish(cronStopped, nil, "")
 	case err != nil:
 		msg = "Cron run failed: " + err.Error()
 		finish(cronFailed, nil, err.Error())

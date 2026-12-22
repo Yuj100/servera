@@ -5,8 +5,7 @@ Self-hosted RSS and Atom feed aggregator with API access and extensions, on Post
 - Category: Content
 - License: AGPL-3.0
 - Website: https://freshrss.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/freshrss
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/freshrss/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with ADMIN_PASSWORD (also set as the initial API password).
 
 ## Start it
 
-On a Servera installation: New Project → Template → FreshRSS, or `servera add -t freshrss`.
+`servera add -t freshrss`, or press + on a Servera dashboard and type FreshRSS.

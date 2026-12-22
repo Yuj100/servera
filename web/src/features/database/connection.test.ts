@@ -30,6 +30,11 @@ test('has a way for the pooler and one for the internet while they are on', () =
   ])
 })
 
+test('finds the pooler behind a password that is no part of a URL', () => {
+  const [, pooled] = waysTo(service('postgres'), vars({ ...PG, DATABASE_POOL_URL: 'postgresql://shop:a/b@c#d@shop-db.servera.internal:6432/app' }))
+  expect([pooled.host, pooled.port]).toEqual(['shop-db.servera.internal', '6432'])
+})
+
 test('writes the address of a standby, which has only its credentials', () => {
   const [way] = waysTo(service('postgres', { slug: 'shop-db-standby', standbyOf: 'x' }), vars({ POSTGRES_USER: 'shop', POSTGRES_PASSWORD: 'a@b', POSTGRES_DB: 'app' }))
   expect(way.url).toBe('postgresql://shop:a%40b@shop-db-standby.servera.internal:5432/app')

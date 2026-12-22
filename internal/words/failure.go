@@ -106,11 +106,12 @@ var failures = []failureRule{
 	said(`^pull image: (\S+) is private or does not exist`, func(m []string) Failure {
 		return Failure{Title: "The image cannot be pulled", Detail: m[1] + " is private or does not exist."}
 	}),
-	said(`^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)`, func(m []string) Failure {
-		if m[1] == "" {
-			m[1] = "The registry"
+	said(`^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.,]?(?:\s|$)`, func(m []string) Failure {
+		who := "The registry"
+		if m[1] != "" {
+			who = registryOf(m[1])
 		}
-		return Failure{Title: m[1] + " refused the saved password"}
+		return Failure{Title: who + " refused the saved password"}
 	}),
 	said(`^pull image: (\S+) has no build for this server's processor`, func(m []string) Failure {
 		return Failure{Title: "The image does not run on this server's processor", Detail: m[1] + " has no build for it."}
@@ -138,11 +139,15 @@ var failures = []failureRule{
 		}
 		return Failure{Title: "It keeps stopping while it starts", Detail: m[1] + " times in a row."}
 	}),
+	// One that kept running did not say why it was never ready: its last line may be "Listening on :80".
 	said(notUp+`health check (\S+) returned (\d+)`+printed, func(m []string) Failure {
-		return Failure{Title: "It never passed its health check", Detail: m[1] + " answered " + m[2] + ".", Line: m[3]}
+		return Failure{Title: "It never passed its health check", Detail: m[1] + " answered " + m[2] + "."}
+	}),
+	said(notUp+`health check \S+ [^;]*:(\d+): connect: connection refused`+printed, func(m []string) Failure {
+		return Failure{Title: "Nothing answers on port " + m[1]}
 	}),
 	said(notUp+`health check (\S+?):? ((?s:.*?))`+printed+`$`, func(m []string) Failure {
-		f := Failure{Title: "Nothing answered at " + m[1], Detail: why(m[2]), Line: m[3]}
+		f := Failure{Title: "Nothing answered at " + m[1], Detail: why(m[2])}
 		if low := strings.ToLower(m[2]); strings.Contains(low, "refused") {
 			f.Detail = "Nothing listens on its port."
 		} else if strings.Contains(low, "timeout") || strings.Contains(low, "deadline") {
@@ -150,10 +155,10 @@ var failures = []failureRule{
 		}
 		return f
 	}),
-	said(notUp+`port (\d+) is not accepting[^;]*`+printed, func(m []string) Failure { return Failure{Title: "Nothing answers on port " + m[1], Line: m[2]} }),
+	said(notUp+`port (\d+) is not accepting[^;]*`+printed, func(m []string) Failure { return Failure{Title: "Nothing answers on port " + m[1]} }),
 	said(notUp+`health command exited with code (\d+)(?:: ((?s:.+)))?`, ended("It never passed its health check")),
 	said(notUp+`((?s:.*?))`+printed+`$`, func(m []string) Failure {
-		return Failure{Title: "It was not ready in time", Detail: why(m[1]), Line: m[2]}
+		return Failure{Title: "It was not ready in time", Detail: why(m[1])}
 	}),
 	said(`^deployment did not become healthy in time`, always("It was not ready in time", "")),
 	said(`^exited with code (\d+)`+printed, ended("It stopped by itself")),

@@ -1,36 +1,21 @@
 # Servera
 
-Servera is an open-source platform that deploys your apps, databases and domains on servers you control: push to deploy, previews for pull requests, databases with backups and point-in-time recovery, and a native Mac app.
+An open-source alternative to Railway: your apps and databases on your own servers, with a way back from a bad deploy, a deleted database, a careless agent or a lost server.
 
-- License: Apache 2.0. Source: https://github.com/servera-build/servera
-- Current release: v0.1.0-rc.41
-- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of RAM, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
+- License: Apache 2.0, without a paid tier. Source: https://github.com/servera-build/servera
+- A public preview. Current release: v0.1.0-rc.41
+- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
+- Without a server: Servera for Mac turns the Mac itself into one (https://docs.servera.build/guides/your-own-computer). Download: https://github.com/servera-build/ios/releases/latest/download/Servera.dmg
 - Documentation: https://docs.servera.build
 
-## What it does
+## What breaks, and what happens
 
-- **Deploys:** push to a branch and it builds with Railpack or your Dockerfile; the new version takes traffic once it answers, and a database deploy that does not start rolls back.
-- **Previews:** every pull request gets its own environment with empty databases and a link on the pull request; closing it removes everything.
-- **Databases:** Postgres, MySQL, MariaDB, Redis (Valkey) and MongoDB. Postgres can keep a standby on another server; backups go off-site, point-in-time recovery reaches back 7 days by default (up to 30), and a restore drill checks the backups every week.
-- **Domains:** automatic TLS certificates; Cloudflare can set up the DNS records.
-- **AI agents:** a CLI and an MCP server, so Claude Code, Cursor and Codex can deploy and run projects (https://docs.servera.build/guides/agents).
-- **Mac app:** a native app with everything the dashboard does; a folder dropped on it deploys (https://docs.servera.build/guides/drop-a-folder). Download: https://github.com/servera-build/ios/releases/latest/download/Servera.dmg
-- **Moving from Railway:** imports a project's services, variables and domains and copies its databases' data, while Railway keeps serving until traffic is switched (https://docs.servera.build/guides/import-from-railway).
+- **Ship a broken version.** Servera is the first visitor: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before.
+- **Delete the database.** What you delete is [kept for seven days](https://docs.servera.build/guides/deleted), with its data. Put Back, and every row is there.
+- **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
+- **Pull the plug.** The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a [72-hour test](https://docs.servera.build/guides/high-availability#measured). No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on.
+- **You forgot the WHERE. Go back one second.** Postgres, MySQL and MariaDB: [any second of the past seven days](https://docs.servera.build/guides/backups#point-in-time-recovery-postgres), in a new database.
 
-## Templates (79)
+Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). Deploy from Git, an image, a Compose file or one of [79 templates](https://servera.build/templates/). A project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its databases.
 
-- AI: AnythingLLM, Crawl4AI, Dify, Langflow, Langfuse, LibreChat, LightRAG, LiteLLM, LocalAI, Open WebUI, Phoenix, Qdrant, SearXNG
-- Analytics: Apache Superset, Matomo, Metabase, Umami
-- Automation: Activepieces, Node-RED, n8n
-- Business: Odoo
-- Communication: Apache Answer, Chatwoot, Gotify, Mattermost
-- Content: BookStack, Directus, FreshRSS, Miniflux, Wallabag, Wiki.js
-- Design: Penpot
-- Developer tools: Flagsmith, Forgejo, Gitea, Meilisearch, NocoDB, Redmine, Unleash
-- Finance: Actual Budget, Firefly III, Ghostfolio
-- Marketing: Shlink, listmonk
-- Media: Audiobookshelf, Navidrome
-- Monitoring: GlitchTip, Grafana, Healthchecks, Uptime Kuma, changedetection.io, ntfy
-- Productivity: Baserow, Docmost, DocuSeal, Excalidraw, HedgeDoc, Joplin Server, Kanboard, Karakeep, Leantime, Linkwarden, Mealie, Memos, Nextcloud, Outline, Paperless-ngx, Plane, Planka, Snipe-IT, Stirling-PDF, Trilium Notes, Vikunja
-- Publishing: Ghost, WordPress
-- Security: Infisical, Keycloak, Pocket ID, Vaultwarden
+Pay for your servers. No meter, no paid tier.

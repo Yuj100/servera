@@ -1,4 +1,4 @@
-# Servera on your own computer
+# Your own computer
 
 Servera runs on Linux: its agent needs the kernel's WireGuard, iptables and Docker's host network.
 On a Mac or a Windows PC it runs inside a small Ubuntu virtual machine; on Linux, directly when the

@@ -2436,6 +2436,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/cron/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs. */
+        post: operations["stopCronRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/database/actions": {
         parameters: {
             query?: never;
@@ -5100,7 +5117,7 @@ export interface components {
             /** Format: date-time */
             startedAt: string;
             /** @enum {string} */
-            status: "running" | "succeeded" | "failed" | "skipped";
+            status: "running" | "succeeded" | "failed" | "skipped" | "stopped";
             /** @enum {string} */
             trigger: "schedule" | "manual";
             /** Format: uuid */
@@ -7964,6 +7981,10 @@ export interface components {
             code?: string;
             password: string;
             version: string;
+        };
+        StopCronResponse: {
+            /** @enum {string} */
+            status: "stopping";
         };
         StorageHealth: {
             arrays?: components["schemas"]["RAIDArray"][];
@@ -14363,6 +14384,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunCronResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stopCronRun: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopCronResponse"];
                 };
             };
             default: {

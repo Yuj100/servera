@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -30,6 +31,7 @@ const (
 	cronSucceeded = "succeeded"
 	cronFailed    = "failed"
 	cronSkipped   = "skipped"
+	cronStopped   = "stopped"
 
 	cronOutputMax = 64 << 10
 	cronRunsKept  = 100
@@ -41,6 +43,9 @@ var cronRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/cron-runs", Access: accessViewer,
 		Description: "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
 		Request:     listCronRunsRequest{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
+	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember, NoAsk: changesBack,
+		Description: "Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs.",
+		Request:     serviceEnvParams{}, Response: stopCronResponse{}, Status: http.StatusAccepted, Handler: (*Server).stopCronRun},
 }
 
 type listCronRunsRequest struct {
@@ -58,7 +63,7 @@ type CronRun struct {
 	TriggeredBy   *uuid.UUID `json:"triggeredBy,omitempty"`
 	// TriggeredByName is who ran it by hand.
 	TriggeredByName string     `json:"triggeredByName,omitempty"`
-	Status          string     `json:"status" enum:"running,succeeded,failed,skipped"`
+	Status          string     `json:"status" enum:"running,succeeded,failed,skipped,stopped"`
 	ExitCode        *int       `json:"exitCode,omitempty"`
 	Detail          string     `json:"detail,omitempty"`
 	Output          string     `json:"output" description:"The last 64 KiB of what the run printed."`
@@ -99,6 +104,35 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type stopCronResponse struct {
+	Status string `json:"status" enum:"stopping"`
+}
+
+// cronJob is a run under way: what it printed so far, and how it is stopped.
+type cronJob struct {
+	out  *tailBuffer
+	stop context.CancelCauseFunc
+}
+
+// errCronStopped is why a run a person stopped was cancelled.
+var errCronStopped = errors.New("stopped by a person")
+
+func (s *Server) stopCronRun(w http.ResponseWriter, r *http.Request) {
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	job, ok := s.cronRunning.Load(cronKey(sv.ID, env.ID))
+	if !ok {
+		writeError(w, http.StatusConflict, "nothing runs now")
+		return
+	}
+	s.audit(r, &sv.ProjectID, "cron.stop", "service", &sv.ID, nil)
+	job.(*cronJob).stop(errCronStopped)
+	writeJSON(w, http.StatusAccepted, stopCronResponse{Status: "stopping"})
+}
+
 // addRunningOutput gives the run that is under way what it printed so far: it is recorded only at
 // its end.
 func (s *Server) addRunningOutput(runs []CronRun) {
@@ -106,8 +140,8 @@ func (s *Server) addRunningOutput(runs []CronRun) {
 		if run.Status != cronRunning {
 			continue
 		}
-		if out, ok := s.cronRunning.Load(cronKey(run.ServiceID, run.EnvironmentID)); ok {
-			runs[i].Output = strings.ToValidUTF8(out.(*tailBuffer).String(), "�")
+		if job, ok := s.cronRunning.Load(cronKey(run.ServiceID, run.EnvironmentID)); ok {
+			runs[i].Output = strings.ToValidUTF8(job.(*cronJob).out.String(), "�")
 		}
 	}
 }

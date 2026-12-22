@@ -5,8 +5,7 @@ Bookmark manager that keeps a copy of every page, with collections, tags and sea
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://linkwarden.app
-- Template: https://github.com/servera-build/servera/tree/main/templates/linkwarden
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/linkwarden/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ The first account made on its sign-up page is the admin. Make it right after dep
 
 ## Start it
 
-On a Servera installation: New Project → Template → Linkwarden, or `servera add -t linkwarden`.
+`servera add -t linkwarden`, or press + on a Servera dashboard and type Linkwarden.

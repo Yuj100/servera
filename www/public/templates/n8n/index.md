@@ -5,8 +5,7 @@ Workflow automation with 400+ integrations, on Postgres.
 - Category: Automation
 - License: Sustainable Use License
 - Website: https://n8n.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/n8n
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/n8n/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The first visit sets up the owner account: make it right after deploying.
 
 ## Start it
 
-On a Servera installation: New Project → Template → n8n, or `servera add -t n8n`.
+`servera add -t n8n`, or press + on a Servera dashboard and type n8n.

@@ -1123,6 +1123,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/losses/{lossID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getLoss"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/losses/{lossID}/bring-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready. */
+        get: operations["planBringBack"];
+        put?: never;
+        /** @description Copies the tables from the copy into the live database. A table that has rows there is never touched; everything else happens in one transaction per database, counted before it commits. Runs in the background: read bringBack.state. Takes the admin role. */
+        post: operations["bringBackLoss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/losses/{lossID}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the activity. Takes the member role; it refuses every API token. */
+        post: operations["dismissLoss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/losses/{lossID}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Opens the tables again in a copy beside the live database, as it was right before they went. Runs in the background: read copy.state. Asking again while a copy is being made or exists changes nothing. 409 with a sentence when it cannot be done, such as too little disk space. Takes the admin role. */
+        post: operations["reopenLoss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -1873,6 +1941,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["logContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectID}/losses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107). */
+        get: operations["listLosses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4563,6 +4648,34 @@ export interface components {
             /** @description When Servera may update itself, in UTC. Leave it out to turn this off. */
             window?: components["schemas"]["UpdateWindow"];
         };
+        BackObject: {
+            kind: string;
+            name: string;
+        };
+        BackPlan: {
+            /**
+             * Format: int64
+             * @description How much is copied, indexes included.
+             */
+            bytes: number;
+            /** @description What went with the tables or is needed by them and comes back too: views, types, functions, keys and triggers of tables that stayed. */
+            others: components["schemas"]["BackObject"][];
+            problem?: string;
+            tables: components["schemas"]["BackTable"][];
+        };
+        BackTable: {
+            /**
+             * @description create: it is not there. fill: it is there and empty. skip: it is left alone, see why.
+             * @enum {string}
+             */
+            action: "create" | "fill" | "skip";
+            /** Format: int64 */
+            bytes: number;
+            database: string;
+            name: string;
+            schema: string;
+            why?: string;
+        };
         BackedUp: {
             elsewhere: boolean;
             environment: string;
@@ -5471,6 +5584,58 @@ export interface components {
         };
         DashboardResponse: {
             blocks: components["schemas"]["Block"][];
+        };
+        DataLoss: {
+            bringBack?: components["schemas"]["LossBack"];
+            copy?: components["schemas"]["LossCopy"];
+            /** @description About how many rows, and what else happened then. */
+            detail: string;
+            /** @description What else happened then, the most likely cause first. */
+            during: components["schemas"]["LossContext"][];
+            /** Format: date-time */
+            endedAt?: string;
+            /** @description The person's name. */
+            endedBy?: string;
+            /** @enum {string} */
+            endedWhy?: "looked" | "connected" | "back" | "meant" | "expired";
+            /** Format: uuid */
+            environmentId: string;
+            /** @description Whether happenedAt is read from the database's own log. Otherwise it is the minute in which they were first missing. */
+            exact: boolean;
+            /** Format: date-time */
+            happenedAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            noticedAt: string;
+            /** @description Why they cannot be opened again right now: a sentence. */
+            problem?: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @description A deploy dropped them, or it is known to happen: a line in the activity, not an alarm. */
+            quiet: boolean;
+            /**
+             * Format: int64
+             * @description About how many rows they had together.
+             */
+            rows: number;
+            /** @description The database's name. */
+            service: string;
+            /** Format: uuid */
+            serviceId: string;
+            /**
+             * @description open: nobody has dealt with it. copied: a copy was made and looked at, or the tables were brought back. dismissed: it was meant, or it ended by itself.
+             * @enum {string}
+             */
+            state: "open" | "copied" | "dismissed";
+            tables: components["schemas"]["LostTable"][];
+            /** @description The sentence, without the time. */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Until when they can be opened again.
+             */
+            until: string;
         };
         DatabaseConfig: {
             extensions?: string[];
@@ -6598,6 +6763,63 @@ export interface components {
             seconds: number;
             state: string;
         };
+        LossBack: {
+            detail?: string;
+            /** Format: date-time */
+            doneAt?: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+        };
+        LossContext: {
+            /** Format: date-time */
+            at: string;
+            /** @description The person's name. */
+            by?: string;
+            /** Format: uuid */
+            deploymentId?: string;
+            /** @enum {string} */
+            kind: "query" | "shell" | "deployment" | "import" | "restore" | "change";
+            /** Format: uuid */
+            serviceId?: string;
+            /** @description A sentence without its full stop: "A deploy of api was running". */
+            text: string;
+            /** @description The name of the API token it was done with. */
+            token?: string;
+        };
+        LossCopy: {
+            /** @description Why it failed, or what is not in it. */
+            detail?: string;
+            name?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            /**
+             * Format: uuid
+             * @description The copy, a database service of its own; missing until it is made and after it is deleted.
+             */
+            serviceId?: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            state: "preparing" | "ready" | "failed";
+            /**
+             * Format: date-time
+             * @description The last change that is in it.
+             */
+            upTo?: string;
+            /** @description The services that connect to it. */
+            usedBy: string[];
+        };
+        LostTable: {
+            database: string;
+            /** @description The table is still there, or there again, without the rows it had. */
+            emptied: boolean;
+            name: string;
+            /** @description About how many rows it had, from the database's own statistics; null when they did not say. */
+            rows: null | number;
+            schema: string;
+        };
         MeResponse: {
             baseDomain: string;
             /** @enum {string} */
@@ -6797,6 +7019,13 @@ export interface components {
         };
         Need: {
             action: components["schemas"]["NeedAction"];
+            /**
+             * Format: date-time
+             * @description When it happened, for a row that tells of one event: "at 14:02" belongs after its title, in the reader's own time.
+             */
+            at?: string;
+            /** @description at is not known to the second: "around 14:02". */
+            atAbout?: boolean;
             detail?: string;
             /** @description Stays the same while the condition lasts. */
             id: string;
@@ -11338,6 +11567,156 @@ export interface operations {
             };
         };
     };
+    getLoss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lossID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLoss"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    planBringBack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lossID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackPlan"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    bringBackLoss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lossID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLoss"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dismissLoss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lossID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLoss"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reopenLoss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lossID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLoss"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -13228,6 +13607,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogContextResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listLosses: {
+        parameters: {
+            query?: {
+                /** @description Only this environment's. */
+                environment?: string;
+                /** @description Only this database's. */
+                service?: string;
+            };
+            header?: never;
+            path: {
+                projectID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLoss"][];
                 };
             };
             default: {

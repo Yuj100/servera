@@ -105,6 +105,7 @@ func (s *Server) execWS(w http.ResponseWriter, r *http.Request) {
 	cols, _ := strconv.Atoi(q.Get("cols"))
 	rows, _ := strconv.Atoi(q.Get("rows"))
 	s.audit(r, &sv.ProjectID, "service.exec", "service", &sv.ID, map[string]any{"mode": q.Get("mode"), "cmd": cmd})
+	s.lookedAt(r.Context(), sv.ID)
 
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {

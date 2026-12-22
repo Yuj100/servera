@@ -41,7 +41,9 @@ network's DNS every 50 ms): the names failed to resolve during every redeploy, r
    a new database never sees "no such host" for it, which a caching resolver would keep. It runs a
    sleep from the agent's image, with `NET_ADMIN` only, a read-only root
    filesystem and a tmpfs for iptables' lock. It is replaced only when the service's names or its
-   network change, and removed when the service is deleted.
+   network change, and removed when the service is deleted. *(The name is cut to 20 characters, which two
+   services that begin alike would share. Since 2026-12-22 a long name gets a mark of its own; services
+   from before keep the holder and the address they have.)*
 2. **Forwarding in the kernel.** Inside the holder's network namespace, every TCP and UDP
    connection arriving for the service is DNATed to the replicas that serve it now and
    MASQUERADEd, so the replies come back through the holder: every port and protocol, no copy in

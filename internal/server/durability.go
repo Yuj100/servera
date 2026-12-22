@@ -289,6 +289,7 @@ func (s *Server) restoreInto(ctx context.Context, b Backup, sv Service, envID uu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Hour)
 	defer cancel()
+	defer s.holdCensus(ctx, sv.ID, envID)() // tables go and come while it is restored (ADR 0107)
 	return s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestRestore, protocol.RestoreRequest{
 		BackupID: b.ID.String(), Engine: engineOf(sv.Template), Container: workloadName(sv.Slug, dep.ID, 0),
 		Env: env, Location: b.Location, SHA256: b.SHA256, Offsite: s.offsiteRef(ctx, b),
@@ -690,6 +691,20 @@ func pastMoment(target, now time.Time) (time.Time, error) {
 // pointInTimeRestore creates a new Postgres service in the same environment whose data is
 // the source database as it was at target. The source is never modified.
 func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
+	return s.recoverBeside(ctx, src, envID, recoverTo{target: target, name: name, by: by})
+}
+
+// recoverTo is what a database is recovered to.
+type recoverTo struct {
+	target time.Time
+	lsn    string // the first record that is not replayed, when it is known (ADR 0107)
+	name   string
+	by     *uuid.UUID
+	made   func(Service) error // called when the new service exists, before it has data
+}
+
+func (s *Server) recoverBeside(ctx context.Context, src Service, envID uuid.UUID, to recoverTo) (Service, error) {
+	target, name, by := to.target, to.name, to.by
 	if src.StandbyOf != nil {
 		return Service{}, validationError{errors.New("this is a standby, a copy of its database: restore the database")}
 	}
@@ -775,6 +790,11 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 		return Service{}, err
 	}
 	s.announceService(ctx)
+	if to.made != nil {
+		if err := to.made(nsv); err != nil {
+			return nsv, err
+		}
+	}
 	// Variables only in this environment: references to the source's slug are rewritten.
 	for k, v := range values {
 		values[k] = strings.ReplaceAll(v, "${{"+src.Slug+".", "${{"+nsv.Slug+".")
@@ -800,7 +820,7 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	identity, _, _ := s.backupIdentity(ctx)
 	req := protocol.PITRRequest{
 		Image: image, Volume: vols[0].DockerName(), MountPath: tpl.MountPath, PGData: pgDataOf(values),
-		TargetTime: target.UTC().Format(time.RFC3339), BaseLocation: base.Location, BaseSHA256: base.SHA256,
+		TargetTime: target.UTC().Format(time.RFC3339Nano), TargetLSN: to.lsn, BaseLocation: base.Location, BaseSHA256: base.SHA256,
 		BaseOffsite: s.offsiteRef(ctx, base), SourceArchiveDir: walArchiveDir, Identity: identity,
 	}
 	if base.NodeID != nil && *base.NodeID != node {

@@ -282,7 +282,11 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 		if name != o.Name {
 			o.Notes = append(o.Notes, fmt.Sprintf("Another %s is called %s now, so this one came back as %s.", o.Kind, o.Name, name))
 		}
-		_, err = tx.Exec(ctx, `UPDATE `+table+` SET deleted_at=NULL, deletion_id=NULL, slug=$2, name=$3 WHERE id=$1`, subject, next, name)
+		more := ""
+		if table == "services" { // the old holder of its address is gone, and another may have its name by now
+			more = ", own_address=true"
+		}
+		_, err = tx.Exec(ctx, `UPDATE `+table+` SET deleted_at=NULL, deletion_id=NULL, slug=$2, name=$3`+more+` WHERE id=$1`, subject, next, name)
 		return err
 	}
 	switch o.Kind {

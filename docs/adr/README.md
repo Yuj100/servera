@@ -112,6 +112,7 @@ record supersedes an earlier one.
 | [0104](0104-servera-updates-itself-in-a-window.md) | Servera updates itself in a window, within the series it runs | Accepted |
 | [0105](0105-the-first-visitor.md) | The first visitor of every deploy is Servera | Accepted |
 | [0106](0106-one-planner-for-every-folder.md) | A folder is planned on the server, and made whole or not at all | Accepted |
+| [0107](0107-undo-for-dropped-tables.md) | Undo for dropped tables | Accepted |
 | [0108](0108-ask-first.md) | Ask first | Accepted |
 | [0109](0109-no-request-is-lost-to-a-reload.md) | No request is lost to a reload of the edge | Accepted |
 | [0110](0110-an-image-brings-its-volume.md) | An image brings its volume | Accepted |

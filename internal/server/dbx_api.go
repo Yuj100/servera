@@ -212,6 +212,7 @@ func (s *Server) dbRows(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.lookedAt(r.Context(), t.sv.ID)
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -290,6 +291,7 @@ func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.lookedAt(r.Context(), t.sv.ID)
 	writeJSON(w, http.StatusOK, out)
 }
 

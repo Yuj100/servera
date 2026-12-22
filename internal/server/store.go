@@ -1224,6 +1224,7 @@ type AddressedService struct {
 	Service
 	EnvironmentID uuid.UUID
 	Aliases       []string // its extra names (networking.aliases)
+	ownAddress    bool     // see addressName
 }
 
 // AddressedServices are the services of the environments that have an address: every app and
@@ -1232,7 +1233,7 @@ type AddressedService struct {
 // starting, or stopped by hand): connecting is refused at once, and no resolver ever caches "no
 // such host" for it, which an app started beside a new database would otherwise do.
 func (s *Store) AddressedServices(ctx context.Context, envIDs []uuid.UUID) ([]AddressedService, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+prefixCols("s.", serviceCols)+`, i.environment_id, i.config FROM services s
+	rows, err := s.db.Query(ctx, `SELECT `+prefixCols("s.", serviceCols)+`, s.own_address, i.environment_id, i.config FROM services s
 		JOIN service_instances i ON i.service_id = s.id
 		WHERE i.environment_id = ANY($1) AND s.deleted_at IS NULL AND s.kind IN ('app','database')
 		ORDER BY s.slug`, envIDs)
@@ -1245,7 +1246,7 @@ func (s *Store) AddressedServices(ctx context.Context, envIDs []uuid.UUID) ([]Ad
 		var a AddressedService
 		var raw []byte
 		if err := rows.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Slug, &a.Kind, &a.Template, &a.Icon, &a.CanvasX, &a.CanvasY, &a.CreatedAt,
-			&a.StandbyOf, &a.RestoredFrom, &a.RestoringTo, &a.EnvironmentID, &raw); err != nil {
+			&a.StandbyOf, &a.RestoredFrom, &a.RestoringTo, &a.ownAddress, &a.EnvironmentID, &raw); err != nil {
 			return nil, err
 		}
 		var cfg model.ServiceConfig
@@ -1976,7 +1977,7 @@ func (s *Store) RunningDeployments(ctx context.Context) ([]Deployment, error) {
 func (s *Store) SetDeploymentStatus(ctx context.Context, id uuid.UUID, status DeploymentStatus, detail string) error {
 	_, err := s.db.Exec(ctx, `UPDATE deployments SET status=$2, status_detail=$3, updated_at=now(),
 		build_started_at = CASE WHEN $2='building' THEN now() ELSE build_started_at END,
-		build_finished_at = CASE WHEN status='building' AND $2<>'building' THEN now() ELSE build_finished_at END,
+		build_finished_at = CASE WHEN $2='building' THEN NULL WHEN status='building' THEN coalesce(build_finished_at, now()) ELSE build_finished_at END,
 		started_at = CASE WHEN $2='deploying' THEN now() ELSE started_at END,
 		finished_at = CASE WHEN $2 = ANY($4) THEN now() ELSE finished_at END
 		WHERE id=$1`, id, status, storable(detail), endedStatuses())
@@ -2009,7 +2010,7 @@ func (s *Store) HoldDeployment(ctx context.Context, id uuid.UUID, detail string,
 // the deployment failed.
 func (s *Store) FailDeployment(ctx context.Context, id uuid.UUID, detail string) (bool, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status=$2, status_detail=$3, updated_at=now(), finished_at=now(),
-		build_finished_at = CASE WHEN status='building' THEN now() ELSE build_finished_at END
+		build_finished_at = CASE WHEN status='building' THEN coalesce(build_finished_at, now()) ELSE build_finished_at END
 		WHERE id=$1 AND status <> ALL($4)`, id, StatusFailed, storable(detail), []DeploymentStatus{StatusCancelled, StatusRemoved})
 	return tag.RowsAffected() > 0, err
 }
@@ -2029,7 +2030,7 @@ func (s *Store) SetDeploymentReplicaNodes(ctx context.Context, id uuid.UUID, nod
 // known when it was asked for, and stays.
 func (s *Store) SetDeploymentBuilt(ctx context.Context, id uuid.UUID, image string, src DeploymentSource) error {
 	raw, _ := json.Marshal(src)
-	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3::jsonb || jsonb_strip_nulls(jsonb_build_object('putBack', source->'putBack')), updated_at=now() WHERE id=$1`, id, image, raw)
+	_, err := s.db.Exec(ctx, `UPDATE deployments SET image=$2, source=$3::jsonb || jsonb_strip_nulls(jsonb_build_object('putBack', source->'putBack')), build_finished_at=now(), updated_at=now() WHERE id=$1`, id, image, raw)
 	return err
 }
 

@@ -303,6 +303,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		s.recoverRebuilds(ctx, started)
 		s.resumeSeeds(ctx)
+		s.recoverLosses(ctx, started)
 	}()
 	s.recordVersion(ctx)
 	s.loadReleaseFeed(ctx)

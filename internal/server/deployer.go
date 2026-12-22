@@ -1343,6 +1343,7 @@ func (s *Server) runScheduler(ctx context.Context) {
 		}
 		go s.pruneBackups(context.Background())
 		go s.durabilityTick(context.Background())
+		go s.censusTick(context.Background())
 		go s.prunePlans(context.Background())
 		if now.Minute() == 23 {
 			go s.pruneUploads(context.Background())

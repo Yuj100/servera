@@ -2479,7 +2479,7 @@ func (s *Server) startsRestore(w http.ResponseWriter, r *http.Request, serviceID
 	if r.URL.Query().Get("wait") != "false" {
 		return false
 	}
-	finish, err := s.restores.begin(serviceID, envID, kind, to)
+	finish, err := s.restores.begin(serviceID, envID, &RestoreState{Kind: kind, To: to})
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return true

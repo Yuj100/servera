@@ -21,6 +21,8 @@ type RestoreState struct {
 	Short      bool       `json:"short,omitempty" description:"A part of the database's log is missing: the new database ends before the moment chosen."`
 	Reached    *time.Time `json:"reached,omitempty" description:"The last change the new database holds then, when that is known."`
 	ServiceID  *uuid.UUID `json:"serviceId,omitempty" description:"The new database a restore to a moment made, once it is there."`
+
+	loss bool // for lost tables (ADR 0107), whose own row says how it goes and how it ended
 }
 
 // restores remembers, per service and environment, the restore that runs or ran last.
@@ -38,7 +40,7 @@ var errDataComing = conflictError{errors.New("its data is still being restored: 
 // run does a restore as the only one of its service, to its end: who asked for it can leave, and
 // a proxy can give up waiting, without leaving a database half restored.
 func (rs *restores) run(ctx context.Context, serviceID, envID uuid.UUID, kind string, to *time.Time, do func(context.Context) error) error {
-	finish, err := rs.begin(serviceID, envID, kind, to)
+	finish, err := rs.begin(serviceID, envID, &RestoreState{Kind: kind, To: to})
 	if err != nil {
 		return err
 	}
@@ -46,9 +48,8 @@ func (rs *restores) run(ctx context.Context, serviceID, envID uuid.UUID, kind st
 }
 
 // begin notes that a restore runs, or refuses it while another does; what it returns then does it.
-func (rs *restores) begin(serviceID, envID uuid.UUID, kind string, to *time.Time) (func(context.Context, func(context.Context) error) error, error) {
+func (rs *restores) begin(serviceID, envID uuid.UUID, st *RestoreState) (func(context.Context, func(context.Context) error) error, error) {
 	key := serviceID.String() + "/" + envID.String()
-	st := &RestoreState{Kind: kind, To: to, StartedAt: time.Now().UTC()}
 	rs.mu.Lock()
 	if cur := rs.by[key]; cur != nil && cur.FinishedAt == nil {
 		rs.mu.Unlock()
@@ -57,6 +58,7 @@ func (rs *restores) begin(serviceID, envID uuid.UUID, kind string, to *time.Time
 	if rs.by == nil {
 		rs.by = map[string]*RestoreState{}
 	}
+	st.StartedAt = time.Now().UTC()
 	rs.by[key] = st
 	rs.mu.Unlock()
 	return func(ctx context.Context, do func(context.Context) error) error {
@@ -81,6 +83,12 @@ func (rs *restores) made(serviceID, envID, database uuid.UUID) {
 	}
 }
 
+// busy says whether a restore of the service runs now.
+func (rs *restores) busy(serviceID, envID uuid.UUID) bool {
+	st := rs.last(serviceID, envID)
+	return st != nil && st.FinishedAt == nil
+}
+
 // short notes of the restore that runs that it cannot go up to its moment, but only to reached.
 func (rs *restores) short(serviceID, envID uuid.UUID, reached *time.Time) {
 	rs.mu.Lock()
@@ -90,8 +98,16 @@ func (rs *restores) short(serviceID, envID uuid.UUID, reached *time.Time) {
 	}
 }
 
-// of is a copy: the state goes on changing while it is written out.
+// of is the restore that a screen tells of.
 func (rs *restores) of(serviceID, envID uuid.UUID) *RestoreState {
+	if st := rs.last(serviceID, envID); st != nil && !st.loss {
+		return st
+	}
+	return nil
+}
+
+// last is a copy: the state goes on changing while it is written out.
+func (rs *restores) last(serviceID, envID uuid.UUID) *RestoreState {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	st := rs.by[serviceID.String()+"/"+envID.String()]
@@ -111,13 +127,14 @@ var errRestoreCut = errors.New("Servera restarted before the data was there, and
 
 // recoverMomentRestores removes the databases whose data a restart kept from coming, as a restore that
 // fails does: beside the original, an empty or half filled one would be taken for the restored one. The
-// original says what happened.
+// original says what happened. The copy of lost tables is left to recoverLosses, which goes on with it.
 func (s *Server) recoverMomentRestores(ctx context.Context) {
 	type cut struct {
 		id, from, env *uuid.UUID
 		to, began     time.Time
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT id, restored_from, restoring_in, restoring_to, created_at FROM services WHERE restoring_to IS NOT NULL AND deleted_at IS NULL`)
+	rows, err := s.store.db.Query(ctx, `SELECT id, restored_from, restoring_in, restoring_to, created_at FROM services WHERE restoring_to IS NOT NULL AND deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM data_losses l WHERE l.copy_service_id = services.id AND l.copy_state = 'preparing')`)
 	if err != nil {
 		s.log.Error("read the restores a restart broke off", "err", err)
 		return

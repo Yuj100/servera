@@ -68,6 +68,8 @@ type Need struct {
 	Detail     string     `json:"detail,omitempty"`
 	Where      string     `json:"where,omitempty" description:"The project, and the environment when the project has more than one."`
 	Since      time.Time  `json:"since"`
+	At         *time.Time `json:"at,omitempty" description:"When it happened, for a row that tells of one event: \"at 14:02\" belongs after its title, in the reader's own time."`
+	AtAbout    bool       `json:"atAbout,omitempty" description:"at is not known to the second: \"around 14:02\"."`
 	Action     NeedAction `json:"action"`
 	Snoozable  bool       `json:"snoozable" description:"It can be hidden for 30 days (POST /needs/snooze)."`
 	ProjectID  *uuid.UUID `json:"projectId,omitempty"`
@@ -195,7 +197,7 @@ func (s *Server) collectNeeds(ctx context.Context) error {
 	sortNeeds(snap.rows)
 	var said strings.Builder
 	for _, r := range snap.rows {
-		fmt.Fprintf(&said, "%s|%s|%s\n", r.ID, r.Rank, r.Title)
+		fmt.Fprintf(&said, "%s|%s|%s|%s\n", r.ID, r.Rank, r.Title, r.Action.Label)
 	}
 	s.needs.mu.Lock()
 	changed := s.needs.last == nil || s.needs.said != said.String()

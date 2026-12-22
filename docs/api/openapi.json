@@ -3065,6 +3065,204 @@
         "x-servera-access": "public"
       }
     },
+    "/losses/{lossID}": {
+      "get": {
+        "description": "",
+        "operationId": "getLoss",
+        "parameters": [
+          {
+            "name": "lossID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLoss"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/losses/{lossID}/bring-back": {
+      "get": {
+        "description": "What bringing the tables back would do: which are created, which are filled, which are left alone and why. Reads both databases, changes nothing. 409 until the copy is ready.",
+        "operationId": "planBringBack",
+        "parameters": [
+          {
+            "name": "lossID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackPlan"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      },
+      "post": {
+        "description": "Copies the tables from the copy into the live database. A table that has rows there is never touched; everything else happens in one transaction per database, counted before it commits. Runs in the background: read bringBack.state. Takes the admin role.",
+        "operationId": "bringBackLoss",
+        "parameters": [
+          {
+            "name": "lossID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLoss"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/losses/{lossID}/dismiss": {
+      "post": {
+        "description": "Says that it was meant. Its row leaves the list; it can still be opened again. Said twice of the same tables, their next loss is a line in the activity. Takes the member role; it refuses every API token.",
+        "operationId": "dismissLoss",
+        "parameters": [
+          {
+            "name": "lossID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLoss"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/losses/{lossID}/reopen": {
+      "post": {
+        "description": "Opens the tables again in a copy beside the live database, as it was right before they went. Runs in the background: read copy.state. Asking again while a copy is being made or exists changes nothing. 409 with a sentence when it cannot be done, such as too little disk space. Takes the admin role.",
+        "operationId": "reopenLoss",
+        "parameters": [
+          {
+            "name": "lossID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLoss"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/me": {
       "get": {
         "description": "",
@@ -5789,6 +5987,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LogContextResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "viewer"
+      }
+    },
+    "/projects/{projectID}/losses": {
+      "get": {
+        "description": "Tables that disappeared from the project's Postgres databases, or were emptied, in the last 30 days, newest first (ADR 0107).",
+        "operationId": "listLosses",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "Only this environment's.",
+            "schema": {
+              "description": "Only this environment's.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "description": "Only this database's.",
+            "schema": {
+              "description": "Only this database's.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DataLoss"
+                  },
+                  "type": "array"
                 }
               }
             }
@@ -16294,6 +16553,89 @@
         },
         "type": "object"
       },
+      "BackObject": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BackPlan": {
+        "properties": {
+          "bytes": {
+            "description": "How much is copied, indexes included.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "others": {
+            "description": "What went with the tables or is needed by them and comes back too: views, types, functions, keys and triggers of tables that stayed.",
+            "items": {
+              "$ref": "#/components/schemas/BackObject"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/BackTable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables",
+          "others",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "BackTable": {
+        "properties": {
+          "action": {
+            "description": "create: it is not there. fill: it is there and empty. skip: it is left alone, see why.",
+            "enum": [
+              "create",
+              "fill",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "database": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "schema",
+          "name",
+          "action",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "BackedUp": {
         "properties": {
           "elsewhere": {
@@ -19240,6 +19582,133 @@
         },
         "required": [
           "blocks"
+        ],
+        "type": "object"
+      },
+      "DataLoss": {
+        "properties": {
+          "bringBack": {
+            "$ref": "#/components/schemas/LossBack"
+          },
+          "copy": {
+            "$ref": "#/components/schemas/LossCopy"
+          },
+          "detail": {
+            "description": "About how many rows, and what else happened then.",
+            "type": "string"
+          },
+          "during": {
+            "description": "What else happened then, the most likely cause first.",
+            "items": {
+              "$ref": "#/components/schemas/LossContext"
+            },
+            "type": "array"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endedBy": {
+            "description": "The person's name.",
+            "type": "string"
+          },
+          "endedWhy": {
+            "enum": [
+              "looked",
+              "connected",
+              "back",
+              "meant",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "exact": {
+            "description": "Whether happenedAt is read from the database's own log. Otherwise it is the minute in which they were first missing.",
+            "type": "boolean"
+          },
+          "happenedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "noticedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why they cannot be opened again right now: a sentence.",
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quiet": {
+            "description": "A deploy dropped them, or it is known to happen: a line in the activity, not an alarm.",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "About how many rows they had together.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "service": {
+            "description": "The database's name.",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "description": "open: nobody has dealt with it. copied: a copy was made and looked at, or the tables were brought back. dismissed: it was meant, or it ended by itself.",
+            "enum": [
+              "open",
+              "copied",
+              "dismissed"
+            ],
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/LostTable"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "The sentence, without the time.",
+            "type": "string"
+          },
+          "until": {
+            "description": "Until when they can be opened again.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "environmentId",
+          "serviceId",
+          "service",
+          "state",
+          "quiet",
+          "title",
+          "detail",
+          "tables",
+          "rows",
+          "happenedAt",
+          "exact",
+          "noticedAt",
+          "during",
+          "until"
         ],
         "type": "object"
       },
@@ -23253,6 +23722,161 @@
         ],
         "type": "object"
       },
+      "LossBack": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "doneAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "LossContext": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "The person's name.",
+            "type": "string"
+          },
+          "deploymentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "query",
+              "shell",
+              "deployment",
+              "import",
+              "restore",
+              "change"
+            ],
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "description": "A sentence without its full stop: \"A deploy of api was running\".",
+            "type": "string"
+          },
+          "token": {
+            "description": "The name of the API token it was done with.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "LossCopy": {
+        "properties": {
+          "detail": {
+            "description": "Why it failed, or what is not in it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "readyAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "serviceId": {
+            "description": "The copy, a database service of its own; missing until it is made and after it is deleted.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "preparing",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "upTo": {
+            "description": "The last change that is in it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "usedBy": {
+            "description": "The services that connect to it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "startedAt",
+          "usedBy"
+        ],
+        "type": "object"
+      },
+      "LostTable": {
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "emptied": {
+            "description": "The table is still there, or there again, without the rows it had.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "description": "About how many rows it had, from the database's own statistics; null when they did not say.",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "schema": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "schema",
+          "name",
+          "rows",
+          "emptied"
+        ],
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "baseDomain": {
@@ -23938,6 +24562,15 @@
         "properties": {
           "action": {
             "$ref": "#/components/schemas/NeedAction"
+          },
+          "at": {
+            "description": "When it happened, for a row that tells of one event: \"at 14:02\" belongs after its title, in the reader's own time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "atAbout": {
+            "description": "at is not known to the second: \"around 14:02\".",
+            "type": "boolean"
           },
           "detail": {
             "type": "string"

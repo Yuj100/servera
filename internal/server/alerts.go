@@ -47,6 +47,7 @@ const (
 	EventDeploymentRestored  = "deployment.restored"
 	EventBackupFailed        = "backup.failed"
 	EventDrillFailed         = "backup.drill_failed"
+	EventTablesGone          = "database.tables_gone"
 	EventRebuildSwitched     = "database.rebuilt"
 	EventRebuildFailed       = "database.rebuild_failed"
 	EventMonitorTriggered    = "monitor.triggered"
@@ -73,6 +74,7 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentSucceeded, "Deployments", "Deployed", "info", "A new deployment is live"},
 	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began"},
 	{EventDeploymentRemoved, "Deployments", "Stopped", "info", "Someone stopped a running deployment"},
+	{EventTablesGone, "Databases", "Tables disappeared", "critical", "Tables with rows were dropped or emptied in a Postgres database; they can be opened again"},
 	{EventBackupFailed, "Backups", "Backup failed", "critical", "A scheduled or manual database backup failed"},
 	{EventDrillFailed, "Backups", "Test restore failed", "warning", "The newest backup could not be restored in its weekly test"},
 	{EventRebuildFailed, "Databases", "Rebuild failed", "warning", "A database rebuild stopped; the database runs as before"},

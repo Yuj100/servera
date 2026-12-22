@@ -1,7 +1,10 @@
 package server
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/protocol"
@@ -35,5 +38,20 @@ func TestHashIgnoresHealthSettings(t *testing.T) {
 	w.Env["A"] = "2"
 	if hashWorkload(w) == h1 {
 		t.Fatal("env changes must change the workload hash")
+	}
+}
+
+func TestLongNamesThatBeginAlikeHaveAddressesOfTheirOwn(t *testing.T) {
+	env := uuid.New()
+	a, b := "postgres-restored-2026-12-22-14-02-11", "postgres-restored-2026-12-21-09-00-00"
+	seen := map[string]bool{}
+	for _, n := range []string{addressName(a, false, env), addressName(a, true, env), addressName(b, true, env), addressName("postgres-restored-20", true, env), addressName("postgres", true, env), addressName(a, true, uuid.New())} {
+		if seen[n] || len(n) > 63 {
+			t.Errorf("%s: twice, or too long for a host name", n)
+		}
+		seen[n] = true
+	}
+	if n := addressName("postgres", true, env); n != addressName("postgres", false, env) || !strings.HasPrefix(n, "srv-addr-postgres-") {
+		t.Errorf("a short name needs no mark: %s", n)
 	}
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -35,8 +36,15 @@ func workloadName(slug string, deploymentID uuid.UUID, replica int) string {
 	return fmt.Sprintf("srv-%s-%s-%d", strings.Trim(slug, "-"), compactID(deploymentID), replica)
 }
 
-// addressName is the container that holds a service's address on a node (ADR 0028).
-func addressName(slug string, envID uuid.UUID) string {
+// addressName is the container that holds a service's address on a node (ADR 0028). A name that would be
+// cut gets a mark of its own, or two that begin alike ("postgres-restored-2026-12-22-…", twice) would take
+// the address from each other. Services from before that keep the plain one (own is false): a client may hold
+// on to the address for days.
+func addressName(slug string, own bool, envID uuid.UUID) string {
+	if own && len(slug) >= 19 { // also one that is what is left of a longer one
+		sum := sha256.Sum256([]byte(slug))
+		slug = slug[:11] + "-" + hex.EncodeToString(sum[:4])
+	}
 	if len(slug) > 20 {
 		slug = slug[:20]
 	}
@@ -535,7 +543,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			deps = slices.DeleteFunc(slices.Clone(deps), func(d planDeployment) bool { return d.Status == StatusDeploying })
 		}
 		addr := protocol.Address{
-			Name:      addressName(a.Slug, a.EnvironmentID),
+			Name:      addressName(a.Slug, a.ownAddress, a.EnvironmentID),
 			Network:   networkName(a.EnvironmentID),
 			ServiceID: a.ID.String(),
 			Aliases:   serviceAliases(a.Slug, a.Aliases, snap.railway[a.ProjectID]),

@@ -3,10 +3,11 @@ import { cn } from '@/lib/cn'
 /**
  * Where the path is too long for its room, one name after the other gives way: the project's, then the
  * environment's, and what is open last. The figures lie far apart, since a name that lacks a hundredth of
- * a pixel is cut. A long name keeps enough of itself to be known.
+ * a pixel is cut.
  */
 export const givesWay = { first: 'shrink-[10000000000]', next: 'shrink-[100000]' }
-export const LONG_NAME = 9
+/** What a name that gives way keeps, to be known by: never more than it has, which would leave a gap after a short one. */
+export const keeps = (name: string, most: string) => ({ minWidth: `min(${most}, ${name.length * 0.4}em)` })
 
 /** What a link in Places looks like. */
 export const placeLink = (current: boolean) => ({

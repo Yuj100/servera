@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/netguard"
 )
 
 // askFixture is a project with everything a call could lose or open, and the ones who call: a token
@@ -816,6 +820,58 @@ func TestApprovalIsARow(t *testing.T) {
 	f.allow(t, id)
 	if got := rows(f.session); len(got) != 0 {
 		t.Errorf("answered, and still there: %+v", got)
+	}
+}
+
+// A storm of calls is one notification. The next question comes when the one before is answered, and
+// only the person whose token asks hears of it, whatever events the phone chose.
+func TestQuestionsReachThePhoneOneAtATime(t *testing.T) {
+	f := newAskFixture(t)
+	f.s.cfg.AllowPrivateDestinations = true
+	f.s.outbound = netguard.Client(5*time.Second, true, false)
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &fakeRelay{t: t, key: key}
+	rs := httptest.NewServer(relay)
+	defer rs.Close()
+	admin := f.pair(t, f.person(t, "admin@example.com", "admin"))
+	for _, phone := range []string{f.phone, admin} {
+		in, _ := json.Marshal(phoneNotificationsRequest{RelayURL: rs.URL, Grant: strings.Repeat("g", 43), PublicKey: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()),
+			Events: []string{EventNodeOffline}})
+		if a := f.call(t, phone, http.MethodPut, "/devices/current/notifications", string(in)); a.code != http.StatusOK {
+			t.Fatalf("turn on: %d %s", a.code, a.body)
+		}
+	}
+	path, _ := f.deleteDatabase()
+	ask := func(i int) string {
+		return f.call(t, f.asking, http.MethodDelete, path, `{"confirmName":"postgres"`+strings.Repeat(" ", i)+`}`).question
+	}
+	first := ask(0)
+	waitFor(t, func() bool { return len(relay.received()) == 1 })
+	var storm sync.WaitGroup
+	for i := range 10 {
+		storm.Go(func() { ask(i + 1) })
+	}
+	storm.Wait()
+	time.Sleep(500 * time.Millisecond)
+	got := relay.received()
+	if len(got) != 1 {
+		t.Fatalf("%d notifications for one person and eleven questions, want 1", len(got))
+	}
+	n := got[0]
+	if n.Type != "approval.waiting" || n.Severity != "critical" || n.Approval == nil || n.Approval.String() != first || n.Service == nil || *n.Service != f.service.ID ||
+		n.Title != "Claude Code asks for your yes" || !strings.HasPrefix(n.Body, "Delete postgres in shop") {
+		t.Errorf("the notification: %+v", n)
+	}
+	if a := f.call(t, f.session, http.MethodPost, "/approvals/"+first+"/refuse", ""); a.code != http.StatusOK {
+		t.Fatalf("refuse: %d %s", a.code, a.body)
+	}
+	waitFor(t, func() bool { return len(relay.received()) == 2 })
+	time.Sleep(300 * time.Millisecond)
+	if got = relay.received(); len(got) != 2 || *got[1].Approval == *got[0].Approval {
+		t.Errorf("after an answer: %d notifications, %+v", len(got), got)
 	}
 }
 

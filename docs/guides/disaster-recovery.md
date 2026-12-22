@@ -38,7 +38,7 @@ cannot be decrypted at all.
    docker exec -i servera-db pg_restore -U servera -d servera --clean --if-exists --no-owner < control-plane.dump
    docker compose up -d
    ```
-5. **Sign in** with your old account. Projects, services, variables and domains are back; the node
+5. **Sign in** with your old account. Projects, services, variables and domains are back; the server
    shows as `local`. Services have no running deployment yet.
 6. **Restore each database** into a new one: open it → Backups → **Restore…**, choose the last moment (or
    a known-good one). Servera reads the backup and the log from elsewhere. A MongoDB is started empty

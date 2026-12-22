@@ -210,15 +210,12 @@ func (s *Server) mysqlUpgradeImage(w http.ResponseWriter, r *http.Request, t *db
 		s.fail(w, validationError{fmt.Errorf("%s %s cannot be upgraded to %q; choose %s", info.Flavor, info.Version, in.Version, strings.Join(info.Upgrades, ", "))})
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), t.sv.ID, t.env.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
 	image := info.Flavor + ":" + in.Version
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
-	if err := s.store.UpdateInstanceConfig(r.Context(), t.sv.ID, t.env.ID, cfg); err != nil {
+	_, err = s.store.ChangeInstanceConfig(r.Context(), t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
+		return nil
+	})
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

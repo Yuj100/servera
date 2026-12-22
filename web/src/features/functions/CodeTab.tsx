@@ -293,8 +293,9 @@ function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]
               aria-current={path === open ? 'true' : undefined}
               onClick={() => onOpen(path)}
               className={cn(
-                'flex h-9 max-w-72 shrink-0 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
-                column && 'md:max-w-none',
+                // The open one stands clear of the fade at the edge.
+                'flex h-9 max-w-72 shrink-0 scroll-mx-12 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
+                column && 'md:max-w-none md:scroll-my-6',
                 path === open ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
               )}
             >

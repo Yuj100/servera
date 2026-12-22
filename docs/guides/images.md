@@ -7,7 +7,7 @@ one is out ([ADR 0029](../adr/0029-pinned-images-and-version-catalog.md)).
 
 ## One exact image per deployment
 
-When a deployment of an image starts, the node pulls the tag and Servera records the image's
+When a deployment of an image starts, the server pulls the tag and Servera records the image's
 digest: the deployment log says `Using image mysql:9.7, now sha256:b0007ee20ed1`, and the service's
 image setting says which digest it runs. Everything of that deployment runs exactly that image:
 its replicas on every server, restarts, a move to another server, its cron runs and pre-deploy
@@ -33,8 +33,8 @@ registry). A tag that moved shows up:
 
 - in the service's **Settings → Source** (a database's **Settings → Database**), under its image:
   **Newer image**, 9.7.4 → 9.7.5, with **Update**;
-- for a **database**, also as an amber "needs attention" item on its card, as it usually carries
-  security fixes.
+- for a **database**, also in amber on its card and its Overview (**A newer image is available**), as it
+  usually carries security fixes.
 
 **Update** deploys the newest image. A database restarts on it after the checks of the
 [databases guide](databases.md) (an image that cannot open the data is refused with the database left

@@ -15,7 +15,7 @@ A provider sends people back to a public address: an installation that only runs
 ## Adding a provider
 
 **Add Provider**, then pick the provider. The dialog says where to register Servera there and has the
-**redirect URI** to copy (`https://<your panel>/api/v1/auth/sso/callback`); the provider gives back a
+**redirect URI** to copy (`https://<your dashboard>/api/v1/auth/sso/callback`); the provider gives back a
 **client ID** and a **client secret**. Servera asks the provider for its configuration before it
 saves, so a mistyped address is caught there. The sign-in page then offers **Continue with <name>**.
 
@@ -79,9 +79,9 @@ keep it.
 For an identity provider that speaks SAML rather than OpenID Connect, pick **SAML**:
 
 1. Add Servera to the identity provider as a SAML application (in ADFS, a relying party trust).
-   Give it Servera's **entity ID** (`https://<your panel>/api/v1/auth/saml/metadata`, which is
+   Give it Servera's **entity ID** (`https://<your dashboard>/api/v1/auth/saml/metadata`, which is
    also Servera's metadata, for providers that import it) and its **ACS URL**
-   (`https://<your panel>/api/v1/auth/saml/acs`). The dialog copies both.
+   (`https://<your dashboard>/api/v1/auth/saml/acs`). The dialog copies both.
 2. Have it send the person's email address, as the NameID or in a `mail` / `email` attribute,
    **sign its assertions**, and send groups if you map them (below).
 3. Give Servera the identity provider's metadata **URL** (or **Paste XML**). Servera reads it when
@@ -151,7 +151,7 @@ the provider sends it, a workspace and a role (viewer, member or admin):
 
 With SCIM the identity provider adds people to Servera and, more importantly, deactivates them the
 moment they leave, instead of at their next sign-in. **Turn On SCIM** in the provider's ⋯ menu shows
-the **base URL** (`https://<your panel>/api/v1/scim/v2/<provider id>`) and a **token**, once; give
+the **base URL** (`https://<your dashboard>/api/v1/scim/v2/<provider id>`) and a **token**, once; give
 both to the identity provider's provisioning settings (Okta: SCIM 2.0 with HTTP header
 authentication; Entra: Provisioning → Automatic, Tenant URL and Secret token).
 

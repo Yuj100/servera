@@ -336,10 +336,11 @@ keyboard hints are not.
 ### First run
 
 The installer prints a link that carries its token. It opens **Create Your Account**: name, email,
-password (with Show). Then the first screen is Add: "Put your first app online". Nothing asks for
-something the person cannot answer yet. What an installation should have (a copy of the backups
-elsewhere, a channel, the recovery kit) comes as rows of the one list, once there is something to
-lose.
+password (with Show). It is the one page with a picture behind it ([brand
+guide](../brand.md#the-entrance)); the other pages before signing in are their words alone. Then the
+first screen is Add: "Put your first app online". Nothing asks for something the person cannot
+answer yet. What an installation should have (a copy of the backups elsewhere, a channel, the
+recovery kit) comes as rows of the one list, once there is something to lose.
 
 ### Ship
 
@@ -359,74 +360,40 @@ Redeploy.
 
 ### Change
 
-A change is applied by **Deploy**. **Save for Later** keeps it: the service turns blue everywhere it
-appears until it is deployed. Review lists every change by service, with its running and its saved
-value, who made it and when, and **Put Back** for each. A value edited and put back is no change.
-Deploy makes them one change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with
-its note. **Discard** restores the running deployment's variables and settings and redeploys
-nothing; shared variables are not discarded from one service, since every service uses them ([ADR
-0018](../adr/0018-deployment-variable-snapshots.md)).
+A change is saved at once and applied by **Deploy**; until then the service is blue everywhere it
+appears. **Review** lists every change by service, with its running and its saved value, who made it
+and when, and **Put Back** for each. A value edited and put back is no change. Deploy makes them one
+change set ([ADR 0056](../adr/0056-change-sets.md)), listed in Activity with its note. **Discard All…**
+restores the running deployment's variables and settings and redeploys nothing; shared variables stay,
+since every service uses them ([ADR 0018](../adr/0018-deployment-variable-snapshots.md)).
 
 ### Domains
 
-A domain says whether it really works, in words, from a real DNS lookup and HTTPS check: **Live**
-(with the certificate's end date), **Waiting for certificate**, **Points to Railway**, **Behind
-Cloudflare proxy**, **No DNS record**. Anything short of Live is amber (red only when the check
-itself failed): the domain is not broken, only not here yet. **Set Up** opens, in place, what was
-found, the exact record to create (copyable), the Cloudflare note when it applies, and **Check
-Again**. The service Overview shows the same words beside each address, and **Open** prefers an
-address that works. ([guide](../guides/domains.md))
-
-When no Cloudflare token is configured, a domain whose nameservers are Cloudflare's says so ("Its
-DNS is on Cloudflare. Connect Cloudflare and Servera sets the record up for you"); any other custom
-domain asks the question instead.
+A domain says whether it really works, in words, from a real DNS lookup and HTTPS check: **Live**,
+**Waiting for certificate**, **Points to Railway**, **Behind Cloudflare proxy**, **No DNS record**.
+Anything short of Live is amber (red only when the check itself failed): the domain is not broken,
+only not here yet. **Set Up** opens, in place, what was found, the exact record to create (copyable),
+the way through Cloudflare when its DNS is there, and **Check Again**. The service's Overview says the
+same words beside each address that is not live. ([guide](../guides/domains.md))
 
 ### Database
 
-A database's **Data** tab is where its data is: a segmented control switches **Browse**, **Query**
-and **Health**, over the whole width of the window.
-Browse is a list on the left (tables by schema, or a key pattern for Redis) and a grid on the right:
-column names with their types, values in mono, NULL as a small italic word, numbers right-aligned. A
-row or key opens in a sheet inside the tab, reading first; **Edit** turns values into fields. Edits
-follow the change colour: the grid shows staged values in blue under a blue "N changes to apply" bar
-with **Discard** and **Apply**, as the map does for changes that wait for a deploy. Query is read-only until
-**Allow Writes**, which outlines the editor in blue. Health leads with findings in words (amber to
-act, red when something failed, a green check when all is well), each with its button, and the
-numbers come after. Binary values are described, never dumped. ([guide](../guides/databases.md))
+**Data** has a segmented control for **Browse**, **Query** and **Health**. A value is changed in its
+cell; a row or a key opens one step closer, as a page with every value in full. Changes are held in
+the pill the map has for its own ("3 changes", **Discard**, **Apply**). Query is read-only until
+**Allow Writes**, which outlines the editor in blue. Health leads with its findings, each with its
+button, and the numbers come after. ([guide](../guides/databases.md))
 
-Settings → Database lists a Postgres's **Extensions**: the installed ones first, then the rest under
-category chips and a search. One that loads at start says so in small grey text; until it is
-deployed it reads "Waiting for a deploy" in the change blue, and the service shows the change on the
-map and among its changes ("Extensions loaded at start"), like any other setting. Versions are
-not a setting: **Add** offers the newest PostgreSQL, and typing a version ("postgres 16") shows the
-earlier majors, each saying what it is for.
-
-**Version** sits above Extensions: four quiet lines (version, image, sorting, size with the free
-space) and **Rebuild…** beside the title. The dialog has the same shape as the switch: choice cards
-(version, then sorting, only when there is a choice), a numbered "What happens" list and the space
-it needs. While it runs, the four steps tick by in place; once switched, a blue card (the change
-colour: it is not settled until finished) says what was verified, with **Put Back** and **Finish**.
-A failed rebuild is one red line that ends with "The database runs as before."
+In Settings → Database, **Version** and **Extensions** are a row each. The version's opens a dialog
+with its choices and what happens, step by step, and the steps tick while it runs. After the switch the
+old data has a row of its own, with **Put Back…** and **Finish…**.
 
 ### Moving from Railway
 
-An imported project carries its move until the person finishes it: **Moving from Railway**, a
-floating sheet at the map's top left, for the environment in view. It
-folds into a pill ("Moving from Railway · 3 of 5"), remembered per project. Its steps are a vertical
-line of marks (done green with a check, the current one ringed, work in progress amber and pulsing,
-a failure red) and each is read from the real state, never ticked by hand: Services and settings,
-Copy the data (each database with what its copy verified, "12 tables, 3,401 rows, the same as on
-Railway"), Check the services, Switch traffic (each domain with its state; without a custom domain
-"Stop Railway and copy a last time", and left out when there is no data either), Remove the project
-on Railway (a link to Railway and **Finish**).
-
-**Switch…** opens one confirmation that shows everything before anything happens: the choice for
-Railway's apps (*Pause them*, recommended, or *Keep them running*, each saying what it costs), the
-steps in order, and every domain with its exact DNS change, or the record to create by hand. While
-it runs, the sheet lists its steps live; a failure says what happened and that everything was put
-back. After the switch, **Move Back** sits next to the result. The import's review step shows the
-same domain table before anything is created: where each domain points now, and how it will be
-switched. ([guide](../guides/import-from-railway.md#moving-from-railway-the-panel))
+Until the move is finished, a pill at the map's top left says how far it is ("Moving from Railway 3 of
+5") and opens into the steps, each read from the real state and never ticked by hand. **Switch…** shows
+everything that will happen before anything does, and **Move Back…** undoes it.
+([guide](../guides/import-from-railway.md#moving-from-railway-step-by-step))
 
 ### Delete
 
@@ -587,7 +554,7 @@ Everything uses one curve in (`.22, 1, .36, 1`) and one out (`.4, 0, 1, 1`). Red
 each an instant change; the words still change. The amber light of work moves only while there is
 work.
 
-**Waiting**: nothing for the first 200 ms. Then a page or the canvas shows the mark opening and
+**Waiting**: nothing for the first 200 ms. Then a page or the map shows the mark opening and
 closing its road ([brand guide](../brand.md)); a list on the web and the iPhone shows the shapes of
 its own rows, as many as last time. The Mac shows the mark everywhere. Bars, titles and tabs never
 wait.

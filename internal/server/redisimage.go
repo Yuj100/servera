@@ -382,23 +382,20 @@ func (s *Server) redisUpdateImage(w http.ResponseWriter, r *http.Request, t *dbT
 		s.fail(w, conflictError{errors.New("the database runs the current image")})
 		return
 	}
-	inst, err := s.store.GetInstance(r.Context(), t.sv.ID, t.env.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: info.UpdateImage}
-	// Servera's own command moves to the image's server and entrypoint: Valkey's bundle loads its
-	// modules through its own; Redis's official entrypoint drops to the redis user.
-	if redisManagedRe.MatchString(cfg.Deploy.StartCommand) {
-		to := "exec bundle-docker-entrypoint.sh valkey-server "
-		if info.Server == "redis" {
-			to = "exec docker-entrypoint.sh redis-server "
+	_, err = s.store.ChangeInstanceConfig(r.Context(), t.sv.ID, t.env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: info.UpdateImage}
+		// Servera's own command moves to the image's server and entrypoint: Valkey's bundle loads its
+		// modules through its own; Redis's official entrypoint drops to the redis user.
+		if redisManagedRe.MatchString(cfg.Deploy.StartCommand) {
+			to := "exec bundle-docker-entrypoint.sh valkey-server "
+			if info.Server == "redis" {
+				to = "exec docker-entrypoint.sh redis-server "
+			}
+			cfg.Deploy.StartCommand = redisManagedRe.ReplaceAllString(cfg.Deploy.StartCommand, to)
 		}
-		cfg.Deploy.StartCommand = redisManagedRe.ReplaceAllString(cfg.Deploy.StartCommand, to)
-	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), t.sv.ID, t.env.ID, cfg); err != nil {
+		return nil
+	})
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

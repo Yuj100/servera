@@ -52,7 +52,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 		"redis":    {},
 	}[req.Engine]
 	if env == nil {
-		return nil, fmt.Errorf("restore drills are not supported for %q", req.Engine)
+		return nil, fmt.Errorf("test restores are not supported for %q", req.Engine)
 	}
 	if err := r.ensureImage(ctx, req.Image); err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 			code, err = r.execIn(ctx, name, []string{"sh", "-c", cmd}, nil, &out, &errb)
 		}
 		if err == nil && code != 0 {
-			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(lastLines(errb.String()+out.String(), 5)))
+			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(lastLines(toolError(errb.String()+out.String()), 5)))
 		}
 		return strings.TrimSpace(out.String()), err
 	}
@@ -105,7 +105,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 			break
 		}
 		if time.Now().After(deadline) {
-			return nil, errors.New("the drill database did not start within 3 minutes")
+			return nil, errors.New("the database it was restored into did not start within 3 minutes")
 		}
 		select {
 		case <-ctx.Done():
@@ -123,7 +123,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	restore := map[string]string{
 		"postgres": `PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h 127.0.0.1 -U drill -d drill --no-owner --no-privileges --single-transaction --exit-on-error`,
 		"mysql":    mysqlTools + `gunzip | ` + mysqlStripGTID + ` | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root`,
-		"mongo":    `mongorestore --quiet --archive --gzip -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`,
+		"mongo":    `mongorestore --archive --gzip -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`,
 		"redis":    `cat > /tmp/drill.rdb`,
 	}[req.Engine]
 	if _, err := run(restore, f); err != nil {

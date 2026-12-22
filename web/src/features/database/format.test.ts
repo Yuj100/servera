@@ -45,7 +45,7 @@ test('begins a sentence with a capital, and a name as it is written', () => {
 })
 
 test('says what a statement did', () => {
-  expect(['INSERT 0 3', 'UPDATE 1', 'DELETE 0', '2 rows affected', 'CREATE TABLE', 'DROP MATERIALIZED VIEW', 'VACUUM', 'OK', undefined].map(statusWords)).toEqual([
+  expect(['INSERT 0 3', 'UPDATE 1', 'DELETE 0', '2 rows affected', 'CREATE TABLE', 'DROP MATERIALIZED VIEW', 'VACUUM', 'OK', undefined].map((s) => statusWords(s))).toEqual([
     '3 rows added',
     '1 row changed',
     '0 rows deleted',
@@ -56,4 +56,13 @@ test('says what a statement did', () => {
     'Done',
     'Done',
   ])
+})
+
+test('says what a MySQL statement did, which answers with rows whatever it was', () => {
+  const did = (asked: string, status = '0 rows affected') => statusWords(status, asked)
+  expect(did('update notes set done = 1', '4,096 rows affected')).toBe('4,096 rows changed')
+  expect(did('create table notes (id int)')).toBe('Table created')
+  expect(did('CREATE UNIQUE INDEX n ON notes (id)')).toBe('Index created')
+  expect(did('drop view open_notes')).toBe('View dropped')
+  expect(did('delete from notes where false')).toBe('0 rows changed')
 })

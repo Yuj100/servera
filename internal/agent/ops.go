@@ -42,7 +42,7 @@ func (r *Runtime) StreamLogs(ctx context.Context, req protocol.LogsRequest, send
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	tail := "200"
 	if req.Tail > 0 {
@@ -233,12 +233,18 @@ func dumpCommand(engine string) ([]string, error) {
 		// fails must fail the backup, not leave a short file.
 		return []string{"bash", "-c", mysqlDumpScript}, nil
 	case "mongo":
-		return []string{"sh", "-c", `mongodump --quiet --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
+		return []string{"sh", "-c", `mongodump --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
 	case "redis":
-		return []string{"sh", "-c", `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --rdb /tmp/servera-dump.rdb >/dev/null 2>&1 || REDISCLI_AUTH="$REDIS_PASSWORD" valkey-cli --rdb /tmp/servera-dump.rdb >/dev/null; cat /tmp/servera-dump.rdb; rm -f /tmp/servera-dump.rdb`}, nil
+		return []string{"sh", "-c", redisDumpScript}, nil
 	}
 	return nil, fmt.Errorf("backups are not supported for %q", engine)
 }
+
+// redisDumpScript has the server write its data to a file first. One that is cut short, as when the
+// disk is full, must fail the backup, not be taken for it.
+const redisDumpScript = `f=/tmp/servera-dump.rdb; cli=` + dbengine.RedisClient + `
+said=$(REDISCLI_AUTH="$REDIS_PASSWORD" "$cli" --rdb "$f" 2>&1) && cat "$f" || { echo "$said" | tail -n 1 >&2; rm -f "$f"; exit 1; }
+rm -f "$f"`
 
 // mysqlDumpScript dumps every database of a MySQL or MariaDB server but the system schemas, with
 // their routines, triggers and events, gzipped on stdout.
@@ -278,7 +284,7 @@ func restoreCommand(engine string) ([]string, error) {
 	case "mysql":
 		return []string{"sh", "-c", mysqlTools + `gunzip | ` + mysqlStripGTID + ` | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root`}, nil
 	case "mongo":
-		return []string{"sh", "-c", `mongorestore --quiet --archive --gzip --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
+		return []string{"sh", "-c", `mongorestore --archive --gzip --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
 	}
 	return nil, fmt.Errorf("one-click restore is not supported for %q yet", engine)
 }
@@ -295,7 +301,7 @@ func (r *Runtime) Backup(ctx context.Context, backupDir string, req protocol.Bac
 	res, err := writeBackupFile(backupDir, req.Target, func(w io.Writer) error {
 		code, err := r.execIn(ctx, req.Container, cmd, nil, w, &stderr)
 		if err == nil && code != 0 {
-			err = fmt.Errorf("dump exited with code %d: %s", code, strings.TrimSpace(stderr.String()))
+			err = fmt.Errorf("dump exited with code %d: %s", code, toolError(stderr.String()))
 		}
 		return err
 	})
@@ -380,7 +386,7 @@ func (r *Runtime) Restore(ctx context.Context, backupDir string, req protocol.Re
 		return err
 	}
 	if code != 0 {
-		return fmt.Errorf("restore exited with code %d: %s", code, strings.TrimSpace(stderr.String()))
+		return fmt.Errorf("restore exited with code %d: %s", code, toolError(stderr.String()))
 	}
 	return nil
 }
@@ -653,7 +659,7 @@ counts "$s" "$t"
 // collection it brings, the admin database's users too), then counts the documents of every
 // collection on both sides.
 const mongoImportScript = `set -e -o pipefail
-mongodump --quiet --archive --uri "$SOURCE_URL" | mongorestore --quiet --archive --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
+mongodump --archive --uri "$SOURCE_URL" | mongorestore --archive --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
 counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }
 js='db.getMongo().getDBNames().filter(function (d) { return ["admin", "local", "config"].indexOf(d) < 0 }).forEach(function (d) { var x = db.getSiblingDB(d); x.getCollectionNames().filter(function (c) { return c.indexOf("system.") !== 0 }).forEach(function (c) { print(d + "." + c + "\t" + x.getCollection(c).countDocuments({})) }) })'
 src=$(mktemp); tgt=$(mktemp)
@@ -677,6 +683,10 @@ trap restore EXIT
 # Valkey reads a newer Redis's RDB with the check relaxed; Redis copies from the same series and
 # has no such setting.
 c config set rdb-version-check relaxed >/dev/null 2>&1 || true
+# A replica goes on trying to reach a source that is not there: ask it first.
+src() { if [ -n "$SOURCE_PASSWORD" ]; then set -- --user "${SOURCE_USER:-default}" --pass "$SOURCE_PASSWORD" "$@"; fi; "$cli" --no-auth-warning -h "$SOURCE_HOST" -p "$SOURCE_PORT" "$@"; }
+said=$(src ping 2>&1 || true)
+case "$said" in *PONG*|*NOPERM*) ;; *) echo "$said" | head -n 1 >&2; exit 1 ;; esac
 [ -n "$SOURCE_USER" ] && [ "$SOURCE_USER" != default ] && c config set masteruser "$SOURCE_USER" >/dev/null
 c config set masterauth "$SOURCE_PASSWORD" >/dev/null
 c replicaof "$SOURCE_HOST" "$SOURCE_PORT" >/dev/null
@@ -691,8 +701,8 @@ done
 c replicaof no one >/dev/null
 c bgrewriteaof >/dev/null 2>&1 || true
 # Verification: the number of keys on both sides (a source still in use keeps changing).
-src=$("$cli" --no-auth-warning -h "$SOURCE_HOST" -p "$SOURCE_PORT" --user "${SOURCE_USER:-default}" --pass "$SOURCE_PASSWORD" dbsize 2>/dev/null || echo -1)
-printf 'count\tkeys\t%s\t%s\n' "$src" "$(c dbsize)"
+there=$(src dbsize 2>/dev/null || echo -1)
+printf 'count\tkeys\t%s\t%s\n' "$there" "$(c dbsize)"
 `
 
 // ImportDB copies a database from req.SourceURL into the container. The source URL is
@@ -735,7 +745,7 @@ func (r *Runtime) ImportDB(ctx context.Context, req protocol.ImportDBRequest) (*
 		return nil, err
 	}
 	if insp.ExitCode != 0 {
-		msg := importError(stderr.String())
+		msg := importError(toolError(stderr.String()))
 		if len(msg) > 2000 {
 			msg = msg[len(msg)-2000:]
 		}
@@ -748,6 +758,21 @@ func (r *Runtime) ImportDB(ctx context.Context, req protocol.ImportDBRequest) (*
 		return nil, errors.New(redactURL(msg))
 	}
 	return &protocol.ImportDBResult{Counts: parseImportCounts(stdout.String()), Warnings: parseImportWarnings(stdout.String())}, nil
+}
+
+// mongoLine is a line of MongoDB's tools: they log every collection they read or write, and why they
+// failed in one of them.
+var mongoLine = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\S+\s+(?:Failed: |(error connecting to host: ))(.*)$`)
+
+// toolError is what a database's tool printed when it failed, without the log around it. Of two in a
+// pipe the first to fail is the reason, and the other one only heard of it.
+func toolError(stderr string) string {
+	for line := range strings.Lines(stderr) {
+		if m := mongoLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			return m[1] + m[2]
+		}
+	}
+	return strings.TrimSpace(stderr)
 }
 
 // importError keeps what explains a failed import: PostgreSQL's notices and their details

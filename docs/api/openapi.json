@@ -16720,6 +16720,10 @@
             "format": "double",
             "type": "number"
           },
+          "cronSchedule": {
+            "description": "An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time.",
+            "type": "string"
+          },
           "deploy": {
             "type": "boolean"
           },

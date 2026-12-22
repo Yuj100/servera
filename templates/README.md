@@ -185,7 +185,7 @@ belong to their owners and only name the app a template deploys.
 4. Run it end to end on the local stack (`make dev`): `scripts/stacks-test.sh <key>` creates it,
    waits for every service to go live and requests the app on its domain. CI runs the same on your
    pull request, and the whole catalog every night.
-5. Add a line to the template list in [new-project.md](../docs/guides/new-project.md) and to
+5. Add how one signs in first to [template-sign-in.md](../docs/guides/template-sign-in.md), a line to
    `CHANGELOG.md`, and the mark's source as a row of its own in the table above (one row per
    template, so two pull requests that add templates never edit the same line).
 

@@ -119,7 +119,7 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
 - Multi-node: a WireGuard mesh (`servera0`, `10.127.0.N`) between nodes; each environment network gets a
   routable /24 from its node's `10.(128+N).0.0/16`; a firewall chain admits mesh traffic into an
   environment only from the same environment on other nodes; per-node TCP proxies give remote services
-  their private names. See [ADR 0011](../adr/0011-multi-node.md) and the [multi-node guide](../guides/multi-node.md).
+  their private names. See [ADR 0011](../adr/0011-multi-node.md) and [Several servers](../guides/servers.md).
 
 ## Durability
 

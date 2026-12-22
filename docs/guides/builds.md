@@ -1,6 +1,6 @@
 # Builds
 
-Servera builds every Git or uploaded (`servera up`) source on the node that runs it, with BuildKit
+Servera builds every Git or uploaded (`servera up`) source on the server that runs it, with BuildKit
 ([ADR 0006](../adr/0006-builds.md)):
 
 - **Railpack** (zero-config) when there is no Dockerfile: it detects Node, Python, Go, PHP, Ruby,
@@ -95,7 +95,7 @@ full one.
 
 ## Symlinks
 
-Symlinks in the source that point outside it (for example to `/etc/...` on the build node) are
+Symlinks in the source that point outside it (for example to `/etc/...` on the server that builds) are
 removed before the build, and each one is named in the build log. Symlinks inside the source, and
 absolute links to paths that exist only in the image (such as `/app/node_modules/.bin/...`), are
 kept.

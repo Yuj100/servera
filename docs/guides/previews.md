@@ -116,7 +116,7 @@ Settings → Environments → **Each preview** → **Sleep after** changes it: 1
 - **Wake Up** on the service's Overview, or a new deployment, wakes it too.
 - Databases, workers and cron jobs never sleep: nothing reaches them through a domain to wake them.
   Calls from another service over the private network do not wake a sleeping app either.
-- The canvas shows a sleeping app as **Asleep**.
+- The map shows a sleeping app as **Asleep**.
 
 See [ADR 0066](../adr/0066-sleeping-previews.md).
 

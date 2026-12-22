@@ -3,11 +3,16 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { MarkLoader } from '@/app/Logo'
+import { Page } from '@/components/Page'
+import { arrive } from '@/features/add/arrive'
+import { OnlyLooking } from '@/features/add/OnlyLooking'
+import { useMayAdd } from '@/features/add/useMayAdd'
 import { changesPill } from '@/features/project/changesPill'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { pluralize } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { keys, useProject } from '@/lib/queries'
@@ -28,12 +33,22 @@ import { answers, linkIn, typedOnly, unanswered } from './values'
 const MAX = 256 * 1024
 const IMPORT = ['compose-import']
 
+export function ComposeImportPage() {
+  const { project } = useSearch({ strict: false }) as { project?: string }
+  if (useMayAdd(project)) return <Import projectId={project} />
+  return (
+    <Page width="wide">
+      <h1 className="sr-only">Compose File</h1>
+      <OnlyLooking project={!!project} />
+    </Page>
+  )
+}
+
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
  * dropped anywhere, or fetched when it is only a link; nothing is created until Import.
  */
-export function ComposeImportPage() {
-  const { project: projectId } = useSearch({ strict: false }) as { project?: string }
+function Import({ projectId }: { projectId?: string }) {
   const project = useProject(projectId ?? '')
   const { current: workspace } = useWorkspace()
   const navigate = useNavigate()
@@ -107,6 +122,7 @@ export function ComposeImportPage() {
   if (preview.data && preview.data !== plan && content.trim() && !importing) setPlan(preview.data)
   if (!content.trim() && plan) setPlan(undefined)
 
+  const came = useRef(false)
   const replace = (text: string, from?: string) => {
     hurry.current = true
     setPlan(undefined)
@@ -114,6 +130,7 @@ export function ComposeImportPage() {
     setChoices({})
     setAsked(false)
     setContent(text)
+    came.current = true
     if (narrow && text.trim()) setView('map')
   }
   const take = (f: File | undefined) => {
@@ -150,6 +167,17 @@ export function ComposeImportPage() {
     return () => clearTimeout(t)
   }, [awaited])
 
+  // The button a file was asked for with leaves as it comes: the keyboard goes on at what the file
+  // becomes, or at what is wrong with it.
+  const line = problem?.line
+  useEffect(() => {
+    if (!came.current || !(plan || trouble)) return
+    came.current = false
+    if (document.activeElement !== document.body) return
+    if (!trouble) document.getElementById('plan')?.focus({ preventScroll: true })
+    else if (!window.matchMedia('(pointer: coarse)').matches) showLine(editor.current, line ?? 1)
+  }, [plan, trouble, line])
+
   const toLine = (line: number) => {
     setView('file')
     requestAnimationFrame(() => showLine(editor.current, line))
@@ -174,6 +202,8 @@ export function ComposeImportPage() {
   // ---- importing --------------------------------------------------------------------------------
 
   const called = useMemo(() => (plan ? projectName(plan.content, origin, plan.plan) : ''), [plan, origin])
+  /** Whether the page is still open. */
+  const here = () => history.location.state.__TSR_key === visit
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
@@ -197,6 +227,7 @@ export function ComposeImportPage() {
     // The pill says a failure itself.
     meta: { silent: true },
     onError: (err) => {
+      if (!here()) toast.error(`The Compose file was not imported: ${whyNot(err)}`)
       if (!isGone(err)) return
       // One made here is made anew by the next try.
       made.current = undefined
@@ -209,14 +240,13 @@ export function ComposeImportPage() {
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
       // Under way until the project is there, so that nothing is pressed again.
-      return navigate({ to: '/projects/$projectId', params: { projectId: id } })
+      return arrive(here(), made.current?.name ?? pluralize(services.length, 'service'), () => navigate({ to: '/projects/$projectId', params: { projectId: id } }))
     },
   })
   // That a given project is gone is said with the file already.
   const failed = run.error && !(projectId && isGone(run.error)) ? whyNot(run.error) : undefined
-  const allowed = workspace?.role !== 'viewer'
   const press = () => {
-    if (!allowed || services.length === 0 || run.isPending) return
+    if (services.length === 0 || run.isPending) return
     if (problem) return
     const first = unanswered(variables, typed)[0]
     if (!first) return run.mutate()
@@ -252,35 +282,31 @@ export function ComposeImportPage() {
     }
   }, [])
 
-  const pill =
-    services.length > 0 &&
-    (allowed ? (
-      <ImportPill
-        project={
-          projectId ? (
-            <ProjectName>{project.data?.project.name}</ProjectName>
-          ) : (
-            <label className="-mr-1.5 flex min-w-0 items-center gap-1 text-fg-muted">
-              Project
-              <input
-                value={name ?? called}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && press()}
-                placeholder={called}
-                autoComplete="off"
-                spellCheck={false}
-                className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 pb-0.5 font-medium text-ellipsis text-fg outline-none transition-[background-color,box-shadow] placeholder:text-fg-subtle hover:bg-surface-2 focus:shadow-[inset_0_0_0_1.5px_var(--fg)]"
-              />
-            </label>
-          )
-        }
-        count={services.length}
-        run={{ isPending: run.isPending, error: failed, reset: run.reset }}
-        onImport={trouble ? undefined : press}
-      />
-    ) : (
-      <p className={cn(changesPill, 'min-h-11 w-max pr-5 text-fg-muted')}>Viewers cannot import</p>
-    ))
+  const pill = services.length > 0 && (
+    <ImportPill
+      project={
+        projectId ? (
+          <ProjectName>{project.data?.project.name}</ProjectName>
+        ) : (
+          <label className="-mr-1.5 flex min-w-0 items-center gap-1 text-fg-muted">
+            Project
+            <input
+              value={name ?? called}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && press()}
+              placeholder={called}
+              autoComplete="off"
+              spellCheck={false}
+              className="field-sizing-content h-8 max-w-48 min-w-12 rounded-control px-2 pb-0.5 font-medium text-ellipsis text-fg outline-none transition-[background-color,box-shadow] placeholder:text-fg-subtle hover:bg-surface-2 focus:shadow-[inset_0_0_0_1.5px_var(--fg)]"
+            />
+          </label>
+        )
+      }
+      count={services.length}
+      run={{ isPending: run.isPending, error: failed, reset: run.reset }}
+      onImport={trouble ? undefined : press}
+    />
+  )
 
   return (
     <div
@@ -368,7 +394,7 @@ export function ComposeImportPage() {
       </div>
 
       {begun && (!narrow || view === 'map') && (
-        <section id="plan" aria-label="What the file becomes" tabIndex={-1} className="min-h-0 min-w-0 flex-1 animate-fade-in outline-none md:absolute md:inset-y-0 md:right-0 md:left-[calc(var(--file)+16px)]">
+        <section id="plan" aria-label={`What the file becomes${services.length > 0 ? `: ${pluralize(services.length, 'service')}` : ''}`} tabIndex={-1} className="min-h-0 min-w-0 flex-1 animate-fade-in outline-none md:absolute md:inset-y-0 md:right-0 md:left-[calc(var(--file)+16px)]">
           <div className={cn('h-full transition-opacity duration-surface', trouble && 'pointer-events-none opacity-40')} inert={trouble}>
             <PlanMap preview={plan} onOpen={setOpen} />
           </div>

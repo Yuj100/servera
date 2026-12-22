@@ -131,7 +131,7 @@ watching, not the service.
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
-([multi-node guide](multi-node.md)).
+([Several servers](servers.md)).
 
 ## Services, databases, domains, volumes
 

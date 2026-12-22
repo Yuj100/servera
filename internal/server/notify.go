@@ -336,6 +336,8 @@ type platformMonitor struct {
 	memoryHigh  map[uuid.UUID]int // consecutive checks above 95%
 	memoryOK    map[uuid.UUID]int
 	offlineSeen map[uuid.UUID]time.Time
+	storageAway time.Time       // since when the storage of the buckets does not answer; zero while it does
+	bucketsGone map[string]bool // the buckets it no longer has, by its own ids
 }
 
 func newPlatformMonitor() *platformMonitor {
@@ -359,6 +361,7 @@ func (s *Server) runPlatformMonitor(ctx context.Context) {
 			return
 		case <-tick.C:
 			s.checkPlatform(ctx)
+			s.checkBuckets(ctx)
 		}
 	}
 }

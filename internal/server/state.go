@@ -13,7 +13,7 @@ import (
 // How a service is, decided here and nowhere else (ADR 0101). The API sends it wherever a service
 // appears, and every screen only puts it into words.
 type ServiceState struct {
-	Is string `json:"is" enum:"none,online,scheduled,idle,asleep,down,stopped,unknown" description:"How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server does not answer."`
+	Is string `json:"is" enum:"none,online,scheduled,idle,asleep,down,stopped,unknown" description:"How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server, or a bucket's storage, does not answer."`
 	// Doing is what a newer deployment on its way is at; it is shown before Is.
 	Doing string `json:"doing,omitempty" enum:"waiting,moving,queued,building,deploying" description:"What a newer deployment is doing, if one is on its way."`
 	// LastFailed: the newest deployment failed and the one before it still serves.
@@ -36,7 +36,7 @@ const (
 // stateInput is what the state follows from.
 type stateInput struct {
 	live    bool             // a deployment serves
-	lost    bool             // the server it runs on does not answer: nobody can say
+	lost    bool             // the server it runs on, or a bucket's storage, does not answer: nobody can say
 	settled DeploymentStatus // the newest deployment, or the one that ended last when none serves; not skipped, not cancelled
 	held    bool             // that one was held back (ADR 0105)
 	doing   DeploymentStatus // the newest deployment on its way
@@ -119,9 +119,10 @@ type instanceState struct {
 // a project given.
 func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]instanceState, error) {
 	idle, lost := s.idleFunctions(uuid.Nil), s.lostNodes()
+	storageAway, gone := s.bucketTrouble()
 	rows, err := s.store.db.Query(ctx, `SELECT sv.project_id, i.service_id, i.environment_id,
 		EXISTS (SELECT 1 FROM previews p WHERE p.environment_id = i.environment_id),
-		sv.kind = 'bucket' OR live.id IS NOT NULL, live.node_id,
+		coalesce(live.id IS NOT NULL OR bucket.id IS NOT NULL, false), live.node_id, bucket.id,
 		coalesce(settled.status, ''), coalesce(settled.held, false), coalesce(settled.status_detail, ''), coalesce(settled.finished_at, settled.updated_at), coalesce(doing.status, ''),
 		coalesce(doing.image, false),
 		coalesce(live.cron, false), i.asleep_at IS NOT NULL,
@@ -129,6 +130,9 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		FROM service_instances i
 		JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
 		JOIN environments e ON e.id = i.environment_id AND e.deleted_at IS NULL
+		-- Nothing of a bucket runs: it is there once the storage made it.
+		LEFT JOIN LATERAL (SELECT garage_bucket_id AS id FROM bucket_instances b
+			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.revoked_at IS NULL) bucket ON sv.kind = 'bucket'
 		-- On a schedule once one is deployed, not when it is only saved.
 		LEFT JOIN LATERAL (SELECT id, node_id, coalesce(config->'deploy'->>'cronSchedule', '') <> '' AS cron FROM deployments d
 			WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'
@@ -155,11 +159,15 @@ func (s *Server) instanceStates(ctx context.Context, project *uuid.UUID) ([]inst
 		var reason string
 		var ended *time.Time
 		var node *uuid.UUID
-		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &in.settled, &in.held, &reason, &ended, &in.doing,
+		var bucket *string
+		if err := r.Scan(&n.ProjectID, &n.ServiceID, &n.EnvironmentID, &n.Preview, &in.live, &node, &bucket, &in.settled, &in.held, &reason, &ended, &in.doing,
 			&in.image, &in.cron, &in.asleep, &n.DeploymentID, &n.Trigger, &n.At, &n.node); err != nil {
 			return n, err
 		}
-		in.lost = node != nil && lost[*node]
+		in.lost = node != nil && lost[*node] || bucket != nil && storageAway
+		if bucket != nil && gone[*bucket] {
+			in.live, in.settled, reason, ended = false, StatusCrashed, "The storage no longer has this bucket", nil
+		}
 		in.idle = idle[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]
 		n.State = serviceState(in)
 		if n.State.LastFailed || n.State.Is == isDown {

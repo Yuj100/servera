@@ -159,6 +159,14 @@ func (g *garageClient) ensureLayout(ctx context.Context) error {
 	return nil
 }
 
+// newLayout looks again whether the storage has its role: its disk may be another one now.
+func (g *garageClient) newLayout(ctx context.Context) error {
+	g.layoutMu.Lock()
+	g.layoutOK = false
+	g.layoutMu.Unlock()
+	return g.ensureLayout(ctx)
+}
+
 func (g *garageClient) createBucket(ctx context.Context, name string) (string, error) {
 	var b garageBucket
 	err := g.call(ctx, http.MethodPost, "/v2/CreateBucket", nil, map[string]string{"globalAlias": name}, &b)
@@ -195,6 +203,19 @@ func (g *garageClient) bucketInfo(ctx context.Context, id string) (garageBucket,
 	var b garageBucket
 	err := g.call(ctx, http.MethodGet, "/v2/GetBucketInfo", url.Values{"id": {id}}, nil, &b)
 	return b, err
+}
+
+// buckets are the ids of all buckets the storage has.
+func (g *garageClient) buckets(ctx context.Context) (map[string]bool, error) {
+	var list []garageBucket
+	if err := g.call(ctx, http.MethodGet, "/v2/ListBuckets", nil, nil, &list); err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(list))
+	for _, b := range list {
+		out[b.ID] = true
+	}
+	return out, nil
 }
 
 func (g *garageClient) deleteBucket(ctx context.Context, id string) error {
@@ -547,6 +568,63 @@ func (s *Server) purgeBucket(ctx context.Context, name, id string) error {
 		return listErr
 	}
 	return s.garage.deleteBucket(ctx, id)
+}
+
+// checkBuckets asks the storage which buckets it has: one it does not have is down, and while it does not
+// answer nobody can say how any of them is (instanceStates).
+func (s *Server) checkBuckets(ctx context.Context) {
+	if !s.storageEnabled() {
+		return
+	}
+	// Before the storage is asked: one that is created meanwhile is not taken for lost.
+	rows, err := s.store.db.Query(ctx, `SELECT garage_bucket_id FROM bucket_instances WHERE revoked_at IS NULL`)
+	if err != nil {
+		return
+	}
+	known, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return
+	}
+	ask, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var has map[string]bool
+	if len(known) > 0 {
+		has, err = s.garage.buckets(ask)
+		// A storage on a new disk refuses everything until it has its role: then it says what it lost.
+		if no := (garageError{}); errors.As(err, &no) && s.garage.newLayout(ask) == nil {
+			has, err = s.garage.buckets(ask)
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	pm := s.platform
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	if err != nil {
+		if pm.storageAway.IsZero() {
+			s.log.Warn("buckets: the storage does not answer", "err", err)
+			pm.storageAway = time.Now()
+		}
+		return
+	}
+	pm.storageAway, pm.bucketsGone = time.Time{}, map[string]bool{}
+	for _, id := range known {
+		if !has[id] {
+			pm.bucketsGone[id] = true
+		}
+	}
+}
+
+// bucketTrouble says whether the storage has not answered for lostAfter, and which buckets it lost.
+func (s *Server) bucketTrouble() (away bool, gone map[string]bool) {
+	if s.platform == nil {
+		return false, nil
+	}
+	s.platform.mu.Lock()
+	defer s.platform.mu.Unlock()
+	since := s.platform.storageAway
+	return !since.IsZero() && time.Since(since) >= lostAfter, s.platform.bucketsGone
 }
 
 func (s *Server) runBucketJanitor(ctx context.Context) {

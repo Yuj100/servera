@@ -7890,7 +7890,7 @@ export interface components {
              */
             doing?: "waiting" | "moving" | "queued" | "building" | "deploying";
             /**
-             * @description How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server does not answer.
+             * @description How the service is: online, scheduled (a cron job), idle (a function with nothing running), asleep (a preview nobody asked for in a while), down, stopped, none when it was never deployed, or unknown while its server, or a bucket's storage, does not answer.
              * @enum {string}
              */
             is: "none" | "online" | "scheduled" | "idle" | "asleep" | "down" | "stopped" | "unknown";

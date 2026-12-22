@@ -98,6 +98,10 @@ name, keeping the others).
   creates it again with the same name and a new key, brings its objects back and redeploys the services
   that use it. Without a backup, **Create Again** does the same with an empty one.
 
+- **The storage does not answer**: its buckets say **Cannot reach**, on the map and in the list. They are in
+  the container `servera-storage` on the server Servera itself runs on; `docker logs servera-storage` there
+  says why. What is in them is not lost by that.
+
 After losing a server, restore the control plane first ([disaster recovery](disaster-recovery.md)): its
 buckets then restore from their backups.
 

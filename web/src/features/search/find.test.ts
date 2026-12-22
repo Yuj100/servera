@@ -114,6 +114,13 @@ describe('things', () => {
     expect(first('fsn', home).href).toBe('/servers/n1')
   })
 
+  test('say which workspace they are in when that is another one', () => {
+    const second: World = { ...home, projects: [shop, analytics, project('site', [], { workspaceId: 'w2' })], workspaces: [...home.workspaces, { id: 'w2', name: 'Northwind', slug: 'northwind' }] as World['workspaces'] }
+    expect(top('site', second)).toEqual(['site · Northwind'])
+    expect(top('storefront', second)).toEqual(['storefront'])
+    expect(top('acme storefront', second)).toEqual(['storefront'])
+  })
+
   test('are found by what they are and by their repository', () => {
     expect(top('sql', home)).toEqual(['postgres · storefront'])
     expect(top('function', home)).toEqual(['ingest · analytics'])

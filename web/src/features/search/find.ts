@@ -76,11 +76,12 @@ function things(w: World) {
     const env = open ? w.env : undefined
     // Grey says where something is, when that is not here.
     const place = open ? { within: p.name } : { where: p.name }
+    const workspace = w.workspaces.find((ws) => ws.id === p.workspaceId)?.name
     lines.push({
       id: `project:${p.id}`,
       name: p.name,
       words: 'project',
-      where: w.workspaces.length > 1 ? w.workspaces.find((ws) => ws.id === p.workspaceId)?.name : undefined,
+      ...(p.workspaceId === w.workspaceId ? { within: workspace } : { where: workspace }),
       icon: p.logo ? { logo: p.logo } : { glyph: 'project' },
       href: projectAddress(p.id),
       near: THING + (open ? 0 : seen(w, 'project', p.id)),

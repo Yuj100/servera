@@ -19,7 +19,7 @@ export function MenuLink({ href, newTab, icon, children }: { href: string; newTa
     <div role="presentation" onClick={follow}>
       <DM.Item asChild>
         <a href={href} {...(newTab && { target: '_blank', rel: 'noreferrer' })} className={cn(menuRow, 'text-fg data-[highlighted]:bg-surface-3')}>
-          {icon && <span className="text-fg-muted [&>svg]:size-4">{icon}</span>}
+          {icon && <span className="shrink-0 text-fg-muted [&>svg]:size-4">{icon}</span>}
           {children}
         </a>
       </DM.Item>

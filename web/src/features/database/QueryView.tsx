@@ -18,6 +18,7 @@ import { keys, useCreateBackup } from '@/lib/queries'
 import type { DatabaseEngine, DBResultSet, DBTable, MongoDocument } from '@/lib/types'
 import type { Catalog } from './catalog'
 import { kindOfValues, naturalWidth } from './columns'
+import { CUT, cutIn } from './copy'
 import { Over } from './DataFrame'
 import { DataGrid } from './DataGrid'
 import { DocumentPage } from './DocumentPage'
@@ -215,7 +216,7 @@ export function QueryView({
                 label="Download as CSV"
                 onClick={() => {
                   saveFile(new Blob([toCSV(set.columns, set.rows)], { type: 'text/csv' }), 'result.csv')
-                  if (set.cut.length > 0) toast('Values of more than 2,000 characters are cut in this file')
+                  if (set.cut.length > 0) toast(`File downloaded: ${CUT}`)
                 }}
               >
                 <Download className="size-[18px]" />
@@ -368,12 +369,12 @@ function Rows({ set }: { set: DBResultSet }) {
     if (spot.to !== undefined) {
       const [from, to] = spanOf(spot)
       const some = rows.slice(from, to + 1)
-      return void copyText(toSheet(set.columns, some.map((r) => r.cells)), pluralize(some.length, 'row'))
+      return void copyText(toSheet(set.columns, some.map((r) => r.cells)), pluralize(some.length, 'row'), cutIn(some.some((r) => r.cut)))
     }
     const v = rows[spot.row]?.cells[spot.col]
-    if (v != null) void copyText(v, 'Value')
+    if (v != null) void copyText(v, 'Value', cutIn(rows[spot.row].cut?.has(spot.col)))
   }
-  const asJSON = (r: GridRow | undefined) => r && void copyText(toJSON(columns, r.cells), 'Row')
+  const asJSON = (r: GridRow | undefined) => r && void copyText(toJSON(columns, r.cells), 'Row', cutIn(!!r.cut))
   return (
     <>
       <DataGrid

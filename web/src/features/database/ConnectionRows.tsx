@@ -15,6 +15,7 @@ import { usePutPooling, useServiceConfig, useVariables } from '@/lib/queries'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import { aroundPassword, isKnown, privateHost, waysTo, type Way } from './connection'
+import { Joints } from './Joints'
 
 /** Where the database is reached; behind it everything a client asks for, ready to copy. */
 export function ConnectionRow({ ctx }: { ctx: ServiceContext }) {
@@ -90,8 +91,6 @@ function Ways({ ctx }: { ctx: ServiceContext }) {
 
 /** One thing a client asks for, and its copy. */
 function Fact({ name, text, shown = text, children }: { name: string; text: string; shown?: string; children?: ReactNode }) {
-  // Where a line is too short, an address breaks before its host, a reference before its name.
-  const before = shown.slice(0, shown.startsWith('${') ? shown.lastIndexOf('.') : shown.lastIndexOf('@') + 1)
   return (
     <Line
       name={name}
@@ -103,13 +102,8 @@ function Fact({ name, text, shown = text, children }: { name: string; text: stri
       }
     >
       <span className="font-mono text-caption wrap-anywhere text-fg">
-        {before && (
-          <>
-            {before}
-            <wbr />
-          </>
-        )}
-        {shown.slice(before.length)}
+        {/* Where the line is too short, an address breaks before its host and its port, a reference before its name. */}
+        <Joints text={shown} at={shown.startsWith('${') ? /(?=\.[^.]*$)/ : /(?<=@)|(?=:\d+\/)/} />
       </span>
     </Line>
   )

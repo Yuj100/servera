@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Brush, Copy, SquareTerminal, Table2 } from 'lucide-react'
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Closer } from '@/components/Closer'
 import { Page } from '@/components/Page'
@@ -20,6 +20,7 @@ import { Over } from './DataFrame'
 import { DataGrid } from './DataGrid'
 import { spanOf, type GridHandle, type GridRow, type Spot } from './grid'
 import { dropIndex, inOrder, type List } from './health'
+import { Joints } from './Joints'
 import type { DataPlace } from './place'
 import { refusal } from './problem'
 import { Refused } from './Refused'
@@ -182,13 +183,7 @@ export function UnusedIndexes({ of, indexes, canDrop, place, onClose }: { of: Of
                   key={`${i.schema}.${i.name}`}
                   title={
                     <span className="font-mono text-caption wrap-anywhere whitespace-normal">
-                      {/* A long name breaks after an underscore. */}
-                      {i.name.split(/(?<=_)/).map((part, n) => (
-                        <Fragment key={n}>
-                          {n > 0 && <wbr />}
-                          {part}
-                        </Fragment>
-                      ))}
+                      <Joints text={i.name} at={/(?<=_)/} />
                     </span>
                   }
                   note={<span className="sm:hidden">{facts(i)}</span>}

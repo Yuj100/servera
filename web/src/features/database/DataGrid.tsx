@@ -25,6 +25,7 @@ import { describeBinary } from './binary'
 import { CellEditor, type Finish } from './CellEditor'
 import { fitWidths, shortType, type Kind } from './columns'
 import { MOST_ROWS, offsets, spanOf, type GridColumn, type GridEditing, type GridHandle, type GridRow, type Spot } from './grid'
+import { fromSheet } from './rowView'
 
 const HEAD = 40
 const GUTTER = 36
@@ -330,9 +331,14 @@ export function DataGrid({
     setMenuAt({ x: at ? at.left + 12 : e.clientX, y: at ? at.bottom : e.clientY, open: true })
   }
   function onPaste(e: ClipboardEvent) {
-    if (editing || !spot || spot.row < 0 || !edit?.can(spot.row, spot.col)) return
+    if (editing || !edit) return
+    const at = spot && spot.row >= 0 ? { row: spanOf(spot)[0], col: spot.to === undefined ? spot.col : 0 } : null
+    const text = e.clipboardData.getData('text/plain')
+    const sheet = fromSheet(text, e.clipboardData.getData('text/html'))
+    if (sheet) edit.paste(at, sheet)
+    else if (at && edit.can(at.row, at.col)) edit.set(at.row, at.col, text)
+    else return
     e.preventDefault()
-    edit.set(spot.row, spot.col, e.clipboardData.getData('text/plain'))
   }
 
   const [from, to] = spot && spot.row >= 0 ? spanOf(spot) : [-1, -1]

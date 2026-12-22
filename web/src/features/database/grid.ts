@@ -39,6 +39,8 @@ export interface GridEditing {
   choices: (col: number) => string[] | undefined
   /** Takes rows out, or keeps them after all. */
   remove: (span: [number, number]) => void
+  /** Puts the values a sheet copied over the cells from there on. */
+  paste: (from: { row: number; col: number } | null, sheet: string[][]) => void
 }
 
 export interface GridHandle {

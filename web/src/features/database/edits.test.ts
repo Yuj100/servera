@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addRow, allEdits, countEdits, dropNew, NONE, putBack, setCell, setNew, setRemoved, toChanges, withTable } from './edits'
+import { addRows, allEdits, countEdits, dropNew, NONE, putBack, setCell, setNew, setRemoved, toChanges, withTable } from './edits'
 
 const seven = { id: '7' }
 
@@ -31,8 +31,8 @@ test('removes a row and keeps it again with its changes', () => {
 })
 
 test('adds rows with only what was typed', () => {
-  let t = addRow(NONE, {})
-  t = addRow(t, { status: 'open' })
+  let t = addRows(NONE, {})
+  t = addRows(t, { status: 'open' })
   t = setNew(t, 2, 'total', '12')
   t = setNew(t, 2, 'status', undefined)
   expect(t.added.map((r) => r.id)).toEqual([2, 1])
@@ -41,8 +41,14 @@ test('adds rows with only what was typed', () => {
   expect(dropNew(dropNew(t, 1), 2)).toEqual(NONE)
 })
 
+test('adds pasted rows on top, and applies them in their order', () => {
+  const t = addRows(addRows(NONE, { n: 'first' }), { n: 'a' }, { n: 'b' })
+  expect(t.added.map((r) => r.values.n)).toEqual(['a', 'b', 'first'])
+  expect(toChanges(t).map((c) => c.values?.n)).toEqual(['first', 'a', 'b'])
+})
+
 test('frees a unique value before another row takes it', () => {
-  let t = addRow(NONE, { email: 'a@example.com' })
+  let t = addRows(NONE, { email: 'a@example.com' })
   t = setCell(t, { id: '2' }, 'email', 'b@example.com', 'c@example.com')
   t = setRemoved(t, { id: '1' }, true)
   expect(toChanges(t).map((c) => c.op)).toEqual(['delete', 'update', 'insert'])
@@ -54,7 +60,7 @@ test('tells a key of two columns from another', () => {
 })
 
 test('counts over all tables and drops the ones without a change', () => {
-  const e = withTable(withTable({}, 'public.orders', setRemoved(NONE, seven, true)), 'public.users', addRow(addRow(NONE, {}), {}))
+  const e = withTable(withTable({}, 'public.orders', setRemoved(NONE, seven, true)), 'public.users', addRows(addRows(NONE, {}), {}))
   expect(allEdits(e)).toBe(3)
   expect(Object.keys(withTable(e, 'public.orders', NONE))).toEqual(['public.users'])
 })

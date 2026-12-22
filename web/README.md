@@ -55,7 +55,7 @@ src/
   app/          router, query client, app shell (top bar), shortcuts dialog
   components/   shared UI: ui/ primitives (Button, Dialog, Tabs, ...), ServiceIcon
   features/
-    agents/     connecting an AI agent or a CLI (MCP)
+    agents/     agents and tokens: setting an agent up, and the list of both
     auth/       setup (first run), login, CLI login, invitations
     compose/    import from a Docker Compose file
     database/   a database service's Database tab: data, query, health

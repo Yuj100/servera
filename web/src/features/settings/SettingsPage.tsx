@@ -1,13 +1,14 @@
-import type { LinkProps } from '@tanstack/react-router'
+import { useNavigate, type LinkProps } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { settingsRoute } from '@/app/router'
-import { BackHeader, Group, Row, SettingsFrame } from '@/components/Pane'
+import { BackHeader, Groups, SettingsFrame } from '@/components/Pane'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AgentsPage } from '@/features/agents/AgentsPage'
 import type { SettingsPane } from '@/lib/places'
+import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { useIsAdmin } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
 import { AccountSection } from './AccountSection'
-import { ApiTokensSection } from './ApiTokensSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
 import { CloudflareSection } from './CloudflareSection'
@@ -28,8 +29,7 @@ interface PaneInfo {
 
 const PANES: Record<SettingsPane, PaneInfo> = {
   you: { title: 'You' },
-  tokens: { title: 'API Tokens', under: 'you' },
-  agents: { title: 'Agents', under: 'you' },
+  agents: { title: 'Agents and Tokens', under: 'you' },
   notifications: { title: 'Notifications' },
   backups: { title: 'Backups' },
   domains: { title: 'Domains' },
@@ -48,7 +48,6 @@ function useVisiblePanes(): SettingsPane[] {
   const deploys = !!current && current.role !== 'viewer'
   const can: Record<SettingsPane, boolean> = {
     you: true,
-    tokens: true,
     agents: true,
     notifications: isAdmin,
     backups: isAdmin,
@@ -65,9 +64,19 @@ function useVisiblePanes(): SettingsPane[] {
 /** Settings (experience.md, "Settings"): the words of its panes, and the one that is open. */
 export function SettingsPage() {
   const { pane } = settingsRoute.useParams() as { pane: SettingsPane }
+  const navigate = useNavigate()
   const visible = useVisiblePanes()
   const info = PANES[pane]
-  const current = info.under ?? pane
+  const { under } = info
+  useEffect(() => {
+    if (!under) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) void navigate({ to: '/settings/$pane', params: { pane: under } })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [under, navigate])
+  const current = under ?? pane
   const items = visible
     .filter((p) => !PANES[p].under)
     .map((p) => ({ id: p, label: PANES[p].title, to: { to: '/settings/$pane', params: { pane: p } } as LinkProps, current: p === current }))
@@ -75,38 +84,27 @@ export function SettingsPage() {
     <SettingsFrame label="Settings" items={items} pane={pane}>
       <h1 className="sr-only">{info.title}</h1>
       {!visible.includes(pane) ? (
-        <EmptyState title={`${info.title} is for administrators`} description="Ask an administrator of this Servera to change it." />
+        pane === 'people' ? (
+          <EmptyState title="You are in no workspace" description="An invitation brings you into one." />
+        ) : (
+          <EmptyState title={`${info.title} is for administrators`} />
+        )
       ) : (
         <>
-          {info.under && <BackHeader title={info.title} to={{ to: '/settings/$pane', params: { pane: info.under } }} />}
-          <PaneBody pane={pane} visible={visible} />
+          {under && <BackHeader title={info.title} to={{ to: '/settings/$pane', params: { pane: under } }} />}
+          <PaneBody pane={pane} />
         </>
       )}
     </SettingsFrame>
   )
 }
 
-function PaneBody({ pane, visible }: { pane: SettingsPane; visible: SettingsPane[] }) {
+function PaneBody({ pane }: { pane: SettingsPane }) {
   const { current: workspace } = useWorkspace()
   const isAdmin = useIsAdmin()
-  const pages = visible.filter((p) => PANES[p].under === pane)
-  const more = pages.length > 0 && (
-    <Group>
-      {pages.map((p) => (
-        <Row key={p} title={PANES[p].title} to={{ to: '/settings/$pane', params: { pane: p } }} />
-      ))}
-    </Group>
-  )
   switch (pane) {
     case 'you':
-      return (
-        <div className="flex flex-col gap-10">
-          <AccountSection />
-          {more}
-        </div>
-      )
-    case 'tokens':
-      return <ApiTokensSection />
+      return <AccountSection />
     case 'agents':
       return <AgentsPage />
     case 'notifications':
@@ -130,11 +128,10 @@ function PaneBody({ pane, visible }: { pane: SettingsPane; visible: SettingsPane
     case 'people':
       return (
         workspace && (
-          <div key={workspace.id} className="flex flex-col gap-10">
+          <Groups key={workspace.id}>
             <MembersSection workspace={workspace} />
-            {(workspace.role === 'owner' || workspace.role === 'admin') && <WorkspaceSection workspace={workspace} />}
-            {more}
-          </div>
+            <WorkspaceSection workspace={workspace} />
+          </Groups>
         )
       )
     case 'sign-in':

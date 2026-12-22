@@ -24,3 +24,10 @@ export function replicasWithNodes(d: Deployment | null | undefined, replicas: Wo
     })
     .sort((a, b) => a.index - b.index)
 }
+
+/** The names of the servers a deployment runs on, its own first. */
+export function deploymentNodeNames(d: Deployment | null | undefined, nodes: NodeSummary[] | undefined): string[] {
+  if (!d) return []
+  const ids = [d.nodeId, ...(d.replicaNodes ?? [])].filter((x, i, all): x is string => !!x && all.indexOf(x) === i)
+  return ids.map((id) => nodes?.find((n) => n.id === id)?.name).filter((x): x is string => !!x)
+}

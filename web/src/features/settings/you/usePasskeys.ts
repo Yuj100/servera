@@ -10,5 +10,6 @@ export function usePasskeys() {
   const failure = useFailure(q)
   /** Whether one can be made in this browser, on this page. */
   const canAdd = passkeysWorkHere(q.data?.origin)
-  return { ...q, failure, canAdd, list: q.data?.passkeys ?? [] }
+  const list = q.data?.passkeys ?? []
+  return { ...q, failure, canAdd, list, /** Where there are none and none can be made, as at a bare IP address, there is nothing to show. */ shown: canAdd || list.length > 0 }
 }

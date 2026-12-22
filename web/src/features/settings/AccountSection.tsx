@@ -53,7 +53,7 @@ function SignInRows() {
   // An account that an identity provider made has none: its second step is the provider's too.
   const password = security.data?.password !== false
   const providers = security.data?.providers ?? []
-  const lastTime = useRowsLastTime('you', security.data && passkeys.data && user && 2 + Number(passkeys.canAdd || passkeys.list.length > 0) + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
+  const lastTime = useRowsLastTime('you', security.data && passkeys.data && user && 2 + Number(passkeys.shown) + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
   // The passkeys and the providers come with the answers: rows that arrive later would push the ones below them.
   if (!user || (!security.data && !failure) || (!passkeys.data && !passkeys.failure)) return <SkeletonRows rows={lastTime} />
   const left = security.data?.recoveryCodesLeft

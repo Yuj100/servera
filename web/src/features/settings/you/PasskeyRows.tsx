@@ -17,13 +17,10 @@ import { usePasskeys } from './usePasskeys'
 
 type Asking = { what: 'add' } | { what: 'rename' | 'remove'; key: Passkey }
 
-/**
- * The account's passkeys (ADR 0111): one row with how many, which opens to them. Where there are none and
- * none can be made, as at a bare IP address, there is no row.
- */
+/** The account's passkeys (ADR 0111): one row with how many, which opens to them. */
 export function PasskeyRows() {
   const qc = useQueryClient()
-  const { failure, canAdd, list, refetch } = usePasskeys()
+  const { failure, canAdd, list, shown, refetch } = usePasskeys()
   const [open, setOpen] = useState(false)
   const asking = useDialog<Asking>()
   const [fresh, markFresh] = useFresh(2400)
@@ -34,7 +31,7 @@ export function PasskeyRows() {
     void qc.invalidateQueries({ queryKey: keys.needs })
   }
   if (failure) return <Unread title="Passkeys" error={failure} onRetry={refetch} />
-  if (!list.length && !canAdd) return null
+  if (!shown) return null
 
   const usable = list.filter((k) => k.usable).length
   const { item } = asking

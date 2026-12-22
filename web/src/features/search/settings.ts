@@ -10,7 +10,7 @@ export interface Entry {
   words: string
   /** What it is as good as called. */
   is?: string
-  /** Who has it: an admin of the workspace, its owner, whoever has a second step, whoever is where passkeys work. Everyone, without it. */
+  /** Who has it: an admin of the workspace, its owner, whoever has a second step, whoever has passkeys or can add one. Everyone, without it. */
   needs?: 'admin' | 'owner' | 'two-step' | 'passkeys'
 }
 

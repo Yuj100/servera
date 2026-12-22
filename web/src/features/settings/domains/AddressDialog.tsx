@@ -326,8 +326,8 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
       {m.error && <ErrorState message={sentence(m.error)} />}
       <Steps>
         {[
-          panelMoves && `The dashboard moves there, and you sign in once at the new address.${servers > 1 ? ' Your other servers follow by themselves.' : ''}`,
-          panelMoves && d.passkeys > 0 && `Passkeys belong to ${d.panel} and do not work at the new address: sign in with your password there, then add new ones.`,
+          panelMoves && `The dashboard moves there, and you sign in once at the new address${d.passkeys > 0 ? ', with your password' : ''}.${servers > 1 ? ' Your other servers follow by themselves.' : ''}`,
+          panelMoves && d.passkeys > 0 && `Passkeys made at ${d.panel} do not work there.`,
           m.base !== d.base &&
             (m.renames > 0
               ? `${pluralize(m.renames, 'service address changes', 'service addresses change')} to ${m.renames === 1 ? 'a name' : 'names'} under *.${m.base}.`

@@ -3,8 +3,10 @@ import { api, isApiError } from '@/lib/api'
 import { answerOf, forgetPasskey, isCancelled, passkeysWorkHere, requestOptions, suggestsPasskeys } from '@/lib/passkeys'
 import { passkeyTrouble } from './words'
 
-/** The server takes an answer for five minutes; a challenge this old is changed for a new one. */
-const FRESH = 4 * 60_000
+/** The server takes an answer for five minutes. A challenge this old is changed for a new one, so whoever starts to answer has three. */
+const FRESH = 2 * 60_000
+/** So long after the last key or press nobody is choosing among the suggestions, or giving a finger to one. */
+const ALONE = 60_000
 /** What comes back sooner was no person: suggesting anew would go round and round. */
 const AT_ONCE = 1000
 
@@ -22,13 +24,15 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
   const [round, setRound] = useState(0)
   const waiting = useRef<{ options: Record<string, unknown>; at: number }>(undefined)
   const asking = useRef<AbortController>(undefined)
+  /** When somebody last touched the page. */
+  const touched = useRef(0)
 
   /** The browser's question; undefined when the page took it back. */
   const question = async (suggest: boolean) => {
     asking.current?.abort()
     const mine = new AbortController()
     asking.current = mine
-    if (!waiting.current || Date.now() - waiting.current.at > FRESH) waiting.current = { at: Date.now(), options: (await api.passkeyOptions()).publicKey as Record<string, unknown> }
+    if (!waiting.current || Date.now() - waiting.current.at > FRESH) waiting.current = { at: Date.now(), options: (await challenge()).publicKey as Record<string, unknown> }
     if (mine.signal.aborted) return undefined
     const credential = await navigator.credentials.get({ publicKey: requestOptions(waiting.current.options), signal: mine.signal, ...(suggest && { mediation: 'conditional' as const }) })
     return mine.signal.aborted ? undefined : ((credential as PublicKeyCredential | null) ?? undefined)
@@ -43,7 +47,7 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
       await api.passkeyLogin({ credential: answerOf(credential) })
       await onSignedIn()
     } catch (err) {
-      if (isApiError(err) && err.code === 'unknown_passkey') forgetPasskey(window.location.hostname, credential.id)
+      if (isApiError(err) && err.code === 'passkey_removed') forgetPasskey(window.location.hostname, credential.id)
       setTrouble(passkeyTrouble(err))
       setBusy(false)
       if (again) setRound((r) => r + 1)
@@ -65,18 +69,32 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
   useEffect(() => {
     if (!works) return
     const first = setTimeout(() => void suggest())
-    const renew = () => {
-      if (document.visibilityState === 'visible' && waiting.current && Date.now() - waiting.current.at > FRESH) setRound((r) => r + 1)
-    }
-    const timer = setInterval(renew, 30_000)
-    document.addEventListener('visibilitychange', renew)
     return () => {
       clearTimeout(first)
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', renew)
       asking.current?.abort()
     }
   }, [works, round])
+
+  // The suggestion of a page that waits is made anew before its challenge is too old: never while somebody
+  // may be answering it, since that takes the browser's question away.
+  useEffect(() => {
+    if (!works || busy) return
+    const touch = () => void (touched.current = Date.now())
+    const renew = () => {
+      const now = Date.now()
+      if (document.visibilityState === 'visible' && waiting.current && now - waiting.current.at > FRESH && now - touched.current > ALONE) setRound((r) => r + 1)
+    }
+    const timer = setInterval(renew, 30_000)
+    document.addEventListener('visibilitychange', renew)
+    document.addEventListener('pointerdown', touch, true)
+    document.addEventListener('keydown', touch, true)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', renew)
+      document.removeEventListener('pointerdown', touch, true)
+      document.removeEventListener('keydown', touch, true)
+    }
+  }, [works, busy])
 
   const press = async () => {
     if (busy) return
@@ -92,5 +110,11 @@ export function usePasskey({ origin, shown, onSignedIn }: { origin?: string; /**
     setRound((r) => r + 1)
   }
 
-  return { works, busy, trouble, press }
+  return { works, busy, trouble, press, quiet: () => setTrouble(undefined) }
 }
+
+/**
+ * One page after another: the first answer gives the browser the cookie that its challenges are bound to,
+ * and two at once would each get one, of which it keeps the last.
+ */
+const challenge = () => (navigator.locks ? navigator.locks.request('servera-passkey', api.passkeyOptions) : api.passkeyOptions())

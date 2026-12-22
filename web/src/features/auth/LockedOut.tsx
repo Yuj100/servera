@@ -5,8 +5,8 @@ import { AuthLayout, QuietButton } from './AuthLayout'
 import { resetCommand } from './words'
 
 const LOST = {
-  password: { title: 'Reset Your Password', line: 'Run this on the server, or ask someone who can. It prints a new one.' },
-  codes: { title: 'Lost Your Codes?', line: 'Run this on the server, or ask someone who can. It turns two-step sign-in off.' },
+  password: { title: 'Reset Your Password', line: 'Run this on the server, or ask someone who can. It prints a new one and removes your passkeys.' },
+  codes: { title: 'Lost Your Codes?', line: 'Run this on the server, or ask someone who can. It turns two-step sign-in off and removes your passkeys.' },
 }
 
 /** The way back in: a command for the server, with the account already in it. */

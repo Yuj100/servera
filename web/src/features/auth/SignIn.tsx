@@ -86,9 +86,10 @@ export function SignIn({
   }
   return (
     <AuthLayout title="Sign In to Servera" line={line}>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5" onSubmit={passkey.quiet}>
         {form && (
           <DoorForm
+            quiet={passkey.busy || !!passkey.trouble}
             fields={[
               { name: 'email', label: 'Email', type: 'email', autoComplete: passkey.works ? 'username webauthn' : 'username', autoFocus: !email, defaultValue: email, check: checkEmail },
               { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password', autoFocus: !!email, check: checkPassword },

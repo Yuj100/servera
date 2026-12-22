@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage, isApiError } from '@/lib/api'
@@ -35,8 +36,8 @@ export function AddPasskeyDialog({ open, onClose, onAdded }: { open: boolean; on
       // It works once.
       confirmed.current = undefined
       const key = await api.addPasskey({ browser: browserName(navigator.userAgent), credential: answerOf(made as PublicKeyCredential) }).catch((err: unknown) => {
-        // The device has it, but Servera refused it: with no answer, Servera may have it too.
-        if (isApiError(err) && err.status === 422) forgetPasskey(window.location.hostname, made.id)
+        // The device has it and Servera refused it. Without an answer, or after a fault, Servera may have it too.
+        if (isApiError(err) && err.status >= 400 && err.status < 500 && !err.message.includes('already in use')) forgetPasskey(window.location.hostname, made.id)
         throw err
       })
       return key
@@ -54,13 +55,7 @@ export function AddPasskeyDialog({ open, onClose, onAdded }: { open: boolean; on
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title="Add a Passkey" description="It signs you in with your fingerprint, your face or a PIN. Your password keeps working.">
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (identity.password && !add.isPending) add.mutate()
-          }}
-        >
+        <Form className="flex flex-col gap-5" onSend={() => !add.isPending && add.mutate()}>
           <Identity
             value={identity}
             onChange={(v) => {
@@ -71,12 +66,12 @@ export function AddPasskeyDialog({ open, onClose, onAdded }: { open: boolean; on
           />
           {browser ? <ErrorState message={browser} /> : <FormError error={add.error} />}
           <DialogFooter>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={add.isPending} disabled={!identity.password}>
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="primary" loading={add.isPending}>
               Continue
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )
@@ -98,14 +93,8 @@ export function RenamePasskeyDialog({ passkey, open, onClose, onRenamed }: { pas
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Rename ${passkey.name}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (name.trim() === passkey.name) onClose()
-            else if (name.trim()) rename.mutate(name.trim())
-          }}
-        >
-          <Field label="Name" htmlFor="passkey-name" error={rename.error && errorMessage(rename.error)}>
+        <Form onSend={() => (name.trim() === passkey.name ? onClose() : rename.mutate(name.trim()))}>
+          <Field label="Name" htmlFor="passkey-name" wants={!name.trim() && 'Enter a name'} error={rename.error && errorMessage(rename.error)}>
             <Input
               id="passkey-name"
               maxLength={60}
@@ -120,12 +109,12 @@ export function RenamePasskeyDialog({ passkey, open, onClose, onRenamed }: { pas
             />
           </Field>
           <DialogFooter>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={rename.isPending} disabled={!name.trim()}>
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="primary" loading={rename.isPending}>
               Rename
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )
@@ -148,13 +137,7 @@ export function RemovePasskeyDialog({ passkey, open, onClose, onRemoved }: { pas
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Remove ${passkey.name}?`} description="It cannot sign you in any more. Other browsers that signed in with it are signed out.">
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (identity.password) remove.mutate()
-          }}
-        >
+        <Form className="flex flex-col gap-5" onSend={() => remove.mutate()}>
           <Identity
             value={identity}
             onChange={(v) => {
@@ -164,12 +147,12 @@ export function RemovePasskeyDialog({ passkey, open, onClose, onRemoved }: { pas
           />
           <FormError error={remove.error} />
           <DialogFooter>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="danger" loading={remove.isPending} disabled={!identity.password}>
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="danger" loading={remove.isPending}>
               Remove
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )

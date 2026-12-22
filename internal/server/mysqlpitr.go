@@ -363,7 +363,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		return nsv, err
 	}
 	// Wait for it to run: the dump and the log are applied by its own server.
-	if err := s.waitDeployment(ctx, dep.ID, 10*time.Minute); err != nil {
+	if err := s.waitDeployment(ctx, dep.ID, 10*time.Minute, false); err != nil {
 		return nsv, fmt.Errorf("the restored database did not start: %w", err)
 	}
 	active, err := s.store.GetDeployment(ctx, dep.ID)

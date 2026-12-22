@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +25,7 @@ func TestDrillCutIsTriedAgain(t *testing.T) {
 	}{
 		{name: "the connection drops"},
 		{name: "the agent restarts", first: protocol.Result{Error: protocol.AgentRestarted}, stays: true},
+		{name: "an older agent is stopped", first: protocol.Result{Error: "start the test database: context canceled"}, stays: true},
 		{name: "the backup is broken", first: protocol.Result{Error: "exit 1: invalid page"}, stays: true, failed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,14 +86,7 @@ func TestDrillCutIsTriedAgain(t *testing.T) {
 			}
 			if !tc.stays {
 				// Nobody can test it now, and who asks is told so.
-				rec := httptest.NewRecorder()
-				token, hash := newToken(tokenPrefix)
-				if _, err := f.store.CreateAPIToken(ctx, f.owner.ID, "test", hash, token[:8]); err != nil {
-					t.Fatal(err)
-				}
-				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/services/"+f.service.ID.String()+"/backups/drills?environment="+f.env.ID.String(), nil)
-				req.Header.Set("Authorization", "Bearer "+token)
-				f.mux.ServeHTTP(rec, req)
+				rec := a.call(http.MethodPost, "/backups/drills")
 				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "is offline") {
 					t.Errorf("asked for one meanwhile: %d %s", rec.Code, rec.Body)
 				}

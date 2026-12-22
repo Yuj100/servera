@@ -591,7 +591,8 @@ func (s *Server) failoverToStandby(ctx context.Context, t *dbTarget) (*promoteSt
 		return s.finishTakeover(ctx, r, t, res.Value, "failover")
 	}
 	st := &dbTarget{sv: sb, env: t.env, dep: sdep, engine: "postgres"}
-	if _, _, err := s.pgRun(ctx, st, `SELECT pg_promote(true, 60);
+	// Broken off after this, it is pressed again, and what is promoted already refuses to be.
+	if _, _, err := s.pgRun(ctx, st, `SELECT CASE WHEN pg_is_in_recovery() THEN pg_promote(true, 60) END;
 `, 2*time.Minute); err != nil {
 		return nil, fmt.Errorf("promote the standby: %w", err)
 	}

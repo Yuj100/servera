@@ -707,6 +707,34 @@ func (s *Server) recoverMoves(ctx context.Context) {
 			_, _ = s.enqueueDeployment(ctx, dep.ServiceID, dep.EnvironmentID, "move-rollback", dep.TriggeredBy)
 		}
 	}
+	// One that is starting on its target is followed again, so that it goes back if it does not start.
+	deps, _ = s.store.DeploymentsByStatus(ctx, string(StatusQueued), string(StatusBuilding), string(StatusDeploying))
+	for _, dep := range deps {
+		if dep.Trigger == "move" {
+			s.followMove(ctx, dep)
+		}
+	}
+}
+
+// followMove is watchMove for a move that this process did not begin.
+func (s *Server) followMove(ctx context.Context, dep Deployment) {
+	sv, err := s.store.GetService(ctx, dep.ServiceID)
+	if err != nil {
+		return
+	}
+	vols, err := s.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID)
+	if err != nil || len(vols) != 1 || vols[0].NodeID == nil || vols[0].MovedFromNode == nil {
+		return
+	}
+	source, err := s.store.GetNode(ctx, *vols[0].MovedFromNode)
+	if err != nil {
+		return
+	}
+	target, err := s.store.GetNode(ctx, *vols[0].NodeID)
+	if err != nil {
+		return
+	}
+	go s.watchMove(sv, dep.EnvironmentID, vols[0], source, target, dep.ID, dep.TriggeredBy)
 }
 
 // takesWork reports whether a server is picked for work on its own: new services, replicas,

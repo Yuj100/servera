@@ -288,6 +288,10 @@ func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *build
 			return uuid.Nil, ctx.Err()
 		case <-time.After(3 * time.Second):
 		}
+		// Deleting its service ends it without a word to whoever waits here.
+		if cur, err := d.srv.store.GetDeployment(ctx, dep.ID); errors.Is(err, ErrNotFound) || err == nil && cur.Status != StatusBuilding {
+			return uuid.Nil, errOver
+		}
 	}
 }
 
@@ -532,6 +536,8 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		return
 	}
 	if sv.Kind == "bucket" {
+		ctx, late := context.WithTimeout(ctx, 60*time.Minute)
+		defer late()
 		d.deployBucket(ctx, dep, sv)
 		return
 	}

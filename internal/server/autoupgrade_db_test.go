@@ -307,6 +307,16 @@ func TestUpdatesByItselfWaits(t *testing.T) {
 		}
 		noRuns()
 	}
+	// Nor does a rebuild whose server went away while it switched.
+	exec(`UPDATE rebuilds SET status='running', step='switching', updated_at=now() - interval '20 minutes' WHERE id=$1`, rebuild)
+	if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 1 {
+		t.Errorf("a rebuild that switches: %q %v", under, err)
+	}
+	exec(`UPDATE rebuilds SET updated_at=now() - interval '40 minutes' WHERE id=$1`, rebuild)
+	if under, err := f.s.brokenOff(ctx); err != nil || len(under) != 0 {
+		t.Errorf("a rebuild that waits for its server holds an update back: %q %v", under, err)
+	}
+	exec(`UPDATE rebuilds SET status='finished', step='' WHERE id=$1`, rebuild)
 
 	f.s.updates.releases[0].Notes = "### Upgrade notes\n\n- Save your keys first.\n"
 	f.look(t, night)

@@ -67,7 +67,7 @@ on its new server since `moved_at`.
 | What happens | Effect | Why it is acceptable |
 | --- | --- | --- |
 | The target is slow to pull a large image | The move request waits (up to 20 minutes) before anything stops | The pull would happen anyway, after the database stopped; now it happens before |
-| The control plane restarts while it follows a move | The move is not undone by itself | Moving back by hand works under the same condition (4) |
+| The control plane restarts while it follows a move | It follows it again after the start, and undoes it as before | - |
 | The service ran on the target, then failed | Nothing goes back by itself | The old copy is older than the data; a restore or a move with a copy is the way |
 | The volume cleaner removed the old copy | Nothing goes back without a copy | A day after the move, as before |
 

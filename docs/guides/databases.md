@@ -86,8 +86,8 @@ off its steps; closed, the row goes on saying which one it is at.
 4. **The database restarts on the new data** (a few seconds), and a base backup of the new cluster is
    taken right away, so point-in-time recovery covers it from the start.
 5. **The old data stays** until you **Finish…**: **Put Back…** restarts the database on it, as it was
-   at the switch (what was written since is lost). Finish removes it and frees the space; a rebuild
-   left unfinished for a week is listed as needing attention.
+   at the switch (what was written since is lost). Finish removes it and frees the space, and is
+   refused once going back has begun; a rebuild left unfinished for a week is listed as needing attention.
 
 The volume needs about the size of the data free. A database with a standby is rebuilt without it:
 remove the standby first and add it again after. When one of the two is in the way, the dialog says only

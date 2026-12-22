@@ -23,8 +23,9 @@ export interface ServiceAction {
 /**
  * What can be done to a service now, in one order and with one set of words, for its page's menu, a
  * right-click on its card, and Search. `dialogs` has to be rendered beside whatever shows them.
+ * `shown`: the service is in view and shows what became of it, so no message has to.
  */
-export function useServiceActions(projectId: string, environmentId: string, node: CanvasService): { actions: ServiceAction[]; dialogs: ReactNode } {
+export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { shown = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
   const { service, config, deployment: d, state } = node
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -33,6 +34,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
+  const say = (what: string) => {
+    if (!shown) toast.success(what)
+  }
   const wake = useMutation({
     mutationFn: () => api.wakeService(service.id, environmentId),
     onSuccess: () => {
@@ -63,7 +67,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
         label: d.status === 'removed' ? 'Start' : 'Redeploy',
         icon: d.status === 'removed' ? <Play /> : <RotateCcw />,
         pending: redeploy.isPending,
-        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => toast.success(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
       })
     }
     // A shell in a database is a superuser's, so the server opens it for project admins only.
@@ -98,7 +102,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
               {
                 onSuccess: () => {
                   setAsk(null)
-                  toast.success(`${service.name} stopped`)
+                  say(`${service.name} stopped`)
                 },
               },
             )

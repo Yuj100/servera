@@ -8,36 +8,45 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 
 ## What you need
 
-- A Railway account token: <https://railway.com/account/tokens>. Servera keeps it, sealed, with the
-  move (for the last copy and pausing the Railway apps during the cutover) and drops it when you
-  finish the move ([ADR 0025](../adr/0025-moving-from-railway.md)).
+- A Railway token, of your account or of the workspace the project is in:
+  <https://railway.com/account/tokens>. Servera keeps it, encrypted, with the move (for the last copy
+  and pausing the Railway apps during the switch) and drops it when you finish the move
+  ([ADR 0025](../adr/0025-moving-from-railway.md)).
 - If your repositories are private: the [GitHub App](github.md) installed on their owner (or
   `SERVERA_GITHUB_TOKEN`).
 
 ## Steps
 
-In the dashboard: **Projects → Import from Railway**, paste the token, pick the project (all of its
-environments are selected; untick any you do not want), review, then **Import and deploy**. Under the
-hood:
+**+ → Move from Railway** (the page `/import/railway`) asks one thing at a time:
 
-1. **Preview.** `POST /api/v1/import/railway/projects {token}` lists your Railway projects and
-   environments. `POST /api/v1/import/railway/plan {token, projectId, environmentIds?}` shows exactly what
-   will be created, per environment, with variable *names* only, warnings, and a checklist.
-2. **Import and deploy.** `POST /api/v1/import/railway {token, projectId, environmentIds?, deploy?, copyData?}`
-   creates a new Servera project with the chosen Railway environments (default: all of them; the older
-   `environmentId` picks one) and deploys every service in every environment, databases first
-   (`"deploy": false` to only create them). With `"copyData": true` (the
-   "Copy the database data too" option), the databases' data comes along too (below).
-3. **Copy volume files** of apps by hand (see "What is not imported"); databases are copied by step 2 when you choose it.
-4. **Check** each service on its generated `*.<your base domain>` address.
-5. **Switch** from the project's **Moving from Railway** panel (below): the last copy and the DNS
-   change in one confirmed step, with Move Back.
-6. Keep the Railway project until you have verified everything, then remove it on Railway and
+1. **The token.**
+2. **The project.** A token that sees only one goes straight on.
+3. **What comes over**: the project's environments, services, databases and domains, all of them
+   ticked. Untick what should stay behind; when a service still needs one you left out, its line says
+   so. A line in amber is something to see to yourself. Each domain shows where it points now, and
+   one that a service here already has cannot come again. Environments of pull requests start
+   unticked. **Copy the data** brings the databases' contents too ([below](#copying-database-data)).
+
+**Import** then makes the project and deploys every service in every environment, databases first,
+and opens its map. **Import Without Deploying**, under **⋯**, only makes them. The import never
+changes DNS: Railway keeps serving the domains until you switch. After it:
+
+1. **Copy volume files** of apps by hand (see [What is not imported](#what-is-not-imported-the-plan-tells-you)).
+2. **Check** each service on its generated `*.<your base domain>` address.
+3. **Switch** from the **Moving from Railway** panel on the project's map (below): the last copy and
+   the DNS change in one confirmed step, with Move Back.
+4. Keep the Railway project until you have verified everything, then remove it on Railway and
    **Finish** the move.
 
-The review step lists every custom domain with where its DNS points now and how it will be switched:
-through Cloudflare when the connected token can edit its zone, otherwise by you. The import itself
-never changes DNS: Railway keeps serving the domains until the cutover.
+Over the API:
+
+- `POST /api/v1/import/railway/projects {token}` lists your Railway projects and their environments.
+- `POST /api/v1/import/railway/plan {token, projectId, environmentIds?}` shows exactly what will be
+  created, per environment, with variable *names* only, warnings, and a checklist.
+- `POST /api/v1/import/railway {token, projectId, environmentIds?, withoutServices?, withoutDomains?, deploy?, copyData?}`
+  makes the project with the chosen environments (default: all of them; the older `environmentId`
+  picks one), without the services (Railway's IDs) and the domains (names) you leave out.
+  `"deploy": false` only creates it; `"copyData": true` copies the databases' data.
 
 ## Moving from Railway: the panel
 
@@ -98,8 +107,8 @@ matters.
 
 ### During the import (recommended)
 
-With **Copy the database data too**, for each Postgres, MySQL, MariaDB, MongoDB and Redis database
-Servera:
+With **Copy the data** on, as it is unless you turn it off, for each Postgres, MySQL, MariaDB,
+MongoDB and Redis database Servera:
 
 1. waits until its own copy of the database runs;
 2. adds a TCP proxy to the Railway database through Railway's API (an environment patch committed
@@ -223,12 +232,13 @@ A generated domain outside the main environment gets the environment's name:
 - **Sealed variables**: Railway never reveals them; set them again in Servera.
 - **Railway-only addresses**: TCP proxy host/ports (proxies are recreated with new ports, see [TCP proxies](tcp-proxy.md)), static egress IPs.
   Variables that name a `*.up.railway.app` domain of a service in the same environment
-  (`VITE_API_URL`, a CORS list) are rewritten to that service's Servera domain; the plan's warnings
-  list them. Those addresses stop working when the Railway project goes away, and until then they would
-  send the copy's traffic to Railway.
+  (`VITE_API_URL`, a CORS list) are rewritten to that service's Servera domain; the plan names them
+  (`repointed`). Those addresses stop working when the Railway project goes away, and until then they
+  would send the copy's traffic to Railway.
 - **Not yet supported settings**: app sleeping, multi-region placement, CDN/edge rules.
   Each one appears as a warning on the service it affects.
-- PR environments are skipped (they come and go with pull requests).
+- **Environments of pull requests** come only when you tick them (they come and go with pull
+  requests).
 - **Canvas groups** (Railway's named groups of cards): not kept; the canvas is laid out from the
   connections instead.
 - **Railway database extras**: image auto-updates (`source.autoUpdates`), the high-availability
@@ -238,7 +248,7 @@ A generated domain outside the main environment gets the environment's name:
 
 ### Services deployed with `railway up`
 
-The plan warns "no source (CLI uploads cannot be imported); connect a repository or image" for such a
+What comes over says "Uploaded with railway up: connect a repository after the import" under such a
 service. Everything else about it comes over: its variables, domains, health check, build settings
 (Dockerfile path, Railpack) and its databases with their data. On the canvas its card reads **No
 source yet**; it is not deployed, and the Moving from Railway panel waits for it before the switch.

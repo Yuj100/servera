@@ -5658,6 +5658,8 @@ export interface components {
             service: string;
             /** @enum {string} */
             state: "unchecked" | "local" | "missing" | "elsewhere" | "proxied" | "ready" | "live" | "error";
+            /** @description A service here has this domain already, so it cannot come over. */
+            taken: boolean;
         };
         ImportEnvPlan: {
             checklist: string[];
@@ -5679,6 +5681,10 @@ export interface components {
             environmentIds?: string[];
             projectId: string;
             token: string;
+            /** @description Custom domains to leave out. */
+            withoutDomains?: string[];
+            /** @description Railway IDs of services to leave out. */
+            withoutServices?: string[];
             /** Format: uuid */
             workspaceId?: string;
         };
@@ -5691,6 +5697,8 @@ export interface components {
             project: components["schemas"]["Project"];
         };
         ImportServicePlan: {
+            /** @description What a database runs here, such as PostgreSQL 18. */
+            becomes?: string;
             config: components["schemas"]["ServiceConfig"];
             customDomains: string[];
             /** @description Whether copyData brings this service's data along. */
@@ -5700,8 +5708,12 @@ export interface components {
             kind: string;
             name: string;
             railwayId: string;
+            /** @description Variables that named a *.up.railway.app address and name the service here now; only after the import. */
+            repointed?: string[];
             tcpProxyPorts?: number[];
             template?: string;
+            /** @description Railway IDs of the services this one's variables lead to. */
+            uses?: string[];
             variables: string[];
             volumeMount?: string;
             warnings: string[];
@@ -6715,6 +6727,10 @@ export interface components {
             environmentIds?: string[];
             projectId?: string;
             token: string;
+            /** @description Custom domains to leave out. */
+            withoutDomains?: string[];
+            /** @description Railway IDs of services to leave out. */
+            withoutServices?: string[];
             /** Format: uuid */
             workspaceId?: string;
         };

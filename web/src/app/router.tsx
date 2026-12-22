@@ -116,6 +116,10 @@ const appRoute = createRoute({
 const projectsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
+  beforeLoad: ({ location }) => {
+    // Where guides and earlier versions opened the import.
+    if (location.hash === 'import') throw redirect({ to: '/import/railway', replace: true })
+  },
   component: ProjectsPage,
 })
 
@@ -209,6 +213,16 @@ export const composeImportRoute = createRoute({
     project: typeof s.project === 'string' ? s.project : undefined,
   }),
   component: lazyRouteComponent(() => import('@/features/compose/ComposeImportPage'), 'ComposeImportPage'),
+})
+
+const railwayImportRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/import/railway',
+  // step: the question that is open; without it, the token.
+  validateSearch: (s: Record<string, unknown>): { step?: 'project' | 'review' } => ({
+    step: s.step === 'project' || s.step === 'review' ? s.step : undefined,
+  }),
+  component: lazyRouteComponent(() => import('@/features/railway/ImportRailwayPage'), 'ImportRailwayPage'),
 })
 
 export interface ProjectSearch {
@@ -332,6 +346,7 @@ const routeTree = rootRoute.addChildren([
     projectsAliasRoute,
     newProjectRoute,
     composeImportRoute,
+    railwayImportRoute,
     serversRoute,
     serverRoute,
     settingsIndexRoute,

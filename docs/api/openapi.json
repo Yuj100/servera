@@ -19889,6 +19889,10 @@
               "error"
             ],
             "type": "string"
+          },
+          "taken": {
+            "description": "A service here has this domain already, so it cannot come over.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19896,7 +19900,8 @@
           "service",
           "environment",
           "state",
-          "cloudflare"
+          "cloudflare",
+          "taken"
         ],
         "type": "object"
       },
@@ -19994,6 +19999,20 @@
           "token": {
             "type": "string"
           },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Railway IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "workspaceId": {
             "format": "uuid",
             "type": "string"
@@ -20053,6 +20072,10 @@
       },
       "ImportServicePlan": {
         "properties": {
+          "becomes": {
+            "description": "What a database runs here, such as PostgreSQL 18.",
+            "type": "string"
+          },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
           },
@@ -20081,6 +20104,13 @@
           "railwayId": {
             "type": "string"
           },
+          "repointed": {
+            "description": "Variables that named a *.up.railway.app address and name the service here now; only after the import.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "tcpProxyPorts": {
             "items": {
               "type": "integer"
@@ -20089,6 +20119,13 @@
           },
           "template": {
             "type": "string"
+          },
+          "uses": {
+            "description": "Railway IDs of the services this one's variables lead to.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "variables": {
             "items": {
@@ -23658,6 +23695,20 @@
           },
           "token": {
             "type": "string"
+          },
+          "withoutDomains": {
+            "description": "Custom domains to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "withoutServices": {
+            "description": "Railway IDs of services to leave out.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "workspaceId": {
             "format": "uuid",

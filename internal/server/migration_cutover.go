@@ -66,7 +66,7 @@ func (s *Server) cutoverPlan(ctx context.Context, m *Migration, env *MigrationEn
 	case env.switching() && env.Cutover.State == "switched":
 		p.Blocker = "This environment already moved. Move Back first to switch again."
 	case env.switching():
-		p.Blocker = "A cutover or Move Back is running."
+		p.Blocker = "A switch or Move Back is running."
 	}
 	for _, c := range env.Copies {
 		if c.State == "running" {
@@ -131,7 +131,7 @@ type cutoverRequest struct {
 	Token string `json:"token,omitempty"`
 }
 
-var errPlanChanged = errors.New("the records in Cloudflare changed since you reviewed them; review the cutover again")
+var errPlanChanged = errors.New("the records in Cloudflare changed since you saw them: look again before you switch")
 
 // startCutover checks the request against a fresh plan, records the cutover and runs it in the
 // background.
@@ -190,7 +190,7 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 	m, err = s.store.UpdateMigration(ctx, m.ProjectID, func(m *Migration) error {
 		e := m.env(envID)
 		if e.switching() {
-			return conflictError{errors.New("a cutover is already running")}
+			return conflictError{errors.New("a switch is already running")}
 		}
 		e.Cutover = co
 		return nil

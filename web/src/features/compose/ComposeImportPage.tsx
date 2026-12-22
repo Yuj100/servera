@@ -191,7 +191,6 @@ export function ComposeImportPage() {
 
   // ---- the page's own keys ----------------------------------------------------------------------
 
-  useTitle('Compose File')
   useEffect(() => {
     // A finger's keyboard would cover the page before anything was read.
     if (!window.matchMedia('(pointer: coarse)').matches) editor.current?.focus()
@@ -360,15 +359,4 @@ function Remark({ on, onShow, className }: { on: Problem; onShow: (line: number)
       </span>
     </button>
   )
-}
-
-/** The browser tab's title while this page is open; the bar sets it for its places. */
-function useTitle(title: string) {
-  useEffect(() => {
-    const before = document.title
-    document.title = `${title} · Servera`
-    return () => {
-      document.title = before
-    }
-  }, [title])
 }

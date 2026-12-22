@@ -589,7 +589,7 @@ func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if err := disableTwoStepFor(ctx, s.store, p.UserID); err != nil {
+	if err := s.store.tx(ctx, func(tx pgx.Tx) error { return disableTwoStepFor(ctx, tx, p.UserID) }); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -598,14 +598,12 @@ func (s *Server) disableTwoStep(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func disableTwoStepFor(ctx context.Context, st *Store, uid uuid.UUID) error {
-	return st.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE users SET totp_secret_enc=NULL, totp_pending_enc=NULL, totp_enabled_at=NULL, totp_last_step=0, updated_at=now() WHERE id=$1`, uid); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `DELETE FROM recovery_codes WHERE user_id=$1`, uid)
+func disableTwoStepFor(ctx context.Context, tx pgx.Tx, uid uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `UPDATE users SET totp_secret_enc=NULL, totp_pending_enc=NULL, totp_enabled_at=NULL, totp_last_step=0, updated_at=now() WHERE id=$1`, uid); err != nil {
 		return err
-	})
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM recovery_codes WHERE user_id=$1`, uid)
+	return err
 }
 
 type newRecoveryCodesRequest struct {
@@ -769,15 +767,22 @@ func (s *Server) deleteAccountSession(w http.ResponseWriter, r *http.Request) {
 
 // ---- recovery on the server (servera-server account …) ---------------------------------------------------
 
-// signOutEverywhere ends an account's sessions and revokes its API tokens: the server-side
-// recovery is for an account someone else may hold, and a token made from a stolen session
-// would outlive the sessions alone.
-func (st *Store) signOutEverywhere(ctx context.Context, uid uuid.UUID) error {
-	if err := st.deleteOtherSessions(ctx, uid, nil); err != nil {
-		return err
-	}
-	_, err := st.db.Exec(ctx, `DELETE FROM api_tokens WHERE user_id=$1`, uid)
-	return err
+// takeBack makes a change to an account that someone else may hold, and ends every way into it: its
+// passkeys, its sessions and its API tokens, since a token or a passkey made from a stolen session
+// would outlive the session. All at once, and the change is to the account's row: a passkey that is
+// being added waits for it (addPasskey), and then finds its session gone.
+func (st *Store) takeBack(ctx context.Context, uid uuid.UUID, change func(pgx.Tx) error) error {
+	return st.tx(ctx, func(tx pgx.Tx) error {
+		if err := change(tx); err != nil {
+			return err
+		}
+		for _, way := range []string{"passkeys", "sessions", "api_tokens"} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+way+` WHERE user_id=$1`, uid); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // ResetPassword gives an account a new random password, removes its passkeys and signs it out
@@ -787,15 +792,12 @@ func ResetPassword(ctx context.Context, st *Store, email string) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("no account with the email %s", email)
 	}
-	// First, and whatever follows: a passkey that somebody else added would outlive the new password.
-	if err := st.removeAllPasskeys(ctx, u.ID); err != nil {
-		return "", err
-	}
 	pw := base64.RawURLEncoding.EncodeToString(randomBytes(15))
-	if _, err := st.db.Exec(ctx, `UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, u.ID, hashPassword(pw)); err != nil {
-		return "", err
-	}
-	if err := st.signOutEverywhere(ctx, u.ID); err != nil {
+	hash := hashPassword(pw)
+	if err := st.takeBack(ctx, u.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, u.ID, hash)
+		return err
+	}); err != nil {
 		return "", err
 	}
 	st.Audit(ctx, nil, nil, "system", "auth.password.reset", "user", &u.ID, map[string]string{"via": "server"})
@@ -816,13 +818,7 @@ func ResetTwoStep(ctx context.Context, st *Store, email string) error {
 	if !u.TwoStep && len(keys) == 0 {
 		return errors.New("two-step sign-in is already off for " + email + ", and it has no passkeys")
 	}
-	if err := st.removeAllPasskeys(ctx, u.ID); err != nil {
-		return err
-	}
-	if err := disableTwoStepFor(ctx, st, u.ID); err != nil {
-		return err
-	}
-	if err := st.signOutEverywhere(ctx, u.ID); err != nil {
+	if err := st.takeBack(ctx, u.ID, func(tx pgx.Tx) error { return disableTwoStepFor(ctx, tx, u.ID) }); err != nil {
 		return err
 	}
 	st.Audit(ctx, nil, nil, "system", "auth.two_step.reset", "user", &u.ID, map[string]string{"via": "server"})

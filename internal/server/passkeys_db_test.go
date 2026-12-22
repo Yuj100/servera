@@ -9,15 +9,18 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 )
 
@@ -281,7 +284,7 @@ func TestPasskeyFromAddingToRemoving(t *testing.T) {
 	if me := b.call(desk, "GET", "/me", ""); me.Code != http.StatusOK {
 		t.Errorf("the browser that removed it was signed out: %d", me.Code)
 	}
-	if rec := b.signIn(browser{}, key, b.honest()); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), codeUnknownPasskey) {
+	if rec := b.signIn(browser{}, key, b.honest()); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), codePasskeyRemoved) {
 		t.Errorf("a removed passkey: %d %s", rec.Code, rec.Body)
 	}
 	for _, action := range []string{"auth.passkey.add", "auth.passkey.remove"} {
@@ -531,7 +534,117 @@ func TestPasskeyOfAnAccountThatMayNotSignIn(t *testing.T) {
 	if _, err := b.s.store.db.Exec(ctx, `DELETE FROM users WHERE id=$1`, uid); err != nil {
 		t.Fatal(err)
 	}
-	expect("removed", http.StatusUnauthorized, codeUnknownPasskey)
+	expect("removed", http.StatusUnauthorized, "not one of this installation")
+}
+
+// A browser offers a page every passkey of its host, which at localhost are those of all programs of that
+// computer. Only one that was this installation's may be called removed, since the browser then drops it.
+func TestPasskeysThatAreNotKnown(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk, key := b.signedIn(b.owner.ID), newSoftKey(t)
+	made := b.add(desk, key)
+	stranger := newSoftKey(t)
+	for name, handle := range map[string][]byte{"another program's": randomBytes(32), "another installation's": randomBytes(16), "one without a handle": {}} {
+		stranger.user = handle
+		if rec := b.signIn(browser{}, stranger, b.honest()); rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), `"code"`) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if rec := b.call(desk, "DELETE", "/account/passkeys/"+made.ID.String(), confirmBody); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	if rec := b.signIn(browser{}, key, b.honest()); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"code":"passkey_removed"`) {
+		t.Errorf("a removed one: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A stranger with a network of addresses takes nothing from the others.
+func TestPasskeyChallengesOutliveAFlood(t *testing.T) {
+	b := newPasskeyBench(t)
+	b.s.passkeyLimiter = newLimiter(60, time.Minute)
+	desk, key, added := b.signedIn(b.owner.ID), newSoftKey(t), newSoftKey(t)
+	b.add(desk, key)
+	who := browser{}
+	key.count++
+	signIn := key.get(b.options(who, "/auth/passkey/options", ""), b.honest())
+	adding := added.create(b.options(desk, "/account/passkeys/options", confirmBody), b.honest())
+	given := 0
+	for i := range passkeysWaiting {
+		req := httptest.NewRequestWithContext(t.Context(), "POST", "https://"+b.host+"/api/v1/auth/passkey/options", nil)
+		req.RemoteAddr = fmt.Sprintf("[2001:db8:1:2::%x]:1000", i)
+		rec := httptest.NewRecorder()
+		b.mux.ServeHTTP(rec, req)
+		if rec.Code == http.StatusOK {
+			given++
+		}
+	}
+	if given != 60 {
+		t.Errorf("one network was given %d challenges", given)
+	}
+	if rec := b.call(who, "POST", "/auth/passkey/login", signIn); rec.Code != http.StatusOK {
+		t.Errorf("the sign-in that waited: %d %s", rec.Code, rec.Body)
+	}
+	// Even all networks together do not touch what somebody gave a password for.
+	for i := range passkeysWaiting {
+		b.s.passkeyWaits.begin(passkeyCeremony{session: webauthn.SessionData{Challenge: fmt.Sprint(i)}})
+	}
+	if rec := b.call(desk, "POST", "/account/passkeys", adding); rec.Code != http.StatusCreated {
+		t.Errorf("the passkey that was being added: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// What a client says about how it reaches its device is kept only where it means something.
+func TestPasskeyTransports(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk := b.signedIn(b.owner.ID)
+	made := newSoftKey(t).create(b.options(desk, "/account/passkeys/options", confirmBody), b.honest())
+	made = strings.Replace(made, `["internal"]`, `["internal","hybrid","internal"`+strings.Repeat(`,"junk"`, 5000)+`]`, 1)
+	if rec := b.call(desk, "POST", "/account/passkeys", made); rec.Code != http.StatusCreated {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body)
+	}
+	var kept []string
+	if err := b.s.store.db.QueryRow(t.Context(), `SELECT transports FROM passkeys`).Scan(&kept); err != nil || !slices.Equal(kept, []string{"internal", "hybrid"}) {
+		t.Errorf("kept %d transports: %.60v %v", len(kept), kept, err)
+	}
+}
+
+// The log can be followed from the day a passkey was added, also when it was given another name.
+func TestPasskeyLog(t *testing.T) {
+	b := newPasskeyBench(t)
+	desk, key := b.signedIn(b.owner.ID), newSoftKey(t)
+	made := b.add(desk, key)
+	path := "/account/passkeys/" + made.ID.String()
+	b.signIn(browser{}, key, b.honest())
+	for _, name := range []string{"Work laptop", "Work laptop"} { // the second changes nothing
+		if rec := b.call(desk, "PATCH", path, `{"name":"`+name+`"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), name) {
+			t.Fatalf("rename: %d %s", rec.Code, rec.Body)
+		}
+	}
+	b.call(desk, "DELETE", path, confirmBody)
+	for action, says := range map[string]string{"auth.passkey.add": `"Passkey"`, "auth.login": `"Passkey"`, "auth.passkey.rename": `"was": "Passkey"`, "auth.passkey.remove": `"Work laptop"`} {
+		if n, data := b.audited(action); n != 1 || !strings.Contains(data, says) || !strings.Contains(data, made.ID.String()) {
+			t.Errorf("%s: %d times, %s", action, n, data)
+		}
+	}
+}
+
+// A private installation has two names on its computer, and a passkey works at the one it was made at.
+func TestPasskeysAtAPrivateInstallation(t *testing.T) {
+	b := newPasskeyBench(t)
+	none := doorNone
+	b.s.doorKind.Store(&none)
+	desk := b.signedIn(b.owner.ID)
+	desk[sessionCookie] = desk["__Host-"+sessionCookie] // plain HTTP there
+	if _, err := b.s.store.db.Exec(t.Context(), `INSERT INTO passkeys (id,user_id,credential_id,public_key,host,name,flags) VALUES (gen_random_uuid(),$1,'\\x01','\\x01','panel.localhost','Here',0)`, b.owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	for host, usable := range map[string]bool{"panel.localhost": true, "localhost": false} {
+		b.host = host
+		var out accountPasskeys
+		if rec := b.call(desk, "GET", "/account/passkeys", ""); json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Passkeys) != 1 || out.Passkeys[0].Usable != usable {
+			t.Errorf("at %s: %d %s", host, rec.Code, rec.Body)
+		}
+	}
 }
 
 func TestPasskeyLimits(t *testing.T) {
@@ -732,4 +845,62 @@ func TestServerRecoveryRemovesPasskeys(t *testing.T) {
 	if err := ResetTwoStep(ctx, b.s.store, "owner@example.com"); err == nil {
 		t.Error("nothing to reset is said")
 	}
+}
+
+// Whoever holds the account may be adding a passkey at the very moment it is taken back: what was
+// confirmed before then adds nothing after it.
+func TestServerRecoveryLeavesNoPasskeyBehind(t *testing.T) {
+	b := newPasskeyBench(t)
+	ctx := t.Context()
+	for name, reset := range map[string]func() error{
+		"reset-password": func() error { _, err := ResetPassword(ctx, b.s.store, "owner@example.com"); return err },
+		"reset-two-step": func() error { return ResetTwoStep(ctx, b.s.store, "owner@example.com") },
+	} {
+		if _, err := b.s.store.db.Exec(ctx, `UPDATE users SET password_hash=$2 WHERE id=$1`, b.owner.ID, hashPassword(benchPassword)); err != nil {
+			t.Fatal(err)
+		}
+		thief := b.signedIn(b.owner.ID)
+		b.add(b.signedIn(b.owner.ID), newSoftKey(t))
+		answer := newSoftKey(t).create(b.options(thief, "/account/passkeys/options", confirmBody), b.honest())
+
+		// Both wait for the account's row, the recovery first: they go on in that order.
+		held, err := b.s.store.db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := held.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, b.owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		done, added := make(chan error, 1), make(chan int, 1)
+		go func() { done <- reset() }()
+		b.untilWaiting(1)
+		go func() { added <- b.call(thief, "POST", "/account/passkeys", answer).Code }()
+		b.untilWaiting(2)
+		if err := held.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		code := <-added
+		if keys, _ := b.s.store.passkeys(ctx, b.owner.ID); code != http.StatusUnauthorized || len(keys) != 0 {
+			t.Errorf("%s: the passkey that was being added: %d, and %d are left", name, code, len(keys))
+		}
+	}
+}
+
+// untilWaiting returns when n statements of this test's database wait for a lock.
+func (b *passkeyBench) untilWaiting(n int) {
+	b.t.Helper()
+	for range 500 {
+		var waiting int
+		if err := b.s.store.db.QueryRow(b.t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'`).Scan(&waiting); err != nil {
+			b.t.Fatal(err)
+		}
+		if waiting == n {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	b.t.Fatalf("%d statements never waited for a lock", n)
 }

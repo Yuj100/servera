@@ -162,9 +162,11 @@ type Server struct {
 	inviteLimiter *limiter
 	// challenges are sign-ins waiting for their second step (account.go).
 	challenges challenges
-	// passkeyWaits are the challenges given to browsers for a passkey, and passkeyLimiter how many an
-	// address may ask for: every opened sign-in page asks for one (passkeys.go).
+	// passkeyWaits are the challenges given to sign-in pages, and passkeyLimiter how many a network may
+	// ask for: every opened page asks for one. passkeyAdds are those given for adding a passkey, after
+	// the password: strangers cannot push them out (passkeys.go).
 	passkeyWaits   passkeyCeremonies
+	passkeyAdds    passkeyCeremonies
 	passkeyLimiter *limiter
 	proxies        *trustedProxies
 	setupToken     string

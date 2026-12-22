@@ -24811,6 +24811,7 @@
             "type": "string"
           },
           "usable": {
+            "description": "It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now.",
             "type": "boolean"
           }
         },

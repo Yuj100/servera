@@ -34,8 +34,8 @@ func TestPasskeySiteOfAnAddress(t *testing.T) {
 	}
 }
 
-// The address is the installation's: what a request says about itself counts only on a private
-// installation, and there only to tell its two own names apart.
+// The address is the installation's: what a request says about itself counts only under localhost, for
+// the port, and on a private installation to tell its two names apart.
 func TestPasskeySiteDoesNotBelieveTheRequest(t *testing.T) {
 	at := func(s *Server, host string) passkeySite {
 		r := httptest.NewRequest("POST", "/", nil)
@@ -62,41 +62,49 @@ func TestPasskeySiteDoesNotBelieveTheRequest(t *testing.T) {
 			t.Errorf("private, asked as %q: %+v, want origin %q", host, got, origin)
 		}
 	}
+	// In a virtual machine whose port 80 is another on this computer (docs/guides/your-own-computer.md).
+	machine := &Server{cfg: Config{PanelDomain: "servera.localhost", BaseDomain: "servera.localhost"}}
+	for host, origin := range map[string]string{
+		"servera.localhost:8081": "http://servera.localhost:8081", "servera.localhost": "http://servera.localhost", "localhost:8081": "", "evil.example:8081": "",
+	} {
+		if got := at(machine, host); got.Origin != origin {
+			t.Errorf("in a virtual machine, asked as %q: %+v, want origin %q", host, got, origin)
+		}
+	}
+	// An address that was set is known with its port.
+	set := &Server{cfg: Config{PublicURL: "http://localhost:3000"}}
+	if got := at(set, "localhost:9999"); got.Origin != "http://localhost:3000" {
+		t.Errorf("with an address of its own: %+v", got)
+	}
 }
 
 func TestPasskeyCeremonyWorksOnce(t *testing.T) {
 	var c passkeyCeremonies
-	alice, me, other := uuid.New(), hashToken("me"), hashToken("other")
-	begin := func(challenge string, user uuid.UUID) {
-		c.begin(passkeyCeremony{session: webauthn.SessionData{Challenge: challenge}, browser: me, user: user})
+	me, other := hashToken("me"), hashToken("other")
+	begin := func(challenge string) {
+		c.begin(passkeyCeremony{session: webauthn.SessionData{Challenge: challenge}, browser: me})
 	}
-	taken := func(challenge string, browser []byte, user uuid.UUID) bool {
-		_, ok := c.take(challenge, browser, user)
+	taken := func(challenge string, browser []byte) bool {
+		_, ok := c.take(challenge, browser)
 		return ok
 	}
-	begin("a", uuid.Nil)
-	if !taken("a", me, uuid.Nil) || taken("a", me, uuid.Nil) {
+	begin("a")
+	if !taken("a", me) || taken("a", me) {
 		t.Error("a challenge works once")
 	}
-	begin("b", uuid.Nil)
-	if taken("b", other, uuid.Nil) || taken("b", me, uuid.Nil) {
+	begin("b")
+	if taken("b", other) || taken("b", me) {
 		t.Error("another browser's answer uses the challenge up and gets nothing")
 	}
-	begin("c", uuid.Nil)
-	if taken("c", nil, uuid.Nil) {
-		t.Error("a browser without its cookie got in")
+	begin("c")
+	if taken("c", nil) || taken("never given", me) {
+		t.Error("a browser without its cookie, or with a challenge of its own making, got in")
 	}
-	// What was given to add a passkey is not one to sign in with, nor the other way round.
-	begin("d", alice)
-	begin("e", uuid.Nil)
-	if taken("d", me, uuid.Nil) || taken("e", me, alice) || taken("never given", me, uuid.Nil) {
-		t.Error("a challenge was taken for another purpose")
-	}
-	begin("f", alice)
-	old := c.m["f"]
+	begin("d")
+	old := c.m["d"]
 	old.expires = time.Now().Add(-time.Second)
-	c.m["f"] = old
-	if taken("f", me, alice) {
+	c.m["d"] = old
+	if taken("d", me) {
 		t.Error("an old challenge still works")
 	}
 }
@@ -109,10 +117,10 @@ func TestPasskeyCeremoniesStayBounded(t *testing.T) {
 	if len(c.m) > passkeysWaiting || len(c.order) > passkeysWaiting {
 		t.Fatalf("%d waiting, %d in order", len(c.m), len(c.order))
 	}
-	if _, ok := c.take("0", hashToken("me"), uuid.Nil); ok {
+	if _, ok := c.take("0", hashToken("me")); ok {
 		t.Error("the oldest is the one that goes")
 	}
-	if _, ok := c.take(fmt.Sprint(passkeysWaiting+99), hashToken("me"), uuid.Nil); !ok {
+	if _, ok := c.take(fmt.Sprint(passkeysWaiting+99), hashToken("me")); !ok {
 		t.Error("the newest was lost")
 	}
 }
@@ -140,5 +148,16 @@ func TestPasskeyName(t *testing.T) {
 	}
 	if got := untaken("1Password", []string{"1Password", "1Password 2"}); got != "1Password 3" {
 		t.Errorf("a third one is %q", got)
+	}
+}
+
+func TestNetworkOf(t *testing.T) {
+	for ip, want := range map[string]string{
+		"203.0.113.7": "203.0.113.7", "2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64", "2001:db8:1:2::1": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1": "2001:db8:1:3::/64", "fe80::1%en0": "fe80::/64", "not an address": "not an address",
+	} {
+		if got := networkOf(ip); got != want {
+			t.Errorf("%s: %s, want %s", ip, got, want)
+		}
 	}
 }

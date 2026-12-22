@@ -34,9 +34,9 @@ const (
 	passkeyAnswerMax = 64 << 10
 	passkeyCookie    = "servera_passkey"
 
-	// codeUnknownPasskey tells a page that the passkey is not one of this installation's, so the
-	// browser can stop suggesting it.
-	codeUnknownPasskey = "unknown_passkey"
+	// codePasskeyRemoved tells a page that the passkey was one of this installation's and is no more, so
+	// the browser can drop it.
+	codePasskeyRemoved = "passkey_removed"
 )
 
 // ---- where passkeys work -------------------------------------------------------------------------------
@@ -47,37 +47,39 @@ type passkeySite struct {
 	Origin string // what the browser must say it is on
 }
 
-// passkeySite is the dashboard's own address, never what a request says it is. A private installation
-// (ADR 0099) answers on its own computer only, by two names and on a port that changes: there the
-// request says which of the two it is, and any other is not believed.
+// passkeySite is the dashboard's own address, never what a request says it is. Under localhost the
+// installation does not know its port, which the computer around its virtual machine gives and changes,
+// and a private one (ADR 0099) has two names: there the request says which name and port it came to.
+// Another name is not believed. Another port is, and gives nothing away: a browser sends the session
+// cookie of localhost to every port of it as well.
 func (s *Server) passkeySite(r *http.Request) passkeySite {
-	if !s.private() {
-		return passkeySiteOf(s.publicURL())
+	if own := passkeySiteOf(s.publicURL()); !s.private() && (s.cfg.PublicURL != "" || !underLocalhost(own.Host)) {
+		return own
 	}
-	site := passkeySiteOf("http://" + strings.ToLower(r.Host))
-	if !slices.Contains(s.privatePasskeyHosts(), site.Host) {
+	asked := passkeySiteOf("http://" + strings.ToLower(r.Host))
+	if !slices.Contains(s.passkeyHosts(), asked.Host) {
 		return passkeySite{}
 	}
-	return site
-}
-
-func (s *Server) privatePasskeyHosts() []string {
-	hosts := []string{"localhost"}
-	if n := s.names(); n.Panel != "" {
-		hosts = append(hosts, n.localHost(n.Panel))
-	}
-	return hosts
+	return asked
 }
 
 // passkeyHosts are the names whose passkeys work now, for what is asked without a browser there.
 func (s *Server) passkeyHosts() []string {
 	if s.private() {
-		return s.privatePasskeyHosts()
+		hosts := []string{"localhost"}
+		if n := s.names(); n.Panel != "" {
+			hosts = append(hosts, n.localHost(n.Panel))
+		}
+		return hosts
 	}
 	if site := passkeySiteOf(s.publicURL()); site.Host != "" {
 		return []string{site.Host}
 	}
 	return []string{}
+}
+
+func underLocalhost(host string) bool {
+	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
 // passkeySiteOf is the site at an address. Browsers make passkeys for names only, never for an IP, and
@@ -88,8 +90,7 @@ func passkeySiteOf(address string) passkeySite {
 		return passkeySite{}
 	}
 	host := strings.ToLower(u.Hostname())
-	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
-	if host == "" || net.ParseIP(host) != nil || (u.Scheme != "https" && !local) || protocol.ValidateRPID(host) != nil {
+	if host == "" || net.ParseIP(host) != nil || (u.Scheme != "https" && !underLocalhost(host)) || protocol.ValidateRPID(host) != nil {
 		return passkeySite{}
 	}
 	origin := u.Scheme + "://" + host
@@ -123,8 +124,7 @@ func (p passkeySite) party() (*webauthn.WebAuthn, error) {
 type passkeyCeremony struct {
 	session webauthn.SessionData
 	site    passkeySite
-	browser []byte    // the hash of what binds it: the sign-in page's cookie, or the session that adds
-	user    uuid.UUID // who adds; nobody at sign-in
+	browser []byte // the hash of what binds it: the sign-in page's cookie, or the session that adds
 	expires time.Time
 }
 
@@ -155,13 +155,13 @@ func (c *passkeyCeremonies) begin(cer passkeyCeremony) {
 }
 
 // take returns the ceremony a challenge belongs to and forgets it, whatever the answer is worth. ok is
-// false when it is unknown, used, too old, or was given to another browser or account.
-func (c *passkeyCeremonies) take(challenge string, browser []byte, user uuid.UUID) (passkeyCeremony, bool) {
+// false when it is unknown, used, too old, or was given to another browser.
+func (c *passkeyCeremonies) take(challenge string, browser []byte) (passkeyCeremony, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cer, ok := c.m[challenge]
 	delete(c.m, challenge)
-	if !ok || time.Now().After(cer.expires) || cer.user != user || len(browser) == 0 || subtle.ConstantTimeCompare(cer.browser, browser) != 1 {
+	if !ok || time.Now().After(cer.expires) || len(browser) == 0 || subtle.ConstantTimeCompare(cer.browser, browser) != 1 {
 		return passkeyCeremony{}, false
 	}
 	return cer, true
@@ -187,11 +187,10 @@ func passkeyCookieName(r *http.Request) string {
 
 // Passkey is one of an account's passkeys, as its owner sees it.
 type Passkey struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-	Host string    `json:"host" description:"The dashboard's host name it was made at: it works there only."`
-	// Usable: it can sign in at the dashboard's present address.
-	Usable       bool       `json:"usable"`
+	ID           uuid.UUID  `json:"id"`
+	Name         string     `json:"name"`
+	Host         string     `json:"host" description:"The dashboard's host name it was made at: it works there only."`
+	Usable       bool       `json:"usable" description:"It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now."`
 	CreatedAt    time.Time  `json:"createdAt"`
 	LastUsedAt   *time.Time `json:"lastUsedAt"`
 	CredentialID string     `json:"credentialId" description:"The browser's name for it, as base64url: what a page needs to tell the browser that it was removed."`
@@ -249,13 +248,25 @@ func (s *Store) passkeyAt(ctx context.Context, host string, credentialID []byte)
 
 var errTooManyPasskeys = fmt.Errorf("an account has at most %d passkeys: remove one first", passkeysMax)
 
-// addPasskey keeps a new passkey under a name the account has not used yet.
-func (s *Store) addPasskey(ctx context.Context, uid uuid.UUID, host, name string, c *webauthn.Credential) (Passkey, error) {
+// passkeyTransports are the ways to a device that the specification names.
+var passkeyTransports = []protocol.AuthenticatorTransport{protocol.Internal, protocol.Hybrid, protocol.USB, protocol.NFC, protocol.BLE, protocol.SmartCard}
+
+// addPasskey keeps a new passkey under a name the account has not used yet, for a session that still
+// lives (ErrNotFound: it was ended meanwhile).
+func (s *Store) addPasskey(ctx context.Context, uid uuid.UUID, session []byte, host, name string, c *webauthn.Credential) (Passkey, error) {
 	id := ids.New()
 	err := s.tx(ctx, func(tx pgx.Tx) error {
-		// The account's row is the lock: two tabs that add at once get two names, and no more than the most.
+		// The account's row is the lock: two tabs that add at once get two names, and no more than the
+		// most; and one that waited while the account was taken back (takeBack) finds its session gone.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, uid); err != nil {
 			return err
+		}
+		var lives bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE id_hash=$1 AND user_id=$2)`, session, uid).Scan(&lives); err != nil {
+			return err
+		}
+		if !lives {
+			return ErrNotFound
 		}
 		rows, err := tx.Query(ctx, `SELECT name FROM passkeys WHERE user_id=$1`, uid)
 		if err != nil {
@@ -269,8 +280,10 @@ func (s *Store) addPasskey(ctx context.Context, uid uuid.UUID, host, name string
 			return errTooManyPasskeys
 		}
 		transports := []string{}
-		for _, t := range c.Transport {
-			transports = append(transports, string(t))
+		for _, t := range passkeyTransports {
+			if slices.Contains(c.Transport, t) {
+				transports = append(transports, string(t))
+			}
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO passkeys (id, user_id, credential_id, public_key, host, name, flags, sign_count, transports)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, uid, c.ID, c.PublicKey, host, untaken(name, names),
@@ -336,12 +349,6 @@ func (s *Server) passkeysHere(ctx context.Context) int {
 	var n int
 	_ = s.store.db.QueryRow(ctx, `SELECT count(*) FROM passkeys WHERE host = ANY($1)`, s.passkeyHosts()).Scan(&n)
 	return n
-}
-
-// removeAllPasskeys is part of the recovery on the server: the account may be somebody else's by now.
-func (s *Store) removeAllPasskeys(ctx context.Context, uid uuid.UUID) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM passkeys WHERE user_id=$1`, uid)
-	return err
 }
 
 // ---- the library's view of an account ---------------------------------------------------------------------
@@ -416,12 +423,19 @@ type passkeyLoginRequest struct {
 	Credential json.RawMessage `json:"credential" description:"The browser's answer, as PublicKeyCredential.toJSON gives it."`
 }
 
+const passkeyRemoved = "this passkey was removed: sign in with your password"
+
+// passkeyLogged is what the Activity Log keeps of a passkey: the id tells two apart that had one name.
+func (s *Server) passkeyLogged(r *http.Request, k Passkey) map[string]string {
+	return map[string]string{"ip": s.clientIP(r), "passkey": k.Name, "passkeyId": k.ID.String()}
+}
+
 const noPasskeysHere = "passkeys do not work at this address: open the dashboard at its own name"
 
 // passkeyLoginOptions gives a sign-in page its challenge. It asks for no email and names no passkey, so
 // it says nothing about who has one.
 func (s *Server) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
-	if !s.passkeyLimiter.allow(s.clientIP(r)) {
+	if !s.passkeyLimiter.allow(networkOf(s.clientIP(r))) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
@@ -473,7 +487,7 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	browser := passkeyBrowser(r)
-	cer, ok := s.passkeyWaits.take(answer.Response.CollectedClientData.Challenge, hashToken(browser), uuid.Nil)
+	cer, ok := s.passkeyWaits.take(answer.Response.CollectedClientData.Challenge, hashToken(browser))
 	// The address may have moved since the challenge was given.
 	if !ok || browser == "" || cer.site != s.passkeySite(r) {
 		writeError(w, http.StatusUnauthorized, "the sign-in expired: try again")
@@ -482,7 +496,15 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	key, err := s.store.passkeyAt(ctx, cer.site.Host, answer.RawID)
 	if errors.Is(err, ErrNotFound) {
-		writeJSON(w, http.StatusUnauthorized, apiError{Error: "this passkey is not known here: it was removed, or made for another installation", Code: codeUnknownPasskey})
+		// A browser offers what it has for this host, and at localhost, or behind another port, that is also
+		// what other programs made. Ours are made for an account's id.
+		if id, err := uuid.FromBytes(answer.Response.UserHandle); err == nil {
+			if _, err := s.store.UserByID(ctx, id); err == nil {
+				writeJSON(w, http.StatusUnauthorized, apiError{Error: passkeyRemoved, Code: codePasskeyRemoved})
+				return
+			}
+		}
+		writeError(w, http.StatusUnauthorized, "this passkey is not one of this installation's")
 		return
 	}
 	if err != nil {
@@ -530,17 +552,17 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errPasskeyCopied):
 		s.accountLimiter.allow(account)
-		s.store.Audit(ctx, nil, &u.ID, "user", "auth.passkey.refused", "user", &u.ID, map[string]string{"ip": ip, "passkey": key.Name})
+		s.store.Audit(ctx, nil, &u.ID, "user", "auth.passkey.refused", "user", &u.ID, s.passkeyLogged(r, key))
 		writeError(w, http.StatusUnauthorized, "this passkey may have been copied: sign in with your password, then remove it in Settings")
 		return
 	case errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusUnauthorized, apiError{Error: "this passkey was removed", Code: codeUnknownPasskey})
+		writeJSON(w, http.StatusUnauthorized, apiError{Error: passkeyRemoved, Code: codePasskeyRemoved})
 		return
 	case err != nil:
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(ctx, nil, &u.ID, "user", "auth.login", "user", &u.ID, map[string]string{"ip": ip, "passkey": key.Name})
+	s.store.Audit(ctx, nil, &u.ID, "user", "auth.login", "user", &u.ID, s.passkeyLogged(r, key))
 	s.setSessionCookie(w, r, tok)
 	writeJSON(w, http.StatusOK, u)
 }
@@ -590,7 +612,7 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	}
 	out := accountPasskeys{Passkeys: []Passkey{}}
 	for _, k := range keys {
-		out.Passkeys = append(out.Passkeys, s.shown(k))
+		out.Passkeys = append(out.Passkeys, s.shown(r, k))
 	}
 	if s.mayUsePassword(ctx, u) {
 		out.Origin = s.passkeySite(r).Origin
@@ -598,8 +620,13 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) shown(k Passkey) Passkey {
-	k.Usable = slices.Contains(s.passkeyHosts(), k.Host)
+// shown says of a passkey whether it works: to a browser at the address it is at, to an app at any.
+func (s *Server) shown(r *http.Request, k Passkey) Passkey {
+	if principal(r.Context()).Kind == "session" {
+		k.Usable = k.Host == s.passkeySite(r).Host
+	} else {
+		k.Usable = slices.Contains(s.passkeyHosts(), k.Host)
+	}
 	return k
 }
 
@@ -673,7 +700,7 @@ func (s *Server) passkeyAddOptions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.passkeyWaits.begin(passkeyCeremony{session: *session, site: site, browser: currentSessionHash(r), user: u.ID})
+	s.passkeyAdds.begin(passkeyCeremony{session: *session, site: site, browser: currentSessionHash(r)})
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, passkeyOptions{PublicKey: options.Response})
 }
@@ -698,9 +725,9 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	cer, ok := s.passkeyWaits.take(answer.Response.CollectedClientData.Challenge, currentSessionHash(r), u.ID)
+	cer, ok := s.passkeyAdds.take(answer.Response.CollectedClientData.Challenge, currentSessionHash(r))
 	if !ok || cer.site != site {
-		writeError(w, http.StatusConflict, "that took too long: start again")
+		writeError(w, http.StatusConflict, "the passkey was not added: start again")
 		return
 	}
 	party, err := site.party()
@@ -718,7 +745,7 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	key, err := s.store.addPasskey(ctx, u.ID, site.Host, passkeyName(made, in.Browser), made)
+	key, err := s.store.addPasskey(ctx, u.ID, currentSessionHash(r), site.Host, passkeyName(made, in.Browser), made)
 	switch {
 	case errors.Is(err, errTooManyPasskeys):
 		writeError(w, http.StatusConflict, err.Error())
@@ -726,12 +753,15 @@ func (s *Server) addPasskey(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrConflict):
 		writeError(w, http.StatusConflict, "this passkey is already in use")
 		return
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusUnauthorized, "this browser was signed out")
+		return
 	case err != nil:
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(ctx, nil, &u.ID, "user", "auth.passkey.add", "user", &u.ID, map[string]string{"ip": s.clientIP(r), "passkey": key.Name})
-	writeJSON(w, http.StatusCreated, s.shown(key))
+	s.store.Audit(ctx, nil, &u.ID, "user", "auth.passkey.add", "user", &u.ID, s.passkeyLogged(r, key))
+	writeJSON(w, http.StatusCreated, s.shown(r, key))
 }
 
 type passkeyParams struct {
@@ -763,16 +793,23 @@ func (s *Server) renamePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if _, err := s.store.db.Exec(r.Context(), `UPDATE passkeys SET name=$3 WHERE id=$1 AND user_id=$2`, id, p.UserID, name); err != nil {
-		s.fail(w, err)
-		return
-	}
-	key, err := s.store.passkey(r.Context(), p.UserID, id)
+	ctx := r.Context()
+	key, err := s.store.passkey(ctx, p.UserID, id)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.shown(key))
+	if was := key.Name; was != name {
+		if _, err := s.store.db.Exec(ctx, `UPDATE passkeys SET name=$2 WHERE id=$1`, id, name); err != nil {
+			s.fail(w, err)
+			return
+		}
+		key.Name = name
+		data := s.passkeyLogged(r, key)
+		data["was"] = was
+		s.store.Audit(ctx, nil, &p.UserID, p.actorKind(), "auth.passkey.rename", "user", &p.UserID, data)
+	}
+	writeJSON(w, http.StatusOK, s.shown(r, key))
 }
 
 type removePasskeyRequest struct {
@@ -811,7 +848,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(ctx, nil, &p.UserID, p.actorKind(), "auth.passkey.remove", "user", &p.UserID, map[string]string{"ip": s.clientIP(r), "passkey": key.Name})
+	s.store.Audit(ctx, nil, &p.UserID, p.actorKind(), "auth.passkey.remove", "user", &p.UserID, s.passkeyLogged(r, key))
 	w.WriteHeader(http.StatusNoContent)
 }
 

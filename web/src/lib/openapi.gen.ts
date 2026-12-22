@@ -7037,6 +7037,7 @@ export interface components {
             /** Format: date-time */
             lastUsedAt: null | string;
             name: string;
+            /** @description It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now. */
             usable: boolean;
         };
         PasskeyConfirm: {

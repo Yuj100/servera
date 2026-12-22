@@ -150,7 +150,7 @@ func TestDevicePairing(t *testing.T) {
 
 	// Signing the account out everywhere (a password reset) takes its phones too.
 	_, again := pair(newCode())
-	if err := store.signOutEverywhere(ctx, owner.ID); err != nil {
+	if _, err := ResetPassword(ctx, store, "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if rec := call(http.MethodGet, "/api/v1/account/devices", "", bearer(again.Token)); rec.Code != http.StatusUnauthorized {

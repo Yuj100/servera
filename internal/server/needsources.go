@@ -1091,7 +1091,7 @@ func (s *Server) accountNeeds(ctx context.Context, sc *needScope, snap *needsSna
 	}
 	detail := "With it, a stolen password is not enough to sign in."
 	if len(hosts) > 0 {
-		detail = "With it, a stolen password is not enough to sign in. A passkey will do too: no password is typed that could be stolen."
+		detail = "With it, a stolen password is not enough to sign in. With a passkey you no longer type one."
 	}
 	var id uuid.UUID
 	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {

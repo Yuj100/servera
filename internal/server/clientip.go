@@ -68,3 +68,14 @@ func (s *Server) clientIP(r *http.Request) string {
 	}
 	return peer.Unmap().String()
 }
+
+// networkOf is what a limit counts by where one caller may have many addresses: an IPv6 address by the
+// /64 around it, which is the least that anybody gets.
+func networkOf(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Is4() {
+		return ip
+	}
+	network, _ := addr.WithZone("").Prefix(64)
+	return network.String()
+}

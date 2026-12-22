@@ -1,3 +1,4 @@
+import { errorMessage, isApiError } from '@/lib/api'
 import type { ComposePlan } from '@/lib/types'
 
 /** What is wrong with a Compose file: the line it stands on, when that is known, and one sentence. */
@@ -7,6 +8,15 @@ export interface Problem {
   /** Variables without which the file cannot be read. */
   needs?: string[]
 }
+
+/** Nobody answered, or only what stands in front of Servera did. */
+export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
+
+/** The project the file goes into was deleted meanwhile. */
+export const isGone = (err: unknown) => isApiError(err) && err.status === 404
+
+/** Why something failed, when it may not be the file. */
+export const whyNot = (err: unknown) => (isAway(err) ? 'Cannot reach Servera.' : isGone(err) ? 'This project no longer exists.' : errorMessage(err))
 
 /**
  * The server's message about a file, in words for the person who has to mend it. The parser says

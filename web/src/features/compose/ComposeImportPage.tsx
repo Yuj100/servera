@@ -21,15 +21,11 @@ import { FileValues } from './FileValues'
 import { ImportPill, ProjectName } from './ImportPill'
 import { PlanMap } from './PlanMap'
 import { PlannedServiceDialog } from './PlannedServiceDialog'
-import { leftOut, readProblem, type Problem } from './problem'
+import { isAway, isGone, leftOut, readProblem, whyNot, type Problem } from './problem'
 import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
-
-/** Nobody answered, or only what stands in front of Servera did. */
-const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
-const AWAY: Problem = { text: 'Cannot reach Servera.' }
 
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
@@ -121,9 +117,12 @@ export function ComposeImportPage() {
   }
 
   const failure = request !== now ? undefined : link ? (fetchFile.variables === link ? fetchFile.error : undefined) : preview.error
-  const problem = useMemo(() => (failure ? (isAway(failure) ? AWAY : readProblem(errorMessage(failure), content)) : undefined), [failure, content])
+  const problem = useMemo<Problem | undefined>(() => {
+    if (!failure) return undefined
+    return isAway(failure) || isGone(failure) ? { text: whyNot(failure) } : readProblem(errorMessage(failure), content)
+  }, [failure, content])
   // Nothing in the file is wrong: a link that did not answer, or Servera itself.
-  const elsewhere = failure && (link || !isApiError(failure) || failure.status < 400 || failure.status >= 500)
+  const elsewhere = failure && !isGone(failure) && (link || !isApiError(failure) || failure.status < 400 || failure.status >= 500)
   const again = elsewhere ? () => (link ? fetchFile.mutate(link) : void preview.refetch()) : undefined
   const reading = link ? fetchFile.isPending : preview.isFetching
   // On a phone the map comes first, unless the file has to be mended.
@@ -178,6 +177,13 @@ export function ComposeImportPage() {
     },
     // The pill says a failure itself.
     meta: { silent: true },
+    onError: (err) => {
+      if (!isGone(err)) return
+      // One made here is made anew by the next try.
+      made.current = undefined
+      // Of a given one, reading the file again says so.
+      if (projectId) void preview.refetch()
+    },
     onSuccess: (id) => {
       if (!id) return
       void qc.invalidateQueries({ queryKey: keys.projects })
@@ -185,6 +191,8 @@ export function ComposeImportPage() {
       void navigate({ to: '/projects/$projectId', params: { projectId: id } })
     },
   })
+  // That a given project is gone is said with the file already.
+  const failed = run.error && !(projectId && isGone(run.error)) ? whyNot(run.error) : undefined
   const allowed = workspace?.role !== 'viewer'
   const press = () => {
     if (!allowed || services.length === 0 || run.isPending) return
@@ -246,7 +254,7 @@ export function ComposeImportPage() {
           )
         }
         count={services.length}
-        run={run}
+        run={{ isPending: run.isPending, error: failed, reset: run.reset }}
         onImport={trouble ? undefined : press}
       />
     ) : (

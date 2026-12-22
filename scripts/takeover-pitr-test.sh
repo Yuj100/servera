@@ -105,14 +105,12 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ -n "$SAVED" ] || fail "could not save the SFTP target"
-api PATCH "/nodes/$N1" '{"schedulable":false}' >/dev/null
 NAME="takeover pitr $(date +%H%M%S)"
 P=$(api POST /projects "{\"name\":\"$NAME\"}")
 PID=$(echo "$P" | json 'd["project"]["id"]'); ENV=$(echo "$P" | json 'd["environment"]["id"]')
 CREATED+=("$PID|$NAME")
-PG=$(api POST "/projects/$PID/services" '{"template":"postgres","name":"postgres","deploy":true}' | json 'd["id"]')
+PG=$(api POST "/projects/$PID/services" '{"template":"postgres","name":"postgres","nodeId":"'"$N2"'","deploy":true}' | json 'd["id"]')
 D1=$(wait_active "$PG")
-api PATCH "/nodes/$N1" '{"schedulable":true}' >/dev/null
 [ "$(latest "$PG" | json 'd[0]["nodeId"]')" = "$N2" ] || fail "Postgres is not on node 2"
 for _ in $(seq 1 30); do q "$PG" "select 1" >/dev/null 2>&1 && break; sleep 1; done
 qw "$PG" "create table marks(name text)"

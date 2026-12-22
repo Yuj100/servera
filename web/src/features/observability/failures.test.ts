@@ -76,5 +76,5 @@ describe('together', () => {
 })
 
 it('names each server that did not answer once', () => {
-  expect(silentOnes(['hel1-b: did not answer in time', 'fsn1-a: node is offline', 'hel1-b: did not answer in time'])).toEqual(['fsn1-a', 'hel1-b'])
+  expect(silentOnes(['hel1-b: did not answer in time', 'fsn1-a: server is offline', 'hel1-b: did not answer in time'])).toEqual(['fsn1-a', 'hel1-b'])
 })

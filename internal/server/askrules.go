@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -664,43 +665,49 @@ func askDatabaseExtension(s *Server, r *http.Request) (*question, error) {
 	return s.inside(r.Context(), t.sv, t.env, changeData) // an extension's own tables go with it
 }
 
-// databaseRuns lists what changes in what runs on a database's data: its image and the commands that
-// run in its container are a shell in it as much as the terminal is.
+// databaseRuns lists what changes in what runs on a database's data (decidesWhatRuns).
 func databaseRuns(cur, next model.ServiceConfig) []string {
-	from := func(c model.ServiceConfig) string { // where its image comes from, when that is not a name
-		s, b := c.Source, c.Build
-		if s.Type == model.SourceImage || s.Type == "" {
-			return ""
+	named := map[string]string{
+		"source.image": "Image", "deploy.startCommand": "Start command", "deploy.healthcheckCommand": "Health check command",
+		"deploy.preDeployCommand": "Command before a deploy", "deploy.cronSchedule": "Schedule", "deploy.user": "User", "deploy.workingDir": "Working directory",
+	}
+	said := func(v json.RawMessage) string {
+		var s string
+		if json.Unmarshal(v, &s) != nil || s == "" {
+			return "none"
 		}
-		return strings.Join(strings.Fields(strings.Join([]string{s.Type, s.Repo, s.Branch, s.RootDir, s.Runtime, s.Bundle, b.Builder, b.DockerfilePath, b.BuildCommand}, " ")), " ")
+		return short(s)
+	}
+	from := func(c model.ServiceConfig) string { // where its image comes from, when that is not a name
+		if c.Source.Type == model.SourceImage {
+			return "none"
+		}
+		s := c.Source
+		return cmp.Or(short(strings.Join([]string{s.Type, s.Repo, s.Branch, s.RootDir, s.Runtime, c.Build.Builder}, " ")), "none")
 	}
 	var out []string
-	for _, f := range []struct{ name, a, b string }{
-		{"Image", cur.Source.Image, next.Source.Image},
-		{"Built from", from(cur), from(next)},
-		{"Start command", cur.Deploy.StartCommand, next.Deploy.StartCommand},
-		{"Health check command", cur.Deploy.HealthcheckCommand, next.Deploy.HealthcheckCommand},
-		{"Command before a deploy", cur.Deploy.PreDeployCommand, next.Deploy.PreDeployCommand},
-		{"Schedule", cur.Deploy.CronSchedule, next.Deploy.CronSchedule},
-		{"User", cur.Deploy.User, next.Deploy.User},
-		{"Working directory", cur.Deploy.WorkingDir, next.Deploy.WorkingDir},
-	} {
-		if f.a != f.b {
-			out = append(out, f.name+": "+orNone(f.a)+" → "+orNone(f.b))
+	built := false
+	for _, c := range settingChanges(cur, next) {
+		switch name, ok := named[c.Path]; {
+		case !decidesWhatRuns(c.Path):
+		case ok:
+			out = append(out, name+": "+said(c.From)+" → "+said(c.To))
+		default:
+			built = true
+		}
+	}
+	if built {
+		if a, b := from(cur), from(next); a != b {
+			out = append(out, "Built from: "+a+" → "+b)
+		} else {
+			out = append(out, "It is built another way")
 		}
 	}
 	return out
 }
 
-func orNone(s string) string {
-	if s == "" {
-		return "none"
-	}
-	return short(s)
-}
-
 // short fits a value of the caller's into a line of a question.
-func short(s string) string { return truncate(strings.Join(strings.Fields(s), " "), 80) }
+func short(s string) string { return words.Cut(strings.Join(strings.Fields(s), " "), 80) }
 
 // longestGap is the longest time a schedule leaves between two backups. Zero: it never makes one.
 func longestGap(schedule string) time.Duration {
@@ -832,7 +839,7 @@ func askConfig(s *Server, r *http.Request) (*question, error) {
 	if err != nil || q == nil {
 		return nil, err
 	}
-	return q, s.authorizeProject(r, sv.ProjectID, "admin")
+	return q, s.mayConfigure(r, sv, cur.Config, in.ServiceConfig)
 }
 
 // askDiscard: what waits for a deploy is taken back at once, but not going back to any moment, turned on
@@ -892,7 +899,7 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	writes, _, err := s.syncWrites(ctx, cmp, fv, in)
+	writes, _, err := s.syncWrites(r, cmp, fv, in)
 	if err != nil {
 		return nil, err
 	}

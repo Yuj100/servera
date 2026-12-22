@@ -16,7 +16,7 @@ import (
 )
 
 // moveCmd moves a service, and its volume, to another server (ADR 0089, 0090): the same move as
-// Settings → Server in the dashboard and the MCP server's move-service.
+// Settings → Scale → Server in the dashboard and the MCP server's move-service.
 func moveCmd() *cobra.Command {
 	var t targetFlags
 	var server string

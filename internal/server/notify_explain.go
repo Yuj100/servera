@@ -5,6 +5,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // channelProblem is a failed delivery said plainly: what went wrong and what to do about it. The raw
@@ -187,11 +190,7 @@ func withDetail(d string) string {
 // sentence makes an error string read as one: capitalised, and short.
 func sentence(s string) string {
 	s = strings.TrimSpace(strings.SplitN(s, "\n", 2)[0])
-	if len(s) > 160 {
-		s = s[:159] + "…"
-	}
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	s = words.Cut(s, 160)
+	_, first := utf8.DecodeRuneInString(s)
+	return strings.ToUpper(s[:first]) + s[first:]
 }

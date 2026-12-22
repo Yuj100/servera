@@ -19,7 +19,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       type={type}
       aria-label={label}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors',
+        'touch inline-flex shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors',
         'hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50',
         size === 'sm' ? 'size-8' : 'size-9',
         className,

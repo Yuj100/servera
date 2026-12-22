@@ -165,7 +165,7 @@ func TestAgentName(t *testing.T) {
 		{"", "claude-code_2-1-341_agent", "1", "Cursor", "Cursor"},
 		{"night shift", "claude-code_2", "1", "Cursor", "night shift"},
 		{"a\r\nX-Evil: 1", "", "", "", "a  X-Evil: 1"},
-		{strings.Repeat("x", 200), "", "", "", strings.Repeat("x", 80)},
+		{strings.Repeat("x", 200), "", "", "", strings.Repeat("x", 79) + "…"},
 	} {
 		t.Setenv("SERVERA_AGENT", tc.servera)
 		t.Setenv("AI_AGENT", tc.ai)

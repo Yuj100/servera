@@ -277,6 +277,8 @@ export interface ProjectSearch {
   from?: string
   until?: string
   log?: number
+  /** In its Requests: the one that is open. */
+  request?: string
   /** What is open in a database's Data: a table or a collection ("public.orders"), a key. */
   open?: string
 }
@@ -294,6 +296,7 @@ export const projectRoute = createRoute({
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
     ...logsSearch(s),
+    request: typeof s.request === 'string' && /^[0-9a-z]{1,16}$/.test(s.request) ? s.request : undefined,
     open: typeof s.open === 'string' && s.open.length <= 1024 ? s.open : undefined,
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.

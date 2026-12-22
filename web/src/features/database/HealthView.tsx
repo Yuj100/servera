@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { ProjectSearch } from '@/app/router'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row, type Tone } from '@/components/Pane'
+import { StateLine } from '@/components/StateLine'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
@@ -60,7 +61,7 @@ export function HealthView({
           </Groups>
         </Page>
       ) : health.isError ? (
-        <PageError className="h-full" title="The health could not be read" message={refusal(health.error)} onRetry={() => void health.refetch()} />
+        <PageError className="h-full" title="The health could not be read" error={health.error} message={refusal(health.error)} onRetry={() => void health.refetch()} />
       ) : (
         <Page>
           <Groups>
@@ -90,16 +91,15 @@ function Findings({ ctx, findings, canEdit, place, onQuery }: { ctx: ServiceCont
     if (f.place === 'indexes') return () => place.go({ view: 'health', open: 'indexes' }, true)
     if (f.place === 'slow-log') return () => onQuery('SLOWLOG GET 20', true)
     if (!f.place) return undefined
-    return () => void navigate({ to: '.', search: (prev: ProjectSearch) => ({ ...prev, tab: 'settings' as const, section: f.place, open: undefined }) })
+    return () => void navigate({ to: '.', search: (prev: ProjectSearch) => ({ ...prev, tab: 'settings' as const, section: f.place, target: SETTING[f.place!]?.target, open: undefined }) })
   }
   const well = findings.every((f) => f.level === 'info')
   return (
     <>
       {well && (
-        <h2 className="flex items-center gap-3 text-heading leading-tight font-semibold tracking-[-0.025em] animate-appear">
-          <DrawnCheck className="size-6 text-success" />
+        <StateLine as="h2" mark={<DrawnCheck className="-ml-1 size-6 text-success" />} className="animate-appear">
           Healthy
-        </h2>
+        </StateLine>
       )}
       {findings.length > 0 && (
         <Group>
@@ -113,7 +113,7 @@ function Findings({ ctx, findings, canEdit, place, onQuery }: { ctx: ServiceCont
                 title={<span className="whitespace-normal">{f.title}</span>}
                 note={waiting ? 'Waiting for a deploy' : f.detail && <Detail f={f} />}
                 tone={waiting ? 'change' : undefined}
-                value={f.place && PANES[f.place] ? <span className="text-caption">{PANES[f.place]}</span> : undefined}
+                value={f.place && SETTING[f.place] ? <span className="text-caption">{SETTING[f.place]!.name}</span> : undefined}
                 onPress={leads(f)}
               >
                 {f.action && canEdit && !waiting && (
@@ -140,8 +140,12 @@ function Detail({ f }: { f: DBFinding }) {
   )
 }
 
-/** The panes of the service's settings a finding leads to. */
-const PANES: Partial<Record<string, string>> = { scale: 'Scale', storage: 'Storage', database: 'Settings' }
+/** The settings of the database a finding leads to. */
+const SETTING: Partial<Record<string, { name: string; target: string }>> = {
+  scale: { name: 'Memory', target: 'deploy.resources.memoryMB' },
+  storage: { name: 'Volume', target: 'volume' },
+  database: { name: 'Pooling', target: 'pooling' },
+}
 
 function actionLabel(action: string): string {
   if (action === 'vacuum') return 'Vacuum'

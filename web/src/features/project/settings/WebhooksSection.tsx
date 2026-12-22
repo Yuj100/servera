@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListChecks, Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
 import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
 import { ErrorState, PageError } from '@/components/ui/EmptyState'
@@ -45,7 +44,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
       void refresh()
     },
   })
-  if (error && !data) return <PageError message={errorMessage(error)} onRetry={() => void refetch()} />
+  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
   if (!data) return <SkeletonRows rows={3} />
 
   const { webhooks, catalog } = data
@@ -67,24 +66,12 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
           }}
         />
       ))}
-      {webhooks.length === 0 ? (
-        <EmptyRow
-          action={
-            admin && (
-              <Button variant="primary" size="sm" onClick={add}>
-                Add Webhook
-              </Button>
-            )
-          }
-        >
-          No webhook yet
-        </EmptyRow>
+      {admin ? (
+        <ActionRow icon={<Plus />} onPress={add}>
+          Add Webhook
+        </ActionRow>
       ) : (
-        admin && (
-          <ActionRow icon={<Plus />} onPress={add}>
-            Add Webhook
-          </ActionRow>
-        )
+        webhooks.length === 0 && <EmptyRow>No webhooks</EmptyRow>
       )}
       <WebhookDialog
         key={`edit-${editing.key}`}
@@ -188,7 +175,7 @@ function WebhookRow({
               </MenuItem>
             )}
             <MenuItem icon={<ListChecks />} onSelect={onLook}>
-              Deliveries…
+              Deliveries
             </MenuItem>
             {admin && (
               <>

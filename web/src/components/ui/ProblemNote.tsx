@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { Ext } from '@/components/ui/Steps'
+import { scrolling } from '@/lib/motion'
 import { sentence } from '@/lib/sentence'
 import type { ChannelProblem } from '@/lib/types'
 
@@ -15,7 +16,7 @@ export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: s
   // A block body: scrollIntoView returns a promise in newer browsers, and an effect may only return
   // its clean-up.
   useEffect(() => {
-    ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: scrolling() })
   }, [problem.summary])
   return (
     <div ref={ref} role="alert" className="flex scroll-mb-24 flex-col gap-1.5">

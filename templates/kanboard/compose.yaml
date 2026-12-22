@@ -8,6 +8,7 @@ x-servera:
   category: Productivity
   website: https://kanboard.org
   license: MIT
+  signIn: { user: admin, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "#d40000" }
 
 services:

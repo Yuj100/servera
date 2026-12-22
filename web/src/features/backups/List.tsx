@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, History, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { ActionRow, Group, Row } from '@/components/Pane'
+import { Group, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
@@ -11,9 +11,8 @@ import { keys } from '@/lib/queries'
 import type { Backup, RecoveryInfo } from '@/lib/types'
 import { reasonOf } from './reasons'
 import type { Subject } from './useProtection'
-import { inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './words'
+import { FIRST, inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './words'
 
-const FIRST = 5
 const MORE = 20
 
 /** The backups, newest first: when, and how big. One that is not simply there says why. */
@@ -65,11 +64,13 @@ export function List({
   return (
     <Group>
       {early && <Row key="early" title={moment(new Date(early).toISOString())} value={<Making />} className="animate-fade-in" />}
-      {own.slice(0, shown).map((b) => {
+      {own.slice(0, shown).map((b, i) => {
         const word = triggerWord(b)
         const running = isRunning(b)
         const failed = b.status === 'failed'
-        const [note, tone] = noteOf(b, copied, leading && b === newest)
+        // Its reason is told once: at the top of the page, or by the row above that failed for the same.
+        const above = own[i - 1]
+        const [note, tone] = noteOf(b, copied, (leading && b === newest) || (above?.status === 'failed' && reasonOf(above.statusDetail) === reasonOf(b.statusDetail)))
         return (
           <Row
             key={b.id}
@@ -83,7 +84,7 @@ export function List({
             }
             note={note}
             tone={tone}
-            value={running ? <Making /> : failed ? <span className="text-danger">Failed</span> : download.isPending && download.variables.id === b.id ? 'Preparing…' : bytes(b.sizeBytes)}
+            value={running ? <Making /> : failed ? <span className="text-danger" title={reasonOf(b.statusDetail)}>Failed</span> : download.isPending && download.variables.id === b.id ? 'Preparing…' : bytes(b.sizeBytes)}
             menuLabel={`More for the backup from ${inSentence(b.createdAt)}`}
             menu={
               admin && !running ? (
@@ -115,7 +116,7 @@ export function List({
           </Row>
         )
       })}
-      {left > 0 && <ActionRow onPress={() => setShown((n) => n + MORE)}>Show {Math.min(left, MORE)} More</ActionRow>}
+      <ShowMore left={Math.min(left, MORE)} onPress={() => setShown((n) => n + MORE)} />
       <DeleteDialog subject={subject} backup={deleting} list={own} recovery={recovery} onClose={() => setDeleting(null)} />
     </Group>
   )
@@ -150,7 +151,7 @@ function DeleteDialog({ subject, backup, list, recovery, onClose }: { subject: S
     <ConfirmDialog
       open={!!backup}
       onOpenChange={(o) => !o && onClose()}
-      title={`Delete the backup from ${inSentence(b.createdAt)}?`}
+      title={`Delete the Backup from ${inSentence(b.createdAt)}?`}
       description={b.status === 'failed' ? 'It holds nothing: only its failure is forgotten.' : [b.offsiteStatus === 'uploaded' ? 'It goes from this server and from the storage elsewhere, and cannot be put back.' : 'It cannot be put back.', ...loses(b, list, recovery, subject.name)].join(' ')}
       confirmLabel="Delete"
       danger

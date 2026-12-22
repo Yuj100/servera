@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -671,9 +670,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" || utf8.RuneCountInString(name) > 80 {
-		writeError(w, http.StatusUnprocessableEntity, "a name of 1 to 80 characters")
+	name, err := givenName(in.Name, personNameMax)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	if _, err := s.store.db.Exec(r.Context(), `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, p.UserID, name); err != nil {

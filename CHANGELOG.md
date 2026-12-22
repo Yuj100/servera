@@ -33,7 +33,7 @@ How to write an entry:
 - `install.sh --node-name` names the server.
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports. The message after a delete has **Put Back**; later there is
-  **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
+  **Recently Deleted** on the Projects page, `servera put-back` and an agent tool. Only a person can
   delete for good, never an API token. ([guide](docs/guides/deleted.md))
 - **Projects you recognise by their shape.** A project's card is a small picture of its map: its
   services where you put them, the lines between them, and what failed in red. Opening a project
@@ -61,6 +61,12 @@ How to write an entry:
 - **Another image for a database**, such as your own build with other extensions: in the menu of its
   image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
 
+- **Who to sign in as** after a template was deployed: the service's Overview has the first user, the page
+  and the password to copy, while its variables hold them.
+- **The terminal on a phone** has a row with Escape, Tab, Control and the arrows, so what runs can be
+  stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
+  leave it, and a service that sleeps stays awake while it is open.
+
 ### Changed
 
 - **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
@@ -79,6 +85,9 @@ How to write an entry:
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
 - A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
+- **A deployment is called by what it changed** where its code is the one that ran before: "Port 9999",
+  "GREETING added". A failure is red only until something newer is live, and one that is queued says what
+  it waits for. ([guide](docs/guides/deployments.md))
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -119,11 +128,33 @@ How to write an entry:
 - **People and their invitations are one list** in Settings → People, with how they sign in and the Activity
   Log under it. The log can be narrowed to one person. ([guide](docs/guides/workspaces.md))
 - **Where you are signed in** has the browsers and the apps together, this one first.
+- **The command line speaks as the dashboard does**: a deployment is Live, not `active`, and a backup is
+  "On schedule". `servera --help` is grouped and says everything once, a missing name is asked for in
+  words, and an empty list says how to fill it. `servera server list` is the name of `node list`, and
+  `servera put-back` that of `restore`; the old names still work, and `--json` is unchanged.
+- **Reasons in words.** The list, the messages and the command line said what Docker or `pg_dump` had
+  answered. They say "It was not running on its server" now; the raw line is in the log.
+- An installation's own update waits for a build, a backup or a move that it would break off.
+- The dashboard and its data are sent compressed: a first visit loads a third of what it did.
+- Crawlers and monitors are told when to come back to an app that is away (`Retry-After`).
 
 ### Fixed
 
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
   off, and two settings of a service that change at the same moment both stay.
+- **Changing what a database runs** through Sync, a discarded change or a build setting asks for an
+  admin of the project, as changing its image does.
+- **A deploy that needs no build** no longer waits behind the builds of others.
+- **A domain without a DNS record** on an installation without public certificates was said to work. It is
+  looked up now, and a check of an address no longer reaches your app.
+- **A domain that worked and then lost its DNS record** is told apart from one you have not set up yet.
+- **One broken storage or server filled the list** with a row for everything on it. It is one row now.
+- **Requests counted from 0 again** whenever a server's agent restarted.
+- **What was put back stayed stopped** when the browser was closed at that moment.
+- **Names with letters such as ü or 日** were refused as too long before they were.
+- Messages that sent you to a place in Settings that is gone.
+- `servera open` and `servera status` said nothing needs you when the list could not be read.
+- A service had one logo on the map and another in Search and on its server's page.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
@@ -165,6 +196,15 @@ How to write an entry:
 - A move is refused before anything stops when the target has no room for the data.
 - **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
   that is taken is refused now, for a new environment and for a renamed one.
+- **A deployment that waited six minutes for a wrong port** and then said only that it was not ready. It now
+  says what its health check meets while it waits, and why it failed. A tag that does not exist and
+  Docker Hub's pull limit have a sentence of their own.
+- **A failure that was put back** went on needing you. It is over once its change is gone.
+- **The database of an app that was deleted**: its app was offered another app's database. It now has **Put
+  Back** where the variable misses it.
+- **Figures nobody knew read 0** on a service's Overview. They are a dash, and the charts leave a gap
+  where nothing was measured.
+- **Older deployments could not be reached** beyond the first hundred.
 - The page of an offline server no longer lists what already runs on another.
 - **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
   dialog says why and asks once more. The other databases are still backed up.

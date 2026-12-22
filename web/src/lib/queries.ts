@@ -78,7 +78,6 @@ export const keys = {
   allReferences: ['references'] as const,
   references: (projectId: UUID, envId: UUID) => ['references', projectId, envId] as const,
   allServices: ['service'] as const,
-  service: (id: UUID) => ['service', id] as const,
   serviceScoped: (id: UUID, envId: UUID) => ['service', id, envId] as const,
   config: (id: UUID, envId: UUID) => ['service', id, envId, 'config'] as const,
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
@@ -86,6 +85,8 @@ export const keys = {
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
   /** As many as the server gives, for whoever looks further back. */
   olderDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'older'] as const,
+  /** All of them, page by page. */
+  pastDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'past'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,
@@ -122,7 +123,6 @@ export const keys = {
   backupOverview: ['settings', 'backup-overview'] as const,
   backupCoverage: ['settings', 'backup-coverage'] as const,
   controlPlaneBackups: ['settings', 'control-plane-backups'] as const,
-  recoveryKey: ['settings', 'recovery-key'] as const,
   notifications: ['settings', 'notifications'] as const,
   /** Who a Telegram bot is and the chats it can write to: by a pasted token, or a saved channel's. */
   telegramLookup: (botToken: string, channelId?: UUID) => ['settings', 'notifications', 'telegram', botToken, channelId ?? ''] as const,

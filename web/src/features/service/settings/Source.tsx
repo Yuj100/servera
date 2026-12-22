@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Package, Unlink } from 'lucide-react'
+import { Package } from 'lucide-react'
+import { DisconnectIcon, LeaveIcon } from '@/components/ui/acts'
 import { useId, useState } from 'react'
 import { GitProviderMark, GitReposMark } from '@/components/GitProviderMark'
 import { Group, Row } from '@/components/Pane'
@@ -113,14 +114,14 @@ function RepositoryRow({ ask }: { ask: Ask }) {
           }
         />
         <FieldMenu label="More about the repository">
-          <MenuItem icon={<ExternalLink />} onSelect={() => window.open(pageOf(repo), '_blank', 'noopener,noreferrer')}>
+          <MenuItem icon={<LeaveIcon />} onSelect={() => window.open(pageOf(repo), '_blank', 'noopener,noreferrer')}>
             {provider === 'git' ? 'Open Repository' : `Open on ${GIT_PROVIDER_NAMES[provider]}`}
           </MenuItem>
           <MenuItem icon={<Package />} onSelect={() => ask({ kind: 'image' })}>
             Use an Image Instead…
           </MenuItem>
           <MenuSeparator />
-          <MenuItem icon={<Unlink />} danger onSelect={() => ask({ kind: 'disconnect', name: repoLabel(repo) })}>
+          <MenuItem icon={<DisconnectIcon />} danger onSelect={() => ask({ kind: 'disconnect', name: repoLabel(repo) })}>
             Disconnect…
           </MenuItem>
         </FieldMenu>

@@ -69,6 +69,7 @@ func TestDomainCheckStates(t *testing.T) {
 	}
 	c := domainChecker{
 		lookup:     dns,
+		near:       fakeDNS{ips: map[string][]string{"shop.corp.com": {"10.1.2.3"}, "public.corp.com": {"198.51.100.9"}}},
 		baseDomain: "apps.example.net",
 		ours:       []netip.Addr{netip.MustParseAddr("203.0.113.7")},
 		probe: func(_ context.Context, host string) (time.Time, error) {
@@ -77,13 +78,23 @@ func TestDomainCheckStates(t *testing.T) {
 			}
 			return time.Time{}, errors.New("tls: handshake failure")
 		},
-		local: func(host string) bool { return strings.HasSuffix(host, ".localhost") },
+		local: func(host string) bool {
+			return strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, "corp.com") || strings.HasSuffix(host, ".lan")
+		},
+		ownCA: true,
 		now:   time.Now,
 	}
 	cases := []struct {
 		host, state, provider, detail string
 	}{
 		{"api.servera.localhost", DNSLocal, "", ""},
+		// Without public certificates a name is looked up all the same, here and outside; one only this
+		// network can know is taken as it is.
+		{"shop.corp.com", DNSLocal, "", ""},
+		{"gone.corp.com", DNSMissing, "", "no DNS record"},
+		{"*.gone.corp.com", DNSMissing, "", ""},
+		{"shop.lan", DNSLocal, "", ""},
+		{"public.corp.com", DNSElsewhere, "", "not this server's"},
 		{"nothing.example.com", DNSMissing, "", ""},
 		{"api.example.com", DNSElsewhere, "Railway", "Still points at Railway."},
 		{"cf.example.com", DNSProxied, "Cloudflare", ""},
@@ -120,7 +131,18 @@ func TestDomainCheckStates(t *testing.T) {
 	}
 	c.ownProxy = nil
 
-	c.lookup = fakeDNS{fail: errors.New("i/o timeout")}
+	// This network's own resolver not answering is no missing record; the outside not answering says
+	// nothing about a name the resolver here does not have.
+	near, down := c.near, fakeDNS{fail: errors.New("i/o timeout")}
+	c.near = down
+	if got := c.check(context.Background(), "gone.corp.com"); got.State != DNSError {
+		t.Errorf("the network's resolver does not answer: %s", got.State)
+	}
+	c.near = near
+	c.lookup = down
+	if got := c.check(context.Background(), "gone.corp.com"); got.State != DNSMissing {
+		t.Errorf("no way out of the network: %s", got.State)
+	}
 	if got := c.check(context.Background(), "api.example.com"); got.State != DNSError {
 		t.Errorf("resolver failure: got %s", got.State)
 	}

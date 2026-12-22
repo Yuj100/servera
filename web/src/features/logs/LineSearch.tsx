@@ -2,45 +2,28 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Spinner } from '@/components/ui/Spinner'
 import { cn } from '@/lib/cn'
-import { isTypingTarget, overlayOpen } from '@/lib/platform'
+import { useLate } from '@/lib/useLate'
+import { toField, useSlash } from '@/lib/useSlash'
 import { readable, type Suggestion, suggestions, taken, type Vocabulary } from './query'
 
 /** How long after the last key a search runs by itself. */
 const PAUSE = 350
 
-/** Something has taken longer than a blink. */
-function useSlow(busy: boolean): boolean {
-  const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    if (!busy) return
-    const t = setTimeout(() => setSlow(true), 250)
-    return () => {
-      clearTimeout(t)
-      setSlow(false)
-    }
-  }, [busy])
-  return busy && slow
-}
-
 /**
  * The search over the lines (docs/guides/logs.md). It searches as one types, once the last word can
  * be read; with a vocabulary it suggests tags, fields and their values. / leads to it from anywhere.
  */
-export function SearchField({
+export function LineSearch({
   value,
   onSearch,
-  placeholder,
   vocabulary,
   busy = false,
-  className,
 }: {
   value: string
   onSearch: (q: string) => void
-  placeholder: string
   vocabulary?: Vocabulary
   /** The answer is taking a moment. */
   busy?: boolean
-  className?: string
 }) {
   const [text, setText] = useState(value)
   const [asked, setAsked] = useState(value)
@@ -54,24 +37,14 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const slow = useSlow(busy)
+  const slow = useLate(busy, 250)
 
   const search = (q: string) => {
     clearTimeout(timer.current)
     if (q.trim() !== value) onSearch(q.trim())
   }
   useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target) || overlayOpen()) return
-      if (!input.current?.offsetParent) return
-      e.preventDefault()
-      input.current.focus()
-      input.current.select()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useSlash(() => toField(input.current))
 
   const offers = useMemo(() => (open && vocabulary ? suggestions(text, vocabulary) : []), [open, text, vocabulary])
   // While a tag is written the first offer is meant; a plain word means itself.
@@ -96,7 +69,7 @@ export function SearchField({
   }
 
   return (
-    <div className={cn('relative min-w-0', className)}>
+    <div className="relative min-w-0">
       <form
         role="search"
         onSubmit={(e) => {
@@ -140,8 +113,8 @@ export function SearchField({
               take(offers[at])
             }
           }}
-          placeholder={placeholder}
-          aria-label={placeholder}
+          placeholder="Search"
+          aria-label="Search logs"
           role={vocabulary ? 'combobox' : undefined}
           aria-expanded={vocabulary ? offers.length > 0 : undefined}
           aria-controls={offers.length ? 'log-search-offers' : undefined}
@@ -177,6 +150,8 @@ export function SearchField({
           ref={list}
           id="log-search-offers"
           role="listbox"
+          // A list that scrolls would be a stop of its own, and the focus gone with it.
+          tabIndex={-1}
           aria-label="Suggestions"
           // Pressing an offer must not take the focus from the field.
           onMouseDown={(e) => e.preventDefault()}

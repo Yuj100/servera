@@ -148,3 +148,18 @@ export function axisTimes(from: number, until: number, width: number, room = 0):
   const free = (i: number) => [all[i - 1], all[i + 1]].every((b) => !b || Math.abs(all[i].x - b.x) > all[i].half + b.half + 8)
   return all.filter((a, i) => a.x === a.own || free(i)).map(({ t, name, x }) => ({ t, name, x }))
 }
+
+/** Where a key goes from a day of a calendar whose weeks begin on Monday; `weekday` counts from there. */
+export function stepOf(key: string, weekday: number): { days?: number; months?: number } | undefined {
+  const steps: Record<string, { days?: number; months?: number }> = {
+    ArrowLeft: { days: -1 },
+    ArrowRight: { days: 1 },
+    ArrowUp: { days: -7 },
+    ArrowDown: { days: 7 },
+    Home: { days: -weekday },
+    End: { days: 6 - weekday },
+    PageUp: { months: -1 },
+    PageDown: { months: 1 },
+  }
+  return steps[key]
+}

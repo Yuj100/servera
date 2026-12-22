@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -147,4 +148,27 @@ func TestInvokeThroughTheGateway(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), addr) {
 		t.Fatalf("a refusal without the address was expected, got %v", err)
 	}
+}
+
+// A terminal open in an instance keeps it awake: the idler counts requests, and a shell makes none.
+func TestAShellKeepsAnInstanceAwake(t *testing.T) {
+	r := &Runtime{}
+	r.gw = newGateway(r, slog.New(slog.DiscardHandler))
+	long := time.Now().Add(-time.Hour)
+	in := &gwInstance{name: "srv-hello-1-0", state: instanceRunning, lastUsed: long, since: long}
+	f := &gwFunc{key: "s/e", gw: r.gw, changed: make(chan struct{}), spec: protocol.Serverless{PauseAfter: 60, StopAfter: 600}, insts: []*gwInstance{in}}
+	r.gw.fns[f.key] = f
+
+	first, second := r.gw.hold("srv-hello-1-0"), r.gw.hold("srv-hello-1-0")
+	first()
+	in.lastUsed = long
+	f.idleOnce(t.Context())
+	if in.state != instanceRunning || !in.busy() {
+		t.Fatalf("one of two shells is still open, and the instance is %s", in.state)
+	}
+	second()
+	if in.busy() || time.Since(in.lastUsed) > time.Minute {
+		t.Error("the last shell left, and its time does not count from then")
+	}
+	r.gw.hold("srv-web-1-0")() // no function's
 }

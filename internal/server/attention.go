@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/catalog"
 	"github.com/servera-build/servera/internal/model"
@@ -25,6 +28,8 @@ type Attention struct {
 	Tab     string `json:"tab"`
 	Section string `json:"section,omitempty"`
 	Target  string `json:"target,omitempty"`
+	// Deleted is the service a variable leads to, while it can still be put back (ADR 0100).
+	Deleted *GoneService `json:"deleted,omitempty" description:"A deleted service whose return mends it: POST /deleted/{id}/restore."`
 	// Idea: nothing is wrong and nothing waits; it is worth doing. Such a one is only in the one list.
 	Idea bool `json:"idea,omitempty" description:"Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out."`
 }
@@ -39,6 +44,9 @@ type attentionInput struct {
 	// cloudflareConnected: a Cloudflare token is configured, so a domain in one of its zones can
 	// be set up from the dashboard.
 	cloudflareConnected bool
+	// noRecords: the installation is on a network whose DNS is somebody's own, so a domain's settings
+	// show no record to create.
+	noRecords bool
 	// uploaded: the service runs, or is building, what was uploaded to it (ADR 0083), so it has a
 	// source even without a repository or an image.
 	uploaded bool
@@ -46,6 +54,8 @@ type attentionInput struct {
 	// rules look.
 	rebuild *Rebuild
 	now     time.Time
+	// deleted are the project's services that can still be put back, by slug and by name in small letters.
+	deleted map[string]GoneService
 	// image is what the service runs now (tag@digest), update a newer image of its tag (ADR 0029).
 	image  string
 	update *ImageUpdate
@@ -65,8 +75,7 @@ const rebuildWait = 7 * 24 * time.Hour
 func serviceAttention(in attentionInput) []Attention {
 	var out []Attention
 	if in.service.Kind == "app" && in.config.Source.Type == "" && !in.uploaded {
-		out = append(out, Attention{Kind: "source", Title: "No source connected",
-			Detail: "Connect a repository or an image so it can be deployed.", Tab: "settings", Section: "source"})
+		out = append(out, Attention{Kind: "source", Title: "No source connected", Tab: "settings", Section: "source"})
 	}
 	for _, d := range in.domains {
 		if d.Kind != "custom" {
@@ -86,7 +95,7 @@ func serviceAttention(in attentionInput) []Attention {
 		default:
 			continue
 		}
-		out = append(out, Attention{Kind: "domain", Title: title, Detail: domainNextStep(d, in.cloudflareConnected),
+		out = append(out, Attention{Kind: "domain", Title: title, Detail: domainNextStep(d, in),
 			Tab: "settings", Section: "networking", Target: d.Hostname})
 	}
 	seen := map[string]bool{}
@@ -95,7 +104,13 @@ func serviceAttention(in attentionInput) []Attention {
 			continue
 		}
 		seen[w] = true
-		out = append(out, Attention{Kind: "variables", Title: "A variable does not resolve", Detail: upperFirst(w) + ".", Tab: "variables"})
+		a := Attention{Kind: "variables", Title: warningTitle(w), Tab: "variables"}
+		if name, ok := unknownService(w); ok {
+			if gone, ok := in.deleted[strings.ToLower(name)]; ok {
+				a.Title, a.Deleted = gone.Name+" was deleted", &gone
+			}
+		}
+		out = append(out, a)
 	}
 	if rb := in.rebuild; rb != nil && rb.Status == "switched" && rb.Step == "" && rb.SwitchedAt != nil && in.now.Sub(*rb.SwitchedAt) > rebuildWait {
 		out = append(out, Attention{Kind: "database", Title: "A rebuild waits to be finished",
@@ -128,17 +143,58 @@ func serviceAttention(in attentionInput) []Attention {
 }
 
 // domainNextStep says what to do about a custom domain that is not served here yet.
-func domainNextStep(d Domain, cloudflareConnected bool) string {
+func domainNextStep(d Domain, in attentionInput) string {
 	switch {
+	case in.noRecords:
+		return d.DNS.Detail
 	case d.CloudflareZone != "":
 		return "Set it up with Cloudflare from its domain settings: Servera shows the change before making it."
-	case d.DNS.DNSHost == "Cloudflare" && !cloudflareConnected:
+	case d.DNS.DNSHost == "Cloudflare" && !in.cloudflareConnected:
 		return "Its DNS is on Cloudflare: connect Cloudflare in Settings and Servera sets the record up for you, or create it yourself."
 	case d.DNS.State == DNSProxied:
 		return "Where it leads cannot be seen from outside. If it still goes to the old host, point the record here and turn the proxy off until the certificate is issued."
 	default:
 		return "Create the DNS record shown in its domain settings."
 	}
+}
+
+// GoneService is a service of the project that can still be put back.
+type GoneService struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+var (
+	unknownServiceRe  = regexp.MustCompile(`^reference to unknown service (".*")$`)
+	unknownVariableRe = regexp.MustCompile(`^(reference to unknown|circular) variable(?: reference:)? (.*)\.([^.]+)$`)
+)
+
+// unknownService is the name a variable looks for and no service has.
+func unknownService(warning string) (string, bool) {
+	m := unknownServiceRe.FindStringSubmatch(warning)
+	if m == nil {
+		return "", false
+	}
+	name, err := strconv.Unquote(m[1])
+	return name, err == nil
+}
+
+// warningTitle says what resolving the variables found (envResolver) in the words the list of variables
+// has for it (web/src/features/variables/model.ts).
+func warningTitle(w string) string {
+	if name, ok := unknownService(w); ok {
+		return "No service is called " + name
+	}
+	if m := unknownVariableRe.FindStringSubmatch(w); m != nil {
+		switch {
+		case m[1] == "circular":
+			return m[2] + "." + m[3] + " leads back to itself"
+		case strings.EqualFold(m[2], "shared"):
+			return "No shared variable is called " + m[3]
+		}
+		return m[2] + " has no variable called " + m[3]
+	}
+	return "A variable leads nowhere"
 }
 
 func upperFirst(s string) string {
@@ -184,10 +240,10 @@ func databaseImageAttention(in attentionInput) []Attention {
 		a := Attention{Kind: "database", Tab: "settings", Section: "database"}
 		if s.State == "ended" {
 			a.Title = name + " is no longer supported"
-			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings → Database.", s.EOL)
+			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings.", s.EOL)
 		} else {
 			a.Title = name + "'s support ends soon"
-			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings → Database.", s.EOL)
+			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings.", s.EOL)
 		}
 		out = append(out, a)
 	}

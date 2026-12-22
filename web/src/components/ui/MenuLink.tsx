@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { Check } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { swallowSecond } from '@/lib/secondClick'
 import { menuRow } from './Menu'
 
 /** An item of a menu that leads to a page of its own. */
@@ -17,7 +18,7 @@ export function MenuLink({ href, newTab, icon, children }: { href: string; newTa
   }
   return (
     <div role="presentation" onClick={follow}>
-      <DM.Item asChild>
+      <DM.Item asChild onSelect={swallowSecond}>
         <a href={href} {...(newTab && { target: '_blank', rel: 'noreferrer' })} className={cn(menuRow, 'text-fg data-[highlighted]:bg-surface-3')}>
           {icon && <span className="shrink-0 text-fg-muted [&>svg]:size-4">{icon}</span>}
           {children}

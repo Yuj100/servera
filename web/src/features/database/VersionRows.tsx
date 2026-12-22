@@ -16,6 +16,7 @@ import { keys } from '@/lib/queries'
 import type { DBVersionInfo, MySQLVersionInfo, PGVersionInfo, RedisVersionInfo } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
+import { Anchor } from '../service/settings/fields'
 import { RebuildDialog } from './RebuildDialog'
 import { useStaged } from './useStaged'
 import { useVersion } from './useVersion'
@@ -73,9 +74,11 @@ function VersionRow({
   const more = [support && !support.ends && support.text, ...facts].filter(Boolean).join(' · ')
   const name = <span>{info ? versionName(info) : nameOfImage(node.deployment?.config.source.image ?? next)}</span>
   return (
-    <Row title="Version" value={value ?? (more ? <Tooltip content={more}>{name}</Tooltip> : name)} {...row} {...note} className={row.note || note.note ? `${wide} max-sm:[&>span:nth-child(2)]:flex-1` : undefined}>
-      {children}
-    </Row>
+    <Anchor id="version">
+      <Row title="Version" value={value ?? (more ? <Tooltip content={more}>{name}</Tooltip> : name)} {...row} {...note} className={row.note || note.note ? `${wide} max-sm:[&>span:nth-child(2)]:flex-1` : undefined}>
+        {children}
+      </Row>
+    </Anchor>
   )
 }
 
@@ -153,7 +156,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
       <ConfirmDialog
         open={asking === 'back'}
         onOpenChange={() => setAsking(undefined)}
-        title={upgrades(rb) ? `Put ${service.name} back on ${rb.doc.fromVersion}?` : `Put the old data of ${service.name} back?`}
+        title={upgrades(rb) ? `Put ${service.name} Back on ${rb.doc.fromVersion}?` : `Put the Old Data of ${service.name} Back?`}
         description={`It restarts on the data from before the ${upgrades(rb) ? 'upgrade' : 'rebuild'}, ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
         confirmLabel="Put Back"
         danger
@@ -163,7 +166,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
       <ConfirmDialog
         open={asking === 'finish'}
         onOpenChange={() => setAsking(undefined)}
-        title={`Finish the ${what}?`}
+        title={`Finish the ${what === 'upgrade' ? 'Upgrade' : 'Rebuild'}?`}
         description={`The old data (${bytes(rb.doc.sizeBytes)}) is deleted and can no longer be put back.`}
         confirmLabel="Finish"
         loading={answer.isPending}

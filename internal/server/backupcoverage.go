@@ -69,7 +69,9 @@ func (s *Server) getBackupCoverage(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (backedUp, error) {
 		var b backedUp
-		return b, r.Scan(&b.Kind, &b.ProjectID, &b.Project, &b.EnvironmentID, &b.Environment, &b.ServiceID, &b.VolumeID, &b.Name, &b.Schedule, &b.Running, &b.LastAt, &b.Elsewhere, &b.Error)
+		err := r.Scan(&b.Kind, &b.ProjectID, &b.Project, &b.EnvironmentID, &b.Environment, &b.ServiceID, &b.VolumeID, &b.Name, &b.Schedule, &b.Running, &b.LastAt, &b.Elsewhere, &b.Error)
+		b.Error = backupFailure(b.Error)
+		return b, err
 	})
 	if err != nil {
 		s.fail(w, err)

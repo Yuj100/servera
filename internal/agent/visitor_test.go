@@ -55,6 +55,7 @@ func TestEdgeAnswersBrowsersWithPages(t *testing.T) {
 								Match  []map[string]any
 								Handle []struct {
 									Body       string
+									Headers    map[string][]string
 									StatusCode any `json:"status_code"`
 								}
 							}
@@ -87,9 +88,11 @@ func TestEdgeAnswersBrowsersWithPages(t *testing.T) {
 			t.Errorf("%s: an address with nothing at it answers %+v", name, last)
 		}
 	}
-	off := cfg.Apps.HTTP.Servers["http"].Routes[0].Handle
+	off := cfg.Apps.HTTP.Servers["http"].Routes[1].Handle // the first answers domain checks
 	if h := off[len(off)-1]; h.Handler != "subroute" || h.Routes[0].Handle[0].Body != awayPage || h.Routes[0].Handle[0].StatusCode != 503.0 || !strings.HasPrefix(h.Routes[1].Handle[0].Body, "The server running this service is offline") {
 		t.Errorf("a service whose server is offline answers %+v", h)
+	} else if page := h.Routes[0].Handle[0].Headers; page["Retry-After"][0] != "30" || page["Content-Type"][0] != "text/html; charset=utf-8" {
+		t.Errorf("a crawler that asks for HTML is told %v", page)
 	}
 }
 

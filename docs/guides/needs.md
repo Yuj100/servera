@@ -16,6 +16,8 @@ backups and disks.
 
 Every row is one thing that is true now: what it is, since when, and why. Choose it to get to where it
 is fixed. When it is fixed, the row leaves by itself. There is nothing to mark as read.
+One cause is one row: while a server does not answer, the services, backups and test restores on it
+are not listed one by one.
 
 What is broken comes first, then what waits for you. In a project, its own rows come before the others.
 

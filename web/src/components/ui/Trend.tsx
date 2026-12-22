@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { cn } from '@/lib/cn'
 import { clockTime, dayTime, px } from '@/lib/format'
+import { Skeleton } from './Skeleton'
+import { nearest, stretches, type Reading } from './trendLine'
 
 const W = 300
 const H = 56
@@ -9,61 +10,76 @@ const FLOOR = 10
 
 /**
  * A figure and its line (experience.md, "A service"): what it is, how much now, and how it went. The
- * line is drawn in the text's colour, without axes: its shape is the point. Pointing at it puts the
- * value and the time under the pointer in the figure's place.
+ * line is drawn in the text's colour, without axes: its shape is the point. Its points stand at their
+ * time, and a span nobody measured stays empty. Pointing at it puts the value and the time under the
+ * pointer in the figure's place.
  */
 export function Trend({
   label,
   value,
+  error,
   times,
   values,
+  from,
+  to,
   limit,
   format,
-  className,
 }: {
   label: ReactNode
-  /** The figure now, or over the range. */
-  value: string
+  /** The figure now, or over the range; undefined while it is on its way, null when nobody knows it. */
+  value: string | null | undefined
+  /** Why there is no figure, shown on hover. */
+  error?: string
   times: string[]
   values: number[]
+  /** The window the line stands in, in ms since 1970: charts side by side have the same one. */
+  from: number
+  to: number
   /** The most there can be, in the values' unit: drawn as a hairline, and the scale reaches it. */
   limit?: number
   format: (v: number) => string
-  className?: string
 }) {
-  const [at, setAt] = useState<number | null>(null)
-  const measured = values.length > 1
-  // One value, or none yet, is a level line: the figure never stands above an empty hole.
-  const series = measured ? values : [values[0] ?? 0, values[0] ?? 0]
-  const peak = Math.max(...series, 0)
-  const top = Math.max(limit ?? 0, measured ? peak : peak * 2) || 1
-  const step = W / (series.length - 1)
-  const y = (v: number) => H - FLOOR - (v / top) * (H - FLOOR - 3)
-  const line = series.map((v, i) => `${i ? 'L' : 'M'}${px(i * step)},${px(y(v))}`).join(' ')
-  const hover = measured && at !== null && values[at] !== undefined
+  const [at, setAt] = useState<Reading>()
+  const lines = stretches(times, values, from, to)
+  const all = lines.flat()
+  const peak = Math.max(...all.map((r) => r.value), 0)
+  const top = Math.max(limit ?? 0, peak) || 1
+  const x = (r: Reading) => px(((r.at - from) / (to - from)) * W)
+  const y = (v: number) => px(H - FLOOR - (v / top) * (H - FLOOR - 3))
+  const path = (line: Reading[]) => line.map((r, i) => `${i ? 'L' : 'M'}${x(r)},${y(r.value)}`).join(' ')
   // The day too when the range spans more than one.
-  const long = times.length > 1 && new Date(times[times.length - 1]).getTime() - new Date(times[0]).getTime() > 90_000_000
+  const long = to - from > 90_000_000
+  const iso = at && new Date(at.at).toISOString()
   return (
-    <div className={cn('flex min-w-0 flex-col', className)}>
-      <p className="truncate text-caption text-fg-muted tabular-nums">{hover ? (long ? dayTime(times[at]) : clockTime(times[at], { seconds: false })) : label}</p>
-      <p className="mt-0.5 truncate text-title leading-tight font-semibold tracking-[-0.02em] tabular-nums">{hover ? format(values[at]) : value}</p>
+    <div className="flex min-w-0 flex-col">
+      <p className="truncate text-caption text-fg-muted tabular-nums">{iso ? (long ? dayTime(iso) : clockTime(iso, { seconds: false })) : label}</p>
+      <div className="mt-0.5 min-h-[1.25em] truncate text-title leading-tight font-semibold tracking-[-0.02em] tabular-nums" title={value === null ? error : undefined}>
+        {at ? format(at.value) : value === undefined ? <Skeleton className="my-1 h-[17px] w-14 animate-appear" /> : (value ?? '—')}
+      </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
         className="mt-3 h-14 w-full"
         role="img"
-        aria-label={typeof label === 'string' ? `${label}, ${measured ? `up to ${format(peak)}` : 'nothing measured yet'}` : undefined}
+        aria-label={typeof label === 'string' ? `${label}, ${all.length ? `up to ${format(peak)}` : 'nothing measured yet'}` : undefined}
         onPointerMove={(e) => {
-          if (!measured) return
           const r = e.currentTarget.getBoundingClientRect()
-          setAt(Math.max(0, Math.min(values.length - 1, Math.round(((e.clientX - r.left) / r.width) * (values.length - 1)))))
+          setAt(nearest(all, from + ((e.clientX - r.left) / r.width) * (to - from)))
         }}
-        onPointerLeave={() => setAt(null)}
+        onPointerLeave={() => setAt(undefined)}
       >
-        <path d={`${line} L${W},${H} L0,${H} Z`} fill="currentColor" fillOpacity={0.05} />
-        {limit !== undefined && <line x1={0} x2={W} y1={y(limit)} y2={y(limit)} stroke="var(--border-strong)" vectorEffect="non-scaling-stroke" />}
-        <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-        {hover && <line x1={at * step} x2={at * step} y1={0} y2={H} stroke="var(--fg-subtle)" vectorEffect="non-scaling-stroke" />}
+        {all.length > 0 && limit !== undefined && <line x1={0} x2={W} y1={y(limit)} y2={y(limit)} stroke="var(--border-strong)" vectorEffect="non-scaling-stroke" />}
+        {lines.map((line) =>
+          line.length > 1 ? (
+            <g key={line[0].at}>
+              <path d={`${path(line)} L${x(line[line.length - 1])},${H} L${x(line[0])},${H} Z`} fill="currentColor" fillOpacity={0.05} />
+              <path d={path(line)} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+            </g>
+          ) : (
+            <path key={line[0].at} d={`${path(line)} l0,0`} stroke="currentColor" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+          ),
+        )}
+        {at && <line x1={x(at)} x2={x(at)} y1={0} y2={H} stroke="var(--fg-subtle)" vectorEffect="non-scaling-stroke" />}
       </svg>
     </div>
   )

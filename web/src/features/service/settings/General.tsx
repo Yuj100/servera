@@ -7,6 +7,7 @@ import { ActionRow, Group, Groups } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { FieldButton } from '@/components/ui/FieldButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
+import { searchRow } from '@/components/ui/SearchField'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { paletteFilter } from '@/lib/paletteFilter'
@@ -15,38 +16,49 @@ import { useIsProjectAdmin } from '@/lib/workspace'
 import { Anchor, Column, FieldRow, SettingRow } from './fields'
 import { useSettings } from './useSettings'
 
-/** What a service is called and how it looks, and its end. */
+/** What an app is called and how it looks, and its end. */
 export function General({ onDeleted }: { onDeleted: () => void }) {
-  const { ctx } = useSettings()
-  const { service } = ctx.node
-  const rename = useUpdateService(ctx.projectId, { silent: true })
-  const admin = useIsProjectAdmin(ctx.projectId)
-  const [deleting, setDeleting] = useState(false)
   return (
     <Groups>
       <Group>
-        <FieldRow
-          id="name"
-          title="Name"
-          value={service.name}
-          maxLength={64}
-          check={(name) => (name ? undefined : 'It needs a name.')}
-          onSave={(name) => rename.mutateAsync({ id: service.id, name })}
-        />
-        {/* A database is known by its engine's. */}
-        {service.kind === 'app' && <IconRow />}
+        <NameRow />
+        <IconRow />
       </Group>
-      {admin && (
-        <Group>
-          <Anchor id="delete">
-            <ActionRow danger onPress={() => setDeleting(true)}>
-              Delete Service…
-            </ActionRow>
-          </Anchor>
-        </Group>
-      )}
-      <DeleteServiceDialog service={service} projectId={ctx.projectId} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
+      <DeleteGroup onDeleted={onDeleted} />
     </Groups>
+  )
+}
+
+export function NameRow() {
+  const { ctx } = useSettings()
+  const { service } = ctx.node
+  const rename = useUpdateService(ctx.projectId, { silent: true })
+  return (
+    <FieldRow
+      id="name"
+      title="Name"
+      value={service.name}
+      maxLength={64}
+      check={(name) => (name ? undefined : 'It needs a name.')}
+      onSave={(name) => rename.mutateAsync({ id: service.id, name })}
+    />
+  )
+}
+
+export function DeleteGroup({ onDeleted }: { onDeleted: () => void }) {
+  const { ctx } = useSettings()
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const [deleting, setDeleting] = useState(false)
+  if (!admin) return null
+  return (
+    <Group>
+      <Anchor id="delete">
+        <ActionRow danger onPress={() => setDeleting(true)}>
+          Delete Service…
+        </ActionRow>
+      </Anchor>
+      <DeleteServiceDialog service={ctx.node.service} projectId={ctx.projectId} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
+    </Group>
   )
 }
 
@@ -92,11 +104,11 @@ function IconRow() {
               {name}
             </FieldButton>
           </PopoverTrigger>
-          <PopoverContent className="w-(--radix-popover-trigger-width)">
-            <Command filter={paletteFilter} label="Icons" loop>
-              <Command.Input autoFocus placeholder="Search" className="h-11 w-full border-b border-border bg-transparent px-4 text-body outline-none placeholder:text-fg-subtle" />
-              <Command.List className="max-h-80 overflow-y-auto p-1.5">
-                <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">No icon matches.</Command.Empty>
+          <PopoverContent className="flex w-(--radix-popover-trigger-width) flex-col">
+            <Command filter={paletteFilter} label="Icons" loop className="flex min-h-0 flex-col">
+              <Command.Input autoFocus placeholder="Search" className={searchRow} />
+              <Command.List className="max-h-80 min-h-0 overflow-y-auto p-1.5">
+                <Command.Empty className="px-3 py-6 text-center text-body text-fg-muted">No icon matches</Command.Empty>
                 {item('', 'Automatic')}
                 {all.map((l) => item(l.icon, l.name))}
               </Command.List>

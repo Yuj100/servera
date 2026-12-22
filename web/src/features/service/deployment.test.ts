@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
-import { asideOf, imageName, problemOf, reachOf, reasonOf, sameSettings, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
+import { asideOf, brokenNow, imageName, problemOf, reachOf, reasonOf, sameSettings, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
 
 const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
@@ -47,10 +47,26 @@ describe('what was deployed', () => {
     expect(title({ source: { image: 'ghcr.io/acme/api:2.1' }, config: config({ source: { type: 'image', autoDeploy: false, image: 'ghcr.io/acme/api:2.1' } }) })).toBe('acme/api:2.1')
   })
 
+  test('what it changed, where its code is the same', () => {
+    const set = (path: string, to: unknown) => ({ path, from: null, to })
+    const title = (changes: Partial<NonNullable<Deployment['changes']>>, d: Partial<Deployment> = {}) =>
+      titleOf(deployment({ trigger: 'config', source: { image: 'acme/api:2.1' }, config: config({ source: { type: 'image', autoDeploy: false, image: 'acme/api:2.1' } }), changes: { code: false, settings: [], ...changes }, ...d }), 'you')
+    expect(title({ settings: [set('networking.port', 9999)] })).toBe('Port 9999')
+    expect(title({ settings: [set('deploy.startCommand', null)], variables: [{ key: 'GREETING', change: 'added' }] })).toBe('Start command removed, GREETING added')
+    expect(title({ settings: [set('deploy.startCommand', `node ${'x'.repeat(40)}`)] })).toBe('Start command changed')
+    expect(title({ settings: [set('source.branch', 'next'), set('deploy.replicas', 3)], variables: [{ key: 'A', change: 'removed' }] })).toBe('Branch: next and 2 more')
+    // The image is the title where it is what changed, and a commit where there is another one.
+    expect(title({ settings: [set('source.image', 'acme/api:2.1'), set('networking.port', 80)] })).toBe('acme/api:2.1')
+    expect(title({ code: true }, { source: { commit: '3f2c1abdeadbeef', message: 'Fix' } })).toBe('Fix')
+    expect(title({}, { trigger: 'redeploy' })).toBe('Redeployed')
+    expect(title({ code: true }, { trigger: 'manual', source: { message: 'Function code' }, config: config({ source: { type: 'code', autoDeploy: false } }) })).toBe('Code changed')
+    expect(title({ settings: [set('networking.port', 80)] }, { changeMessage: 'Back to 80' })).toBe('Back to 80')
+  })
+
   test('who deployed it, where nothing names it', () => {
     const code = { trigger: 'manual', config: config({ source: { type: 'code', autoDeploy: false } }) }
     expect(titleOf(deployment({ ...code, source: { message: 'index.ts +3 −1' } }), 'you')).toBe('index.ts +3 −1')
-    expect(titleOf(deployment({ ...code, source: { message: 'Function code' } }), 'you')).toBe('Deployed by you')
+    expect(titleOf(deployment({ ...code, source: { message: 'Function code' } }), 'Grace')).toBe('Deployed by Grace')
     expect(titleOf(deployment({ ...code, source: {} }), undefined)).toBe('Deployed')
   })
 
@@ -66,7 +82,8 @@ describe('what was deployed', () => {
 
   test('by whom', () => {
     expect(whoOf(deployment(), undefined)).toBe('Pushed by Ada Lovelace')
-    expect(whoOf(deployment({ trigger: 'rollback', triggeredBy: 'u1' }), 'you')).toBe('Put back by you')
+    expect(whoOf(deployment({ trigger: 'rollback', triggeredBy: 'u1' }), 'you')).toBe('Put back')
+    expect(whoOf(deployment({ trigger: 'rollback', triggeredBy: 'u2' }), 'Grace')).toBe('Put back by Grace')
     expect(whoOf(deployment({ trigger: 'manual', triggeredBy: 'u1' }), undefined)).toBe('Deployed')
     expect(whoOf(deployment({ trigger: 'config' }), undefined)).toBe('After a settings change')
   })
@@ -97,10 +114,10 @@ describe('why it failed', () => {
     expect(says('cannot access https://github.com/acme/api.git: not found, or this installation may not read it')).toEqual(['The repository cannot be read', 'acme/api is private or does not exist.', 'sources'])
     expect(says('pull image: ghcr.io/acme/api:3 is private or does not exist: check the name')).toEqual(['The image cannot be pulled', 'ghcr.io/acme/api:3 is private or does not exist.', 'source'])
     const daemon = 'Error response from daemon: '
-    expect(says(`pull image: pull acme/api:9: ${daemon}failed to resolve reference "docker.io/acme/api:9": docker.io/acme/api:9: not found`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
-    expect(says(`pull image: pull ghcr.io/acme/api:9: ${daemon}manifest unknown`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
+    expect(says(`pull image: pull acme/api:9: ${daemon}failed to resolve reference "docker.io/acme/api:9": docker.io/acme/api:9: not found`)).toEqual(['There is no acme/api:9', undefined, 'source'])
+    expect(says(`pull image: pull ghcr.io/acme/api:9: ${daemon}manifest unknown`)).toEqual(['There is no acme/api:9', undefined, 'source'])
     expect(says(`pull image: pull nginx:1: ${daemon}toomanyrequests: You have reached your unauthenticated pull rate limit. https://www.docker.com/increase-rate-limit`)).toEqual(['Docker Hub lets no more be pulled for now', 'Wait a while, or give it an account.', 'sources'])
-    expect(says(`pull image: there is no image acme/api:9 (${daemon}docker.io/acme/api:9: not found)`)).toEqual(['The image cannot be pulled', 'There is no acme/api:9.', 'source'])
+    expect(says(`pull image: there is no image acme/api:9 (${daemon}docker.io/acme/api:9: not found)`)).toEqual(['There is no acme/api:9', undefined, 'source'])
     expect(says('pull image: Docker Hub limits how often images can be pulled: try again later')[0]).toBe('Docker Hub lets no more be pulled for now')
     expect(says(`pull image: pull ghcr.io/acme/api:3: ${daemon}toomanyrequests: retry-after: 1s`)[0]).toBe('ghcr.io lets no more be pulled for now')
     expect(says(`pull image: pull nginx:1: ${daemon}Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host`)[1]).toBe('Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host.')
@@ -123,6 +140,20 @@ describe('why it failed', () => {
     expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answered at /health', 'Nothing listens on its port.', 'networking'])
     expect(says('deployment failed: not healthy before timeout: port 3000 is not accepting connections')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
     expect(says('deployment did not become healthy in time')[0]).toBe('It was not ready in time')
+  })
+
+  test('a port that never answered, with what the app printed', () => {
+    const p = problemOf(failed('deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80'))
+    expect(p).toMatchObject({ title: 'Nothing answers on port 9999', line: 'Listening on :80', fix: { section: 'networking' } })
+  })
+
+  test('is over once something newer was live', () => {
+    const [bad, live, old] = [failed('x', { id: 'bad' }), deployment({ id: 'live' }), failed('x', { id: 'old' })]
+    expect(brokenNow([bad, live, old])?.id).toBe('bad')
+    expect(brokenNow([deployment({ status: 'queued' }), bad, old])?.id).toBe('bad')
+    expect(brokenNow([live, old])).toBeUndefined()
+    expect(brokenNow([deployment({ status: 'removed' }), old])).toBeUndefined()
+    expect(brokenNow([])).toBeUndefined()
   })
 
   test('its checks, when nothing was deployed', () => {
@@ -199,6 +230,13 @@ test('what is over says how', () => {
   expect(asideOf(deployment({ status: 'crashed', statusDetail: 'out of memory', updatedAt: at(0) }), Date.parse(at(600)))).toBe('10 min ago')
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for unit tests' }))).toBe('Unit tests')
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for CI' }))).toBe('')
+  expect(waitsFor(deployment({ status: 'queued', statusDetail: 'Waiting for Postgres' }))).toBe('Waiting for Postgres')
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'port 9999 is not accepting connections' }))).toBe('Port 9999 does not answer')
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up returned 503' }))).toBe('/up answers 503')
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up: connection refused' }))).toBe('/up does not answer')
+  const image = config({ source: { type: 'image', autoDeploy: false } })
+  expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])
+  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')
 })
 
 test('its settings, and where today differs', () => {
@@ -209,8 +247,8 @@ test('its settings, and where today differs', () => {
     { name: 'Start command', value: 'node a.js' },
     { name: 'Port', value: '8080', now: '3000' },
     { name: 'Replicas', value: '2', now: '1' },
-    { name: 'Memory', value: '1 GB', now: 'not set' },
-    { name: 'Restart', value: 'On failure', now: 'Always' },
+    { name: 'Memory limit', value: '1 GB', now: 'not set' },
+    { name: 'Restart policy', value: 'On failure', now: 'Always' },
   ])
   expect([sameSettings(deployment({ config: then }), now), sameSettings(deployment({ config: then }), then)]).toEqual([false, true])
 })

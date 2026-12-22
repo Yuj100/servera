@@ -144,6 +144,25 @@ func (s *Store) DeletedByID(ctx context.Context, subject uuid.UUID) (Deleted, er
 	return d, mapErr(err)
 }
 
+// deletedServices are a project's services that can still be put back, by slug and by name in small
+// letters: what a variable that leads to one of them calls it.
+func (s *Store) deletedServices(ctx context.Context, projectID uuid.UUID) (map[string]GoneService, error) {
+	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug FROM deletions d JOIN services sv ON sv.id = d.subject_id
+		WHERE d.kind = 'service' AND d.project_id = $1 AND d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now()
+		ORDER BY d.deleted_at`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]GoneService{}
+	var gone GoneService
+	var slug string
+	_, err = pgx.ForEachRow(rows, []any{&gone.ID, &gone.Name, &slug}, func() error {
+		out[slug], out[strings.ToLower(gone.Name)] = gone, gone
+		return nil
+	})
+	return out, err
+}
+
 // ExpireDeletions lets go of what was kept long enough: from now on its data may be removed.
 func (s *Store) ExpireDeletions(ctx context.Context) (int64, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE deletions SET gone_at=now() WHERE restored_at IS NULL AND gone_at IS NULL AND keep_until <= now()`)
@@ -512,6 +531,8 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// It is back, and nobody asks again: what ran starts even if the browser has gone away meanwhile.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
 	out := restoreDeletedResponse{Kind: back.Kind, ProjectID: back.ProjectID, EnvironmentID: back.EnvironmentID, ServiceID: back.ServiceID, Notes: append([]string{}, back.Notes...)}
 	// Buckets first: the services that use them read their new keys as they start.
 	if err := s.reviveBuckets(r.Context()); err != nil {

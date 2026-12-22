@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, Deployment } from '@/lib/types'
-import { clockOf, daysIn, firstMoment, happenings, justBefore, momentFor, momentOf, momentOfLine, parseClock, stepAt, timeline, wholeSeconds, type Line } from './moments'
+import { backupAt, clockOf, daysIn, firstMoment, happenings, justBefore, momentFor, momentOf, momentOfLine, parseClock, stepAt, timeline, wholeSeconds, type Line } from './moments'
 
 const t = (day: number, h: number, m = 0, s = 0) => new Date(2026, 11, day, h, m, s).getTime()
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -51,6 +51,14 @@ describe('a span', () => {
 const deployment = (id: string, over: Partial<Deployment>) => ({ id, config: {}, source: {}, status: 'active', statusDetail: '', buildStartedAt: null, startedAt: null, ...over }) as Deployment
 const backup = (id: string, at: number, over: Partial<Backup> = {}) =>
   ({ id, kind: 'logical', status: 'succeeded', trigger: 'schedule', createdAt: iso(at), finishedAt: iso(at + 60_000), ...over }) as Backup
+
+describe('the backup of a moment', () => {
+  it('is the one made in that second, and nothing else', () => {
+    const list = [backup('b', t(22, 3) + 400), backup('base', t(22, 5), { kind: 'base' }), backup('bad', t(22, 4), { status: 'failed' })]
+    expect(backupAt(list, t(22, 3, 0, 1))?.id).toBe('b')
+    for (const m of [t(22, 3), t(22, 4), t(22, 5)]) expect(backupAt(list, m)).toBeUndefined()
+  })
+})
 
 describe('what happened', () => {
   const span = { from: t(20, 0), to: t(22, 15) }

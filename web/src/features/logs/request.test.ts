@@ -26,6 +26,13 @@ describe('requests', () => {
     expect(merged(next, [request(5)])).toBe(next)
   })
 
+  it('have a key an address can hold, the same whenever they are read', () => {
+    const read = () => merged([], [request(2), request(2), request(1), request(1, { path: '/v1/orders?limit=21' })]).map((r) => r.key)
+    expect(new Set(read()).size).toBe(4)
+    expect(read()).toEqual(read())
+    for (const key of read()) expect(key).toMatch(/^[0-9a-z]{1,16}$/)
+  })
+
   it('stand by their time when a server answers late', () => {
     const have = merged([], [request(9), request(4)])
     expect(merged(have, [request(6, { node: 'two' })]).map((r) => r.ts.slice(17, 19))).toEqual(['09', '06', '04'])

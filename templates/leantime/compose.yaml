@@ -8,6 +8,7 @@ x-servera:
   category: Productivity
   website: https://leantime.io
   license: AGPL-3.0
+  signIn: { userVariable: LEANTIME_ADMIN_EMAIL, passwordVariable: LEANTIME_ADMIN_PASSWORD }
   icon: { color: "#036c9e" }
 
 services:

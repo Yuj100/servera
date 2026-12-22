@@ -34,6 +34,8 @@ const meanings: Array<[RegExp, string]> = [
   [/^(.+) is now at \S+, not the commit .*/, '$1 has moved on'],
   [/^pull image: the registry refused the saved credentials for ([^\s,:]+).*/, '$1 refused the saved password'],
   [/^pull image: \S+ has no build for .*/, "The image does not run on this server's processor"],
+  [/^pull image: there is no image (?:.*\/)?([^\s/]+).*/, 'There is no $1'],
+  [/^pull image: (.+?) limits how often .*/, '$1 lets no more be pulled for now'],
   [/^pull image: .*/, 'The image cannot be pulled'],
   [/^pre-deploy command .*/, 'The pre-deploy command failed'],
   [/^resolve variables: .*/, 'A variable cannot be resolved'],
@@ -42,6 +44,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^preparing the function failed\b.*/, 'The function could not be prepared'],
   [/^this server's agent is older than .*/, 'Its server needs an update first'],
   [/^the previous deployment did not stop\b.*/, 'The previous deployment did not stop'],
+  [/^server offline: the (?:server|node) holding this service's volume .*/, 'The server its volume is on does not answer'],
   [/^server offline: .*/, 'No server could take it'],
   [/^container exited .*/, 'It stopped while starting'],
   [/^the container crashed .*/, 'It keeps stopping while it starts'],
@@ -76,6 +79,9 @@ export function cardLine(item: CanvasService): CardLine | null {
     const d = item.next ?? item.deployment
     // A deploy that waits for its turn or for the checks has nothing to time yet.
     const runs = state.doing === 'building' || state.doing === 'deploying' || state.doing === 'moving'
+    // "Waiting for Postgres": what holds it up says more than that something does.
+    const holds = state.doing !== 'waiting' && d?.statusDetail.startsWith('Waiting for ')
+    if (holds) return { text: d!.statusDetail, tone: 'work' }
     return { text: word.label, tone: 'work', since: runs && d ? began(d) : undefined }
   }
   if (state?.is === 'down') {

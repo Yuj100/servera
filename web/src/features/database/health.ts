@@ -1,4 +1,4 @@
-import { bytes, count, duration, latency, percent, relativeTime, short } from '@/lib/format'
+import { bytes, count, duration, latency, relativeTime, short } from '@/lib/format'
 import type { DBFinding, EngineHealth, PGHealth, RedisHealth } from '@/lib/types'
 import type { Sort } from './filters'
 import type { GridColumn } from './grid'
@@ -15,7 +15,7 @@ export const toSee = (findings: DBFinding[]): DBFinding[] =>
 /** The lists that open out of the numbers, as the address calls them. */
 export type ListName = 'tables' | 'queries' | 'indexes' | 'commands'
 
-/** One line of the numbers. */
+/** One line of the numbers. What a finding speaks of once it matters has none: connections, reads from disk, the hit rate. */
 export interface Fact {
   name: string
   value?: string
@@ -65,24 +65,14 @@ export function inOrder(list: List, sort: Sort): ListRow[] {
 const text = (name: string): GridColumn => ({ name, kind: 'text' })
 const number = (name: string): GridColumn => ({ name, kind: 'number', end: true })
 const row = (id: string, cells: Array<[shown: string, by: string | number]>): ListRow => ({ id, cells: cells.map((c) => c[0]), by: cells.map((c) => c[1]) })
-const share = (part: number, whole: number) => percent((part / whole) * 100)
 /** Milliseconds added up over many calls. */
 const total = (ms: number) => (ms < 1000 ? latency(ms) : duration(ms))
 
 // ---- PostgreSQL -----------------------------------------------------------------------------------
 
 function postgresFacts(h: PGHealth): Fact[] {
-  const { hit, read, commits, rollbacks } = h.cache
-  const facts: Fact[] = []
-  if (h.statements?.length) facts.push({ name: 'Slowest queries', opens: 'queries' })
-  facts.push(
-    { name: 'Tables', value: `${count(h.tables.length)} · ${bytes(h.databaseBytes)}`, opens: h.tables.length > 0 ? 'tables' : undefined },
-    { name: 'Connections', value: `${count(h.connections.total)} of ${count(h.maxConnections)}`, hint: `${count(h.connections.active)} active, ${count(h.connections.idle)} idle` },
-  )
-  // What is not in memory: close to the end a share of 99.x % would only say "100%".
-  if (hit + read > 0) facts.push({ name: 'Read from disk', value: share(read, hit + read), hint: `Of ${short(hit + read)} reads since the statistics were reset, the others came from memory` })
-  if (rollbacks > 0) facts.push({ name: 'Rolled back', value: share(rollbacks, commits + rollbacks), hint: `Of ${short(commits + rollbacks)} transactions since the statistics were reset` })
-  return facts
+  const tables: Fact = { name: 'Tables', value: `${count(h.tables.length)} · ${bytes(h.databaseBytes)}`, opens: h.tables.length > 0 ? 'tables' : undefined }
+  return h.statements?.length ? [{ name: 'Slowest queries', opens: 'queries' }, tables] : [tables]
 }
 
 function tableList(h: PGHealth): List {
@@ -127,13 +117,13 @@ const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
 
 // ---- MySQL, MariaDB and MongoDB -------------------------------------------------------------------
 
+/** Numbers of the server's that a finding says when there is something to say. */
+const SAID = new Set(['Most connections', 'Read from disk', 'Cache'])
+
 function engineFacts(h: EngineHealth): Fact[] {
-  const { current, max } = h.connections
   return [
     { name: h.engine === 'mongo' ? 'Collections' : 'Tables', value: `${count(h.objects.length)} · ${bytes(h.sizeBytes)}`, opens: h.objects.length > 0 ? 'tables' : undefined },
-    // MongoDB allows as many as the system does, which says nothing.
-    { name: 'Connections', value: max > 0 && h.engine !== 'mongo' ? `${count(current)} of ${count(max)}` : count(current) },
-    ...h.numbers.map((n) => ({ name: n.label, value: n.value, hint: n.hint && sentence(n.hint) })),
+    ...h.numbers.filter((n) => !SAID.has(n.label)).map((n) => ({ name: n.label, value: n.value, hint: n.hint && sentence(n.hint) })),
   ]
 }
 
@@ -168,25 +158,20 @@ const numbersIn = (line: string): Record<string, number> => Object.fromEntries(l
 function redisFacts(info: Info): Fact[] {
   const at = (section: string, name: string) => info[section]?.[name]
   const n = (section: string, name: string) => Number(at(section, name) ?? 0)
-  const [hits, misses, used, most, saved] = [n('stats', 'keyspace_hits'), n('stats', 'keyspace_misses'), n('memory', 'used_memory'), n('memory', 'maxmemory'), n('persistence', 'rdb_last_save_time')]
+  const [used, most, saved] = [n('memory', 'used_memory'), n('memory', 'maxmemory'), n('persistence', 'rdb_last_save_time')]
   const policy = at('memory', 'maxmemory_policy')
   const appends = at('persistence', 'aof_enabled') === '1'
   const databases = Object.entries(info.keyspace ?? {}).map(([name, line]) => ({ name, keys: 0, expires: 0, ...numbersIn(line) }))
   const keys = (name: string, d: { keys: number; expires: number }): Fact => ({ name, value: d.expires > 0 ? `${count(d.keys)} · ${count(d.expires)} expire` : count(d.keys) })
-  const facts: Fact[] = [
+  return [
     most > 0
       ? { name: 'Memory', value: `${bytes(used)} of ${bytes(most)}`, hint: policy === 'noeviction' ? 'At the limit new writes fail (noeviction)' : `At the limit keys are evicted (${policy})` }
       : { name: 'Memory', value: bytes(used) },
     ...(databases.length > 1 ? databases.map((d) => keys(`Keys in ${d.name}`, d)) : [keys('Keys', databases[0] ?? { keys: 0, expires: 0 })]),
-    { name: 'Clients', value: count(n('clients', 'connected_clients')) },
     { name: 'Commands', value: `${count(n('stats', 'instantaneous_ops_per_sec'))}/s`, opens: info.commandstats ? 'commands' : undefined },
-  ]
-  if (hits + misses > 0) facts.push({ name: 'Hit rate', value: share(hits, hits + misses), hint: `Of ${short(hits + misses)} reads since it started, how many found their key` })
-  facts.push(
     { name: 'Last snapshot', value: saved > 0 ? relativeTime(new Date(saved * 1000).toISOString()) : 'Never' },
     { name: 'Append-only file', value: appends ? 'On' : 'Off', hint: appends ? 'Every write is kept' : 'After a crash it goes back to the last snapshot' },
-  )
-  return facts
+  ]
 }
 
 function commandList(info: Info): List {

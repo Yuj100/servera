@@ -1,14 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MarkLoader } from '@/app/Logo'
 import { projectRoute, type ProjectSearch } from '@/app/router'
 import { useWindowActions } from '@/app/windowActions'
 import { PageError } from '@/components/ui/EmptyState'
-import { errorMessage } from '@/lib/api'
 import { stageStyle } from '@/lib/stage'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import type { ServiceTab } from '@/lib/places'
-import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { environmentAt, useCanvas, useProject } from '@/lib/queries'
 import { ServicePage } from '../service/ServicePage'
 import { VolumePage } from '../volume/VolumePage'
@@ -54,13 +52,13 @@ export function ProjectPage() {
   }, [missing, askAgain])
 
   const envParam = search.env
-  // Coming closer is a step in the browser's history, so Back returns to the map; a change of place is not.
+  // Coming closer and going to another place are steps in the browser's history: Back returns to the page before.
   const go = useCallback(
     (to: Partial<ProjectSearch>) => void navigate({ search: { env: envParam, ...to } }),
     [navigate, envParam],
   )
   const set = useCallback(
-    (patch: Partial<ProjectSearch>, replace = true) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace }),
+    (patch: Partial<ProjectSearch>, replace = false) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace }),
     [navigate],
   )
   const back = useCallback(() => go({}), [go])
@@ -76,17 +74,6 @@ export function ProjectPage() {
   const stage = useRef<HTMLDivElement>(null)
   const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
-  // Escape steps back: from a service to its map, from the map to all projects.
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return
-    if (openKey || missing) back()
-    else if (document.activeElement === document.body || stage.current?.contains(document.activeElement)) void navigate({ to: '/' })
-  })
-  useEffect(() => {
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   const instead = useInstead(projectId, search.env)
   if (instead) return instead
 
@@ -100,7 +87,7 @@ export function ProjectPage() {
           </div>
         )}
         {problem ? (
-          <PageError className="h-full" message={errorMessage(problem)} onRetry={() => canvas.refetch()} />
+          <PageError className="h-full" error={problem} onRetry={() => canvas.refetch()} />
         ) : gone ? (
           <Gone what={search.volume ? 'volume' : 'service'} action="Open the Map" onAction={() => void navigate({ search: { env: envParam }, replace: true })} />
         ) : !canvas.data || !env || missing ? (
@@ -141,7 +128,7 @@ export function ProjectPage() {
             tab={search.tab}
             onTabChange={(tab) => set({ tab, deployment: undefined })}
             terminal={!!search.terminal}
-            onTerminalChange={(terminal) => set({ terminal: terminal || undefined })}
+            onTerminalChange={(terminal) => set({ terminal: terminal || undefined }, !terminal)}
             deploymentId={search.deployment}
             onDeploymentChange={(id) => set({ deployment: id }, !id)}
             onClose={back}

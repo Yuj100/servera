@@ -28,12 +28,18 @@ export function focused(): Element | null {
 
 /**
  * Gives the focus back to what had it. Its ring shows only to somebody who works with keys, and the page
- * stays where it is. When it is gone, as the row of what was just deleted, Tab goes on in its pane.
+ * stays where it is. When it is gone, as the row of what was just deleted, Tab goes on in its pane, and
+ * when that is gone too, in the page.
  */
 export function giveFocusBack(to: HTMLElement) {
   const pane = paneOf.get(to)
-  quiet = byKey ? null : to
-  if (to.isConnected || !pane?.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
+  // A field shows its ring however it is reached.
+  quiet = byKey || to.matches('input, textarea, select, [contenteditable]') ? null : to
+  if (to.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
+  if (!pane?.isConnected) return focusPage()
   pane.tabIndex = -1
   pane.focus({ preventScroll: true, focusVisible: false })
 }
+
+/** To the page itself, from where Tab goes to the first thing in it: what had the focus is gone for good. */
+export const focusPage = () => document.getElementById('main')?.focus({ preventScroll: true, focusVisible: false })

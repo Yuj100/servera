@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy, EthernetPort, Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { ActionMenu, ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { Unread } from '@/components/Unread'
+import { ActionMenu, Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, isApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
@@ -17,19 +17,17 @@ import type { Domain, TCPProxy } from '@/lib/types'
 import { asDomain, checkDomain, wholeNumber } from './checks'
 import { DialogForm, NumberField, TextField } from './DialogForm'
 import { DomainRow } from './DomainRow'
-import { AddressRow, Anchor, FailedRow, NumberRow } from './fields'
+import { AddressRow, Anchor, NumberRow } from './fields'
 import { Host } from './Host'
-import { PublicAccess } from './PublicAccess'
 import { useSettings } from './useSettings'
 
-/** Where the service is reached: from the internet, and by the other services of its environment. */
-export function Networking() {
+/** The name the other services of its environment have for it. */
+export function PrivateAddress() {
   const { ctx, config } = useSettings()
   const { service } = ctx.node
-  const database = service.kind === 'database'
   // Its name is one of them; others come with a compose file or a configuration file.
   const others = (config.networking.aliases ?? []).filter((a) => a && a !== service.slug)
-  const inside = (
+  return (
     <AddressRow
       id="private"
       title="Private address"
@@ -38,19 +36,15 @@ export function Networking() {
       address={`${service.slug}.servera.internal`}
     />
   )
-  if (database) {
-    return (
-      <Group>
-        <PublicAccess />
-        {inside}
-      </Group>
-    )
-  }
+}
+
+/** Where an app is reached: from the internet, and by the other services of its environment. */
+export function Networking() {
   return (
     <Groups>
       <Addresses />
       <Group>
-        {inside}
+        <PrivateAddress />
         <NumberRow path="networking.port" hint="The port the app listens on. Automatic gives it a PORT variable to use." placeholder="Automatic" min={1} max={65535} />
       </Group>
     </Groups>
@@ -119,7 +113,7 @@ function Addresses() {
       </MenuItem>
       {!names.some((d) => d.kind === 'generated') && (
         <MenuItem icon={<Sparkles />} onSelect={() => generate.mutate()}>
-          Generated Domain
+          Generate Domain
         </MenuItem>
       )}
       <MenuItem icon={<EthernetPort />} onSelect={() => setAdding('tcp')}>
@@ -141,7 +135,7 @@ function Addresses() {
               <DomainRow d={d} fresh={fresh === d.id} onRemove={() => setRemoving(d)} />
             </Entry>
           ))}
-        {folded.size > 0 && <ActionRow onPress={() => setAll(true)}>Show {folded.size} More</ActionRow>}
+        <ShowMore left={folded.size} onPress={() => setAll(true)} />
         {ports.map((p) => (
           <Entry key={p.id} id={p.id} fresh={fresh === p.id}>
             <Anchor id={portOf(p)}>
@@ -172,31 +166,13 @@ function Addresses() {
           </Entry>
         ))}
         {failed.map((f) => (
-          <FailedRow key={f.title} {...f} />
+          <Unread key={f.title} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
-        {names.length + ports.length + failed.length === 0 ? (
-          <EmptyRow
-            action={
-              canEdit && (
-                <MenuRoot>
-                  <MenuTrigger asChild>
-                    <Button variant="primary" size="sm" loading={generate.isPending}>
-                      Add Address
-                    </Button>
-                  </MenuTrigger>
-                  <MenuContent align="end">{menu}</MenuContent>
-                </MenuRoot>
-              )
-            }
-          >
-            Not reachable from the internet
-          </EmptyRow>
-        ) : (
-          canEdit && failed.length < 2 && (
-            <ActionMenu icon={<Plus />} menu={menu}>
-              Add Address
-            </ActionMenu>
-          )
+        {names.length + ports.length + failed.length === 0 && <EmptyRow>Not reachable from the internet</EmptyRow>}
+        {canEdit && failed.length < 2 && (
+          <ActionMenu icon={<Plus />} menu={menu}>
+            Add Address
+          </ActionMenu>
         )}
       </Group>
       <DialogRoot open={adding === 'domain'} onOpenChange={(o) => !o && setAdding(undefined)}>
@@ -257,7 +233,8 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
   return (
     <DialogForm
       submit="Add"
-      disabled={!hostname || !!wrong || !!checkPort(port)}
+      disabled={!hostname}
+      wrong={!!wrong || !!checkPort(port)}
       onDone={onDone}
       onSubmit={async () => onAdded(await add())}
     >
@@ -271,7 +248,7 @@ function PortForm({ onAdded, onDone }: { onAdded: (p: TCPProxy) => void; onDone:
   const { ctx } = useSettings()
   const [port, setPort] = useState('')
   return (
-    <DialogForm submit="Add" disabled={!port || !!checkPort(port)} onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
+    <DialogForm submit="Add" disabled={!port} wrong={!!checkPort(port)} onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
       <NumberField label="Port of the service" value={port} onChange={setPort} check={checkPort} placeholder="5432" />
     </DialogForm>
   )

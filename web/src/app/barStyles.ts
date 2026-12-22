@@ -6,15 +6,16 @@ export const placeLink = (current: boolean) => ({
   activeOptions: { exact: true, includeSearch: true, explicitUndefined: true },
   'aria-current': current ? ('page' as const) : undefined,
   className: cn(
-    'flex h-9 shrink-0 items-center rounded-full px-3 text-body font-medium whitespace-nowrap transition-colors max-md:px-2 max-md:text-caption',
+    // On a phone the words give up air before one of them has to be looked for.
+    'touch flex h-9 items-center rounded-full px-3 text-body font-medium whitespace-nowrap transition-colors max-md:h-11 max-md:shrink-0 max-md:px-[clamp(6px,2.3vw,10px)] max-md:text-caption',
     current ? 'text-fg' : 'text-fg-muted hover:text-fg',
   ),
 })
 
 /** The way back, where there is no room for the names that lead there. */
-export const backLink = 'flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 [&>svg]:size-5'
+export const backLink = 'touch flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 [&>svg]:size-5'
 
-const crumb = 'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-lead transition-colors hover:bg-surface-2'
+const crumb = 'touch inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-lead transition-colors hover:bg-surface-2'
 /** A name in the path that leads back to it. */
 export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-lg:hidden')
 /** The name of what is open; pressing it shows what else is here. */

@@ -22,7 +22,9 @@ func Handler() http.Handler {
 			p = "index.html"
 		}
 		if _, err := fs.Stat(sub, p); err != nil {
-			if strings.HasPrefix(r.URL.Path, "/api/") {
+			// An asset that is gone belongs to a dashboard from before an update: the page instead of it
+			// would be kept for a year under the script's name.
+			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(p, "assets/") {
 				http.NotFound(w, r)
 				return
 			}

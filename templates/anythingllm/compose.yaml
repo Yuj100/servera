@@ -8,6 +8,7 @@ x-servera:
   category: AI
   website: https://anythingllm.com
   license: MIT
+  signIn: { passwordVariable: AUTH_TOKEN }
   icon: { color: "var(--fg)" }
 
 services:

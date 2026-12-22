@@ -60,7 +60,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
   const typing = { className: 'font-mono', autoCapitalize: 'off', autoComplete: 'off', spellCheck: false }
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         const key = textHex(name)
@@ -132,7 +132,7 @@ function SetExpiry({ serviceId, envId, hex, ttl, onClose }: { serviceId: string;
   const write = useWriteKey(serviceId, envId)
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         write.mutate({ op: 'expire', key: hex, ttl: inMs(expiry.amount, expiry.unit) }, { onSuccess: onClose })

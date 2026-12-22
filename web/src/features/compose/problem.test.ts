@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { isAway, isGone, leftOut, readProblem, whyNot } from './problem'
+import { isAway } from '@/lib/away'
+import { isGone, leftOut, readProblem, whyNot } from './problem'
 
 const web = (rest: string) => `services:\n  web:\n    image: nginx\n${rest}`
 const invalid = (m: string) => `this is not a valid Compose file: ${m}`

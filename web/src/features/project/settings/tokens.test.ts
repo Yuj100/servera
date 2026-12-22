@@ -66,6 +66,7 @@ it('offers no more than one may do oneself', () => {
   const offered = (...args: Parameters<typeof accessFor>) => accessFor(...args).map((a) => a.role)
   expect(offered(['viewer'], false)).toEqual(['viewer'])
   expect(offered(['viewer'], true)).toEqual(['viewer'])
+  expect(offered([], false)).toEqual(['viewer'])
   expect(offered(['member'], true)).toEqual(['member', 'viewer'])
   expect(offered(['viewer', 'member'], false)).toEqual(['member', 'viewer', ''])
   expect(offered(['owner', 'viewer'], false)).toEqual(['member', 'viewer', 'admin', ''])

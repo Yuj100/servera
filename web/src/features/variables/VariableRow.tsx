@@ -1,4 +1,5 @@
-import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { RenameIcon } from '@/components/ui/acts'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -44,6 +45,8 @@ export function VariableRow({
   names,
   shown,
   problem,
+  onService,
+  serviceBusy,
   cell,
   fresh,
   busy,
@@ -66,6 +69,9 @@ export function VariableRow({
   names: Set<string>
   shown: boolean
   problem?: Problem
+  /** Puts the deleted service back that it leads to. None: this person may not. */
+  onService?: (gone: NonNullable<Problem['gone']>) => void
+  serviceBusy: boolean
   cell: Cell | null
   fresh: boolean
   busy: boolean
@@ -137,7 +143,7 @@ export function VariableRow({
             </button>
             {copy !== '' && !cell && (
               <OnHover>
-                <CopyButton value={copy} label="Copy Value" />
+                <CopyButton value={copy} label={`Copy ${v.key}`} />
               </OnHover>
             )}
           </>
@@ -155,16 +161,22 @@ export function VariableRow({
         ) : problem && !cell ? (
           <Note tone="warning">
             {problem.text}
-            <Button
-              size="sm"
-              onClick={() => {
-                if (!problem.fix) return onOpen({ what: 'value', replace: problem.at })
-                onSave(problem.fix.value)
-                back()
-              }}
-            >
-              {problem.fix ? `Use ${problem.fix.path}` : 'Choose Another'}
-            </Button>
+            {problem.gone && onService ? (
+              <Button size="sm" loading={serviceBusy} onClick={() => onService(problem.gone!)}>
+                Put Back
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!problem.fix) return onOpen({ what: 'value', replace: problem.at })
+                  onSave(problem.fix.value)
+                  back()
+                }}
+              >
+                {problem.fix ? `Use ${problem.fix.path}` : 'Choose Another'}
+              </Button>
+            )}
           </Note>
         ) : null
       }
@@ -193,7 +205,7 @@ function RowMenu({
   return (
     <MenuRoot>
       <MenuTrigger asChild>
-        <IconButton label={`More for ${v.key}`} tooltip={false} size="sm" className="-mr-2">
+        <IconButton label={`More for ${v.key}`} tooltip={false} size="sm" className="-mr-2 max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-top-2 max-sm:after:-bottom-7">
           <Ellipsis className="size-[18px]" />
         </IconButton>
       </MenuTrigger>
@@ -207,7 +219,7 @@ function RowMenu({
           </MenuItem>
         )}
         {!v.sealed && (
-          <MenuItem icon={<TextCursorInput />} onSelect={() => then(() => onOpen({ what: 'name' }))}>
+          <MenuItem icon={<RenameIcon />} onSelect={() => then(() => onOpen({ what: 'name' }))}>
             Rename
           </MenuItem>
         )}

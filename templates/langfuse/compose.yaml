@@ -16,6 +16,7 @@ x-servera:
   category: AI
   website: https://langfuse.com
   license: MIT
+  signIn: { userVariable: LANGFUSE_INIT_USER_EMAIL, passwordVariable: LANGFUSE_INIT_USER_PASSWORD }
   icon: { full: true }
 
 # What the web app and the worker share: one Langfuse configuration in two roles.

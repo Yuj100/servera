@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // SCIM 2.0 (RFC 7643, 7644; ADR 0073): an identity provider keeps Servera's accounts and groups in
@@ -479,7 +480,7 @@ func (s *Server) scimPatchUser(w http.ResponseWriter, r *http.Request) {
 func (s *Server) scimApply(w http.ResponseWriter, r *http.Request, p SignInProvider, a scimAccount, in scimInput) {
 	ctx := r.Context()
 	if in.name != "" && in.name != a.name {
-		if _, err := s.store.db.Exec(ctx, `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, a.id, truncate(in.name, 100)); err != nil {
+		if _, err := s.store.db.Exec(ctx, `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, a.id, words.Cut(in.name, 100)); err != nil {
 			scimFail(w, http.StatusInternalServerError, "", "the account could not be changed")
 			return
 		}

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { Download, Layers } from 'lucide-react'
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
@@ -19,7 +20,7 @@ import { useLook } from './look'
 import { fieldsIn, narrowed, valuesIn, type Vocabulary, wordsIn } from './query'
 import { backMs, isBack, readSpan, spanName } from './range'
 import { RangeButton } from './RangeButton'
-import { SearchField } from './SearchField'
+import { LineSearch } from './LineSearch'
 import { More, Toolbar } from './Toolbar'
 
 /** Where someone is in the lines, as the address says it: a search, its span, the open line. */
@@ -153,15 +154,15 @@ export function LogStream({
     <div className="relative flex h-full flex-col">
       <Toolbar
         lead={lead}
-        search={<SearchField value={q} onSearch={(next) => go({ q: next || undefined })} placeholder="Search" vocabulary={vocabulary} busy={busy} />}
+        search={<LineSearch value={q} onSearch={(next) => go({ q: next || undefined })} vocabulary={vocabulary} busy={busy} />}
       >
         <RangeButton span={{ from, until }} chosen={!!chosen} onChange={(s) => go({ from: s?.from, until: s?.until, log: undefined })} />
         <More>
-          <MenuItem disabled={records.length === 0} onSelect={() => setDownload(true)}>
+          <MenuItem icon={<Download />} disabled={records.length === 0} onSelect={() => setDownload(true)}>
             Download…
           </MenuItem>
           {service && (
-            <MenuItem onSelect={() => void navigate({ to: '/projects/$projectId/logs', params: { projectId }, search: { env: envId, q: place.q, from: place.from, until: place.until, log: open } })}>
+            <MenuItem icon={<Layers />} onSelect={() => void navigate({ to: '/projects/$projectId/logs', params: { projectId }, search: { env: envId, q: place.q, from: place.from, until: place.until, log: open } })}>
               Show All Services
             </MenuItem>
           )}
@@ -185,7 +186,7 @@ export function LogStream({
         </More>
       </Toolbar>
 
-      <div className="mt-5 h-15 shrink-0 px-5 sm:px-8">
+      <div className="mt-5 h-15 shrink-0 px-5">
         {status === 'ready' && records.length > 0 && <Histogram bars={bars} what="line" onPick={(s) => go({ ...s, log: undefined }, true)} />}
       </div>
 
@@ -251,7 +252,7 @@ export function LogStream({
 /** Lines on their way. `stacked`: on a phone each has words of its own above it. */
 export function LineShapes({ stacked = false }: { stacked?: boolean }) {
   return (
-    <div role="status" aria-label="Loading" className="flex-1 overflow-hidden px-5 animate-appear sm:px-8">
+    <div role="status" aria-label="Loading" className="flex-1 overflow-hidden px-5 animate-appear">
       {Array.from({ length: 12 }, (_, i) => (
         <div key={i} className={cn('flex h-6 items-center gap-4', stacked && 'max-sm:h-12 max-sm:flex-col max-sm:items-start max-sm:justify-center max-sm:gap-2.5')}>
           <Skeleton className={cn('h-2.5 w-14 shrink-0', stacked && 'max-sm:w-24')} />
@@ -283,5 +284,5 @@ export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: (
   if (onClear && isApiError(error) && error.status >= 400 && error.status < 500) {
     return <EmptyState className="flex-1 pb-48" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
   }
-  return <PageError className="flex-1 pb-48" message={errorMessage(error)} onRetry={onRetry} />
+  return <PageError className="flex-1 pb-(--foot)" error={error} onRetry={onRetry} />
 }

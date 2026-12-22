@@ -197,7 +197,7 @@ func extractTar(r io.Reader, dest string) (int, error) {
 func serviceFilesCmd() *cobra.Command {
 	var t targetFlags
 	c := &cobra.Command{Use: "files", Short: "List and download files of a running service"}
-	ls := &cobra.Command{Use: "browse [PATH]", Aliases: []string{"ls", "list"}, Short: "List a directory in the service's container (default: its working directory)", Args: cobra.MaximumNArgs(1),
+	ls := &cobra.Command{Use: "browse [PATH]", Aliases: []string{"ls", "list"}, Short: "List a directory in the service's container (default: its working directory)", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -209,7 +209,7 @@ func serviceFilesCmd() *cobra.Command {
 			}
 			return remoteList(cmd.Context(), tg, p)
 		}}
-	dl := &cobra.Command{Use: "download SRC [DEST]", Short: "Download a file or directory from the service's container", Args: cobra.RangeArgs(1, 2),
+	dl := &cobra.Command{Use: "download SRC [DEST]", Short: "Download a file or directory from the service's container", Args: takes(1, 2, "which file?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -255,7 +255,7 @@ func volumePath(ctx context.Context, tg *target, volume, p string) (string, erro
 
 func volumeFilesCmds(t *targetFlags) []*cobra.Command {
 	var volume string
-	browse := &cobra.Command{Use: "browse [PATH]", Short: "List files in the service's volume (the service must be running)", Args: cobra.MaximumNArgs(1),
+	browse := &cobra.Command{Use: "browse [PATH]", Short: "List files in the service's volume (the service must be running)", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), *t, true)
 			if err != nil {
@@ -272,7 +272,7 @@ func volumeFilesCmds(t *targetFlags) []*cobra.Command {
 			return remoteList(cmd.Context(), tg, full)
 		}}
 	files := &cobra.Command{Use: "files", Short: "Download files from the service's volume"}
-	dl := &cobra.Command{Use: "download SRC [DEST]", Short: "Download a file or directory from the volume (SRC is relative to the volume)", Args: cobra.RangeArgs(1, 2),
+	dl := &cobra.Command{Use: "download SRC [DEST]", Short: "Download a file or directory from the volume (SRC is relative to the volume)", Args: takes(1, 2, "which file?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), *t, true)
 			if err != nil {
@@ -288,7 +288,7 @@ func volumeFilesCmds(t *targetFlags) []*cobra.Command {
 			}
 			return remoteDownload(cmd.Context(), tg, full, dest)
 		}}
-	ls := &cobra.Command{Use: "ls [PATH]", Short: "List files in the volume", Args: cobra.MaximumNArgs(1), RunE: browse.RunE}
+	ls := &cobra.Command{Use: "ls [PATH]", Short: "List files in the volume", Args: takes(0, 1, ""), RunE: browse.RunE}
 	for _, sc := range []*cobra.Command{browse, dl, ls} {
 		addTargetFlags(sc, t, true)
 		sc.Flags().StringVarP(&volume, "volume", "v", "", "Volume ID, name or mount path (when the service has several)")

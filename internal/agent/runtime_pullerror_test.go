@@ -39,3 +39,17 @@ func TestPullErrorExplainsARefusedPull(t *testing.T) {
 		}
 	}
 }
+
+// A tag that is not there and a registry that has had enough are neither private nor broken: each says what it is.
+func TestPullErrorTellsAMissingTagFromALimit(t *testing.T) {
+	for msg, want := range map[string]string{
+		"Error response from daemon: manifest for traefik/whoami:v9.99 not found: manifest unknown: manifest unknown":                                        "there is no image traefik/whoami:v9.99 (",
+		`failed to resolve reference "docker.io/traefik/whoami:v9.99": docker.io/traefik/whoami:v9.99: not found`:                                            "there is no image traefik/whoami:v9.99 (",
+		"toomanyrequests: You have reached your unauthenticated pull rate limit. https://www.docker.com/increase-rate-limit":                                 "Docker Hub limits how often images can be pulled",
+		"pull access denied for traefik/whoami, repository does not exist or may require 'docker login': denied: requested access to the resource is denied": "is private or does not exist",
+	} {
+		if err := pullError("traefik/whoami:v9.99", false, errors.New(msg)); !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v", msg, err)
+		}
+	}
+}

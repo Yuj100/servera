@@ -101,7 +101,8 @@ Notes on a few of them:
   never ask. Those that change something run SQL with `psql` inside the database container, which waits for a
   yes. Index tools use `CONCURRENTLY` so writes are not blocked, and accept only plain identifiers.
 - **`restore-database-to-time`** never touches the original database: it restores into a new
-  service, which you then point your app at (see [backups](backups.md)).
+  service, which you then point your app at
+  (see [backups](backups.md#the-apps-that-use-a-restored-database)).
 - **`search-docs` / `fetch-docs`** serve this documentation, embedded in the binary, so answers
   match the installed version.
 

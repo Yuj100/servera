@@ -40,7 +40,7 @@ func upCmd() *cobra.Command {
 	var t targetFlags
 	var detach, ci, asJSON, yes, newProject, noGitignore, pathAsRoot, verbose bool
 	var message, name, workspace, server string
-	c := &cobra.Command{Use: "up [PATH]", Short: "Upload and deploy a directory", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "up [PATH]", Short: "Upload and deploy a directory", Args: takes(0, 1, ""),
 		Long: "Packs PATH (default: the current directory) honouring .gitignore, uploads it and builds it\n" +
 			"(Dockerfile if present, otherwise Railpack). Without --ci it keeps streaming the service's\n" +
 			"logs after the deployment is live; press Ctrl-C to stop watching (the service keeps running).",
@@ -105,7 +105,7 @@ func upCmd() *cobra.Command {
 			}
 			if final.Status != "active" {
 				if final.StatusDetail != "" {
-					info("%s\n", red("✖ "+final.StatusDetail))
+					info("%s\n", red("✖ "+words.Why(final.StatusDetail).String()))
 				}
 				return &exitError{code: 1}
 			}
@@ -402,7 +402,7 @@ func logsCmd() *cobra.Command {
 	var build, deploy, latest, asJSON, httpLogs bool
 	var lines int
 	var filter, since, until, method, status, path, requestID string
-	c := &cobra.Command{Use: "logs [DEPLOYMENT_ID]", Short: "View build or deploy logs (streams unless --lines, --since or --until is given)", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "logs [DEPLOYMENT_ID]", Short: "View build or deploy logs (streams unless --lines, --since or --until is given)", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
@@ -777,17 +777,14 @@ func variableCmd() *cobra.Command {
 			}
 			sort.Strings(keys)
 			for _, k := range keys {
-				v := res.Resolved[k]
-				if len(v) > 60 {
-					v = v[:57] + "…"
-				}
+				v := words.Cut(res.Resolved[k], 60)
 				name := k
 				if !own[k] {
 					name = dim(k)
 				}
 				rows = append(rows, []string{name, v})
 			}
-			table(rows)
+			listed(rows, "No variables. Set one with: servera variable set KEY=value")
 			for _, w := range res.Warnings {
 				fmt.Fprintln(os.Stderr, yell("warning: "+w))
 			}
@@ -804,7 +801,7 @@ func variableCmd() *cobra.Command {
 	}
 	c := &cobra.Command{Use: "variable", Aliases: []string{"variables", "vars", "var"}, Short: "Manage variables", RunE: list}
 	ls := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List variables (resolved values)", RunE: list}
-	set := &cobra.Command{Use: "set KEY=VALUE... | KEY --stdin", Short: "Set variables", Args: cobra.MinimumNArgs(1),
+	set := &cobra.Command{Use: "set KEY=VALUE... | KEY --stdin", Short: "Set variables", Args: takes(1, 0, "which variable, to what?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -855,7 +852,7 @@ func variableCmd() *cobra.Command {
 		}}
 	set.Flags().BoolVar(&fromStdin, "stdin", false, "Read the value of KEY from stdin")
 	set.Flags().BoolVar(&seal, "seal", false, "Seal the variables: deployments get them, nobody can read them back (cannot be undone)")
-	del := &cobra.Command{Use: "delete KEY...", Aliases: []string{"rm", "remove"}, Short: "Delete variables", Args: cobra.MinimumNArgs(1),
+	del := &cobra.Command{Use: "delete KEY...", Aliases: []string{"rm", "remove"}, Short: "Delete variables", Args: takes(1, 0, "which ones?", "servera variable list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -921,7 +918,7 @@ func serviceEnv(cmd *cobra.Command, t targetFlags) ([]string, *target, error) {
 func runCmd() *cobra.Command {
 	var t targetFlags
 	c := &cobra.Command{Use: "run [flags] -- COMMAND [ARGS...]", Aliases: []string{"local"}, Short: "Run a local command with the service's variables",
-		Args: cobra.MinimumNArgs(1), DisableFlagParsing: false,
+		Args: takes(1, 0, "which command?"), DisableFlagParsing: false,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env, _, err := serviceEnv(cmd, t)
 			if err != nil {
@@ -1086,7 +1083,7 @@ func sshCmd() *cobra.Command {
 
 func connectCmd() *cobra.Command {
 	var t targetFlags
-	c := &cobra.Command{Use: "connect [SERVICE]", Short: "Open a database shell (psql, mysql, valkey-cli, mongosh) inside the database container", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "connect [SERVICE]", Short: "Open a database shell (psql, mysql, valkey-cli, mongosh) inside the database container", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				t.service = args[0]
@@ -1140,13 +1137,17 @@ func backupCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(bs)
 		}
-		rows := [][]string{{dim("ID"), dim("KIND"), dim("TRIGGER"), dim("STATUS"), dim("OFF-SITE"), dim("SIZE"), dim("CREATED")}}
+		rows := [][]string{{dim("ID"), dim("CREATED"), dim("MADE"), dim("STATE"), dim("ELSEWHERE"), dim("SIZE")}}
 		for _, b := range bs {
 			size, _ := b["sizeBytes"].(float64)
-			rows = append(rows, []string{fmt.Sprint(b["id"]), fmt.Sprint(b["kind"]), fmt.Sprint(b["trigger"]), statusColor(fmt.Sprint(b["status"])),
-				fmt.Sprint(b["offsiteStatus"]), words.Bytes(float64(int(size))), ago(fmt.Sprint(b["createdAt"]))})
+			made := words.Backup(fmt.Sprint(b["trigger"]))
+			if b["kind"] == "base" {
+				made = "For point-in-time recovery" // what a recovery starts from: backup restore takes the others
+			}
+			rows = append(rows, []string{fmt.Sprint(b["id"]), ago(fmt.Sprint(b["createdAt"])), made, stateWord(fmt.Sprint(b["status"])),
+				elsewhere(fmt.Sprint(b["offsiteStatus"])), words.Bytes(size)})
 		}
-		table(rows)
+		listed(rows, "No backups. Make one with: servera backup create")
 		return nil
 	}}
 	create := &cobra.Command{Use: "create", Short: "Back up now", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1165,11 +1166,12 @@ func backupCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(b)
 		}
-		fmt.Printf("Backup %s: %s (%s)\n", b["id"], b["status"], words.Bytes(float64(int(b["sizeBytes"].(float64)))))
+		size, _ := b["sizeBytes"].(float64)
+		fmt.Printf("Backed up, %s: %s\n", words.Bytes(size), b["id"])
 		return nil
 	}}
 	create.Flags().BoolVar(&base, "base", false, "Physical base backup for point-in-time recovery (Postgres)")
-	restore := &cobra.Command{Use: "restore BACKUP_ID", Short: "Restore a backup into the database (a safety backup is taken first)", Args: cobra.ExactArgs(1),
+	restore := &cobra.Command{Use: "restore BACKUP_ID", Short: "Restore a backup into the database (a safety backup is taken first)", Args: which("servera backup list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := LoadConfig()
 			if err != nil {
@@ -1225,11 +1227,15 @@ func backupCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ds)
 		}
-		rows := [][]string{{dim("STARTED"), dim("TRIGGER"), dim("STATUS"), dim("SOURCE"), dim("DETAIL")}}
+		rows := [][]string{{dim("STARTED"), dim("RUN"), dim("STATE"), dim("DETAIL")}}
 		for _, d := range ds {
-			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), fmt.Sprint(d["trigger"]), statusColor(fmt.Sprint(d["status"])), fmt.Sprint(d["source"]), truncate(fmt.Sprint(d["detail"]), 70)})
+			detail := fmt.Sprint(d["detail"])
+			if d["status"] == "failed" {
+				detail = words.Why(detail).String()
+			}
+			rows = append(rows, []string{ago(fmt.Sprint(d["startedAt"])), words.Backup(fmt.Sprint(d["trigger"])), stateWord(fmt.Sprint(d["status"])), words.Cut(detail, 80)})
 		}
-		table(rows)
+		listed(rows, "No restore was tested yet. Test one with: servera backup drill")
 		return nil
 	}}
 	for _, sc := range []*cobra.Command{drill, drills} {
@@ -1238,6 +1244,19 @@ func backupCmd() *cobra.Command {
 	}
 	c.AddCommand(list, create, restore, drill, drills)
 	return c
+}
+
+// elsewhere says whether a backup is on another storage as well.
+func elsewhere(copied string) string {
+	switch copied {
+	case "uploaded":
+		return "Yes"
+	case "failed":
+		return red("Failed")
+	case "pending":
+		return "Copying"
+	}
+	return "No"
 }
 
 func postgresCmd() *cobra.Command {
@@ -1278,9 +1297,9 @@ func parseTime(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("cannot parse time %q (use RFC 3339 or a duration like 15m)", s)
 }
 
-func nodeCmd() *cobra.Command {
+func serverCmd() *cobra.Command {
 	var asJSON bool
-	c := &cobra.Command{Use: "node", Aliases: []string{"nodes"}, Short: "List the servers of this installation"}
+	c := &cobra.Command{Use: "server", Aliases: []string{"servers", "node", "nodes"}, Short: "List the servers of this installation"}
 	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the servers", RunE: func(cmd *cobra.Command, _ []string) error {
 		cfg, err := LoadConfig()
 		if err != nil {
@@ -1297,17 +1316,28 @@ func nodeCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ns)
 		}
+		state := func(n map[string]any) string {
+			switch {
+			case n["online"] != true:
+				return "offline"
+			case n["schedulable"] == false:
+				return "paused"
+			}
+			return "online"
+		}
+		services := func(n map[string]any) any {
+			if n["online"] != true {
+				return "–" // nobody can count them now
+			}
+			if s, ok := n["services"]; ok {
+				return s
+			}
+			return n["workloads"] // an older Servera counts containers only
+		}
 		if forPeople() {
 			ui()
 			rows := [][]string{}
 			for _, n := range ns {
-				state := "online"
-				switch {
-				case n["online"] != true:
-					state = "offline"
-				case n["schedulable"] == false:
-					state = "paused"
-				}
 				where := "public address"
 				if n["public"] == false {
 					where = "behind a router"
@@ -1318,17 +1348,17 @@ func nodeCmd() *cobra.Command {
 					mem, _ := c["memoryBytes"].(float64)
 					size = fmt.Sprintf("%d vCPU · %s · %v", int(cpus), tui.Bytes(mem), c["arch"])
 				}
-				rows = append(rows, []string{tui.Title.Render(fmt.Sprint(n["name"])), tui.Status(state), tui.Muted.Render(where), size, fmt.Sprint(n["workloads"])})
+				rows = append(rows, []string{tui.Title.Render(fmt.Sprint(n["name"])), tui.Status(state(n)), tui.Muted.Render(where), size, fmt.Sprint(services(n))})
 			}
 			show(tui.Header("Servers", hostOf(cl.URL), plural(len(ns), "server")))
 			show(tui.Table([]string{"NAME", "STATE", "REACHED", "SIZE", "SERVICES"}, rows))
 			return nil
 		}
-		rows := [][]string{{"NAME", "ONLINE", "SCHEDULABLE", "WORKLOADS", "MESH"}}
+		rows := [][]string{{"NAME", "STATE", "SERVICES"}}
 		for _, n := range ns {
-			rows = append(rows, []string{fmt.Sprint(n["name"]), fmt.Sprint(n["online"]), fmt.Sprint(n["schedulable"]), fmt.Sprint(n["workloads"]), fmt.Sprintf("10.127.0.%v", n["meshIndex"])})
+			rows = append(rows, []string{fmt.Sprint(n["name"]), stateWord(state(n)), fmt.Sprint(services(n))})
 		}
-		table(rows)
+		listed(rows, "No servers.")
 		return nil
 	}}
 	list.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")

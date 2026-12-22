@@ -3,8 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Copy, Link2, LogOut, Mail, Plus, UserMinus, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { ActionRow, EmptyRow, Group, Initials, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, EmptyRow, Group, Initials, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuChoice, MenuChoices, MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -22,7 +21,7 @@ import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
 import { MenuFacts } from './MenuFacts'
 import { InviteDialog, type Sent } from './people/InviteDialog'
 import { inOrder, mayManage, roleLabel, rolesFor, sharedNames } from './people/people'
-import { Unread } from './Unread'
+import { Unread } from '@/components/Unread'
 import { Whole } from './Whole'
 
 type People = Awaited<ReturnType<typeof api.members>>
@@ -88,7 +87,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
   if (failure)
     return (
       <Group>
-        <Unread title="People" error={failure} busy={people.isFetching} onRetry={people.refetch} />
+        <Unread title="People" error={failure} onRetry={people.refetch} />
       </Group>
     )
   if (!people.data) return <SkeletonRows rows={lastTime} mark />
@@ -161,11 +160,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
           </div>
         )
       })}
-      {shown.length < members.length && (
-        <ActionRow icon={<span className="w-8" />} onPress={() => setAll(true)}>
-          Show {members.length - shown.length} More
-        </ActionRow>
-      )}
+      <ShowMore left={members.length - shown.length} onPress={() => setAll(true)} />
       {invites.map((i) => (
         <div key={i.id} style={{ viewTransitionName: `invite-${i.id}` }} className={cn(fresh === i.id && 'animate-row-fresh')}>
           <Row
@@ -202,16 +197,6 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
       {manages &&
         (isPrivate ? (
           <EmptyRow>People can be invited once this installation is published</EmptyRow>
-        ) : members.length === 1 && invites.length === 0 ? (
-          <EmptyRow
-            action={
-              <Button variant="primary" size="sm" onClick={invite}>
-                Invite People
-              </Button>
-            }
-          >
-            Nobody else yet
-          </EmptyRow>
         ) : (
           <ActionRow
             icon={

@@ -353,6 +353,12 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}
 	}
 
+	if hosts := servedHosts(httpRoutes); len(hosts) > 0 {
+		httpRoutes = append([]obj{checkRoute(hosts)}, httpRoutes...)
+	}
+	if hosts := servedHosts(httpsRoutes); len(hosts) > 0 {
+		httpsRoutes = append([]obj{checkRoute(hosts)}, httpsRoutes...)
+	}
 	if e.TunnelSubnet != "" {
 		// Cloudflare reached over HTTP: on to HTTPS, which Cloudflare serves (ADR 0086). Only the
 		// connector is believed about the scheme.
@@ -491,6 +497,29 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}}
 	}
 	return cfg
+}
+
+// servedHosts are the names routes answer.
+func servedHosts(routes []obj) []string {
+	var out []string
+	for _, r := range routes {
+		out = append(out, r["match"].([]obj)[0]["host"].([]string)...)
+	}
+	return out
+}
+
+// checkRoute answers the control plane's look at a domain (ADR 0101) in the app's place: the app is
+// not asked, one that sleeps is not woken, and nobody has to sign in first.
+func checkRoute(hosts []string) obj {
+	return obj{
+		"match": []obj{{"host": hosts, "path": []string{protocol.DomainCheckPath}}},
+		"handle": []obj{{
+			"handler":     "static_response",
+			"status_code": 204,
+			"headers":     obj{"Cache-Control": []string{"no-store"}},
+		}},
+		"terminal": true,
+	}
 }
 
 // wakeUpstream is the agent's own endpoint, which wakes sleeping services: the host of AskURL.

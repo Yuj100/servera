@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Download } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -17,7 +17,7 @@ import { Failed, LineShapes } from './LogStream'
 import { useLook } from './look'
 import { narrowed, wordsIn } from './query'
 import { COLUMNS, facts, KEPT, matcher, merged, type Request, requestLine } from './request'
-import { SearchField } from './SearchField'
+import { LineSearch } from './LineSearch'
 import { More, Toolbar } from './Toolbar'
 
 /**
@@ -31,6 +31,8 @@ export function Requests({
   service,
   q,
   onSearch,
+  open = null,
+  onOpen,
   onLine,
   lead,
 }: {
@@ -39,11 +41,15 @@ export function Requests({
   service: { id: string; name: string }
   q: string
   onSearch: (q: string) => void
+  /** The request that is open, by its key. */
+  open?: string | null
+  onOpen: (key: string | null) => void
   /** Opens a line of the service's output. */
   onLine: (id: number) => void
   lead?: ReactNode
 }) {
-  const [limit, setLimit] = useState(1000)
+  // One that an address names may be any of those that are kept.
+  const [limit, setLimit] = useState(open ? KEPT : 1000)
   const requests = useQuery({
     queryKey: keys.httpLogs(service.id, envId, limit),
     queryFn: async ({ client, queryKey }) => {
@@ -58,7 +64,6 @@ export function Requests({
     refetchInterval: 3000,
     meta: { silent: true },
   })
-  const [open, setOpen] = useState<string | null>(null)
   const [look, setLook] = useLook()
   const all = requests.data?.list
   const lines = useMemo(() => (all ?? []).filter(matcher(q)).reverse().map(requestLine), [all, q])
@@ -72,9 +77,9 @@ export function Requests({
 
   return (
     <div className="relative flex h-full flex-col">
-      <Toolbar lead={lead} search={<SearchField value={q} onSearch={onSearch} placeholder="Search" />}>
+      <Toolbar lead={lead} search={<LineSearch value={q} onSearch={onSearch} />}>
         <More>
-          <MenuItem disabled={lines.length === 0} onSelect={download}>
+          <MenuItem icon={<Download />} disabled={lines.length === 0} onSelect={download}>
             Download
           </MenuItem>
           <MenuSeparator />
@@ -99,7 +104,7 @@ export function Requests({
             brief
             words={words}
             selected={open}
-            onSelect={setOpen}
+            onSelect={onOpen}
             onOlder={requests.data?.more ? () => setLimit(KEPT) : undefined}
             note={requests.isError ? 'Reconnecting' : silent ? `${pluralize(silent, 'server')} did not answer` : undefined}
           />
@@ -113,8 +118,13 @@ export function Requests({
             request={current}
             onFilter={(filter) => onSearch(narrowed(q, filter))}
             onLine={onLine}
-            onClose={() => setOpen(null)}
+            onClose={() => onOpen(null)}
           />
+        )}
+        {open && all && !current && (
+          <Detail label="Request" title="Request" onClose={() => onOpen(null)}>
+            <EmptyState title="This request is no longer kept" />
+          </Detail>
         )}
       </div>
     </div>

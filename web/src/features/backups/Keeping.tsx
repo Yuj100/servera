@@ -1,18 +1,20 @@
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Group, Row } from '@/components/Pane'
+import { ScheduleField } from '@/components/ScheduleField'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
-import { Field, Input } from '@/components/ui/Input'
-import { nextRun, presetOf, SCHEDULE_PRESETS, scheduleWords } from '@/lib/backupSchedule'
+import { DrawnCheck } from '@/components/ui/DoneButton'
+import { Select } from '@/components/ui/Input'
+import { presetOf, SCHEDULE_PRESETS, scheduleWords } from '@/lib/backupSchedule'
+import { cn } from '@/lib/cn'
+import { isSchedule } from '@/lib/cron'
 import { bytes, pluralize } from '@/lib/format'
 import { useBackupTarget, useDatabaseAction, useIsAdmin } from '@/lib/queries'
 import type { RecoveryInfo } from '@/lib/types'
 import { describeTarget } from '../settings/backups/providers'
-import { Setting } from './Quiet'
 import type { Saving, Subject } from './useProtection'
-import { ahead } from './words'
 
 const days = (n: number) => pluralize(n, 'day')
 /** The choices of a setting in days, with the one it has though it is none of them. */
@@ -140,7 +142,7 @@ function PointInTime({ subject, recovery, error, backup, save, saved, locked }: 
       <ConfirmDialog
         open={off}
         onOpenChange={setOff}
-        title="Turn off point-in-time recovery?"
+        title="Turn Off Point-in-Time Recovery?"
         description={`${name} can then only go back to its backups. With the next deploy it restarts, and its log${recovery?.walShipping?.archiveBytes ? ` (${bytes(recovery.walShipping.archiveBytes)})` : ''} is deleted.`}
         confirmLabel="Turn Off"
         danger
@@ -197,29 +199,64 @@ function ScheduleDialog({ open, current, onClose, onSave }: { open: boolean; cur
 
 function ScheduleForm({ current, onSave, onClose }: { current: string; onSave: (cron: string) => void; onClose: () => void }) {
   const [cron, setCron] = useState(current)
-  const [now] = useState(() => Date.now())
-  const first = nextRun(cron, now)
-  const second = first && nextRun(cron, first)
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (first) onSave(cron.trim())
+        if (isSchedule(cron)) onSave(cron.trim())
       }}
     >
-      <Field
-        label="Cron expression, in UTC"
-        htmlFor="backup-cron"
-        hint={first ? `Next ${ahead(first, now)}${second ? `, then ${ahead(second, now)}` : ''}, in your time` : 'Minute, hour, day, month, weekday: 30 2 * * 1 is Mondays at 02:30'}
-      >
-        <Input id="backup-cron" className="font-mono" autoComplete="off" spellCheck={false} placeholder="30 2 * * *" value={cron} onChange={(e) => setCron(e.target.value)} />
-      </Field>
+      <ScheduleField id="backup-cron" value={cron} onChange={setCron} />
       <DialogFooter>
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!first}>
+        <Button type="submit" variant="primary" disabled={!isSchedule(cron)}>
           Save
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+/** One setting on one line: its name, and the field it is chosen in. It is saved when it changes, and says so. */
+function Setting<T extends string>({
+  title,
+  value,
+  options,
+  onChange,
+  saved,
+  locked,
+  note,
+  tone,
+}: {
+  title: string
+  value: T
+  options: ReadonlyArray<readonly [T, string]>
+  onChange: (v: T) => void
+  saved: boolean
+  /** Not theirs to change: what it is set to is said all the same. */
+  locked?: boolean
+  note?: ReactNode
+  tone?: 'danger' | 'warning' | 'change'
+}) {
+  const id = useId()
+  if (locked) return <Row title={title} note={note} tone={tone} value={options.find(([v]) => v === value)?.[1] ?? value} />
+  return (
+    <Row title={<label htmlFor={id}>{title}</label>} note={note} tone={tone} className="py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3!">
+      <span className="relative block w-full sm:w-80">
+        <Select id={id} value={value} className={cn(saved && 'pr-14!')} onChange={(e) => onChange(e.target.value as T)}>
+          {options.map(([v, word]) => (
+            <option key={v} value={v}>
+              {word}
+            </option>
+          ))}
+        </Select>
+        {saved && (
+          <span role="status" className="pointer-events-none absolute inset-y-0 right-9 flex items-center">
+            <DrawnCheck className="text-success" />
+            <span className="sr-only">Saved</span>
+          </span>
+        )}
+      </span>
+    </Row>
   )
 }

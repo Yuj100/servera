@@ -10,6 +10,7 @@ x-servera:
   category: Productivity
   website: https://mealie.io
   license: AGPL-3.0
+  signIn: { user: changeme@example.com, passwordVariable: MEALIE_ADMIN_PASSWORD }
   icon: { color: "#e58325" }
 
 services:
@@ -27,6 +28,8 @@ services:
       POSTGRES_DB: mealie
       POSTGRES_USER: mealie
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Mealie does not read this: its Overview shows who to sign in as.
+      MEALIE_ADMIN_PASSWORD: ${MEALIE_ADMIN_PASSWORD}
     volumes:
       - data:/app/data
     depends_on: [postgres]

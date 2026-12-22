@@ -223,6 +223,14 @@ describe('what is wrong', () => {
     expect(rest).toEqual([])
   })
 
+  test('a service that was deleted, and never another one in its place', () => {
+    const gone = { id: 'gone', name: 'PostgreSQL' }
+    const said = ['reference to unknown service "PostgreSQL"']
+    const { rows } = problems(list([variable('URL', '${{PostgreSQL.DATABASE_URL}}')], { warnings: said }), refs, 'api', [gone])
+    expect(rows.URL).toEqual({ text: 'PostgreSQL was deleted', gone, at: [0, 28] })
+    expect(problems(list([], { warnings: said }), refs, 'api', [gone]).rest).toEqual(['PostgreSQL was deleted'])
+  })
+
   test('a variable that is not there: of a service, its own, a shared one', () => {
     const { rows } = of(
       [variable('A', '${{Postgres.STRIPE_KEY}}'), variable('B', '${{NOPE}}'), variable('C', '${{shared.REGON}}')],

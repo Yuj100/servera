@@ -2,7 +2,7 @@
 
 A service's health check decides when a new deployment takes traffic, and, with **Keep
 checking** on, keeps watching it afterwards ([ADR 0052](../adr/0052-liveness-checks.md)). Set it
-in the service's **Settings → Deploy → Health check**.
+in the service's **Settings → Running → Health check**.
 
 ## When a deployment is healthy
 
@@ -10,6 +10,9 @@ in the service's **Settings → Deploy → Health check**.
 - **Command:** a one-line command run in the container exits 0, for example
   `pg_isready -q` or `curl -fsS localhost:3000/health`. It runs with `sh -c`, so the image needs a
   shell; it has 10 seconds.
+
+While it waits, the deployment says what the last try met: nothing listens on the port, the path
+answered 404, the command ended with 1. When it fails, that is the reason it gives.
 - **Neither:** a service with a domain is healthy once its port accepts connections; one without
   traffic (a worker) once it has kept running for a few seconds.
 
@@ -41,7 +44,7 @@ In `servera.ts`: `deploy: { healthcheckPath: "/health", liveness: true }` or
 ## Switching to the new deployment
 
 Once the new deployment is healthy it takes the traffic, and the previous one stops in two steps,
-each set under Settings → Deploy → Advanced ([ADR 0060](../adr/0060-overlap-and-draining.md)):
+each set under Settings → Running → Advanced ([ADR 0060](../adr/0060-overlap-and-draining.md)):
 
 - **Overlap**: how long the previous deployment keeps running after the switch, for the requests it
   is still answering (a slow upload, a long report). Left empty, it is the draining time.

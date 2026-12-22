@@ -73,7 +73,7 @@ func agentName(ctx context.Context) string {
 		}
 		return c
 	}, name))
-	return name[:min(len(name), 80)]
+	return words.Cut(name, 80)
 }
 
 // sign puts on a request who makes it.

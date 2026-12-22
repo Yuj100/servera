@@ -1110,7 +1110,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		TargetTime string `json:"targetTime" jsonschema:"RFC 3339 time (2026-12-07T15:04:05Z) or a duration ago such as 15m"`
 	}
-	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres service into a new service (the original is left untouched).", func(ctx context.Context, in pitrIn) (any, error) {
+	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres, MySQL or MariaDB service into a new service (the original is left untouched; the apps go on using it until their variables name the new one).", func(ctx context.Context, in pitrIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1236,8 +1236,10 @@ func NewMCPServer() *mcp.Server {
 			resp.Body.Close()
 			out["controlPlane"] = resp.Status
 		}
-		if n := cl.Needs(ctx); n != nil {
+		if n, err := cl.Needs(ctx); err == nil {
 			out["state"], out["needs"], out["facts"] = words.Needs(n.State, n.Count).Label, n.Rows, n.Facts
+		} else {
+			out["state"], out["needsError"] = words.Needs("unknown", 0).Label, err.Error()
 		}
 		var ns []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/nodes", nil, &ns); err == nil {

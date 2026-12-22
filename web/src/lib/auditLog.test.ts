@@ -39,6 +39,8 @@ describe('auditSentence', () => {
     expect(says('deployment.create')).toBe('deployed a deleted service')
     expect(says('monitor.delete')).toBe('removed an alert')
     expect(says('device.revoke')).toBe('signed out an app')
+    expect(says('system.auto_upgrade', undefined, { on: true })).toBe('let Servera update itself')
+    expect(says('system.auto_upgrade', undefined, { on: false })).toBe('stopped Servera from updating itself')
   })
 
   it('names one variable and counts several', () => {

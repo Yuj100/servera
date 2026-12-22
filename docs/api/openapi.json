@@ -74,7 +74,7 @@
     },
     "/account/devices/{deviceID}": {
       "delete": {
-        "description": "Unpairs a phone: its token stops working at once.",
+        "description": "Signs a phone out: its token stops working at once.",
         "operationId": "revokeDevice",
         "parameters": [
           {
@@ -9861,6 +9861,19 @@
             }
           },
           {
+            "name": "before",
+            "in": "query",
+            "description": "Only deployments older than this one, for the next page.",
+            "schema": {
+              "description": "Only deployments older than this one, for the next page.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
             "name": "serviceID",
             "in": "path",
             "required": true,
@@ -11348,6 +11361,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/services/{serviceID}/use-instead": {
+      "post": {
+        "description": "Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment.",
+        "operationId": "useInstead",
+        "parameters": [
+          {
+            "name": "environment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Repointed"
                 }
               }
             }
@@ -13231,7 +13293,7 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startUpgrade",
         "requestBody": {
           "content": {
@@ -13295,7 +13357,7 @@
     },
     "/system/upgrade/nodes": {
       "post": {
-        "description": "Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startNodeUpgrades",
         "requestBody": {
           "content": {
@@ -15229,6 +15291,10 @@
       },
       "Attention": {
         "properties": {
+          "deleted": {
+            "$ref": "#/components/schemas/GoneService",
+            "description": "A deleted service whose return mends it: POST /deleted/{id}/restore."
+          },
           "detail": {
             "type": "string"
           },
@@ -15971,6 +16037,10 @@
           "idle": {
             "type": "boolean"
           },
+          "justFailed": {
+            "description": "The changes that wait are those the newest deployment failed with: deploying them as they are would fail again.",
+            "type": "boolean"
+          },
           "memoryMB": {
             "format": "double",
             "type": "number"
@@ -15990,6 +16060,10 @@
           "settingsChanged": {
             "description": "Whether settings differ from those deployed, including libraries loaded at startup and a volume added since.",
             "type": "boolean"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn",
+            "description": "The first account of an app made from a template, while its variables still hold it."
           },
           "state": {
             "$ref": "#/components/schemas/ServiceState"
@@ -18834,6 +18908,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "changes": {
+            "$ref": "#/components/schemas/DeploymentChanges",
+            "description": "What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."
+          },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
           },
@@ -18934,6 +19012,32 @@
           "startedAt",
           "finishedAt",
           "liveAt"
+        ],
+        "type": "object"
+      },
+      "DeploymentChanges": {
+        "properties": {
+          "code": {
+            "description": "Another commit, upload, function code or build of the image.",
+            "type": "boolean"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array"
+          },
+          "variables": {
+            "description": "Its own and shared ones; only for those who may read variables.",
+            "items": {
+              "$ref": "#/components/schemas/VariableChange"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "settings"
         ],
         "type": "object"
       },
@@ -20786,6 +20890,22 @@
           "configured",
           "webhooks",
           "publicUrl"
+        ],
+        "type": "object"
+      },
+      "GoneService": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -23210,6 +23330,9 @@
           "healthy": {
             "type": "integer"
           },
+          "image": {
+            "type": "string"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -23345,6 +23468,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "mountPath": {
@@ -25818,6 +25944,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -25980,6 +26109,30 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "Repointed": {
+        "properties": {
+          "services": {
+            "description": "The services whose variables lead to this database now.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shared": {
+            "description": "The shared variables that do.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "shared"
         ],
         "type": "object"
       },
@@ -26922,6 +27075,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "restoredFrom": {
+            "description": "The database it was made from by a restore to a moment.",
+            "format": "uuid",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -27121,6 +27279,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "kind": {
@@ -27756,6 +27917,9 @@
             },
             "type": "array"
           },
+          "signIn": {
+            "$ref": "#/components/schemas/StackSignIn"
+          },
           "website": {
             "type": "string"
           }
@@ -27811,6 +27975,26 @@
         "required": [
           "ref",
           "name"
+        ],
+        "type": "object"
+      },
+      "StackSignIn": {
+        "properties": {
+          "passwordVariable": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "userVariable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "passwordVariable"
         ],
         "type": "object"
       },

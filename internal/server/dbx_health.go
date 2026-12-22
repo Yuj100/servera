@@ -179,7 +179,7 @@ func longFindings(ops []LongOp) []Finding {
 			q = op.State
 		}
 		out = append(out, Finding{Level: "warning", Title: "A query has been running for " + humanSeconds(op.Seconds),
-			Detail: truncate(q, 300), Action: "cancel:" + op.ID})
+			Detail: words.Cut(q, 300), Action: "cancel:" + op.ID})
 	}
 	return out
 }

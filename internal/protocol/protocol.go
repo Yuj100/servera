@@ -748,6 +748,10 @@ type HTTPMetricsRequest struct {
 	Since         time.Time `json:"since"`
 }
 
+// DomainCheckPath is what the control plane asks a domain for to see whether it leads here through
+// Cloudflare. The edge answers it in the app's place, and it counts as nobody's visit.
+const DomainCheckPath = "/.well-known/servera/check"
+
 // HTTPLatencyBoundsMS are the upper bounds of the latency histogram buckets; one more
 // bucket counts slower requests. Buckets from several nodes add up.
 var HTTPLatencyBoundsMS = []float64{5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000}

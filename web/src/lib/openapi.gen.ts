@@ -48,7 +48,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Unpairs a phone: its token stops working at once. */
+        /** @description Signs a phone out: its token stops working at once. */
         delete: operations["revokeDevice"];
         options?: never;
         head?: never;
@@ -3045,6 +3045,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{serviceID}/use-instead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment. */
+        post: operations["useInstead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{serviceID}/variables": {
         parameters: {
             query?: never;
@@ -3662,7 +3679,7 @@ export interface paths {
         };
         get: operations["getUpgrade"];
         put?: never;
-        /** @description Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startUpgrade"];
         delete?: never;
         options?: never;
@@ -3696,7 +3713,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startNodeUpgrades"];
         delete?: never;
         options?: never;
@@ -4259,6 +4276,8 @@ export interface components {
             };
         };
         Attention: {
+            /** @description A deleted service whose return mends it: POST /deleted/{id}/restore. */
+            deleted?: components["schemas"]["GoneService"];
             detail?: string;
             /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
             idea?: boolean;
@@ -4489,6 +4508,8 @@ export interface components {
             /** @description The newest deployment, when it failed while an older one still serves. */
             failed?: components["schemas"]["Deployment"];
             idle: boolean;
+            /** @description The changes that wait are those the newest deployment failed with: deploying them as they are would fail again. */
+            justFailed?: boolean;
             /** Format: double */
             memoryMB: number;
             next?: components["schemas"]["Deployment"];
@@ -4496,6 +4517,8 @@ export interface components {
             service: components["schemas"]["Service"];
             /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
+            /** @description The first account of an app made from a template, while its variables still hold it. */
+            signIn?: components["schemas"]["StackSignIn"];
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
             variablesChanged: boolean;
@@ -5351,6 +5374,8 @@ export interface components {
             changeMessage?: string;
             /** Format: uuid */
             changeSetId?: string;
+            /** @description What it changed, against the deployment before it; absent for the first one, and where deployments are not listed. */
+            changes?: components["schemas"]["DeploymentChanges"];
             config: components["schemas"]["ServiceConfig"];
             /** Format: date-time */
             createdAt: string;
@@ -5378,6 +5403,13 @@ export interface components {
             triggeredBy: null | string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        DeploymentChanges: {
+            /** @description Another commit, upload, function code or build of the image. */
+            code: boolean;
+            settings: components["schemas"]["SettingChange"][];
+            /** @description Its own and shared ones; only for those who may read variables. */
+            variables?: components["schemas"]["VariableChange"][];
         };
         DeploymentDetail: {
             deployment: components["schemas"]["Deployment"];
@@ -5874,6 +5906,11 @@ export interface components {
             /** @description Whether GitHub can reach the installation at its public HTTPS URL. */
             webhooks: boolean;
             workspaces?: components["schemas"]["WorkspaceGitHub"][];
+        };
+        GoneService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         GroupMapping: {
             /** @description The group's name or id, as the provider sends it. */
@@ -6573,6 +6610,7 @@ export interface components {
             environmentId: string;
             environmentName: string;
             healthy: number;
+            image?: string;
             memoryBytes: number;
             /** Format: uuid */
             projectId: string;
@@ -6611,6 +6649,7 @@ export interface components {
             environmentName: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             mountPath: string;
             name: string;
             /** Format: uuid */
@@ -7313,6 +7352,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             own: string[];
@@ -7355,6 +7395,12 @@ export interface components {
         };
         RenameWorkspaceRequest: {
             name: string;
+        };
+        Repointed: {
+            /** @description The services whose variables lead to this database now. */
+            services: string[];
+            /** @description The shared variables that do. */
+            shared: string[];
         };
         ResetBucketCredentialsResponse: {
             accessKeyId: string;
@@ -7630,6 +7676,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             projectId: string;
+            /**
+             * Format: uuid
+             * @description The database it was made from by a restore to a moment.
+             */
+            restoredFrom?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -7681,6 +7732,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             repo?: string;
@@ -7863,6 +7915,7 @@ export interface components {
             name: string;
             retired?: string;
             services: components["schemas"]["StackService"][];
+            signIn?: components["schemas"]["StackSignIn"];
             website: string;
         };
         StackMark: {
@@ -7877,6 +7930,12 @@ export interface components {
             port?: number;
             ref: string;
             version?: string;
+        };
+        StackSignIn: {
+            passwordVariable: string;
+            path?: string;
+            user?: string;
+            userVariable?: string;
         };
         StandbyStatus: {
             canAdd: boolean;
@@ -15149,6 +15208,8 @@ export interface operations {
                 environment: string;
                 /** @description A limit outside 1-100 gives the default. */
                 limit?: number;
+                /** @description Only deployments older than this one, for the next page. */
+                before?: null | string;
             };
             header?: never;
             path: {
@@ -16044,6 +16105,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    useInstead: {
+        parameters: {
+            query: {
+                environment: string;
+            };
+            header?: never;
+            path: {
+                serviceID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repointed"];
                 };
             };
             default: {

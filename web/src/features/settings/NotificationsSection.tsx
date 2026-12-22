@@ -2,18 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, EmptyRow, Group, Groups, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { AddressRow } from './AddressRow'
 import { NameLine } from './NameLine'
 import { AddChannel, EditChannel } from './notifications/ChannelDialog'
@@ -44,8 +44,9 @@ export function NotificationsSection() {
     },
   })
 
-  if (data.isPending) return <SkeletonRows rows={3} mark />
-  if (data.isError) return <PageError message={errorMessage(data.error)} onRetry={() => void data.refetch()} />
+  const failure = useFailure(data)
+  if (failure) return <PageError error={failure} onRetry={() => void data.refetch()} />
+  if (!data.data) return <SkeletonRows rows={3} mark />
   const d = data.data
 
   const add = () => openDialog(null)
@@ -66,21 +67,10 @@ export function NotificationsSection() {
         {d.channels.map((c) => (
           <ChannelRow key={c.id} c={c} d={d} fresh={fresh === c.id} onChanged={refresh} onEdit={() => openDialog(c)} onDelete={() => setDeleting(c)} />
         ))}
-        {d.channels.length === 0 ? (
-          <EmptyRow
-            action={
-              <Button variant="primary" size="sm" onClick={add}>
-                Add Channel
-              </Button>
-            }
-          >
-            No one is told about problems yet
-          </EmptyRow>
-        ) : (
-          <ActionRow icon={<Plus />} onPress={add}>
-            Add Channel
-          </ActionRow>
-        )}
+        {d.channels.length === 0 && <EmptyRow>Nobody is told about problems</EmptyRow>}
+        <ActionRow icon={<Plus />} onPress={add}>
+          Add Channel
+        </ActionRow>
       </Group>
       <Group>
         {d.smtp.configured ? (
@@ -95,7 +85,7 @@ export function NotificationsSection() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete ${deleting?.name ?? 'channel'}?`}
+        title={`Delete ${deleting?.name ?? 'Channel'}?`}
         description="Servera stops sending alerts there. To stop only for a while, pause it instead."
         confirmLabel="Delete"
         danger

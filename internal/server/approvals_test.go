@@ -138,6 +138,8 @@ func TestDatabaseRuns(t *testing.T) {
 		"image":        func(c *model.ServiceConfig) { c.Source.Image = "example.com/mine" },
 		"a repository": func(c *model.ServiceConfig) { c.Source = model.SourceConfig{Type: "repo", Repo: "a/b"} },
 		"code":         func(c *model.ServiceConfig) { c.Source = model.SourceConfig{Type: model.SourceCode, Runtime: "bun"} },
+		"version":      func(c *model.ServiceConfig) { c.Source.RuntimeVersion = "3" },
+		"build":        func(c *model.ServiceConfig) { c.Build.StaticDir = "/tmp" },
 		"start":        func(c *model.ServiceConfig) { c.Deploy.StartCommand = "rm -rf /data" },
 		"health":       func(c *model.ServiceConfig) { c.Deploy.HealthcheckCommand = "rm -rf /data" },
 		"before":       func(c *model.ServiceConfig) { c.Deploy.PreDeployCommand = "rm -rf /data" },

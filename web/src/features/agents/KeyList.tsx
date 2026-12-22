@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, LogOut, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
+import { ChevronDown, KeyRound, LogOut, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -106,7 +106,14 @@ export function KeyList({ tokens, arrived, children }: { tokens: APIToken[]; arr
         </div>
       ))}
       {hidden > 0 && (
-        <ActionRow icon={<span className="w-6" />} onPress={() => setAll(true)}>
+        <ActionRow
+          icon={
+            <Lead>
+              <ChevronDown />
+            </Lead>
+          }
+          onPress={() => setAll(true)}
+        >
           {first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}
         </ActionRow>
       )}

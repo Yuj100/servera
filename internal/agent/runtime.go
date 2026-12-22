@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/distribution/reference"
 	"io"
 	"log/slog"
 	"net"
@@ -17,12 +16,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/distribution/reference"
+
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Labels put on every object Servera manages. Objects without the managed label are
@@ -732,6 +734,15 @@ func pullError(ref string, private bool, err error) error {
 	case strings.Contains(msg, "no matching manifest"):
 		return fmt.Errorf("%s has no build for this server's processor (%s): run it on a server with one it has, "+
 			"or pick a tag or image built for %s", ref, goruntime.GOARCH, goruntime.GOARCH)
+	case limitedPull(msg):
+		host := registryHost(ref)
+		if host == "docker.io" {
+			host = "Docker Hub"
+		}
+		return fmt.Errorf("%s limits how often images can be pulled: try again later, or add an account there under "+
+			"Settings → Sources (%w)", host, err)
+	case missingImage(msg):
+		return fmt.Errorf("there is no image %s (%w)", ref, err)
 	case refusedPull(msg) && private:
 		return fmt.Errorf("the registry refused the saved credentials for %s, or they cannot read it: check them under "+
 			"Settings → Sources (%w)", ref, err)
@@ -740,6 +751,21 @@ func pullError(ref string, private bool, err error) error {
 			"Settings → Sources (%w)", ref, err)
 	}
 	return fmt.Errorf("pull %s: %w", ref, err)
+}
+
+// limitedPull says a registry turned the pull down for having had too many: Docker Hub counts them by
+// address, for everyone who has not signed in.
+func limitedPull(msg string) bool {
+	m := strings.ToLower(msg)
+	return strings.Contains(m, "toomanyrequests") || strings.Contains(m, "too many requests") || strings.Contains(m, "rate limit")
+}
+
+// missingImage says the registry knows the repository, but not this tag or digest.
+func missingImage(msg string) bool {
+	m := strings.ToLower(msg)
+	return strings.Contains(m, "manifest unknown") || strings.Contains(m, "manifest_unknown") ||
+		strings.Contains(m, "manifest for") && strings.Contains(m, "not found") ||
+		strings.HasSuffix(m, ": not found")
 }
 
 // lookupFailed says a pull could not resolve the registry's name.
@@ -850,9 +876,18 @@ func (r *Runtime) ensureHealthCheck(parent context.Context, w protocol.Workload)
 	h.cancel = cancel
 	r.mu.Unlock()
 
+	// What it still waits for is said while it waits, not only once the time is up.
+	note := func(why string) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if cur, ok := r.health[w.Name]; ok && cur.hash == w.ConfigHash && cur.detail != why {
+			cur.detail = why
+			r.kickStatus()
+		}
+	}
 	go func() {
 		defer cancel()
-		err := r.waitHealthy(ctx, w)
+		err := r.waitHealthy(ctx, w, note)
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		cur, ok := r.health[w.Name]
@@ -961,13 +996,14 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
-	if len(line) > 200 {
-		line = line[:200] + "…"
-	}
-	return line
+	return words.Cut(line, 200)
 }
 
-func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload) error {
+// slowStart is how long a container may take to answer before what its check finds is worth telling:
+// most apps refuse connections for a moment while they come up.
+const slowStart = 10 * time.Second
+
+func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload, note func(string)) error {
 	var lastErr error
 	begun := time.Now()
 	for {
@@ -989,6 +1025,9 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload) error {
 					return nil
 				case checked:
 					lastErr = err
+					if time.Since(begun) >= slowStart && ctx.Err() == nil {
+						note(err.Error())
+					}
 				default:
 					// No traffic to wait for: healthy once it keeps running for a few seconds.
 					if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil && time.Since(started) > 5*time.Second {
@@ -1002,7 +1041,7 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload) error {
 		// Often at first, when most apps come up, then every 2 s: a deploy goes live as soon as it
 		// answers.
 		wait := 2 * time.Second
-		if time.Since(begun) < 10*time.Second {
+		if time.Since(begun) < slowStart {
 			wait = 100 * time.Millisecond
 		}
 		select {

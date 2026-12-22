@@ -1,3 +1,4 @@
+import { Fact, Facts } from '@/components/Fact'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { auditActor, auditDetails, auditSentence } from '@/lib/auditLog'
@@ -10,14 +11,14 @@ export function EntryDialog({ open, entry: e, onClose }: { open: boolean; entry?
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       {e && (
         <DialogContent title={`${auditActor(e)} ${auditSentence(e)}`}>
-          <Facts entry={e} />
+          <Entry entry={e} />
         </DialogContent>
       )}
     </DialogRoot>
   )
 }
 
-function Facts({ entry: e }: { entry: AuditEntry }) {
+function Entry({ entry: e }: { entry: AuditEntry }) {
   const { facts, more } = auditDetails(e)
   const { name, email, kind, token, agent } = e.actor
   const by = [name, email].filter(Boolean).join(' · ')
@@ -31,17 +32,13 @@ function Facts({ entry: e }: { entry: AuditEntry }) {
   ]
   return (
     <div className="flex flex-col gap-5">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-body">
-        {all.map(
-          ([label, value]) =>
-            value && (
-              <div key={label} className="contents">
-                <dt className="text-fg-muted">{label}</dt>
-                <dd className="[overflow-wrap:anywhere]">{value}</dd>
-              </div>
-            ),
-        )}
-      </dl>
+      <Facts className="-my-2">
+        {all.map(([label, value]) => (
+          <Fact key={label} name={label}>
+            {value}
+          </Fact>
+        ))}
+      </Facts>
       {more && <CodeBlock title="As stored" code={more} />}
     </div>
   )

@@ -95,9 +95,9 @@ describe('what it most likely meant', () => {
     return repair(refs, referenceCandidates(refs, self), r)
   }
 
-  test('the same variable of a service with a name close to it, or of the only one that has it', () => {
+  test('the same variable of a service with a name close to it, and of no other', () => {
     expect(meant('Postgress.DATABASE_URL', 'api')).toBe('Postgres.DATABASE_URL')
-    expect(meant('Database.PGHOST', 'api')).toBe('Postgres.PGHOST')
+    expect(meant('Database.PGHOST', 'api')).toBeNull()
     expect(meant('Mongo.MONGO_URL', 'api')).toBeNull()
   })
 

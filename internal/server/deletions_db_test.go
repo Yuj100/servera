@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -181,6 +182,37 @@ func TestDeletedComesBack(t *testing.T) {
 				t.Errorf("%d volumes of a restored thing would be removed", n)
 			}
 		})
+	}
+}
+
+// Someone presses Put Back and closes the tab: it starts all the same, and the Activity Log knows.
+func TestDeletedComesBackWithoutItsBrowser(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ask := f.signedIn(t)
+	if err := f.store.SoftDeleteService(t.Context(), f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	// Starting again takes long enough here for the browser to be gone in the middle of it.
+	f.exec(t, `CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$`)
+	f.exec(t, `CREATE TRIGGER slowly BEFORE INSERT ON deployments FOR EACH ROW EXECUTE FUNCTION slowly()`)
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	go func() {
+		for back := false; !back && t.Context().Err() == nil; time.Sleep(5 * time.Millisecond) {
+			_ = f.store.db.QueryRow(context.Background(), `SELECT restored_at IS NOT NULL FROM deletions WHERE subject_id=$1`, f.service.ID).Scan(&back)
+		}
+		leave()
+	}()
+	ask(ctx, http.MethodPost, "/deleted/"+f.service.ID.String()+"/restore", "")
+	if ctx.Err() == nil {
+		t.Fatal("the browser was still there")
+	}
+	var started, told int
+	f.one(t, &started, `SELECT count(*) FROM deployments WHERE service_id=$1 AND trigger='undelete'`, f.service.ID)
+	f.one(t, &told, `SELECT count(*) FROM audit_log WHERE action='service.restore'`)
+	if started != 1 || told != 1 {
+		t.Errorf("started %d, in the Activity Log %d, want 1 and 1", started, told)
 	}
 }
 

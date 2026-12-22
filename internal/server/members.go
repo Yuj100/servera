@@ -543,9 +543,12 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 {
+	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
 		writeError(w, http.StatusUnprocessableEntity, "enter your name")
+		return
+	}
+	if in.Name, err = givenName(in.Name, personNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if len(in.Password) < minPassword {

@@ -169,8 +169,9 @@ func (s *Server) runAutoUpgrades(ctx context.Context) {
 }
 
 // upgradeIfDue starts the upgrade to the newest release of the series while the window is open.
-// What only has to wait (a deploy on its way, an upgrade under way, the server's agent away, the
-// image list out of reach) is looked at again a few minutes later.
+// What only has to wait (a deploy on its way, a backup, a restore or a move it would break off, an
+// upgrade under way, the server's agent away, the image list out of reach) is looked at again a few
+// minutes later.
 func (s *Server) upgradeIfDue(ctx context.Context, now time.Time) error {
 	s.autoUp.Lock()
 	defer s.autoUp.Unlock()
@@ -189,6 +190,9 @@ func (s *Server) upgradeIfDue(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	if n, err := s.store.DeploysInProgress(ctx); err != nil || n > 0 {
+		return err
+	}
+	if under, err := s.brokenOff(ctx); err != nil || len(under) > 0 {
 		return err
 	}
 	cp, online := s.controlPlaneNode(ctx)

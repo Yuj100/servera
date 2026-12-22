@@ -128,9 +128,15 @@ export function happenings(services: ReadonlyArray<{ name: string; deployments: 
   )
 }
 
+/** The second a backup is of. */
+export const backupMoment = (b: Pick<Backup, 'createdAt'>): number => Math.ceil(new Date(b.createdAt).getTime() / SECOND) * SECOND
+
+/** The backup of a moment, which can be put back in place. */
+export const backupAt = (list: readonly Backup[], moment: number): Backup | undefined => list.find((b) => b.status === 'succeeded' && b.kind !== 'base' && backupMoment(b) === moment)
+
 /** The moment a line of the timeline stands for: just before what changed the data, or with a backup in it. */
 export function momentFor(h: Happening): number {
-  return h.kind === 'backup' ? Math.ceil(new Date(h.at).getTime() / SECOND) * SECOND : justBefore(h.at)
+  return h.kind === 'backup' ? backupMoment({ createdAt: h.at }) : justBefore(h.at)
 }
 
 export type Line =

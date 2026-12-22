@@ -1,0 +1,105 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// A restore to a moment makes a new database, and the services go on using the one it was made from.
+// Pointing them to it rewrites their variables; as any change of a variable, it waits for a deployment.
+
+// pointedTo rewrites the references to one service in a value, and its private address, to another.
+func pointedTo(value string, from, to Service) string {
+	value = refRe.ReplaceAllStringFunc(value, func(ref string) string {
+		m := refRe.FindStringSubmatch(ref)
+		if scope := refScope(m[1]); !strings.EqualFold(scope, from.Slug) && !strings.EqualFold(scope, from.Name) {
+			return ref
+		}
+		return "${{" + to.Slug + "." + m[2] + "}}"
+	})
+	host := regexp.MustCompile(`(?i)(^|[^a-z0-9.-])` + regexp.QuoteMeta(from.Slug) + `\.(servera|railway)\.internal\b`)
+	return host.ReplaceAllString(value, "${1}"+to.Slug+".servera.internal")
+}
+
+// PointVariables makes the variables of an environment that lead to one database lead to another, in
+// one transaction, and returns the services whose own variables changed and the shared ones that did.
+func (s *Store) PointVariables(ctx context.Context, envID uuid.UUID, from, to Service) (services []uuid.UUID, shared []string, err error) {
+	all, err := s.ListServices(ctx, from.ProjectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Its own variables stay, and those of its standbys and of the databases restored from it.
+	kept := map[uuid.UUID]bool{from.ID: true, to.ID: true}
+	for _, sv := range all {
+		if sv.StandbyOf != nil || sv.RestoredFrom != nil && *sv.RestoredFrom == from.ID {
+			kept[sv.ID] = true
+		}
+	}
+	vars, err := s.ListVariables(ctx, envID, nil, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, shared = []uuid.UUID{}, []string{}
+	err = s.tx(ctx, func(tx pgx.Tx) error {
+		for _, v := range vars {
+			if v.ServiceID != nil && kept[*v.ServiceID] {
+				continue
+			}
+			value := pointedTo(v.Value, from, to)
+			if value == v.Value {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `UPDATE variables SET value_enc=$2, updated_at=now() WHERE id=$1`, v.ID, s.box.Seal([]byte(value), v.ID[:])); err != nil {
+				return err
+			}
+			if v.ServiceID == nil {
+				shared = append(shared, v.Key)
+			} else if !slices.Contains(services, *v.ServiceID) {
+				services = append(services, *v.ServiceID)
+			}
+		}
+		return nil
+	})
+	return services, shared, err
+}
+
+type repointed struct {
+	Services []uuid.UUID `json:"services" nullable:"false" description:"The services whose variables lead to this database now."`
+	Shared   []string    `json:"shared" nullable:"false" description:"The shared variables that do."`
+}
+
+func (s *Server) useInstead(w http.ResponseWriter, r *http.Request) {
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if sv.RestoredFrom == nil {
+		s.fail(w, validationError{fmt.Errorf("%s was not restored from another database", sv.Name)})
+		return
+	}
+	from, err := s.store.GetService(r.Context(), *sv.RestoredFrom)
+	if errors.Is(err, ErrNotFound) {
+		s.fail(w, validationError{errors.New("the database it was restored from is deleted")})
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	services, shared, err := s.store.PointVariables(r.Context(), env.ID, from, sv)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, &sv.ProjectID, "database.use_instead", "service", &sv.ID, map[string]any{"environment": env.ID, "from": from.ID, "services": services, "shared": shared})
+	writeJSON(w, http.StatusOK, repointed{Services: services, Shared: shared})
+}

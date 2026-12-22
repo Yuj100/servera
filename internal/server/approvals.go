@@ -847,7 +847,7 @@ func (s *Server) pushQuestion(ctx context.Context, user uuid.UUID) {
 		return
 	}
 	payload := phonePayload{V: 1, Type: approvalPush, Severity: "critical", Title: a.Asker + " asks for your yes",
-		Body: truncate(capital(a.What)+"\n"+strings.Join(a.said(), " · "), 500), Time: a.CreatedAt, Installation: install,
+		Body: words.Cut(capital(a.What)+"\n"+strings.Join(a.said(), " · "), 500), Time: a.CreatedAt, Installation: install,
 		Project: a.ProjectID, Environment: a.EnvironmentID, Service: a.ServiceID, Approval: &a.ID}
 	var all sync.WaitGroup
 	for _, p := range phones {

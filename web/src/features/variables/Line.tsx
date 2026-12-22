@@ -62,7 +62,7 @@ export function Line({
       {/* 52 px with the hairline under it, like every row. */}
       <div className="flex gap-x-5 px-5 pt-2 pb-[7px] max-sm:flex-wrap">
         <div className="min-w-0 max-sm:flex-1 sm:w-2/5 sm:shrink-0">{name}</div>
-        {value && <div className={cn('relative min-w-0 flex-1 max-sm:order-last max-sm:basis-full', tight && 'max-sm:-mt-2.5')}>{value}</div>}
+        {value && <div className={cn('relative min-w-0 flex-1 max-sm:order-last max-sm:basis-full', tight && 'max-sm:-mt-2.5', tight && !!end && 'max-sm:pr-9')}>{value}</div>}
         {end && (
           <div data-end className="ml-auto flex h-9 shrink-0 items-center gap-2">
             {end}

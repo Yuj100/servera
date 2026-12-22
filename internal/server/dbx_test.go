@@ -391,6 +391,20 @@ func TestNeverClosed(t *testing.T) {
 	}
 }
 
+// Nor does a comment at the end of a statement take in the lines after it.
+func TestEnded(t *testing.T) {
+	for st, want := range map[string]string{
+		"select 1":             "select 1;\n",
+		"select 1 -- one":      "select 1 -- one\n;\n",
+		"select 1 # one":       "select 1 # one\n;\n",
+		"select 1 -- one\n+ 1": "select 1 -- one\n+ 1;\n",
+	} {
+		if got := ended(st); got != want {
+			t.Errorf("%q: %q, want %q", st, got, want)
+		}
+	}
+}
+
 // A refused edit says what each row holds now that is no longer what was read.
 func TestRefusedChange(t *testing.T) {
 	p := func(s string) *string { return &s }

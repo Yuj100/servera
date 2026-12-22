@@ -3,12 +3,12 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
 import { keys, useProjects } from '@/lib/queries'
 import type { Project, ProjectListItem } from '@/lib/types'
 import { whatStops } from './stops'
+import { WithoutBackupDialog } from './WithoutBackupDialog'
 
 /**
  * Deletes a project, which can be put back for a week (ADR 0100). When a database cannot be backed up
@@ -35,22 +35,7 @@ export function DeleteProjectDialog({ project, open, onClose }: { project: Proje
       void navigate({ to: '/' })
     },
   })
-  if (notBackedUp !== null)
-    return (
-      <ConfirmDialog
-        open={open}
-        onOpenChange={(o) => !o && onClose()}
-        warning
-        title={`Delete ${project.name} Without a Backup?`}
-        description={`Backing up one of its databases failed, so nothing was deleted yet. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
-        confirmLabel="Delete Without Backup"
-        danger
-        loading={del.isPending}
-        onConfirm={() => del.mutate(true)}
-      >
-        <ErrorDetails text={notBackedUp} />
-      </ConfirmDialog>
-    )
+  if (notBackedUp !== null) return <WithoutBackupDialog name={project.name} why={notBackedUp} open={open} onClose={onClose} loading={del.isPending} onConfirm={() => del.mutate(true)} />
   return (
     <ConfirmDialog
       open={open}

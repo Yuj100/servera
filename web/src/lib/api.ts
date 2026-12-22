@@ -523,8 +523,8 @@ export const api = {
   webhookDeliveries: (id: UUID) => request<WebhookDelivery[]>('GET', `/webhooks/${id}/deliveries`),
   renameEnvironment: (projectId: UUID, envId: UUID, name: string) =>
     request<Environment>('PATCH', `/projects/${projectId}/environments/${envId}`, { body: { name } satisfies Schemas['RenameEnvironmentRequest'] }),
-  deleteEnvironment: (projectId: UUID, envId: UUID, confirmName: string) =>
-    request<void>('DELETE', `/projects/${projectId}/environments/${envId}`, { body: { confirmName } satisfies Schemas['DeleteEnvironmentRequest'] }),
+  deleteEnvironment: (projectId: UUID, envId: UUID, confirmName: string, skipFinalBackup = false) =>
+    request<void>('DELETE', `/projects/${projectId}/environments/${envId}`, { body: { confirmName, skipFinalBackup } satisfies Schemas['DeleteEnvironmentRequest'] }),
   deleteWebhook: (id: UUID) => request<void>('DELETE', `/webhooks/${id}`),
   testWebhook: (id: UUID) => request<WebhookDelivery>('POST', `/webhooks/${id}/test`),
   monitors: (id: UUID, environmentId: UUID) =>

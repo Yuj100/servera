@@ -719,9 +719,14 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "type the project name to confirm deletion")
 		return
 	}
+	envs, err := s.store.ListEnvironments(r.Context(), p.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	// Final backups of every database before anything stops.
 	var audit map[string]any
-	if err := s.finalBackups(r.Context(), p.ID); err != nil {
+	if err := s.finalBackups(r.Context(), p.ID, envs, in.SkipFinalBackup); err != nil {
 		if !in.SkipFinalBackup {
 			writeJSON(w, http.StatusConflict, projectFinalBackupError{apiError: finalBackupFailed(err), FinalBackupFailed: true})
 			return
@@ -738,33 +743,38 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// finalBackups backs up every running database of a project.
-func (s *Server) finalBackups(ctx context.Context, projectID uuid.UUID) error {
+// finalBackups backs up every database of a project that runs in one of these environments. It stops at
+// the first that fails; with goOn the others are still backed up, and the error says which were not.
+func (s *Server) finalBackups(ctx context.Context, projectID uuid.UUID, envs []Environment, goOn bool) error {
 	svcs, err := s.store.ListServices(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	envs, err := s.store.ListEnvironments(ctx, projectID)
-	if err != nil {
-		return err
-	}
+	var failed []error
 	for _, sv := range svcs {
-		if engineOf(sv.Template) == "" {
+		if engineOf(sv.Template) == "" || sv.StandbyOf != nil { // a standby is a copy
 			continue
 		}
 		for _, e := range envs {
 			if _, err := s.store.ActiveDeployment(ctx, sv.ID, e.ID); err != nil {
 				continue // not running, nothing to back up beyond the volume, which is kept
 			}
-			if _, err := s.runBackup(ctx, sv.ID, e.ID, "pre-delete"); err != nil {
-				if strings.Contains(err.Error(), "is restarting") {
-					return fmt.Errorf("%s (%s) keeps restarting because it fails to start, so it cannot be backed up", sv.Name, e.Name)
-				}
-				return fmt.Errorf("%s (%s): %w", sv.Name, e.Name, err)
+			_, err := s.runBackup(ctx, sv.ID, e.ID, "pre-delete")
+			if err == nil {
+				continue
 			}
+			if strings.Contains(err.Error(), "is restarting") {
+				err = fmt.Errorf("%s (%s) keeps restarting because it fails to start, so it cannot be backed up", sv.Name, e.Name)
+			} else {
+				err = fmt.Errorf("%s (%s): %w", sv.Name, e.Name, err)
+			}
+			if !goOn {
+				return err
+			}
+			failed = append(failed, err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 type projectEnvironmentParams struct {

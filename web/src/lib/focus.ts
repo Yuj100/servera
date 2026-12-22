@@ -32,7 +32,8 @@ export function focused(): Element | null {
  */
 export function giveFocusBack(to: HTMLElement) {
   const pane = paneOf.get(to)
-  quiet = byKey ? null : to
+  // A field shows its ring however it is reached.
+  quiet = byKey || to.matches('input, textarea, select, [contenteditable]') ? null : to
   if (to.isConnected || !pane?.isConnected) return to.focus({ preventScroll: true, focusVisible: byKey })
   pane.tabIndex = -1
   pane.focus({ preventScroll: true, focusVisible: false })

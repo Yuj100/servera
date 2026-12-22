@@ -220,7 +220,7 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
             Add Header
           </Button>
         )}
-        <Button variant="ghost" onClick={onClose}>
+        <Button onClick={onClose}>
           Cancel
         </Button>
         <Button type="submit" variant="primary" loading={save.isPending}>

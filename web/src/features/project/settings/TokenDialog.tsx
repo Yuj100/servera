@@ -75,7 +75,7 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
               </div>
               {create.error && <ErrorState message={errorMessage(create.error)} />}
               <DialogFooter>
-                <Button variant="ghost" onClick={close}>
+                <Button onClick={close}>
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>

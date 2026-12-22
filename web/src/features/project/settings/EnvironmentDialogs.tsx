@@ -58,7 +58,7 @@ export function RenameEnvironmentDialog({ environment, open, onClose, onRenamed 
             />
           </Field>
           <DialogFooter>
-            <Button variant="ghost" onClick={onClose}>
+            <Button onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={rename.isPending} disabled={!name.trim()}>

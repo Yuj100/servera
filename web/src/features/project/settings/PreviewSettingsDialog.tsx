@@ -80,7 +80,7 @@ export function PreviewSettingsDialog({ projectId, bases, previews, open, onClos
           </div>
           {save.error && <ErrorState message={errorMessage(save.error)} />}
           <DialogFooter>
-            <Button variant="ghost" onClick={onClose}>
+            <Button onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={save.isPending}>

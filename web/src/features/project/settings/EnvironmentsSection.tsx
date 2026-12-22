@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { Switch } from '@/components/ui/Input'
 import { MenuItem } from '@/components/ui/Menu'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
 import { useFresh } from '@/lib/motion'
@@ -66,11 +67,7 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
             />
           </div>
         ))}
-        {shown.length < rows.length && (
-          <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>
-            Show {rows.length - shown.length} More
-          </ActionRow>
-        )}
+        {shown.length < rows.length && <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>}
         {admin && (
           <ActionRow icon={<Plus />} onPress={creating.show}>
             New Environment
@@ -111,28 +108,44 @@ function BuildLogs({ project, admin }: { project: Project; admin: boolean }) {
       await api.updateProject(project.id, { githubBuildLogs: on })
       await qc.invalidateQueries({ queryKey: keys.project(project.id) })
     },
-    onSettled: asking.close,
+    // Said in the dialog that asked, or under the row.
+    meta: { silent: true },
+    onSuccess: asking.close,
   })
   const on = set.isPending && !set.variables ? false : project.githubBuildLogs
   const title = 'Build logs on GitHub'
   return (
     <Group>
       {admin ? (
-        <Row title={title}>
-          <Switch label={title} checked={on} onChange={(next) => (next ? asking.show() : set.mutate(false))} />
+        <Row title={title} note={!asking.open && set.error && errorMessage(set.error)} tone="danger">
+          <Switch
+            label={title}
+            checked={on}
+            onChange={(next) => {
+              set.reset()
+              if (next) asking.show()
+              else set.mutate(false)
+            }}
+          />
         </Row>
       ) : (
         <Row title={title} value={on ? 'On' : 'Off'} />
       )}
       <ConfirmDialog
         open={asking.open}
-        onOpenChange={(o) => !o && asking.close()}
+        onOpenChange={(o) => {
+          if (o) return
+          asking.close()
+          set.reset()
+        }}
         title="Show Build Logs on GitHub?"
         description="The last 50 lines of a failed build are shown with its commit, to everyone who can read the repository. Those of a public repository stay here."
         confirmLabel="Show"
         loading={set.isPending}
         onConfirm={() => set.mutate(true)}
-      />
+      >
+        {set.error && <ErrorState message={errorMessage(set.error)} />}
+      </ConfirmDialog>
     </Group>
   )
 }

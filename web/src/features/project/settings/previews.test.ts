@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dayTime } from '@/lib/format'
 import type { ProjectPreviews, PullRequestPreview, SeedState } from '@/lib/types'
-import { askLine, dataFacts, everyMinutes, inOrder, limitChoices, list, missingFor, missingLine, seedProblem, sleepChoices, stateWord, tellsGitHub, viewLabel, withoutApp } from './previews'
+import { askLine, everyMinutes, factsOf, inOrder, limitChoices, list, missingFor, missingLine, seedProblem, sleepChoices, stateWord, tellsGitHub, viewLabel, withoutApp } from './previews'
 
 const GITLAB = 'https://gitlab.example.com/acme/billing'
 const previews = (o: Partial<ProjectPreviews> = {}): ProjectPreviews => ({
@@ -89,10 +89,13 @@ describe('what a preview says', () => {
     expect(seedProblem([seed({ state: 'failed', detail: 'The chosen backup no longer exists.' })])).toBe('postgres started without its backup. The chosen backup no longer exists.')
     expect(seedProblem([seed({ state: 'failed' }), seed({ state: 'failed', serviceName: 'mysql' })])).toBe('postgres and mysql started without their backups.')
   })
-  it('knows the data it started with', () => {
-    expect(dataFacts(undefined)).toEqual([])
+  it('has its branches, whose it is, and the data it started with in its menu', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const p = pr({ headRef: 'guest-checkout', baseRef: 'main', author: 'ada', updatedAt: '2026-12-22T10:00:00Z' })
+    expect(factsOf(p, now)).toEqual(['guest-checkout → main', 'ada · 2 hr ago'])
+    expect(factsOf({ ...p, author: '' }, now)[1]).toBe('2 hr ago')
     const taken = '2026-12-19T14:00:00Z'
-    expect(dataFacts([seed({ backupCreatedAt: taken }), seed({ state: 'failed', serviceName: 'mysql' })])).toEqual([`Data in postgres: ${dayTime(taken)}`])
+    expect(factsOf({ ...p, seeds: [seed({ backupCreatedAt: taken }), seed({ state: 'failed', serviceName: 'mysql' })] }, now).slice(2)).toEqual([`Data in postgres: ${dayTime(taken)}`])
   })
   it('is read where it was opened', () => {
     expect(viewLabel('acme/shop')).toBe('View on GitHub')

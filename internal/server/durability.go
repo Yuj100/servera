@@ -1306,7 +1306,7 @@ func (s *Server) runControlPlaneBackups(ctx context.Context) {
 		if _, err := s.controlPlaneBackup(ctx); err != nil {
 			s.log.Error("control-plane backup failed", "err", err)
 			s.dispatchChannels(ctx, &Event{ID: ids.New(), Type: EventControlPlaneBkp, Timestamp: time.Now().UTC(), URL: s.publicURL() + "/settings",
-				Message: "🔴 The daily backup of Servera's own database failed: " + words.Cut(err.Error(), 200) + ". Without it, projects and settings cannot be recovered after losing the server."})
+				Message: "Servera's own backup failed: " + words.Cut(words.Why(err.Error()).String(), 200) + " Without it, projects and settings are lost with the server."})
 		}
 	}
 }

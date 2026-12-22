@@ -1,8 +1,8 @@
 package server
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -142,5 +142,25 @@ func TestZeroBytesAreRefused(t *testing.T) {
 	}
 	if got, err := givenName("👩‍💻 Büro", 80); err != nil || got != "👩‍💻 Büro" {
 		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+// Adding a domain that is taken says who has it.
+func TestTakenDomainSaysWhose(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ask := f.signedIn(t)
+	ctx := t.Context()
+	domains := func(id string) string { return "/services/" + id + "/domains?environment=" + f.env.ID.String() }
+	other := ask(ctx, http.MethodPost, "/projects/"+f.project.ID.String()+"/services", `{"name":"other"}`)
+	var sv Service
+	_ = json.Unmarshal(other.Body.Bytes(), &sv)
+	if w := ask(ctx, http.MethodPost, domains(f.service.ID.String()), `{"hostname":"www.example.org"}`); w.Code != http.StatusCreated {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	for id, want := range map[string]string{f.service.ID.String(): "This service has it already.", sv.ID.String(): "Another service has it already."} {
+		if w := ask(ctx, http.MethodPost, domains(id), `{"hostname":"WWW.example.org"}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("again: %d %s, want %q", w.Code, w.Body, want)
+		}
 	}
 }

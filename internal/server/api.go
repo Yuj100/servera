@@ -2199,6 +2199,18 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := s.store.CreateDomain(r.Context(), sv.ID, env.ID, host, kind, in.TargetPort)
+	if errors.Is(err, ErrConflict) {
+		if has, _ := s.store.ListDomains(r.Context(), sv.ID, env.ID); slices.ContainsFunc(has, func(d Domain) bool { return strings.EqualFold(d.Hostname, host) }) {
+			writeError(w, http.StatusConflict, "This service has it already.")
+			return
+		}
+		if !s.store.HostnameTakenByOther(r.Context(), host, sv.ID) {
+			writeError(w, http.StatusConflict, "This service has it already, in another environment.")
+			return
+		}
+		writeError(w, http.StatusConflict, "Another service has it already.")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2276,7 +2288,7 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasPrefix(in.MountPath, "/") || strings.Contains(in.MountPath, "..") || in.MountPath == "/" {
-		writeError(w, http.StatusUnprocessableEntity, "mountPath must be an absolute path")
+		writeError(w, http.StatusUnprocessableEntity, "the folder starts with a slash: /data")
 		return
 	}
 	existing, _ := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)

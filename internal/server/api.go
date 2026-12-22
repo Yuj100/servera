@@ -1569,6 +1569,10 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	if cfg.Deploy.PageCheck == nil && !cur.Config.Deploy.ChecksPages() {
 		cfg.Deploy.PageCheck = cur.Config.Deploy.PageCheck
 	}
+	// The window belongs to the image: the next one does not update by itself because the last one did.
+	if cfg.Source.Type != model.SourceImage {
+		cfg.Source.AutoUpdate = nil
+	}
 	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return

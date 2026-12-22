@@ -64,7 +64,7 @@ func NewRoot() *cobra.Command {
 	group("project", "A project:", listCmd(), projectCmd(), environmentCmd(), configCmd(), composeCmd(), templatesCmd(), webhookCmd(), deletedCmd(), putBackCmd(), unlinkCmd())
 	group("service", "A service:", serviceCmd(), variableCmd(), domainCmd(), tcpProxyCmd(), volumeCmd(), scaleCmd(), deploymentCmd(), redeployCmd(), restartCmd(), downCmd(),
 		cronCmd(), functionsCmd(), metricsCmd(), monitorCmd(), sshCmd(), runCmd(), shellCmd())
-	group("data", "Its data:", connectCmd(), backupCmd(), postgresCmd(), bucketCmd())
+	group("data", "Its data:", connectCmd(), backupCmd(), postgresCmd(), dbCmd(), bucketCmd())
 	group("rest", "The installation and you:", serverCmd(), tokenCmd(), whoamiCmd(), logoutCmd(), mcpCmd(), apiCmd(), upgradeCmd(), versionCmd(), docsCmd())
 	root.SetHelpCommandGroupID("rest")
 	root.SetCompletionCommandGroupID("rest")

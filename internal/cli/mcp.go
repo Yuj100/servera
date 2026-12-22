@@ -1362,6 +1362,7 @@ func NewMCPServer() *mcp.Server {
 	})
 
 	registerDatabaseTools(s)
+	registerLossTools(s)
 	registerAccountTools(s)
 	registerAlertTools(s)
 	registerBucketTools(s)

@@ -59,7 +59,7 @@ func named(ref *string, args []string) error {
 
 // quoted is a name as a shell takes it.
 func quoted(name string) string {
-	if strings.ContainsAny(name, " '\"$`\\") {
+	if strings.ContainsAny(name, " '\"$`\\()") {
 		return "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
 	}
 	return name

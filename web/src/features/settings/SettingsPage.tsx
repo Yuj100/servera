@@ -87,7 +87,8 @@ export function SettingsPage() {
         pane === 'people' ? (
           <EmptyState title="You are in no workspace" description="An invitation brings you into one." />
         ) : (
-          <NotYours who="administrators" />
+          // Sources are for everyone who deploys.
+          <NotYours who={pane === 'sources' ? 'viewers' : 'administrators'} />
         )
       ) : (
         <>

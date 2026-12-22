@@ -31,7 +31,9 @@ export function Groups({ children, className }: { children: ReactNode; className
 }
 
 const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left'
-const pressable = 'transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2'
+// The pane cuts off what stands out of it, so the ring of its rows is drawn inside, round as its corners.
+const pressable =
+  'transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-3 [&>:focus-visible]:rounded-card [&>:focus-visible]:-outline-offset-3'
 
 /**
  * One line of a pane: what it is, and at its end its control, its value or its menu. A second line is

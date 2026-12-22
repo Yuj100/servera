@@ -603,7 +603,8 @@ func (s *Server) purgeDeleted(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if _, err := s.store.db.Exec(r.Context(), `UPDATE deletions SET gone_at=now() WHERE subject_id=$1 AND restored_at IS NULL AND gone_at IS NULL`, d.ID); err != nil {
+	// With a project goes what was deleted in it before: nothing lists that any more.
+	if _, err := s.store.db.Exec(r.Context(), `UPDATE deletions SET gone_at=now() WHERE (subject_id=$1 OR project_id=$1) AND restored_at IS NULL AND gone_at IS NULL`, d.ID); err != nil {
 		s.fail(w, err)
 		return
 	}

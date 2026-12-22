@@ -1,4 +1,5 @@
 import * as RD from '@radix-ui/react-dialog'
+import { FocusBefore } from './FocusBefore'
 import { X } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
@@ -63,6 +64,7 @@ export function DialogContent({
           className,
         )}
       >
+        <FocusBefore note={(el) => (before.current = el)} />
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
             <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>
@@ -88,10 +90,10 @@ export function DialogContent({
   )
 }
 
-/** The dialog's actions, at its foot whatever its length: the main one on the right. */
+/** The dialog's actions, at its foot whatever its length: the main one on the right. With nothing over them they stand as close as in a question. */
 export function DialogFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 first:-mt-1 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
       {children}
     </div>
   )

@@ -173,10 +173,15 @@ export function SettingsFrame({
   const page = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
-    // On a phone the list is a row, and the current word may be out of it.
+    // On a phone the list is a row, and the current word may be out of it: also once a tablet is turned.
     const row = list.current
     const on = row?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (row && on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
+    if (!row || !on) return
+    const show = () => row.scrollWidth > row.clientWidth && row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2 })
+    show()
+    const turned = new ResizeObserver(show)
+    turned.observe(row)
+    return () => turned.disconnect()
   }, [pane])
   return (
     <div ref={page} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">

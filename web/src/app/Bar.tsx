@@ -1,11 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Plus, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Plus, Search } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { useMarker } from '@/components/ui/useMarker'
 import { useMayAdd } from '@/features/add/useMayAdd'
 import { cn } from '@/lib/cn'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
+import { useNearestWay } from '@/lib/wayBack'
 import { AccountMenu } from './AccountMenu'
+import { backLink } from './barStyles'
 import { Logo } from './Logo'
 import { StateControl } from './StateControl'
 import { useWindowActions } from './windowActions'
@@ -21,7 +24,6 @@ export function Bar({
   roomy = 'md',
   places,
   label,
-  level,
   projectId,
 }: {
   /** The names after the mark, the last of them a menu. */
@@ -30,32 +32,40 @@ export function Bar({
   back?: ReactNode
   /** The width from which the path has room. */
   roomy?: 'md' | 'lg'
-  places: ReactNode
+  /** None while it is not known yet what is open: then their room stays empty. */
+  places?: ReactNode
   /** What the places are of: "Storefront". */
   label: string
-  /** Changes with the distance, so that the words change as one. */
-  level: string
   projectId?: string
 }) {
   const { search, add } = useWindowActions()
   const mayAdd = useMayAdd(projectId)
+  // What lies over the page goes back first.
+  const nearest = useNearestWay()
+  const small = roomy === 'lg' ? 'lg:hidden' : 'md:hidden'
   return (
     <>
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-20 bg-linear-to-b from-bg from-65% to-transparent" />
         <div className="flex h-14 items-center gap-3 px-3 *:pointer-events-auto sm:px-4 md:grid md:grid-cols-[1fr_auto_1fr]">
           <div className="flex min-w-0 flex-1 items-center">
-            {back}
+            {nearest ? (
+              <button type="button" aria-label="Back" data-way={roomy} onClick={nearest} className={cn(backLink, small)}>
+                <ChevronLeft />
+              </button>
+            ) : (
+              back
+            )}
             <Link
               to="/"
               aria-label="All projects"
-              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', !!back && (roomy === 'lg' ? 'max-lg:hidden' : 'max-md:hidden'))}
+              className={cn('touch flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', (!!back || !!nearest) && (roomy === 'lg' ? 'max-lg:hidden' : 'max-md:hidden'))}
             >
               <Logo withText={false} />
             </Link>
             {path}
           </div>
-          <Places label={label} level={level} className="hidden md:flex">
+          <Places label={label} className="hidden md:flex">
             {places}
           </Places>
           <div className="flex shrink-0 items-center justify-end gap-0.5">
@@ -73,25 +83,26 @@ export function Bar({
         </div>
       </header>
       {/* On a phone the places stand where the thumb is. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 flex justify-center px-3 md:hidden">
-        <Places
-          label={label}
-          level={level}
-          className="pointer-events-auto max-w-full overflow-x-auto rounded-full bg-material p-1 shadow-float backdrop-blur-xl backdrop-saturate-150 [scrollbar-width:none]"
-        >
-          {places}
-        </Places>
-      </div>
+      {places && (
+        <div className="at-foot pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-2 md:hidden">
+          <div className="pointer-events-auto max-w-full rounded-full bg-material px-1 py-0.5 shadow-float backdrop-blur-xl backdrop-saturate-150">
+            <Places label={label} className="overflow-x-auto rounded-full px-px fade-more [scrollbar-width:none]">
+              {places}
+            </Places>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 const barButton =
-  'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg [&>svg]:size-[18px] [&>svg]:stroke-[1.75]'
+  'touch inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg [&>svg]:size-[18px] [&>svg]:stroke-[1.75]'
 
 /** The places of what is open, as words; the soft ground under the current one travels to the next. */
-function Places({ children, label, level, className }: { children: ReactNode; label: string; level: string; className?: string }) {
+function Places({ children, label, className }: { children: ReactNode; label: string; className?: string }) {
   const row = useMarker<HTMLElement>()
+  useCurrentShown(row)
   // 1 to 9 go to a place, in the order they stand.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -105,11 +116,8 @@ function Places({ children, label, level, className }: { children: ReactNode; la
   }, [row])
   return (
     <nav ref={row} aria-label={label} className={cn('relative isolate flex items-center', className)}>
-      <span data-marker aria-hidden className="absolute inset-y-0.5 left-0 -z-10 rounded-full bg-surface-2 duration-panel max-md:bg-surface-3" />
-      {/* Coming closer changes the words: the new ones appear in place of the old. */}
-      <div key={level} className="flex animate-fade-in items-center">
-        {children}
-      </div>
+      <span data-marker aria-hidden className="absolute inset-y-0.5 left-0 -z-10 rounded-full bg-surface-2 duration-panel ease-out-soft max-md:inset-y-1 max-md:bg-surface-3" />
+      {children}
     </nav>
   )
 }

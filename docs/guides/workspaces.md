@@ -59,11 +59,12 @@ the link would open nowhere else.
 The link is not the only way in for someone who already has an account: their open invitations wait
 at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
 decline button, and signing in through an identity provider joins them on its own
-([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a revoked
+([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a withdrawn
 one.
 
 An invitation that waits is in the same list. Its ⋯ menu says when it ends, and has **New Link** (the
-one before stops working) and **Revoke**. A person's ⋯ menu is where owners and admins change their
+one before stops working) and **Withdraw**. **Not mailed** beside it says that the email server did not take
+the message: New Link gives you the link to send yourself. A person's ⋯ menu is where owners and admins change their
 role and remove them; only an owner makes or unmakes an owner, and a workspace always keeps one. In
 your own you find **Leave Workspace…**. There is no open sign-up: an account comes from setup, an
 invitation or an [identity provider](sign-in.md).

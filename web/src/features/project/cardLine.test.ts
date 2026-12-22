@@ -44,10 +44,19 @@ describe('the line of a card', () => {
     expect(cardLine(service({ domains, failed, state: { is: 'online', lastFailed: true, lastHeld: true } }))).toEqual({ text: 'Held back: /checkout answers 500, and 2 other pages are broken too', tone: 'warning' })
   })
 
+  it('leaves out what is only worth doing, and what cannot be known', () => {
+    const idea = [{ kind: 'database', title: 'A newer image is available', idea: true }] as unknown as CanvasService['attention']
+    expect(cardLine(service({ attention: idea }))).toBeNull()
+    expect(cardLine(service({ attention: [...idea!, ...attention!] }))?.text).toBe('Listens on 127.0.0.1 only')
+    expect(cardLine(service({ attention, changes: 2, variablesChanged: true, state: { is: 'unknown' } }))).toEqual({ text: 'Cannot reach', tone: 'quiet' })
+  })
+
   it('times what is under way, not what waits', () => {
     const next = deployment({ id: 'next' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'deploying' } }))?.since).toBe('2026-01-01T10:00:00Z')
     expect(cardLine(service({ next, state: { is: 'online', doing: 'queued' } }))).toEqual({ text: 'Queued', tone: 'work', since: undefined })
+    const held = { ...next, statusDetail: 'Waiting for Postgres' }
+    expect(cardLine(service({ next: held, state: { is: 'online', doing: 'queued' } }))).toEqual({ text: 'Waiting for Postgres', tone: 'work' })
     expect(cardLine(service({ next, state: { is: 'online', doing: 'waiting' } }))).toEqual({ text: 'Waiting for Checks', tone: 'work', since: undefined })
   })
 
@@ -79,7 +88,7 @@ describe('a reason', () => {
     ['build failed: process "npm run build" did not complete', 'The build failed'],
     ['railpack could not determine how to build this app; add a Dockerfile or set build/start commands', 'Servera cannot tell how to build this app'],
     ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
-    ['server offline: no schedulable node is online to run this deployment', 'No server could take it'],
+    ['server offline: no server that takes new services is online to run this deployment', 'No server could take it'],
     ['deployment failed: container exited with code 1', 'It stopped while starting'],
     ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
     ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],

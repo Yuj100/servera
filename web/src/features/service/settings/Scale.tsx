@@ -6,16 +6,17 @@ import { isSet } from './config'
 import { NumberRow, SettingRow } from './fields'
 import { ScaleToZeroRows } from './ScaleToZero'
 import { ServerRow } from './Server'
+import { VolumeRows } from './Storage'
 import { useSettings } from './useSettings'
 
-/** Where it runs, how many of it, and how much of the server each may take. */
+/** Where an app runs, how many of it, how much of the server each may take, and where it keeps files. */
 export function Scale() {
   const { ctx, config } = useSettings()
-  const { service, volumes } = ctx.node
+  const { volumes } = ctx.node
   const cron = !!config.deploy.cronSchedule
   const answers = config.source.type === 'code' && config.source.mode !== 'worker' && !cron
-  // A database has standbys instead, a schedule runs one at a time, and a function that scales by itself needs no number.
-  const replicas = service.kind === 'app' && (!cron || isSet(config, 'deploy.replicas')) && !(answers && config.deploy.scale)
+  // A schedule runs one at a time, and a function that scales by itself needs no number.
+  const replicas = (!cron || isSet(config, 'deploy.replicas')) && !(answers && config.deploy.scale)
   return (
     <Group>
       <ServerRow />
@@ -27,6 +28,7 @@ export function Scale() {
           <NumberRow path="deploy.replicas" placeholder="1" min={1} max={50} step={{ min: 1, max: 50 }} />
         ))}
       <LimitRows />
+      <VolumeRows />
     </Group>
   )
 }
@@ -35,7 +37,7 @@ const MEMORY = ['256 MB', '512 MB', '1 GB', '2 GB', '4 GB', '8 GB', '16 GB', '32
 const CPUS = ['0.25 vCPU', '0.5 vCPU', '1 vCPU', '2 vCPU', '4 vCPU', '8 vCPU', '16 vCPU']
 
 /** The most a replica may take of its server. What it takes now, and what there is, stands under the choices. */
-function LimitRows() {
+export function LimitRows() {
   const { ctx } = useSettings()
   const { deployment, next, replicas } = ctx.node
   const nodes = useNodes(30_000)

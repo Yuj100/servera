@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { api, isApiError } from '@/lib/api'
 import { keys } from '@/lib/queries'
-import { forgetSignInProvider, useSignInOptions } from '@/lib/signIn'
+import { signOut as endSession, useSignInOptions } from '@/lib/signIn'
 import type { Invitation } from '@/lib/types'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import { AuthLayout, EmailAddress } from './AuthLayout'
@@ -63,11 +63,12 @@ export function InvitePage({ token }: { token: string }) {
   })
   const signOut = useMutation({
     mutationFn: async () => {
-      forgetSignInProvider()
-      await api.logout()
+      await endSession()
       qc.clear()
       await me.refetch()
     },
+    // The page shows a failure itself.
+    meta: { silent: true },
   })
   const toSignIn = ({ email, redirect }: { email?: string; redirect?: string } = {}) => void navigate({ to: '/login', search: { redirect }, state: { email } })
 
@@ -114,11 +115,7 @@ export function InvitePage({ token }: { token: string }) {
         <Button variant="primary" size="lg" className="w-full" loading={joining.isPending} onClick={() => void one(() => joining.mutateAsync())}>
           Join
         </Button>
-        {joining.isError && (
-          <p role="alert" className="mt-3 text-center text-caption text-balance text-danger">
-            {troubleOf(joining.error).text}
-          </p>
-        )}
+        <Refused because={joining.error} />
       </AuthLayout>
     )
   }
@@ -139,6 +136,7 @@ export function InvitePage({ token }: { token: string }) {
         <Button variant="primary" size="lg" className="w-full" loading={signOut.isPending} onClick={() => signOut.mutate()}>
           Sign Out and Continue
         </Button>
+        <Refused because={signOut.error} />
       </AuthLayout>
     )
   }
@@ -178,5 +176,15 @@ export function InvitePage({ token }: { token: string }) {
         <SignInButtons redirect="/" verb="Join" />
       </div>
     </AuthLayout>
+  )
+}
+
+/** Why the one button of a page did nothing. */
+function Refused({ because }: { because: unknown }) {
+  if (!because) return null
+  return (
+    <p role="alert" className="mt-3 text-center text-caption text-balance text-danger">
+      {troubleOf(because).text}
+    </p>
   )
 }

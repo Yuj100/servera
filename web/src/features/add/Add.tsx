@@ -1,10 +1,13 @@
+import { useRouter } from '@tanstack/react-router'
 import { ChevronLeft, Plus } from 'lucide-react'
-import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { pluralize } from '@/lib/format'
+import { staying } from './arrive'
 import { runLine } from './dockerRun'
+import { OnlyLooking } from './OnlyLooking'
 import { Rows } from './Rows'
 import { rowId, type Item, type Step, type View } from './steps'
 import { tripProblem } from './trip'
@@ -39,6 +42,8 @@ interface Props {
   trip?: string
   onDone?: () => void
   onLeave?: () => void
+  /** The dialog it is in was closed, and is on its way out. */
+  closed?: boolean
   /** The field takes the focus as it comes; not in a dialog, which first notes what had it. */
   autoFocus?: boolean
   className?: string
@@ -52,10 +57,10 @@ interface Props {
  */
 export function Add(props: Props) {
   if (useMayAdd(props.place?.projectId)) return <Surface {...props} />
-  return <p className="px-6 py-10 text-center text-lead text-fg-muted">{props.place ? 'You can look at this project, but not add to it' : 'You can look at this workspace, but not add to it'}</p>
+  return <OnlyLooking project={!!props.place} />
 }
 
-function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true, className, ref }: Props) {
+function Surface({ place, page = false, trip, onDone, onLeave, closed = false, autoFocus = true, className, ref }: Props) {
   const touch = useMediaQuery('(pointer: coarse)')
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
@@ -66,6 +71,15 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
 
   // Changes with every step and letter: what was asked before has nothing to say any more.
   const moment = useRef(0)
+  const { history } = useRouter()
+  const gone = useRef(closed)
+  useLayoutEffect(() => {
+    gone.current = closed
+  })
+  const still = useCallback(() => {
+    const [then, here] = [moment.current, staying(history)]
+    return () => then === moment.current && !gone.current && here()
+  }, [history])
   const follow = useRef(false)
   /** Enter came before the answer did. */
   const early = useRef(false)
@@ -101,10 +115,7 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
     trip: tripProblem(trip),
     go,
     settle: steps.settle,
-    still: () => {
-      const then = moment.current
-      return () => then === moment.current
-    },
+    still,
     chooseFile: () => chooser.current?.click(),
     done: onDone,
   })
@@ -124,15 +135,16 @@ function Surface({ place, page = false, trip, onDone, onLeave, autoFocus = true,
     if (chosen.href) return void window.open(chosen.href, '_blank', 'noopener')
     const work = chosen.act?.()
     if (!(work instanceof Promise)) return
-    const then = moment.current
+    const here = still()
     setBusy(chosen.id)
     try {
       await work
     } catch (err) {
       const text = errorMessage(err)
-      if (then === moment.current) setFailed({ id: chosen.id, text: text.charAt(0).toUpperCase() + text.slice(1) })
+      if (here()) setFailed({ id: chosen.id, text: text.charAt(0).toUpperCase() + text.slice(1) })
     }
-    if (then === moment.current) setBusy(undefined)
+    // Once it is made and opens, its row stays as it is while the list leaves.
+    if (here()) setBusy(undefined)
   }
 
   useEffect(() => {

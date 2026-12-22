@@ -28,6 +28,19 @@ func TestGeneratedHost(t *testing.T) {
 			t.Errorf("%s in %s: %s, want %s", c.service, c.env.Slug, got, c.want)
 		}
 	}
+	// One that was renamed is called by its present name, one whose slug only got a number is not.
+	for _, c := range []struct{ name, slug, service, want string }{
+		{"Store", "shop", "api", "api-store"},
+		{"Store", "shop", "shop", "store"},
+		{"Store", "shop", "store", "store"},
+		{"Shop", "shop-2", "api", "api-shop-2"},
+		{"商店", "shop", "api", "api-shop"},
+	} {
+		got := s.generatedHost(context.Background(), Service{Slug: c.service}, Project{Name: c.name, Slug: c.slug}, prod, true)
+		if got != c.want+".apps.example.com" {
+			t.Errorf("%s in %s (%s): %s, want %s", c.service, c.name, c.slug, got, c.want)
+		}
+	}
 	long := strings.Repeat("a", 40)
 	got := s.generatedHost(context.Background(), Service{Slug: long}, Project{Slug: long + "b"}, prod, true)
 	if label := strings.TrimSuffix(got, ".apps.example.com"); len(label) > 63 || strings.HasSuffix(label, "-") {

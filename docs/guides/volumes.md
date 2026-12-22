@@ -2,19 +2,19 @@
 
 A volume is storage that survives deploys and restarts: a database's data, or what an app writes to
 a directory such as `/data`. A database gets one when it is created; an app gets one from Settings →
-Storage → Add Volume, with the path to mount it at.
+Scale → **Volume**, with the path to mount it at.
 
 ## The volume's page
 
-The strip under a service's card on the map, and the row in its Settings → Storage, open the volume's
+The strip under a service's card on the map, and the row in its Settings → Scale, open the volume's
 page:
 
 - **Usage**: how much it holds, and how that grew over the last hour, 6 hours, day or week. Below, the
   disk it stands on: this volume, everything else on it, and what is free.
 - **Backups** (an app's volume): when it was backed up last, its backups, **Restore…**, and how it is
   backed up (below). A database's volume is backed up as the database, in the database's own Backups.
-- **Settings**: where it is mounted and in which service, the server that keeps it with **Move…** to
-  another one, and **Delete Volume…**.
+- **Settings** (an app's volume): where it is mounted and in which service, the server that keeps it with **Move…** to
+  another one, and **Delete Volume…**. A database moves with its volume, from its own Settings.
 
 ## Backups
 
@@ -59,7 +59,7 @@ more room, free space on that server or move the service to a server with more (
 
 A volume stays on the server it was created on. With more than one server, moving its service
 (Settings → Scale → Server) copies the volume to the new server over the encrypted mesh, checked
-before the service starts there ([multi-node](multi-node.md)).
+before the service starts there ([Several servers](servers.md)).
 
 ## Deleting a volume
 
@@ -75,6 +75,6 @@ What Servera makes and throws away itself (a preview's volumes, the copy a move 
 server) is kept for a day, `SERVERA_VOLUME_GC_GRACE` on the control plane
 ([ADR 0039](../adr/0039-removing-deleted-volumes.md)). The collection runs every hour; **Free Up
 Space** in a server's menu runs it now, together with the one of
-[old images](multi-node.md#disk-old-images) (`POST /api/v1/system/volume-gc` on every server;
+[old images](servers.md#disk-old-images) (`POST /api/v1/system/volume-gc` on every server;
 installation owner).
 A volume a container still uses is never removed.

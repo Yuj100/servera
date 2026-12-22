@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIT_KINDS, auditActor, auditDetails, auditSentence } from './auditLog'
+import { AUDIT_KINDS, auditActor, auditAlone, auditDetails, auditSentence } from './auditLog'
 import type { AuditActor, AuditEntry } from './types'
 
 const ADA: AuditActor = { id: 'a1', kind: 'session', name: 'Ada', email: 'ada@example.com' }
@@ -39,6 +39,8 @@ describe('auditSentence', () => {
     expect(says('deployment.create')).toBe('deployed a deleted service')
     expect(says('monitor.delete')).toBe('removed an alert')
     expect(says('device.revoke')).toBe('signed out an app')
+    expect(says('system.auto_upgrade', undefined, { on: true })).toBe('let Servera update itself')
+    expect(says('system.auto_upgrade', undefined, { on: false })).toBe('stopped Servera from updating itself')
   })
 
   it('names one variable and counts several', () => {
@@ -67,6 +69,11 @@ describe('auditSentence', () => {
     expect(says('widget.create', 'w1')).toBe('created the widget w1')
     expect(says('widget.paint_over', 'w1')).toBe('did widget paint over on w1')
   })
+})
+
+it('stands alone where nobody is named', () => {
+  expect(auditAlone(entry('service.create', { targetName: 'api' }))).toBe('Created the service api')
+  expect(auditAlone(entry('auth.password.change'))).toBe('Changed the password')
 })
 
 describe('auditActor', () => {

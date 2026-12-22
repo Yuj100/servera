@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Groups } from '@/components/Pane'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { StateLine } from '@/components/StateLine'
+import { Unread } from '@/components/Unread'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import type { CanvasService, Volume } from '@/lib/types'
-import { inSentence, sentence } from '../backups/words'
+import { inSentence } from '../backups/words'
 import { firstIn, nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
 const HOUR = 3_600_000
@@ -20,6 +21,7 @@ const WORDS = { warning: 'text-warning', danger: 'text-danger' }
 export function VolumeUsage({ projectId, envId, node, volume }: { projectId: string; envId: string; node: CanvasService; volume: Volume }) {
   // A week, or for a volume younger than that the shortest range that holds all of its life.
   const [hours, setHours] = useState<(typeof RANGES)[number]['hours']>(() => RANGES.find((r) => Date.now() - Date.parse(volume.createdAt) < r.hours * HOUR)?.hours ?? 168)
+  const [chosen, setChosen] = useState(false)
   const range = RANGES.find((r) => r.hours === hours)!
   const series = useQuery({
     queryKey: keys.volumeUsage(projectId, envId, node.service.id, `${hours}h`),
@@ -38,28 +40,37 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
 
   return (
     <Groups>
-      <h1 className="flex items-center gap-3.5 text-heading leading-tight font-semibold tracking-[-0.025em]">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full === 'danger' ? 'bg-danger' : full ? 'bg-warning' : measured ? 'bg-success' : 'bg-fg-subtle')} />
-        <span className="min-w-0 tabular-nums">
-          {measured ? `${bytes(used)} used` : 'Not measured yet'}
-          {full && <span className={cn('ml-3 text-lead font-normal tracking-normal', WORDS[full])}>{server!.name} is almost full</span>}
-        </span>
-      </h1>
-      <section className="pane overflow-hidden" aria-label="Usage over time">
-        <Chart
-          usage={usage}
-          loading={series.isPending}
-          error={series.isError && !series.data ? sentence(errorMessage(series.error)) : null}
-          onRetry={() => void series.refetch()}
-          from={Date.parse(series.data?.times?.[0] ?? '')}
-          to={Date.parse(series.data?.times?.at(-1) ?? '')}
-          name={range.name}
-          made={Date.parse(volume.createdAt)}
-        >
-          <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
-        </Chart>
-      </section>
-      {known && <Disk name={volume.name} server={server!.name} used={used} free={free} total={total} full={full} />}
+      <StateLine tone={full || (measured ? 'success' : 'neutral')} aside={full && <span className={WORDS[full]}>{server!.name} is almost full</span>}>
+        <span className="tabular-nums">{measured ? `${bytes(used)} used` : 'Not measured yet'}</span>
+      </StateLine>
+      {(measured || series.isError) && (
+        <section className="pane overflow-hidden" aria-label="Usage over time">
+          <Chart
+            usage={usage}
+            loading={series.isPending}
+            error={series.data ? null : series.error}
+            onRetry={series.refetch}
+            from={Date.parse(series.data?.times?.[0] ?? '')}
+            to={Date.parse(series.data?.times?.at(-1) ?? '')}
+            name={range.name}
+            made={Date.parse(volume.createdAt)}
+          >
+            {/* A range of nothing is no choice, but the way back from an empty one is. */}
+            {(usage.points.length > 1 || series.isPending || chosen) && (
+              <Segmented
+                label="Time range"
+                value={String(hours)}
+                onChange={(v) => {
+                  setChosen(true)
+                  setHours(Number(v) as typeof hours)
+                }}
+                options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))}
+              />
+            )}
+          </Chart>
+        </section>
+      )}
+      {known && <Disk name={measured ? volume.name : undefined} server={server!.name} used={used} free={free} total={total} full={full} />}
     </Groups>
   )
 }
@@ -68,7 +79,7 @@ const H = 200
 const TOP = 26
 
 /** The line of a volume, from nothing to a round size: what is missing in it was not measured. */
-function Chart({ usage, loading, error, onRetry, from, to, name, made, children }: { usage: Usage; loading: boolean; error: string | null; onRetry: () => void; from: number; to: number; name: string; made: number; children: React.ReactNode }) {
+function Chart({ usage, loading, error, onRetry, from, to, name, made, children }: { usage: Usage; loading: boolean; error: unknown; onRetry: () => unknown; from: number; to: number; name: string; made: number; children: React.ReactNode }) {
   const { points, runs, growth } = usage
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
@@ -107,7 +118,7 @@ function Chart({ usage, loading, error, onRetry, from, to, name, made, children 
           ) : loading ? (
             <Skeleton className="mt-1 h-3 w-44 animate-appear" />
           ) : (
-            (grew ?? (points.length === 1 ? `First measured ${since ?? time(points[0].t)}` : error ? '' : 'Measured every few minutes while the server is online'))
+            (grew ?? (points.length === 1 ? `First measured ${since ?? time(points[0].t)}` : error ? '' : `Not measured in the ${name.toLowerCase()}`))
           )}
         </div>
         {children}
@@ -124,9 +135,7 @@ function Chart({ usage, loading, error, onRetry, from, to, name, made, children 
         onPointerLeave={() => setAt(null)}
       >
         {error ? (
-          <div className="px-5 pb-5">
-            <ErrorState message={error} onRetry={onRetry} />
-          </div>
+          <Unread title="How full it was" error={error} onRetry={onRetry} />
         ) : loading ? (
           <div role="status" aria-label="Loading" className="absolute inset-x-0 border-y border-border" style={{ top: TOP, height: H - TOP }} />
         ) : drawn ? (
@@ -167,8 +176,8 @@ function Chart({ usage, loading, error, onRetry, from, to, name, made, children 
   )
 }
 
-/** The disk of its server: this volume's part of it, everything else, and what is free. */
-function Disk({ name, server, used, free, total, full }: { name: string; server: string; used: number; free: number; total: number; full?: 'warning' | 'danger' }) {
+/** The disk of its server: this volume's part of it, whose size the title says, everything else, and what is free. */
+function Disk({ name, server, used, free, total, full }: { /** None until it was measured. */ name?: string; server: string; used: number; free: number; total: number; full?: 'warning' | 'danger' }) {
   const rest = Math.max(0, total - free - used)
   const part = (n: number) => `${Math.min(100, (n / total) * 100)}%`
   return (
@@ -185,9 +194,7 @@ function Disk({ name, server, used, free, total, full }: { name: string; server:
         <span className="h-full bg-fg-subtle/50" style={{ width: part(rest) }} />
       </div>
       <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-caption text-fg-muted tabular-nums">
-        <Key className="bg-fg">
-          {name} {bytes(used)}
-        </Key>
+        {name && <Key className="bg-fg">{name}</Key>}
         <Key className="bg-fg-subtle/50">Everything else {bytes(rest)}</Key>
       </p>
     </section>

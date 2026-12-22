@@ -50,7 +50,8 @@ describe('a deployment on its own', () => {
     expect(plain({ status: 'removed' }).dropped).toBeUndefined()
     expect(plain({ status: 'building' }).doing).toBe('Building')
     expect(plain({ status: 'skipped' }).dropped).toBe('Skipped')
-    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1\nmore' }).problem).toBe('Container exited with code 1')
+    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1\nmore' }).problem).toBe('It stopped while starting')
+    expect(plain({ status: 'failed', statusDetail: 'deployment failed: container exited with code 1; it last printed: Error: MAIL_FROM is not set' }).problem).toBe('Error: MAIL_FROM is not set')
     expect(plain({ status: 'crashed' }).problem).toBe('Crashed')
     expect(plain({ status: 'crashed' }).held).toBeUndefined()
   })
@@ -99,7 +100,7 @@ describe('changes deployed together', () => {
         { id: 'd1', serviceId: 'w', status: 'failed', statusDetail: 'pre-deploy command exited with code 2' },
       ],
     })
-    expect(s.problem).toBe('worker: pre-deploy command exited with code 2')
+    expect(s.problem).toBe('worker: The pre-deploy command failed')
     expect(s.changes?.map((c) => [c.name, c.deployment])).toEqual([
       ['api', 'd0'],
       ['worker', 'd1'],
@@ -111,7 +112,7 @@ describe('changes deployed together', () => {
     const two = (worker: string) =>
       set([{}, {}], { deployments: [{ id: 'd0', serviceId: 'a', ...held }, { id: 'd1', serviceId: 'w', status: worker as DeploymentStatus, statusDetail: 'out of memory' }] })
     expect(two('active')).toMatchObject({ problem: 'api was held back: / answers 500 on the new version', held: true })
-    expect(two('failed')).toMatchObject({ problem: 'worker: out of memory' })
+    expect(two('failed')).toMatchObject({ problem: 'worker: It ran out of memory' })
     expect(two('failed').held).toBeUndefined()
   })
   it('know the services of a set that lists none', () => {

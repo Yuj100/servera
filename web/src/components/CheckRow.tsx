@@ -5,7 +5,6 @@ import { cn } from '@/lib/cn'
 /** A line of a pane that is taken or left: the whole of it is the checkbox. */
 export function CheckRow({
   checked,
-  mixed,
   onChange,
   lead,
   title,
@@ -15,8 +14,6 @@ export function CheckRow({
   disabled,
 }: {
   checked: boolean
-  /** Some of what it stands for is taken. */
-  mixed?: boolean
   onChange: () => void
   lead?: ReactNode
   title: ReactNode
@@ -27,12 +24,12 @@ export function CheckRow({
   tone?: 'warning'
   disabled?: boolean
 }) {
-  const out = !checked && !mixed
+  const out = !checked
   return (
     <button
       type="button"
       role="checkbox"
-      aria-checked={mixed ? 'mixed' : checked}
+      aria-checked={checked}
       disabled={disabled}
       onClick={onChange}
       className={cn(
@@ -40,7 +37,7 @@ export function CheckRow({
         disabled ? 'cursor-default' : 'hover:bg-surface-2/70',
       )}
     >
-      <CheckboxMark checked={checked} mixed={mixed} />
+      <CheckboxMark checked={checked} />
       {lead && <span className={cn('-mr-1 flex shrink-0 transition-opacity duration-surface', out && 'opacity-40')}>{lead}</span>}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-4 text-body">

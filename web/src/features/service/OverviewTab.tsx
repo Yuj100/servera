@@ -1,31 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Ellipsis } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
+import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
-import { IconButton } from '@/components/ui/IconButton'
-import { LinkButton } from '@/components/ui/LinkButton'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Trend } from '@/components/ui/Trend'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { describeSchedule } from '@/lib/cron'
-import { domainCopy, domainHref, domainState, openHost, orderDomains, primaryDomain } from '@/lib/domainState'
-import { bytes, count, megabytes, percent, relativeTime } from '@/lib/format'
+import { usePutBack } from '@/lib/deleted'
+import { domainCopy, domainHref, domainState, openHost, orderDomains } from '@/lib/domainState'
+import { absoluteTime, bytes, megabytes, percent, perMinute, relativeTime, span, stopwatch } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
-import { keys, useNodes, useTCPProxies } from '@/lib/queries'
+import { keys, useNodes, useTCPProxies, useVariables } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
-import { serves, serviceWord, toneBg } from '@/lib/status'
+import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
+import type { Deployment } from '@/lib/types'
+import { useNow } from '@/lib/useNow'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { ConnectButton, ConnectionString } from '../database/Connect'
+import { RestoredFrom } from '../database/RestoredFrom'
 import { FunctionRequests } from '../functions/FunctionActivity'
+import { ActionsMenu } from './ActionsMenu'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
-import { problemOf, type Problem } from './deployment'
+import { problemOf, runningSince, waitsFor, type Problem } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { FixButton } from './FixButton'
+import { requestRate } from './requestRate'
 import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
 
@@ -34,9 +39,13 @@ import type { ServiceContext } from './ServicePage'
  * did, how to reach it, and how much it uses. Everything else has a place of its own.
  */
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
-  const { service, config, attention, state } = ctx.node
+  const { service, config, state } = ctx.node
+  // What is only worth doing is in the one list; but without a source this row is the only way on.
+  const attention = ctx.node.attention?.filter((a) => !a.idea || a.kind === 'source')
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const putBack = usePutBack()
   return (
     <Page>
       <Groups>
@@ -44,12 +53,23 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         <Failure ctx={ctx} onShowLogs={onShowLogs} />
         {(attention?.length ?? 0) > 0 && (
           <Group>
-            {attention!.map((a) => (
-              <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
-            ))}
+            {attention!.map((a) => {
+              const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
+              // What it misses comes back from here; everything else is mended where it is set.
+              return a.deleted && admin ? (
+                <Row key={a.kind + a.title} {...needs}>
+                  <Button size="sm" loading={putBack.isPending} onClick={() => putBack.mutate(a.deleted!)}>
+                    Put Back
+                  </Button>
+                </Row>
+              ) : (
+                <Row key={a.kind + a.title} {...needs} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
+              )
+            })}
           </Group>
         )}
-        <Reach ctx={ctx} />
+        {service.restoredFrom && serves(state) && <RestoredFrom ctx={ctx} />}
+        {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}
         {serves(state) && !config.deploy.cronSchedule && <Usage ctx={ctx} />}
         {config.deploy.cronSchedule && <CronRuns ctx={ctx} />}
@@ -62,80 +82,78 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
 
 // ---- how it is --------------------------------------------------------------------------------
 
-/** How long a state has held: "48 min". */
-const held = (since: string | null | undefined) => (since ? relativeTime(since).replace(/ ago$/, '') : '')
+/** A state that has held for a while, and since when exactly on hover. */
+const Held = ({ since }: { since: string | null | undefined }) => (since ? <span title={`Since ${absoluteTime(since)}`}>{span(since)}</span> : null)
+
+/** How far the deployment on its way is: what it waits for or found, else its running clock. */
+function Under({ d }: { d: Deployment }) {
+  const now = useNow(1000)
+  return waitsFor(d) || (d.buildStartedAt ? stopwatch(now - runningSince(d)) : null)
+}
+
+/** Its server does not answer, so nobody can say how it is: since when, on the way to that server. */
+function LastAnswer({ nodeId }: { nodeId: string | null | undefined }) {
+  const server = useNodes(30_000).data?.find((n) => n.id === nodeId)
+  if (!server) return null
+  // Only an admin of the installation is told more about a server than its name.
+  if (!('lastSeenAt' in server)) return `${server.name} does not answer`
+  return (
+    <Link to="/servers/$serverId" params={{ serverId: server.id }} className="hover:text-fg hover:underline">
+      {server.lastSeenAt ? `${server.name} last answered ${relativeTime(server.lastSeenAt)}` : `${server.name} does not answer`}
+    </Link>
+  )
+}
 
 function Head({ ctx }: { ctx: ServiceContext }) {
-  const { service, config, deployment: d, domains, state, next } = ctx.node
+  const { service, config, deployment: d, state, next } = ctx.node
   const { actions, dialogs } = useServiceActions(ctx.projectId, ctx.environment.id, ctx.node)
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const running = useFunctionActivity(service.id, ctx.environment.id, serverless).data?.running ?? 0
   const word = serviceWord(state)
-  const domain = primaryDomain(domains)
+  const going = next ?? (d && isInProgress(d.status) ? d : undefined)
   const schedule = config.deploy.cronSchedule
-  const [first, ...rest] = actions
-  // What there is to do before anything else can happen is a button; everything else waits in the menu.
-  const lead = first && ['deploy', 'wake', 'run'].includes(first.id) ? first : null
-  const aside = word.busy
-    ? ''
-    : schedule && serves(state)
-      ? describeSchedule(schedule)
-      : state?.is === 'none' && !config.source.type
-        ? 'Connect a repository or an image in Settings'
-        : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
-          serverless && serves(state)
-          ? running > 1 && `${running} instances`
-          : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
+  const button = actions.find((a) => a.button)
+  const more = actions.filter((a) => a !== button)
+  const aside = () => {
+    if (word.busy) return going && <Under d={going} />
+    if (state?.is === 'unknown') return <LastAnswer nodeId={d?.nodeId} />
+    if (schedule && serves(state)) return describeSchedule(schedule)
+    // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+    if (serverless && serves(state)) return running > 1 && `${running} instances`
+    if (state?.is === 'online') return <Held since={d?.liveAt ?? d?.startedAt} />
+    if (state?.is === 'down' || state?.is === 'stopped') return <Held since={d?.finishedAt ?? d?.updatedAt} />
+    return null
+  }
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
-      <div className="flex min-w-0 flex-1 gap-3.5">
+      {/* As wide as its longest word, so that a narrow screen puts the button under it, not over it. */}
+      <div className="flex min-w-min flex-1 gap-3.5">
         <span aria-hidden className="flex h-9 items-center">
           <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         </span>
         <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.label}
-          {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
+          <span role="status">{word.label}</span>
+          <span className="min-w-0 text-lead font-normal tracking-normal text-fg-muted tabular-nums empty:hidden">{aside()}</span>
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {next && !lead && (
+        {going && (
           <Link
             to="/projects/$projectId"
             params={{ projectId: ctx.projectId }}
-            search={(prev) => ({ ...prev, service: service.id, deployment: next.id })}
+            search={(prev) => ({ ...prev, service: service.id, deployment: going.id })}
             className="inline-flex h-9 items-center rounded-full bg-surface-2 px-4 text-body font-medium transition-[background-color,scale] hover:bg-surface-3 active:scale-[0.98]"
           >
-            View Build
+            View Log
           </Link>
         )}
-        {lead && (
-          <Button variant="primary" loading={lead.pending} onClick={lead.run}>
-            {lead.label}
+        {button && (
+          <Button variant={button.button === 'main' ? 'primary' : 'secondary'} loading={button.pending} onClick={button.run}>
+            {button.label}
           </Button>
         )}
-        {/* A phone has no room for both; the address below opens too. */}
-        {domain && serves(state) && (
-          <span className={cn('contents', next && 'max-sm:hidden')}>
-            <LinkButton href={domainHref(domain)}>Open</LinkButton>
-          </span>
-        )}
-        <MenuRoot>
-          <MenuTrigger asChild>
-            <IconButton label="More" tooltip={false} className="bg-surface-2 hover:bg-surface-3">
-              <Ellipsis className="size-[18px]" />
-            </IconButton>
-          </MenuTrigger>
-          <MenuContent>
-            {(lead ? rest : actions).map((a, i, all) => (
-              <span key={a.id}>
-                {a.danger && i > 0 && !all[i - 1].danger && <MenuSeparator />}
-                <MenuItem icon={a.icon} danger={a.danger} disabled={a.pending} onSelect={a.run}>
-                  {a.label}
-                </MenuItem>
-              </span>
-            ))}
-          </MenuContent>
-        </MenuRoot>
+        {service.kind === 'database' && serves(state) && <ConnectButton ctx={ctx} />}
+        <ActionsMenu actions={more} />
       </div>
       {dialogs}
     </header>
@@ -177,6 +195,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
   const envId = ctx.environment.id
   const proxies = useTCPProxies(service.id, envId)
   const qc = useQueryClient()
+  const mayDeploy = useCanDeploy(ctx.projectId)
   const [all, setAll] = useState(false)
   const generate = useMutation({
     mutationFn: () => api.createDomain(service.id, envId, {}),
@@ -208,6 +227,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
               ) : (
                 <a href={domainHref(dm)} target="_blank" rel="noreferrer noopener" className="hover:underline">
                   {openHost(dm)}
+                  <ArrowUpRight aria-hidden className="ml-1 inline size-4 align-[-3px] text-fg-subtle" />
                 </a>
               )
             }
@@ -217,7 +237,8 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
           </Row>
         )
       })}
-      {ordered.length > 3 && !all && <ActionRow onPress={() => setAll(true)}>Show {ordered.length - 3} More</ActionRow>}
+      <ShowMore left={all ? 0 : ordered.length - 3} onPress={() => setAll(true)} />
+      <SignIn ctx={ctx} />
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}
@@ -234,9 +255,9 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
       ))}
       {!open && (
         <Row title={privateHost} value="Private">
-          {service.kind === 'app' && (
+          {service.kind === 'app' && mayDeploy && (
             <Button size="sm" loading={generate.isPending} onClick={() => generate.mutate()}>
-              Add Address
+              Generate Domain
             </Button>
           )}
           <Copy value={privateHost} />
@@ -246,19 +267,53 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
   )
 }
 
-const Copy = ({ value }: { value: string }) => (
+/** Who to sign in as the first time, where the template made an account: nobody else would say. */
+function SignIn({ ctx }: { ctx: ServiceContext }) {
+  const { service, domains, signIn } = ctx.node
+  const mayRead = useCanDeploy(ctx.projectId)
+  const variables = useVariables(service.id, ctx.environment.id, !!signIn && mayRead)
+  if (!signIn || !mayRead) return null
+  const { resolved, sealed } = variables.data ?? {}
+  const password = resolved?.[signIn.passwordVariable]
+  // One that is sealed is shown to nobody, and one that was taken away since leads nowhere.
+  if (sealed?.includes(signIn.passwordVariable) || (resolved && !password)) return null
+  const user = signIn.userVariable ? resolved?.[signIn.userVariable] : signIn.user
+  const at = orderDomains(domains).find((d) => !d.hostname.startsWith('*.'))
+  return (
+    <Row
+      title={
+        signIn.path && at ? (
+          <a href={domainHref(at) + signIn.path} target="_blank" rel="noreferrer noopener" className="hover:underline">
+            First sign-in at {signIn.path}
+          </a>
+        ) : (
+          'First sign-in'
+        )
+      }
+      value={password && [user, '••••••••'].filter(Boolean).join('  ')}
+    >
+      {password && <Copy value={password} label="Copy Password" />}
+    </Row>
+  )
+}
+
+const Copy = ({ value, label = `Copy ${value}` }: { value: string; label?: string }) => (
   <span className="-mr-2">
-    <CopyButton value={value} label={`Copy ${value}`} />
+    <CopyButton value={value} label={label} />
   </span>
 )
 
 // ---- how much it uses -------------------------------------------------------------------------
 
-/** Requests, CPU and memory over the last day: a word, its figure and its line. */
+const DAY = 24 * 3_600_000
+
+/** Requests, CPU and memory: how much now, and the line of the last day, all three over the same hours. */
 function Usage({ ctx }: { ctx: ServiceContext }) {
   const { service, config, domains, cpuPercent, memoryMB } = ctx.node
   const envId = ctx.environment.id
   const hasHTTP = service.kind !== 'database' && domains.length > 0
+  const to = useNow(60_000)
+  const window = { from: to - DAY, to }
   const metrics = useQuery({
     queryKey: keys.serviceMetrics(service.id, envId, '24h'),
     queryFn: () => api.serviceMetrics(service.id, envId, '24h'),
@@ -271,20 +326,29 @@ function Usage({ ctx }: { ctx: ServiceContext }) {
     enabled: hasHTTP,
   })
   const pts = metrics.data?.points ?? []
-  const hp = http.data?.points ?? []
+  const rate = requestRate(http.data?.points ?? [])
   const { memoryMB: limitMB, cpus } = config.deploy.resources
   return (
     <section aria-label="Usage over the last day" className={cn('grid grid-cols-2 gap-3', hasHTTP && 'max-sm:*:first:col-span-2 sm:grid-cols-3')}>
       {hasHTTP && (
         <Tile>
-          <Trend label="Requests" value={count(http.data?.summary.requests ?? 0)} times={hp.map((p) => p.ts)} values={hp.map((p) => p.requests)} format={(v) => count(Math.round(v))} />
+          <Trend
+            {...window}
+            label="Requests"
+            value={rate.length > 0 ? perMinute(rate[rate.length - 1].value) : http.isPending ? undefined : null}
+            error={http.error ? errorMessage(http.error) : undefined}
+            times={rate.map((r) => r.ts)}
+            values={rate.map((r) => r.value)}
+            format={perMinute}
+          />
         </Tile>
       )}
       <Tile>
-        <Trend label="CPU" value={percent(cpuPercent)} times={pts.map((p) => p.ts)} values={pts.map((p) => p.cpuPercent)} limit={cpus ? cpus * 100 : undefined} format={percent} />
+        <Trend {...window} label="CPU" value={percent(cpuPercent)} times={pts.map((p) => p.ts)} values={pts.map((p) => p.cpuPercent)} limit={cpus ? cpus * 100 : undefined} format={percent} />
       </Tile>
       <Tile>
         <Trend
+          {...window}
           label="Memory"
           value={megabytes(memoryMB)}
           times={pts.map((p) => p.ts)}

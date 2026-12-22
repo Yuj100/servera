@@ -33,14 +33,15 @@ import (
 // the database, so a control-plane restart requeues interrupted builds and resumes
 // watching deployments that were starting.
 
+// maxConcurrentBuilds is how many deployments build at once. Only what builds takes a slot, and only
+// until its image is there. An image, a database or something put back takes none, and nobody waits
+// while another's containers start, which for a broken app takes minutes.
 const maxConcurrentBuilds = 2
 
 type deployer struct {
-	srv  *Server
-	wake chan struct{}
-	// sem holds a slot per deployment being processed (maxConcurrentBuilds); one that waits for
-	// its databases gives its slot back meanwhile.
-	sem chan struct{}
+	srv    *Server
+	wake   chan struct{}
+	builds chan struct{} // one in it per build under way
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
@@ -48,13 +49,67 @@ type deployer struct {
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
+}
+
+// buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
+// free one do nothing.
+type buildSlot struct {
+	d    *deployer
+	held bool
+}
+
+// take waits for a place; false when ctx ends first.
+func (b *buildSlot) take(ctx context.Context) bool {
+	if b.held {
+		return true
+	}
+	select {
+	case b.d.builds <- struct{}{}:
+		b.held = true
+	case <-ctx.Done():
+	}
+	return b.held
+}
+
+// tryTake takes a place if one is free.
+func (b *buildSlot) tryTake() {
+	select {
+	case b.d.builds <- struct{}{}:
+		b.held = true
+	default:
+	}
+}
+
+func (b *buildSlot) release() {
+	if b.held {
+		b.held = false
+		<-b.d.builds
+		b.d.kick() // the next build
+	}
 }
 
 func (d *deployer) kick() {
 	select {
 	case d.wake <- struct{}{}:
 	default:
+	}
+}
+
+// waitingFor begins a status detail that names what a deployment waits for; the dashboard and the apps
+// read the names after it.
+const waitingFor = "Waiting for "
+
+// sayWhyQueued tells what queued deployments wait for: the builds under way, when there are as many as
+// may be. One that builds nothing waits for none of them, and with room for one more nothing has to be said.
+func (d *deployer) sayWhyQueued(deps ...*Deployment) {
+	if d == nil || len(d.builds) < cap(d.builds) {
+		return
+	}
+	for _, dep := range deps {
+		if dep != nil && dep.Status == StatusQueued && dep.builds() {
+			dep.StatusDetail = fmt.Sprintf("%s%d other builds", waitingFor, cap(d.builds))
+		}
 	}
 }
 
@@ -76,29 +131,10 @@ func (d *deployer) run(ctx context.Context) {
 			go d.watch(ctx, dep)
 		}
 	}
-	sem := make(chan struct{}, maxConcurrentBuilds)
-	d.sem = sem
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
-		for {
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			dep, err := d.srv.store.ClaimQueuedDeployment(ctx)
-			if err != nil {
-				<-sem
-				if !errors.Is(err, ErrNotFound) {
-					d.srv.log.Error("claim deployment", "err", err)
-				}
-				break
-			}
-			go func() {
-				defer func() { <-sem }()
-				d.process(ctx, dep)
-			}()
+		for d.startNext(ctx) {
 		}
 		select {
 		case <-ctx.Done():
@@ -107,6 +143,31 @@ func (d *deployer) run(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// startNext takes the oldest deployment off the queue that can go on now: any while fewer builds are
+// under way than may be, otherwise one that builds nothing. False when there is none.
+func (d *deployer) startNext(ctx context.Context) bool {
+	slot := &buildSlot{d: d}
+	slot.tryTake()
+	dep, err := d.srv.store.ClaimQueuedDeployment(ctx, slot.held)
+	if err != nil {
+		if slot.held {
+			<-d.builds // without a kick: nothing waits for it
+		}
+		if !errors.Is(err, ErrNotFound) && ctx.Err() == nil {
+			d.srv.log.Error("claim deployment", "err", err)
+		}
+		return false
+	}
+	if !dep.builds() {
+		slot.release()
+	}
+	go func() {
+		defer slot.release()
+		d.process(ctx, dep, slot)
+	}()
+	return true
 }
 
 func (d *deployer) logf(dep uuid.UUID, stream, format string, args ...any) {
@@ -181,18 +242,24 @@ func (d *deployer) applyCodeConfig(ctx context.Context, dep *Deployment, cfg *mo
 
 // placeWaiting picks the node for a deployment. When no node can take it because the servers are
 // offline (an agent reconnecting, a server rebooting), it waits for one to come back instead of
-// failing at once: a few seconds without a connection should not fail a deploy.
-func (d *deployer) placeWaiting(ctx context.Context, dep Deployment) (uuid.UUID, error) {
+// failing at once: a few seconds without a connection should not fail a deploy. Others build
+// meanwhile.
+func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *buildSlot) (uuid.UUID, error) {
 	deadline := time.Now().Add(placementWait)
 	logged := false
 	for {
 		node, err := d.srv.placeService(ctx, dep.ServiceID, dep.EnvironmentID)
 		if err == nil || !errors.Is(err, errNoNodeOnline) || time.Now().After(deadline) {
+			if logged {
+				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, "")
+			}
 			return node, err
 		}
 		if !logged {
 			d.logf(dep.ID, "deploy", "Waiting for a server to come online (%s)", err)
+			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingFor+"a server to come online")
 			logged = true
+			slot.release()
 		}
 		select {
 		case <-ctx.Done():
@@ -211,20 +278,6 @@ const databaseWait = 10 * time.Minute
 // referencedService finds the services a variable references, by slug or name:
 // ${{postgres.POSTGRES_PASSWORD}}, ${{Postgres.DATABASE_URL}}.
 var referencedService = regexp.MustCompile(`\$\{\{\s*([^.{}]+?)\s*\.[A-Za-z_]`)
-
-// lendSlot gives a deployment's slot to others while it waits: what it waits for may be the next in the
-// queue. The returned function takes one again. One that is only watched, after a restart, has none.
-func (d *deployer) lendSlot(id uuid.UUID) (takeBack func()) {
-	d.mu.Lock()
-	_, has := d.running[id]
-	d.mu.Unlock()
-	if !has || d.sem == nil {
-		return func() {}
-	}
-	<-d.sem
-	d.kick()
-	return func() { d.sem <- struct{}{} }
-}
 
 // waitForReferences holds an app's deployment while a service it references is itself on its way
 // in the same environment:
@@ -278,6 +331,11 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 	}
 	deadline := time.Now().Add(databaseWait)
 	logged := false
+	defer func() {
+		if logged {
+			_, _ = d.srv.store.SetProgressDetail(context.WithoutCancel(ctx), dep.ID, StatusBuilding, "")
+		}
+	}()
 	for {
 		inflight, err := d.srv.store.InFlightDeployments(ctx, dep.EnvironmentID)
 		if err != nil {
@@ -302,8 +360,8 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 		if !logged {
 			sort.Strings(pending)
 			d.logf(dep.ID, "deploy", "Waiting for %s to go live", strings.Join(pending, ", "))
+			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingFor+strings.Join(pending, ", "))
 			logged = true
-			defer d.lendSlot(dep.ID)()
 		}
 		select {
 		case <-ctx.Done():
@@ -368,7 +426,9 @@ func (d *deployer) fail(dep Deployment, err error) {
 	d.srv.hub.PushAll(context.Background())
 }
 
-func (d *deployer) process(parent context.Context, dep Deployment) {
+// process takes a deployment from the queue to live or failed. slot is its place among the builds,
+// which it gives back once its image is there.
+func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSlot) {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Minute)
 	d.mu.Lock()
 	d.running[dep.ID] = cancel
@@ -396,7 +456,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	}
 	cfg := dep.Config.Defaults()
 
-	nodeID, err := d.placeWaiting(ctx, dep)
+	nodeID, err := d.placeWaiting(ctx, dep, slot)
 	if err != nil {
 		d.fail(dep, err)
 		return
@@ -439,7 +499,12 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	// An agent from before the static builder would build the service as a Railpack app and
 	// serve whatever it detects, not the chosen folder (ADR 0048).
 	if sourceType != "reuse" && cfg.Build.Builder == model.BuilderStatic && !d.srv.hub.hasFeature(nodeID, protocol.FeatureStaticBuild) {
-		d.fail(dep, errors.New("this server's agent is older than the static builder: upgrade Servera on it (Settings → Updates → Upgrade Servers), then deploy again"))
+		d.fail(dep, errors.New("this server's agent is older than the static builder: update Servera on it (Settings → Updates → Update Servers), then deploy again"))
+		return
+	}
+	// Not held any more after waiting for a server, and not yet by an image that has to be built again.
+	if slices.Contains(buildingSources, sourceType) && !slot.take(ctx) {
+		d.logf(dep.ID, "build", "Build cancelled")
 		return
 	}
 	switch sourceType {
@@ -580,6 +645,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		d.fail(dep, errors.New("the service has no source; connect a repository or an image"))
 		return
 	}
+	slot.release()
 	// The image must open the database's data (ADR 0027). A deployment cancelled or superseded
 	// meanwhile keeps that status: the check failing for it is not the image's fault.
 	for _, check := range []func() error{
@@ -726,7 +792,7 @@ func (d *deployer) restorePrevious(ctx context.Context, failed Deployment) {
 		return
 	}
 	r := Deployment{ServiceID: prev.ServiceID, EnvironmentID: prev.EnvironmentID, Trigger: "restore", Config: prev.Config,
-		Source: repeatSource(prev),
+		Source: sameImageSource(prev), // its own image: building it again would keep the service down meanwhile
 		NodeID: prev.NodeID}
 	if err := d.srv.store.CreateDeployment(ctx, &r); err != nil {
 		d.logf(failed.ID, "deploy", "warning: could not restore the previous deployment: %v", err)
@@ -926,6 +992,8 @@ func runningSince(statuses []protocol.WorkloadStatus, want int, begun *time.Time
 // traffic. It returns when the deployment is active, failed or superseded.
 func (d *deployer) watch(ctx context.Context, dep Deployment) {
 	cfg := dep.Config.Defaults()
+	// The node gives its check this long and then says what it found; the minute on top is for one that
+	// says nothing. It counts from when the containers run, as the node's does.
 	timeout := time.Duration(cfg.Deploy.HealthcheckTimeout+60) * time.Second
 	deadline := time.Now().Add(timeout)
 	want := max(cfg.Deploy.Replicas, 1)
@@ -942,6 +1010,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		statuses := d.srv.hub.WorkloadStatuses(dep.ID)
 		if at, all := runningSince(statuses, want, cur.StartedAt); all && !checking {
 			checking = true
+			deadline = at.Add(timeout)
 			_ = d.srv.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: at, Stream: "deploy", Line: checkLine(cfg.Deploy)}})
 		}
 		healthy, failed, detail := 0, false, ""
@@ -970,6 +1039,9 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		if detail != "" && detail != lastDetail && detail != "starting" {
 			d.logf(dep.ID, "deploy", "%s", detail)
 			lastDetail = detail
+			if !failed {
+				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusDeploying, detail)
+			}
 		}
 		switch {
 		case failed:
@@ -1017,7 +1089,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}()
 			return
 		case time.Now().After(deadline):
-			d.fail(cur, errors.New("deployment did not become healthy in time"))
+			why := "deployment did not become healthy in time"
+			if lastDetail != "" {
+				why = "deployment failed: not healthy before timeout: " + lastDetail
+			}
+			d.fail(cur, errors.New(why))
 			d.restorePrevious(ctx, cur)
 			return
 		}
@@ -1138,7 +1214,7 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	} else {
 		var err error
 		if node, err = s.pickNodeWith(ctx, need); err != nil {
-			return uuid.Nil, fmt.Errorf("%w: no schedulable node is online to run this deployment", errNoNodeOnline)
+			return uuid.Nil, fmt.Errorf("%w: no server that takes new services is online to run this deployment", errNoNodeOnline)
 		}
 	}
 	if err := s.store.SetInstanceNode(ctx, serviceID, envID, node); err != nil {

@@ -24,15 +24,16 @@ export function SetupPage() {
   const [token] = useState(tokenOfLink)
   // Asked for only when the link did not bring the right one.
   const [askToken, setAskToken] = useState(!token)
-  const [done, setDone] = useState(false)
+  /** What ended this page, since there is an account now: one signs in to it. */
+  const [over, setOver] = useState<{ title: string; line: string; email?: string }>()
   const [welcome, setWelcome] = useState(firstTime)
   const welcomed = useCallback(() => setWelcome(false), [])
 
   if (welcome) return <Welcome onEnd={welcomed} />
-  if (done) {
+  if (over) {
     return (
-      <AuthLayout title="Already Set Up" line="Someone created the first account before you. Ask them for an invitation.">
-        <Button variant="primary" size="lg" className="w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined } })}>
+      <AuthLayout picture title={over.title} line={over.line}>
+        <Button variant="primary" size="lg" className="w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined }, state: { email: over.email } })}>
           Sign In
         </Button>
       </AuthLayout>
@@ -40,7 +41,7 @@ export function SetupPage() {
   }
   const withToken = askToken && data?.setupTokenRequired !== false
   return (
-    <AuthLayout title="Create Your Account">
+    <AuthLayout picture title="Create Your Account">
       <DoorForm
         fields={[
           ...(withToken
@@ -65,11 +66,11 @@ export function SetupPage() {
         send={async (v) => {
           await api.setup({ name: v.name.trim(), email: v.email.trim(), password: v.password, setupToken: (v.token ?? token).trim() })
           qc.setQueryData(setupQuery.queryKey, { needsSetup: false, setupTokenRequired: false })
-          await enter('/new')
+          await enter('/new').catch((err: unknown) => setOver({ title: 'Your Account Is Ready', line: troubleOf(err).text, email: v.email.trim() }))
         }}
         explain={(err) => {
           if (isApiError(err) && err.status === 409) {
-            setDone(true)
+            setOver({ title: 'Already Set Up', line: 'Someone created the first account before you. Ask them for an invitation.' })
             return undefined
           }
           const t = troubleOf(err)

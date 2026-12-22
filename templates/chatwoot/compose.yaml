@@ -14,6 +14,7 @@ x-servera:
   category: Communication
   website: https://www.chatwoot.com
   license: MIT
+  signIn: { userVariable: CHATWOOT_ADMIN_EMAIL, passwordVariable: CHATWOOT_ADMIN_PASSWORD }
   icon: { color: "#1f93ff" }
 
 # What the web service and Sidekiq share: one Chatwoot configuration in two roles.

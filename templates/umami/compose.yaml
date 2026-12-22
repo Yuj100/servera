@@ -8,6 +8,7 @@ x-servera:
   category: Analytics
   website: https://umami.is
   license: MIT
+  signIn: { user: admin, passwordVariable: UMAMI_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

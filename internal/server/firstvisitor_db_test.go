@@ -488,21 +488,18 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 				}
 				return out, nil
 			})
-			// Its place in the queue is the other one's meanwhile.
-			f.s.deployer.sem = make(chan struct{}, 1)
-			f.s.deployer.sem <- struct{}{}
-			f.s.deployer.running[f.new.ID] = func() {}
 			if c.visited == 2 {
 				go func() {
-					f.s.deployer.sem <- struct{}{}
+					for !strings.Contains(f.log(t), "Waiting for api") {
+						time.Sleep(20 * time.Millisecond)
+					}
 					live.Store(c.ends == StatusActive)
 					f.exec(t, `UPDATE deployments SET status=$2 WHERE id=$1`, other.ID, c.ends)
-					<-f.s.deployer.sem
 				}()
 			}
 			_, is := f.watch(t)
-			if is.Status != c.status || a.asked.Load() != c.visited || len(f.s.deployer.sem) != 1 {
-				t.Errorf("%s (%s), visited %d times, %d slots taken", is.Status, is.StatusDetail, a.asked.Load(), len(f.s.deployer.sem))
+			if is.Status != c.status || a.asked.Load() != c.visited {
+				t.Errorf("%s (%s), visited %d times", is.Status, is.StatusDetail, a.asked.Load())
 			}
 			if log := f.log(t); strings.Contains(log, "/ answers 502 on the new version. Waiting for api, then looking again\n") != (c.visited == 2) {
 				t.Errorf("log:\n%s", log)

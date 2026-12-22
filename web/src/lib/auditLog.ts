@@ -1,5 +1,5 @@
 // The activity log's entries as sentences (ADR 0054): "created the service api", "restarted worker".
-import { absoluteTime, bytes, dayTime, pluralize, shortSha } from './format'
+import { absoluteTime, bytes, capital, dayTime, pluralize, shortSha } from './format'
 import type { AuditEntry } from './types'
 
 type Data = Record<string, unknown>
@@ -114,7 +114,7 @@ const SAYS: Record<string, Says> = {
   'environment.sync': 'copied another environment into {t}',
   'dashboard.update': 'changed the charts of {t}',
   'preview.create': (d) => `made a preview of ${pull(d)}`,
-  'preview.approve': (d) => `allowed a preview of ${pull(d)}`,
+  'preview.approve': (d) => `ran the fork's ${pull(d)}`,
   'preview.delete': (d) => `removed the preview of ${pull(d)}`,
   'preview.seed': (d) => (d.state === 'failed' ? 'could not fill a preview with data' : 'filled a preview with data'),
   'previews.update': 'changed the previews of {t}',
@@ -193,6 +193,7 @@ const SAYS: Record<string, Says> = {
   'control_plane.backup': 'backed up Servera itself',
   'system.upgrade': (d) => `updated Servera to ${text(d.to)}`,
   'system.upgrade_nodes': (d) => `updated the servers to ${text(d.to)}`,
+  'system.auto_upgrade': (d) => (d.on ? 'let Servera update itself' : 'stopped Servera from updating itself'),
   'system.image_gc': 'cleaned up unused images',
   'system.volume_gc': 'cleaned up unused volumes',
   'installation.domains.stage': (d) => `prepared a move to ${text(d.panel)}`,
@@ -246,6 +247,9 @@ export function auditSentence(e: AuditEntry): string {
     return named ? `the ${word} ${named}` : `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
   })
 }
+
+/** The same where one person did everything, and who it was is not said: "Changed the password". */
+export const auditAlone = (e: AuditEntry): string => capital(auditSentence(e).replace(' their ', ' the '))
 
 const VERBS: Record<string, string> = { create: 'created', add: 'added', update: 'changed', delete: 'deleted', remove: 'removed', restore: 'put back' }
 

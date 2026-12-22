@@ -8,6 +8,7 @@ x-servera:
   category: Monitoring
   website: https://changedetection.io
   license: Apache-2.0
+  signIn: { passwordVariable: CHANGEDETECTION_PASSWORD }
   icon: { color: "#3056d3" }
 
 services:

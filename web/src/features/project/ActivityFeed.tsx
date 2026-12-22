@@ -2,8 +2,8 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
-import { ActionRow, EmptyRow, Group } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { Group, ShowMore } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { settingLabel, settingValue } from '@/lib/changes'
@@ -49,23 +49,13 @@ export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; env
   return (
     <Group title="Activity">
       {q.isError && !q.data && (
-        <EmptyRow
-          action={
-            <Button size="sm" onClick={() => void q.refetch()}>
-              Try Again
-            </Button>
-          }
-        >
-          Servera did not answer
-        </EmptyRow>
+        <Unread title="Activity" error={q.error} onRetry={q.refetch} />
       )}
       {all.slice(0, shown).map((h) => (
         <Line key={h.id} h={h} now={now} at={(service, deployment) => ({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service, tab: 'deployments', deployment } })} />
       ))}
       {(all.length > shown || q.hasNextPage) && (
-        <ActionRow icon={<ChevronDown />} onPress={more} disabled={q.isFetchingNextPage}>
-          Show More
-        </ActionRow>
+        <ShowMore onPress={more} busy={q.isFetchingNextPage} />
       )}
     </Group>
   )

@@ -61,12 +61,23 @@ func findDeleted(items []deletedItem, want string) (deletedItem, error) {
 	return found[0], nil
 }
 
-// restoreHint follows "Deleted NAME": the command that puts it back.
-func restoreHint(name string) string {
-	if strings.ContainsAny(name, " '\"$`\\") {
-		name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+// putBackHint follows "Deleted NAME": the command that puts it back, where it can be put back. A pull
+// request's preview is not kept, nor is anything where the installation keeps nothing.
+func putBackHint(ctx context.Context, cl *Client, id, name string) string {
+	items, err := listDeleted(ctx, cl)
+	if err != nil {
+		return ""
 	}
-	return "\nPut it back with: servera restore " + name
+	for _, d := range items {
+		if d.ID != id {
+			continue
+		}
+		if strings.ContainsAny(name, " '\"$`\\") {
+			name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+		}
+		return fmt.Sprintf("\nIt is kept until %s. Put it back with: servera put-back %s", d.KeptUntil.Local().Format("2 Jan 15:04"), name)
+	}
+	return ""
 }
 
 func putBack(ctx context.Context, cl *Client, d deletedItem) (restoredItem, error) {
@@ -107,8 +118,16 @@ func deletedCmd() *cobra.Command {
 	return c
 }
 
+// restoreCmd is what put-back was called; `servera backup restore` is the one that restores.
 func restoreCmd() *cobra.Command {
-	return &cobra.Command{Use: "restore NAME|ID", Short: "Put a deleted project, environment, service or volume back, with its data", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	c := putBackCmd()
+	c.Use, c.Hidden = "restore NAME|ID", true
+	c.Deprecated = "it is `servera put-back` now. `servera backup restore` restores a backup."
+	return c
+}
+
+func putBackCmd() *cobra.Command {
+	return &cobra.Command{Use: "put-back NAME|ID", Short: "Put a deleted project, environment, service or volume back, with its data", Args: which("servera deleted"), RunE: func(cmd *cobra.Command, args []string) error {
 		cl, err := apiClient()
 		if err != nil {
 			return err

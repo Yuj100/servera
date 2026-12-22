@@ -22,6 +22,18 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   return absoluteDate(iso)
 }
 
+/** How long something has held, in one unit rounded down: "48 min", "5 hr", "3 days", "7 months", "2 years". */
+export function span(iso: string | null | undefined, now = Date.now()): string {
+  const d = iso ? now - new Date(iso).getTime() : NaN
+  if (Number.isNaN(d)) return ''
+  if (d < MINUTE) return 'just now'
+  if (d < HOUR) return `${Math.floor(d / MINUTE)} min`
+  if (d < DAY) return `${Math.floor(d / HOUR)} hr`
+  const days = Math.floor(d / DAY)
+  if (days < 30) return pluralize(days, 'day')
+  return days < 365 ? pluralize(Math.min(11, Math.floor(days / 30)), 'month') : pluralize(Math.floor(days / 365), 'year')
+}
+
 function ahead(d: number, iso: string): string {
   if (d < HOUR) return `in ${Math.max(1, Math.round(d / MINUTE))} min`
   if (d < DAY) return `in ${Math.round(d / HOUR)} hr`
@@ -116,6 +128,12 @@ export function percent(n: number): string {
   return n > 0 && n < 0.1 ? '<0.1%' : `${trim(n)}%`
 }
 
+/** How many a minute: "12/min", "0.4/min", "<0.1/min". */
+export function perMinute(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  return n > 0 && n < 0.1 ? '<0.1/min' : `${n < 10 ? trim(n) : count(Math.round(n))}/min`
+}
+
 /** A response time: "240 ms", "1.3 s". */
 export function latency(ms: number): string {
   if (!Number.isFinite(ms)) return '—'
@@ -156,6 +174,10 @@ export function shortSha(sha: string | undefined): string {
 export function pluralize(n: number, one: string, many = `${one}s`): string {
   return `${count(n)} ${n === 1 ? one : many}`
 }
+
+/** Services by name, or how many: "api", "api and web", "api, web and worker", "5 services". */
+export const who = (names: readonly string[]): string =>
+  names.length > 3 ? pluralize(names.length, 'service') : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ')
 
 /**
  * An error a remote server sent back, readable in a line: its markup (an HTML error page) taken out,

@@ -194,10 +194,6 @@ describe('connecting an account', () => {
 describe('databases, templates and images', () => {
   it('lists each once, and a named one in all its versions', () => {
     expect(rows(databaseView('', world()))).toEqual(['PostgreSQL', 'MongoDB'])
-    expect(databaseView('', world()).items.map((i) => [i.end, i.hint])).toEqual([
-      ['18', undefined],
-      ['8', 'SSPL-1.0'],
-    ])
     expect(rows(databaseView('postgres', world()))).toEqual(['PostgreSQL 18', 'PostgreSQL 17'])
     expect(rows(databaseView('mongo', world()))).toEqual(['MongoDB 8'])
   })

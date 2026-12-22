@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { PopoverAnchor, PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
+import { focusPage } from '@/lib/focus'
 import { pluralize } from '@/lib/format'
 import { pendingChanges } from '@/lib/pending'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
@@ -48,16 +49,29 @@ export function WaitingChanges({
   const says = waiting.length > 0 ? count && pluralize(count, 'change') : ids.length > 0 && 'Not deployed yet'
 
   // It leaves with what was on it.
-  const now = says && !hidden ? { says, review: waiting.length > 0 } : undefined
+  const now =
+    says && !hidden
+      ? {
+          says,
+          review: waiting.length > 0,
+          // What just failed as it is would fail again: the next edit brings Deploy back, and Review has it still.
+          deploy: mayDeploy && !(waiting.length > 0 && waiting.every((s) => s.justFailed)),
+        }
+      : undefined
   const [shown, setShown] = useState(now)
-  if (now && (now.says !== shown?.says || now.review !== shown.review)) setShown(now)
+  if (now && (now.says !== shown?.says || now.review !== shown.review || now.deploy !== shown.deploy)) setShown(now)
   const leaves = !now
 
   const run = () => deploy.run({ services: ids })
+  // Whoever pressed Deploy goes on in the page once the pill leaves with its button.
+  const pill = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (leaves && pill.current && (document.activeElement === document.body || pill.current.contains(document.activeElement))) focusPage()
+  }, [leaves])
   // Shift and Enter deploy what waits, from anywhere but a field.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Enter' || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
-    if (leaves || !mayDeploy || deploy.isPending || isTypingTarget(e.target) || overlayOpen()) return
+    if (!now?.deploy || deploy.isPending || isTypingTarget(e.target) || overlayOpen()) return
     e.preventDefault()
     run()
   })
@@ -71,7 +85,7 @@ export function WaitingChanges({
       {shown && (
         <PopoverRoot open={deploy.problems.length > 0 && !leaves} onOpenChange={(open) => !open && deploy.forget()}>
           <PopoverAnchor asChild>
-            <div className={cn(changesPill, leaves && 'animate-sink')} onAnimationEnd={(e) => leaves && e.target === e.currentTarget && setShown(undefined)}>
+            <div ref={pill} className={cn(changesPill, leaves && 'animate-sink')} onAnimationEnd={(e) => leaves && e.target === e.currentTarget && setShown(undefined)}>
               {/* On its way out it still takes what is pressed on it, so that nothing under it is. */}
               <div inert={leaves} className="contents">
                 <span aria-hidden className="size-2 shrink-0 rounded-full bg-change" />
@@ -83,7 +97,7 @@ export function WaitingChanges({
                     Review
                   </Button>
                 )}
-                {mayDeploy && (
+                {shown.deploy && (
                   <Tooltip content="Deploy ⇧↵">
                     <PopoverTrigger asChild>
                       <Button
@@ -95,8 +109,6 @@ export function WaitingChanges({
                         aria-expanded={undefined}
                         aria-keyshortcuts="Shift+Enter"
                         onClick={run}
-                        // Its word makes room for the wait, so the pill keeps its width.
-                        className={cn('relative', deploy.isPending && 'text-transparent [&>svg]:absolute [&>svg]:text-accent-fg')}
                       >
                         Deploy
                       </Button>
@@ -106,7 +118,7 @@ export function WaitingChanges({
               </div>
             </div>
           </PopoverAnchor>
-          <PopoverContent side="top" align="center" focusPanel className="w-auto max-w-80 px-5 py-4">
+          <PopoverContent side="top" align="center" focusPanel label="Why it did not deploy" className="w-auto max-w-80 px-5 py-4">
             <Problems says={deploy.problems} />
           </PopoverContent>
         </PopoverRoot>

@@ -9,6 +9,7 @@ x-servera:
   category: AI
   website: https://www.langflow.org
   license: MIT
+  signIn: { userVariable: LANGFLOW_SUPERUSER, passwordVariable: LANGFLOW_SUPERUSER_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

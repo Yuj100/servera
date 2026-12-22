@@ -54,7 +54,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
     slack: { title: 'Connect Slack' },
     discord: { title: 'Connect Discord' },
     telegram: { title: 'Connect Telegram' },
-    chat: { title: `Where should @${bot?.username} write?` },
+    chat: { title: `Where Should @${bot?.username} Write?` },
     server: { title: 'Set Up Email Server', description: 'Servera needs one to send emails.' },
     email: { title: 'Add Email Address' },
     webhook: { title: 'Add Webhook' },
@@ -235,7 +235,7 @@ export function EditChannel({ channel, open, onOpenChange, settings, onSaved }: 
   }
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit Channel">
+      <DialogContent title={`Edit ${channel.name}`}>
         {channel.kind === 'telegram' ? <TelegramForm {...form} /> : channel.kind === 'email' ? <EmailForm {...form} /> : <UrlForm {...form} kind={channel.kind} />}
       </DialogContent>
     </DialogRoot>

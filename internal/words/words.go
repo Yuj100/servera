@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 //go:embed words.json
@@ -71,6 +72,15 @@ func Needs(state string, count int) Word {
 	w := all.Needs["many"]
 	w.Label = strings.Replace(w.Label, "{n}", Count(count), 1)
 	return w
+}
+
+// Cut shortens text to n characters, the last of them "…". It counts letters, not bytes: ş and 京 are
+// one each, and none is cut in half.
+func Cut(s string, n int) string {
+	if len(s) <= n || utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 // Ago says how long ago t was, rounded down.

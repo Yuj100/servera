@@ -45,7 +45,7 @@ export function ProviderDialog({
   const preset = provider ? presetOf(provider) : picked
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" title={provider ? provider.name : preset ? `Set Up ${PRESETS.find((p) => p.id === preset)?.label}` : 'Add Provider'}>
+      <DialogContent size={preset ? 'lg' : 'md'} title={provider ? provider.name : preset ? `Set Up ${PRESETS.find((p) => p.id === preset)?.label}` : 'Add Provider'}>
         <DialogStep step={preset ?? 'which'}>
           {preset ? (
             <ProviderForm
@@ -257,15 +257,18 @@ function ProviderForm({
       </form>
     )
   return (
-    <form ref={walk} onSubmit={go} className="flex flex-col gap-6">
+    <form ref={walk} onSubmit={go} className="flex flex-col gap-5">
       <Walk preset={preset} addresses={addresses} given={given[preset]} />
       {(preset === 'oidc' || preset === 'saml') && name}
       {who}
       {error}
-      <DialogFooter>
-        <span className="mr-auto text-body text-fg-muted">
-          <Ext href={GUIDE}>Guide</Ext>
-        </span>
+      <DialogFooter
+        aside={
+          <span className="text-body text-fg-muted">
+            <Ext href={GUIDE}>Guide</Ext>
+          </span>
+        }
+      >
         <Button onClick={onBack}>Back</Button>
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
           Add Provider

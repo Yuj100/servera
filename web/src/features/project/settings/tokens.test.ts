@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { APIToken } from '@/lib/types'
-import { factsOf, tokensOf, waysToUse } from './tokens'
+import { accessFor, factsOf, tokensOf, waysToUse } from './tokens'
 
 const NOW = Date.parse('2026-03-10T12:00:00Z')
 const token = (id: string, o: Partial<APIToken> = {}): APIToken => ({
@@ -47,4 +47,15 @@ it('writes the settings of an agent as JSON', () => {
   const ways = waysToUse('srv_secret', 'https://panel.example.com')
   expect(ways.shell).toContain('SERVERA_TOKEN=srv_secret')
   expect(JSON.parse(ways.agent).mcpServers.servera.env).toEqual({ SERVERA_URL: 'https://panel.example.com', SERVERA_TOKEN: 'srv_secret' })
+})
+
+it('offers no more than one may do oneself', () => {
+  const offered = (...args: Parameters<typeof accessFor>) => accessFor(...args).map((a) => a.role)
+  expect(offered(['viewer'], false)).toEqual(['viewer'])
+  expect(offered(['viewer'], true)).toEqual(['viewer'])
+  expect(offered([], false)).toEqual(['viewer'])
+  expect(offered(['member'], true)).toEqual(['member', 'viewer'])
+  expect(offered(['viewer', 'member'], false)).toEqual(['member', 'viewer', ''])
+  expect(offered(['owner', 'viewer'], false)).toEqual(['member', 'viewer', 'admin', ''])
+  expect(offered(['admin'], true)).toEqual(['member', 'viewer', 'admin'])
 })

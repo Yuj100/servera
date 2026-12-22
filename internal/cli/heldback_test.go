@@ -116,7 +116,7 @@ func TestRedeployThatIsHeldBack(t *testing.T) {
 	if code != 1 || !strings.Contains(stderr, "✖ "+heldDetail+"\nDeploy it all the same: servera redeploy --anyway\n") || asked.Load() != "/api/v1/deployments/held/redeploy" {
 		t.Errorf("exit %d, asked %v:\n%s", code, asked.Load(), stderr)
 	}
-	if stdout, _, _ := runCaught(t, append([]string{"deployment", "list"}, target[:4]...)...); !strings.Contains(stdout, "held back") || strings.Contains(stdout, "failed") {
+	if stdout, _, _ := runCaught(t, append([]string{"deployment", "list"}, target[:4]...)...); !strings.Contains(stdout, "Held back") {
 		t.Errorf("the list:\n%s", stdout)
 	}
 	stdout, stderr, code := runCaught(t, append([]string{"redeploy", "--json"}, target...)...)

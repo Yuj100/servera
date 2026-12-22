@@ -1,18 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
+import { NameRow } from '@/components/NameRow'
 import { Page } from '@/components/Page'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DrawnCheck } from '@/components/ui/DoneButton'
-import { Input, Switch } from '@/components/ui/Input'
+import { Switch } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { api, errorMessage } from '@/lib/api'
-import { pluralize } from '@/lib/format'
-import { useFlash } from '@/lib/motion'
+import { who } from '@/lib/format'
 import { keys, useUpdateService } from '@/lib/queries'
 import type { BucketInfo } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
@@ -23,12 +22,18 @@ import { notCreated, useBucket } from './useBucket'
 export function BucketSettings({ ctx, onDeleted }: { ctx: ServiceContext; onDeleted: () => void }) {
   const { service } = ctx.node
   const admin = useIsProjectAdmin(ctx.projectId)
+  const canEdit = useCanDeploy(ctx.projectId)
+  const rename = useUpdateService(ctx.projectId, { silent: true })
   const [deleting, setDeleting] = useState(false)
   return (
     <Page>
       <Groups>
         <Group>
-          <NameRow ctx={ctx} />
+          {canEdit ? (
+            <NameRow name={service.name} maxLength={64} onSave={(name) => rename.mutateAsync({ id: service.id, name })} />
+          ) : (
+            <Row title="Name" value={service.name} />
+          )}
           <BrowserRow ctx={ctx} />
           {admin && <KeysRow ctx={ctx} />}
         </Group>
@@ -42,50 +47,6 @@ export function BucketSettings({ ctx, onDeleted }: { ctx: ServiceContext; onDele
       </Groups>
       <DeleteServiceDialog service={service} projectId={ctx.projectId} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} />
     </Page>
-  )
-}
-
-/** Its name, saved when the field is left. */
-function NameRow({ ctx }: { ctx: ServiceContext }) {
-  const { service } = ctx.node
-  const canEdit = useCanDeploy(ctx.projectId)
-  const rename = useUpdateService(ctx.projectId)
-  const id = useId()
-  const [typed, setTyped] = useState<string>()
-  const [saved, flash] = useFlash(1800)
-  const name = (typed ?? service.name).trim()
-  if (!canEdit) return <Row title="Name" value={service.name} />
-  const save = () => {
-    if (!name || name === service.name) return setTyped(undefined)
-    rename.mutate({ id: service.id, name }, { onSuccess: () => { setTyped(undefined); flash() } })
-  }
-  return (
-    <Row title={<label htmlFor={id}>Name</label>} className="py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3!">
-      <span className="relative block w-full sm:w-80">
-        <Input
-          id={id}
-          maxLength={64}
-          spellCheck={false}
-          autoComplete="off"
-          value={typed ?? service.name}
-          onChange={(e) => setTyped(e.target.value)}
-          onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') save()
-            if (e.key === 'Escape' && typed !== undefined) {
-              e.stopPropagation()
-              setTyped(undefined)
-            }
-          }}
-        />
-        {saved && (
-          <span role="status" className="pointer-events-none absolute top-0 right-3.5 flex h-10 items-center">
-            <DrawnCheck className="text-success" />
-            <span className="sr-only">Saved</span>
-          </span>
-        )}
-      </span>
-    </Row>
   )
 }
 
@@ -147,15 +108,12 @@ function KeysRow({ ctx }: { ctx: ServiceContext }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Reset the keys of ${service.name}?`}
+        title={`Reset the Keys of ${service.name}?`}
         description="The keys it has now stop working at once. The services here that use it are deployed again with the new ones; anything elsewhere needs them from you."
-        confirmLabel="Reset Keys"
+        confirmLabel="Reset"
         loading={reset.isPending}
         onConfirm={() => reset.mutate()}
       />
     </>
   )
 }
-
-/** "api", "api and web", "api, web and worker", "5 services". */
-const who = (names: string[]): string => (names.length > 3 ? pluralize(names.length, 'service') : [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and '))

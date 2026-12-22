@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Unread } from '@/components/Unread'
 import { Dot, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -10,8 +11,9 @@ import { keys, useIsAdmin, useNodes } from '@/lib/queries'
 import { deploymentNodeNames } from '@/lib/replicas'
 import { moveProgress } from '@/lib/status'
 import type { ClusterNode, NodeSummary } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useIsProjectAdmin } from '@/lib/workspace'
-import { ChoiceRow, FailedRow, SettingRow, type Option } from './fields'
+import { ChoiceRow, SettingRow, type Option } from './fields'
 import { useSettings } from './useSettings'
 
 type Server = NodeSummary | ClusterNode
@@ -34,6 +36,7 @@ export function ServerRow() {
   const admin = useIsAdmin()
   const may = useIsProjectAdmin(ctx.projectId)
   const nodes = useNodes(10_000)
+  const failure = useFailure(nodes)
   const [to, setTo] = useState<Server>()
   const [asking, setAsking] = useState(false)
   const latest = next ?? deployment
@@ -52,8 +55,8 @@ export function ServerRow() {
   })
   const row = { id: 'server', title: 'Server' }
   // Nothing to light yet for an address that leads here: this row is not the one that follows.
-  if (nodes.isPending) return <Row title={row.title} value={<Skeleton className="h-3 w-24 animate-appear" />} />
-  if (nodes.isError) return <FailedRow title={row.title} query={nodes} />
+  if (failure) return <Unread title={row.title} error={failure} onRetry={nodes.refetch} />
+  if (!nodes.data) return <Row title={row.title} value={<Skeleton className="h-3 w-24 animate-appear" />} />
   const names = deploymentNodeNames(latest, nodes.data).join(', ')
   if (latest?.status === 'moving') {
     // Most steps name the server themselves.

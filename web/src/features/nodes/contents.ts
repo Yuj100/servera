@@ -1,5 +1,5 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { bytes, cores } from '@/lib/format'
+import { bytes, cores, pluralize } from '@/lib/format'
 import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/types'
 import { diskUsed, type Measure } from './node'
 
@@ -10,7 +10,7 @@ export interface Taker {
   /** What it belongs to, in grey: its project, and its environment where that is not production. */
   of?: string
   /** What its icon is made of, where it is a service or belongs to one. */
-  service?: Pick<NodeService, 'serviceKind' | 'serviceTemplate' | 'serviceIcon' | 'sourceType' | 'repo'>
+  service?: Pick<NodeService, 'serviceKind' | 'serviceTemplate' | 'serviceIcon' | 'sourceType' | 'repo' | 'image'>
   /** What it is where it is not a service. */
   other?: 'volume' | 'work' | 'rest'
   /** How much, for the order; undefined when it is not known. */
@@ -74,6 +74,15 @@ function volumes(n: ClusterNode, c: NodeContents): Taker[] {
     list.push({ key: 'rest', other: 'rest', name: 'Everything else', amount: rest, figure: bytes(rest) })
   }
   return list
+}
+
+/** What goes for good when a server that nothing uses any more is removed; nothing when nothing does. */
+export function lostWith({ deleted, onlyBackups }: Pick<NodeContents, 'deleted' | 'onlyBackups'>): string {
+  const backups = onlyBackups > 0 && `${pluralize(onlyBackups, 'backup')} without a copy elsewhere ${onlyBackups === 1 ? 'goes' : 'go'} with it`
+  const names = deleted.length > 3 ? `${deleted.length} deleted things` : deleted.join(', ').replace(/, ([^,]*)$/, ' and $1')
+  const back = names && `${names} can no longer be put back`
+  const said = [backups, back].filter(Boolean).join(', and ')
+  return said && `${said}.`
 }
 
 export const takers = (n: ClusterNode, c: NodeContents, measure: Measure): Taker[] => (measure === 'disk' ? volumes(n, c) : services(n, c, measure))

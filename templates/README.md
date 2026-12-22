@@ -64,9 +64,17 @@ x-servera:
   category: Monitoring              # Automation, Analytics, Content, Developer tools, Monitoring, Publishing…
   website: https://uptime.kuma.pet
   license: MIT                      # the app's licence, as its project states it
+  signIn: { user: admin, passwordVariable: ADMIN_PASSWORD }   # the account it makes, if it makes one
   icon: { color: "#5cdd8b" }        # a one-colour mark in this colour ("var(--fg)" for a black mark)
   # icon: { full: true }            # or a full-colour logo, drawn as it is
 ```
+
+`signIn` is what the app's Overview shows under its address: who to sign in as the first time, with
+the password to copy. `user` is the name as it is typed, or `userVariable` the variable that holds
+it; `path` is where one signs in, unless that is the front page (`/admin`). Leave the user out where
+a password or a key is enough. The variables are the ones of the app people open: when another
+service makes the account, give the app the same variables too. A template that makes an account and
+does not say so fails its test; one where the first visitor makes it has no `signIn`.
 
 A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the dashboard, the
 CLI and the agents' tools and cannot be created again, while services made from it keep running
@@ -185,7 +193,7 @@ belong to their owners and only name the app a template deploys.
 4. Run it end to end on the local stack (`make dev`): `scripts/stacks-test.sh <key>` creates it,
    waits for every service to go live and requests the app on its domain. CI runs the same on your
    pull request, and the whole catalog every night.
-5. Add a line to the template list in [new-project.md](../docs/guides/new-project.md) and to
+5. Add how one signs in first to [template-sign-in.md](../docs/guides/template-sign-in.md), a line to
    `CHANGELOG.md`, and the mark's source as a row of its own in the table above (one row per
    template, so two pull requests that add templates never edit the same line).
 

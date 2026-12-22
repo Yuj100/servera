@@ -15,6 +15,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Cron runs (ADR 0055). A cron service's runs were lines in its deployment's log ("Cron run
@@ -189,7 +190,7 @@ func (s *Server) emitCronFailed(run CronRun) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(run.Detail, 300))
+		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(run.Detail).String(), 300))
 		s.dispatch(ctx, ev)
 	}()
 }

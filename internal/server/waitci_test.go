@@ -17,7 +17,7 @@ func TestJudgeCI(t *testing.T) {
 		want   ciVerdict
 		detail string
 	}{
-		{"no checks yet", nil, 30 * time.Second, ciWait, "Waiting for CI"},
+		{"no checks yet", nil, 30 * time.Second, ciWait, "Waiting for Checks"},
 		{"no checks after the grace period", nil, 3 * time.Minute, ciPass, "No CI checks"},
 		{"all passed", []ciCheck{done("test", "success"), done("lint", "neutral"), done("docs", "skipped")}, time.Minute, ciPass, "CI passed"},
 		{"one still running", []ciCheck{done("test", "success"), {Name: "build", Status: "in_progress"}}, time.Minute, ciWait, "Waiting for build"},

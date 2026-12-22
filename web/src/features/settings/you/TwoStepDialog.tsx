@@ -126,19 +126,22 @@ function SetUp({ onCodes, onClose }: { onCodes: (codes: string[]) => void; onClo
           </p>
         )}
       </div>
-      <DialogFooter>
-        <Button
-          variant="ghost"
-          className="mr-auto -ml-4"
-          disabled={!s}
-          onClick={() => {
-            setByHand((b) => !b)
-            // The code is what comes next, whichever way the key goes over.
-            if (!onPhone) document.getElementById('two-step-code')?.focus()
-          }}
-        >
-          {byHand ? 'Show QR Code' : 'Enter Key by Hand'}
-        </Button>
+      <DialogFooter
+        aside={
+          <Button
+            variant="ghost"
+            className="-ml-4"
+            disabled={!s}
+            onClick={() => {
+              setByHand((b) => !b)
+              // The code is what comes next, whichever way the key goes over.
+              if (!onPhone) document.getElementById('two-step-code')?.focus()
+            }}
+          >
+            {byHand ? 'Show QR Code' : 'Enter Key by Hand'}
+          </Button>
+        }
+      >
         <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={enable.isPending} disabled={code.length !== 6}>
           Turn On
@@ -216,13 +219,16 @@ function Codes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
           <li key={c}>{c}</li>
         ))}
       </ul>
-      <DialogFooter>
-        <span className="mr-auto flex gap-2">
-          <DoneButton done={copied} doneLabel="Copied" onClick={copy}>
-            Copy
-          </DoneButton>
-          <Button onClick={download}>Download</Button>
-        </span>
+      <DialogFooter
+        aside={
+          <span className="flex gap-2">
+            <DoneButton done={copied} doneLabel="Copied" onClick={copy}>
+              Copy
+            </DoneButton>
+            <Button onClick={download}>Download</Button>
+          </span>
+        }
+      >
         <Button variant="primary" onClick={onDone}>
           I Saved Them
         </Button>

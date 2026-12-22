@@ -1,9 +1,10 @@
 // What a page of backups says first: from when the data can be brought back, or what stands in the way.
 import type { Tone } from '@/components/Pane'
-import { nextRun } from '@/lib/backupSchedule'
+import { ahead, nextRun } from '@/lib/cron'
 import { clockTime, count, dayInWords, dayLabel, pluralize, relativeTime } from '@/lib/format'
-import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { storageReason, withoutFiles } from '../settings/backups/problems'
+import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill, Service } from '@/lib/types'
+import { storageProblem, storageReason } from '../settings/backups/problems'
+import { reasonOf, restoreFailure } from './reasons'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -43,16 +44,19 @@ const TRIGGERS: Record<string, string> = {
   'pre-upgrade': 'Before an upgrade',
 }
 
-/** An error of the server, as a sentence; what a tool printed stays as it is. */
-export const sentence = (text: string): string => (/^[a-z]+[ ,]/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text)
+/** Why nothing can be done with it now: its server does not answer, or it does not run. */
+export const whyNot = ({ away, running, name }: { away?: Away; running: boolean; name: string }): string | undefined => (away ? `${away.server} does not answer` : running ? undefined : `${name} does not run`)
 
-/** Why something failed, as a sentence. What a storage answered is put into words, or given without the names of its files. */
-function said(text: string): string {
-  // MySQL's log is read like a backup, file by file.
-  const error = text.replace(/^replay the binary log: \S+\.\d+: the backup's (file|copy)/, (_, what) => (what === 'file' ? 'a file of the log' : "the log's copy"))
-  const [, before, answer] = /^(.*elsewhere could not be read: )([^]+)$/.exec(error) ?? []
-  return sentence(answer ? before + storageReason(answer).replace(/^The storage/, 'the storage') : withoutFiles(error))
+/** What putting a backup back does to what is there now. */
+export function consequence({ service, isVolume }: { service: Service; isVolume: boolean }): string {
+  if (isVolume) return `Its files become what they were then, and ${service.name} stops meanwhile. What it holds now is backed up first.`
+  return `Its ${thingsOf(service)} become what they were then. ${outlives(service)}`
 }
+
+const thingsOf = (s: Service) => (s.database?.engine === 'mongo' ? 'collections' : 'tables')
+
+/** What of a database is still there after a backup was put back over it. */
+export const outlives = (s: Service): string => `${s.database?.engine === 'mongo' ? 'Collections' : 'Tables'} made since stay. What it holds now is backed up first.`
 
 /** Why a backup was made, when not by the schedule. */
 export const triggerWord = (b: Backup): string | undefined => TRIGGERS[b.trigger]
@@ -63,6 +67,14 @@ export interface Trouble {
   /** When it happened, or since when it has. */
   since?: string
   reason: string
+  /** What still holds, where that is known better than from the backups. */
+  still?: string
+}
+
+export interface Away {
+  server: string
+  /** When it was last heard; only the installation's admins are told. */
+  since: string | null
 }
 
 export interface Protection {
@@ -74,6 +86,8 @@ export interface Protection {
   config: BackupConfig
   /** Whether what is backed up runs: only then are backups made. */
   running: boolean
+  /** The server it is on does not answer: whether it runs, nobody can say. */
+  away?: Away
   /** One was asked for that the server does not list yet. */
   asked?: boolean
 }
@@ -84,36 +98,43 @@ export interface Protection {
  */
 export function troubles({ list, recovery, drills }: Pick<Protection, 'list' | 'recovery' | 'drills'>, now = Date.now()): Trouble[] {
   const out: Trouble[] = []
-  // A restore somebody asked for: news for a day, not a state that lasts.
+  // A restore somebody asked for: news for a day, not a state that lasts; for an hour where all is as it was.
   const restore = recovery?.restore
-  if (restore?.finishedAt && now - Date.parse(restore.finishedAt) < DAY) {
-    if (restore.error) out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason: said(restore.error) })
-    else if (restore.short) {
+  const past = restore?.finishedAt ? now - Date.parse(restore.finishedAt) : Infinity
+  if (restore?.finishedAt && past < DAY) {
+    if (restore.error) {
+      const { reason, unchanged } = restoreFailure(restore.kind, restore.error)
+      const still = restore.kind === 'moment' ? 'The database itself was not changed.' : unchanged ? 'Nothing was changed.' : undefined
+      if (!still || past < HOUR) out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason, still })
+    } else if (restore.short) {
       const goes = restore.reached ? `The new database goes only up to ${inSentence(restore.reached, now, { seconds: true })}` : 'The new database ends before the moment you chose'
       out.push({ id: 'gap', words: 'The last restore ended early', since: restore.finishedAt, reason: `${goes}: a part of the log is missing.` })
     }
   }
   const own = list.filter(isOwn)
   const newest = own.find((b) => !isRunning(b))
-  if (newest?.status === 'failed') out.push({ id: 'backup', words: 'The last backup failed', since: newest.createdAt, reason: said(newest.statusDetail) })
+  if (newest?.status === 'failed') out.push({ id: 'backup', words: 'The last backup failed', since: newest.createdAt, reason: reasonOf(newest.statusDetail) })
   const log = recovery?.binlog
-  if (log?.enabled && log.error) out.push({ id: 'changes', words: 'Changes are not being copied', since: log.shippedAt ?? undefined, reason: said(log.error) })
+  if (log?.enabled && log.error) out.push({ id: 'changes', words: 'Changes are not being copied', since: log.shippedAt ?? undefined, reason: reasonOf(log.error) })
   const base = list.find((b) => b.kind === 'base' && !isRunning(b))
-  if (recovery?.pitr && base?.status === 'failed') out.push({ id: 'base', words: 'The last full copy failed', since: base.createdAt, reason: said(base.statusDetail) })
+  if (recovery?.pitr && base?.status === 'failed') out.push({ id: 'base', words: 'The last full copy failed', since: base.createdAt, reason: reasonOf(base.statusDetail) })
   const test = drills?.find((d) => d.status !== 'running')
-  if (test?.status === 'failed') out.push({ id: 'test', words: 'The last test restore failed', since: test.finishedAt ?? test.startedAt, reason: said(test.detail) })
+  if (test?.status === 'failed') out.push({ id: 'test', words: 'The last test restore failed', since: test.finishedAt ?? test.startedAt, reason: reasonOf(test.detail) })
   if (recovery?.offsite) {
     const wal = recovery.walShipping
     const good = own.find((b) => b.status === 'succeeded')
     if (good?.offsiteStatus === 'failed') {
       const copied = own.find((b) => b.offsiteStatus === 'uploaded')
-      out.push({ id: 'copy', words: 'Copies elsewhere are failing', since: copied?.offsiteAt ?? undefined, reason: sentence(storageReason(good.offsiteDetail)) })
+      out.push({ id: 'copy', words: 'Copies elsewhere are failing', since: copied?.offsiteAt ?? copied?.createdAt, reason: elsewhere(good.offsiteDetail) })
     } else if (wal?.lastError) {
-      out.push({ id: 'log', words: 'Changes are not copied elsewhere', since: wal.lastShippedAt ?? undefined, reason: sentence(storageReason(wal.lastError)) })
+      out.push({ id: 'log', words: 'Copies elsewhere are failing', since: wal.lastShippedAt ?? undefined, reason: elsewhere(wal.lastError) })
     }
   }
   return out
 }
+
+/** What keeps a copy from the storage elsewhere: most often the storage, else what is read here to copy it. */
+const elsewhere = (error: string) => (storageProblem(error) ? storageReason(error) : reasonOf(error))
 
 export interface Reach {
   /** The first moment of point-in-time recovery, when there is one to choose. */
@@ -125,12 +146,13 @@ export interface Reach {
 }
 
 /** From when the data can be brought back. */
-export function reach({ list, recovery, running }: Pick<Protection, 'list' | 'recovery' | 'running'>): Reach {
+export function reach({ list, recovery, running, away }: Pick<Protection, 'list' | 'recovery' | 'running' | 'away'>): Reach {
   const good = list.find((b) => isOwn(b) && b.status === 'succeeded')
   if (!recovery?.pitr || !recovery.earliest) return { good }
   const log = recovery.binlog
   // A stopped database's log is only what was copied of it; without a copy it cannot be read at all.
-  const to = running ? (log?.error ? log.shippedAt : undefined) : log ? log.latest : recovery.offsite ? recovery.walShipping?.lastShippedAt : null
+  // One on a server that does not answer has its whole log there, up to when it was last heard.
+  const to = away ? (away.since ?? null) : running ? (log?.error ? log.shippedAt : undefined) : log ? log.latest : recovery.offsite ? recovery.walShipping?.lastShippedAt : null
   if (to === null || (to && Date.parse(to) <= Date.parse(recovery.earliest))) return { good }
   return { from: recovery.earliest, to, good }
 }
@@ -172,7 +194,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
   const all = troubles(p, now)
   const can = reach(p)
   const span = anySecond(can, now)
-  const facts = [startFact(p), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
+  const facts = [awayFact(p), startFact(p), gapFact(p, can), nextFact(p, can, now), testFact(drills, config, now), whereFact(p, all)].filter((f) => f !== undefined)
 
   const doing = recovery?.restore
   if (doing && !doing.finishedAt) {
@@ -191,12 +213,15 @@ export function headline(p: Protection, now = Date.now()): Headline {
     }
   }
 
-  const [trouble, ...more] = all
+  const [trouble, ...others] = all
+  // A reason that was just given is not given again.
+  const more = others.map((t, i) => (t.reason === all[i].reason ? { ...t, reason: '' } : t))
   if (trouble) {
     return {
       tone: 'danger',
       title: trouble.words,
-      aside: troubleTime(trouble, now),
+      // What goes on failing says below since when.
+      aside: LASTING.has(trouble.id) ? undefined : troubleTime(trouble, now),
       trouble,
       facts: [stillFact(trouble, p, can, now)],
       more,
@@ -221,8 +246,8 @@ export function firstStep(trouble: Trouble['id'] | undefined, can: Reach, may: {
 /** Green while the schedule keeps up; a backup older than that waits for the next one. */
 function goodTone(good: Backup, { config, running }: Protection, now: number): Tone {
   if (!config.schedule || !running) return 'neutral'
-  const due = nextRun(config.schedule, Date.parse(good.createdAt))
-  return due === null || now < due + 2 * HOUR ? 'success' : 'warning'
+  const due = nextRun(config.schedule, new Date(good.createdAt))
+  return !due || now < due.getTime() + 2 * HOUR ? 'success' : 'warning'
 }
 
 /** What the last test restore showed; a failed one is a trouble. */
@@ -239,8 +264,11 @@ function testFact(drills: Protection['drills'], config: BackupConfig, now: numbe
 function startFact({ recovery, running, config }: Protection): Fact | undefined {
   if (!running || !recovery?.pitr || recovery.earliest || recovery.archiving === false) return undefined
   if (recovery.binlog && !config.schedule) return undefined // MySQL starts from a backup, and none is made
-  return { id: 'start', text: recovery.wholeSince ? 'Point-in-time recovery starts again: a part of the log is missing' : 'Point-in-time recovery is starting' }
+  return { id: 'start', text: recovery.wholeSince ? 'Point-in-time recovery is starting again' : 'Point-in-time recovery is starting' }
 }
+
+/** Why nothing can be done here now. */
+const awayFact = ({ away }: Protection): Fact | undefined => away && { id: 'why', text: `${away.server} does not answer` }
 
 /** Why it reaches back less far than it is set to. */
 function gapFact({ recovery }: Protection, { from }: Reach): Fact | undefined {
@@ -251,22 +279,13 @@ function gapFact({ recovery }: Protection, { from }: Reach): Fact | undefined {
 function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | undefined {
   if (from || (good && goodTone(good, p, now) === 'success')) return undefined
   if (!p.config.schedule) return good && { id: 'next', text: 'No backups are scheduled' }
+  if (p.away) return undefined
   if (!p.running) return { id: 'next', text: good ? 'The next one is made when it runs again' : 'The first one is made when it runs' }
   // A new database has its first within minutes, where point-in-time recovery needs one to start from.
   // Whether MySQL keeps the log for it is known once it was asked.
   if (!good && (startFact(p) || (p.recovery?.binlog && !p.recovery.binlog.shippedAt && !p.recovery.binlog.error))) return undefined
-  const at = nextRun(p.config.schedule, now)
-  return at === null ? undefined : { id: 'next', text: `The ${good ? 'next' : 'first'} one is made ${ahead(at, now)}` }
-}
-
-/** "at 06:17", "tomorrow at 06:17", "on 4 January at 06:17" */
-export function ahead(at: number, now: number): string {
-  const iso = new Date(at).toISOString()
-  const clock = clockTime(iso, { seconds: false })
-  const midnight = new Date(now).setHours(24, 0, 0, 0)
-  if (at < midnight) return `at ${clock}`
-  if (at < new Date(midnight).setHours(24, 0, 0, 0)) return `tomorrow at ${clock}`
-  return `on ${dayInWords(iso, now)} at ${clock}`
+  const at = nextRun(p.config.schedule, new Date(now))
+  return at && { id: 'next', text: `The ${good ? 'next' : 'first'} one is made ${ahead(at, now)}` }
 }
 
 function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fact | undefined {
@@ -275,14 +294,16 @@ function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fac
 }
 
 /** What still holds while something is wrong. */
-function stillFact(t: Trouble, { list, drills, recovery }: Protection, can: Reach, now: number): Fact {
+function stillFact(t: Trouble, { list, drills, recovery, away }: Protection, can: Reach, now: number): Fact {
+  if (away) return { id: 'still', text: `${away.server} does not answer: nothing can be restored until it does.` }
   if (t.id === 'test') {
     if (drills?.[0]?.status === 'running') return { id: 'still', text: 'Testing again…' }
     const passed = drills?.find((d) => d.status === 'succeeded')
     return { id: 'still', text: passed ? `One passed ${when(passed.finishedAt ?? passed.startedAt, now)}.` : 'None has passed yet.' }
   }
-  if (t.id === 'copy') {
-    return { id: 'still', text: list.some((b) => b.offsiteStatus === 'uploaded') ? 'This server still has every backup.' : 'The backups are on this server only.' }
+  if (t.still) return { id: 'still', text: t.still }
+  if (t.id === 'copy' || t.id === 'log') {
+    return { id: 'still', text: `No ${t.id === 'copy' ? 'backup has' : 'changes have'} reached it ${t.since ? `since ${inSentence(t.since, now)}` : 'yet'}.` }
   }
   if (t.id === 'gap') {
     // The restore had a new full copy made: replay does not pass the gap from an older one.
@@ -295,7 +316,14 @@ function stillFact(t: Trouble, { list, drills, recovery }: Protection, can: Reac
   return { id: 'still', text: 'There is no good backup yet.' }
 }
 
+/** What each engine keeps, and what that is made of. */
 const HOLDS: Record<DatabaseEngine, [string, string]> = { postgres: ['table', 'row'], mysql: ['table', 'row'], mongo: ['collection', 'document'], redis: ['database', 'key'] }
+
+/** What a test restore counted: "28 tables, 1,330 rows", "5 keys"; undefined where nothing was. */
+export function counted({ tables, rows }: Pick<RestoreDrill, 'tables' | 'rows'>, engine: DatabaseEngine = 'postgres'): string | undefined {
+  const [thing, item] = HOLDS[engine]
+  return [engine !== 'redis' && tables ? pluralize(tables, thing) : '', rows ? pluralize(rows, item) : ''].filter(Boolean).join(', ') || undefined
+}
 
 /** What an import brought, as it was counted on both sides, and what did not arrive as it was. */
 export function imported(r: ImportDBResult, engine: DatabaseEngine = 'postgres'): { held?: string; doubt?: string } {
@@ -309,4 +337,13 @@ export function imported(r: ImportDBResult, engine: DatabaseEngine = 'postgres')
     held: counted.length > 0 ? `${pluralize(counted.length, thing)}, ${pluralize(total, item)}` : undefined,
     doubt: [...doubts, ...(r.warnings ?? [])].join(' ') || undefined,
   }
+}
+
+/** How many backups the list opens with. */
+export const FIRST = 5
+
+/** How many rows that is, one more than it shows when there are others. */
+export const rowsAtFirst = (list: readonly Backup[]): number => {
+  const n = list.filter(isOwn).length
+  return n > FIRST ? FIRST + 1 : n
 }

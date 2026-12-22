@@ -11,7 +11,8 @@ import (
 
 // The move from Railway, over the API (ADR 0025).
 
-// GET /projects/{projectID}/migration
+// GET /projects/{projectID}/migration: null for a project that was not imported from Railway, which
+// is most of them, so having none is an answer and not an error.
 func (s *Server) getMigration(w http.ResponseWriter, r *http.Request) {
 	p, err := s.projectFromURL(r, routeAccess(r))
 	if err != nil {
@@ -19,7 +20,7 @@ func (s *Server) getMigration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := s.store.ProjectMigration(r.Context(), p.ID)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoMigration) {
 		s.fail(w, err)
 		return
 	}

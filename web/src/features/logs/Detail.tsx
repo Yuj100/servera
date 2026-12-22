@@ -1,5 +1,6 @@
-import { ChevronLeft, X } from 'lucide-react'
+import { Copy, Filter, FilterX, X } from 'lucide-react'
 import { useEffect, useId, type ReactNode } from 'react'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
@@ -31,12 +32,8 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
   }, [onClose])
   return (
     <aside ref={box} aria-label={label} className={cn('flex flex-col overflow-hidden', beside ? 'pane mr-4 mb-4 w-[clamp(380px,34vw,560px)] shrink-0 animate-fade-in' : 'absolute inset-0 z-10 bg-bg animate-closer')}>
-      <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3 sm:px-6')}>
-        {!beside && (
-          <IconButton label="Back" tooltip={false} onClick={onClose}>
-            <ChevronLeft className="size-5" />
-          </IconButton>
-        )}
+      <header className="flex h-14 shrink-0 items-center gap-1 pr-3 pl-5">
+        {!beside && <BackArrow onBack={onClose} />}
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold tabular-nums">{title}</h2>
         {actions}
         {beside && (
@@ -46,7 +43,7 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
         )}
       </header>
       {/* Named, so that the router does not scroll this line to where the one before it was read. */}
-      <div data-scroll-restoration-id={id} className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', beside ? 'px-5 pb-6' : 'px-5 pb-(--foot) sm:px-8')}>{children}</div>
+      <div data-scroll-restoration-id={id} className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', beside ? 'px-5 pb-6' : 'px-5 pb-(--foot)')}>{children}</div>
     </aside>
   )
 }
@@ -80,11 +77,11 @@ export function FactRow({ name, value, mono = false, filter, onFilter, more }: {
         {more}
         {filter && onFilter && (
           <>
-            <MenuItem onSelect={() => onFilter(filter)}>Show Only These</MenuItem>
-            <MenuItem onSelect={() => onFilter(`-${filter}`)}>Leave These Out</MenuItem>
+            <MenuItem icon={<Filter />} onSelect={() => onFilter(filter)}>Show Only These</MenuItem>
+            <MenuItem icon={<FilterX />} onSelect={() => onFilter(`-${filter}`)}>Leave These Out</MenuItem>
           </>
         )}
-        <MenuItem onSelect={() => void copyText(value, name)}>Copy</MenuItem>
+        <MenuItem icon={<Copy />} onSelect={() => void copyText(value, name)}>Copy</MenuItem>
       </MenuContent>
     </MenuRoot>
   )

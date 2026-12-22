@@ -3,8 +3,8 @@ import type { LinkProps } from '@tanstack/react-router'
 import { Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Unread } from '@/components/Unread'
 import { ActionRow, EmptyRow, Group } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -19,7 +19,7 @@ import { useIsProjectAdmin } from '@/lib/workspace'
 import { alertSpan, alertText, givenName, isWindowed, METRICS, metricText } from './alertWords'
 import { checkAmount, wholeNumber } from './checks'
 import { DialogForm, NumberField } from './DialogForm'
-import { FailedRow, SettingRow } from './fields'
+import { SettingRow } from './fields'
 import { useSettings } from './useSettings'
 
 /** What someone wants to be told about this service: a number, and when it is too much. */
@@ -60,7 +60,7 @@ export function Alerts() {
   if (monitors.isLoadingError)
     return (
       <Group>
-        <FailedRow title="Alerts" query={monitors} />
+        <Unread title="Alerts" error={monitors.error} onRetry={monitors.refetch} />
       </Group>
     )
   if (!data) return <SkeletonRows rows={1} />
@@ -111,24 +111,12 @@ export function Alerts() {
           </div>
         )
       })}
-      {data.monitors.length === 0 ? (
-        <EmptyRow
-          action={
-            canEdit && (
-              <Button variant="primary" size="sm" onClick={() => edit()}>
-                Add Alert
-              </Button>
-            )
-          }
-        >
-          No alerts yet
-        </EmptyRow>
+      {canEdit ? (
+        <ActionRow icon={<Plus />} onPress={() => edit()}>
+          Add Alert
+        </ActionRow>
       ) : (
-        canEdit && (
-          <ActionRow icon={<Plus />} onPress={() => edit()}>
-            Add Alert
-          </ActionRow>
-        )
+        data.monitors.length === 0 && <EmptyRow>No alerts</EmptyRow>
       )}
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title={editing ? 'Edit Alert' : 'Add Alert'}>
@@ -185,7 +173,8 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
   return (
     <DialogForm
       submit={alert ? 'Save' : 'Add'}
-      disabled={!threshold || !!check(threshold) || !!checkMinutes(minutes)}
+      disabled={!threshold}
+      wrong={!!check(threshold) || !!checkMinutes(minutes)}
       onDone={onDone}
       onSubmit={async () => {
         const input = { metric, comparison, threshold: Number(threshold), durationMinutes: Number(minutes || 5) }
@@ -211,8 +200,9 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
           ))}
         </Select>
       </Field>
-      <div className="grid grid-cols-3 items-start gap-3">
-        <Field label="Is" htmlFor="alert-comparison">
+      {/* Three beside each other have no room for a number on the narrowest phones. */}
+      <div className="grid grid-cols-2 items-start gap-3 min-[360px]:grid-cols-3">
+        <Field label="Is" htmlFor="alert-comparison" className="max-[359px]:col-span-2">
           <Select id="alert-comparison" value={comparison} onChange={(e) => setComparison(e.target.value as Monitor['comparison'])}>
             <option value="above">Above</option>
             <option value="below">Below</option>

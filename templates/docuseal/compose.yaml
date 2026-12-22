@@ -8,6 +8,7 @@ x-servera:
   category: Productivity
   website: https://www.docuseal.com
   license: AGPL-3.0
+  signIn: { userVariable: DOCUSEAL_ADMIN_EMAIL, passwordVariable: DOCUSEAL_ADMIN_PASSWORD }
   icon: { color: "#e97a42" }
 
 services:

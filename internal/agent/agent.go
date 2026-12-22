@@ -148,6 +148,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		finished: map[string]keptResult{},
 		urls:     urls,
 	}
+	a.access.keepCounts(cfg.DataDir + "/requests.json.gz")
 	tk, err := newTakeoverSvc(a)
 	if err != nil {
 		return nil, fmt.Errorf("takeover: %w", err)
@@ -161,6 +162,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 // Workloads keep running while the control plane is unreachable.
 func (a *Agent) Run(ctx context.Context) error {
 	a.runCtx = ctx
+	defer a.access.saveCounts()
 	go a.serveAsk(ctx)
 	go a.runtime.gw.idle(ctx)
 	if sock := a.edge.AccessSocket; sock != "" {

@@ -4,6 +4,7 @@ import { useCallback, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
 import { DOUBLE_CLICK } from '@/lib/motion'
+import { swallowSecond } from '@/lib/secondClick'
 
 export const MenuRoot = DM.Root
 
@@ -22,6 +23,13 @@ export function MenuTrigger({ onPointerDown, ...props }: ComponentProps<typeof D
   )
 }
 
+/** The surface and a row of a menu, also for a list that is more than one: with a field to search in. */
+export const menuSurface = 'z-50 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150'
+const rowShape = 'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none'
+/** Under a finger a row is as high as a finger. */
+const rowHeight = 'h-9 pointer-coarse:h-11'
+export const menuRow = `${rowShape} ${rowHeight}`
+
 /** The button that opened a menu. */
 const buttonOf = (menu: Element | null | undefined) => document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
 
@@ -31,6 +39,7 @@ export function MenuContent({
   alignOffset,
   side = 'bottom',
   className,
+  labelledBy,
   onCloseAutoFocus,
 }: {
   children: ReactNode
@@ -38,6 +47,8 @@ export function MenuContent({
   alignOffset?: number
   side?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
+  /** The id of its button, where that has one of its own for a label: the menu is named after it. */
+  labelledBy?: string
   /** Call preventDefault() to keep focus where it is, e.g. when an item opened a dialog. */
   onCloseAutoFocus?: (e: Event) => void
 }) {
@@ -56,18 +67,19 @@ export function MenuContent({
         side={side}
         sideOffset={6}
         collisionPadding={8}
+        {...(labelledBy && { 'aria-labelledby': labelledBy })}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus?.(e)
-          if (e.defaultPrevented) return
-          e.preventDefault()
           const button = buttonOf(e.currentTarget as HTMLElement)
+          if (e.defaultPrevented || !button) return
+          e.preventDefault()
           // A dialog that an item opened has the focus already.
-          if (button && !document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
+          if (!document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
         }}
         className={cn(
-          'min-w-48',
+          'min-w-48 max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto overscroll-contain',
           menuSurface,
-          'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
+          'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:pointer-events-none data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
           className,
         )}
       >
@@ -93,11 +105,13 @@ export function MenuItem({
   /** A second line saying what the item does, when its name alone would not. */
   hint?: string
 }) {
-  return (
+  const item = (
     <DM.Item
+      data-danger={danger || undefined}
       disabled={disabled}
       onSelect={(e) => {
         const button = buttonOf((e.currentTarget as HTMLElement).closest('[role="menu"]'))
+        swallowSecond()
         // Once the menu has let the focus go: a dialog gives it back to what had it when it opened,
         // which is to be the menu's button and not an item that is gone by then.
         setTimeout(() => {
@@ -106,8 +120,8 @@ export function MenuItem({
         })
       }}
       className={cn(
-        'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none',
-        hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-9',
+        rowShape,
+        hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : rowHeight,
         'data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
         danger ? 'text-danger [&_.menu-icon]:text-danger data-[highlighted]:bg-danger-soft' : 'text-fg',
       )}
@@ -122,6 +136,14 @@ export function MenuItem({
         children
       )}
     </DM.Item>
+  )
+  if (!danger) return item
+  // What takes something away stands below a line in every menu: it draws its own, unless there is one or nothing is above it.
+  return (
+    <>
+      <DM.Separator className="mx-2 my-1 hidden h-px bg-border [:not([role=separator],[data-danger])+&]:block" />
+      {item}
+    </>
   )
 }
 
@@ -139,9 +161,11 @@ export function MenuChoice({ value, icon, hint, disabled, children }: { value: s
     <DM.RadioItem
       value={value}
       disabled={disabled}
+      onSelect={swallowSecond}
       className={cn(
-        'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
-        hint ? 'min-h-9 py-2' : 'h-9',
+        rowShape,
+        'text-fg data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
+        hint ? 'min-h-9 py-2' : rowHeight,
       )}
     >
       {icon && <span className="flex w-4 shrink-0 items-center justify-center text-fg-muted [&>svg]:size-4">{icon}</span>}
@@ -163,7 +187,7 @@ export function MenuCheckItem({ icon, children, checked, onChange }: { icon?: Re
       checked={checked}
       onCheckedChange={onChange}
       onSelect={(e) => e.preventDefault()}
-      className="flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[highlighted]:bg-surface-3"
+      className={cn(menuRow, 'text-fg data-[highlighted]:bg-surface-3')}
     >
       {icon && <span className="flex w-4 shrink-0 items-center justify-center text-fg-muted [&>svg]:size-4">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -177,7 +201,3 @@ export function MenuCheckItem({ icon, children, checked, onChange }: { icon?: Re
 export function MenuSeparator() {
   return <DM.Separator className="mx-2 my-1 h-px bg-border" />
 }
-
-/** The surface and a row of a menu, also for a list that is more than one: with a field to find in. */
-export const menuSurface = 'z-50 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150'
-export const menuRow = 'flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none'

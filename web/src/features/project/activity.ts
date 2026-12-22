@@ -3,6 +3,7 @@ import { shortSha } from '@/lib/format'
 import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import type { ActivityEntry, ChangeSet, UUID } from '@/lib/types'
+import { reasonOf } from './cardLine'
 
 /*
  * What happened in an environment, in words (experience.md, "Health"): what was done, to which
@@ -23,7 +24,7 @@ export interface Happening {
   doing?: string
   /** Why nothing came of it: "Cancelled", "Skipped". */
   dropped?: string
-  /** What went wrong, in the server's words. */
+  /** What went wrong, in the words of the service's card. */
   problem?: string
   /** Nothing broke: the new version was held back. */
   held?: boolean
@@ -68,9 +69,8 @@ function outcome(all: Array<{ status: string; statusDetail?: string; service?: s
   const held = heldFor(failed?.statusDetail)
   if (held) return { problem: `${all.length > 1 && failed.service ? `${failed.service} was held back` : 'Held back'}: ${held}`, held: true }
   if (failed) {
-    const [first] = (failed.statusDetail ?? '').replace(/^deployment failed: /, '').split('\n')
-    const why = first.trim() || deploymentStatusInfo(failed.status).label
-    return { problem: all.length > 1 && failed.service ? `${failed.service}: ${why}` : upper(why) }
+    const why = reasonOf(failed) || deploymentStatusInfo(failed.status).label
+    return { problem: all.length > 1 && failed.service ? `${failed.service}: ${why}` : why }
   }
   const busy = all.find((d) => isInProgress(d.status))
   if (busy) return { doing: deploymentStatusInfo(busy.status).label }

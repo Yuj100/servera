@@ -26,6 +26,7 @@ import (
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/netguard"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- events ---------------------------------------------------------------------------------
@@ -66,19 +67,19 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentCrashed, "Deployments", "Crashed", "critical", "A running service stopped unexpectedly"},
 	{EventDeploymentOOMKilled, "Deployments", "Out of memory", "critical", "A replica was killed for using more memory than its limit (also sent as Crashed)"},
 	{EventDeploymentFailed, "Deployments", "Failed", "warning", "A build or deploy did not finish; the previous deployment keeps running"},
-	{EventDeploymentRestored, "Deployments", "Restored", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
+	{EventDeploymentRestored, "Deployments", "Put back", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
 	{EventDeploymentRecovered, "Deployments", "Recovered", "info", "A crashed service is healthy again"},
 	{EventDeploymentSucceeded, "Deployments", "Deployed", "info", "A new deployment is live"},
 	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began building"},
 	{EventDeploymentRemoved, "Deployments", "Stopped", "info", "Someone stopped a running deployment"},
 	{EventBackupFailed, "Backups", "Backup failed", "critical", "A scheduled or manual database backup failed"},
-	{EventDrillFailed, "Backups", "Restore drill failed", "warning", "A backup could not be restored in the weekly drill"},
+	{EventDrillFailed, "Backups", "Test restore failed", "warning", "The newest backup could not be restored in its weekly test"},
 	{EventRebuildFailed, "Databases", "Rebuild failed", "warning", "A database rebuild stopped; the database runs as before"},
 	{EventTakeover, "Databases", "Taken over", "critical", "A database's server was lost and its standby took over automatically"},
 	{EventRebuildSwitched, "Databases", "Rebuilt", "info", "A database runs on its rebuilt data, verified; the old data can be put back until it is finished"},
 	{EventCronFailed, "Deployments", "Cron run failed", "warning", "A cron job exited with an error, or could not start"},
-	{EventMonitorTriggered, "Monitors", "Triggered", "critical", "A monitor crossed its threshold"},
-	{EventMonitorResolved, "Monitors", "Resolved", "info", "A monitor is back within its threshold"},
+	{EventMonitorTriggered, "Alerts", "Alert raised", "critical", "What an alert watches crossed its limit"},
+	{EventMonitorResolved, "Alerts", "Alert cleared", "info", "What an alert watches is back within its limit"},
 }
 
 var allEvents = func() []string {
@@ -149,7 +150,11 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 			EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[typ]
 		ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
 		if detail != "" && typ != EventDeploymentSucceeded && typ != EventDeploymentStarted {
-			ev.Message += ": " + truncate(detail, 200)
+			said := detail
+			if typ == EventDeploymentFailed || typ == EventDeploymentCrashed {
+				said = words.Why(detail).String()
+			}
+			ev.Message += ": " + words.Cut(said, 200)
 		}
 		s.dispatch(ctx, ev)
 	}()
@@ -164,7 +169,7 @@ func (s *Server) emitBackupFailed(b Backup, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": b.ID, "kind": b.Kind, "trigger": b.Trigger, "detail": detail}
-		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(detail).String(), 200))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -178,7 +183,7 @@ func (s *Server) emitRebuild(typ string, rb Rebuild, message string) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s): %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(message, 300))
+		ev.Message = fmt.Sprintf("%s (%s/%s): %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(message, 300))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -201,6 +206,8 @@ type Webhook struct {
 	LastDeliveryAt *time.Time  `json:"lastDeliveryAt"`
 	CreatedAt      time.Time   `json:"createdAt"`
 	Format         string      `json:"format" enum:"servera,slack,discord"`
+	// LastProblem says LastError plainly.
+	LastProblem *channelProblem `json:"lastProblem"`
 
 	url, secret string
 	headers     map[string]string
@@ -242,7 +249,17 @@ func (s *Store) scanWebhook(r pgx.Row) (Webhook, error) {
 		return w, err
 	}
 	w.url, w.secret, w.Format = string(u), string(sec), webhookFormat(string(u))
+	w.LastProblem = w.explain(w.LastError)
 	return w, nil
+}
+
+// explain says a delivery's error plainly.
+func (w Webhook) explain(raw string) *channelProblem {
+	kind := w.Format
+	if kind == "servera" {
+		kind = "webhook"
+	}
+	return explainChannelError(kind, raw)
 }
 
 func (s *Store) ListWebhooks(ctx context.Context, projectID uuid.UUID) ([]Webhook, error) {
@@ -290,6 +307,11 @@ func (s *Store) UpdateWebhook(ctx context.Context, w Webhook, rawURL string) err
 	_, err := s.db.Exec(ctx, `UPDATE webhooks SET events=$2, enabled=$3, name=$4, headers_enc=$5, environment_ids=$6, updated_at=now() WHERE id=$1`,
 		w.ID, w.Events, w.Enabled, w.Name, s.sealHeaders(w.ID, w.headers), envIDsOrNil(w.EnvironmentIDs))
 	return err
+}
+
+// webhookChecked: what was saved had just passed a check, so it starts out as delivered.
+func (s *Store) webhookChecked(ctx context.Context, id uuid.UUID) {
+	_, _ = s.db.Exec(ctx, `UPDATE webhooks SET last_status='ok', last_error='', last_delivery_at=now() WHERE id=$1`, id)
 }
 
 func (s *Store) DeleteWebhook(ctx context.Context, id uuid.UUID) error {
@@ -362,7 +384,7 @@ func webhookFormat(raw string) string {
 func validateWebhookURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return errors.New("url must be an http(s) URL")
+		return errors.New("url must start with http:// or https://")
 	}
 	if u.User != nil {
 		return errors.New("put credentials in the path or a header-free URL, not user:password@")
@@ -441,7 +463,7 @@ func webhookBody(format string, ev *Event) []byte {
 	case "slack":
 		v = map[string]any{"text": text}
 	case "discord":
-		v = map[string]any{"content": truncate(text, 2000)}
+		v = map[string]any{"content": words.Cut(text, 2000)}
 	}
 	raw, _ := json.Marshal(v)
 	return raw
@@ -513,6 +535,11 @@ type webhookInput struct {
 	EnvironmentIDs *[]uuid.UUID       `json:"environmentIds,omitempty"`
 }
 
+// webhookChecked goes with what saves a webhook, not with the check itself.
+type webhookChecked struct {
+	Checked bool `json:"checked,omitempty" description:"These settings just passed a check, so the webhook starts out as delivered."`
+}
+
 var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
 
 // reservedHeaders are set by Servera on every delivery and cannot be replaced.
@@ -522,11 +549,13 @@ var reservedHeaders = map[string]bool{"host": true, "content-type": true, "conte
 // applyWebhookInput merges what the request changes into a webhook.
 func (s *Server) applyWebhookInput(ctx context.Context, w *Webhook, in webhookInput, projectID uuid.UUID) error {
 	if in.Name != nil {
-		name := strings.TrimSpace(*in.Name)
-		if len(name) > 80 {
-			return errors.New("name must be at most 80 characters")
+		w.Name = strings.TrimSpace(*in.Name)
+		if w.Name != "" { // it goes by its address then
+			var err error
+			if w.Name, err = givenName(w.Name, otherNameMax); err != nil {
+				return err
+			}
 		}
-		w.Name = name
 	}
 	if w.headers == nil {
 		w.headers = map[string]string{}
@@ -605,6 +634,7 @@ type createWebhookRequest struct {
 	URL string `json:"url"`
 	projectParams
 	webhookInput
+	webhookChecked
 }
 
 type createWebhookResponse struct {
@@ -643,6 +673,10 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if in.Checked {
+		s.store.webhookChecked(r.Context(), hook.ID)
+		hook, _ = s.store.GetWebhook(r.Context(), hook.ID)
+	}
 	s.audit(r, &p.ID, "webhook.create", "webhook", &hook.ID, map[string]any{"url": hook.URLHint, "events": events})
 	// The signing secret is shown once, like an API token.
 	writeJSON(w, http.StatusCreated, createWebhookResponse{Webhook: hook, Secret: secret})
@@ -664,6 +698,7 @@ type updateWebhookRequest struct {
 	URL string `json:"url,omitempty"`
 	webhookParams
 	webhookInput
+	webhookChecked
 }
 
 func (s *Server) updateWebhook(w http.ResponseWriter, r *http.Request) {
@@ -700,6 +735,9 @@ func (s *Server) updateWebhook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if in.Checked {
+		s.store.webhookChecked(r.Context(), hook.ID)
+	}
 	hook, _ = s.store.GetWebhook(r.Context(), hook.ID)
 	s.audit(r, &hook.ProjectID, "webhook.update", "webhook", &hook.ID, map[string]any{"events": hook.Events, "enabled": hook.Enabled})
 	writeJSON(w, http.StatusOK, hook)
@@ -727,9 +765,63 @@ func (s *Server) testWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := s.store.GetProject(r.Context(), hook.ProjectID)
-	ev := &Event{ID: ids.New(), Type: EventTest, Timestamp: time.Now().UTC(), projectID: p.ID, Project: &eventRef{p.ID, p.Name},
+	writeJSON(w, http.StatusOK, s.deliver(hook, s.testEvent(p)))
+}
+
+func (s *Server) testEvent(p Project) *Event {
+	return &Event{ID: ids.New(), Type: EventTest, Timestamp: time.Now().UTC(), projectID: p.ID, Project: &eventRef{p.ID, p.Name},
 		Message: fmt.Sprintf("Test notification from Servera for project %s", p.Name), URL: fmt.Sprintf("%s/projects/%s", s.publicURL(), p.ID)}
-	writeJSON(w, http.StatusOK, s.deliver(hook, ev))
+}
+
+type checkWebhookRequest struct {
+	URL       string `json:"url,omitempty" description:"Required unless webhookId is given."`
+	WebhookID string `json:"webhookId,omitempty" format:"uuid" description:"A saved webhook to check with these changes. Empty fields keep its settings."`
+	projectParams
+	webhookInput
+}
+
+// checkWebhook sends a test event with settings that are not saved yet: what a new webhook would be,
+// or an existing one with the changes from Edit, as checkChannel does for channels.
+func (s *Server) checkWebhook(w http.ResponseWriter, r *http.Request) {
+	p, err := s.projectFromURL(r, routeAccess(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var in checkWebhookRequest
+	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	hook := Webhook{secret: randomSecret()}
+	if in.WebhookID != "" {
+		id, err := uuid.Parse(in.WebhookID)
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, "invalid webhookId")
+			return
+		}
+		if hook, err = s.store.GetWebhook(r.Context(), id); err == nil && hook.ProjectID != p.ID {
+			err = ErrNotFound
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if in.URL != "" || in.WebhookID == "" {
+		if err := s.checkOutboundURL(r.Context(), in.URL); err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		hook.url, hook.Format = in.URL, webhookFormat(in.URL)
+	}
+	if err := s.applyWebhookInput(r.Context(), &hook, in.webhookInput, p.ID); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	ev := s.testEvent(p)
+	_, msg := s.postWebhook(hook, ev, webhookBody(hook.Format, ev))
+	writeJSON(w, http.StatusOK, checkChannelResponse{Error: msg, Problem: hook.explain(msg)})
 }
 
 func (s *Server) listWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
@@ -900,7 +992,10 @@ func (in monitorInput) apply(m *Monitor) error {
 		return errors.New("metric is required")
 	}
 	if name := strings.TrimSpace(in.Name); name != "" {
-		m.Name = name
+		var err error
+		if m.Name, err = givenName(name, otherNameMax); err != nil {
+			return err
+		}
 	} else if !named {
 		m.Name = monitorName(m.Metric, m.Comparison, m.Threshold)
 	}

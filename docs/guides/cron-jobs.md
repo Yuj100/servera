@@ -1,6 +1,6 @@
 # Cron jobs
 
-A service with a **cron schedule** (Settings → Deploy → Advanced → **Cron schedule**) does not stay
+A service with a **cron schedule** (Settings → Running → Advanced → **Cron schedule**) does not stay
 up: it runs its start command (or its image's own command) on the schedule, in UTC, and exits. A run
 that comes due while the last one still runs is skipped, never started over it. **Run Now** on its
 Overview runs it at once.
@@ -26,4 +26,5 @@ marked failed, as its end was never heard; the deployment's log says how it ende
 A failed run sends the **Cron run failed** alert (`cron.failed`) to the notification channels and
 webhooks that receive failed deployments ([alerts](alerts.md)).
 
-Through the API: `GET /api/v1/services/{id}/cron-runs?environment=…`, with `limit` for the newest few.
+Through the API: `cronSchedule` in the request that creates a service makes it a cron job from the start,
+and `GET /api/v1/services/{id}/cron-runs?environment=…` lists its runs, with `limit` for the newest few.

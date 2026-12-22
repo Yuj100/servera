@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Push webhooks on GitLab, Gitea and Forgejo repositories (ADR 0044). Servera makes one on each
@@ -395,9 +396,5 @@ func hookFailure(repo string, err error) string {
 		// GitLab refuses an address on its own network unless its administrator allows it.
 		return "the server refused the webhook's address; a self-managed GitLab allows local addresses in Admin → Settings → Network → Outbound requests"
 	}
-	msg := err.Error()
-	if len(msg) > 160 {
-		msg = msg[:160] + "…"
-	}
-	return msg
+	return words.Cut(err.Error(), 160)
 }

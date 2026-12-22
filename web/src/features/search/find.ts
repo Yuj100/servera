@@ -1,5 +1,6 @@
 // What Search finds. Nothing here draws or fetches, so all of it can be tested.
 import { domainHref, openHost, primaryDomain } from '@/lib/domainState'
+import { fold } from '@/lib/fold'
 import { GUIDES } from '@/lib/guides'
 import { pendingChanges } from '@/lib/pending'
 import { SETTINGS_PANES, servicePlaces, volumePlaces, type Place, type ProjectPane, type ServiceTab, type SettingsPane } from '@/lib/places'
@@ -10,8 +11,8 @@ import type { ThemePreference } from '@/lib/theme'
 import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig } from '@/lib/types'
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
-import { CALLED, fit, fold, hasWord, rank, typedWords } from './rank'
-import { FIRST_WORDS, INSTALLATION, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
+import { CALLED, fit, hasWord, rank, typedWords } from './rank'
+import { FIRST_WORDS, INSTALLATION, mayDo, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 
 /** How near a line is when two fit what is typed just as well: what is open, what is around it, then the whole installation. */
@@ -128,7 +129,7 @@ function things(w: World) {
         words: `${words} ${called(kind) ?? ''}`,
         ...place,
         of: [p.name],
-        icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo } as SourceConfig) },
+        icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig) },
         href: projectAddress(p.id, { env, service: s.id }),
         near: THING + (s.id === w.serviceId ? 0 : open ? 62 + last / 12 : last),
       })
@@ -172,8 +173,7 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   return [
     ...placesOf(
       s.kind.kind,
-      // Variables hold secrets: whoever only looks does not see them.
-      servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code').filter((p) => p.id !== 'variables' || !s.look),
+      servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code', !s.look),
       of,
       (tab) => projectAddress(projectId, { env, service, tab }),
     ),
@@ -204,7 +204,7 @@ function volumeParts(w: World): Line[] {
   const of = { id: `volume:${volume.id}`, where: volume.name, of: [volume.name], near: HERE }
   const href = (tab?: ServiceTab) => projectAddress(w.projectId!, { env: w.env, volume: volume.id, tab })
   const set = (tab: ServiceTab) => (e: Entry) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href(tab) })
-  return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
+  return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...(ofDatabase ? [] : [...VOLUME.map(set('settings')), ...VOLUME_BACKUPS.map(set('backups'))])]
 }
 
 function projectParts(p: Host, far: boolean, w: World): Line[] {
@@ -212,15 +212,15 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
   const line = (e: Entry, glyph: Glyph, path: string, near = p.near): Line =>
     part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, of: [p.name], icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
   const { map, logs, health, settings } = PROJECT_PLACES
-  const looks = roleIn(w.projects.find((x) => x.id === p.id), w) === 'viewer'
-  const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || !looks)
+  const role = roleIn(w.projects.find((x) => x.id === p.id), w)
+  const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || role !== 'viewer')
   return [
     line(map, 'map', '', p.near + PLACE),
     line(logs, 'logs', '/logs', p.near + PLACE),
     line(health, 'health', '/health', p.near + PLACE),
     line(settings, 'settings', '/settings/general', p.near + PLACE - 1),
     // Its own name comes before that of a service nobody named.
-    ...panes.flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
+    ...panes.flatMap((pane) => PROJECT[pane].filter((e) => mayDo(e, { role })).map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
   ]
 }
 
@@ -296,7 +296,7 @@ function paneLines(pane: SettingsPane, w: World): Line[] {
   const near = EVERYWHERE + (w.path === href ? 0 : seen(w, 'pane', pane) / 10)
   return [
     { ...itself, id: `pane:${pane}`, where: 'Settings', icon: { glyph: 'settings' }, href, near: near + PLACE - 1 },
-    ...inIt.map((e) => part({ ...e, id: `pane:${pane}:${e.name}`, where: itself.name, within: 'Settings', icon: { glyph: 'settings' }, href, near })),
+    ...inIt.filter((e) => mayDo(e, w)).map((e) => part({ ...e, id: `pane:${pane}:${e.name}`, where: itself.name, within: 'Settings', icon: { glyph: 'settings' }, href, near })),
   ]
 }
 
@@ -307,6 +307,7 @@ const DOING_WORDS: Record<ServiceAction['id'], string> = {
   redeploy: 'deploy restart again rebuild',
   run: 'cron job trigger execute',
   wake: 'start sleeping',
+  cancel: 'stop abort build',
   terminal: 'shell ssh console bash exec command line',
   stop: 'pause shut down turn off',
   delete: 'remove destroy',

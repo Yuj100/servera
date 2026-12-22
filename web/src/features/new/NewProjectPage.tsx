@@ -1,6 +1,7 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Page } from '@/components/Page'
+import { atEdge, BackArrow } from '@/components/ui/BackArrow'
 import { Add } from '@/features/add/Add'
 import { endTrip } from '@/features/add/trip'
 
@@ -16,9 +17,12 @@ export function NewProjectPage() {
     else void navigate({ to: '/new', search: {}, replace: true })
   }, [github, navigate])
   return (
-    <Page width="wide">
-      <h1 className="sr-only">New Project</h1>
-      <Add page trip={trip} onLeave={() => void navigate({ to: '/' })} className="pane mx-auto rounded-dialog mt-[4vh] max-w-[640px] [--room:calc(100dvh-14rem)]" />
-    </Page>
+    <div className="relative h-full">
+      <Page width="wide">
+        <h1 className="sr-only">New Project</h1>
+        <Add page trip={trip} onLeave={() => void navigate({ to: '/' })} className="pane mx-auto rounded-dialog mt-[4vh] max-w-[640px] [--room:calc(100dvh-14rem)]" />
+      </Page>
+      <BackArrow to={{ to: '/' }} className={atEdge} />
+    </div>
   )
 }

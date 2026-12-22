@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { CopyField } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
-import { ErrorDetails } from '@/components/ui/ErrorDetails'
+import { DoneButton } from '@/components/ui/DoneButton'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
+import { useCopy } from '@/lib/clipboard'
 import { keys } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
 import type { Role, Workspace } from '@/lib/types'
 import { rolesFor } from './people'
 
@@ -43,33 +44,39 @@ export function InviteDialog({
         description={
           sent && (
             <>
-              {sent.emailed && 'Emailed again. '}It works for 7 days, and only for <span className="break-words">{sent.invite.email}</span>.
+              {sent.emailed && 'Emailed again. '}
+              {/* The reason stands where the way out of it does. */}
+              {sent.emailError && <span className="text-warning">{sentence(sent.emailError)}. Send the link yourself. </span>}
+              It works for 7 days, and only for <span className="break-words">{sent.invite.email}</span>.
             </>
           )
         }
       >
         <DialogStep step={sent ? 'link' : 'form'}>
           {sent ? (
-            <>
-              <CopyField value={`${window.location.origin}/invite/${sent.token}`} label="Copy invitation link" />
-              {sent.emailError && (
-                <div className="mt-3 flex flex-col gap-2">
-                  <p className="text-caption text-warning">It could not be emailed. Send this link yourself.</p>
-                  <ErrorDetails text={sent.emailError} />
-                </div>
-              )}
-              <DialogFooter>
-                <Button variant="primary" onClick={close}>
-                  Done
-                </Button>
-              </DialogFooter>
-            </>
+            <Link url={`${window.location.origin}/invite/${sent.token}`} onDone={close} />
           ) : (
             <InviteForm workspace={workspace} onCancel={close} onSent={(s) => (s.emailed ? onClose(s) : setSent(s))} />
           )}
         </DialogStep>
       </DialogContent>
     </DialogRoot>
+  )
+}
+
+/** The link, and to copy it as the thing to do here: nobody else will pass it on. */
+function Link({ url, onDone }: { url: string; onDone: () => void }) {
+  const { copied, copy } = useCopy(url)
+  return (
+    <>
+      <Input readOnly aria-label="Invitation link" value={url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-ellipsis" />
+      <DialogFooter>
+        <Button onClick={onDone}>Done</Button>
+        <DoneButton variant="primary" done={copied} doneLabel="Copied" onClick={copy}>
+          Copy Link
+        </DoneButton>
+      </DialogFooter>
+    </>
   )
 }
 

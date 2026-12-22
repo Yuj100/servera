@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -14,6 +14,7 @@ import { serves } from '@/lib/status'
 import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
+import { Joints } from '../database/Joints'
 import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
 
@@ -91,9 +92,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
         return <RunRow key={r.id} run={r} now={now} fresh={fresh} mine={r.trigger === 'manual' && r.triggeredBy === me} />
       })}
       {data.runs.length > FIRST && !older.data && (
-        <ActionRow icon={<span className="size-2" />} onPress={() => setAll(true)} disabled={older.isFetching}>
-          Show Older
-        </ActionRow>
+        <ShowMore older onPress={() => setAll(true)} busy={older.isFetching} />
       )}
     </Group>
   )
@@ -115,7 +114,7 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
       <Row
         lead={running ? <Dot tone="warning" className="animate-pulse-dot" /> : failed ? <Dot tone="danger" /> : <span className="size-2" />}
         title={title}
-        note={note}
+        note={note && <Joints text={note} at={/(?<=[._/:-])/} />}
         tone={failed ? 'danger' : undefined}
         value={
           running ? (

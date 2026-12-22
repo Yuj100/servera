@@ -686,7 +686,7 @@ func (s *Server) commitMove(ctx context.Context, moveID, how string) error {
 		prev := &domainsPrev{Panel: from.Panel, Base: from.Base, MovedAt: time.Now().UTC()}
 		if m.Base != from.Base {
 			if _, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
-				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
+				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL, reached_at=NULL
 				WHERE previous_hostname IS NULL AND `+underBase(1), from.Base, m.Base); err != nil {
 				return nameClash(err)
 			}
@@ -752,14 +752,14 @@ func (s *Server) moveBack(ctx context.Context, to string) error {
 		prev := &domainsPrev{Panel: now.Panel, Base: now.Base, MovedAt: time.Now().UTC()}
 		if back.Base != now.Base {
 			// Renamed by the move: swapped back.
-			if _, err := tx.Exec(ctx, `UPDATE domains SET hostname=previous_hostname, previous_hostname=hostname, dns_checked_at=NULL
+			if _, err := tx.Exec(ctx, `UPDATE domains SET hostname=previous_hostname, previous_hostname=hostname, dns_checked_at=NULL, reached_at=NULL
 				WHERE previous_hostname IS NOT NULL`); err != nil {
 				return nameClash(err)
 			}
 			// Made since the move (generated or not): under the new apps domain with no previous
 			// name, and not one that was there before.
 			if _, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
-				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
+				hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL, reached_at=NULL
 				WHERE previous_hostname IS NULL AND `+underBase(1)+` AND NOT (id::text = ANY(COALESCE($3::text[], '{}')))`,
 				now.Base, back.Base, cur.Previous.KeptHere); err != nil {
 				return nameClash(err)
@@ -816,7 +816,7 @@ func sweepIn(ctx context.Context, tx pgx.Tx, cur domainsSetting) (int64, error) 
 		return 0, nil
 	}
 	tag, err := tx.Exec(ctx, `UPDATE domains SET previous_hostname=hostname,
-		hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL
+		hostname=left(hostname, length(hostname)-length($1)) || $2, dns_checked_at=NULL, reached_at=NULL
 		WHERE previous_hostname IS NULL AND `+underBase(1)+` AND NOT (id::text = ANY(COALESCE($3::text[], '{}')))`,
 		p.Base, cur.Base, p.KeptThere)
 	if err != nil {

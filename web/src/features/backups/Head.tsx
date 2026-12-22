@@ -1,13 +1,10 @@
 import { Ellipsis } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Tone } from '@/components/Pane'
+import { StateLine } from '@/components/StateLine'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { cn } from '@/lib/cn'
 import type { Headline } from './words'
-
-const dot: Record<Tone, string> = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', neutral: 'bg-fg-subtle', change: 'bg-change' }
 
 /**
  * From when the data can be brought back, or what stands in the way of it, with the one thing to do
@@ -39,21 +36,16 @@ export function Head({ says, likely, onTests, action, menu }: { says: Headline |
 function Says({ h, onTests }: { h: Headline; onTests?: () => void }) {
   return (
     <>
-      <h1 className="flex items-start gap-3.5 text-heading leading-tight font-semibold tracking-[-0.025em]" aria-live="polite">
-        <span aria-hidden className={cn('mt-[11.5px] size-3 shrink-0 rounded-full', dot[h.tone], h.busy && 'animate-pulse-dot')} />
-        <span className="min-w-0 text-balance">
-          {h.title}
-          {h.aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{h.aside}</span>}
-        </span>
-      </h1>
+      <StateLine tone={h.tone} busy={h.busy} aside={h.aside}>
+        <span role="status">{h.title}</span>
+      </StateLine>
       {(h.trouble || h.facts.length > 0) && (
         <div className="mt-1.5 flex flex-col gap-1.5 pl-[26px] text-body leading-relaxed sm:col-span-2">
-          {h.trouble && <p className="break-words whitespace-pre-line text-danger">{h.trouble.reason || 'The server gave no reason.'}</p>}
+          {h.trouble && <p className="break-words whitespace-pre-line text-danger">{h.trouble.reason}</p>}
           {h.facts.length > 0 && (
             <p className="text-fg-muted max-sm:flex max-sm:flex-col">
               {h.facts.map((f, i) => (
                 <span key={f.id}>
-                  {i > 0 && <span className="px-1.5 text-fg-subtle max-sm:hidden"> · </span>}
                   {f.id === 'test' ? (
                     <button type="button" onClick={onTests} className="rounded-xs text-left transition-colors hover:text-fg">
                       {f.text}
@@ -61,6 +53,7 @@ function Says({ h, onTests }: { h: Headline; onTests?: () => void }) {
                   ) : (
                     f.text
                   )}
+                  {i < h.facts.length - 1 && <span className="px-1.5 text-fg-subtle max-sm:hidden"> · </span>}
                 </span>
               ))}
             </p>

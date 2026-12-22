@@ -3,8 +3,8 @@
  */
 import { parseDotenv, toDotenv, type ParsedEnv } from '@/lib/dotenv'
 import { pluralize } from '@/lib/format'
-import { missing, referenceCandidates, refPath, repair, scopeService, splitReferences, type Reference } from '@/lib/references'
-import type { References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
+import { alike, missing, referenceCandidates, refPath, repair, scopeService, splitReferences, type Reference } from '@/lib/references'
+import type { Deleted, References, Variable, VariableChange, VariablesPatch } from '@/lib/types'
 
 export interface VariableList {
   variables: Variable[]
@@ -234,7 +234,11 @@ export interface Problem {
   fix?: { path: string; value: string }
   /** Where the reference stands in the value, to choose another in its place. */
   at?: [number, number]
+  /** The service it leads to was deleted: with that put back, nothing is wrong. */
+  gone?: Gone
 }
+
+type Gone = Pick<Deleted, 'id' | 'name'>
 
 type Warning = { kind: 'service' | 'variable' | 'circle'; scope: string; key: string } | { kind: 'deep' }
 
@@ -259,7 +263,7 @@ function brokenText(refs: References, r: Reference, what: 'service' | 'variable'
  * What is wrong with each variable, by name, with what mends it; and what the server says about none
  * of them in particular: a reference that is broken further on, or in a sealed value.
  */
-export function problems(list: VariableList, refs: References, selfId?: string): { rows: Record<string, Problem>; rest: string[] } {
+export function problems(list: VariableList, refs: References, selfId?: string, deleted: Gone[] = []): { rows: Record<string, Problem>; rest: string[] } {
   const rows: Record<string, Problem> = {}
   const self = refs.services.find((s) => s.id === selfId)
   // The server has them in no order, another one each time.
@@ -280,6 +284,12 @@ export function problems(list: VariableList, refs: References, selfId?: string):
       const [start, end] = [part.at, part.at + part.text.length]
       const what = missing(refs, selfId, part.ref)
       if (!what || !confirmed(part.ref, what) || rows[v.key]) continue
+      const gone = what === 'service' && goneOf(deleted, part.ref.scope)
+      if (gone) {
+        // Never another service in its place: that one's database may be another app's.
+        rows[v.key] = { text: goneText(gone), gone, at: [start, end] }
+        continue
+      }
       const path = repair(refs, referenceCandidates(refs, selfId, v.key), part.ref)
       rows[v.key] = {
         text: brokenText(refs, part.ref, what),
@@ -305,14 +315,21 @@ export function problems(list: VariableList, refs: References, selfId?: string):
       }
       if (here) continue
     }
-    const line = restText(read, w)
+    const line = restText(read, w, deleted)
     if (!rest.includes(line)) rest.push(line)
   }
   return { rows, rest }
 }
 
-function restText(read: Warning | null, w: string): string {
+/** The deleted service a reference calls by its name. */
+const goneOf = (deleted: Gone[], scope: string) => deleted.find((d) => alike(d.name, scope) === 1)
+
+const goneText = (d: Gone) => `${d.name} was deleted`
+
+function restText(read: Warning | null, w: string, deleted: Gone[]): string {
   if (!read) return w
+  const gone = read.kind === 'service' && goneOf(deleted, read.scope)
+  if (gone) return goneText(gone)
   switch (read.kind) {
     case 'service':
       return `A value leads to a service called ${read.scope}, which does not exist`

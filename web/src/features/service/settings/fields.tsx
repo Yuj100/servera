@@ -1,7 +1,6 @@
 import { ChevronDown, Ellipsis, Minus, Plus } from 'lucide-react'
 import { Children, useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type HTMLInputTypeAttribute, type KeyboardEvent, type ReactNode } from 'react'
 import { Dot, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { FieldButton } from '@/components/ui/FieldButton'
@@ -30,7 +29,7 @@ import { useSave, useSettings, useWaiting } from './useSettings'
  */
 
 /** Where an address can lead (?target=): what it holds comes into view and lights up once. */
-export function Anchor({ id, children }: { id: string; children: ReactNode }) {
+export function Anchor({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
   const { target, onShown } = useSettings()
   const ref = useRef<HTMLDivElement>(null)
   const [lit, light] = useFlash(1400)
@@ -41,7 +40,7 @@ export function Anchor({ id, children }: { id: string; children: ReactNode }) {
     onShown()
   }, [target, id, light, onShown])
   return (
-    <div ref={ref} className={cn('transition-colors duration-travel', lit && 'bg-surface-2')}>
+    <div ref={ref} className={cn('transition-colors duration-travel', lit && 'bg-surface-2', className)}>
       {children}
     </div>
   )
@@ -102,7 +101,8 @@ export function SettingRow({
           </span>
         }
         className={cn(
-          wide && 'py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
+          // Where there is not room for both, the field gives way and not its name.
+          wide && 'sm:[&>span:first-child]:min-w-min sm:[&>span:last-child]:min-w-0 sm:[&>span:last-child]:shrink py-1.5! max-sm:gap-y-1.5! max-sm:pt-2.5! max-sm:pb-3! max-sm:[&>span:last-child]:w-full',
           // Level with the first line of the field, or of the text where there is none.
           tall && (htmlFor ? 'sm:items-start sm:[&>span:first-child]:pt-2.5' : 'sm:items-baseline sm:py-4!'),
           className,
@@ -114,19 +114,6 @@ export function SettingRow({
         </p>
       )}
     </Anchor>
-  )
-}
-
-/** What a pane could not read, why, and a way to ask again. */
-export function FailedRow({ title, query }: { title: string; query: { error: Error | null; refetch: () => unknown } }) {
-  return (
-    <div role="alert">
-      <Row title={title} note={errorMessage(query.error)} tone="danger">
-        <Button size="sm" onClick={() => void query.refetch()}>
-          Try Again
-        </Button>
-      </Row>
-    </div>
   )
 }
 
@@ -441,7 +428,7 @@ export function NumberRow({
 }
 
 /** A setting that is on or off. */
-export function SwitchRow({ path, title, hint, locked, note, tone }: { path: SwitchPath; title?: string; hint?: string; locked?: boolean; note?: ReactNode; tone?: 'warning' }) {
+export function SwitchRow({ path, title, hint }: { path: SwitchPath; title?: string; hint?: string }) {
   const { config, canEdit } = useSettings()
   const save = useSave()
   const name = title ?? settingLabel(path)
@@ -453,11 +440,9 @@ export function SwitchRow({ path, title, hint, locked, note, tone }: { path: Swi
       hint={hint}
       waiting={useWaiting([path])}
       problem={save.error ? errorMessage(save.error) : undefined}
-      note={note}
-      tone={tone}
-      value={!canEdit || locked ? (on ? 'On' : 'Off') : undefined}
+      value={canEdit ? undefined : on ? 'On' : 'Off'}
     >
-      {canEdit && !locked && <Switch label={name} checked={on} onChange={(next) => save.mutate((c) => withValue(c, path, next as never))} />}
+      {canEdit && <Switch label={name} checked={on} onChange={(next) => save.mutate((c) => withValue(c, path, next as never))} />}
     </SettingRow>
   )
 }
@@ -479,7 +464,6 @@ export function ChoiceRow<T extends string>({
   options,
   placeholder,
   onPick,
-  locked,
   ...row
 }: Omit<ComponentProps<typeof SettingRow>, 'title' | 'value' | 'children' | 'wide' | 'htmlFor'> & {
   title: string
@@ -490,13 +474,12 @@ export function ChoiceRow<T extends string>({
   /** Stands for a value that is none of the options. */
   placeholder?: string
   onPick: (v: T) => void
-  locked?: boolean
 }) {
   const { canEdit } = useSettings()
   const field = useId()
   const now = options.find((o) => o.value === value)
   const says = shown || now?.label || placeholder
-  if (!canEdit || locked) return <SettingRow title={title} value={says} {...row} />
+  if (!canEdit) return <SettingRow title={title} value={says} {...row} />
   return (
     <SettingRow title={title} htmlFor={field} wide {...row}>
       <Column>
@@ -506,7 +489,7 @@ export function ChoiceRow<T extends string>({
               {says}
             </FieldButton>
           </MenuTrigger>
-          <MenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width)">
+          <MenuContent align="start" labelledBy={field} className="w-(--radix-dropdown-menu-trigger-width)">
             <MenuChoices value={value} onChange={(v) => v !== value && onPick(v)}>
               {options.map((o) => (
                 <MenuChoice key={o.value} value={o.value} icon={o.icon} hint={o.hint} disabled={o.disabled}>

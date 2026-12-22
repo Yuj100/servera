@@ -1,12 +1,12 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, ExternalLink, RefreshCw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, Trash2 } from 'lucide-react'
+import { LeaveIcon } from '@/components/ui/acts'
+import { useState, type ReactNode } from 'react'
 import { useWindowActions } from '@/app/windowActions'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
+import { EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { Done } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -15,20 +15,20 @@ import { errorMessage } from '@/lib/api'
 import { useDialog } from '@/lib/dialog'
 import { shortSha } from '@/lib/format'
 import { repoLabel } from '@/lib/github'
-import { useFlash } from '@/lib/motion'
 import { useIsAdmin } from '@/lib/queries'
 import type { Environment, GitHubStatus, ProjectPreviews, PullRequestPreview, UUID } from '@/lib/types'
-import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { useIsProjectAdmin } from '@/lib/workspace'
 import { PreviewSettingsDialog } from './PreviewSettingsDialog'
-import { askLine, everyMinutes, factsOf, inOrder, list, missingFor, missingLine, seedProblem, stateWord, viewLabel, withoutApp, type Missing } from './previews'
-import { useApprovePreview, useSetPreviews, useSyncPreviews } from './usePreviews'
+import { askLine, factsOf, inOrder, list, missingFor, missingLine, seedProblem, stateWord, viewLabel, withoutApp, type Missing } from './previews'
+import { useApprovePreview, useSetPreviews } from './usePreviews'
 
 const FIRST = 8
 const TITLE = 'Pull request previews'
 
 /**
  * An environment for each open pull request (ADR 0041), on GitHub, GitLab, Gitea and Forgejo (ADR
- * 0045): the switch, what they are copies of, and the pull requests there are.
+ * 0045): the switch, what they are copies of, and the pull requests there are. `children` is
+ * the other switch, before the rows that a preview brings.
  */
 export function PreviewsGroup({
   projectId,
@@ -36,6 +36,7 @@ export function PreviewsGroup({
   previews,
   github,
   onDelete,
+  children,
 }: {
   projectId: UUID
   /** The environments one can be a copy of. */
@@ -43,13 +44,11 @@ export function PreviewsGroup({
   previews: UseQueryResult<ProjectPreviews>
   github: UseQueryResult<GitHubStatus>
   onDelete: (environmentId: UUID) => void
+  children?: ReactNode
 }) {
   const admin = useIsProjectAdmin(projectId)
-  const deploys = useCanDeploy(projectId)
   const installs = useIsAdmin()
   const set = useSetPreviews(projectId)
-  const sync = useSyncPreviews(projectId)
-  const [checked, flashChecked] = useFlash(2400)
   const turningOff = useDialog()
   const changing = useDialog()
 
@@ -62,6 +61,7 @@ export function PreviewsGroup({
             Try Again
           </Button>
         </Row>
+        {children}
       </Group>
     )
   // The row stands from the start; what it can do comes with the answers.
@@ -69,6 +69,7 @@ export function PreviewsGroup({
     return (
       <Group>
         <Row title={TITLE} />
+        {children}
       </Group>
     )
 
@@ -78,24 +79,13 @@ export function PreviewsGroup({
   const live = d.previews.filter((p) => p.environmentId).length
   const gone = d.databases.filter((db) => db.seed?.missing).map((db) => db.name)
   const withData = d.databases.some((db) => db.seed && !db.seed.missing)
-  const minutes = everyMinutes(d)
   return (
     <Group>
       <Row
         title={TITLE}
         note={missing && (admin || on) && `${missingLine(missing)}${missing.what === 'source' && !installs ? '. An administrator of this Servera can change that.' : ''}`}
         tone={on ? 'warning' : undefined}
-        value={sync.isPending ? 'Checking…' : checked && on ? <Done>Checked</Done> : !admin ? (on ? 'On' : 'Off') : undefined}
-        menuLabel="More for previews"
-        menu={
-          on &&
-          !missing &&
-          deploys && (
-            <MenuItem icon={<RefreshCw />} hint={minutes === 1 ? 'By itself, every minute' : 'By itself, every five minutes'} onSelect={() => sync.mutate(undefined, { onSuccess: flashChecked })}>
-              Check Now
-            </MenuItem>
-          )
-        }
+        value={admin ? undefined : on ? 'On' : 'Off'}
       >
         {admin && (
           <>
@@ -111,6 +101,7 @@ export function PreviewsGroup({
           </>
         )}
       </Row>
+      {children}
       {on && !missing && (
         <>
           <Row
@@ -235,7 +226,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
               menu={
                 <>
                   <MenuFacts>{factsOf(p)}</MenuFacts>
-                  <MenuItem icon={<ExternalLink />} onSelect={() => window.open(p.url, '_blank', 'noopener,noreferrer')}>
+                  <MenuItem icon={<LeaveIcon />} onSelect={() => window.open(p.url, '_blank', 'noopener,noreferrer')}>
                     {viewLabel(p.repo)}
                   </MenuItem>
                   {admin && p.environmentId && (
@@ -261,13 +252,11 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
           </div>
         )
       })}
-      {shown.length < rows.length && (
-        <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>
-      )}
+      <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />
       <ConfirmDialog
         open={approving.open}
         onOpenChange={(o) => !o && approving.close()}
-        title={p?.state === 'approval' ? `Run the New Commit of #${p.number}?` : `Run #${p?.number} From ${p?.author ? `${p.author}'s` : 'a'} Fork?`}
+        title={p?.state === 'approval' ? `Run the New Commit of #${p.number}?` : `Run #${p?.number} from ${p?.author ? `${p.author}'s` : 'a'} Fork?`}
         description={`Commit ${shortSha(p?.headSha)} runs with a copy of the variables of ${d.base?.name}, except sealed ones. The next commit asks again.`}
         confirmLabel="Run"
         loading={approve.isPending}
@@ -277,7 +266,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
         {p && (
           <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-body font-medium hover:underline">
             Read the Changes
-            <ExternalLink className="size-3.5 text-fg-muted" aria-hidden />
+            <LeaveIcon className="size-3.5 text-fg-muted" aria-hidden />
           </a>
         )}
       </ConfirmDialog>

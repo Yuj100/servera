@@ -43,8 +43,10 @@ type Invite struct {
 	InvitedBy   string    `json:"invitedBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	ExpiresAt   time.Time `json:"expiresAt"`
-	state       string    // pending, accepted, revoked or expired
-	workspace   string    // the workspace's name, for the invitation page
+	// NotMailed: its email could not be sent, so the person has it only if somebody passed the link on.
+	NotMailed bool   `json:"notMailed,omitempty"`
+	state     string // pending, accepted, revoked or expired
+	workspace string // the workspace's name, for the invitation page
 }
 
 // ---- store ----------------------------------------------------------------------------------
@@ -67,13 +69,13 @@ func (s *Store) ListMembers(ctx context.Context, workspaceID uuid.UUID) ([]Membe
 	})
 }
 
-const inviteCols = `i.id,i.workspace_id,i.email,i.role,coalesce(u.name,u.email,''),i.created_at,i.expires_at,
+const inviteCols = `i.id,i.workspace_id,i.email,i.role,coalesce(u.name,u.email,''),i.created_at,i.expires_at,i.mail_failed,
 	CASE WHEN i.accepted_at IS NOT NULL THEN 'accepted' WHEN i.revoked_at IS NOT NULL THEN 'revoked'
 	     WHEN i.expires_at <= now() THEN 'expired' ELSE 'pending' END, w.name`
 
 func scanInvite(r pgx.Row) (Invite, error) {
 	var i Invite
-	err := r.Scan(&i.ID, &i.WorkspaceID, &i.Email, &i.Role, &i.InvitedBy, &i.CreatedAt, &i.ExpiresAt, &i.state, &i.workspace)
+	err := r.Scan(&i.ID, &i.WorkspaceID, &i.Email, &i.Role, &i.InvitedBy, &i.CreatedAt, &i.ExpiresAt, &i.NotMailed, &i.state, &i.workspace)
 	return i, mapErr(err)
 }
 
@@ -134,7 +136,7 @@ func claimInvite(ctx context.Context, tx pgx.Tx, inviteID, userID uuid.UUID) err
 		WHERE id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
 		RETURNING workspace_id, role`, inviteID, userID).Scan(&wsID, &role)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return conflictError{errors.New("this invitation has been used, revoked or has expired; ask for a new one")}
+		return conflictError{errors.New("this invitation has been used, withdrawn or has expired; ask for a new one")}
 	}
 	if err != nil {
 		return err
@@ -307,7 +309,10 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	emailed, mailErr := s.emailInvite(r.Context(), inv, tok)
 	out := createInviteResponse{Invite: inv, Token: tok, Emailed: emailed}
 	if mailErr != nil {
-		msg := mailErr.Error()
+		s.log.Warn("invitation not mailed", "workspace", id, "err", mailErr)
+		_, _ = s.store.db.Exec(r.Context(), `UPDATE workspace_invites SET mail_failed=true WHERE id=$1`, inv.ID)
+		out.Invite.NotMailed = true
+		msg := explainChannelError("email", mailErr.Error()).Summary
 		out.EmailError = &msg
 	}
 	writeJSON(w, http.StatusCreated, out)
@@ -503,7 +508,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if inv.state != "pending" {
-		writeError(w, http.StatusConflict, "this invitation has been used, revoked or has expired; ask for a new one")
+		writeError(w, http.StatusConflict, "this invitation has been used, withdrawn or has expired; ask for a new one")
 		return
 	}
 	// Signed in: the account must be the invited address's.
@@ -538,9 +543,12 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 {
+	if in.Name = strings.TrimSpace(in.Name); in.Name == "" {
 		writeError(w, http.StatusUnprocessableEntity, "enter your name")
+		return
+	}
+	if in.Name, err = givenName(in.Name, personNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if len(in.Password) < minPassword {

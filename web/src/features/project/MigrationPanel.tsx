@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChevronDown, ChevronRight, Ellipsis } from 'lucide-react'
+import { ArrowLeftRight, ArrowUpRight, Check, ChevronDown, ChevronRight, DatabaseZap, Ellipsis, ExternalLink } from 'lucide-react'
 import { Fragment, useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
@@ -97,24 +97,26 @@ function Steps({ projectId, environment, services, onSelect, m, env, move }: Pro
   const menu = [
     // Past a service that will not run, or data that will not copy.
     rights.switches && domains.length > 0 && steps.some((s) => s.id === 'switch' && s.state === 'later') && (
-      <MenuItem key="switch" onSelect={ask('switch')}>
+      <MenuItem key="switch" icon={<ArrowLeftRight />} onSelect={ask('switch')}>
         Switch Now…
       </MenuItem>
     ),
     rights.manages && !acting && !switched && copiedDatabases(env).length > 0 && now.id !== 'data' && (
-      <MenuItem key="copy" onSelect={ask('copy')}>
+      <MenuItem key="copy" icon={<DatabaseZap />} onSelect={ask('copy')}>
         Copy the Data Again…
       </MenuItem>
     ),
     now.id !== 'finish' && (
-      <MenuItem key="railway" onSelect={() => window.open(railway, '_blank', 'noopener')}>
+      <MenuItem key="railway" icon={<ExternalLink />} onSelect={() => window.open(railway, '_blank', 'noopener')}>
         Open on Railway
       </MenuItem>
     ),
     rights.manages && !acting && now.id !== 'finish' && (
       <Fragment key="finish">
         <MenuSeparator />
-        <MenuItem onSelect={ask('finish')}>Finish…</MenuItem>
+        <MenuItem icon={<Check />} onSelect={ask('finish')}>
+          Finish…
+        </MenuItem>
       </Fragment>
     ),
   ].filter(Boolean)
@@ -481,7 +483,7 @@ function TryFirst({ env, services }: { env: MigrationEnv; services: CanvasServic
           <ChevronDown className="-mr-1 size-3.5 text-fg-muted" aria-hidden />
         </Button>
       </MenuTrigger>
-      <MenuContent align="start" className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 overflow-y-auto">
+      <MenuContent align="start" className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))]! max-w-72">
         {here.map((s) => (
           <MenuItem key={s.id} onSelect={() => visit(s.href)}>
             <span className="min-w-0 flex-1 truncate">{s.name}</span>

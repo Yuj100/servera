@@ -7,7 +7,7 @@ one is out ([ADR 0029](../adr/0029-pinned-images-and-version-catalog.md)).
 
 ## One exact image per deployment
 
-When a deployment of an image starts, the node pulls the tag and Servera records the image's
+When a deployment of an image starts, the server pulls the tag and Servera records the image's
 digest: the deployment log says `Using image mysql:9.7, now sha256:b0007ee20ed1`, and the service's
 image setting says which digest it runs. Everything of that deployment runs exactly that image:
 its replicas on every server, restarts, a move to another server, its cron runs and pre-deploy
@@ -31,10 +31,10 @@ Every six hours Servera asks each registry what the tags in use point to now: on
 that counts against no pull limit (signed in with the workspace's credentials for a private
 registry). A tag that moved shows up:
 
-- in the service's **Settings → Source** (a database's **Settings → Database**), under its image:
+- in the service's **Settings → Source** (a database's **Settings**), under its image:
   **Newer image**, 9.7.4 → 9.7.5, with **Update**;
-- for a **database**, also as an amber "needs attention" item on its card, as it usually carries
-  security fixes.
+- for a **database**, also in amber on its card and its Overview (**A newer image is available**), as it
+  usually carries security fixes.
 
 **Update** deploys the newest image. A database restarts on it after the checks of the
 [databases guide](databases.md) (an image that cannot open the data is refused with the database left
@@ -43,7 +43,7 @@ Update moves it to the new one.
 
 ### Update automatically
 
-Turn on **Update automatically** (under the image, or a database's **Settings → Database**) to have
+Turn on **Update automatically** (under the image, or in a database's **Settings**) to have
 a newer image taken by itself inside the **Update window** under it: the days and hours you pick, in
 UTC (the dialog says when that is where you are). A window whose end is before its start runs past
 midnight ([ADR 0053](../adr/0053-automatic-image-updates.md)).
@@ -98,7 +98,7 @@ Through the API: `GET`, `POST /api/v1/workspaces/{id}/registries`, `PATCH` and `
 ## How it runs
 
 A service runs its image's own command, as its image's user, in its image's working directory, with
-Docker's 64 MB of shared memory. Settings → Deploy changes each, the last three under **Advanced**:
+Docker's 64 MB of shared memory. Settings → Running changes each, the last three under **Advanced**:
 
 - **Start command** replaces the command, run with `sh -c`.
 - **User** runs it as another user: a name or UID, with an optional `:group` (`1000:1000`,
@@ -108,8 +108,9 @@ Docker's 64 MB of shared memory. Settings → Deploy changes each, the last thre
   need more than the default for large pages; 1024 is a common choice. It counts against the
   service's memory limit.
 
-The pre-deploy command and cron runs use the same settings. On a database, changing the user or the
-working directory takes a project admin.
+The pre-deploy command and cron runs use the same settings. On a database, whatever chooses what runs
+on its data (its image or source, its commands, its user, its working directory, its schedule) takes a
+project admin, in its settings and through **Sync** alike.
 
 ## What to know
 

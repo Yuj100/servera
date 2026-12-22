@@ -16,13 +16,17 @@ import { useSettings } from './useSettings'
 export function DialogForm({
   submit = 'Save',
   disabled,
+  wrong,
   removal,
   onSubmit,
   onDone,
   children,
 }: {
   submit?: string
+  /** Nothing is filled in yet. */
   disabled?: boolean
+  /** Something in it cannot be used: its field says why when the button is pressed. */
+  wrong?: boolean
   /** Takes away what the dialog sets, at the other end: "Remove Schedule". */
   removal?: { label: string; run: () => Promise<unknown> }
   onSubmit: () => Promise<unknown>
@@ -56,6 +60,13 @@ export function DialogForm({
         // React carries the event to a form around the dialog's trigger.
         e.stopPropagation()
         if (disabled || busy) return
+        if (wrong) {
+          // A field says it once it is left, and the first that does has the keyboard again.
+          const form = e.currentTarget
+          if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+          requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus())
+          return
+        }
         remove.reset()
         send.mutate()
       }}
@@ -66,21 +77,23 @@ export function DialogForm({
           {errorMessage(error)}
         </p>
       )}
-      <DialogFooter>
-        {removal && (
-          <Button
-            variant="destructive"
-            className="mr-auto"
-            disabled={send.isPending}
-            loading={remove.isPending}
-            onClick={() => {
-              send.reset()
-              remove.mutate()
-            }}
-          >
-            {removal.label}
-          </Button>
-        )}
+      <DialogFooter
+        aside={
+          removal && (
+            <Button
+              variant="destructive"
+              disabled={send.isPending}
+              loading={remove.isPending}
+              onClick={() => {
+                send.reset()
+                remove.mutate()
+              }}
+            >
+              {removal.label}
+            </Button>
+          )
+        }
+      >
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>

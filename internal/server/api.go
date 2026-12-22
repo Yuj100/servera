@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/codebundle"
@@ -61,9 +62,9 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, errNoMigration):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This is not here any more")
 	case errors.Is(err, ErrConflict):
-		writeError(w, http.StatusConflict, "already exists")
+		writeError(w, http.StatusConflict, "Something with this name is already here")
 	case errors.Is(err, errForbidden):
 		writeError(w, http.StatusForbidden, "you do not have permission for this action")
 	case errors.Is(err, ErrNodeOffline):
@@ -79,13 +80,18 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 			writeError(w, http.StatusConflict, conflict.Error())
 			return
 		}
+		var forbidden forbiddenError
+		if errors.As(err, &forbidden) {
+			writeError(w, http.StatusForbidden, forbidden.Error())
+			return
+		}
 		var ce cfAPIError
 		if errors.As(err, &ce) {
 			writeError(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		s.log.Error("request failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		writeError(w, http.StatusInternalServerError, "Servera could not do this. Its log says why: docker logs servera-server")
 	}
 }
 
@@ -171,19 +177,20 @@ func (s *Server) serviceCtx(r *http.Request, min string, withEnv bool) (Service,
 }
 
 func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind string, targetID *uuid.UUID, data any) {
+	ctx := context.WithoutCancel(r.Context()) // what was done is written down, though the browser went away
 	var ws *uuid.UUID
 	if projectID != nil {
-		ws = s.store.projectWorkspace(r.Context(), *projectID) // a deleted project's too: who deleted it is its workspace's to know
+		ws = s.store.projectWorkspace(ctx, *projectID) // a deleted project's too: who deleted it is its workspace's to know
 	} else if targetKind == "workspace" && targetID != nil {
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
-	p := principal(r.Context())
-	s.store.Audit(r.Context(), ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
+	p := principal(ctx)
+	s.store.Audit(ctx, ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
 	if projectID == nil || ws != nil {
-		s.publishChange(r.Context(), projectID, ws, targetKind, action, targetID)
+		s.publishChange(ctx, projectID, ws, targetKind, action, targetID)
 	} else {
 		// The project is gone (deleted): no workspace to scope the event to, so no ids in it.
-		s.publishChange(r.Context(), nil, nil, targetKind, action, nil)
+		s.publishChange(ctx, nil, nil, targetKind, action, nil)
 	}
 }
 
@@ -235,16 +242,21 @@ func (s *Server) routes() http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		authenticated := r.With(s.requireAuth)
-		s.mountDeclared(r, authenticated)
-		// The streams and WebSocket are outside the document (ADR 0046).
+		s.mountDeclared(r.With(compressed), authenticated.With(compressed))
+		// The streams and WebSocket are outside the document (ADR 0046), and go as they are: a stream
+		// would hold on to its compressor for as long as it is open.
 		authenticated.Get("/changes", s.streamChanges)
 		authenticated.Get("/services/{serviceID}/logs", s.runtimeLogs)
 		authenticated.Get("/services/{serviceID}/exec", s.execWS)
 		authenticated.Get("/deployments/{deploymentID}/logs", s.deploymentLogs)
 	})
-	r.Handle("/*", s.web)
+	r.With(compressed).Handle("/*", s.web)
 	return r
 }
+
+// compressed sends JSON and the dashboard's scripts, styles and drawings with gzip to whoever takes it:
+// about a third of their size, which is what a phone waits for. No proxy in front does it for Servera.
+var compressed = middleware.Compress(5, "application/json", "text/javascript", "application/javascript", "text/css", "image/svg+xml")
 
 // form-action allows github.com besides the panel itself: creating the GitHub App is GitHub's
 // manifest flow, a form POST of the manifest to github.com. Without it the browser silently blocks
@@ -568,9 +580,9 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "a restricted token cannot create projects")
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 80 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be 1-80 characters")
+	var err error
+	if in.Name, err = givenName(in.Name, projectNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	uid := principal(r.Context()).UserID
@@ -668,7 +680,10 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Name != nil {
-		p.Name = strings.TrimSpace(*in.Name)
+		if p.Name, err = givenName(*in.Name, projectNameMax); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	if in.Description != nil {
 		p.Description = *in.Description
@@ -680,10 +695,6 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		}
 		p.GitHubBuildLogs = *in.GitHubBuildLogs
 		s.audit(r, &p.ID, "project.github_build_logs", "project", &p.ID, map[string]bool{"on": p.GitHubBuildLogs})
-	}
-	if p.Name == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name is required")
-		return
 	}
 	if err := s.store.UpdateProject(r.Context(), p.ID, p.Name, p.Description); err != nil {
 		s.fail(w, err)
@@ -807,9 +818,8 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || len(in.Name) > 60 || model.Slugify(in.Name) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name must be 1-60 characters with at least one letter or digit")
+	if in.Name, err = givenName(in.Name, environmentNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if err := s.environmentNameFree(r.Context(), p.ID, envID, in.Name); err != nil {
@@ -857,8 +867,8 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if strings.TrimSpace(in.Name) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "name is required")
+	if in.Name, err = givenName(in.Name, environmentNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if in.From != nil {
@@ -867,11 +877,11 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, strings.TrimSpace(in.Name)); err != nil {
+	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, in.Name); err != nil {
 		s.fail(w, err)
 		return
 	}
-	env, err := s.store.CreateEnvironment(r.Context(), p.ID, strings.TrimSpace(in.Name), in.From)
+	env, err := s.store.CreateEnvironment(r.Context(), p.ID, in.Name, in.From)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -910,7 +920,10 @@ type canvasService struct {
 	VariablesChanged bool                      `json:"variablesChanged" description:"Whether variables differ from those used for the latest deployment."`
 	Changes          int                       `json:"changes" description:"The number of changes waiting for the next deploy: each setting and variable, shared ones included."`
 	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
+	JustFailed       bool                      `json:"justFailed,omitempty" description:"The changes that wait are those the newest deployment failed with: deploying them as they are would fail again."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
+	// SignIn names variables and not what they hold: who may read those reads them (a viewer may not).
+	SignIn *StackSignIn `json:"signIn,omitempty" description:"The first account of an app made from a template, while its variables still hold it."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
 	// Idle: a serverless function with no instance running; its next request starts one (ADR 0067).
@@ -981,10 +994,6 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, d := range inflight {
 		depIDs = append(depIDs, d.ID)
 	}
-	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	// Attention needs every service's resolved variables, the domains' Cloudflare zones and
 	// whether Cloudflare is connected: each read once for the whole canvas.
 	resolve, err := s.envResolver(ctx, p.ID, envID)
@@ -1002,7 +1011,14 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	for _, st := range states {
 		if st.EnvironmentID == envID {
 			stateOf[st.ServiceID] = st
+			if st.State.LastFailed && st.DeploymentID != nil {
+				depIDs = append(depIDs, *st.DeploymentID)
+			}
 		}
+	}
+	hashes, err := s.store.DeploymentVarsHashes(ctx, depIDs)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	out := make([]canvasService, 0, len(svcs))
 	present := make([]Service, 0, len(svcs))
@@ -1015,6 +1031,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	}
 	asleep, _ := s.store.AsleepInstances(ctx)
 	idle := s.idleFunctions(envID)
+	var deleted map[string]GoneService // read once, and only when a variable leads nowhere
 	for _, sv := range svcs {
 		n := canvasService{Service: sv, Domains: []Domain{}, Volumes: []Volume{}, Replicas: []protocol.WorkloadStatus{}}
 		_, n.Asleep = asleep[[2]uuid.UUID{sv.ID, envID}]
@@ -1056,6 +1073,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
+						if f := n.Failed; f != nil {
+							n.JustFailed = !variablesChangedSince(vars, sv.ID, hashes[f.ID], f.CreatedAt) && len(changedSections(sv, inst.Config, f.Settings)) == 0
+						}
 					}
 				}
 				for _, ws := range s.hub.WorkloadStatuses(d.ID) {
@@ -1065,6 +1085,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 				}
 			}
 		}
+		s.deployer.sayWhyQueued(n.Deployment, n.Next)
 		for _, d := range domains {
 			if d.ServiceID == sv.ID {
 				n.Domains = append(n.Domains, d)
@@ -1076,7 +1097,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 			}
 		}
 		n.countAddedVolumes()
-		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, now: time.Now()}
+		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, noRecords: s.tlsMode("") != "acme", now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
 		if rb, ok := rebuilds[sv.ID]; ok {
@@ -1095,6 +1116,17 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 		}
 		if sv.Kind != "bucket" {
 			in.resolved, in.warnings = resolve(sv.ID, nil)
+			if len(n.Domains) > 0 {
+				n.SignIn = firstSignIn(sv.Icon, in.resolved)
+			}
+		}
+		if len(in.warnings) > 0 {
+			if deleted == nil {
+				if deleted, err = s.store.deletedServices(ctx, p.ID); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+			in.deleted = deleted
 		}
 		n.Attention = serviceAttention(in)
 		if n.Attention == nil {
@@ -1120,6 +1152,8 @@ type createServiceRequest struct {
 	// A function's first files (source.type code, ADR 0067): these, or the runtime's starter.
 	Files   []codebundle.File `json:"files,omitempty"`
 	Starter string            `json:"starter,omitempty" enum:"http,webhook,cron," description:"Without files, the runtime's starter to begin from: http (the default), webhook or cron."`
+	// CronSchedule comes with the service, not after it: one that exists without it would run all the time.
+	CronSchedule string `json:"cronSchedule,omitempty" description:"An app or a function that runs on this schedule (UTC, cron's five fields) instead of all the time."`
 	// NodeID: the server it runs on from its first deployment, instead of the one placement picks
 	// (ADR 0091); a server behind a router (a Mac, ADR 0088) takes work only this way or by a move.
 	NodeID *uuid.UUID `json:"nodeId,omitempty" description:"The server it runs on from the start (GET /nodes), instead of the one Servera picks. It stays there, as after a move."`
@@ -1172,7 +1206,7 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, err)
 				return
 			}
-			if in.Starter != "cron" && ns.Config.Source.Mode != model.FunctionModeWorker {
+			if in.Starter != "cron" && in.CronSchedule == "" && ns.Config.Source.Mode != model.FunctionModeWorker {
 				// A new function that answers requests is serverless: none of it runs until called
 				// (ADR 0067).
 				ns.Config.Deploy.Scale = &model.ScaleConfig{}
@@ -1184,6 +1218,9 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+		}
+		if in.CronSchedule != "" {
+			ns.Config.Deploy.CronSchedule = in.CronSchedule
 		}
 		if ns.Name == "" {
 			ns.Name = defaultServiceName(ns.Config.Source)
@@ -1197,8 +1234,8 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, errOthersImage.Error())
 		return
 	}
-	if len(ns.Name) > 64 {
-		writeError(w, http.StatusUnprocessableEntity, "name must be at most 64 characters")
+	if ns.Name, err = givenName(ns.Name, serviceNameMax); err != nil {
+		s.fail(w, err)
 		return
 	}
 	if in.NodeID != nil {
@@ -1313,7 +1350,13 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.store.UpdateService(r.Context(), sv.ID, strings.TrimSpace(in.Name), in.Icon, in.CanvasX, in.CanvasY); err != nil {
+	if in.Name = strings.TrimSpace(in.Name); in.Name != "" {
+		if in.Name, err = givenName(in.Name, serviceNameMax); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	if err := s.store.UpdateService(r.Context(), sv.ID, in.Name, in.Icon, in.CanvasX, in.CanvasY); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -1388,7 +1431,7 @@ func (s *Server) deleteService(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &sv.ProjectID, "service.delete", "service", &sv.ID, audit)
 	if sv.Kind == "bucket" {
-		go s.reconcileBuckets(context.Background()) // revoke the keys now; data goes after 48 hours
+		go s.reconcileBuckets(context.Background()) // revoke the keys now; the data goes once it can no longer be put back
 	}
 	s.hub.PushAll(r.Context())
 	w.WriteHeader(http.StatusNoContent)
@@ -1407,8 +1450,6 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, inst.Config)
 }
-
-var errWeakensBackups = errors.New("only a project admin can lower what is kept: the backup schedule, how long backups are kept, point-in-time recovery or how often restores are tested")
 
 type putConfigRequest struct {
 	serviceEnvParams
@@ -1431,43 +1472,19 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if cfg.Source.Type == model.SourceImage && othersBuiltImage(cfg.Source.Image, sv.ID) {
-		writeError(w, http.StatusUnprocessableEntity, errOthersImage.Error())
+	cur, err := s.store.GetInstance(r.Context(), sv.ID, env.ID)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
-	// A database's image and the commands it runs decide what runs on its data, as its superuser: an
-	// admin's change, as its version and the browser's writes are (ADR 0042). A health check or a
-	// pre-deploy command is a shell in the database's container as much as the terminal is.
-	if sv.Kind == "database" {
-		if cur, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil &&
-			(cur.Config.Source.Image != cfg.Source.Image || cur.Config.Deploy.StartCommand != cfg.Deploy.StartCommand ||
-				cur.Config.Deploy.HealthcheckCommand != cfg.Deploy.HealthcheckCommand ||
-				cur.Config.Deploy.User != cfg.Deploy.User || cur.Config.Deploy.WorkingDir != cfg.Deploy.WorkingDir ||
-				cur.Config.Deploy.PreDeployCommand != cfg.Deploy.PreDeployCommand ||
-				cur.Config.Deploy.CronSchedule != cfg.Deploy.CronSchedule) {
-			if err := s.authorizeProject(r, sv.ProjectID, "admin"); err != nil {
-				s.fail(w, err)
-				return
-			}
-		}
-	}
-	cur, _ := s.store.GetInstance(r.Context(), sv.ID, env.ID)
 	// An app from before the check of new versions does not send its switch (ADR 0105): that does not
 	// turn it on again.
 	if cfg.Deploy.PageCheck == nil && !cur.Config.Deploy.ChecksPages() {
 		cfg.Deploy.PageCheck = cur.Config.Deploy.PageCheck
 	}
-	// What can be recovered later is an admin's to lower, whoever holds the member's token: thinner
-	// backups are deleted within the hour, off-site copies too, and nothing brings them back.
-	if cur.Config.Weakens(cfg) {
-		if err := s.authorizeProject(r, sv.ProjectID, "admin"); err != nil {
-			if errors.Is(err, errForbidden) {
-				writeError(w, http.StatusForbidden, errWeakensBackups.Error())
-				return
-			}
-			s.fail(w, err)
-			return
-		}
+	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
+		s.fail(w, err)
+		return
 	}
 	// The pooler is read as saved (ADR 0062): a change to it is pushed now, not deployed.
 	pooling := cfg.Database.PoolOn() != cur.Config.Database.PoolOn() || cfg.Database.PoolSize() != cur.Config.Database.PoolSize()
@@ -1736,7 +1753,7 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 	if cfg.Source.Type == model.SourceRepo && isChangeRef(cfg.Source.Branch) {
 		sha, err := s.store.ApprovedCommit(ctx, envID)
 		if err != nil || sha == "" {
-			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
+			return DeploymentSource{}, validationError{errors.New("this preview is of a pull request from a fork: run its commit in the project's settings, under Environments")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
 	}
@@ -1815,7 +1832,8 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request) {
 
 type listDeploymentsRequest struct {
 	serviceEnvParams
-	Limit int `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"A limit outside 1-100 gives the default."`
+	Limit  int        `query:"limit" json:"-" minimum:"1" maximum:"100" default:"30" description:"A limit outside 1-100 gives the default."`
+	Before *uuid.UUID `query:"before" json:"-" description:"Only deployments older than this one, for the next page."`
 }
 
 func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
@@ -1828,10 +1846,26 @@ func (s *Server) listDeployments(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
-	deps, err := s.store.ListDeployments(r.Context(), sv.ID, env.ID, limit)
+	var before *uuid.UUID
+	if q := r.URL.Query().Get("before"); q != "" {
+		id, err := uuid.Parse(q)
+		if err != nil {
+			s.fail(w, validationError{errors.New("before is not a deployment's id")})
+			return
+		}
+		before = &id
+	}
+	deps, err := s.store.DeploymentsBefore(r.Context(), sv.ID, env.ID, before, limit+1)
+	if err == nil {
+		err = s.tellChanges(r.Context(), deps, s.authorizeProject(r, sv.ProjectID, string(accessMember)) == nil)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	deps = deps[:min(limit, len(deps))]
+	for i := range deps {
+		s.deployer.sayWhyQueued(&deps[i])
 	}
 	writeJSON(w, http.StatusOK, deps)
 }
@@ -1868,11 +1902,19 @@ type deploymentDetail struct {
 }
 
 func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
-	d, _, err := s.deploymentFromURL(r, routeAccess(r))
+	d, sv, err := s.deploymentFromURL(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	// Further back than the one before it, for the variables: one cancelled before it began has none.
+	if older, err := s.store.DeploymentsBefore(r.Context(), d.ServiceID, d.EnvironmentID, &d.ID, 5); err == nil && len(older) > 0 {
+		deps := append([]Deployment{d}, older...)
+		if s.tellChanges(r.Context(), deps, s.authorizeProject(r, sv.ProjectID, string(accessMember)) == nil) == nil {
+			d = deps[0]
+		}
+	}
+	s.deployer.sayWhyQueued(&d)
 	writeJSON(w, http.StatusOK, deploymentDetail{Deployment: d, Replicas: s.hub.WorkloadStatuses(d.ID)})
 }
 
@@ -1983,6 +2025,7 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 			lines = []LogLine{}
 		}
 		cur, _ := s.store.GetDeployment(r.Context(), d.ID)
+		s.deployer.sayWhyQueued(&cur)
 		writeJSON(w, http.StatusOK, map[string]any{"deployment": cur, "lines": lines})
 		return
 	}
@@ -2009,6 +2052,7 @@ func (s *Server) deploymentLogs(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
+		s.deployer.sayWhyQueued(&cur)
 		raw, _ := json.Marshal(cur)
 		fmt.Fprintf(w, "event: deployment\ndata: %s\n\n", raw)
 		fl.Flush()
@@ -2071,11 +2115,11 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		kind = "generated"
 		p, _ := s.store.GetProject(r.Context(), sv.ProjectID)
 		host = s.generatedHost(r.Context(), sv, p, *env, env.Slug == "production")
-		// The service may have it already: its first deployment that answers gets one on its own.
-		// Asking again gives that one, not an error.
+		// The service may have one already: its first deployment that answers gets one on its own.
+		// Asking again gives that one, not an error, nor a second one after the project's name changed.
 		if ds, err := s.store.ListDomains(r.Context(), sv.ID, env.ID); err == nil {
 			for _, d := range ds {
-				if d.Kind == "generated" && strings.EqualFold(d.Hostname, host) {
+				if d.Kind == "generated" && strings.HasSuffix(strings.ToLower(d.Hostname), "."+s.baseDomain()) {
 					writeJSON(w, http.StatusOK, s.withLocalHost(d))
 					return
 				}

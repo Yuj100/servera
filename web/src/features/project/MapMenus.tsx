@@ -3,7 +3,6 @@ import { Fragment, useRef, type ReactNode } from 'react'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { useServiceActions } from '@/features/service/serviceActions'
 import type { CanvasService } from '@/lib/types'
-import { useIsProjectAdmin } from '@/lib/workspace'
 
 /** Where a menu was asked for: the pointer's place, and the card under it, or none for the ground. */
 export interface Asked {
@@ -51,10 +50,7 @@ function MenuAtPointer({ asked, open, onClose, children }: MenuAt & { children: 
 
 /** A right-click on a card: what can be done to its service now, as its page's ⋯ has it. */
 export function CardMenu({ projectId, environmentId, node, ...at }: MenuAt & { projectId: string; environmentId: string; node: CanvasService }) {
-  const admin = useIsProjectAdmin(projectId)
-  const { actions: all, dialogs } = useServiceActions(projectId, environmentId, node, { shown: true })
-  // The server lets only a project admin delete one (routes.go).
-  const actions = all.filter((a) => admin || a.id !== 'delete')
+  const { actions, dialogs } = useServiceActions(projectId, environmentId, node, { shown: true })
   const danger = actions.findIndex((a) => a.danger)
   return (
     <>

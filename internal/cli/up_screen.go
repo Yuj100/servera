@@ -237,7 +237,7 @@ func (p *process) failed(d Deployment) {
 		p.fail(tui.Failed(what, why), "", "  "+strings.Join(heldLines(d.Check), "\n  "), "", tui.Note("Deploy it all the same:", anywayCommand), log)
 		return
 	}
-	why := d.StatusDetail
+	why := words.Why(d.StatusDetail).String()
 	if why == "" {
 		why = "The deployment ended " + d.Status + "."
 	}

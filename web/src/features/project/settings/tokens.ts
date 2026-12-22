@@ -1,5 +1,5 @@
 import { relativeTime, shortDate } from '@/lib/format'
-import type { APIToken } from '@/lib/types'
+import type { APIToken, Role } from '@/lib/types'
 
 /** What a token may do at most (ADR 0021's roles). */
 export const ACCESS = [
@@ -10,6 +10,17 @@ export const ACCESS = [
 /** Not limited at all: only for a token that is not made for one project. */
 export const UNLIMITED = { role: '', label: 'Same as yours', hint: 'Everything you can do yourself' } as const
 export type Access = (typeof ACCESS)[number]['role'] | typeof UNLIMITED.role
+
+const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 }
+
+/** What one can give a token: no more than one may do oneself in the best of these roles. */
+export function accessFor(roles: Role[], forProject: boolean) {
+  // Who is in no workspace yet has nothing to look at either, and can still make one.
+  const mine = Math.max(RANK.viewer, ...roles.map((r) => RANK[r]))
+  const access = ACCESS.filter((a) => RANK[a.role] <= mine)
+  // Who may only look gives the same with "Read only".
+  return forProject || mine <= RANK.viewer ? access : [...access, UNLIMITED]
+}
 
 /** The same choices wherever a token is made; 0 is for ever. */
 export const EXPIRES = [

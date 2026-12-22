@@ -32,22 +32,20 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
 - **Private networking that does not break clients**: every service keeps one stable private name
   and address across deploys, restarts and moves, checked with long-running clients in Node, Bun,
   Python, Go and Java ([ADR 0028](docs/adr/0028-stable-service-addresses.md)).
-- **Start in one step**: a repository, a database, a Docker image or a template (n8n, Uptime Kuma,
-  Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden, NocoDB, GlitchTip) from one
-  field that takes a link, a name or a need, with its database wired by references.
+- **Start in one step**: a repository, a database, a Docker image or a template (n8n, Umami, Ghost,
+  WordPress, Dify and dozens more) from one field that takes a link, a name or a need, with its
+  database wired by references.
 - **Domains with automatic TLS**, optionally set up through Cloudflare's API.
 - **A preview per pull request**: each open pull request runs its branch in an environment of its
   own, with empty databases and its own domains, linked on the pull request and deleted when it
   closes ([guide](docs/guides/previews.md)).
 - **Bring a Docker Compose file**: its services become Servera services and its databases managed
-  ones, previewed on a canvas before anything is created ([guide](docs/guides/compose.md)).
+  ones, shown on a map before anything is created ([guide](docs/guides/compose.md)).
 - **Move from Railway**: import a project with its services, variables and domains, and copy its
   Postgres, MySQL, MariaDB, Redis and MongoDB data.
-- **Several servers**: add nodes over an encrypted mesh; services find each other by name wherever
+- **Several servers**: add them over an encrypted mesh; services find each other by name wherever
   they run, replicas spread across servers, and when a server is lost its stateless services run
   again on the others, from a copy of their image.
-- **A native Mac app**: everything the dashboard does in the Mac's own windows, menus and
-  notifications, and a folder dragged onto it deploys ([below](#servera-for-mac)).
 - **Made for AI agents**: a CLI and an MCP server whose tools are named like Railway's, so Claude
   Code, Cursor, Codex and others deploy and operate projects for you. Config as code in `servera.ts`.
 
@@ -95,8 +93,8 @@ installer; to read that first, or to install without questions, see
 [Installation](docs/guides/installation.md). For a production server, see
 [Hetzner](docs/guides/hetzner.md).
 
-**With your AI agent**: open your installation's **Agents** page and paste the prompt into your
-agent; it installs the CLI, asks you to approve its sign-in and deploys your project
+**With your AI agent**: copy the prompt in **Settings → You → Agents and Tokens** and paste it into
+your agent; it installs the CLI, asks you to approve its sign-in and deploys your project
 ([AI agents](docs/guides/agents.md)). By hand:
 
 ```bash
@@ -110,24 +108,8 @@ http://servera.localhost ([local development](docs/guides/local-development.md))
 
 ## Documentation
 
-- Start here: [Installation](docs/guides/installation.md) · [AI agents](docs/guides/agents.md) ·
-  [Import from Railway](docs/guides/import-from-railway.md) · [Upgrading](docs/guides/upgrading.md)
-- Deploying: [Starting a project](docs/guides/new-project.md) · [Builds](docs/guides/builds.md) · [Deployments](docs/guides/deployments.md) · [Functions](docs/guides/functions.md) · [Images and updates](docs/guides/images.md) · [Variables](docs/guides/variables.md) · [Languages](docs/guides/languages.md) ·
-  [Domains](docs/guides/domains.md) · [TCP proxies](docs/guides/tcp-proxy.md) ·
-  [Config as code](docs/guides/config-as-code.md) · [GitHub](docs/guides/github.md) · [GitLab, Gitea and Forgejo](docs/guides/git-servers.md) · [Pull request previews](docs/guides/previews.md)
-- Data: [Databases](docs/guides/databases.md) · [High availability](docs/guides/high-availability.md) · [Backups and point-in-time recovery](docs/guides/backups.md) ·
-  [Disaster recovery](docs/guides/disaster-recovery.md) · [Database passwords](docs/guides/database-passwords.md) ·
-  [Buckets](docs/guides/buckets.md) · [Disks and RAID](docs/guides/disks.md)
-- Operating: [Logs](docs/guides/logs.md) · [HTTP logs](docs/guides/http-logs.md) ·
-  [Health](docs/guides/observability.md) · [Alerts](docs/guides/alerts.md) ·
-  [Several servers](docs/guides/multi-node.md)
-- Tools: [CLI](docs/guides/cli.md) · [MCP server](docs/guides/mcp.md) · [API tokens](docs/guides/api-tokens.md) ·
-  [Workspaces](docs/guides/workspaces.md) · [iPhone and Mac apps](docs/guides/phones.md)
-- Design: [Architecture](docs/architecture/overview.md) · [Security model](docs/architecture/security.md) ·
-  [Decision records](docs/adr/README.md) · [Roadmap](docs/ROADMAP.md) · [Experience design](docs/design/experience.md)
-- Research: [Railway feature map](docs/research/railway-feature-map.md) ·
-  [CLI and MCP parity](docs/research/railway-cli-mcp-parity.md) ·
-  [Competitive landscape](docs/research/competitive-landscape.md)
+[Install](docs/guides/installation.md) · [Your first project](docs/guides/new-project.md) ·
+[Move from Railway](docs/guides/import-from-railway.md) · [All guides](https://docs.servera.build)
 
 ## Contributing
 

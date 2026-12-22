@@ -13,6 +13,7 @@ import (
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- restore drills ---------------------------------------------------------------------------
@@ -133,7 +134,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 	case ref != nil:
 		online := s.hub.OnlineNodes()
 		if len(online) == 0 {
-			return nil, errors.New("no node is online")
+			return nil, errors.New("no server is online")
 		}
 		nodeID = online[0]
 	default:
@@ -170,7 +171,7 @@ func (s *Server) emitDrillFailed(d RestoreDrill, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": d.BackupID, "drill": d.ID, "detail": detail}
-		ev.Message = fmt.Sprintf("Restore drill of %s (%s/%s) failed: the latest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("The test restore of %s (%s/%s) failed: the newest backup could not be restored: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(detail).String(), 200))
 		s.dispatch(ctx, ev)
 	}()
 }

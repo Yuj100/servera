@@ -1,10 +1,11 @@
 import { useNavigate, type LinkProps } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { settingsRoute } from '@/app/router'
+import { NotYours } from '@/components/NotYours'
 import { BackHeader, Groups, SettingsFrame } from '@/components/Pane'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AgentsPage } from '@/features/agents/AgentsPage'
-import type { SettingsPane } from '@/lib/places'
+import { SETTINGS_NAMES, SETTINGS_PANES, type SettingsPane } from '@/lib/places'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { useIsAdmin } from '@/lib/queries'
 import { useWorkspace } from '@/lib/workspace'
@@ -19,24 +20,8 @@ import { SourcesSection } from './SourcesSection'
 import { UpdatesSection } from './UpdatesSection'
 import { WorkspaceSection } from './WorkspaceSection'
 
-interface PaneInfo {
-  title: string
-  /** The pane it is a page of; without one it is in the side list. */
-  under?: SettingsPane
-}
-
-const PANES: Record<SettingsPane, PaneInfo> = {
-  you: { title: 'You' },
-  agents: { title: 'Agents and Tokens', under: 'you' },
-  notifications: { title: 'Notifications' },
-  backups: { title: 'Backups' },
-  domains: { title: 'Domains' },
-  sources: { title: 'Sources' },
-  people: { title: 'People' },
-  'sign-in': { title: 'Sign-In', under: 'people' },
-  activity: { title: 'Activity Log', under: 'people' },
-  updates: { title: 'Updates' },
-}
+/** The panes that are pages of another; the others are in the side list. */
+const UNDER: Partial<Record<SettingsPane, SettingsPane>> = { agents: 'you', 'sign-in': 'people', activity: 'people' }
 
 /** The panes a person can use: the installation's are its administrator's (ADR 0042). */
 function useVisiblePanes(): SettingsPane[] {
@@ -56,7 +41,7 @@ function useVisiblePanes(): SettingsPane[] {
     activity: manages,
     updates: isAdmin,
   }
-  return (Object.keys(PANES) as SettingsPane[]).filter((p) => can[p])
+  return SETTINGS_PANES.filter((p) => can[p])
 }
 
 /** Settings (experience.md, "Settings"): the words of its panes, and the one that is open. */
@@ -64,8 +49,8 @@ export function SettingsPage() {
   const { pane } = settingsRoute.useParams() as { pane: SettingsPane }
   const navigate = useNavigate()
   const visible = useVisiblePanes()
-  const info = PANES[pane]
-  const { under } = info
+  const title = SETTINGS_NAMES[pane]
+  const under = UNDER[pane]
   useEffect(() => {
     if (!under) return
     const onKey = (e: KeyboardEvent) => {
@@ -76,21 +61,23 @@ export function SettingsPage() {
   }, [under, navigate])
   const current = under ?? pane
   const items = visible
-    .filter((p) => !PANES[p].under)
-    .map((p) => ({ id: p, label: PANES[p].title, to: { to: '/settings/$pane', params: { pane: p } } as LinkProps, current: p === current }))
+    .filter((p) => !UNDER[p])
+    .map((p) => ({ id: p, label: SETTINGS_NAMES[p], to: { to: '/settings/$pane', params: { pane: p } } as LinkProps, current: p === current }))
   return (
     <SettingsFrame label="Settings" items={items} pane={pane}>
-      <h1 className="sr-only">{info.title}</h1>
+      {/* The header of a page that is under another is its heading. */}
+      {(!under || !visible.includes(pane)) && <h1 className="sr-only">{title}</h1>}
       {!visible.includes(pane) ? (
         pane === 'people' ? (
           <EmptyState title="You are in no workspace" description="An invitation brings you into one." />
         ) : (
-          <EmptyState title={`${info.title} is for administrators`} />
+          // Sources are for everyone who deploys.
+          <NotYours who={pane === 'sources' ? 'viewers' : 'administrators'} />
         )
       ) : (
         <>
           {/* The Activity Log brings its own: its filter is in it. */}
-          {under && pane !== 'activity' && <BackHeader title={info.title} to={{ to: '/settings/$pane', params: { pane: under } }} />}
+          {under && pane !== 'activity' && <BackHeader title={title} to={{ to: '/settings/$pane', params: { pane: under } }} />}
           <PaneBody pane={pane} />
         </>
       )}

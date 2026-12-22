@@ -101,7 +101,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	}
 	dst, ok := s.copyableNode(ctx, to)
 	if !ok {
-		return res, errors.New("the target node is offline or cannot copy images")
+		return res, errors.New("the target server is offline or cannot copy images")
 	}
 	// An image runs on the processor it was built for: a server of another is given a build of its
 	// own instead (ADR 0089).
@@ -130,7 +130,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	case recvErr != nil:
 		return res, fmt.Errorf("receive on %s: %w", dst.Name, recvErr)
 	case res.SHA256 != recvRes.SHA256 || res.Bytes != recvRes.Bytes:
-		return res, errors.New("the two nodes saw different bytes")
+		return res, errors.New("the two servers saw different bytes")
 	}
 	if err := s.store.RecordImage(context.WithoutCancel(ctx), dep.ID, dst.ID, res.Bytes); err != nil {
 		return res, err
@@ -167,7 +167,7 @@ func (s *Server) ensureImageOn(ctx context.Context, dep Deployment, node uuid.UU
 		errs = append(errs, err)
 	}
 	if len(errs) == 0 {
-		return errors.New("no online node holds the image")
+		return errors.New("no online server holds the image")
 	}
 	return errors.Join(errs...)
 }

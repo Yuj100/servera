@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, HardDrive, Hammer, Layers } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { HardDrive, Hammer, Layers } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
+import { BackArrow } from '@/components/ui/BackArrow'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { Done } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -23,7 +25,7 @@ import { JoinCommand } from './AddServerDialog'
 import { takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
-import { behindRouter, HIGH, meanwhile, MEASURES, publicAddress, share, standing, takesWork, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
+import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
 import { ServerMenu } from './ServerMenu'
 import type { useTold } from './servers'
 
@@ -77,11 +79,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
     <Page>
       <Groups>
         <header className="flex items-center gap-3.5">
-          {many && (
-            <Link to="/servers" aria-label="All servers" className="-mr-1.5 -ml-2.5 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-              <ChevronLeft className="size-5" />
-            </Link>
-          )}
+          {many && <BackArrow label="All servers" to={{ to: '/servers' }} className="-mr-1.5 -ml-2.5" />}
           <span role="img" aria-label={now.word ?? 'Online'} title={now.word ?? 'Online'} className={cn('size-3 shrink-0 rounded-full', toneBg[now.tone === 'change' ? 'neutral' : now.tone], now.busy && 'animate-pulse-dot')} />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
             <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em] break-words">{n.name}</h1>
@@ -104,11 +102,11 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
         ) : (
           <>
             <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
-            <Meters node={n} answers={now.answers} chosen={chosen} choose={choose} />
+            {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
             <Takes
               node={n}
               contents={contents.data}
-              error={contents.isError ? errorMessage(contents.error) : undefined}
+              error={contents.error}
               retry={() => void contents.refetch()}
               away={away}
               measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
@@ -247,7 +245,7 @@ function useFreeSpace(n: ClusterNode): FreeSpace {
 // ---- how full it is ---------------------------------------------------------------------------
 
 /** The three meters; the one that is chosen opens its last day under them. */
-function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answers: boolean; chosen: Measure | null; choose: (m: Measure | null) => void }) {
+function Meters({ node: n, answers, found, chosen, choose }: { node: ClusterNode; answers: boolean; found: Trouble[]; chosen: Measure | null; choose: (m: Measure | null) => void }) {
   const now = usage(n)
   // The day that closes stays until it is gone.
   const [last, setLast] = useState<Measure>('cpu')
@@ -259,6 +257,7 @@ function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answe
       <div className="grid grid-cols-3 divide-x divide-border">
         {MEASURES.map((m) => {
           const value = answers ? now[m.id] : undefined
+          const tone = toneOf(m.id, found)
           return (
             <button
               key={m.id}
@@ -269,8 +268,8 @@ function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answe
             >
               <span className={cn('block transition-opacity duration-surface', chosen && chosen !== m.id && 'opacity-50')}>
                 <span className="block text-caption text-fg-muted">{m.label}</span>
-                <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', value != null && value > HIGH && 'text-danger')}>{share(value)}</span>
-                <Meter value={value} className="mt-3 h-1.5" />
+                <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', tone && inTone[tone])}>{share(value)}</span>
+                <Meter value={value} tone={tone} className="mt-3 h-1.5" />
               </span>
             </button>
           )
@@ -300,8 +299,8 @@ function Takes({
 }: {
   node: ClusterNode
   contents: NodeContents | undefined
-  error: string | undefined
-  retry: () => void
+  error: unknown
+  retry: () => unknown
   away: boolean
   measure: Measure
   space: FreeSpace
@@ -314,7 +313,11 @@ function Takes({
   if (!contents) {
     // As many as there will be, where they will be.
     const count = measure === 'disk' ? n.volumes + 1 : n.services
-    return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
+    return error ? (
+      <Group>
+        <Unread title="What runs here" error={error} onRetry={retry} />
+      </Group>
+    ) : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && headed && 'mt-[42px]')} />
   }
   const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
   // Said above: nothing waits for it.
@@ -327,7 +330,7 @@ function Takes({
       {shown.map((t) => (
         <TakerRow key={t.key} taker={t} />
       ))}
-      {shown.length < named.length && <ActionRow onPress={() => setAll(true)}>Show {named.length - shown.length} More</ActionRow>}
+      <ShowMore left={named.length - shown.length} onPress={() => setAll(true)} />
       {rest.map((t) => (
         <Row
           key={t.key}
@@ -336,7 +339,8 @@ function Takes({
           title={<span title="Images, builds, logs and the system">{t.name}</span>}
           value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
         >
-          {onFree && (
+          {/* The answer takes its place while it stands: on a phone there is no room for both. */}
+          {onFree && space.freed == null && (
             <Button size="sm" loading={space.pending} onClick={onFree}>
               Free Up Space
             </Button>
@@ -372,7 +376,7 @@ function TakerRow({ taker: t }: { taker: Taker }) {
         s ? (
           <ServiceIcon
             service={{ kind: s.serviceKind as 'app', template: s.serviceTemplate, icon: s.serviceIcon }}
-            source={{ type: s.sourceType, repo: s.repo } as SourceConfig}
+            source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
             size="sm"
           />
         ) : (
@@ -381,8 +385,7 @@ function TakerRow({ taker: t }: { taker: Taker }) {
       }
       title={
         <>
-          {t.name}
-          {t.of && <span className="ml-2 font-normal text-fg-muted">{t.of}</span>}
+          {t.name} {t.of && <span className="ml-1 font-normal text-fg-muted">{t.of}</span>}
         </>
       }
       note={t.trouble?.text}

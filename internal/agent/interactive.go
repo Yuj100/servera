@@ -59,6 +59,7 @@ func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req pro
 	if !strings.HasPrefix(req.Container, "srv-") {
 		return nil, errors.New("interactive commands only run in Servera workloads")
 	}
+	defer a.runtime.gw.hold(req.Container)()
 	opts := client.ExecCreateOptions{Cmd: req.Cmd, TTY: req.TTY, AttachStdin: true, AttachStdout: true, AttachStderr: true}
 	if req.TTY {
 		// Docker rejects a console size for commands without a terminal.
@@ -145,7 +146,7 @@ func (r *Runtime) RestartDeployment(ctx context.Context, deploymentID string) er
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	timeout := 10
 	for _, c := range res.Items {

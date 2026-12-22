@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, Copy, FastForward, RotateCcw, Rocket, Square, Undo2 } from 'lucide-react'
+import { Ban, Copy, FastForward, Square, Undo2 } from 'lucide-react'
+import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -86,7 +87,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
           </MenuItem>
         )}
         {canDeploy && !busy && !(past && same) && beside !== 'redeploy' && (
-          <MenuItem icon={<RotateCcw />} hint={same ? undefined : 'With the settings of today'} onSelect={() => run.redeploy(d)}>
+          <MenuItem icon={<RedeployIcon />} hint={same ? undefined : 'With the settings of today'} onSelect={() => run.redeploy(d)}>
             {again(d)}
           </MenuItem>
         )}
@@ -96,7 +97,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
           </MenuItem>
         )}
         {canDeploy && newest && !busy && config.source.type && config.source.type !== 'code' && (
-          <MenuItem icon={<Rocket />} onSelect={run.latest}>
+          <MenuItem icon={<DeployIcon />} onSelect={run.latest}>
             {latest}
           </MenuItem>
         )}

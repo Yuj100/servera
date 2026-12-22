@@ -6,6 +6,7 @@ x-servera:
   category: Developer tools
   website: https://www.getunleash.io
   license: AGPL-3.0
+  signIn: { userVariable: UNLEASH_DEFAULT_ADMIN_USERNAME, passwordVariable: UNLEASH_DEFAULT_ADMIN_PASSWORD }
   icon: { full: true }
 
 services:

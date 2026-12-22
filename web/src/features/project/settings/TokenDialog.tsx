@@ -6,9 +6,11 @@ import { DialogStep } from '@/components/ui/DialogStep'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { ProjectAccess } from '@/features/settings/ProjectAccess'
+import { cn } from '@/lib/cn'
 import { shortDate } from '@/lib/format'
 import { useCreateToken, useProjects } from '@/lib/queries'
-import { ACCESS, EXPIRES, UNLIMITED, waysToUse, type Access } from './tokens'
+import { useWorkspace } from '@/lib/workspace'
+import { accessFor, EXPIRES, waysToUse, type Access } from './tokens'
 
 /**
  * Making a token: its name, what it may do and until when; then the token itself, once. It is for one
@@ -17,11 +19,17 @@ import { ACCESS, EXPIRES, UNLIMITED, waysToUse, type Access } from './tokens'
 export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: string; open: boolean; onClose: () => void; onMade: (id: string) => void }) {
   const projects = useProjects().data ?? []
   const [name, setName] = useState('')
-  const [role, setRole] = useState<Access>('member')
+  const [picked, setPicked] = useState<Access>()
   const [days, setDays] = useState<number>(90)
   /** null: every project, later ones too. */
   const [only, setOnly] = useState<string[] | null>(projectId ? [projectId] : null)
-  const access = projectId ? ACCESS : [...ACCESS, UNLIMITED]
+  const { workspaces } = useWorkspace()
+  const home = projects.find((p) => p.id === projectId)?.workspaceId
+  const access = accessFor(
+    workspaces.filter((w) => !home || w.id === home).flatMap((w) => w.role ?? []),
+    !!projectId,
+  )
+  const { role, hint } = access.find((a) => a.role === picked) ?? access[0]
   const ready = name.trim() !== '' && only?.length !== 0
   // The dialog shows a failure itself.
   const create = useCreateToken({ silent: true })
@@ -64,16 +72,18 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
                 <Input id="token-name" maxLength={100} autoComplete="off" placeholder="GitHub Actions" value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                <Field label="Access" htmlFor="token-access">
-                  <Select id="token-access" aria-describedby="token-access-hint" value={role} onChange={(e) => setRole(e.target.value as Access)}>
-                    {access.map((a) => (
-                      <option key={a.role} value={a.role}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Expires" htmlFor="token-expires">
+                {access.length > 1 && (
+                  <Field label="Access" htmlFor="token-access">
+                    <Select id="token-access" aria-describedby="token-access-hint" value={role} onChange={(e) => setPicked(e.target.value as Access)}>
+                      {access.map((a) => (
+                        <option key={a.role} value={a.role}>
+                          {a.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                <Field label="Expires" htmlFor="token-expires" className={cn(access.length === 1 && 'col-span-2')}>
                   <Select id="token-expires" value={days} onChange={(e) => setDays(Number(e.target.value))}>
                     {EXPIRES.map(([d, label]) => (
                       <option key={d} value={d}>
@@ -82,9 +92,11 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
                     ))}
                   </Select>
                 </Field>
-                <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
-                  {access.find((a) => a.role === role)?.hint}
-                </p>
+                {access.length > 1 && (
+                  <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
+                    {hint}
+                  </p>
+                )}
               </div>
               {!projectId && <ProjectAccess projects={projects} value={only} onChange={setOnly} />}
               <FormError error={create.error} />

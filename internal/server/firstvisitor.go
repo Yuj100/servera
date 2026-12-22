@@ -427,7 +427,10 @@ func (d *deployer) waitForOthers(ctx context.Context, dep Deployment, c Deployme
 		return false
 	}
 	d.logf(dep.ID, "deploy", "%s. Waiting for %s, then looking again", upperFirst(c.finding()), strings.Join(names, ", "))
-	defer d.lendSlot(dep.ID)()
+	_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusDeploying, waitingFor+strings.Join(names, ", "))
+	defer func() {
+		_, _ = d.srv.store.SetProgressDetail(context.WithoutCancel(ctx), dep.ID, StatusDeploying, "")
+	}()
 	for end := time.Now().Add(databaseWait); len(names) > 0 && time.Now().Before(end); names = onTheirWay() {
 		select {
 		case <-ctx.Done():

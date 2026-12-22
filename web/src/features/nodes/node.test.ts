@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClusterNode, Need, NodeContents, UpgradeInfo } from '@/lib/types'
-import { diskFacts, inOrder, meanwhile, nextName, publicAddress, standing, takesWork, troubles, updatingNow, usage, whereabouts } from './node'
+import { diskFacts, inOrder, meanwhile, nextName, publicAddress, standing, takesWork, toneOf, troubles, updatingNow, usage, whereabouts } from './node'
 
 const GB = 2 ** 30
 const now = Date.parse('2026-12-22T12:00:00Z')
@@ -58,6 +58,17 @@ describe('what is wrong', () => {
     expect(disk(4.5, 40)).toEqual([['disk', 'warning']])
     expect(disk(0.5)).toEqual([['disk', 'danger']])
     expect(troubles(server('a', {}, { memoryUsed: 7.7 * GB })).map((t) => t.id)).toEqual(['memory'])
+  })
+  it('colours a meter only for its own trouble, and as that is said', () => {
+    const tones = (capacity: Partial<NonNullable<ClusterNode['capacity']>>, rows: Need[] = []) => {
+      const found = troubles(server('a', {}, capacity), { rows })
+      return (['cpu', 'memory', 'disk'] as const).map((m) => toneOf(m, found))
+    }
+    // Busy and well used, and nothing wrong with it.
+    expect(tones({ cpuPercent: 99, memoryUsed: 7.4 * GB })).toEqual([undefined, undefined, undefined])
+    expect(tones({ memoryUsed: 7.7 * GB, diskFree: 4 * GB })).toEqual([undefined, 'warning', 'warning'])
+    expect(tones({ diskFree: 0.5 * GB })).toEqual([undefined, undefined, 'danger'])
+    expect(tones({}, [{ id: 'server-disk-soon:a', title: 'The disk of a is full in about 9 days' } as Need])).toEqual([undefined, undefined, 'warning'])
   })
   it('puts the worst first', () => {
     const n = server('a', { meshUnreachable: ['b'] }, { diskFree: 3 * GB, storage: { arrays: [{ name: 'md2', level: 'raid1', active: 1, devices: 2 }], disks: [{ device: 'sda', passed: false }] } })

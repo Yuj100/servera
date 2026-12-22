@@ -195,7 +195,6 @@ func (s *Server) standbyStatus(ctx context.Context, t *dbTarget) StandbyStatus {
 		if n, err := s.store.GetNode(ctx, *t.dep.NodeID); err == nil {
 			st.PrimaryNode = n.Name
 		}
-		st.PrimaryLost = s.hub.OfflineFor(*t.dep.NodeID) >= promoteSafeAfter
 	}
 	sb, err := s.store.StandbyOf(ctx, t.sv.ID, t.env.ID)
 	st.Takeover = s.takeoverView(ctx, t, err == nil)
@@ -204,6 +203,7 @@ func (s *Server) standbyStatus(ctx context.Context, t *dbTarget) StandbyStatus {
 		return st
 	}
 	st.Standby = &sb
+	st.PrimaryLost = t.dep.NodeID != nil && s.hub.OfflineFor(*t.dep.NodeID) >= promoteSafeAfter
 	sdep, serr := s.store.ActiveDeployment(ctx, sb.ID, t.env.ID)
 	if serr == nil && sdep.NodeID != nil {
 		if n, err := s.store.GetNode(ctx, *sdep.NodeID); err == nil {
@@ -259,7 +259,7 @@ func (s *Server) canAddStandby(ctx context.Context, t *dbTarget) (bool, string) 
 		return false, "the database must be running"
 	}
 	if !s.hub.hasFeature(*t.dep.NodeID, protocol.FeatureSupervised) {
-		return false, "the database's server runs an older agent: upgrade it first"
+		return false, "the database's server runs an older agent: update Servera on it first"
 	}
 	if _, err := s.standbyNode(ctx, *t.dep.NodeID, uuid.Nil); err != nil {
 		return false, err.Error()

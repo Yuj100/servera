@@ -10,7 +10,7 @@ import { api, isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
 import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { isEdge, signInOptionsQuery } from '@/lib/signIn'
-import { stageTransition } from '@/lib/stage'
+import { noteLeaving, stageTransition } from '@/lib/stage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
@@ -33,7 +33,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   errorComponent: RouteError,
 })
 
-/** The pages of the entrance: their picture is there from the first moment, also while something is still read. */
+/** The pages of the entrance: their mark stays where it stood while something is still read. */
 const entrance = { pendingComponent: () => <AuthLayout />, pendingMs: 0, pendingMinMs: 0 }
 
 const setupRoute = createRoute({
@@ -258,6 +258,8 @@ export interface ProjectSearch {
   from?: string
   until?: string
   log?: number
+  /** In its Requests: the one that is open. */
+  request?: string
   /** What is open in a database's Data: a table or a collection ("public.orders"), a key. */
   open?: string
 }
@@ -275,6 +277,7 @@ export const projectRoute = createRoute({
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
     ...logsSearch(s),
+    request: typeof s.request === 'string' && /^[0-9a-z]{1,16}$/.test(s.request) ? s.request : undefined,
     open: typeof s.open === 'string' && s.open.length <= 1024 ? s.open : undefined,
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
@@ -404,6 +407,8 @@ export const router = createRouter({
   // Without types a browser would run every navigation as a transition, so those go without.
   defaultViewTransition: globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') ? { types: stageTransition } : false,
 })
+
+router.subscribe('onBeforeNavigate', noteLeaving)
 
 declare module '@tanstack/react-router' {
   interface Register {

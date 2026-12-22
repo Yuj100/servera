@@ -35,9 +35,9 @@ func TestHeldBackElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := slices.DeleteFunc(slices.Clone(f.s.needs.latest().rows), func(n Need) bool { return !strings.HasPrefix(n.ID, "deploy-failed:") })
-	if len(rows) != 1 || rows[0].Title != "The last deploy of web was held back" || rows[0].Rank != needWaiting ||
+	if len(rows) != 1 || rows[0].Title != "The last deployment of web was held back" || rows[0].Rank != needWaiting ||
 		rows[0].Detail != "/checkout answers 500 on the new version. Visitors still have the version before." ||
-		rows[0].Action.Label != "Open" || rows[0].Action.DeploymentID == nil || *rows[0].Action.DeploymentID != f.new.ID {
+		rows[0].Action.Label != "See Why" || rows[0].Action.DeploymentID == nil || *rows[0].Action.DeploymentID != f.new.ID {
 		t.Errorf("rows %+v", rows)
 	}
 

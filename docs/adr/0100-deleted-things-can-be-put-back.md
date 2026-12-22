@@ -40,7 +40,8 @@ noticed for a day.
    app; an API token gets 403. A week cannot be cut short by whoever caused the need for it.
 6. **The typed name goes** where there is a way back. The dialog says until when instead, and the
    message after a delete carries **Put Back**. When something is deleted by someone else, or with a
-   token, every open dashboard says so, with the same button.
+   token, every open dashboard says so, with the same button, on the list of projects and in the
+   project it was in: elsewhere it would be about something the person is not looking at.
 7. **Previews and standbys are not recorded.** They are copies made to be thrown away; their data
    keeps ADR 0039's day.
 

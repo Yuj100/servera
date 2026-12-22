@@ -8,6 +8,7 @@ x-servera:
   category: AI
   website: https://qdrant.tech
   license: Apache-2.0
+  signIn: { passwordVariable: QDRANT__SERVICE__API_KEY, path: /dashboard }
   icon: { color: "#dc244c" }
 
 services:

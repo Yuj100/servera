@@ -78,7 +78,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
 
   const gone = detail.error instanceof ApiError && detail.error.status === 404
   if (detail.isError && (gone ? !editing && asking !== 'delete' : !d)) {
-    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
+    return gone ? <EmptyState className="h-full" title="This key is gone" /> : <PageError className="h-full" title="The key could not be read" error={detail.error} message={refusal(detail.error)} onRetry={() => void detail.refetch()} />
   }
   return (
     <div className="flex h-full flex-col">
@@ -152,7 +152,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           </div>
         ) : editing ? (
           <Suspense>
-            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px] [&_.cm-content]:pt-2!" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
+            <Editor className="[--editor-pad:48px] max-md:[--editor-pad:20px] [&_.cm-content]:pt-2!" label="Value" language={prettyJSON(draft) ? 'json' : 'text'} start={draft} caret={draft.includes('\n') ? 0 : undefined} fill onChange={setDraft} onSave={save} onRun={save} onEscape={() => (changed ? setAsking('discard') : stop())} />
           </Suspense>
         ) : d.type === 'string' ? (
           <StringValue d={d} />
@@ -166,7 +166,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           <ConfirmDialog
             open={asking === 'discard'}
             onOpenChange={() => setAsking(undefined)}
-            title="Discard what you wrote?"
+            title="Discard What You Wrote?"
             confirmLabel="Discard"
             danger
             onConfirm={() => {

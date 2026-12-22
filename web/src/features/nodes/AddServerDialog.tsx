@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
@@ -84,11 +84,11 @@ function AddServer({ close }: { close: () => void }) {
           if (kind !== 'mac') create.mutate()
         }}
       >
-        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="What it is">
+        <Choices label="What it is" className="grid gap-2 sm:grid-cols-3">
           {KINDS.map((k) => (
             <Choice key={k.id} on={kind === k.id} onSelect={() => setKind(k.id)} title={k.title} text={k.text} />
           ))}
-        </div>
+        </Choices>
         {kind === 'mac' ? (
           <p className="text-body leading-relaxed text-fg-muted">
             Open <span className="font-medium text-fg">Servera for Mac</span> on it, go to <span className="font-medium text-fg">Servers</span> and press{' '}
@@ -150,7 +150,7 @@ export function JoinDialog({
         joined ? (
           <span role="status" className="flex items-center gap-2.5">
             <DrawnCheck className="size-5 shrink-0 text-success" />
-            {name} has joined
+            {name} Joined
           </span>
         ) : (
           `Run This on ${name}`

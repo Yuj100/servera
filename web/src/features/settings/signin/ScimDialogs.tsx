@@ -17,7 +17,7 @@ export function ScimDialogs({ asking, made, change }: ReturnType<typeof useScim>
         onOpenChange={(o) => !o && asking.close()}
         title={off ? `Turn Off SCIM for ${about.provider.name}?` : `New SCIM Token for ${about?.provider.name}?`}
         description={off ? 'Its token stops working. Accounts and their workspaces stay as they are.' : 'The one it has stops working.'}
-        confirmLabel={off ? 'Turn Off' : 'Make New Token'}
+        confirmLabel={off ? 'Turn Off' : 'Make'}
         danger={off}
         loading={change.isPending}
         onConfirm={() => about && change.mutate({ provider: about.provider, on: !off })}

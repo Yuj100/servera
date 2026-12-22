@@ -52,7 +52,8 @@ How to write an entry:
   an agent with a member's token.
 - The pages you come in by are new: creating the first account, signing in, joining from an invitation
   and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
-  about, and show the password while you type it if you want, so nothing asks for it twice.
+  about, and show the password while you type it if you want, so nothing asks for it twice. If you
+  lost the password or the recovery codes, the page has the command that opens the account again.
 
 ### Fixed
 

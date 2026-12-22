@@ -8,7 +8,8 @@ import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { keys, meQuery } from '@/lib/queries'
 import { AuthLayout, EmailAddress, QuietButton } from './AuthLayout'
-import { isAway, terminalCode, troubleOf } from './words'
+import { once } from './once'
+import { terminalCode, troubleOf, type Trouble } from './words'
 
 /**
  * Confirms a `servera login` device code and issues an API token to that terminal, a person's or an
@@ -20,6 +21,7 @@ export function CliLoginPage() {
   const code = typed.length === 8 ? terminalCode(typed) : ''
   const me = useQuery(meQuery)
   const info = useQuery({ queryKey: keys.cliLogin(code), queryFn: () => api.cliLoginInfo(code), enabled: code !== '', retry: false, refetchOnWindowFocus: false })
+  const [one] = useState(once)
   const decide = useMutation({
     mutationFn: (allow: boolean) => api.cliLoginApprove({ userCode: code, approve: allow }),
     // The page shows a failure itself.
@@ -40,7 +42,8 @@ export function CliLoginPage() {
     )
   }
   if (!info.data) {
-    const wrong = info.error ? troubleOf(info.error).text : decide.error && 'This code has expired. Enter a new one.'
+    const trouble: Trouble | undefined = info.error ? troubleOf(info.error) : decide.error ? { field: 'code', text: 'This code has expired. Enter a new one.' } : undefined
+    const wrong = trouble?.field === 'code'
     return (
       <AuthLayout title="Sign In a Terminal" line="Enter the code it shows.">
         <OtpInput
@@ -50,7 +53,7 @@ export function CliLoginPage() {
           autoFocus
           value={typed}
           busy={info.isFetching}
-          invalid={!!wrong}
+          invalid={wrong}
           describedBy="door-code-error"
           onChange={(v) => {
             setTyped(v)
@@ -58,9 +61,9 @@ export function CliLoginPage() {
           }}
         />
         <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-balance text-danger">
-          {wrong}
+          {trouble?.text}
         </p>
-        {info.isError && isAway(info.error) && (
+        {trouble && !wrong && (
           <div className="mt-2 flex justify-center">
             <QuietButton onClick={() => void info.refetch()}>Try Again</QuietButton>
           </div>
@@ -94,10 +97,10 @@ export function CliLoginPage() {
         ))}
       </dl>
       <div className="mt-8 grid grid-cols-2 gap-2.5">
-        <Button size="lg" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
+        <Button size="lg" disabled={decide.isPending} onClick={() => void one(() => decide.mutateAsync(false))}>
           Don’t Allow
         </Button>
-        <Button variant="primary" size="lg" loading={decide.isPending && decide.variables} disabled={decide.isPending} onClick={() => decide.mutate(true)}>
+        <Button variant="primary" size="lg" loading={decide.isPending && decide.variables} disabled={decide.isPending} onClick={() => void one(() => decide.mutateAsync(true))}>
           Allow
         </Button>
       </div>

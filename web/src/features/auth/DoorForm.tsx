@@ -3,6 +3,7 @@ import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'reac
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Input'
 import { cn } from '@/lib/cn'
+import { once } from './once'
 import { troubleOf, type Trouble } from './words'
 
 interface DoorField extends InputHTMLAttributes<HTMLInputElement> {
@@ -37,12 +38,16 @@ export function DoorForm({
 }) {
   const form = useRef<HTMLFormElement>(null)
   const [troubles, setTroubles] = useState<Trouble[]>(from ? [from] : [])
-  const at = (name?: string) => troubles.find((t) => t.field === name || (!name && !fields.some((f) => f.name === t.field)))?.text
+  const at = (name?: string) => troubles.find((t) => t.field === name || (!name && !fields.some((f) => f.name === t.field)))
   const show = (list: Trouble[]) => {
     setTroubles(list)
     const first = fields.find((f) => list.some((t) => t.field === f.name))
-    if (first) form.current?.querySelector<HTMLInputElement>(`[name="${first.name}"]`)?.focus()
+    const input = first && form.current?.querySelector<HTMLInputElement>(`[name="${first.name}"]`)
+    input?.focus()
+    // A password that was refused is typed anew, over the old one.
+    if (first?.autoComplete === 'current-password') input?.select()
   }
+  const [one] = useState(once)
   const sending = useMutation({
     mutationFn: send,
     // The form shows a failure itself.
@@ -52,6 +57,7 @@ export function DoorForm({
       if (t) show([t])
     },
   })
+  const general = at()
   return (
     <form
       ref={form}
@@ -59,30 +65,29 @@ export function DoorForm({
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        if (sending.isPending) return
         const values = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v)]))
         const wrong = fields.flatMap(({ name, check }) => {
           const text = check?.(values[name] ?? '')
           return text ? [{ field: name, text }] : []
         })
         show(wrong)
-        if (!wrong.length) sending.mutate(values)
+        if (!wrong.length) void one(() => sending.mutateAsync(values))
       }}
     >
       {fields.map(({ label, hint, check: _, ...input }, i) => {
         const id = `door-${input.name}`
-        const text = at(input.name)
+        const trouble = at(input.name)
         const props = {
           ...input,
           id,
           enterKeyHint: i === fields.length - 1 ? ('go' as const) : ('next' as const),
-          'aria-invalid': text ? true : undefined,
-          'aria-describedby': text ? `${id}-error` : undefined,
+          'aria-invalid': trouble ? true : undefined,
+          'aria-describedby': trouble ? `${id}-error` : undefined,
           onChange: () => setTroubles((all) => all.filter((t) => t.field && t.field !== input.name)),
         }
         return (
           // One field alone has been named by the title of the page.
-          <Field key={input.name} label={fields.length > 1 ? label : <span className="sr-only">{label}</span>} htmlFor={id} hint={hint} error={text}>
+          <Field key={input.name} label={fields.length > 1 ? label : <span className="sr-only">{label}</span>} htmlFor={id} hint={hint} error={trouble && <Words of={trouble} />}>
             {input.type === 'password' ? <PasswordInput {...props} /> : <Input {...props} />}
           </Field>
         )
@@ -92,13 +97,25 @@ export function DoorForm({
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={sending.isPending}>
           {button}
         </Button>
-        {at() && (
+        {general && (
           <p role="alert" className="text-center text-caption text-balance text-danger">
-            {at()}
+            <Words of={general} />
           </p>
         )}
       </div>
     </form>
+  )
+}
+
+function Words({ of: { text, way } }: { of: Trouble }) {
+  if (!way) return text
+  return (
+    <>
+      {text}{' '}
+      <button type="button" onClick={way.go} className="rounded-xs font-medium text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg">
+        {way.label}
+      </button>
+    </>
   )
 }
 
@@ -123,8 +140,7 @@ function PasswordInput({ className, onChange, ...rest }: InputHTMLAttributes<HTM
       {filled && (
         <button
           type="button"
-          aria-pressed={shown}
-          aria-label="Show password"
+          aria-label={shown ? 'Hide password' : 'Show password'}
           // The caret stays where it is.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setShown(!shown)}

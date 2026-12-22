@@ -30,7 +30,7 @@ export function SetupPage() {
   if (welcome) return <Welcome onEnd={welcomed} />
   if (done) {
     return (
-      <AuthLayout title="Servera Has an Owner" line="Someone created the first account already.">
+      <AuthLayout title="Already Set Up" line="Someone created the first account before you. Ask them for an invitation.">
         <Button variant="primary" size="lg" className="w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined } })}>
           Sign In
         </Button>

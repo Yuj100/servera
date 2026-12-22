@@ -6,6 +6,8 @@ export const MIN_PASSWORD = 12
 export interface Trouble {
   field?: 'token' | 'name' | 'email' | 'password' | 'code'
   text: string
+  /** Where it goes on from here, as a link after the words. */
+  way?: { label: string; go: () => void }
 }
 
 /** Nobody answered, or only what stands in front of Servera did. */
@@ -34,7 +36,7 @@ export function troubleOf(err: unknown): Trouble {
   if (err.status === 429) return { text: patience(text) }
   if (says('email or password')) return { field: 'password', text: 'The email or the password is not right.' }
   if (says('disabled')) return { field: 'email', text: 'This account is disabled. Ask your administrator.' }
-  if (says('identity provider')) return { text: 'Only administrators sign in with a password here. Use the button below.' }
+  if (says('identity provider')) return { text: 'Only administrators sign in with a password here.' }
   if (says('setup token')) return { field: 'token', text: 'This is not the token the installer printed.' }
   if (says('the code is not right')) return { field: 'code', text: 'This code is not right.' }
   if (says('unknown')) return { field: 'code', text: 'This code is not right, or it has expired.' }
@@ -51,6 +53,16 @@ export const checkNewEmail = address(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
 export const checkPassword = (v: string) => (v ? undefined : 'Enter your password.')
 export const checkNewPassword = (v: string) => (v.length >= MIN_PASSWORD ? undefined : `Use at least ${MIN_PASSWORD} characters.`)
 export const checkName = (v: string) => (v.trim() ? undefined : 'Enter your name.')
+
+/**
+ * The way back in for whoever lost a password or their codes: a command on the server, because an
+ * installation has no mail server it can count on (docs/guides/account-security.md). Only an address that
+ * a shell takes as one word goes into it.
+ */
+export function resetCommand(lost: 'password' | 'codes', email: string) {
+  const who = /^[\w.+-]+@[\w.-]+$/.test(email) ? email : 'you@example.com'
+  return `docker exec servera-server servera-server account ${lost === 'password' ? 'reset-password' : 'reset-two-step'} ${who}`
+}
 
 /** A code of the command line as the server keeps it: ABCD-EFGH, however it was typed. */
 export function terminalCode(typed: string) {

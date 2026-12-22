@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { checkEmail, checkNewEmail, checkNewPassword, isAway, sentence, terminalCode, troubleOf } from './words'
+import { checkEmail, checkNewEmail, checkNewPassword, isAway, resetCommand, sentence, terminalCode, troubleOf } from './words'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -65,4 +65,12 @@ test('a terminal code is one, however it was typed', () => {
   expect(terminalCode('bcdfghjk')).toBe('BCDF-GHJK')
   expect(terminalCode(' BCDF - ghjk ')).toBe('BCDF-GHJK')
   expect(terminalCode('bcdf')).toBe('BCDF')
+})
+
+test('the command that opens an account again names it, and never carries more than an address', () => {
+  expect(resetCommand('password', 'alex+x@acme.example')).toBe('docker exec servera-server servera-server account reset-password alex+x@acme.example')
+  expect(resetCommand('codes', 'alex@acme.example')).toBe('docker exec servera-server servera-server account reset-two-step alex@acme.example')
+  for (const odd of ['', 'alex', 'a;reboot@acme.example', '$(id)@acme.example', '-x@acme.example --all']) {
+    expect(resetCommand('password', odd)).toMatch(/ you@example\.com$/)
+  }
 })

@@ -93,7 +93,7 @@ expect "login-info knows the code" "\"userCode\":\"$CODE\"" "$INFO"
 expect "login-info shows where the request came from" "\"ip\":\"" "$INFO"
 api POST /cli/login/approve "{\"userCode\":\"$CODE\",\"approve\":true}" >/dev/null
 wait $LOGIN_PID || fail "login failed: $(cat "$WORK/login.err")"
-expect "login succeeded" "Logged in as $EMAIL" "$(cat "$WORK/login.out")"
+expect "login succeeded" "Signed in as $EMAIL" "$(cat "$WORK/login.out")"
 expect "whoami" "$EMAIL" "$("$CLI" whoami)"
 expect "config is private" "600" "$(stat -f %Lp "$SERVERA_CONFIG" 2>/dev/null || stat -c %a "$SERVERA_CONFIG")"
 
@@ -198,10 +198,10 @@ DRILL=$("$CLI" backup drill -s PostgreSQL --json)
 expect "restore drill succeeds" '"status": "succeeded"' "$DRILL"
 expect "restore drill restored the table" "restored 1 tables" "$DRILL"
 expect "restore drill rows" '"rows": 250' "$DRILL"
-expect "restore drills list" "manual" "$("$CLI" backup drills -s PostgreSQL)"
+expect "restore drills list" "Manual" "$("$CLI" backup drills -s PostgreSQL)"
 if docker ps -a --format '{{.Names}}' | grep -c '^srv-drill-' >/dev/null; then fail "drill container left behind"; fi
 echo "ok: drill containers are removed"
-expect "backup list" "manual" "$("$CLI" backup list -s PostgreSQL)"
+expect "backup list" "Manual" "$("$CLI" backup list -s PostgreSQL)"
 expect "postgres pitr status" "PITR enabled" "$("$CLI" postgres pitr status -s PostgreSQL)"
 expect "volume browse" "18" "$("$CLI" volume browse -s PostgreSQL)"
 "$CLI" volume files download 18/docker/PG_VERSION "$WORK/PG_VERSION" -s PostgreSQL 2>/dev/null
@@ -312,7 +312,7 @@ if as "$MEMBER" api GET /github/repos >/dev/null 2>&1; then fail "scoped token l
 echo "ok: scoped tokens cannot escalate"
 if "$CLI" api GET /settings/recovery-key >/dev/null 2>&1; then fail "an API token read the backup recovery key"; fi
 echo "ok: the backup recovery key needs a dashboard session"
-expect "whoami shows the scope" "Token scope: 1 project(s), role ceiling member" "$(as "$MEMBER" whoami)"
+expect "whoami shows the scope" "The token reaches 1 project, at most as member" "$(as "$MEMBER" whoami)"
 for t in "viewer for $PROJECT" "member for $PROJECT"; do
   ID=$("$CLI" token list --json | json "[x['id'] for x in d if x['name']=='$t'][0]")
   "$CLI" token revoke "$ID" -y >/dev/null

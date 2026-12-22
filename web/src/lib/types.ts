@@ -10,8 +10,6 @@ export type ISODate = string
 export type User = Schemas['User']
 export type Device = Schemas['Device']
 export type Deleted = Schemas['Deleted']
-export type DevicePairing = Schemas['DevicePairingResponse']
-
 export type Workspace = Schemas['Workspace']
 
 export type Role = Member['role']
@@ -40,6 +38,8 @@ export type MyInvitation = Schemas['MyInvitation']
 export type FunctionRuntime = Schemas['FunctionRuntime']
 export type FunctionCode = Schemas['FunctionCode']
 export type CodeFile = Schemas['File']
+export type FunctionAnswer = Schemas['FunctionAnswer']
+export type FunctionCall = Schemas['Invocation']
 
 export type Project = Schemas['Project']
 
@@ -71,12 +71,10 @@ export type UpdateWindow = Schemas['UpdateWindow']
 export type BuildConfig = Schemas['BuildConfig']
 export type Resources = Schemas['Resources']
 export type DeployConfig = Schemas['DeployConfig']
-export type SourceType = Exclude<SourceConfig['type'], ''>
 export type Builder = Exclude<NonNullable<BuildConfig['builder']>, ''>
 export type RestartPolicy = Exclude<NonNullable<DeployConfig['restartPolicy']>, ''>
 export type NetworkingConfig = Schemas['NetworkingConfig']
 export type BackupConfig = Schemas['BackupConfig']
-export type DatabaseConfig = Schemas['DatabaseConfig']
 export type ServiceConfig = Schemas['ServiceConfig']
 export type PoolingConfig = Schemas['PoolingConfig']
 export type SignInProvider = Schemas['SignInProvider']
@@ -86,7 +84,6 @@ export type GroupMapping = Schemas['GroupMapping']
 // ---- deployments ----
 
 export type DeploymentStatus = Schemas['DeploymentStatus']
-export type DeploymentSource = Schemas['DeploymentSource']
 export type Deployment = Schemas['Deployment']
 
 export type WorkloadStatus = Schemas['WorkloadStatus']
@@ -109,14 +106,14 @@ export type VariableChange = Schemas['VariableChange']
 /** What a service changed since its deployment (internal/server/changes.go). */
 export type ServiceChanges = Schemas['ServiceChanges']
 
-/** One setting that differs from the running deployment's, with both values (ADR 0056). */
-export type SettingChange = Schemas['SettingChange']
-
 /** Every service of an environment with changes waiting for a deploy. */
 export type EnvironmentChanges = Schemas['EnvironmentChanges']
 
 /** Changes deployed together, with their note (ADR 0056). */
 export type ChangeSet = Schemas['ChangeSet']
+
+/** Something that happened in an environment: a change set, or a deployment that belongs to none. */
+export type ActivityEntry = Schemas['ActivityEntry']
 
 /** What differs between two environments, service by service (ADR 0057). */
 export type EnvComparison = Schemas['EnvComparison']
@@ -126,8 +123,6 @@ export type EnvSyncRequest = Schemas['EnvSyncRequest']
 export type VariablesPatch = Schemas['PatchVariablesRequest']
 
 export type Volume = Schemas['Volume']
-
-export type HTTPMetricPoint = Schemas['HTTPMetricPoint']
 
 export type HTTPMetrics = Schemas['HTTPMetrics']
 
@@ -144,17 +139,23 @@ export type WebhookDelivery = Schemas['WebhookDelivery']
 
 export type Monitor = Schemas['Monitor']
 
+export type MonitorList = Schemas['ListMonitorsResponse']
+
 export type PasswordRotation = Schemas['PasswordRotation']
 
 export type APIToken = Schemas['APIToken']
 
 export type RestoreDrill = Schemas['RestoreDrill']
+/** What a copy from another database counted on both sides. */
+export type ImportDBResult = Schemas['ImportDBResult']
 
 export type NotificationChannel = Schemas['NotificationChannel']
 
 export type ChannelProblem = Schemas['ChannelProblem']
 
 export type TelegramChat = Schemas['TelegramChat']
+/** Who a bot is and which chats it can write to. */
+export type TelegramLookup = Schemas['TelegramLookup']
 
 export type NotificationSettings = Schemas['NotificationSettings']
 
@@ -166,17 +167,10 @@ export type DomainDNSState = DomainDNS['state']
 
 export type DomainDNS = Schemas['DomainDNS']
 
-export type DNSRecord = Schemas['DNSRecord']
-
-export type BackupKind = Backup['kind']
-export type OffsiteStatus = Backup['offsiteStatus']
-
 export type Backup = Schemas['Backup']
 
 /** Response of POST /services/{id}/backups and /base-backups without ?wait=true. */
 export type BackupAccepted = Schemas['PendingResponse']
-
-export type WALShipping = Schemas['WALStatus']
 
 export type RecoveryInfo = Schemas['RecoveryInfo']
 
@@ -185,16 +179,15 @@ export type RecoveryInfo = Schemas['RecoveryInfo']
 /** Placeholder the API returns for stored secrets; sending it back keeps the stored value. */
 export const REDACTED = '********'
 
-export type SFTPConfig = Schemas['SFTPConfig']
-
-export type S3Config = Schemas['S3Config']
-
 export type BackupTarget = Schemas['BackupTarget']
 
 export type BackupTargetState = Schemas['BackupTargetState']
 
-/** What the Backups settings say at the top (GET /settings/backups/overview). */
+/** Whether copies reach the storage elsewhere, and when the recovery kit was saved. */
 export type BackupOverview = Schemas['BackupOverview']
+
+/** One thing that holds data, and what is kept of it (GET /settings/backups/coverage). */
+export type BackedUp = Schemas['BackedUp']
 
 /** An SFTP server's host key, read by the server for pinning. */
 export type SFTPHostKey = Schemas['SftpHostKey']
@@ -209,7 +202,6 @@ export type ServiceState = Schemas['ServiceState']
 /** The one list of what needs a person, and the facts behind "All fine". */
 export type NeedsList = Schemas['NeedsList']
 export type Need = Schemas['Need']
-export type NeedAction = Schemas['NeedAction']
 export type NeedFact = Schemas['NeedFact']
 
 /** Something about a service that needs a person, and where in the inspector it is fixed. */
@@ -221,8 +213,6 @@ export type Connection = Schemas['Connection']
 export type Canvas = Schemas['Canvas']
 
 // ---- nodes & templates ----
-
-export type NodeCapacity = Schemas['NodeCapacitySchema']
 
 export type StorageHealth = Schemas['StorageHealth']
 
@@ -255,18 +245,10 @@ export type Template = Schemas['Template']
 export interface DeploymentLogLine {
   seq: number
   ts: ISODate
-  stream: 'build' | 'stdout' | 'stderr' | 'system' | string
-  line: string
-}
-
-/** A service's runtime line, from the log store (ADR 0020). */
-export interface RuntimeLogLine {
-  ts: ISODate
-  stream: 'stdout' | 'stderr' | 'system' | string
+  stream: 'build' | 'deploy' | string
+  /** What the line says about itself. */
   level?: 'debug' | 'info' | 'warn' | 'error'
   line: string
-  source?: string
-  deploymentId?: UUID
 }
 
 // ---- request bodies ----
@@ -279,9 +261,6 @@ export type RailwayProject = Schemas['RailwayProject']
 
 export type ImportServicePlan = Schemas['ImportServicePlan']
 
-/** One Railway environment: its own services, each configured for it (branch, variables…). */
-export type ImportEnvPlan = Schemas['ImportEnvPlan']
-
 export type ImportPlan = Schemas['ImportPlan']
 
 /** A custom domain in the import preview. The import never changes DNS. */
@@ -293,8 +272,6 @@ export type Migration = Schemas['Migration']
 export type MigrationEnv = Schemas['MigrationEnv']
 
 export type MigrationCopy = Schemas['MigrationCopy']
-
-export type CutoverState = Cutover['state']
 
 export type Cutover = Schemas['Cutover']
 
@@ -309,8 +286,6 @@ export type ImportResult = Schemas['ImportResult']
 export type ControlPlaneBackup = Schemas['ControlPlaneBackup']
 
 // ---- GitHub App ----------------------------------------------------------------------------
-
-export type GitHubInstallation = Schemas['GithubInstallation']
 
 export type GitHubStatus = Schemas['GithubStatusResponse']
 
@@ -337,16 +312,12 @@ export type SeriesResult = Schemas['SeriesResult']
 
 export type EnvironmentUsage = Schemas['Usage']
 
-export type ObsHTTPLogEntry = Schemas['HTTPLogRow']
-
 export type BlockKind = Schemas['BlockKind']
 
 /** A tile of an environment's dashboard. */
 export type DashboardBlock = Schemas['Block']
 
 // ---- logs (ADR 0020) -------------------------------------------------------------------------
-
-export type LogLevel = LogRecord['level']
 
 /** One stored line of a service's output. */
 export type LogRecord = Schemas['LogRecord']
@@ -358,10 +329,13 @@ export type LogHistogram = Schemas['LogHistogramResponse']
 /** A published Servera release (ADR 0021). */
 export type Release = Schemas['Release']
 
-/** The upgrader's progress (ADR 0022), read from the server it runs on. */
-export type UpgradeStatus = Schemas['UpgradeStatus']
-
 export type UpgradeInfo = Schemas['UpgradeInfo']
+
+/** An upgrade from the click until every server runs the new version (ADR 0070). */
+export type UpgradePlan = Schemas['UpgradePlan']
+
+/** A server and the version its agent runs. */
+export type UpgradeNode = Schemas['UpgradeNode']
 
 /** GET /system/version: the running version and, for instance admins, the newest release. */
 export type VersionInfo = Schemas['VersionInfo']
@@ -369,15 +343,12 @@ export type VersionInfo = Schemas['VersionInfo']
 /** A Cloudflare DNS record as Servera reads and writes it. */
 export type CloudflareRecord = Schemas['CfRecord']
 
-export type DomainCloudflare = Schemas['DomainCloudflare']
-
 /** What Set Up with Cloudflare would change, for the owner to confirm. */
 export type CloudflarePlan = Schemas['CloudflarePlan']
 
 export type CloudflareStatus = Schemas['CloudflareStatus']
 
 export type CloudflareZoneDomain = Schemas['CfZoneDomain']
-
 
 /** The signed-in account's security (ADR 0034). */
 export type AccountSecurity = Schemas['AccountSecurity']
@@ -417,9 +388,6 @@ export type MongoDocument = Schemas['MongoDocumentResponse']
 
 export type MongoPage = Schemas['MongoPage']
 
-/** A mongosh expression's value; a cursor is read up to 200 documents. */
-export type MongoResult = Schemas['MongoResult']
-
 export type RedisHealth = Schemas['RedisHealth']
 
 export type DBExtension = Schemas['PgExtension']
@@ -443,6 +411,9 @@ export type RedisVersionInfo = Schemas['RedisVersionInfo']
 
 export type MySQLVersionInfo = Schemas['MySQLVersionInfo']
 
+/** What a running database is and can move to, by its engine. */
+export type DBVersionInfo = Schemas['DbVersionResponse']
+
 /** How long a running release is supported, from the version catalog (ADR 0029). */
 export type Support = Schemas['Support']
 
@@ -455,8 +426,6 @@ export type DBActionResult = Schemas['DbActionResponse']
 
 /** GET /services/{id}/standby: a Postgres database's standby and how it follows. */
 export type StandbyStatus = Schemas['StandbyStatus']
-
-export type TakeoverVoter = Schemas['TakeoverVoter']
 
 export type TakeoverView = Schemas['TakeoverView']
 

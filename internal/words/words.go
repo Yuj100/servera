@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 //go:embed words.json
@@ -24,6 +25,7 @@ type Word struct {
 var all = func() (w struct {
 	Service    map[string]Word `json:"service"`
 	LastFailed Word            `json:"lastFailed"`
+	LastHeld   Word            `json:"lastHeld"`
 	Deployment map[string]Word `json:"deployment"`
 	Needs      map[string]Word `json:"needs"`
 }) {
@@ -33,8 +35,9 @@ var all = func() (w struct {
 	return w
 }()
 
-// Service says how a service is: what a newer deployment is doing first, then whether it serves.
-func Service(is, doing string, lastFailed bool) Word {
+// Service says how a service is: what a newer deployment is doing first, then whether it serves, and
+// what became of the last deploy when an older one still does.
+func Service(is, doing string, lastFailed, lastHeld bool) Word {
 	if w, ok := all.Deployment[doing]; ok {
 		return w
 	}
@@ -43,7 +46,11 @@ func Service(is, doing string, lastFailed bool) Word {
 		return Word{Label: is, Tone: "neutral"}
 	}
 	if lastFailed && is == "online" {
-		w.Label += " · " + all.LastFailed.Label
+		last := all.LastFailed
+		if lastHeld {
+			last = all.LastHeld
+		}
+		w.Label += " · " + last.Label
 	}
 	return w
 }
@@ -65,6 +72,15 @@ func Needs(state string, count int) Word {
 	w := all.Needs["many"]
 	w.Label = strings.Replace(w.Label, "{n}", Count(count), 1)
 	return w
+}
+
+// Cut shortens text to n characters, the last of them "…". It counts letters, not bytes: ş and 京 are
+// one each, and none is cut in half.
+func Cut(s string, n int) string {
+	if len(s) <= n || utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 // Ago says how long ago t was, rounded down.

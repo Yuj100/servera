@@ -39,12 +39,12 @@ export function GitProviderMark({ provider, className }: { provider: GitProvider
  * first's corner, with a cut between the two (a mask, so it shows the row's own background
  * whatever it is). Bare, as every icon: no tile behind it.
  */
-export function GitReposMark({ className }: { className?: string }) {
+export function GitReposMark({ className = 'size-6' }: { className?: string }) {
   const cut = useId()
   // Each mark at 15 of the 24 units: GitHub's top left, GitLab's bottom right.
   const gitlab = <path d={PATHS.gitlab} transform="translate(9 9) scale(0.625)" />
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={cn('size-6 shrink-0', className)}>
+    <svg viewBox="0 0 24 24" aria-hidden className={cn('shrink-0', className)}>
       <mask id={cut}>
         <rect width="24" height="24" fill="white" />
         <g fill="black" stroke="black" strokeWidth="4" strokeLinejoin="round">

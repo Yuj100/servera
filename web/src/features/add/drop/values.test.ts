@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Planned, Variable } from './plans'
+import { target, type Planned, type Variable } from './plans'
 import { asked, choices, NEW, OWN, ownValue, places } from './values'
 
 const person = (name: string, more: Partial<Variable> = {}): Variable => ({ name, apps: ['shop'], from: 'person', ...more })
@@ -13,7 +13,7 @@ const planned = (variables: Variable[], more: Partial<Planned> = {}, plan: Parti
 })
 const nothing = { values: {}, start: {}, databases: {} }
 const DATABASE = person('DATABASE_URL', { from: 'database', of: 'Postgres' })
-const postgres = { databases: [{ kind: 'postgres', name: 'Postgres', apps: ['shop'] }] }
+const postgres = { databases: [{ kind: 'postgres' as const, name: 'Postgres', apps: ['shop'] }] }
 
 describe('what a person is asked', () => {
   it('asks only for what nobody else knows', () => {
@@ -90,4 +90,11 @@ describe('what Deploy sends', () => {
     const p = planned([DATABASE], { update: { projectId: 'x', project: 'shop', environmentId: 'e', environment: 'production', services: { shop: 's' }, ask: [] } }, postgres)
     expect(choices(p, {}, nothing, true)).toEqual({ answers: {}, databases: {}, start: {}, without: [], update: true })
   })
+})
+
+it('goes where it was dropped, and a new version where the one before it is', () => {
+  const open = { projectId: 'p', environmentId: 'e' }
+  expect(target(open, false)).toEqual(open)
+  expect(target({ workspaceId: 'w' }, false)).toEqual({ workspaceId: 'w' })
+  expect(target(open, true)).toEqual({})
 })

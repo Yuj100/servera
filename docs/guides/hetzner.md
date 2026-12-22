@@ -1,4 +1,4 @@
-# A production server on Hetzner
+# A server at Hetzner
 
 The path from ordering a Hetzner dedicated server to the first project running on it. The general
 steps are in [Installing Servera](installation.md); this guide adds what is specific to Hetzner and
@@ -10,7 +10,7 @@ to moving projects in production. Why this server: [ADR 0001](../adr/0001-hostin
   type AX42-1, Ubuntu 26.04 LTS, Falkenstein, Primary IPv4. At the login step choose **Public key**
   and paste your `~/.ssh/id_ed25519.pub`: no password is ever sent by email, and the installer turns
   password login off.
-- **Off-site backups:** a [Storage Box](https://www.hetzner.com/storage/storage-box/) BX11 in
+- **Copies of the backups:** a [Storage Box](https://www.hetzner.com/storage/storage-box/) BX11 in
   **another location** than the server (Helsinki for a server in Falkenstein).
 
 Hetzner shows prices without VAT; Robot adds VAT according to the account's address.
@@ -30,7 +30,7 @@ activate (Linux, your key) → **Reset** → `ssh root@<server-ip>` into the res
 
 ## 3. DNS
 
-At the DNS provider (Cloudflare here), with **DNS only** (grey cloud) for now:
+At the DNS provider (Cloudflare here), with **DNS only** (gray cloud) for now:
 
 | Type | Name | Value |
 |---|---|---|
@@ -60,29 +60,30 @@ install from an image bundle built on another machine and copied over
 (`--images servera.tar --version vX.Y.Z`, see [Installing](installation.md#servers-without-internet-access-or-a-public-address)).
 
 The installer hardens the host (firewall, unattended security upgrades, SSH keys only), sets up the
-hourly disk health check ([Disks](disks.md)), and prints the **setup token**.
+hourly disk health check ([Disks](disks.md)), and prints the link that creates the owner account.
 
 ## 5. The first ten minutes
 
-1. Open `https://servera.example.com`, create the owner with the setup token. The welcome steps
-   that follow cover the items below; anything skipped stays on Projects as a checklist.
-2. **Settings → Backups → Add Destination → Hetzner Storage Box** (enable SSH support on the Storage
-   Box in Robot first; a sub-account limited to one folder is best). Compare the host key's
-   fingerprint with Robot's before **Trust and Save** ([backups](backups.md#off-site-storage)).
-3. **Settings → Backups → Download Kit:** store the recovery kit in a password manager, not on the
-   server.
-4. **Settings → Cloudflare:** a token for the zones you serve, so domains are set up from the
+1. Open that link and create the owner. What you skip below and should not go without, the dashboard
+   says later by itself ([Is everything fine?](needs.md)).
+2. **Settings → Backups → Copies elsewhere → Set Up… → Hetzner Storage Box** (enable SSH support on the
+   Storage Box in Robot first; a sub-account limited to one folder is best). Compare the host key's
+   fingerprint with Robot's before you trust it ([backups](backups.md#copies-elsewhere)).
+3. **Settings → Backups → Recovery kit → Save…:** store the recovery kit in a password manager, not on
+   the server.
+4. **Settings → Domains → Cloudflare:** a token for the zones you serve, so domains are set up from the
    dashboard ([Domains](domains.md#setting-up-with-cloudflare)).
 5. **Settings → Notifications:** add a channel (Telegram, email, Slack…) and send a test. Disk, RAID,
    memory and offline alerts go there.
-6. **Servers:** the node shows "RAID 1 healthy · 2 disks OK" within an hour.
+6. **Servers → Details** (in the server's menu): its RAID says "Healthy" and its disks "2 healthy"
+   within an hour.
 
 ## 6. Move projects
 
 One project at a time, least critical first:
 
-1. **Import from Railway** (with "Copy the database data too"): every environment,
-   service, variable and domain comes along ([guide](import-from-railway.md)).
+1. **Move from Railway**: every environment, service, variable and domain comes along, and the
+   databases with their data ([guide](import-from-railway.md)).
 2. **Check** each service on its generated `*.apps` address. Variables that point at public
    addresses still reach Railway until DNS moves; see the import guide.
 3. **Move the domains**, one at a time ([Domains](domains.md)): **Set Up with Cloudflare** on each,

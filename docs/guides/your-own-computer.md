@@ -1,4 +1,4 @@
-# Servera on your own computer
+# Your own computer
 
 Servera runs on Linux: its agent needs the kernel's WireGuard, iptables and Docker's host network.
 On a Mac or a Windows PC it runs inside a small Ubuntu virtual machine; on Linux, directly when the
@@ -28,12 +28,12 @@ else can reach them until you publish them.
 Your installation has a name from the start, such as `k7f3q.servera.run`, but the name leads nowhere
 yet. On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in the app goes there.
 
-**This Mac**, at the foot of the sidebar, has **Stop** and **Start**, **Keep awake**, and
-**Remove…**, which deletes every project on it.
+**Settings → This Mac** has **Stop** and **Start**, **Keep awake**, and **Remove Servera from This
+Mac…**, which deletes every project on it.
 
 What to know:
 
-- **This Mac has the only copy** of your projects and their data. Set up off-site backups (Settings →
+- **This Mac has the only copy** of your projects and their data. Set up copies elsewhere (Settings →
   Backups) before you keep anything on it that you would miss. The keys that open those backups are
   also in the Mac's keychain, as "Servera on this Mac: recovery keys".
 - It runs while you are logged in and the Mac is awake. A closed laptop sleeps, whatever Keep awake
@@ -52,23 +52,23 @@ Servera for Mac makes the Mac you use it on a server of an installation you admi
 memory and disk run services, and they answer on the installation's domains through its public
 servers. Nothing to install or type.
 
-1. In Servera for Mac, open **Servers**. Under **This Mac**, click **Use This Mac**.
+1. In Servera for Mac, open **Servers**, press **Add Server** and choose **This Mac**.
 2. Choose how much of the Mac the server may take: CPUs, memory and disk (the disk fills only as it
-   is used). Leave **Keep this Mac awake while it serves** on unless it is a laptop you carry.
+   is used). Leave **Keep this Mac awake** on unless it is a laptop you carry.
 3. Click **Use This Mac**. The first time, macOS lists **Servera** under Login Items: its helper,
    Servera Host, runs the server and starts it when you log in. If macOS asks you to allow it, the
-   section says so and opens Login Items.
+   Servers page says so and opens Login Items.
 
-The first setup downloads Ubuntu and takes a few minutes; the section shows each step. The Mac then
+The first setup downloads Ubuntu and takes a few minutes; the page shows each step. The Mac then
 appears in the list of servers, **behind a router**: it takes no traffic from the internet itself,
-and it runs only what you move to it (a service's **Settings → Server**). Its services stay on it,
-and wait for it while it is off.
+and it runs only what you move to it (a service's **Settings → Scale → Server**). Its services stay
+on it, and wait for it while it is off.
 
-- **Stop** shuts its VM down and **Start** brings it back; **Remove** takes it out of the
-  installation and deletes the VM. A server that still runs services or holds volumes cannot be
-  removed: move them away first.
+- In its ⋯ menu, **Stop** shuts its VM down and **Remove…** takes it out of the installation and
+  deletes the VM; **Start** brings a stopped one back. A server that still runs services or holds
+  volumes cannot be removed: move them away first.
 - It needs an installation with at least one server with a public address, which takes the traffic
-  ([multi-node guide](multi-node.md#a-machine-behind-a-router)). An installation that runs through a
+  ([Several servers](servers.md#a-machine-behind-a-router)). An installation that runs through a
   Cloudflare Tunnel is one server, so it cannot take this Mac.
 - The VM has no access to the Mac's GPU. A service that needs a local model can reach one running on
   macOS itself at `host.lima.internal`.
@@ -136,7 +136,7 @@ it, both from the release after v0.1.0-rc.30:
 
 - **It joins an installation that has a public server** (a small VPS is enough): the public server
   takes the traffic, and the VM runs what you move to it. Install with
-  `--join … --no-public-address` ([multi-node guide](multi-node.md#a-machine-behind-a-router)).
+  `--join … --no-public-address` ([Several servers](servers.md#a-machine-behind-a-router)).
 - **It is the whole installation**, reached through a Cloudflare Tunnel: `--tunnel`, with your
   domain on Cloudflare ([installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)).
 
@@ -148,5 +148,5 @@ it, both from the release after v0.1.0-rc.30:
   (System Settings → Energy) or a desktop Mac.
 - **Its disk is your computer's disk.** The VM's disk grows as apps write to it, up to its size;
   `limactl delete servera` gives it all back.
-- **Backups still matter.** Configure off-site backups (Settings → Backups): a laptop is lost or
+- **Backups still matter.** Set up copies elsewhere (Settings → Backups): a laptop is lost or
   replaced more easily than a server.

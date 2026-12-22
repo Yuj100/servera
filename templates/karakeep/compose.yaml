@@ -5,10 +5,11 @@
 # settings → Users. For AI tags and summaries, set OPENAI_API_KEY on the Karakeep service.
 x-servera:
   name: Karakeep
-  description: Bookmark manager for links, notes and images that tags and summarises them with AI, with full-text search on Meilisearch.
+  description: Bookmark manager for links, notes and images that tags and summarizes them with AI, with full-text search on Meilisearch.
   category: Productivity
   website: https://karakeep.app
   license: AGPL-3.0
+  signIn: { userVariable: KARAKEEP_ADMIN_EMAIL, passwordVariable: KARAKEEP_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

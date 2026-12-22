@@ -26,7 +26,7 @@ import (
 // is made read-only, a new cluster is initialised in a new directory on the same volume and loaded
 // with every database, role and grant, the rows of every table are counted on both sides, and the
 // service is switched to the new directory. The previous directory, its WAL and its image stay
-// until the person finishes the rebuild: Roll Back is a restart onto them.
+// until the person finishes the rebuild: Put Back is a restart onto them.
 
 type rebuildDoc struct {
 	FromImage     string `json:"fromImage"`
@@ -49,7 +49,7 @@ type rebuildDoc struct {
 	Tables    int                    `json:"tables"`
 	Rows      int64                  `json:"rows"`
 	Counts    []protocol.ImportCount `json:"counts,omitempty"`
-	// Writes are the rows written since the switch, known when a Roll Back is asked for.
+	// Writes are the rows written since the switch, known when a Put Back is asked for.
 	Deployment *uuid.UUID `json:"deployment,omitempty"`
 }
 
@@ -86,7 +86,7 @@ func (s *Store) CreateRebuild(ctx context.Context, id, serviceID, envID uuid.UUI
 	rb, err := scanRebuild(s.db.QueryRow(ctx, `INSERT INTO rebuilds (id,service_id,environment_id,step,doc,created_by) VALUES ($1,$2,$3,'checking',$4,$5) RETURNING `+rebuildCols,
 		id, serviceID, envID, raw, by))
 	if err != nil && strings.Contains(err.Error(), "rebuilds_open_idx") {
-		return rb, conflictError{errors.New("this database already has a rebuild in progress: finish or roll it back first")}
+		return rb, conflictError{errors.New("this database has a rebuild that is not finished: finish it, or put the old data back, first")}
 	}
 	return rb, err
 }
@@ -105,7 +105,7 @@ func (s *Store) LatestRebuild(ctx context.Context, serviceID, envID uuid.UUID) (
 	return scanRebuild(s.db.QueryRow(ctx, `SELECT `+rebuildCols+` FROM rebuilds WHERE service_id=$1 AND environment_id=$2 ORDER BY created_at DESC LIMIT 1`, serviceID, envID))
 }
 
-// walPrefixAt is the WAL prefix of the cluster a database ran on at t: rebuilds switch it, Roll
+// walPrefixAt is the WAL prefix of the cluster a database ran on at t: rebuilds switch it, Put
 // Backs switch it back. "" when the database was never rebuilt (every backup is of its cluster).
 func (s *Store) walPrefixAt(ctx context.Context, serviceID, envID uuid.UUID, t time.Time) string {
 	rbs, err := s.SwitchedRebuildHistory(ctx, serviceID, envID)
@@ -293,6 +293,15 @@ func (s *Server) dbVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, info)
 		return
 	}
+	if t.engine == "mongo" {
+		info, err := s.mongoVersionInfo(r.Context(), t)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
+		return
+	}
 	if err := needEngine(t, "postgres"); err != nil {
 		s.fail(w, err)
 		return
@@ -344,7 +353,7 @@ func (s *Server) startRebuild(ctx context.Context, t *dbTarget, in dbRebuildRequ
 		return Rebuild{}, err
 	}
 	if info.Rebuild != nil && (info.Rebuild.Status == "running" || info.Rebuild.Status == "switched") {
-		return Rebuild{}, conflictError{errors.New("this database already has a rebuild in progress: finish or roll it back first")}
+		return Rebuild{}, conflictError{errors.New("this database has a rebuild that is not finished: finish it, or put the old data back, first")}
 	}
 	in.Image = strings.TrimSpace(in.Image)
 	var custom *protocol.PGProbeResult
@@ -501,7 +510,7 @@ func (s *Server) runRebuild(rb Rebuild, t dbTarget, by *uuid.UUID) {
 	}, nil, &res)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			err = errors.New("this server's agent is older than rebuilds: upgrade Servera on it")
+			err = errors.New("this server's agent is older than rebuilds: update Servera on it")
 		}
 		fail(err)
 		return
@@ -577,8 +586,8 @@ func (s *Server) switchCluster(ctx context.Context, t *dbTarget, doc rebuildDoc,
 		// Base backups so far belong to the previous cluster.
 		_ = s.store.StampBaseBackups(ctx, t.sv.ID, t.env.ID, doc.FromImage, doc.FromPGData, doc.FromPrefix)
 	}
-	// The running cluster's archive moves aside: the previous one's is kept for Roll Back and for
-	// shipping, the rebuilt one's is discarded on Roll Back.
+	// The running cluster's archive moves aside: the previous one's is kept for Put Back and for
+	// shipping, the rebuilt one's is discarded on Put Back.
 	aside := doc.Archive
 	if !toNew {
 		aside = doc.Archive + "-rolled-back"
@@ -701,7 +710,7 @@ func (s *Server) pgRemoveDir(ctx context.Context, t *dbTarget, dir string) {
 	}
 }
 
-// ---- Roll Back and Finish -------------------------------------------------------------------
+// ---- Put Back and Finish --------------------------------------------------------------------
 
 // POST /services/{id}/database/rebuild/rollback
 func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request) {
@@ -712,7 +721,7 @@ func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request) {
 	}
 	rb, err := s.store.LatestRebuild(r.Context(), t.sv.ID, t.env.ID)
 	if err != nil || rb.Status != "switched" {
-		s.fail(w, conflictError{errors.New("there is no rebuild to roll back")})
+		s.fail(w, conflictError{errors.New("there is no old data to put back")})
 		return
 	}
 	uid := principal(r.Context()).UserID
@@ -723,7 +732,7 @@ func (s *Server) dbRebuildRollback(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 		defer cancel()
 		if err := s.switchCluster(ctx, &t, rb.Doc, false, &uid, "rollback"); err != nil {
-			rb.Step, rb.Detail = "", "Roll Back failed: "+err.Error()
+			rb.Step, rb.Detail = "", "Going back failed: "+err.Error()
 			_ = s.store.UpdateRebuild(ctx, rb)
 			return
 		}

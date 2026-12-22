@@ -5,8 +5,7 @@ Personal budgeting with envelope budgets, synced across your devices.
 - Category: Finance
 - License: MIT
 - Website: https://actualbudget.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/actual
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/actual/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ Whoever opens it first sets the server password, and it cannot be set from a var
 
 ## Start it
 
-On a Servera installation: New Project → Template → Actual Budget, or `servera add -t actual`.
+`servera add -t actual`, or press + on a Servera dashboard and type Actual Budget.

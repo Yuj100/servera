@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // Environment sync (ADR 0057): what differs between two environments of a project, service by
@@ -41,6 +43,7 @@ type serviceComparison struct {
 	Name      string         `json:"name"`
 	Settings  []SettingDiff  `json:"settings" nullable:"false"`
 	Variables []VariableDiff `json:"variables" nullable:"false"`
+	database  bool
 }
 
 // SettingDiff is one setting that differs: From is the source environment's value, To the target's.
@@ -82,6 +85,13 @@ func (s *Server) compareEnvironments(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if s.authorizeProject(r, p.ID, "admin") != nil {
+		for _, c := range out.Services { // what the caller may not copy is not ticked for them
+			for i, d := range c.Settings {
+				c.Settings[i].Suggested = d.Suggested && !(c.database && decidesWhatRuns(d.Path))
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -173,7 +183,7 @@ func (s *Server) compare(ctx context.Context, projectID, from, to uuid.UUID) (en
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		c := serviceComparison{ServiceID: sv.ID, Name: sv.Name, Settings: []SettingDiff{}}
+		c := serviceComparison{ServiceID: sv.ID, Name: sv.Name, Settings: []SettingDiff{}, database: sv.Kind == "database"}
 		for _, d := range settingChanges(ti.Config, fi.Config) {
 			c.Settings = append(c.Settings, SettingDiff{Path: d.Path, From: d.To, To: d.From, Suggested: !slices.Contains(environmentSpecific, d.Path)})
 		}
@@ -233,81 +243,106 @@ func (s *Server) syncEnvironments(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	copied := 0
-	for _, item := range in.Services {
-		i := slices.IndexFunc(cmp.Services, func(c serviceComparison) bool { return c.ServiceID == item.ServiceID })
-		if i < 0 {
-			if len(item.Paths)+len(item.Keys) > 0 {
-				s.fail(w, validationError{errors.New("a listed service has nothing to copy")})
-				return
-			}
-			continue
-		}
-		c := cmp.Services[i]
-		if len(item.Paths) > 0 {
-			fi, err := s.store.GetInstance(r.Context(), c.ServiceID, from)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			ti, err := s.store.GetInstance(r.Context(), c.ServiceID, to)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			cfg := ti.Config
-			for _, path := range item.Paths {
-				if !slices.ContainsFunc(c.Settings, func(d SettingDiff) bool { return d.Path == path }) {
-					s.fail(w, validationError{errors.New(c.Name + ": " + path + " does not differ")})
-					return
-				}
-				if cfg, err = restoreSetting(cfg, fi.Config, path); err != nil {
-					s.fail(w, err)
-					return
-				}
-			}
-			if err := cfg.Validate(); err != nil {
-				s.fail(w, validationError{errors.New(c.Name + ": " + err.Error())})
-				return
-			}
-			if err := s.store.UpdateInstanceConfig(r.Context(), c.ServiceID, to, cfg); err != nil {
-				s.fail(w, err)
-				return
-			}
-			copied += len(item.Paths)
-		}
-		if len(item.Keys) > 0 {
-			set, remove, err := syncVariables(c.Name, c.Variables, fv.own[c.ServiceID], item.Keys)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			sid := c.ServiceID
-			if err := s.store.UpsertVariables(r.Context(), p.ID, to, &sid, set, remove); err != nil {
-				s.fail(w, err)
-				return
-			}
-			copied += len(item.Keys)
-		}
-	}
-	if len(in.Shared) > 0 {
-		set, remove, err := syncVariables("Shared variables", cmp.Shared, fv.shared, in.Shared)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		if err := s.store.UpsertVariables(r.Context(), p.ID, to, nil, set, remove); err != nil {
-			s.fail(w, err)
-			return
-		}
-		copied += len(in.Shared)
+	writes, copied, err := s.syncWrites(r, cmp, fv, in)
+	if err != nil {
+		s.fail(w, err)
+		return
 	}
 	if copied == 0 {
 		s.fail(w, validationError{errors.New("choose something to copy")})
 		return
 	}
+	for _, x := range writes {
+		if x.config != nil {
+			if err := s.store.UpdateInstanceConfig(r.Context(), *x.serviceID, to, *x.config); err != nil {
+				s.fail(w, err)
+				return
+			}
+		}
+		if len(x.set)+len(x.remove) > 0 {
+			if err := s.store.UpsertVariables(r.Context(), p.ID, to, x.serviceID, x.set, x.remove); err != nil {
+				s.fail(w, err)
+				return
+			}
+		}
+	}
 	s.audit(r, &p.ID, "environment.sync", "environment", &to, map[string]any{"from": from, "services": in.Services, "shared": in.Shared})
 	writeJSON(w, http.StatusOK, envSyncResponse{Copied: copied})
+}
+
+// syncWrite is what a sync saves for one service of the target, or for all of them (the shared
+// variables) when it names none.
+type syncWrite struct {
+	serviceID *uuid.UUID
+	config    *model.ServiceConfig
+	set       map[string]string
+	remove    []string
+}
+
+// syncWrites checks everything that was chosen and returns what to save, so that a sync that cannot
+// be done as a whole changes nothing. copied counts the settings and variables.
+func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in envSyncRequest) (writes []syncWrite, copied int, err error) {
+	ctx := r.Context()
+	for _, item := range in.Services {
+		if len(item.Paths)+len(item.Keys) == 0 {
+			continue
+		}
+		i := slices.IndexFunc(cmp.Services, func(c serviceComparison) bool { return c.ServiceID == item.ServiceID })
+		if i < 0 {
+			return nil, 0, conflictError{errors.New("a listed service is the same in both environments")}
+		}
+		c := cmp.Services[i]
+		x := syncWrite{serviceID: &c.ServiceID}
+		if len(item.Paths) > 0 {
+			fi, err := s.store.GetInstance(ctx, c.ServiceID, in.From)
+			if err != nil {
+				return nil, 0, err
+			}
+			ti, err := s.store.GetInstance(ctx, c.ServiceID, in.To)
+			if err != nil {
+				return nil, 0, err
+			}
+			cfg := ti.Config
+			for _, path := range item.Paths {
+				if !slices.ContainsFunc(c.Settings, func(d SettingDiff) bool { return d.Path == path }) {
+					return nil, 0, notDifferent(c.Name, path)
+				}
+				if cfg, err = restoreSetting(cfg, fi.Config, path); err != nil {
+					return nil, 0, err
+				}
+			}
+			if err := cfg.Validate(); err != nil {
+				return nil, 0, validationError{errors.New(c.Name + ": " + err.Error())}
+			}
+			sv, err := s.store.GetService(ctx, c.ServiceID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if err := s.mayConfigure(r, sv, ti.Config, cfg); err != nil {
+				return nil, 0, err
+			}
+			x.config = &cfg
+		}
+		if x.set, x.remove, err = syncVariables(c.Name, c.Variables, fv.own[c.ServiceID], item.Keys); err != nil {
+			return nil, 0, err
+		}
+		writes = append(writes, x)
+		copied += len(item.Paths) + len(item.Keys)
+	}
+	if len(in.Shared) > 0 {
+		var x syncWrite
+		if x.set, x.remove, err = syncVariables("Shared variables", cmp.Shared, fv.shared, in.Shared); err != nil {
+			return nil, 0, err
+		}
+		writes = append(writes, x)
+		copied += len(in.Shared)
+	}
+	return writes, copied, nil
+}
+
+// notDifferent answers a list made from an older comparison.
+func notDifferent(owner, what string) error {
+	return conflictError{errors.New(owner + ": " + what + " is the same in both environments")}
 }
 
 // syncVariables turns chosen keys into the values to set and the keys to remove in the target.
@@ -318,7 +353,7 @@ func syncVariables(owner string, diffs []VariableDiff, source map[string]Variabl
 		i := slices.IndexFunc(diffs, func(d VariableDiff) bool { return d.Key == k })
 		switch {
 		case i < 0:
-			return nil, nil, validationError{errors.New(owner + ": " + k + " does not differ")}
+			return nil, nil, notDifferent(owner, k)
 		case diffs[i].Sealed:
 			return nil, nil, validationError{errors.New(owner + ": " + k + " is sealed; set it in this environment by hand")}
 		case diffs[i].Change == "removed":

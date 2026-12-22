@@ -5,8 +5,7 @@ Collaborative Markdown notes, edited together in real time, on Postgres.
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://hedgedoc.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/hedgedoc
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/hedgedoc/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ Starts closed: no anonymous notes and no sign-up page. Make your account in a sh
 
 ## Start it
 
-On a Servera installation: New Project → Template → HedgeDoc, or `servera add -t hedgedoc`.
+`servera add -t hedgedoc`, or press + on a Servera dashboard and type HedgeDoc.

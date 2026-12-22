@@ -592,6 +592,8 @@ type result struct {
 	DeploymentID string `json:"deploymentId,omitempty"`
 	Status       string `json:"status,omitempty"`
 	StatusDetail string `json:"statusDetail,omitempty"`
+
+	Check *DeploymentCheck `json:"check,omitempty"`
 }
 
 // results pairs what was made with its deployments and addresses.
@@ -669,10 +671,10 @@ func (d *drop) follow(ctx context.Context, res *applied, o upFlags, live bool, i
 					p.state(i, dep.Status)
 				}
 			}
-			last, err := watchDeployment(ctx, d.client, list[i].DeploymentID, line, state)
+			last, err := followToEnd(ctx, d.client, list[i].DeploymentID, line, state)
 			errs[i] = err
 			if last != nil {
-				list[i].Status, list[i].StatusDetail = last.Status, last.StatusDetail
+				list[i].Status, list[i].StatusDetail, list[i].Check = last.Status, last.StatusDetail, last.Check
 			}
 			if p != nil {
 				p.state(i, list[i].Status)
@@ -692,13 +694,18 @@ func (d *drop) follow(ctx context.Context, res *applied, o upFlags, live bool, i
 	for _, r := range list {
 		switch {
 		case r.DeploymentID == "":
-		case r.Status == "active" || r.Status == "completed":
+		case r.Status == "active":
 			if r.Kind == "app" {
 				lines = append(lines, tui.Done(r.Service+" is live", r.URL))
 			}
+		case heldBack(Deployment{Check: r.Check}):
+			failed = true
+			what, why, _ := strings.Cut(r.StatusDetail, ": ")
+			lines = append(append(lines, tui.Failed(what, why)), heldLines(r.Check)...)
+			lines = append(lines, tui.Note("Deploy it all the same:", anywayCommand+" -s "+r.Service), tui.Note("The whole log:", "servera logs -b "+r.DeploymentID))
 		default:
 			failed = true
-			lines = append(lines, tui.Failed(r.Service+" is not live", firstNonEmpty(r.StatusDetail, "The deployment ended "+r.Status+".")), tui.Note("The whole log:", "servera logs -b "+r.DeploymentID))
+			lines = append(lines, tui.Failed(r.Service+" is not live", firstNonEmpty(words.Why(r.StatusDetail).String(), "The deployment ended "+r.Status+".")), tui.Note("The whole log:", "servera logs -b "+r.DeploymentID))
 		}
 	}
 	switch {

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -54,6 +56,8 @@ type railwayClient struct {
 	http  *http.Client
 }
 
+var errRailwayToken = errors.New("Railway does not accept this token")
+
 func (c *railwayClient) query(ctx context.Context, q string, vars map[string]any, out any) error {
 	body, _ := json.Marshal(map[string]any{"query": q, "variables": vars})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, railwayEndpoint(), bytes.NewReader(body))
@@ -65,15 +69,18 @@ func (c *railwayClient) query(ctx context.Context, q string, vars map[string]any
 	req.Header.Set("User-Agent", "servera-importer")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			err = ue.Err // without the address and the method, which say nothing to a person
+		}
+		return validationError{fmt.Errorf("Railway did not answer: %w", err)}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
-		return err
+		return validationError{fmt.Errorf("Railway did not answer: %w", err)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return validationError{errors.New("Railway rejected the token")}
+		return validationError{errRailwayToken}
 	}
 	var env struct {
 		Data   json.RawMessage `json:"data"`
@@ -82,10 +89,14 @@ func (c *railwayClient) query(ctx context.Context, q string, vars map[string]any
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return fmt.Errorf("railway api: %s", resp.Status)
+		return validationError{fmt.Errorf("Railway did not answer: %s", resp.Status)}
 	}
 	if len(env.Errors) > 0 {
-		return validationError{fmt.Errorf("railway api: %s", env.Errors[0].Message)}
+		// A token it does not know, or one of a project instead of an account, is answered with 200.
+		if strings.EqualFold(env.Errors[0].Message, "Not Authorized") {
+			return validationError{errRailwayToken}
+		}
+		return validationError{fmt.Errorf("Railway says: %s", env.Errors[0].Message)}
 	}
 	return json.Unmarshal(env.Data, out)
 }
@@ -194,6 +205,7 @@ type ImportDomain struct {
 	DNSHost     string `json:"dnsHost,omitempty"`
 	// Cloudflare: the connected Cloudflare token can edit its zone.
 	Cloudflare bool `json:"cloudflare"`
+	Taken      bool `json:"taken" description:"A service here has this domain already, so it cannot come over."`
 }
 
 // ImportEnvPlan is one Railway environment. Railway lets a service live in some environments
@@ -213,6 +225,7 @@ type ImportServicePlan struct {
 	Name          string              `json:"name"`
 	Kind          string              `json:"kind"` // app | database
 	Template      string              `json:"template,omitempty"`
+	Becomes       string              `json:"becomes,omitempty" description:"What a database runs here, such as PostgreSQL 18."`
 	Config        model.ServiceConfig `json:"config"`
 	Variables     []string            `json:"variables" nullable:"false"` // names only
 	CustomDomains []string            `json:"customDomains" nullable:"false"`
@@ -221,7 +234,9 @@ type ImportServicePlan struct {
 	VolumeMount   string              `json:"volumeMount,omitempty"`
 	TCPProxyPorts []int               `json:"tcpProxyPorts,omitempty"` // application ports
 	DataCopy      bool                `json:"dataCopy" description:"Whether copyData brings this service's data along."`
+	Uses          []string            `json:"uses,omitempty" description:"Railway IDs of the services this one's variables lead to."`
 	Warnings      []string            `json:"warnings" nullable:"false"`
+	Repointed     []string            `json:"repointed,omitempty" description:"Variables that named a *.up.railway.app address and name the service here now; only after the import."`
 
 	vars map[string]string
 	// functionFiles are a Railway function's code (ADR 0067), stored when the import is applied.
@@ -297,22 +312,58 @@ func (s *Server) buildImportPlan(ctx context.Context, token, projectID string, e
 	for _, e := range pr.Project.Services.Edges {
 		names[e.Node.ID] = e.Node.Name
 	}
-	plan := &ImportPlan{ProjectName: pr.Project.Name, Environments: []*ImportEnvPlan{}, Checklist: []string{}}
-	repos := false
+	plan := &ImportPlan{ProjectName: pr.Project.Name, Environments: []*ImportEnvPlan{}}
 	for _, e := range envs {
 		ep, err := planEnvironment(ctx, c, names, e.id, e.name)
 		if err != nil {
 			return nil, err
 		}
-		for _, sp := range ep.Services {
-			repos = repos || sp.Config.Source.Type == model.SourceRepo
-		}
 		plan.Environments = append(plan.Environments, ep)
 	}
-	if repos {
-		plan.Checklist = append(plan.Checklist, "Private GitHub repositories need the GitHub App or SERVERA_GITHUB_TOKEN before the first build.")
-	}
+	plan.writeChecklists()
 	return plan, nil
+}
+
+// writeChecklists says what is left for a person to do, for the plan as it is now.
+func (p *ImportPlan) writeChecklists() {
+	repos := false
+	for _, ep := range p.Environments {
+		ep.Checklist = []string{}
+		for _, sp := range ep.Services {
+			repos = repos || sp.Config.Source.Type == model.SourceRepo
+			if sp.Kind == "database" {
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q (or let the importer do it); the switch copies it once more.", sp.Name))
+			} else if sp.VolumeMount != "" {
+				ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, sp.VolumeMount))
+			}
+		}
+	}
+	p.Checklist = []string{}
+	if repos {
+		p.Checklist = append(p.Checklist, "Connect GitHub in Settings → Sources before the first build of a private repository.")
+	}
+}
+
+// leaveOut takes services (by Railway ID, in every environment) and custom domains (by hostname)
+// out of the plan: they stay on Railway as they are.
+func (p *ImportPlan) leaveOut(services, domains []string) error {
+	if len(services) == 0 && len(domains) == 0 {
+		return nil
+	}
+	left := 0
+	for _, ep := range p.Environments {
+		ep.Services = slices.DeleteFunc(ep.Services, func(sp ImportServicePlan) bool { return slices.Contains(services, sp.RailwayID) })
+		for i := range ep.Services {
+			sp := &ep.Services[i]
+			sp.CustomDomains = slices.DeleteFunc(sp.CustomDomains, func(h string) bool { return slices.Contains(domains, h) })
+		}
+		left += len(ep.Services)
+	}
+	if left == 0 {
+		return validationError{errors.New("choose at least one service to import")}
+	}
+	p.writeChecklists()
+	return nil
 }
 
 // planEnvironment reads one Railway environment's configuration and maps its services.
@@ -327,7 +378,7 @@ func planEnvironment(ctx context.Context, c *railwayClient, names map[string]str
 		return nil, err
 	}
 	ep := &ImportEnvPlan{RailwayID: envID, Name: envName, Services: []ImportServicePlan{}, SharedVariables: []string{},
-		Checklist: []string{}, shared: map[string]string{}}
+		shared: map[string]string{}}
 	for k, v := range ec.Environment.Config.SharedVariables {
 		ep.shared[k] = v.Value
 		ep.SharedVariables = append(ep.SharedVariables, k)
@@ -343,14 +394,34 @@ func planEnvironment(ctx context.Context, c *railwayClient, names map[string]str
 		sp := mapRailwayService(names[id], ec.Environment.Config.Services[id])
 		sp.RailwayID = id
 		ep.Services = append(ep.Services, sp)
-		if sp.Kind == "database" {
-			ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the data of %q (or let the importer do it); the cutover copies it once more.", sp.Name))
-		} else if sp.VolumeMount != "" {
-			ep.Checklist = append(ep.Checklist, fmt.Sprintf("Copy the volume contents of %q (%s).", sp.Name, sp.VolumeMount))
-		}
-
 	}
+	ep.connect()
 	return ep, nil
+}
+
+// connect finds what each service uses, as the canvas will draw it, so that leaving a database out
+// can say whom it leaves without one.
+func (ep *ImportEnvPlan) connect() {
+	svcs := make([]Service, len(ep.Services))
+	var vars []Variable
+	for k, v := range ep.shared {
+		vars = append(vars, Variable{Key: k, Value: v})
+	}
+	at := map[uuid.UUID]int{}
+	for i, sp := range ep.Services {
+		svcs[i] = Service{ID: uuid.New(), Name: sp.Name, Slug: model.Slugify(sp.Name)}
+		at[svcs[i].ID] = i
+		for k, v := range sp.vars {
+			vars = append(vars, Variable{ServiceID: &svcs[i].ID, Key: k, Value: v})
+		}
+	}
+	for _, c := range serviceConnections(svcs, vars) {
+		from, to := &ep.Services[at[c.From]], ep.Services[at[c.To]]
+		from.Uses = append(from.Uses, to.RailwayID)
+	}
+	for i := range ep.Services {
+		sort.Strings(ep.Services[i].Uses)
+	}
 }
 
 // Railway's own variables that must not be copied (Servera provides or ignores them).
@@ -408,28 +479,29 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 			}
 			if t == "valkey" || t == "redis" {
 				if _, ok := sp.vars["REDIS_PASSWORD"]; !ok {
-					sp.Warnings = append(sp.Warnings, "REDIS_PASSWORD not found; set it before the first deploy")
+					sp.Warnings = append(sp.Warnings, "Its password was not found: set REDIS_PASSWORD before the first deploy")
 				}
 			}
-			to := tpl.Image
 			if t == "postgres" {
-				to = "Servera's PostgreSQL " + pgLatest
+				sp.Becomes = "PostgreSQL " + pgLatest
+			} else {
+				_, v, _ := strings.Cut(tpl.Image, ":")
+				sp.Becomes = tpl.Name + " " + strings.TrimSuffix(v, "-alpine")
 			}
 			if t == "mysql" || t == "mariadb" {
 				// The same series as on Railway: a newer one can drop what apps use (MySQL 9
 				// removed MD5() and SHA1()); upgrading later is one checked step.
 				v := importSeries(tpl, rs.Source.Image)
 				sp.Config.Source.Image = t + ":" + v
-				to = tpl.Name + " " + v
+				sp.Becomes = tpl.Name + " " + v
 			}
 			if t == "redis" {
 				// The same series: the copy replicates, and a server loads only what the same or an
 				// older version wrote.
 				v := importSeries(tpl, rs.Source.Image)
 				sp.Config.Source.Image = redisImage(v)
-				to = tpl.Name + " " + v
+				sp.Becomes = tpl.Name + " " + v
 			}
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Railway image %s mapped to %s", rs.Source.Image, to))
 		} else {
 			sp.Config.Source = model.SourceConfig{Type: model.SourceImage, Image: rs.Source.Image}
 		}
@@ -440,7 +512,7 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 			sp.Config.Source.WatchPaths = append(sp.Config.Source.WatchPaths, w)
 		}
 	} else {
-		sp.Warnings = append(sp.Warnings, "no source (CLI uploads cannot be imported); connect a repository or image")
+		sp.Warnings = append(sp.Warnings, "Uploaded with railway up: connect a repository after the import")
 	}
 
 	if sp.Kind == "app" {
@@ -449,11 +521,11 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 			sp.Config.Build.Builder = model.BuilderDockerfile
 		case "NIXPACKS":
 			sp.Config.Build.Builder = model.BuilderRailpack
-			sp.Warnings = append(sp.Warnings, "Nixpacks build mapped to Railpack; check the first build")
+			sp.Warnings = append(sp.Warnings, "Builds with Railpack instead of Nixpacks: check the first build")
 		case "RAILPACK", "":
 			sp.Config.Build.Builder = model.BuilderRailpack
 		default:
-			sp.Warnings = append(sp.Warnings, "builder "+rs.Build.Builder+" mapped to Railpack")
+			sp.Warnings = append(sp.Warnings, "Builds with Railpack instead of "+rs.Build.Builder+": check the first build")
 		}
 		sp.Config.Build.DockerfilePath = strings.TrimPrefix(rs.Build.DockerfilePath, "/")
 		// Railway also takes a Dockerfile from the RAILWAY_DOCKERFILE_PATH variable, which wins over
@@ -489,18 +561,18 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 			sp.Config.Deploy.Replicas = replicas
 		}
 		if len(d.MultiRegionConfig) > 1 {
-			sp.Warnings = append(sp.Warnings, "multi-region replicas run on one node for now")
+			sp.Warnings = append(sp.Warnings, "Runs in one place, not in several regions")
 		}
 		if c := d.RegistryCredentials; c != nil && c.Username != "" && sp.Config.Source.Type == model.SourceImage {
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("pulls its image from a private registry as %s: Railway does not give out "+
-				"the password, so add the registry's credentials under Settings → Registries before the first deploy", c.Username))
+			// Railway does not give out the password.
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Its image is private: sign in to the registry as %s in Settings → Sources first", c.Username))
 		}
 		if sp.Config.Source.Type == model.SourceCode {
 			// The start command was the code; a function has no build.
 			sp.Config.Build, sp.Config.Deploy.StartCommand = model.BuildConfig{}, ""
 		}
 		if d.SleepApplication {
-			sp.Warnings = append(sp.Warnings, "app sleeping is not supported yet; the service will run continuously")
+			sp.Warnings = append(sp.Warnings, "Does not sleep when idle: it runs all the time")
 		}
 		for vol, m := range rs.VolumeMounts {
 			_ = vol
@@ -529,7 +601,8 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 	}
 	sort.Ints(sp.TCPProxyPorts)
 	if len(sp.TCPProxyPorts) > 0 {
-		sp.Warnings = append(sp.Warnings, "TCP proxy gets a new host and port; update external clients (the *_PUBLIC_URL variables follow automatically)")
+		// The *_PUBLIC_URL variables follow by themselves.
+		sp.Warnings = append(sp.Warnings, "Gets a new public host and port: update what connects from outside")
 	}
 	// Railway's private name can differ from the name (a generated "precious-elegance", or
 	// "acmeapi" for "@acme/api"); keep it as an alias so apps that call the service by it
@@ -767,26 +840,30 @@ func (s *Server) importInstance(ctx context.Context, p Project, env Environment,
 	}
 	for _, host := range sp.CustomDomains {
 		if _, err := s.store.CreateDomain(ctx, sv.ID, env.ID, host, "custom", port); err != nil {
-			sp.Warnings = append(sp.Warnings, "domain "+host+": "+err.Error())
+			why := err.Error()
+			if errors.Is(err, ErrConflict) {
+				why = "another service here has it"
+			}
+			sp.Warnings = append(sp.Warnings, host+" did not come over: "+why)
 		}
 	}
 	lo, hi := s.tcpProxyRange()
 	for _, tp := range sp.TCPProxyPorts {
 		if s.tunnelEnabled() {
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: not created, this installation's Cloudflare tunnel carries HTTP only", tp))
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Port %d is not public: this installation's Cloudflare tunnel carries HTTP only", tp))
 			continue
 		}
 		if s.private() {
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: not created, %s", tp, errPrivate("it can be added")))
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Port %d is not public: %s", tp, errPrivate("it can be added")))
 			continue
 		}
 		if _, err := s.store.CreateTCPProxy(ctx, sv.ID, env.ID, tp, lo, hi); err != nil {
-			sp.Warnings = append(sp.Warnings, fmt.Sprintf("TCP proxy for port %d: %v", tp, err))
+			sp.Warnings = append(sp.Warnings, fmt.Sprintf("Port %d is not public: %v", tp, err))
 		}
 	}
 	if sp.GenerateURL {
 		if _, err := s.store.CreateDomain(ctx, sv.ID, env.ID, s.importedHost(p, env, main, sv), "generated", port); err != nil {
-			sp.Warnings = append(sp.Warnings, "generated domain: "+err.Error())
+			sp.Warnings = append(sp.Warnings, "It got no address: "+err.Error())
 		}
 	}
 	return nil
@@ -799,8 +876,9 @@ func (s *Server) importedHost(p Project, env Environment, main bool, sv Service)
 
 // generatedHost is a service's generated domain in an environment: <service>-<project>, with
 // -<environment> outside the main one. A service named as its project (a project made from one
-// repository) gets <project> alone, unless another service already has that name. It gives the same
-// answer before and after the domain is created.
+// repository) gets <project> alone, unless another service already has that name. The project is
+// called by its present name (hostSlug). It gives the same answer before and after the domain is
+// created.
 func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env Environment, main bool) string {
 	label := func(name string) string {
 		if !main {
@@ -811,18 +889,42 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 		}
 		return name + "." + s.baseDomain()
 	}
-	long := label(sv.Slug + "-" + p.Slug)
+	taken := func(host string) bool { return s.store != nil && s.store.HostnameTakenByOther(ctx, host, sv.ID) }
+	project := s.hostSlug(ctx, p)
+	if sv.Slug == p.Slug || sv.Slug == project {
+		if short := label(project); !s.names().own(short) && !taken(short) {
+			return short
+		}
+	}
+	long := label(sv.Slug + "-" + project)
 	if s.names().own(long) {
 		// The dashboard's own name, or the one it is moving to: never a service's.
-		long = label(sv.Slug + "-" + p.Slug + "-app")
+		long = label(sv.Slug + "-" + project + "-app")
 	}
-	if sv.Slug != p.Slug {
-		return long
-	}
-	if short := label(p.Slug); !s.names().own(short) && (s.store == nil || !s.store.HostnameTakenByOther(ctx, short, sv.ID)) {
-		return short
+	// A project that was renamed may have given it away before this one had its name.
+	for i := 2; i < 10 && taken(long); i++ {
+		long = label(fmt.Sprintf("%s-%s-%d", sv.Slug, project, i))
 	}
 	return long
+}
+
+var numbered = regexp.MustCompile(`-\d+$`)
+
+// hostSlug is what a project is called in the addresses made for it: its present name, so that one
+// that was renamed does not show its first name to visitors. The slug it was made with stays where
+// the name is no longer free: another project was made with it, or its own slug is that name with a
+// number (names are handed out by the slug across every workspace, ADR 0042). It stays too where the
+// name has no letter an address can carry: Slugify calls every such one "service".
+func (s *Server) hostSlug(ctx context.Context, p Project) string {
+	name := model.Slugify(p.Name)
+	nameless := name == "service" && !strings.Contains(strings.ToLower(p.Name), name)
+	if nameless || name == p.Slug || name == numbered.ReplaceAllString(p.Slug, "") {
+		return p.Slug
+	}
+	if s.store != nil && s.store.ProjectSlugTaken(ctx, name, p.ID) {
+		return p.Slug
+	}
+	return name
 }
 
 // pointAtServera rewrites variables that name a Railway-generated domain of a service in the same
@@ -861,17 +963,13 @@ func (s *Server) pointAtServera(p Project, env Environment, main bool, ep *Impor
 	}
 	for i := range ep.Services {
 		sp := &ep.Services[i]
-		var changed []string
 		for k, v := range sp.vars {
 			if nv, ok := rewrite(v); ok {
 				sp.vars[k] = nv
-				changed = append(changed, k)
+				sp.Repointed = append(sp.Repointed, k)
 			}
 		}
-		if len(changed) > 0 {
-			sort.Strings(changed)
-			sp.Warnings = append(sp.Warnings, "Railway addresses in "+strings.Join(changed, ", ")+" now point at the Servera services")
-		}
+		sort.Strings(sp.Repointed)
 	}
 }
 
@@ -904,6 +1002,9 @@ type importOptions struct {
 	// proxy that Servera opens on Railway and removes afterwards (opt-in: it changes the
 	// Railway project for a few minutes).
 	CopyData bool `json:"copyData,omitempty"`
+	// WithoutServices and WithoutDomains stay on Railway as they are.
+	WithoutServices []string `json:"withoutServices,omitempty" description:"Railway IDs of services to leave out."`
+	WithoutDomains  []string `json:"withoutDomains,omitempty" description:"Custom domains to leave out."`
 }
 
 func (in importRequest) environments() []string {
@@ -945,6 +1046,9 @@ func (s *Server) importRailwayPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, err := s.buildImportPlan(r.Context(), in.Token, in.ProjectID, in.environments())
+	if err == nil {
+		err = plan.leaveOut(in.WithoutServices, in.WithoutDomains)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -972,9 +1076,11 @@ func (s *Server) importDomains(ctx context.Context, plan *ImportPlan) []ImportDo
 	if c, err := s.cloudflare(ctx); err == nil && c != nil {
 		zones, _ = s.cloudflareZones(ctx, c)
 	}
+	taken, _ := s.store.DomainHostnames(ctx)
 	checker := s.newDomainChecker(ctx)
 	var wg sync.WaitGroup
 	for i := range out {
+		out[i].Taken = slices.Contains(taken, strings.ToLower(out[i].Hostname))
 		wg.Add(1)
 		go func(d *ImportDomain) {
 			defer wg.Done()
@@ -1013,6 +1119,9 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, err := s.buildImportPlan(r.Context(), in.Token, in.ProjectID, in.environments())
+	if err == nil {
+		err = plan.leaveOut(in.WithoutServices, in.WithoutDomains)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -1028,7 +1137,7 @@ func (s *Server) importRailway(w http.ResponseWriter, r *http.Request) {
 			res.Deployed = append(res.Deployed, s.deployImported(r.Context(), res.Project.ID, env, uid, len(res.Environments) > 1)...)
 		}
 	}
-	// The move is kept with the project, with the token sealed, for copying again and the cutover
+	// The move is kept with the project, with the token sealed, for copying again and the switch
 	// (ADR 0025); finishing the move drops the token.
 	m := newMigration(in.ProjectID, plan, res, uid)
 	if err := s.store.CreateMigration(r.Context(), m, in.Token); err != nil {

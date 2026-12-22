@@ -1,7 +1,7 @@
 # Templates
 
 Each directory here is a template: an app people deploy as it is, with the databases it needs,
-created in one step from the dashboard's **Template** palette, `servera add` or an agent
+created in one step from the dashboard (**+ → Template**), with `servera add` or by an agent
 ([ADR 0030](../docs/adr/0030-stacks.md), [ADR 0040](../docs/adr/0040-templates-as-compose-files.md)).
 
 ```
@@ -63,12 +63,20 @@ x-servera:
   description: Uptime monitoring and status pages for your sites and services.
   category: Monitoring              # Automation, Analytics, Content, Developer tools, Monitoring, Publishing…
   website: https://uptime.kuma.pet
-  license: MIT                      # the app's licence, as its project states it
-  icon: { color: "#5cdd8b" }        # a one-colour mark in this colour ("var(--fg)" for a black mark)
-  # icon: { full: true }            # or a full-colour logo, drawn as it is
+  license: MIT                      # the app's license, as its project states it
+  signIn: { user: admin, passwordVariable: ADMIN_PASSWORD }   # the account it makes, if it makes one
+  icon: { color: "#5cdd8b" }        # a one-color mark in this color ("var(--fg)" for a black mark)
+  # icon: { full: true }            # or a full-color logo, drawn as it is
 ```
 
-A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the palette, the
+`signIn` is what the app's Overview shows under its address: who to sign in as the first time, with
+the password to copy. `user` is the name as it is typed, or `userVariable` the variable that holds
+it; `path` is where one signs in, unless that is the front page (`/admin`). Leave the user out where
+a password or a key is enough. The variables are the ones of the app people open: when another
+service makes the account, give the app the same variables too. A template that makes an account and
+does not say so fails its test; one where the first visitor makes it has no `signIn`.
+
+A template whose project stopped gets `retired: <why>` in its `x-servera`: it leaves the dashboard, the
 CLI and the agents' tools and cannot be created again, while services made from it keep running
 and keep its mark. Its file stays, so it still has to pass the tests.
 
@@ -88,8 +96,8 @@ options. The importer's "Not carried over" list in the preview names each with w
 ## The icon
 
 `icon.svg` is the app's mark, plain shapes only: no script, no event handler, no outside or embedded
-image, at most 64 KiB. One-colour marks come from [Simple Icons](https://simpleicons.org) (CC0-1.0)
-where the app is there; otherwise the project's own logo, under its licence, named below. The marks
+image, at most 64 KiB. One-color marks come from [Simple Icons](https://simpleicons.org) (CC0-1.0)
+where the app is there; otherwise the project's own logo, under its license, named below. The marks
 belong to their owners and only name the app a template deploys.
 
 | Template | Mark |
@@ -137,36 +145,36 @@ belong to their owners and only name the app a template deploys.
 | Forgejo | Simple Icons 16.40.0; Forgejo's mark itself is CC-BY-SA-4.0 |
 | Plane | Simple Icons 16.40.0 |
 | Miniflux, Healthchecks | their marks from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/tree/main/svg) (Apache-2.0) |
-| Open WebUI | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/open-webui.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
+| Open WebUI | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/open-webui.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
 | Memos | Memos' small mark, from [usememos/memos](https://github.com/usememos/memos/blob/main/web/public/logo-small.svg) (MIT) |
-| Linkwarden | its mark from [linkwarden/linkwarden](https://github.com/linkwarden/linkwarden/blob/main/assets/logo.png) (AGPL-3.0), redrawn as a one-colour mark |
+| Linkwarden | its mark from [linkwarden/linkwarden](https://github.com/linkwarden/linkwarden/blob/main/assets/logo.png) (AGPL-3.0), redrawn as a one-color mark |
 | NocoDB | NocoDB's mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/nocodb.svg) (Apache-2.0) |
-| Activepieces | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/activepieces.svg) (Apache-2.0), drawn as a one-colour mark |
+| Activepieces | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/activepieces.svg) (Apache-2.0), drawn as a one-color mark |
 | Flowise (retired) | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/flowise.svg) (Apache-2.0) |
 | GlitchTip | the "G" of GlitchTip's logo, from [glitchtip-frontend](https://gitlab.com/glitchtip/glitchtip-frontend/-/blob/master/src/assets/images/glitchtip-logo-v1.svg) (MIT) |
 | Wiki.js | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/wikijs.svg) (Apache-2.0) |
-| Docmost | its app mark, vectorised from the app icon by [selfh.st/icons](https://github.com/selfhst/icons) (CC-BY-4.0); the mark itself is Docmost's |
+| Docmost | its app mark, vectorized from the app icon by [selfh.st/icons](https://github.com/selfhst/icons) (CC-BY-4.0); the mark itself is Docmost's |
 | Gotify | Gotify's mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/gotify.svg) (Apache-2.0) |
 | ntfy | ntfy's mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/ntfy.svg) (Apache-2.0) |
-| Shlink | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/shlink.svg) (Apache-2.0), drawn as a one-colour mark |
+| Shlink | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/shlink.svg) (Apache-2.0), drawn as a one-color mark |
 | Stirling-PDF | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/stirling-pdf.svg) (Apache-2.0) |
-| Pocket ID | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/pocket-id.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
+| Pocket ID | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/pocket-id.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
 | Unleash | its logo from [Unleash/unleash](https://github.com/Unleash/unleash/blob/main/frontend/src/assets/img/logo.svg) (AGPL-3.0), drawn as it is |
 | Flagsmith | its logo from [Flagsmith/flagsmith](https://github.com/Flagsmith/flagsmith/blob/main/docs/static/img/logo.svg) (BSD-3-Clause), drawn as it is |
-| Kanboard | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/kanboard.svg) (Apache-2.0), drawn as a one-colour mark |
-| Planka | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/planka.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
+| Kanboard | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/kanboard.svg) (Apache-2.0), drawn as a one-color mark |
+| Planka | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/planka.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
 | DocuSeal | its mark from [docusealco/docuseal](https://github.com/docusealco/docuseal/blob/master/public/logo.svg) (AGPL-3.0) |
 | Navidrome | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/navidrome.svg) (Apache-2.0), without its animation |
 | Leantime | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/leantime.svg) (Apache-2.0) |
-| Infisical | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/infisical.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
-| Snipe-IT | its mascot from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/png/snipe-it.png) (Apache-2.0), redrawn as a one-colour mark |
-| AnythingLLM | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/anything-llm.svg) (Apache-2.0), drawn as one shape so it shows as a one-colour mark |
-| LiteLLM | its bullet-train mark, vectorised by [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/litellm.svg) (CC-BY-4.0), drawn as one shape so it shows as a one-colour mark; the mark itself is LiteLLM's |
-| Phoenix | its mark from [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix/blob/main/plugins/claude/arize-phoenix/assets/logo.svg) (Elastic-2.0), drawn as one shape so it shows as a one-colour mark |
-| Crawl4AI | its mark from [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/static/assets/logo.png) (Apache-2.0), redrawn as a one-colour mark |
+| Infisical | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/infisical.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
+| Snipe-IT | its mascot from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/png/snipe-it.png) (Apache-2.0), redrawn as a one-color mark |
+| AnythingLLM | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/anything-llm.svg) (Apache-2.0), drawn as one shape so it shows as a one-color mark |
+| LiteLLM | its bullet-train mark, vectorized by [selfh.st/icons](https://github.com/selfhst/icons/blob/main/svg/litellm.svg) (CC-BY-4.0), drawn as one shape so it shows as a one-color mark; the mark itself is LiteLLM's |
+| Phoenix | its mark from [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix/blob/main/plugins/claude/arize-phoenix/assets/logo.svg) (Elastic-2.0), drawn as one shape so it shows as a one-color mark |
+| Crawl4AI | its mark from [unclecode/crawl4ai](https://github.com/unclecode/crawl4ai/blob/main/deploy/docker/static/assets/logo.png) (Apache-2.0), redrawn as a one-color mark |
 | LightRAG | its logo from [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG/blob/main/lightrag_webui/src/assets/logo.svg) (MIT), drawn as it is |
 | LocalAI | a generic processor mark, Lucide's [cpu](https://lucide.dev/icons/cpu) (ISC): LocalAI's own mark is not licensed for use as an app icon |
-| changedetection.io | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/changedetection.svg) (Apache-2.0), drawn as a one-colour mark |
+| changedetection.io | its mark from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons/blob/main/svg/changedetection.svg) (Apache-2.0), drawn as a one-color mark |
 | Apache Superset | Simple Icons 16.40.0; the mark itself is Apache Superset's, under the [ASF's trademark policy](https://www.apache.org/foundation/marks/) |
 | Outline | Simple Icons 16.40.0 |
 | Chatwoot | Simple Icons 16.40.0 |
@@ -185,7 +193,7 @@ belong to their owners and only name the app a template deploys.
 4. Run it end to end on the local stack (`make dev`): `scripts/stacks-test.sh <key>` creates it,
    waits for every service to go live and requests the app on its domain. CI runs the same on your
    pull request, and the whole catalog every night.
-5. Add a line to the template list in [new-project.md](../docs/guides/new-project.md) and to
+5. Add how one signs in first to [template-sign-in.md](../docs/guides/template-sign-in.md), a line to
    `CHANGELOG.md`, and the mark's source as a row of its own in the table above (one row per
    template, so two pull requests that add templates never edit the same line).
 

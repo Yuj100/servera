@@ -2,12 +2,15 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,22 +91,54 @@ if type(mem) ~= 'number' then mem = -1 end
 return cjson.encode({t, redis.call('PTTL', k), size, items, mem})
 `
 
+// luaWrite answers with a number, or with why it refused. What an edit changes is looked at whole
+// before any of it is written.
 const luaWrite = luaHex + `
-local op, k = ARGV[1], unhex(ARGV[2])
-if op == 'set' then
-  if ARGV[4] == 'new' then
-    local ok = redis.call('SET', k, unhex(ARGV[3]), 'NX')
-    if not ok then return redis.error_reply('a key with this name exists') end
-  else
-    if redis.call('EXISTS', k) == 0 then return redis.error_reply('the key no longer exists') end
-    redis.call('SET', k, unhex(ARGV[3]), 'KEEPTTL')
-  end
+local op, k, how, value = ARGV[1], unhex(ARGV[2]), ARGV[3], ARGV[4] or ''
+local function refuse(why) return redis.error_reply('ERR ' .. why) end
+local there = redis.call('TYPE', k)['ok']
+local kind, ttl = how, 0
+if op == 'create' then
+  if there ~= 'none' then return refuse('a key with this name exists') end
+  kind, ttl = string.match(how, '^(%a+) (%d+)$')
+  if kind == 'string' then redis.call('SET', k, value) end
 elseif op == 'delete' then return redis.call('UNLINK', k)
+elseif there == 'none' then return refuse('the key no longer exists')
+elseif op == 'set' then
+  redis.call('SET', k, value, 'KEEPTTL')
 elseif op == 'expire' then
-  local ms = tonumber(ARGV[3])
-  if ms <= 0 then return redis.call('PERSIST', k) end
-  return redis.call('PEXPIRE', k, ms)
+  if tonumber(how) <= 0 then return redis.call('PERSIST', k) end
+  return redis.call('PEXPIRE', k, how)
+elseif there ~= kind then return refuse('the key is of another type by now')
 end
+if op == 'edit' or op == 'create' and kind ~= 'string' then
+  local t, changes = kind, cjson.decode(value)
+  for _, c in ipairs(changes) do
+    if t == 'list' and c.op ~= 'add' and redis.call('LINDEX', k, c.name) ~= c.was then
+      return refuse('the list has changed since it was read: reload it')
+    elseif t == 'hash' and c.op == 'add' and redis.call('HEXISTS', k, c.name) == 1 then
+      return refuse('the field ' .. c.name .. ' exists already')
+    elseif t == 'set' and c.op ~= 'remove' and redis.call('SISMEMBER', k, c.value) == 1
+        or t == 'zset' and c.op == 'add' and redis.call('ZSCORE', k, c.name) then
+      return refuse((t == 'set' and c.value or c.name) .. ' is in it already')
+    end
+  end
+  -- An item is taken out of a list by its value: what goes gets one that nothing else has.
+  local gone = 'gone:' .. redis.sha1hex(value)
+  for _, c in ipairs(changes) do
+    if t == 'hash' then
+      if c.op == 'remove' then redis.call('HDEL', k, c.name) else redis.call('HSET', k, c.name, c.value) end
+    elseif t == 'zset' then
+      if c.op == 'remove' then redis.call('ZREM', k, c.name) else redis.call('ZADD', k, c.value, c.name) end
+    elseif t == 'set' then
+      if c.op ~= 'add' then redis.call('SREM', k, c.name) end
+      if c.op ~= 'remove' then redis.call('SADD', k, c.value) end
+    elseif c.op == 'add' then redis.call('RPUSH', k, c.value)
+    else redis.call('LSET', k, c.name, c.op == 'remove' and gone or c.value) end
+  end
+  if t == 'list' then redis.call('LREM', k, 0, gone) end
+end
+if tonumber(ttl) > 0 then redis.call('PEXPIRE', k, ttl) end
 return 1
 `
 
@@ -182,18 +217,34 @@ type RedisKeys struct {
 	Keys   []RedisKey `json:"keys" nullable:"false"`
 }
 
-func (s *Server) redisEval(ctx context.Context, t *dbTarget, script string, args ...string) (string, error) {
-	res, err := s.dbExec(ctx, t, redisCmd(append([]string{"EVAL", script, "0"}, args...)...), nil, "", 30*time.Second)
+// redisEval runs a script. What is in `value` is its last argument, and goes in as the CLI's input:
+// a command line has room for 128 KB, and everyone on the server can read it.
+func (s *Server) redisEval(ctx context.Context, t *dbTarget, script, value string, args ...string) (string, error) {
+	cmd := append([]string{"EVAL", script, "0"}, args...)
+	if value != "" {
+		cmd = append([]string{"-x"}, cmd...)
+	}
+	res, err := s.dbExec(ctx, t, redisCmd(cmd...), nil, value, 30*time.Second)
 	if err != nil {
 		return "", err
 	}
+	// The scripts answer with a number or with JSON. Piped, the CLI writes a refusal like any other
+	// reply and ends with 0: "OOM command not allowed …" is no value that was written.
 	out := strings.TrimSpace(res.Stdout)
-	if res.ExitCode != 0 || strings.HasPrefix(out, "ERR") || strings.HasPrefix(out, "(error)") {
-		msg := strings.TrimSpace(out + " " + res.Stderr)
-		msg = strings.TrimPrefix(strings.TrimPrefix(msg, "(error) "), "ERR ")
-		return "", validationError{errors.New(msg)}
+	if res.ExitCode != 0 || !json.Valid([]byte(out)) {
+		return "", validationError{errors.New(redisWords(out + " " + res.Stderr))}
 	}
 	return out, nil
+}
+
+var (
+	redisCode   = regexp.MustCompile(`^(\(error\) )?(ERR Error running script [^:]*: @user_script: ?\d+: -?)?([A-Z]{3,} )?`)
+	redisScript = regexp.MustCompile(` script: [0-9a-f]{40}, on @user_script:\d+\.$`)
+)
+
+// redisWords is a refusal without its code and without where in our script it came up.
+func redisWords(said string) string {
+	return redisScript.ReplaceAllString(redisCode.ReplaceAllString(strings.TrimSpace(said), ""), "")
 }
 
 func (s *Server) redisKeys(ctx context.Context, t *dbTarget, pattern, cursor string, limit int) (*RedisKeys, error) {
@@ -206,7 +257,7 @@ func (s *Server) redisKeys(ctx context.Context, t *dbTarget, pattern, cursor str
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	out, err := s.redisEval(ctx, t, luaScan, pattern, cursor, strconv.Itoa(limit))
+	out, err := s.redisEval(ctx, t, luaScan, "", pattern, cursor, strconv.Itoa(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +310,7 @@ func (s *Server) redisKey(ctx context.Context, t *dbTarget, keyHex string) (*Red
 	if _, err := hex.DecodeString(keyHex); err != nil || keyHex == "" {
 		return nil, validationError{errors.New("key must be hex-encoded")}
 	}
-	out, err := s.redisEval(ctx, t, luaKey, keyHex)
+	out, err := s.redisEval(ctx, t, luaKey, "", keyHex)
 	if err != nil {
 		return nil, err
 	}
@@ -322,37 +373,87 @@ func (s *Server) redisKey(ctx context.Context, t *dbTarget, keyHex string) (*Red
 	return d, nil
 }
 
-// RedisWrite is one change to a key: set a string's value (or create a key), delete it, or set
-// its expiry (ttl in milliseconds, 0 to keep it forever).
+// RedisWrite is one change to a key: set a string's value (or create a key), delete it, set its
+// expiry (ttl in milliseconds, 0 to keep it forever), or edit what a collection holds.
 type RedisWrite struct {
-	Op    string `json:"op" enum:"set,create,delete,expire"`
+	Op    string `json:"op" enum:"set,create,delete,expire,edit"`
 	Key   string `json:"key"` // hex
 	Value string `json:"value,omitempty"`
 	TTL   int64  `json:"ttl,omitempty"`
+	// Type is the collection the changes were made to, or the one to create with them; they are written
+	// together, or none of them.
+	Type    string        `json:"type,omitempty" enum:"hash,list,set,zset"`
+	Changes []RedisChange `json:"changes,omitempty"`
+}
+
+// RedisChange is one change in a collection. Name is what it is about: a hash's field, a member, or
+// a list's index, which also says what stood there. An item is added at the end of its list.
+type RedisChange struct {
+	Op    string `json:"op" enum:"set,add,remove"`
+	Name  string `json:"name,omitempty"`
+	Value string `json:"value,omitempty"` // a sorted set's: the score
+	Was   string `json:"was,omitempty"`
+}
+
+// redisEdit checks changes and gives them as the script reads them.
+func redisEdit(kind string, changes []RedisChange) (string, error) {
+	if len(changes) == 0 || len(changes) > 500 {
+		return "", validationError{errors.New("between 1 and 500 changes at once")}
+	}
+	list := make([]map[string]string, len(changes))
+	for i, c := range changes {
+		if c.Op != "set" && c.Op != "add" && c.Op != "remove" {
+			return "", validationError{fmt.Errorf("unknown change %q", c.Op)}
+		}
+		switch kind {
+		case "hash", "set":
+		case "list":
+			if n, err := strconv.Atoi(c.Name); c.Op != "add" && (err != nil || n < 0) {
+				return "", validationError{fmt.Errorf("%q is no place in a list", c.Name)}
+			}
+		case "zset":
+			if f, err := strconv.ParseFloat(c.Value, 64); c.Op != "remove" && (err != nil || math.IsNaN(f)) {
+				return "", validationError{fmt.Errorf("the score of %s is not a number", c.Name)}
+			}
+		default:
+			return "", validationError{fmt.Errorf("unknown type %q", kind)}
+		}
+		list[i] = map[string]string{"op": c.Op, "name": c.Name, "value": c.Value, "was": c.Was}
+	}
+	b, err := json.Marshal(list)
+	return string(b), err
+}
+
+// script gives the change as luaWrite takes it: how, and the value.
+func (w RedisWrite) script() (how, value string, err error) {
+	if _, err := hex.DecodeString(w.Key); err != nil || w.Key == "" {
+		return "", "", validationError{errors.New("key must be hex-encoded")}
+	}
+	value = w.Value
+	if w.Op == "edit" || w.Op == "create" && w.Type != "" {
+		if value, err = redisEdit(w.Type, w.Changes); err != nil {
+			return "", "", err
+		}
+	}
+	switch w.Op {
+	case "set", "delete":
+		return "", value, nil
+	case "create":
+		return fmt.Sprintf("%s %d", cmp.Or(w.Type, "string"), max(w.TTL, 0)), value, nil
+	case "expire":
+		return strconv.FormatInt(w.TTL, 10), "", nil
+	case "edit":
+		return w.Type, value, nil
+	}
+	return "", "", validationError{fmt.Errorf("unknown change %q", w.Op)}
 }
 
 func (s *Server) redisWrite(ctx context.Context, t *dbTarget, w RedisWrite) error {
-	if _, err := hex.DecodeString(w.Key); err != nil || w.Key == "" {
-		return validationError{errors.New("key must be hex-encoded")}
+	how, value, err := w.script()
+	if err != nil {
+		return err
 	}
-	val := hex.EncodeToString([]byte(w.Value))
-	var args []string
-	switch w.Op {
-	case "set":
-		args = []string{"set", w.Key, val, "keep"}
-	case "create":
-		args = []string{"set", w.Key, val, "new"}
-	case "delete":
-		args = []string{"delete", w.Key}
-	case "expire":
-		args = []string{"expire", w.Key, strconv.FormatInt(w.TTL, 10)}
-	default:
-		return validationError{fmt.Errorf("unknown change %q", w.Op)}
-	}
-	_, err := s.redisEval(ctx, t, luaWrite, args...)
-	if err == nil && w.Op == "create" && w.TTL > 0 {
-		_, err = s.redisEval(ctx, t, luaWrite, "expire", w.Key, strconv.FormatInt(w.TTL, 10))
-	}
+	_, err = s.redisEval(ctx, t, luaWrite, value, w.Op, w.Key, how)
 	return err
 }
 
@@ -461,13 +562,34 @@ func (s *Server) redisCommand(ctx context.Context, t *dbTarget, line string, wri
 		return nil, err
 	}
 	out := strings.TrimSpace(res.Stdout)
-	if strings.HasPrefix(out, "(error)") || strings.HasPrefix(out, "ERR") || res.ExitCode != 0 {
-		return nil, validationError{errors.New(strings.TrimSpace(strings.TrimPrefix(out+" "+res.Stderr, "(error) ")))}
+	if refused := redisRefusal(out); refused != "" {
+		return nil, validationError{errors.New(refused)}
+	}
+	if res.ExitCode != 0 {
+		return nil, validationError{errors.New(strings.TrimSpace(out + " " + res.Stderr))}
 	}
 	if json.Valid([]byte(out)) {
 		return &RedisReply{Reply: json.RawMessage(out)}, nil
 	}
 	return &RedisReply{Text: out}, nil
+}
+
+// redisRefusal is what the server said when it refused a command, or "". The CLI ends with 0 then:
+// it writes (error) ERR …, and with --json error:"ERR …", which is not JSON.
+func redisRefusal(out string) string {
+	if quoted, ok := strings.CutPrefix(out, "error:"); ok {
+		var said string
+		if json.Unmarshal([]byte(quoted), &said) == nil {
+			return said
+		}
+	}
+	if said, ok := strings.CutPrefix(out, "(error) "); ok {
+		return said
+	}
+	if strings.HasPrefix(out, "ERR ") {
+		return out
+	}
+	return ""
 }
 
 // ---- health --------------------------------------------------------------------------------------
@@ -525,10 +647,10 @@ func redisFindings(h *RedisHealth) []Finding {
 	out := []Finding{} // never null: the dashboard lists them
 	if st := h.Info["persistence"]["rdb_last_bgsave_status"]; st != "" && st != "ok" {
 		out = append(out, Finding{Level: "critical", Title: "The last snapshot failed",
-			Detail: "Valkey could not write its snapshot to disk; with a full disk, writes may stop. Check Storage."})
+			Detail: "It could not be written to disk; with a full disk, writes may stop too.", Place: "storage"})
 	}
 	if st := h.Info["persistence"]["aof_last_write_status"]; st != "" && st != "ok" {
-		out = append(out, Finding{Level: "critical", Title: "Writing the append-only file failed", Detail: "Check that the volume has free space."})
+		out = append(out, Finding{Level: "critical", Title: "Writing the append-only file failed", Detail: "What was written since then may be lost with a restart.", Place: "storage"})
 	}
 	maxmem, used := infoInt(h, "memory", "maxmemory"), infoInt(h, "memory", "used_memory")
 	policy := h.Info["memory"]["maxmemory_policy"]
@@ -562,7 +684,7 @@ func redisFindings(h *RedisHealth) []Finding {
 	}
 	if h.SlowLog > 0 {
 		out = append(out, Finding{Level: "info", Title: fmt.Sprintf("%s in the slow log", plural(int(h.SlowLog), "command")),
-			Detail: "Run SLOWLOG GET 10 in Query to see them."})
+			Detail: "They took longer than 10 ms, and everyone waited: Redis runs one command at a time.", Place: "slow-log"})
 	}
 	return out
 }

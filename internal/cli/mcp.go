@@ -464,7 +464,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Commit string `json:"commit,omitempty" jsonschema:"Deploy this commit SHA instead of the branch head (repository sources)"`
 	}
-	tool(s, "create-deployment", "Deploy the service from its source (latest commit of the branch, a specific commit, or its image).", func(ctx context.Context, in deployIn) (any, error) {
+	tool(s, "create-deployment", "Deploy the service from its source (latest commit of the branch, a specific commit, or its image) and wait for it, up to 50 seconds. "+heldToolNote, func(ctx context.Context, in deployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -474,7 +474,10 @@ func NewMCPServer() *mcp.Server {
 			body = map[string]string{"commit": in.Commit}
 		}
 		var d Deployment
-		return d, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), body, &d)
+		if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), body, &d); err != nil {
+			return nil, err
+		}
+		return waitDeployment(ctx, tg.client, d.ID, toolWait)
 	})
 
 	tool(s, "deploy-directory", deployDirAbout, deployDirectory)
@@ -497,24 +500,23 @@ func NewMCPServer() *mcp.Server {
 	type redeployIn struct {
 		serviceIn
 		FromSource bool `json:"fromSource,omitempty" jsonschema:"Pull the latest source and rebuild instead of re-running the current image"`
+		Anyway     bool `json:"anyway,omitempty" jsonschema:"Deploy the version that was held back, without opening its pages first. Only when the person agrees: visitors then get the broken page"`
 	}
-	tool(s, "redeploy", "Redeploy the latest deployment of a service (same image), or rebuild from source.", func(ctx context.Context, in redeployIn) (any, error) {
+	tool(s, "redeploy", "Redeploy the latest deployment of a service (same image), or rebuild from source, and wait for it, up to 50 seconds. "+heldToolNote, func(ctx context.Context, in redeployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
 		}
 		var d Deployment
 		if in.FromSource {
-			return d, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
+			err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
+		} else {
+			d, err = redeployOf(ctx, tg, in.Anyway)
 		}
-		deps, err := listDeployments(ctx, tg, 1)
 		if err != nil {
 			return nil, err
 		}
-		if len(deps) == 0 {
-			return nil, errors.New("no deployments yet: use create-deployment")
-		}
-		return d, tg.client.Do(ctx, http.MethodPost, "/deployments/"+deps[0].ID+"/redeploy", nil, &d)
+		return waitDeployment(ctx, tg.client, d.ID, toolWait)
 	})
 
 	tool(s, "restart-service", "Restart the running containers of a service without rebuilding.", func(ctx context.Context, in serviceIn) (any, error) {
@@ -543,11 +545,17 @@ func NewMCPServer() *mcp.Server {
 
 	type getDepIn struct {
 		DeploymentID string `json:"deploymentId"`
+		Wait         bool   `json:"wait,omitempty" jsonschema:"If it is still on its way, wait up to 50 seconds for its end"`
 	}
-	tool(s, "get-deployment-diagnosis", "Why a deployment failed or is unhealthy: its status, detail and the last build/deploy log lines.", func(ctx context.Context, in getDepIn) (any, error) {
+	tool(s, "get-deployment-diagnosis", "Why a deployment failed or is unhealthy: its status, detail, the pages that were opened before it went live (check) and the last build/deploy log lines.", func(ctx context.Context, in getDepIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
+		}
+		if in.Wait {
+			if _, _, err := awaitDeployment(ctx, cl, in.DeploymentID, toolWait); err != nil {
+				return nil, err
+			}
 		}
 		var res struct {
 			Deployment map[string]any `json:"deployment"`
@@ -605,7 +613,7 @@ func NewMCPServer() *mcp.Server {
 				fmt.Fprintf(&b, "%s %s %d %s %.0fms %dB ip=%s id=%s ua=%q\n", e.TS.Format(time.RFC3339Nano), e.Method, e.Status, e.Path, e.DurationMS, e.Bytes, e.ClientIP, e.RequestID, e.UserAgent)
 			}
 			if b.Len() == 0 {
-				return "(no matching requests; HTTP logs cover requests since each node's agent started)", nil
+				return "(no matching requests; HTTP logs cover requests since each server's agent started)", nil
 			}
 			return b.String(), nil
 		}
@@ -859,7 +867,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		ApplicationPort int `json:"applicationPort,omitempty" jsonschema:"Port inside the service (default: the database's port)"`
 	}
-	tool(s, "create-tcp-proxy", "Expose a service port on a public TCP port of its node. Databases also get a *_PUBLIC_URL variable.", func(ctx context.Context, in tcpIn) (any, error) {
+	tool(s, "create-tcp-proxy", "Expose a service port on a public TCP port of its server. Databases also get a *_PUBLIC_URL variable.", func(ctx context.Context, in tcpIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -938,7 +946,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Volume string `json:"volume" jsonschema:"Volume ID or mount path"`
 	}
-	tool(s, "delete-volume", "Delete a volume of a stopped service. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
+	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1068,7 +1076,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		TargetTime string `json:"targetTime" jsonschema:"RFC 3339 time (2026-12-07T15:04:05Z) or a duration ago such as 15m"`
 	}
-	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres service into a new service (the original is left untouched).", func(ctx context.Context, in pitrIn) (any, error) {
+	tool(s, "restore-database-to-time", "Point-in-time recovery of a Postgres, MySQL or MariaDB service into a new service (the original is left untouched; the apps go on using it until their variables name the new one).", func(ctx context.Context, in pitrIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1088,6 +1096,14 @@ func NewMCPServer() *mcp.Server {
 			return nil, err
 		}
 		return "started", tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/run"+tg.envQ(), nil, nil)
+	})
+
+	tool(s, "stop-cron", "Stop the run of a cron service that is under way. Its schedule goes on.", func(ctx context.Context, in serviceIn) (any, error) {
+		tg, err := resolve(ctx, in.flags(), true)
+		if err != nil {
+			return nil, err
+		}
+		return "stopping", tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/stop"+tg.envQ(), nil, nil)
 	})
 
 	type metricsIn struct {
@@ -1163,9 +1179,9 @@ func NewMCPServer() *mcp.Server {
 
 	type moveIn struct {
 		serviceIn
-		Node string `json:"node" jsonschema:"Target node ID or name"`
+		Node string `json:"node" jsonschema:"Target server, by name or ID"`
 	}
-	tool(s, "move-service", "Move a service (and its volumes) to another node. Brief downtime while data is copied.", func(ctx context.Context, in moveIn) (any, error) {
+	tool(s, "move-service", "Move a service (and its volumes) to another server. Brief downtime while data is copied.", func(ctx context.Context, in moveIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1180,7 +1196,7 @@ func NewMCPServer() *mcp.Server {
 				return out, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/move"+tg.envQ(), map[string]any{"nodeId": n["id"]}, &out)
 			}
 		}
-		return nil, fmt.Errorf("node %q not found", in.Node)
+		return nil, fmt.Errorf("server %q not found", in.Node)
 	})
 
 	tool(s, "get-status", "Is everything fine? Everything that needs a person (what is broken now, what will break, what is worth doing), each with since when and where it is fixed; what was checked and when; and the servers. Start here when asked how things are.", func(ctx context.Context, _ empty) (any, error) {
@@ -1196,8 +1212,10 @@ func NewMCPServer() *mcp.Server {
 			resp.Body.Close()
 			out["controlPlane"] = resp.Status
 		}
-		if n := cl.Needs(ctx); n != nil {
+		if n, err := cl.Needs(ctx); err == nil {
 			out["state"], out["needs"], out["facts"] = words.Needs(n.State, n.Count).Label, n.Rows, n.Facts
+		} else {
+			out["state"], out["needsError"] = words.Needs("unknown", 0).Label, err.Error()
 		}
 		var ns []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/nodes", nil, &ns); err == nil {
@@ -1437,37 +1455,55 @@ func deploymentLogLines(ctx context.Context, cl *Client, depID string) ([]LogLin
 	return res.Lines, cl.Do(ctx, http.MethodGet, "/deployments/"+depID+"/logs"+q("format", "json"), nil, &res)
 }
 
-// waitLimit bounds how long a tool waits for a deployment, so an agent always gets an answer.
-var waitLimit = 20 * time.Minute
+// heldToolNote tells an agent what it gets when its deployment is not switched (ADR 0105).
+const heldToolNote = "When a page that worked is broken on the new version, or a secret can be read in one, the version before stays live and this fails with the page, both answers and what the app printed."
 
-func waitDeployment(ctx context.Context, cl *Client, depID string) (any, error) {
-	deadline := time.Now().Add(waitLimit)
+// waitLimit bounds how long a tool waits for a deployment, so an agent always gets an answer; toolWait is
+// how long it waits unasked: clients give a tool up after a minute that heard nothing from it.
+var (
+	waitLimit = 20 * time.Minute
+	toolWait  = 50 * time.Second
+)
+
+// awaitDeployment polls a deployment until it has ended, or for limit: over is then false.
+func awaitDeployment(ctx context.Context, cl *Client, depID string, limit time.Duration) (d Deployment, over bool, err error) {
+	deadline := time.Now().Add(limit)
 	for {
 		// GET /deployments/{id} wraps the deployment with its replicas.
 		var res struct {
 			Deployment Deployment `json:"deployment"`
 		}
 		if err := cl.Do(ctx, http.MethodGet, "/deployments/"+depID, nil, &res); err != nil {
-			return nil, err
+			return d, false, err
 		}
-		d := res.Deployment
-		if time.Now().After(deadline) {
-			return map[string]any{"deployment": d, "note": "still " + d.Status + " after " + waitLimit.String() + "; check it with list-deployments or get-deployment-diagnosis"}, nil
-		}
-		switch d.Status {
-		case "active", "failed", "crashed", "cancelled", "removed":
-			lines, _ := deploymentLogLines(ctx, cl, depID)
-			if len(lines) > 60 {
-				lines = lines[len(lines)-60:]
-			}
-			return map[string]any{"deployment": d, "logTail": lines}, nil
+		if d = res.Deployment; ended(d.Status) || time.Now().After(deadline) {
+			return d, ended(d.Status), nil
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return d, false, ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+// waitDeployment is the answer of a tool that deployed: the deployment as it ended and its log's last
+// lines. One that was held back is an error, with everything there is to know about it.
+func waitDeployment(ctx context.Context, cl *Client, depID string, limit time.Duration) (any, error) {
+	d, over, err := awaitDeployment(ctx, cl, depID, limit)
+	switch {
+	case err != nil:
+		return nil, err
+	case !over:
+		return map[string]any{"deployment": d, "note": "still " + d.Status + " after " + limit.String() + ": get-deployment-diagnosis with wait=true tells how it ends"}, nil
+	case heldBack(d):
+		return nil, errors.New(heldNote(d))
+	}
+	lines, _ := deploymentLogLines(ctx, cl, depID)
+	if len(lines) > 60 {
+		lines = lines[len(lines)-60:]
+	}
+	return map[string]any{"deployment": d, "logTail": lines}, nil
 }
 
 // execCapture runs a non-interactive command in a service container and collects its output.

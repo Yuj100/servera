@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -215,6 +214,8 @@ func (s *Server) restartDeployment(w http.ResponseWriter, r *http.Request) {
 type deleteEnvironmentRequest struct {
 	projectEnvironmentParams
 	ConfirmName string `json:"confirmName" description:"The environment's name, typed to confirm."`
+	// SkipFinalBackup is only sent after the person saw why the backup failed, as for a project.
+	SkipFinalBackup bool `json:"skipFinalBackup,omitempty" description:"Delete even when a final backup fails (409 final_backup_failed)."`
 }
 
 func (deleteEnvironmentRequest) ForceRequestBody() {}
@@ -249,17 +250,14 @@ func (s *Server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 	// A preview's databases hold a pull request's test data: no final backup (ADR 0041).
 	var preview bool
 	_ = s.store.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM previews WHERE environment_id=$1)`, env.ID).Scan(&preview)
-	svcs, _ := s.store.ListServices(r.Context(), p.ID)
-	for _, sv := range svcs {
-		if engineOf(sv.Template) == "" || preview {
-			continue
-		}
-		if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
-			continue
-		}
-		if _, err := s.runBackup(r.Context(), sv.ID, env.ID, "pre-delete"); err != nil {
-			writeError(w, http.StatusConflict, fmt.Sprintf("final backup of %s failed, nothing was deleted: %v", sv.Name, err))
-			return
+	audit := map[string]string{"name": env.Name}
+	if !preview {
+		if err := s.finalBackups(r.Context(), p.ID, []Environment{env}, in.SkipFinalBackup); err != nil {
+			if !in.SkipFinalBackup {
+				writeJSON(w, http.StatusConflict, finalBackupFailed(err))
+				return
+			}
+			audit["skippedFinalBackup"] = err.Error()
 		}
 	}
 	// A preview's environment deleted by hand keeps its pull request from getting another until
@@ -277,7 +275,7 @@ func (s *Server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &p.ID, "environment.delete", "environment", &env.ID, map[string]string{"name": env.Name})
+	s.audit(r, &p.ID, "environment.delete", "environment", &env.ID, audit)
 	go s.reconcileBuckets(context.Background())
 	s.hub.PushAll(r.Context())
 	w.WriteHeader(http.StatusNoContent)
@@ -288,8 +286,8 @@ type deleteVolumeRequest struct {
 	VolumeID uuid.UUID `path:"volumeID" json:"-"`
 }
 
-// deleteVolume deletes a volume of a stopped service. Until its data is removed it can be put back
-// (ADR 0100).
+// deleteVolume deletes a volume nothing runs with: its service is stopped, or no deploy has mounted it
+// yet. Until its data is removed it can be put back (ADR 0100).
 func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
@@ -302,8 +300,15 @@ func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil {
-		writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
-		return
+		waits, err := s.volumeWaits(r.Context(), volID, sv.ID, env.ID)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !waits {
+			writeError(w, http.StatusConflict, "stop the service before deleting its volume (servera down)")
+			return
+		}
 	}
 	if err := s.store.SoftDeleteVolume(r.Context(), volID, sv.ID, env.ID, s.newDeletion(r, deletedVolume, volID, sv.Name+" volume", sv.ProjectID)); err != nil {
 		s.fail(w, err)
@@ -335,6 +340,10 @@ func (s *Server) runCronNow(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
 		writeError(w, http.StatusConflict, "deploy the service before running it")
+		return
+	}
+	if _, busy := s.cronRunning.Load(cronKey(sv.ID, env.ID)); busy {
+		writeError(w, http.StatusConflict, "the last run has not ended yet: stop it first, or wait")
 		return
 	}
 	s.audit(r, &sv.ProjectID, "cron.run", "service", &sv.ID, nil)

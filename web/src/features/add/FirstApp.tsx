@@ -1,16 +1,21 @@
-import { useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { lazy, Suspense } from 'react'
+import { cn } from '@/lib/cn'
+import { useMayAdd } from './useMayAdd'
 
-/** An empty installation, or an empty workspace of someone with projects elsewhere: one way in. */
+// Most people who come to their projects have some, and never see this.
+const Add = lazy(() => import('./Add').then((m) => ({ default: m.Add })))
+
+/** An empty installation, or an empty workspace of someone with projects elsewhere. */
 export function FirstApp({ workspace }: { workspace?: string }) {
-  const navigate = useNavigate()
+  const mayAdd = useMayAdd()
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center text-center animate-rise">
-      <h2 className="text-display leading-tight font-semibold tracking-[-0.025em] text-balance max-sm:text-heading">{workspace ? `Nothing in ${workspace} yet` : 'Put your first app online'}</h2>
-      <Button variant="primary" size="lg" icon={<Plus className="size-[18px]" />} className="mt-8" onClick={() => void navigate({ to: '/new' })}>
-        New Project
-      </Button>
+    <div className={cn('mx-auto max-w-[640px] animate-rise', !mayAdd && 'pt-[24vh]')}>
+      <h2 className="mb-8 text-center text-display leading-tight font-semibold tracking-[-0.025em] text-balance max-sm:text-heading">{workspace ? `Nothing in ${workspace} yet` : mayAdd ? 'Put your first app online' : 'No projects yet'}</h2>
+      {mayAdd && (
+        <Suspense fallback={<div className="pane h-[556px] rounded-dialog" />}>
+          <Add page className="pane rounded-dialog" />
+        </Suspense>
+      )}
     </div>
   )
 }

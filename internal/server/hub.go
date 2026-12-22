@@ -35,6 +35,9 @@ type Hub struct {
 	// started is when this control plane started: workload addresses are only known once each
 	// node has reported since then.
 	started time.Time
+	// gone are the nodes that were already silent when this control plane started: nothing waits for
+	// their first report.
+	gone map[uuid.UUID]bool
 	// orphans are the requests in flight on a node whose connection dropped. Finite jobs keep
 	// running on the agent, which sends their results when it is back; a reconnect within
 	// orphanGrace adopts them, after that they fail.
@@ -105,18 +108,43 @@ var orphanGrace = 2 * time.Minute
 // treats that node's workloads as unreachable.
 const statusGrace = 90 * time.Second
 
+// goneBefore is how much earlier than the others a node's last report must be for it to count as
+// gone before the control plane stopped: its workloads had left the desired state by then.
+const goneBefore = time.Minute
+
 // errAddressesPending: a desired state would leave out a proxy only because the node running its
 // target has not reported since this control plane started. Sending it would remove a working
 // proxy and break private connections across nodes until the report arrives, so it is held back;
 // the node's first report pushes again.
-var errAddressesPending = errors.New("waiting for nodes to report their workload addresses")
+var errAddressesPending = errors.New("waiting for servers to report their workload addresses")
 
 // awaitingReport reports whether a node has not reported since start, within the grace period.
 func (h *Hub) awaitingReport(nodeID uuid.UUID) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	_, ok := h.status[nodeID]
-	return !ok && time.Since(h.started) < statusGrace
+	return !ok && !h.gone[nodeID] && time.Since(h.started) < statusGrace
+}
+
+// markGone finds the nodes that had stopped reporting before the control plane did, by the last
+// report of any node: how long the control plane itself was away says nothing about them.
+func (h *Hub) markGone(nodes []Node) {
+	var last time.Time
+	for _, n := range nodes {
+		if n.LastSeenAt != nil && n.LastSeenAt.After(last) {
+			last = *n.LastSeenAt
+		}
+	}
+	gone := map[uuid.UUID]bool{}
+	for _, n := range nodes {
+		// One that never reported is new: it may be on its way.
+		if n.LastSeenAt != nil && last.Sub(*n.LastSeenAt) > goneBefore {
+			gone[n.ID] = true
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gone = gone
 }
 
 type agentConn struct {
@@ -290,7 +318,7 @@ func (h *Hub) hasFeature(nodeID uuid.UUID, feature string) bool {
 }
 
 // ErrNodeOffline is returned when a request targets a node without a live agent.
-var ErrNodeOffline = errors.New("node is offline")
+var ErrNodeOffline = errors.New("the server is offline")
 
 // handleConnect upgrades an agent connection.
 func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {

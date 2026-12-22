@@ -5,8 +5,7 @@ One OpenAI-compatible gateway to 100+ LLM providers, with virtual keys, budgets,
 - Category: AI
 - License: MIT
 - Website: https://www.litellm.ai
-- Template: https://github.com/servera-build/servera/tree/main/templates/litellm
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/litellm/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The admin UI at /ui: admin (UI_USERNAME) with UI_PASSWORD, read at each start, s
 
 ## Start it
 
-On a Servera installation: New Project → Template → LiteLLM, or `servera add -t litellm`.
+`servera add -t litellm`, or press + on a Servera dashboard and type LiteLLM.

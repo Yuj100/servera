@@ -2,21 +2,23 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
-import { isApiError } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
 import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
-import { stageTransition } from '@/lib/stage'
+import { isEdge, signInOptionsQuery } from '@/lib/signIn'
+import { noteLeaving, stageTransition } from '@/lib/stage'
+import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { AppShell } from './AppShell'
+import { lazyRouteComponent } from './lazyRouteComponent'
 import { MarkLoader } from './Logo'
 import { NotFound, RouteError } from './RouteStates'
 import { queryClient } from './queryClient'
@@ -31,9 +33,13 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   errorComponent: RouteError,
 })
 
+/** The pages of the entrance: their mark stays where it stood while something is still read. */
+const entrance = { pendingComponent: () => <AuthLayout />, pendingMs: 0, pendingMinMs: 0 }
+
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/setup',
+  ...entrance,
   beforeLoad: async ({ context }) => {
     const s = await context.queryClient.fetchQuery(setupQuery)
     if (!s.needsSetup) throw redirect({ to: '/login' })
@@ -53,14 +59,22 @@ function isLocalPath(p: string) {
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  ...entrance,
   validateSearch: (s: Record<string, unknown>): { redirect?: string; sso_error?: string } => ({
     redirect: typeof s.redirect === 'string' && isLocalPath(s.redirect) ? s.redirect : undefined,
     // Why a trip through an identity provider did not sign in (ADR 0065).
     sso_error: typeof s.sso_error === 'string' ? s.sso_error : undefined,
   }),
-  beforeLoad: async ({ context }) => {
-    const s = await context.queryClient.fetchQuery(setupQuery)
+  beforeLoad: async ({ context, search }) => {
+    // Asked together: the page stands there whole after one wait.
+    const [s, user] = await Promise.all([
+      context.queryClient.fetchQuery(setupQuery),
+      api.me().catch(() => null),
+      context.queryClient.prefetchQuery(signInOptionsQuery),
+    ])
     if (s.needsSetup) throw redirect({ to: '/setup' })
+    // Someone who is signed in goes on: they came by an old bookmark.
+    if (user && !isEdge(search.redirect)) throw redirect({ href: search.redirect ?? '/', replace: true })
   },
   component: LoginPage,
 })
@@ -69,6 +83,7 @@ const loginRoute = createRoute({
 const cliLoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/cli-login',
+  ...entrance,
   validateSearch: (s: Record<string, unknown>): { code?: string } => ({
     code: typeof s.code === 'string' ? s.code : undefined,
   }),
@@ -116,6 +131,10 @@ const appRoute = createRoute({
 const projectsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
+  beforeLoad: ({ location }) => {
+    // Where guides and earlier versions opened the import.
+    if (location.hash === 'import') throw redirect({ to: '/import/railway', replace: true })
+  },
   component: ProjectsPage,
 })
 
@@ -211,19 +230,38 @@ export const composeImportRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/compose/ComposeImportPage'), 'ComposeImportPage'),
 })
 
+const railwayImportRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/import/railway',
+  // step: the question that is open; without it, the token.
+  validateSearch: (s: Record<string, unknown>): { step?: 'project' | 'review' } => ({
+    step: s.step === 'project' || s.step === 'review' ? s.step : undefined,
+  }),
+  component: lazyRouteComponent(() => import('@/features/railway/ImportRailwayPage'), 'ImportRailwayPage'),
+})
+
 export interface ProjectSearch {
   env?: string
   service?: string
   tab?: ServiceTab
   deployment?: string
-  /** A Settings section to bring into view once (from a "needs attention" item). */
+  /** The pane of its settings that is open. */
   section?: string
-  /** What to show inside that tab: "http" with a class of answers, such as "5xx". */
+  /** What to show inside that: "5xx" of its HTTP requests, a setting or a domain to light up once. */
   target?: string
   /** A shell in the service, over its panel. */
   terminal?: boolean
   /** A volume open in its own sheet, instead of a service. */
   volume?: string
+  /** In a service's Logs, as in a project's: the search, its span and the open line. */
+  q?: string
+  from?: string
+  until?: string
+  log?: number
+  /** In its Requests: the one that is open. */
+  request?: string
+  /** What is open in a database's Data: a table or a collection ("public.orders"), a key. */
+  open?: string
 }
 
 export const projectRoute = createRoute({
@@ -234,10 +272,13 @@ export const projectRoute = createRoute({
     service: typeof s.service === 'string' ? s.service : undefined,
     tab: serviceTab(s.tab),
     terminal: s.terminal === true || s.tab === 'terminal' || undefined,
-    target: typeof s.target === 'string' && /^[\w-]{1,32}$/.test(s.target) ? s.target : undefined,
+    target: typeof s.target === 'string' && /^[\w.*:-]{1,253}$/.test(s.target) ? s.target : undefined,
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
+    ...logsSearch(s),
+    request: typeof s.request === 'string' && /^[0-9a-z]{1,16}$/.test(s.request) ? s.request : undefined,
+    open: typeof s.open === 'string' && s.open.length <= 1024 ? s.open : undefined,
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
   // A slow answer does not hold the page back.
@@ -262,8 +303,8 @@ const envSearch = (s: Record<string, unknown>): { env?: string } => ({ env: type
 export const projectHealthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/health',
-  validateSearch: envSearch,
-  component: lazyRouteComponent(() => import('@/features/observability/ObservabilityPage'), 'ObservabilityPage'),
+  validateSearch: (s: Record<string, unknown>): { env?: string; /** Its range: 6h, 24h, 168h. */ from?: string } => ({ ...envSearch(s), from: typeof s.from === 'string' ? s.from : undefined }),
+  component: lazyRouteComponent(() => import('@/features/observability/HealthPage'), 'HealthPage'),
 })
 
 export const projectSettingsRoute = createRoute({
@@ -309,16 +350,18 @@ export interface LogsSearch {
   log?: number
 }
 
+const logsSearch = (s: Record<string, unknown>): Omit<LogsSearch, 'env'> => ({
+  // The address holds a search for a number as one.
+  q: (typeof s.q === 'string' || typeof s.q === 'number') && s.q !== '' ? String(s.q) : undefined,
+  from: typeof s.from === 'string' ? s.from : undefined,
+  until: typeof s.until === 'string' ? s.until : undefined,
+  log: typeof s.log === 'number' ? s.log : typeof s.log === 'string' && /^\d+$/.test(s.log) ? Number(s.log) : undefined,
+})
+
 export const projectLogsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/logs',
-  validateSearch: (s: Record<string, unknown>): LogsSearch => ({
-    env: typeof s.env === 'string' ? s.env : undefined,
-    q: typeof s.q === 'string' && s.q ? s.q : undefined,
-    from: typeof s.from === 'string' ? s.from : undefined,
-    until: typeof s.until === 'string' ? s.until : undefined,
-    log: typeof s.log === 'number' ? s.log : typeof s.log === 'string' && /^\d+$/.test(s.log) ? Number(s.log) : undefined,
-  }),
+  validateSearch: (s: Record<string, unknown>): LogsSearch => ({ ...envSearch(s), ...logsSearch(s) }),
   component: lazyRouteComponent(() => import('@/features/logs/LogsPage'), 'LogsPage'),
 })
 
@@ -332,6 +375,7 @@ const routeTree = rootRoute.addChildren([
     projectsAliasRoute,
     newProjectRoute,
     composeImportRoute,
+    railwayImportRoute,
     serversRoute,
     serverRoute,
     settingsIndexRoute,
@@ -363,6 +407,8 @@ export const router = createRouter({
   // Without types a browser would run every navigation as a transition, so those go without.
   defaultViewTransition: globalThis.CSS?.supports?.('selector(:active-view-transition-type(a))') ? { types: stageTransition } : false,
 })
+
+router.subscribe('onBeforeNavigate', noteLeaving)
 
 declare module '@tanstack/react-router' {
   interface Register {

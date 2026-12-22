@@ -1,8 +1,8 @@
 # Langfuse with its worker, ClickHouse, Postgres, Redis and an S3 bucket. A Servera template
-# (templates/README.md); `docker compose up` runs it too. Langfuse makes its first organisation,
-# project and user itself at each start (its headless initialisation), so no sign-up page waits for
+# (templates/README.md); `docker compose up` runs it too. Langfuse makes its first organization,
+# project and user itself at each start (its headless initialization), so no sign-up page waits for
 # a stranger: the first sign-in is LANGFUSE_INIT_USER_EMAIL with the generated
-# LANGFUSE_INIT_USER_PASSWORD, as owner of the organisation, and sign-up is off. The project's API
+# LANGFUSE_INIT_USER_PASSWORD, as owner of the organization, and sign-up is off. The project's API
 # keys are ready too: pk-lf- and sk-lf- followed by the generated LANGFUSE_PUBLIC_KEY and
 # LANGFUSE_SECRET_KEY (the langfuse service's LANGFUSE_INIT_PROJECT_PUBLIC_KEY and
 # LANGFUSE_INIT_PROJECT_SECRET_KEY hold the whole keys), for the SDKs' LANGFUSE_PUBLIC_KEY,
@@ -16,6 +16,7 @@ x-servera:
   category: AI
   website: https://langfuse.com
   license: MIT
+  signIn: { userVariable: LANGFUSE_INIT_USER_EMAIL, passwordVariable: LANGFUSE_INIT_USER_PASSWORD }
   icon: { full: true }
 
 # What the web app and the worker share: one Langfuse configuration in two roles.
@@ -71,7 +72,7 @@ services:
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       # Only the user below, and the people an owner invites, can sign in.
       AUTH_DISABLE_SIGNUP: "true"
-      # The headless initialisation, at each start: it creates what is missing and changes nothing
+      # The headless initialization, at each start: it creates what is missing and changes nothing
       # that exists, so change the user's password in Langfuse, not in the variables.
       LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-default-org}
       LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-My Organization}

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => unknown }
+/** Whether the person asked for less motion: what moves then only changes. */
+export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/** How the page goes to something on it. */
+export const scrolling = (): ScrollBehavior => (still() ? 'auto' : 'smooth')
+
+type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => { ready?: Promise<unknown> } }
 
 /**
  * Runs a state change as a view transition where the browser has them (rows slide into or out of
@@ -9,8 +14,9 @@ type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void
  */
 export function withViewTransition(fn: () => void) {
   const doc = document as ViewTransitionDocument
-  if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    doc.startViewTransition(() => flushSync(fn))
+  if (doc.startViewTransition && !still()) {
+    // A page that cannot be seen skips its transition, and says so by failing.
+    doc.startViewTransition(() => flushSync(fn)).ready?.catch(() => {})
   } else {
     fn()
   }
@@ -47,3 +53,6 @@ export function useFresh(ms = 1800): [string | null, (key: string) => void] {
   )
   return [key, mark]
 }
+
+/** How long a double click may take, in ms. What comes in the place of what was pressed is deaf that long. */
+export const DOUBLE_CLICK = 500

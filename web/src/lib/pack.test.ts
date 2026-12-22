@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import vectors from '../../../internal/plan/vectors.json'
-import { besideLeft, dropped, fileLeft, folderLeft, given, holdsKey, Ignore, MOST, namesOnly, pack, PackError, readEnv, type Entry } from './pack'
+import { dropped, given, PackError, type Entry } from './dropped'
+import { besideLeft, fileLeft, folderLeft, holdsKey, Ignore, MOST, namesOnly, pack, readEnv } from './pack'
 
 type Folder = { [name: string]: string | Folder }
 

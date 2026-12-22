@@ -5,8 +5,7 @@ Music server that streams your own collection to the browser and to Subsonic-com
 - Category: Media
 - License: GPL-3.0
 - Website: https://www.navidrome.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/navidrome
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/navidrome/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ admin (NAVIDROME_ADMIN_USER) with NAVIDROME_ADMIN_PASSWORD. Navidrome asks the f
 
 ## Start it
 
-On a Servera installation: New Project → Template → Navidrome, or `servera add -t navidrome`.
+`servera add -t navidrome`, or press + on a Servera dashboard and type Navidrome.

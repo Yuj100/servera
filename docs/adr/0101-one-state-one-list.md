@@ -26,7 +26,7 @@ sends its answer as `state` wherever a service appears; no screen works it out a
 | Does it serve? | Newest deployment | `is` | `lastFailed` | In words |
 |---|---|---|---|---|
 | yes | went live | `online` | | Online |
-| yes | failed | `online` | yes | Online · last deploy failed |
+| yes | failed | `online` | yes | Online · last deployment failed |
 | no | failed or crashed | `down` | | Down |
 | no, on purpose | any | `stopped` | | Stopped |
 | never deployed | none | `none` | | Not deployed |
@@ -71,7 +71,12 @@ the update notice. Each becomes a row, or was one already.
   from the new state. They stop calling a service broken that still answers.
 - A new thing to watch for is one function that adds rows; it needs no place on any screen.
 - Checking an address asks the public DNS and opens a connection to it, now every ten minutes instead of
-  every six hours, so that the fact about addresses is fresh. It sends no request to the app.
+  every six hours, so that the fact about addresses is fresh. It sends no request to the app: a domain
+  behind Cloudflare is asked for `/.well-known/servera/check`, which the edge answers itself, so a preview
+  that sleeps is not woken and nothing is counted as a visit.
+- A domain that was live and is not any more is broken; one that never was waits to be set up. The time it
+  last was live is kept with it (`domains.reached_at`). A domain behind somebody's own proxy cannot be
+  judged and is left out of the fact about addresses.
 - The server checks itself. It cannot tell that its own line to the world is cut, except by the apps
   failing to reach it, which they say as "Cannot reach".
 - Notifications keep going out through channels as before. The list is the truth; a notification is a

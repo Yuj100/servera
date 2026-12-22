@@ -4,10 +4,11 @@
 # BookStack has set up its database, so that login never works on a deployed instance.
 x-servera:
   name: BookStack
-  description: Documentation organised as shelves, books and pages, on MariaDB.
+  description: Documentation organized as shelves, books and pages, on MariaDB.
   category: Content
   website: https://www.bookstackapp.com
   license: MIT
+  signIn: { userVariable: ADMIN_EMAIL, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "#0288d1" }
 
 services:
@@ -27,6 +28,9 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       DB_DATABASE: bookstack
+      # BookStack does not read these: its Overview shows who to sign in as.
+      ADMIN_EMAIL: ${BOOKSTACK_ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${BOOKSTACK_ADMIN_PASSWORD}
     volumes:
       - config:/config
     depends_on: [mariadb]

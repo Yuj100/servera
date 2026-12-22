@@ -8,22 +8,24 @@ import (
 
 func TestParseLogLine(t *testing.T) {
 	cases := []struct {
-		stream, line string
-		level, msg   string
-		attrs        map[string]any
+		line       string
+		level, msg string
+		attrs      map[string]any
 	}{
-		{"stdout", `{"level":"info","msg":"scheduler: job ok","name":"post_fanout","durationMs":43}`, "info", "scheduler: job ok",
+		{`{"level":"info","msg":"scheduler: job ok","name":"post_fanout","durationMs":43}`, "info", "scheduler: job ok",
 			map[string]any{"name": "post_fanout", "durationMs": 43.0}},
-		{"stdout", `{"level":50,"message":"db down"}`, "error", "db down", nil},
-		{"stdout", `{"severity":"WARNING","event":"slow"}`, "warn", "slow", nil},
-		{"stdout", `{"route":"/x"}`, "info", `{"route":"/x"}`, map[string]any{"route": "/x"}},
-		{"stderr", "2026-12-08 08:31:15 UTC [58] LOG:  checkpoint starting: time", "info", "2026-12-08 08:31:15 UTC [58] LOG:  checkpoint starting: time", nil},
-		{"stderr", "panic: nil map", "error", "panic: nil map", nil},
-		{"stdout", "warning: disk almost full", "warn", "warning: disk almost full", nil},
-		{"stdout", "{not json", "info", "{not json", nil},
+		{`{"level":50,"message":"db down"}`, "error", "db down", nil},
+		{`{"severity":"WARNING","event":"slow"}`, "warn", "slow", nil},
+		{`{"level":"info","msg":"retrying after TypeError: x"}`, "info", "retrying after TypeError: x", nil},
+		{`{"msg":"TypeError: x"}`, "error", "TypeError: x", nil},
+		{`{"route":"/x"}`, "info", `{"route":"/x"}`, map[string]any{"route": "/x"}},
+		{`{"t":{"$date":"2026-12-08T08:31:15Z"},"s":"W","c":"CONTROL","ctx":"main","msg":"Access control is not enabled"}`, "warn", "Access control is not enabled",
+			map[string]any{"t": map[string]any{"$date": "2026-12-08T08:31:15Z"}, "c": "CONTROL", "ctx": "main"}},
+		{"panic: nil map", "error", "panic: nil map", nil},
+		{"{not json", "info", "{not json", nil},
 	}
 	for _, c := range cases {
-		level, msg, attrs := parseLogLine(c.stream, c.line)
+		level, msg, attrs := parseLogLine(c.line)
 		if level != c.level || msg != c.msg || !reflect.DeepEqual(attrs, c.attrs) {
 			t.Fatalf("%q: got %q %q %v", c.line, level, msg, attrs)
 		}

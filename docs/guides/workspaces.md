@@ -1,4 +1,4 @@
-# Workspaces
+# People and workspaces
 
 A workspace holds projects and the people who work on them. An installation starts with one,
 **Personal**, and someone who works alone never needs another or anyone in it: nothing asks. Make
@@ -8,24 +8,26 @@ work on it together, one per team or client ([ADR 0042](../adr/0042-workspaces.m
 
 ## Switching, making, renaming
 
-The workspace's name in the bar is a menu:
+While you are alone in your only workspace, nothing names it. Once there is a second workspace, another
+person or an invitation, its name stands in the bar and is a menu:
 
-- the workspaces you are in, each with its number of projects; pick one to switch to it;
-- **New Workspace** (the installation's administrator) makes one, which you own, and switches to
-  it; tick the GitHub accounts its members may deploy from;
-- **Workspace Settings** opens Settings → the workspace's own group: **General** (its logo, its name,
-  and deleting it, for an empty workspace you own; your last workspace stays) for owners and admins,
-  and **Members** for everyone in it.
+- **Join …**, when someone invited you to theirs;
+- the workspaces you are in; pick one to switch to it. Inside a project they are in the menu of your
+  account;
+- **People** opens Settings → People: who is in it, its name and its logo;
+- **New Workspace…** (the installation's administrator) makes one, which you own, and switches to it;
+  tick the GitHub accounts its members may deploy from. It is also in Search (⌘K).
+
+An empty workspace you own can be deleted in Settings → People; your last one stays.
 
 A workspace can have a **logo**, shown next to its name in the bar and the menu; without one, the
-name stands alone. Any image the browser can open works: it is cropped to its centre and kept as a
+name stands alone. Any image the browser can open works: it is cropped to its center and kept as a
 256×256 PNG. The API takes a square PNG or JPEG of at most 256 KiB (`PUT
 /api/v1/workspaces/{id}/logo`), never SVG, which can carry script.
 
-A **project** can have a logo the same way: Project → Settings → General, where its admins and
-owners click the square beside the name (`PUT /api/v1/projects/{id}/logo`). It is shown next to the
-project's name everywhere: its card and row on Projects, the project switcher in the bar and search.
-Without one, the project shows the Servera mark as an outline.
+A **project** can have a picture the same way: Project → Settings → General → **Picture**, for its
+admins and owners (`PUT /api/v1/projects/{id}/logo`). It is shown next to the project's name
+everywhere: on Projects, in the bar and in search. Without one, the name stands alone.
 
 The dashboard remembers the workspace you chose, per browser. The projects page lists its projects,
 and a new project, a Compose import or an import from Railway goes into it. Opening a project, from
@@ -34,7 +36,7 @@ every workspace.
 
 ## Members and invitations
 
-Settings → **Members** lists who is in the current workspace and with which role:
+**Settings → People** lists who is in the current workspace and with which role:
 
 | Role | Can |
 | --- | --- |
@@ -43,41 +45,46 @@ Settings → **Members** lists who is in the current workspace and with which ro
 | Admin | Also invite people, change roles (not owners'), change project settings and add environments. |
 | Owner | Everything: owners, deleting projects, and deleting the workspace. |
 
-To invite someone, an owner or admin enters their email address and a role. The invitation is a
-link, shown to copy and send however you like; when SMTP is set up (Settings → Notifications),
-Servera emails it too. It works for 7 days, once, and only for that address:
+To invite someone, an owner or admin chooses **Invite People** and enters their email address and a
+role. With an email server (Settings → Notifications), Servera emails the invitation; otherwise it is a
+link, shown to copy and send however you like. It works for 7 days, once, and only for that address:
 
 - with no account for the address, the link asks for a name and a password, and the new account
   (which does not administer the installation) is signed in, already in the workspace;
 - with one, it asks to sign in, and the workspace is added to that account.
 
+An installation that only runs [on your own computer](your-own-computer.md) has to be published first:
+the link would open nowhere else.
+
 The link is not the only way in for someone who already has an account: their open invitations wait
 at the top of the workspace menu (a dot on the workspace's name says so), with **Join** and a
 decline button, and signing in through an identity provider joins them on its own
-([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a revoked
+([sign-in](sign-in.md)). A declined invitation leaves the workspace's pending ones, like a withdrawn
 one.
 
-Pending invitations are listed with the members and can be revoked. Owners and admins change roles
-and remove people; only an owner makes or unmakes an owner, and a workspace always keeps one.
-Anyone else can leave a workspace from the same list. There is no open sign-up: an account comes
-from setup or an invitation.
+An invitation that waits is in the same list. Its ⋯ menu says when it ends, and has **New Link** (the
+one before stops working) and **Withdraw**. **Not mailed** beside it says that the email server did not take
+the message: New Link gives you the link to send yourself. A person's ⋯ menu is where owners and admins change their
+role and remove them; only an owner makes or unmakes an owner, and a workspace always keeps one. In
+your own you find **Leave Workspace…**. There is no open sign-up: an account comes from setup, an
+invitation or an [identity provider](sign-in.md).
 
-Everyone has their own **Settings → Profile & security** (password, two-step sign-in, sessions) and
-**API Tokens**, which reach the workspaces they are in, with their role there.
+Everyone has their own **Settings → You** ([your account](account-security.md)), with **Agents and
+Tokens**, which reach the workspaces they are in, with their role there.
 
 ## Moving a project
 
 Project → Settings → General → **Workspace**, shown once you have another workspace you own or
 administer. Nothing the project runs changes: its services, domains, volumes, deployments and its
-address in the dashboard stay as they are. Only who can see and change it does. Its audit history
-stays with the workspace it happened in.
+address in the dashboard stay as they are. Only who can see and change it does. What the Activity Log
+says of it stays with the workspace it happened in.
 
 ## GitHub
 
 The GitHub App, `SERVERA_GITHUB_TOKEN` and the GitLab, Gitea and Forgejo servers connected in
-Settings → Git providers ([guide](git-servers.md)) are the installation's. Each workspace uses the accounts
-and servers the administrator gave it, in Settings → Git providers → **Workspaces** (one click per account and
-workspace) or when creating it: its members list, build, preview and auto-deploy the private
+Settings → Sources ([guide](git-servers.md)) are the installation's. Each workspace uses the accounts
+and servers the administrator gave it, with **Workspaces…** in the account's ⋯ menu there or when
+creating the workspace: its members list, build, preview and auto-deploy the private
 repositories of those accounts, and no others. Public repositories work in every workspace.
 
 ## What stays shared
@@ -105,15 +112,16 @@ and deploys it, and the MCP server's `list-workspaces` tool lists yours. The API
 `PATCH`/`DELETE /api/v1/workspaces/{id}/members/{userId}` and
 `DELETE /api/v1/workspaces/{id}/invites/{inviteId}`.
 
-## Audit log
+## Activity Log
 
-**Settings → Audit log** lists every change made in the workspace, newest first: who did what, to
-which service or setting, in which project, and when ([ADR 0054](../adr/0054-audit-log.md)). Owners
-and admins see it. Narrow it by what (services, deployments, variables, domains, databases…) and by
-who; click an entry for what it recorded (names and settings, never secret values). The
-installation's administrator can add the installation's own entries: servers, installation settings
-and upgrades.
+**Settings → People → Activity Log** lists every change made in the workspace, newest first: who did
+what, to which service or setting, in which project, and when
+([ADR 0054](../adr/0054-audit-log.md)). Owners and admins see it. What an agent or a script did
+stands under the name of its [token](api-tokens.md). **Filter** narrows it by person and by kind
+(services, deployments, variables, domains, databases…); an entry opens to what it recorded: names
+and settings, never secret values. For the installation's administrator, its own entries are in the
+same list: sign-ins, servers, settings and upgrades.
 
 Through the API: `GET /api/v1/workspaces/{id}/audit-log`, 50 entries a page, `before` for the next
-page, and `category`, `actor` and `installation` to filter.
+page, and `category` (several with commas), `actor` and `installation=true` to filter.
 

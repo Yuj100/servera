@@ -1,7 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Play, RotateCcw, Square, SquareTerminal, Sunrise, Trash2, Upload } from 'lucide-react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { Ban, CircleStop, Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
+import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -9,30 +10,38 @@ import { api } from '@/lib/api'
 import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries'
 import { isInProgress, serves } from '@/lib/status'
 import type { CanvasService } from '@/lib/types'
-import { useIsProjectAdmin } from '@/lib/workspace'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 
 export interface ServiceAction {
-  id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'terminal' | 'stop' | 'delete'
+  id: 'deploy' | 'redeploy' | 'run' | 'wake' | 'cancel' | 'terminal' | 'stop' | 'delete'
   label: string
   icon: ReactNode
   run: () => void
   danger?: boolean
   pending?: boolean
+  /** It stands beside the state as a button: `main` when nothing can happen before it, `side` when it only may be done. */
+  button?: 'main' | 'side'
 }
 
 /**
  * What can be done to a service now, in one order and with one set of words, for its page's menu, a
  * right-click on its card, and Search. `dialogs` has to be rendered beside whatever shows them.
+ * `shown`: the service is in view and shows what became of it, so no message has to.
  */
-export function useServiceActions(projectId: string, environmentId: string, node: CanvasService): { actions: ServiceAction[]; dialogs: ReactNode } {
+export function useServiceActions(projectId: string, environmentId: string, node: CanvasService, { shown = false } = {}): { actions: ServiceAction[]; dialogs: ReactNode } {
   const { service, config, deployment: d, state } = node
   const navigate = useNavigate()
   const qc = useQueryClient()
   const admin = useIsProjectAdmin(projectId)
+  const canDeploy = useCanDeploy(projectId)
   const redeploy = useRedeploy(projectId, environmentId)
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
+  const stopped = useRef('') // the deployment already told to stop: a double click tells it once
+  const say = (what: string) => {
+    if (!shown) toast.success(what)
+  }
   const wake = useMutation({
     mutationFn: () => api.wakeService(service.id, environmentId),
     onSuccess: () => {
@@ -40,34 +49,46 @@ export function useServiceActions(projectId: string, environmentId: string, node
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, environmentId) })
     },
   })
+  // What the list of runs last saw: nothing is asked for here.
+  const runs = useQuery({ queryKey: keys.cronRuns(service.id, environmentId), queryFn: () => api.cronRuns(service.id, environmentId), enabled: false })
+  const running = runs.data?.runs.some((r) => r.status === 'running')
   const runNow = useMutation({
-    mutationFn: () => api.runCron(service.id, environmentId),
+    mutationFn: async () => void (running ? await api.stopCron(service.id, environmentId) : await api.runCron(service.id, environmentId)),
+    // It says so itself: it opens in the list of runs as soon as it is recorded.
     onSuccess: () => {
-      toast.success(`A run of ${service.name} started`)
-      // It shows in Runs as it starts, and its end soon after.
-      setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), 800)
+      for (const ms of [200, 1000]) setTimeout(() => void qc.invalidateQueries({ queryKey: keys.cronRuns(service.id, environmentId) }), ms)
     },
   })
 
   const bucket = service.kind === 'bucket'
-  const busy = !!node.next || (!!d && isInProgress(d.status))
+  const going = node.next ?? (d && isInProgress(d.status) ? d : undefined)
   const up = serves(state)
+  const off = d?.status === 'removed'
   const actions: ServiceAction[] = []
-  if (!bucket) {
-    if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, pending: wake.isPending, run: () => wake.mutate() })
-    if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, pending: runNow.isPending, run: () => runNow.mutate() })
-    if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <Upload />, pending: deploy.isPending, run: () => deploy.mutate(service.id) })
-    if (d && !busy) {
-      actions.push({
-        id: 'redeploy',
-        label: d.status === 'removed' ? 'Start' : 'Redeploy',
-        icon: d.status === 'removed' ? <Play /> : <RotateCcw />,
-        pending: redeploy.isPending,
-        run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => toast.success(`${d.status === 'removed' ? 'Starting' : 'Redeploying'} ${service.name}`) }),
-      })
+  // What the server lets a viewer, or someone who is no project admin, do is all that is offered (routes.go).
+  if (!bucket && canDeploy) {
+    if (going) {
+      actions.push({ id: 'cancel', label: 'Cancel Deployment', icon: <Ban />, pending: cancel.isPending, run: () => cancel.mutate({ id: going.id, serviceId: service.id }) })
+    } else {
+      if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, button: 'side', pending: wake.isPending, run: () => wake.mutate() })
+      if (config.deploy.cronSchedule && up) {
+        actions.push({ id: 'run', label: running ? 'Stop Run' : 'Run Now', icon: running ? <CircleStop /> : <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
+      }
+      if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
+      if (d) {
+        actions.push({
+          id: 'redeploy',
+          label: off ? 'Start' : 'Redeploy',
+          icon: off ? <Play /> : <RedeployIcon />,
+          button: off ? 'main' : undefined,
+          pending: redeploy.isPending,
+          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${off ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+        })
+      }
     }
-    // A shell in a database is a superuser's, so the server opens it for project admins only.
-    if (up && (service.kind !== 'database' || admin)) {
+    // It opens in a running container, not in an idle or scheduled one's; a shell in a database is a
+    // superuser's, so the server opens it for project admins only.
+    if (state?.is === 'online' && (service.kind !== 'database' || admin)) {
       actions.push({
         id: 'terminal',
         label: 'Terminal',
@@ -77,7 +98,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
     }
     if (d?.status === 'active') actions.push({ id: 'stop', label: 'Stop…', icon: <Square />, run: () => setAsk('stop') })
   }
-  actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
+  if (admin) actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
 
   return {
     actions,
@@ -91,18 +112,20 @@ export function useServiceActions(projectId: string, environmentId: string, node
           confirmLabel="Stop"
           danger
           loading={cancel.isPending}
-          onConfirm={() =>
-            d &&
+          onConfirm={() => {
+            if (!d || stopped.current === d.id) return
+            stopped.current = d.id
             cancel.mutate(
               { id: d.id, serviceId: service.id },
               {
                 onSuccess: () => {
                   setAsk(null)
-                  toast.success(`${service.name} stopped`)
+                  say(`${service.name} stopped`)
                 },
+                onError: () => (stopped.current = ''),
               },
             )
-          }
+          }}
         />
         <DeleteServiceDialog
           service={service}

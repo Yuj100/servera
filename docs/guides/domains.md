@@ -1,16 +1,27 @@
 # Domains
 
-A web service gets a **generated** domain by itself: when an app's first deployment in an
-environment goes live and it answers HTTP on its port, it gets one, and its deploy log says so. A
-worker, a cron job or a service that answers nothing stays off the internet; a domain you remove is
-not given back. Otherwise **Generate Domain** on its overview, or in Settings → Networking, adds one,
-and templates and imports add their own. It is `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named
-as its project (a project made from one repository), unless another service already has that name;
-outside production the environment follows (`-staging`). It works as soon as the service is deployed. The base domain itself can change, every generated name following it
-([Moving to another domain](moving-domains.md)).
-A **custom** domain (`api.example.com`) works once its DNS points at
-Servera; until then Servera says so, shows what the domain points at now, and gives the record to
-create.
+An app gets an address with its first deployment. A domain of your own works as soon as its DNS
+points at Servera.
+
+## A generated domain
+
+An app that answers HTTP gets one when its first deployment in an environment goes live, and its
+deploy log says so. A worker, a cron job or a service that answers nothing stays off the internet; a
+domain you remove is not given back. **Generate Domain** on its Overview, or under **Add Address** in
+Settings → Networking, adds one later; templates and imports add their own.
+
+It is `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its
+project (a project made from one repository), unless another service already has that name; outside
+production the environment follows (`-staging`). `<project>` is the project's name when the address is
+made: a rename leaves the addresses there are, and new ones carry the new name. It works as soon as the service is deployed. The
+base domain itself can change, every generated name following it
+([Move to another domain](moving-domains.md)).
+
+## Your own domain
+
+**Add Address → Custom Domain…**, in the service's Settings → Networking, takes one, such as
+`api.example.com`. Until its DNS points at Servera the list says so, and what it points at now;
+**Set Up** beside it gives [the record to create](#the-record-to-create).
 
 Servera's own host names cannot be added to a service: the dashboard's, and `s3.<base domain>` of
 the storage gateway, which every bucket's traffic goes through.
@@ -18,28 +29,30 @@ the storage gateway, which every bucket's traffic goes through.
 ## What the states mean
 
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
-right after it is added, then every 10 minutes until it is live, and every 6 hours after that. A
-domain that already points here and only waits for its certificate is looked at every minute in
-its first hour, so it shows as live soon after the certificate arrives.
-**Check Again** in the domain's **Set Up** panel looks right away.
+right after it is added and then every 10 minutes. A domain that already points here and only waits for
+its certificate is looked at every minute in its first hour, so it shows as live soon after the
+certificate arrives. Your app does not notice: a domain behind Cloudflare is asked for a path that
+Servera's edge answers itself (`/.well-known/servera/check`). **Set Up** beside a domain
+(**Details**, where nothing is to be set up) says what it waits for, and **Check Again** there looks
+right away.
 
 | State | Meaning | What to do |
 |---|---|---|
-| **Live** | DNS points here and the domain serves HTTPS with a valid certificate. The row shows when the certificate runs out; it renews by itself. | Nothing. |
+| **Live** | DNS points here and the domain serves HTTPS with a valid certificate. **DNS and Certificate** in its ⋯ menu says until when; it renews by itself. | Nothing. |
 | **Waiting for certificate** | DNS points here; the certificate is requested on the first HTTPS visit. | Open the domain once. |
 | **Points to Railway** (or another host) | DNS still points at another platform, which keeps serving it. Normal right after an import. | Switch the record when you are ready (below). |
 | **Points elsewhere** | DNS points at an address that is not this installation. | Check the record. |
 | **Behind Cloudflare proxy** | The record is proxied (orange cloud): Servera sees Cloudflare's addresses and cannot tell where the requests go, and Cloudflare's HTTPS settings can block the first certificate. | Set the record to DNS only until the domain is live. |
 | **No DNS record** | The name does not resolve. | Create the record. |
-| **Check failed** | The resolvers did not answer. | Check Again later. |
-| **Local** | A `*.localhost` address on a local installation. Needs no DNS. | Nothing. |
+| **Check failed** | The resolvers did not answer. | Nothing: Servera asks again by itself. **Check Again** asks now. |
+| **Local** | Served on your own network, without a public certificate: a `*.localhost` address, or a name that leads to this network. | Nothing. |
 
 The state is information only: routing never depends on it. The edge serves a domain as soon as it
 is added, so moving the DNS record is the only switch.
 
 A domain in **No DNS record**, **Points to Railway** (or another host) or **Behind Cloudflare
-proxy** is also listed under **Needs Attention** (the amber triangle on the service card, in its
-Overview and in the top bar), with the next step; choosing it opens the service's domain settings.
+proxy** is also in [the list of what needs you](needs.md), at the end of the bar, with the button
+that leads to its settings.
 
 ## The record to create
 
@@ -49,8 +62,8 @@ Overview and in the top bar), with the next step; choosing it opens the service'
   because most DNS providers do not allow a CNAME at the apex. Providers with CNAME flattening
   (Cloudflare) also accept the CNAME.
 
-The Set Up panel lists the exact records. On a local installation the generated domain is a
-`*.localhost` name the internet cannot resolve, so the panel asks for an `A` record to the server's
+**Set Up** on the domain lists the exact records. On a local installation the generated domain is a
+`*.localhost` name the internet cannot resolve, so it asks for an `A` record to the server's
 public IP instead.
 
 Servera knows its public addresses from each server's public endpoint and from
@@ -62,21 +75,21 @@ Servera knows its public addresses from each server's public endpoint and from
 When the domain's DNS is on Cloudflare, Servera can create the record itself
 ([ADR 0023](../adr/0023-cloudflare-dns.md)):
 
-1. **Connect once:** Settings → Cloudflare. In Cloudflare, My Profile → API Tokens → Create Token →
-   Create Custom Token, with the permissions **Zone → Zone → Read** and **Zone → DNS → Edit**, and
-   Zone Resources limited to the domains you serve from Servera. Paste it; the token is stored
-   encrypted and never shown again. Settings → Cloudflare then lists each domain the token can edit
-   with the custom domains of your services in it: which service answers on each, whether its DNS
-   is live, set up by Servera, or still points elsewhere. A row opens its service.
-2. **Per domain:** its Set Up panel says the domain is on Cloudflare. **Set Up with Cloudflare** shows
-   the change record by record (what is there now, with its proxy state, and what it becomes);
-   **Apply Change** makes it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
+1. **Connect once:** Settings → Domains → Cloudflare. **Create one in Cloudflare** opens Cloudflare's
+   form for an API token named Servera; it needs the permissions **Zone → Zone → Read** and
+   **Zone → DNS → Edit**, with Zone Resources limited to the domains you serve from Servera. Paste it;
+   the token is stored encrypted and never shown again. The same row then lists the domains of your
+   services that are on Cloudflare, each leading to its service, with a word where one does not
+   arrive here yet, and the domains the token can edit that no service uses.
+2. **Per domain:** press **Set Up** on it, then **Set Up with Cloudflare**, which shows the change
+   record by record (what is there now, with its proxy state, and what it becomes); **Apply** makes
+   it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
    New records are DNS only, so the certificate can be issued.
-3. **Move Back** removes what Servera created and restores the records it replaced, exactly. It
-   refuses if the records were edited in Cloudflare since, and says what changed.
-4. **Turn On Proxy** becomes available once the domain is Live. Set the zone's SSL/TLS mode to
-   **Full (strict)** in Cloudflare first; Servera then checks the domain through the proxy, and shows
-   it as Live while Cloudflare reaches this server.
+3. **Move Back…** in the domain's ⋯ menu removes what Servera created and restores the records it
+   replaced, exactly. It refuses if the records were edited in Cloudflare since, and says what changed.
+4. **Turn On Cloudflare Proxy…**, in the same menu, becomes available once the domain is Live. Set
+   the zone's SSL/TLS mode to **Full (strict)** in Cloudflare first; Servera then checks the domain
+   through the proxy, and shows it as Live while Cloudflare reaches this server.
 
 **From the CLI and AI agents.** `servera domain shop.example.com` and the MCP tool
 `generate-domain` set the records up in Cloudflare at once when the name has no address records
@@ -96,8 +109,8 @@ domain, one at a time:
 
 1. **Lower the TTL** of the record (to 60 or 300 seconds) a day ahead, so a move back is quick.
 2. **Start with a domain nobody depends on** (a staging or admin subdomain).
-3. **Change the record** to the one in the Set Up panel, or with **Set Up with Cloudflare** (above),
-   which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (grey
+3. **Change the record** to the one **Set Up** on the domain gives, or with **Set Up with Cloudflare** (above),
+   which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (gray
    cloud), so the first certificate request reaches the server directly and Servera can see the record.
 4. **Wait for Live.** Check Again, then open the domain once if it says Waiting for certificate.
 5. **Turn the Cloudflare proxy back on** if you want it, with SSL/TLS mode **Full (strict)**: the
@@ -126,9 +139,9 @@ See [ADR 0061](../adr/0061-wildcard-domains.md).
 ## Only the team
 
 A pull request's preview, a staging site or an internal tool does not have to be open to the
-internet. The lock beside a domain makes it **Team only**: a visitor signs in to Servera first, and
-only people who can see the project (any role) get through. It applies at once, with no deploy, and
-the lock again opens it to everyone.
+internet. **Only This Project's Team** in a domain's ⋯ menu makes it **Team only**: a visitor signs
+in to Servera first, and only people who can see the project (any role) get through. It applies at
+once, with no deploy, and **Open to Everyone** takes it off.
 
 - A visitor who is not signed in is sent to Servera's sign-in page, then back to the page they asked
   for. Signing in lasts seven days on that domain; someone removed from the workspace is shut out
@@ -161,9 +174,10 @@ break for a few minutes.
 
 ## Rate limits
 
-The gauge beside a domain sets how many requests one visitor may make per second, minute or hour.
-Beyond it, the edge answers `429 Too Many Requests` before the request reaches the service (or the
-sign-in of a Team only domain). It applies at once, with no deploy; **Remove Limit** takes it off.
+**Rate Limit…** in a domain's ⋯ menu sets how many requests one visitor may make per second, minute
+or hour. Beyond it, the edge answers `429 Too Many Requests` before the request reaches the service
+(or the sign-in of a Team only domain). It applies at once, with no deploy; **Remove Limit** takes
+it off.
 
 - A visitor is an address. Behind Cloudflare's proxy (orange cloud), it is the visitor's own
   address, which Cloudflare passes on, not Cloudflare's; Servera believes that only from Cloudflare's
@@ -187,3 +201,16 @@ They also outlive changes elsewhere: a deploy, a domain added to another service
 offline does not close a WebSocket. One ends when its own address loses access: the domain is
 removed, given to another service, or put behind sign-in. Clients that reconnect on their own (most
 WebSocket libraries do) then get the new answer ([ADR 0096](../adr/0096-streams-that-outlive-edge-reloads.md)).
+
+## When the app does not answer
+
+A visitor's browser then shows a page with one sentence instead of an empty one, light or dark as
+the visitor's system is, and without Servera's name on it, since the address is your app's:
+
+- **Not Answering**: the app did not accept the request, or the server it runs on is offline;
+- **Too Many Requests**: the visitor is over the domain's rate limit;
+- **Nothing Is Here Yet**: no service is deployed at the address.
+
+The page asks again by itself while somebody looks at it, and opens the app when it answers. What
+the app itself answers is never replaced, whatever its status, and clients that do not ask for HTML
+get the plain answers they always had.

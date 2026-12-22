@@ -5,25 +5,30 @@ Gemini CLI, Windsurf or any agent that runs commands and starts MCP servers. The
 `servera` CLI's MCP server ([MCP guide](mcp.md)) with the rights of whoever signs it in, so
 everything it does is what that person could do, and shows in the dashboard like their own changes.
 
-The dashboard's **Agents** page has everything below, filled in with your installation's address.
+**Settings → You → Agents and Tokens** has everything below, filled in with your installation's address.
 
 ## The fastest way: one prompt
 
-Paste this into your agent, with your installation's address (the Agents page fills it in):
+**Copy Prompt**, beside **New agent** at the end of the list, copies this, and you paste it into your agent:
 
 ```text
 Set up Servera for this project and deploy it:
-1. Install the Servera CLI: curl -fsSL https://servera.example.com/cli/install.sh | sh
-2. Sign in with `servera login https://servera.example.com`. It shows a code; tell me, and I approve it in the browser.
+1. Install the CLI: `curl -fsSL https://servera.example.com/cli/install.sh | sh`
+2. Sign in: `servera login https://servera.example.com`. Tell me the code it shows; I approve it in the browser.
 3. Add its MCP server for yourself: `servera mcp install` (or `--agent <yours>`), then reload your tools.
-4. With the servera tools, create a project, add the databases this code uses (Postgres, MySQL, Redis…), set its variables from theirs, deploy this directory, give it a domain, and tell me the URL.
+4. With the servera tools: create a project, add the databases this code uses, set its variables, deploy this directory, give it a domain, and tell me the URL.
 Ask me before deleting anything.
 ```
 
 The agent installs the CLI, starts the sign-in and waits for you to approve it in the dashboard
-(the sign-in code is typed there, never carried by a link), registers the MCP server, and does the rest.
+(the sign-in code is typed there, never carried by a link), registers the MCP server, and does the
+rest. The page says when it has signed in, and the agent is in the list under its own name:
+"Claude Code on <hostname>".
 
 ## By hand
+
+**Set Up by Hand…**, in the ⋯ menu beside it, has these commands for each agent, the same with a token, and the note for
+`AGENTS.md`.
 
 ```bash
 curl -fsSL https://servera.example.com/cli/install.sh | sh   # the CLI matching this installation
@@ -82,5 +87,6 @@ An agent that finds these files knows how the project is deployed, and so does t
   cannot create projects, import from Railway, manage tokens or change installation settings.
 - Tools that delete are marked destructive so agents ask first, and deleting a project,
   environment or service also needs its name typed again.
-- Revoking the token (Settings → API tokens, or the Agents page's **Manage and revoke**) stops
-  the agent at once.
+- **Sign Out…** in the agent's ⋯ menu under **Agents and Tokens** stops it at once; for a token you
+  gave it, **Revoke…**.
+- The [Activity Log](workspaces.md#activity-log) says which changes were an agent's.

@@ -1,62 +1,71 @@
+import { useCallback, useMemo, useState } from 'react'
 import { Page } from '@/components/Page'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { InfoTip } from '@/components/ui/InfoTip'
-import { SkeletonRows } from '@/components/ui/Skeleton'
-import { errorMessage } from '@/lib/api'
-import { pendingChanges } from '@/lib/pending'
-import { usePatchVariables, useServiceChanges, useVariables } from '@/lib/queries'
+import { useDiscardSome, usePatchVariables, useServiceChanges, useSetPublicVariables, useVariables } from '@/lib/queries'
 import type { VariablesPatch } from '@/lib/types'
-import { VariablesEditor } from '../variables/VariablesEditor'
+import type { VariableList } from '../variables/model'
+import { Variables } from '../variables/Variables'
 import type { ServiceContext } from './ServicePage'
 
-export function VariablesTab(props: { ctx: ServiceContext }) {
+/** A service's variables, a place of its own. */
+export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
+  const { projectId, environment, node, markPending } = ctx
+  const serviceId = node.service.id
+  const q = useVariables(serviceId, environment.id)
+  const changes = useServiceChanges(serviceId, environment.id, true)
+  const { mutateAsync: patch } = usePatchVariables(serviceId, environment.id, { silent: true })
+  const { mutateAsync: discard } = useDiscardSome(projectId, environment.id)
+  const { mutate: setPublic } = useSetPublicVariables(serviceId)
+  const deployed = !!changes.data?.deploymentId
+
+  // One that is put back comes into the list and leaves the changes in two answers: its row stays until both are here.
+  const deleted = useMemo(() => (changes.data?.variables ?? []).filter((c) => c.change === 'removed'), [changes.data])
+  const [kept, setKept] = useState(deleted)
+  if (kept !== deleted && !q.isFetching && !changes.isFetching) setKept(deleted)
+
+  // Both at once, so that nothing is added to the list after it is shown.
+  const known = !changes.isPending
+  const list = useMemo<VariableList | undefined>(() => {
+    if (!q.data || !known) return undefined
+    const { variables, resolved, sealed, provided, warnings, public: isPublic } = q.data
+    const here = new Set(variables.map((v) => v.key))
+    const waiting = [...kept, ...(changes.data?.variables ?? [])].filter((c) => c.change !== 'removed' || !here.has(c.key))
+    return { variables, resolved, unreadable: sealed, provided, public: isPublic, warnings, changes: Object.fromEntries(waiting.map((c) => [c.key, c])) }
+  }, [q.data, changes.data, known, kept])
+
+  const { refetch } = q
+  const { refetch: refetchChanges } = changes
+  const settled = useCallback(() => Promise.all([refetch({ cancelRefetch: false }), refetchChanges({ cancelRefetch: false })]), [refetch, refetchChanges])
+  const send = useCallback(
+    async (p: VariablesPatch) => {
+      await patch(p)
+      // With nothing deployed there is nothing the server can compare with: the page says that it waits.
+      if (!deployed) markPending()
+    },
+    [patch, deployed, markPending],
+  )
+  const putBack = useCallback(
+    async (key: string) => {
+      await discard({ serviceId, keys: [key] })
+      await settled()
+    },
+    [discard, serviceId, settled],
+  )
+
   return (
     <Page>
-      <Variables {...props} />
+      <h1 className="sr-only">Variables</h1>
+      <Variables
+        key={`${serviceId}.${environment.id}`}
+        scope={{ projectId, environmentId: environment.id, serviceId }}
+        list={list}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        deployed={deployed}
+        send={send}
+        settled={settled}
+        putBack={changes.data?.variablesRestorable ? putBack : undefined}
+        setPublic={(name, isPublic) => setPublic({ names: [name], isPublic })}
+      />
     </Page>
-  )
-}
-
-function Variables({ ctx }: { ctx: ServiceContext }) {
-  const { service } = ctx.node
-  const envId = ctx.environment.id
-  const q = useVariables(service.id, envId)
-  const patch = usePatchVariables(service.id, envId)
-  const changes = useServiceChanges(service.id, envId, pendingChanges(ctx.node).variables)
-  const changed = Object.fromEntries((changes.data?.variables ?? []).map((c) => [c.key, c.change]))
-
-  const onPatch = async (p: VariablesPatch) => {
-    await patch.mutateAsync(p)
-    ctx.markPending()
-  }
-
-  return (
-    <div className="flex flex-col gap-5 px-4 sm:px-7 pt-5 pb-10">
-      {q.isPending ? (
-        <SkeletonRows rows={4} />
-      ) : q.isError ? (
-        <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
-      ) : (
-        <VariablesEditor
-          variables={q.data.variables}
-          resolved={q.data.resolved}
-          sealedNames={q.data.sealed}
-          provided={q.data.provided}
-          slug={service.slug}
-          warnings={q.data.warnings}
-          onPatch={onPatch}
-          saving={patch.isPending}
-          references={{ projectId: ctx.projectId, environmentId: envId, serviceId: service.id }}
-          changed={changed}
-          emptyHint="Configuration and secrets, encrypted at rest and injected at deploy."
-          info={
-            <InfoTip>
-              Injected into the service at deploy time. Type $ in a value to reference another variable: its own as{' '}
-              {'${{NAME}}'}, another service&apos;s as {'${{service.NAME}}'}, a shared one as {'${{shared.NAME}}'}.
-            </InfoTip>
-          }
-        />
-      )}
-    </div>
   )
 }

@@ -8,6 +8,7 @@ x-servera:
   category: Media
   website: https://www.navidrome.org
   license: GPL-3.0
+  signIn: { userVariable: NAVIDROME_ADMIN_USER, passwordVariable: NAVIDROME_ADMIN_PASSWORD }
   icon: { full: true }
 
 services:

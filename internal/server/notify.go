@@ -54,6 +54,15 @@ var platformEvents = []string{EventNodeOffline, EventNodeOnline, EventNodeDiskLo
 
 func channelEvents() []string { return append(append([]string(nil), platformEvents...), allEvents...) }
 
+// routineEvents say that something went as it was asked to.
+var routineEvents = []string{EventDeploymentStarted, EventDeploymentSucceeded, EventDeploymentRemoved, EventRebuildSwitched}
+
+// problemEvents are what a channel is told of unless someone chooses otherwise: whatever goes wrong,
+// and that it is over.
+func problemEvents() []string {
+	return slices.DeleteFunc(channelEvents(), func(e string) bool { return slices.Contains(routineEvents, e) })
+}
+
 type channelConfig struct {
 	URL      string `json:"url,omitempty"`      // webhook, slack, discord
 	Secret   string `json:"secret,omitempty"`   // webhook signing secret
@@ -182,14 +191,18 @@ func sendMail(ctx context.Context, st smtpSettings, to, subject, body string) er
 	var conn net.Conn
 	var err error
 	if st.TLS == "tls" {
-		conn, err = tls.DialWithDialer(d, "tcp", addr, &tls.Config{ServerName: st.Host})
+		conn, err = (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: st.Host}}).DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
 		return err
 	}
-	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	deadline := time.Now().Add(30 * time.Second)
+	if until, ok := ctx.Deadline(); ok && until.Before(deadline) {
+		deadline = until
+	}
+	_ = conn.SetDeadline(deadline)
 	c, err := smtp.NewClient(conn, st.Host)
 	if err != nil {
 		conn.Close()
@@ -308,9 +321,9 @@ func (s *Server) sendChannel(ctx context.Context, c NotificationChannel, ev *Eve
 			return err
 		}
 		if !ok {
-			return errors.New("set up SMTP in Settings → Notifications first")
+			return errors.New("set up the email server in Settings → Notifications first")
 		}
-		subject := "[Servera] " + truncate(strings.SplitN(ev.Message, "\n", 2)[0], 120)
+		subject := "[Servera] " + words.Cut(strings.SplitN(ev.Message, "\n", 2)[0], 120)
 		return sendMail(ctx, st, c.cfg.Email, subject, text+"\n\nEvent: "+ev.Type+"\nTime: "+ev.Timestamp.Format(time.RFC1123))
 	}
 	return fmt.Errorf("unknown channel kind %q", c.Kind)
@@ -545,6 +558,7 @@ type testChannelResponse struct {
 type notificationSettings struct {
 	Channels       []NotificationChannel `json:"channels" nullable:"false"`
 	Events         []string              `json:"events" nullable:"false"`
+	ProblemEvents  []string              `json:"problemEvents" nullable:"false" description:"Whatever goes wrong, and that it is over: every event but the routine ones."`
 	PlatformEvents []string              `json:"platformEvents" nullable:"false"`
 	SMTP           smtpStatus            `json:"smtp"`
 	ActiveAlerts   []platformAlert       `json:"activeAlerts" nullable:"false"`
@@ -598,13 +612,16 @@ func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) {
 		smtpOut = smtpStatus{Configured: true, Host: &st.Host, Port: &st.Port, From: &st.From, TLS: &st.TLS, Username: &st.Username}
 	}
 	writeJSON(w, http.StatusOK, notificationSettings{
-		Channels: chs, Events: channelEvents(), PlatformEvents: platformEvents, SMTP: smtpOut, ActiveAlerts: alerts,
+		Channels: chs, Events: channelEvents(), ProblemEvents: problemEvents(), PlatformEvents: platformEvents, SMTP: smtpOut, ActiveAlerts: alerts,
 	})
 }
 
 func (s *Server) applyChannelInput(r *http.Request, c *NotificationChannel, in channelInput) error {
 	if in.Name != "" {
-		c.Name = strings.TrimSpace(in.Name)
+		var err error
+		if c.Name, err = givenName(in.Name, otherNameMax); err != nil {
+			return err
+		}
 	}
 	switch c.Kind {
 	case "webhook", "slack", "discord":
@@ -819,20 +836,27 @@ func (s *Server) checkChannel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, checkChannelResponse{Error: msg, Problem: explainChannelError(c.Kind, msg)})
 }
 
+// smtpFrom is the email server as typed. A password left empty is the stored one, as long as it is
+// for the same account on the same host.
+func (s *Server) smtpFrom(ctx context.Context, req putSMTPRequest) (smtpSettings, error) {
+	st := smtpSettings(req)
+	if st.Password == "" {
+		var cur smtpSettings
+		if ok, _ := s.loadSealed(ctx, settingSMTP, &cur); ok && cur.Host == st.Host && cur.Username == st.Username {
+			st.Password = cur.Password
+		}
+	}
+	return st, st.validate()
+}
+
 func (s *Server) putSMTP(w http.ResponseWriter, r *http.Request) {
 	var req putSMTPRequest
 	if err := decode(r, &req); err != nil {
 		s.fail(w, err)
 		return
 	}
-	in := smtpSettings(req)
-	if in.Password == "" { // keep the stored password when the form leaves it empty
-		var cur smtpSettings
-		if ok, _ := s.loadSealed(r.Context(), settingSMTP, &cur); ok && cur.Host == in.Host && cur.Username == in.Username {
-			in.Password = cur.Password
-		}
-	}
-	if err := in.validate(); err != nil {
+	in, err := s.smtpFrom(r.Context(), req)
+	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
@@ -842,6 +866,32 @@ func (s *Server) putSMTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, nil, "settings.smtp", "settings", nil, map[string]any{"host": in.Host, "port": in.Port, "from": in.From})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// checkSMTP sends a test through an email server that is not saved yet, to whoever is setting it up.
+func (s *Server) checkSMTP(w http.ResponseWriter, r *http.Request) {
+	var req putSMTPRequest
+	if err := decode(r, &req); err != nil {
+		s.fail(w, err)
+		return
+	}
+	st, err := s.smtpFrom(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	u, err := s.store.UserByID(r.Context(), principal(r.Context()).UserID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	msg := ""
+	if err := sendMail(ctx, st, u.Email, "[Servera] This email server works", "Servera sent this through "+st.Host+" to check it. Alerts and invitations go out the same way.\n\n"+s.publicURL()); err != nil {
+		msg = err.Error()
+	}
+	writeJSON(w, http.StatusOK, checkChannelResponse{Error: msg, Problem: explainChannelError("email", msg)})
 }
 
 // sweepRemovedNodeAlerts deletes the platform alerts of servers that no longer exist.

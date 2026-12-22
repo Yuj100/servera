@@ -311,9 +311,10 @@ func (s *Server) startImageUpdate(ctx context.Context, sv Service, envID uuid.UU
 		moved := false
 		for _, u := range ups {
 			if u.ServiceID == sv.ID && u.Image == tag {
-				cfg := inst.Config
-				cfg.Source.Image = pinImage(tag, u.LatestDigest)
-				if err := s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg); err != nil {
+				if _, err := s.store.ChangeInstanceConfig(ctx, sv.ID, envID, func(cfg *model.ServiceConfig) error {
+					cfg.Source.Image = pinImage(tag, u.LatestDigest)
+					return nil
+				}); err != nil {
 					return Deployment{}, err
 				}
 				moved = true

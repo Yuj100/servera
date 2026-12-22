@@ -25,8 +25,14 @@ export function plan(body: Blob, name: string, place: Place, { onProgress, signa
   return post(`/plans?${query}`, body, body.type, { onProgress, signal })
 }
 
-/** Makes everything the plan names and deploys it, or makes nothing. Twice makes it once. */
-export const apply = (id: UUID, choices: Choices): Promise<Applied> => post(`/plans/${id}/apply`, JSON.stringify(choices), 'application/json')
+/** Makes everything the plan names where the folder was dropped and deploys it, or makes nothing. Twice makes it once. */
+export const apply = (id: UUID, choices: Choices, place: Place): Promise<Applied> => post(`/plans/${id}/apply`, JSON.stringify({ ...choices, ...target(place, !!choices.update) }), 'application/json')
+
+/** Where it is made; a new version goes where the plan found the one before it. */
+export function target({ projectId, environmentId, workspaceId }: Place, update: boolean): Pick<Choices, 'projectId' | 'environmentId' | 'workspaceId'> {
+  if (update) return {}
+  return projectId ? { projectId, environmentId } : { workspaceId }
+}
 
 /** fetch() cannot tell how much of an upload has left; this can. */
 function post<T>(path: string, body: Blob | string, type: string, { onProgress, signal }: { onProgress?: (done: number) => void; signal?: AbortSignal } = {}): Promise<T> {

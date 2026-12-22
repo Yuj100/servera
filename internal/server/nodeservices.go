@@ -28,6 +28,7 @@ type NodeService struct {
 	ServiceIcon     string    `json:"serviceIcon"`
 	SourceType      string    `json:"sourceType"`
 	Repo            string    `json:"repo,omitempty"`
+	Image           string    `json:"image,omitempty"`
 	// Containers is how many of the service's containers run on this server; Healthy how many of
 	// them pass their health check.
 	Containers  int        `json:"containers"`
@@ -60,6 +61,12 @@ type NodeVolume struct {
 	EnvironmentName string     `json:"environmentName"`
 	ServiceID       *uuid.UUID `json:"serviceId"`
 	ServiceName     string     `json:"serviceName"`
+	ServiceKind     string     `json:"serviceKind"`
+	ServiceTemplate string     `json:"serviceTemplate"`
+	ServiceIcon     string     `json:"serviceIcon"`
+	SourceType      string     `json:"sourceType"`
+	Repo            string     `json:"repo,omitempty"`
+	Image           string     `json:"image,omitempty"`
 }
 
 // NodeContents is what GET /nodes/{nodeID}/services returns.
@@ -67,6 +74,11 @@ type NodeContents struct {
 	Services []NodeService   `json:"services" nullable:"false"`
 	Others   []NodeContainer `json:"others" nullable:"false"`
 	Volumes  []NodeVolume    `json:"volumes" nullable:"false"`
+	// Deleted names what was deleted, can still be put back, and has its data on this server: it goes
+	// for good with the server.
+	Deleted []string `json:"deleted" nullable:"false"`
+	// OnlyBackups is how many backups have no copy anywhere but on this server.
+	OnlyBackups int `json:"onlyBackups"`
 	// Reported is false for a server that has not said what runs on it since Servera started.
 	Reported bool `json:"reported"`
 }
@@ -92,27 +104,84 @@ func (s *Server) nodeServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) nodeContents(ctx context.Context, nodeID uuid.UUID) (NodeContents, error) {
-	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}}
+	out := NodeContents{Services: []NodeService{}, Others: []NodeContainer{}, Volumes: []NodeVolume{}, Deleted: []string{}}
 	st, ok := s.hub.NodeStatus(nodeID)
 	out.Reported = ok
 	if ok {
-		ids := make([]uuid.UUID, 0, len(st.Workloads))
-		for _, wl := range st.Workloads {
-			if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-				ids = append(ids, id)
-			}
-		}
-		deps, err := s.deploymentServices(ctx, ids)
+		services, others, err := s.servicesOn(ctx, nodeID, st.Workloads)
 		if err != nil {
 			return out, err
 		}
-		out.Services, out.Others = groupWorkloads(st.Workloads, deps)
+		out.Services, out.Others = services, others
 	}
 	vols, err := s.nodeVolumes(ctx, nodeID)
 	if err != nil {
 		return out, err
 	}
 	out.Volumes = vols
+	out.Deleted, out.OnlyBackups, err = s.store.onlyOnNode(ctx, nodeID)
+	return out, err
+}
+
+// onlyBackupsSQL picks the backups that a server's removal loses: finished, kept on it, and copied
+// nowhere else. $1 is the server.
+const onlyBackupsSQL = `node_id=$1 AND status='succeeded' AND offsite_status <> 'uploaded'`
+
+// onlyOnNode says what else is lost with a server, beside what runs on it: the data of deleted things
+// that can still be put back, and backups without a copy elsewhere.
+func (s *Store) onlyOnNode(ctx context.Context, nodeID uuid.UUID) (deleted []string, backups int, err error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT d.name FROM deletions d JOIN volumes v ON v.deletion_id=d.id
+		WHERE v.node_id=$1 AND v.purged_at IS NULL AND d.restored_at IS NULL AND d.gone_at IS NULL AND d.keep_until > now() ORDER BY d.name`, nodeID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if deleted, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return nil, 0, err
+	}
+	// The backups of what is gone for good lead nowhere.
+	err = s.db.QueryRow(ctx, `SELECT count(*) FROM backups b WHERE `+onlyBackupsSQL+` AND EXISTS (SELECT 1 FROM services sv LEFT JOIN deletions d ON d.id=sv.deletion_id
+		WHERE sv.id=b.service_id AND (sv.deleted_at IS NULL OR d.gone_at IS NULL AND d.keep_until > now()))`, nodeID).Scan(&backups)
+	return deleted, backups, err
+}
+
+// servicesOn sorts what a server reported by service. One that is away goes on having what it said
+// last: what was started on another server since is no longer on it.
+func (s *Server) servicesOn(ctx context.Context, nodeID uuid.UUID, ws []protocol.WorkloadStatus) ([]NodeService, []NodeContainer, error) {
+	ids := make([]uuid.UUID, 0, len(ws))
+	for _, w := range ws {
+		if id, err := uuid.Parse(w.DeploymentID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if !s.hub.Online(nodeID) && len(ids) > 0 {
+		ended, err := s.store.endedDeployments(ctx, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		ws = slices.DeleteFunc(slices.Clone(ws), func(w protocol.WorkloadStatus) bool { return ended[w.DeploymentID] })
+	}
+	deps, err := s.deploymentServices(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	services, others := groupWorkloads(ws, deps)
+	return services, others, nil
+}
+
+// endedDeployments are those of the given that have ended: replaced, moved, stopped or failed.
+func (s *Store) endedDeployments(ctx context.Context, ids []uuid.UUID) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT id FROM deployments WHERE id = ANY($1) AND NOT status = ANY($2)`, ids, inUseStatuses())
+	if err != nil {
+		return nil, err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ended))
+	for _, id := range ended {
+		out[id.String()] = true
+	}
 	return out, nil
 }
 
@@ -123,7 +192,7 @@ func (s *Server) deploymentServices(ctx context.Context, ids []uuid.UUID) (map[s
 		return out, nil
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT d.id, p.id, p.name, e.id, e.name, sv.id, sv.name, sv.kind, sv.template, sv.icon,
-		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo','')
+		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo',''), coalesce(si.config->'source'->>'image','')
 		FROM deployments d
 		JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL
 		JOIN projects p ON p.id=sv.project_id AND p.deleted_at IS NULL
@@ -138,7 +207,7 @@ func (s *Server) deploymentServices(ctx context.Context, ids []uuid.UUID) (map[s
 		var dep uuid.UUID
 		var n NodeService
 		if err := rows.Scan(&dep, &n.ProjectID, &n.ProjectName, &n.EnvironmentID, &n.EnvironmentName, &n.ServiceID, &n.ServiceName,
-			&n.ServiceKind, &n.ServiceTemplate, &n.ServiceIcon, &n.SourceType, &n.Repo); err != nil {
+			&n.ServiceKind, &n.ServiceTemplate, &n.ServiceIcon, &n.SourceType, &n.Repo, &n.Image); err != nil {
 			return nil, err
 		}
 		out[dep.String()] = n
@@ -209,11 +278,14 @@ func worseState(current, next string) string {
 }
 
 func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolume, error) {
-	rows, err := s.store.db.Query(ctx, `SELECT v.id, v.name, v.mount_path, v.used_bytes, p.id, p.name, e.id, e.name, sv.id, coalesce(sv.name,'')
+	rows, err := s.store.db.Query(ctx, `SELECT v.id, v.name, v.mount_path, v.used_bytes, p.id, p.name, e.id, e.name, sv.id, coalesce(sv.name,''),
+		coalesce(sv.kind,''), coalesce(sv.template,''), coalesce(sv.icon,''),
+		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo',''), coalesce(si.config->'source'->>'image','')
 		FROM volumes v
 		JOIN projects p ON p.id=v.project_id AND p.deleted_at IS NULL
 		JOIN environments e ON e.id=v.environment_id AND e.deleted_at IS NULL
 		LEFT JOIN services sv ON sv.id=v.service_id AND sv.deleted_at IS NULL
+		LEFT JOIN service_instances si ON si.service_id=sv.id AND si.environment_id=e.id
 		WHERE v.node_id=$1 AND v.deleted_at IS NULL
 		ORDER BY v.used_bytes DESC, v.name`, nodeID)
 	if err != nil {
@@ -221,7 +293,8 @@ func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolum
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (NodeVolume, error) {
 		var v NodeVolume
-		err := r.Scan(&v.ID, &v.Name, &v.MountPath, &v.UsedBytes, &v.ProjectID, &v.ProjectName, &v.EnvironmentID, &v.EnvironmentName, &v.ServiceID, &v.ServiceName)
+		err := r.Scan(&v.ID, &v.Name, &v.MountPath, &v.UsedBytes, &v.ProjectID, &v.ProjectName, &v.EnvironmentID, &v.EnvironmentName, &v.ServiceID, &v.ServiceName,
+			&v.ServiceKind, &v.ServiceTemplate, &v.ServiceIcon, &v.SourceType, &v.Repo, &v.Image)
 		return v, err
 	})
 }

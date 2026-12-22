@@ -65,7 +65,8 @@ func (rt route) status() int {
 
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
-	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes, planRoutes)
+	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes,
+	publicVariableRoutes, planRoutes)
 
 var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/openapi.json", Access: accessPublic,
@@ -116,7 +117,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/deployments/{deploymentID}", Access: accessViewer,
 		Request: deploymentParams{}, Response: deploymentDetail{}, Handler: (*Server).getDeployment},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/redeploy", Access: accessMember,
-		Request: redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
+		Description: "Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way.",
+		Request:     redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/cancel", Access: accessMember,
 		Description: "Stops a deployment on its way, or takes a running one offline. 409 when it is neither.",
 		Request:     deploymentParams{}, Status: http.StatusNoContent, Handler: (*Server).cancelDeployment},
@@ -149,7 +151,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/volumes", Access: accessMember,
 		Request: createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
 	{Method: http.MethodDelete, Path: "/services/{serviceID}/volumes/{volumeID}", Access: accessAdmin,
-		Description: "Stops exposing the volume to the service. 409 while the service is running.",
+		Description: "Stops exposing the volume to the service. 409 while the service runs with it.",
 		Request:     deleteVolumeRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteVolume},
 
 	// Backups and data import.
@@ -201,6 +203,9 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/pitr", Access: accessAdmin,
 		Description: "Restores a database into a new service at the requested time.",
 		Request:     pitrRequest{}, Response: Service{}, Status: http.StatusCreated, Handler: (*Server).pitr},
+	{Method: http.MethodPost, Path: "/services/{serviceID}/use-instead", Access: accessMember,
+		Description: "Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment.",
+		Request:     serviceEnvParams{}, Response: repointed{}, Handler: (*Server).useInstead},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/recovery", Access: accessViewer,
 		Request: serviceEnvParams{}, Response: recoveryInfo{}, Handler: (*Server).recoveryInfo},
 	{Method: http.MethodGet, Path: "/services/{serviceID}/backups/drills", Access: accessViewer,
@@ -223,7 +228,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/credentials", Access: accessAdmin,
 		Request: serviceEnvParams{}, Response: resetBucketCredentialsResponse{}, Handler: (*Server).resetBucketCredentials},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/mirror", Access: accessAdmin,
-		Request: serviceEnvParams{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
+		Request: mirrorBucketRequest{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/restore", Access: accessAdmin,
 		Request: serviceEnvParams{}, Status: http.StatusAccepted, Handler: (*Server).restoreBucketNow},
 

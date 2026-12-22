@@ -5,8 +5,7 @@ A password manager that works with the Bitwarden apps, on Postgres.
 - Category: Security
 - License: AGPL-3.0
 - Website: https://github.com/dani-garcia/vaultwarden
-- Template: https://github.com/servera-build/servera/tree/main/templates/vaultwarden
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/vaultwarden/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ Sign-up starts closed: open /admin with ADMIN_TOKEN and invite yourself.
 
 ## Start it
 
-On a Servera installation: New Project → Template → Vaultwarden, or `servera add -t vaultwarden`.
+`servera add -t vaultwarden`, or press + on a Servera dashboard and type Vaultwarden.

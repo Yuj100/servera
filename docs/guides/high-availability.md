@@ -1,19 +1,39 @@
-# High availability for Postgres
+# A standby for Postgres
 
 A Postgres database can have a **standby**: a copy on another server that follows it as it changes.
-If the database's server is lost, one confirmed click makes the standby the database, under the
-same name, address and variables, so apps reconnect on their own. Design:
-[ADR 0032](../adr/0032-postgres-high-availability.md).
+When the database's server is lost, the standby becomes the database, under the same name, address
+and variables, so apps reconnect on their own.
 
-> Comes with v0.1.0-rc.7. Every server must run it.
+- **With three servers** it can take over [by itself](#automatic-takeover-three-servers-or-more).
+  That is a beta: you turn it on.
+- **With two** it asks you: [one confirmed click](#when-the-database-s-server-is-lost).
+- **With one** there is no standby. The protection is [backups](backups.md) and
+  [disaster recovery](disaster-recovery.md).
 
-It needs a second server ([Several servers](multi-node.md)). With one server, the protection is
-backups: see [Backups](backups.md) and [Disaster recovery](disaster-recovery.md).
+Every server must run v0.1.0-rc.7 or newer. How to add a server: [Several servers](servers.md). The
+design: [ADR 0032](../adr/0032-postgres-high-availability.md).
+
+## Measured
+
+For 72 hours in December 2026, on three servers of three providers in three countries, over the
+internet, a database took constant writes under random power cuts, network cuts and restarts
+(`scripts/takeover-soak-test.sh`):
+
+| | |
+|---|---|
+| Rounds | 782 |
+| Automatic takeovers | 189 |
+| A takeover, in the median | 37 seconds |
+| The slowest | 43 seconds |
+| Commits confirmed to the client | 2.7 million |
+| Of these, lost | none |
+
+On the dev stack a takeover confirmed by a person lost no confirmed commit either: the client wrote
+again 80 seconds after the power cut, without a restart (`scripts/failover-test.sh`).
 
 ## Adding a standby
 
-The database → Settings → Database → **High availability** → **Add Standby** (installation owner).
-Servera:
+The database → Settings → **Standby** → **Add…** (installation owner). Servera:
 
 1. gives the database a replication role with a generated password, allows it in `pg_hba.conf`, and
    creates a replication slot whose kept write-ahead log is capped at 10 GB, so a standby that is
@@ -21,8 +41,8 @@ Servera:
 2. creates `<name>-standby` on the least loaded other server, with the database's exact image and
    settings, copies the database there (`pg_basebackup`) and has it follow the database.
 
-The standby is a service of its own on the canvas: read-only (you can browse and query it), with no
-backups or restore drills (it is a copy; the database has them). It runs in its environment only.
+The standby is a service of its own on the map: read-only (you can browse and query it), with no
+backups or test restores (it is a copy; the database has them). It runs in its environment only.
 
 ## The standby follows the database
 
@@ -55,14 +75,14 @@ While the standby follows, **every commit waits for it** (synchronous replicatio
 loses no committed write. When the standby stops following (its server is gone, the network between
 them drops), the database's own server notices within about 10 seconds and stops waiting: commits
 that were waiting complete, and the database keeps working on its own. Once the standby follows
-again for 10 seconds, commits wait for it again. The database page says which it is, and how far
+again for 10 seconds, commits wait for it again. The Standby row says which it is, and how far
 behind the standby is.
 
 ## When the database's server is lost
 
-The database page shows **<server> is lost**, once the server has been gone for longer than a
-restart (about 75 seconds after it lost power: 45 for the control plane to notice, then 30 more), and
-offers **Make the Standby the Database**. Type the database's name to confirm.
+The Standby row says **<server> is lost**, once the server has been gone for longer than a restart
+(about 75 seconds after it lost power: 45 for the control plane to notice, then 30 more), and offers
+**Take Over…**. Type the database's name to confirm.
 
 **Only do it if that server is really off.** If it is running but cut off from the others, the
 database there keeps taking writes from whatever reaches it, and those writes are lost: two
@@ -75,14 +95,14 @@ Then Servera:
    database;
 2. gives the standby's data to the database: the database now runs on the standby's server, with its
    usual image and settings; its name, address and variables do not change;
-3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. The High
-   availability setting lists it with the command that removes it on its server
+3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. Settings
+   has it as **Old data on <server>**, with the command that removes it there
    (`docker volume rm servera-vol-…`) once you no longer need anything from it. Servera keeps the
    latest previous data on each server: when a later takeover leaves a newer copy on the same
    server, the older one is deleted and its data removed a day later, the time to copy it out by
    hand if you need it ([ADR 0076](../adr/0076-previous-data-retention.md));
-4. takes a base backup on the new server as soon as the database runs there (it shows in the
-   Backups tab with the trigger `failover`).
+4. takes a base backup on the new server as soon as the database runs there (once it is made, the
+   database's Backups say again from when any second can be chosen).
 
 **Backups after a takeover.** Point-in-time recovery starts from a base backup and replays the WAL
 archived after it. The previous base backups and the WAL archive were on the lost server; the new
@@ -90,17 +110,12 @@ server archives from the promotion on. The base backup in step 4 is what lets yo
 time after the takeover right away, instead of after the next daily base backup.
 
 To restore to a time **before** the takeover you need the older base backups and WAL, which only
-their [off-site copies](backups.md) still have. The lost server ships its WAL off-site every minute,
-so its last minute or so never got there; that is why **the standby keeps its own archive** of the
-WAL it receives, pruned down to what the database has not shipped yet (and emptied when there is no
-off-site storage). After a takeover, the new server ships that WAL first, and recovery reaches every
-time up to the takeover: Point-in-time recovery takes the lost server's base backup from off-site,
+their [copies elsewhere](backups.md#copies-elsewhere) still have. The lost server shipped its WAL there
+every minute, so its last minute or so never got there; that is why **the standby keeps its own
+archive** of the WAL it receives, pruned down to what the database has not shipped yet (and emptied
+when there is no storage elsewhere). After a takeover, the new server ships that WAL first, and
+recovery reaches every time up to the takeover: it takes the lost server's base backup from the copies,
 replays its WAL, and crosses to the new timeline where the takeover started it.
-
-Measured on the dev stack (`scripts/failover-test.sh`), with a client writing a row every 100 ms
-through the database's name: after a power cut on the database's server, every commit the client was
-told succeeded was in the promoted database, and the client wrote again 80 seconds after the power
-cut, without a restart.
 
 ## Your application's connections
 
@@ -129,22 +144,21 @@ The writer in `scripts/takeover-real-test.sh` uses the libpq settings above.
 It does not start its old database: databases with a standby, and standbys, run with Docker's restart
 policy `no`, so Docker does not start them after a power cut, and the agent starts only what the
 control plane says runs there (measured: with `on-failure` or `always`, Docker starts the old
-container on its own). Its old data stays, detached. To be protected again, **Add Standby**: a new
-standby copies the database, on that server or another.
+container on its own). Its old data stays, detached. To be protected again, add a standby: it copies
+the database, on that server or another.
 
 ## Automatic takeover (three servers or more)
 
-With three servers that can vote, the standby can take over **without anyone**: the database page →
-High availability → **Take over automatically** (installation owner). A server that takes no work
+With three servers that can vote, the standby can take over **without anyone**: Settings →
+**Take over automatically**, below the standby (installation owner). A server that takes no work
 counts as a voter, so two servers and a small third one are enough: join it with `--witness`
 (1 GB of RAM and 10 GB of disk are enough; it never takes work):
 
 ```bash
 sudo bash install.sh --join https://servera.example.com --node-token srvnode_... --witness
-``` Design:
-[ADR 0033](../adr/0033-automatic-takeover.md).
+```
 
-> Beta, off until you turn it on. Comes with v0.1.0-rc.7; every server must run it.
+> Beta, off until you turn it on. The design: [ADR 0033](../adr/0033-automatic-takeover.md).
 
 How it decides:
 
@@ -166,11 +180,11 @@ How it decides:
   database on the control plane's own server, cut off or out of power with it, comes back with its
   server instead of being taken over the moment the voters answer again.
 - **The standby's server lost:** the database commits without it after about 12 seconds (the time
-  PostgreSQL takes to notice), and waits for it again once it has caught up. Meanwhile the page
+  PostgreSQL takes to notice), and waits for it again once it has caught up. Meanwhile the row
   says *Not ready*, and no takeover can happen.
 - **The control plane's server cut off** (it may be the standby's too): the page cannot ask the
-  voters and says *Unknown right now*, with the time of the last answer, rather than show that
-  answer as current. The servers decide among themselves without it.
+  voters and says so, and for how long, rather than show their last answer as current. The servers
+  decide among themselves without it.
 
 What it needs and what it changes:
 
@@ -179,15 +193,15 @@ What it needs and what it changes:
   signed.
 - The voters are fixed when it is turned on. Adding or removing a server: turn it off and on again.
   A database with automatic takeover, or its standby, cannot be moved: turn it off first.
-- While it is on, **Make the Standby the Database** goes through the majority too, and refuses when
-  the database may have committed writes the standby lacks.
+- While it is on, **Take Over…** goes through the majority too, and refuses when the database may have
+  committed writes the standby lacks.
 - Turning it off (or removing the standby) brings back the confirmed takeover above.
 - It is not a protection against a database that does not start on a running server, nor against
   losing the control plane's server: while the control plane is down, no takeover happens.
 
 ## Removing a standby
 
-**Remove Standby** deletes the standby and its copy, drops the replication slot, and the database
+**Remove Standby…**, in the menu of its row, deletes the standby and its copy, drops the replication slot, and the database
 stops waiting for it. The database does not restart.
 
 ## Not yet

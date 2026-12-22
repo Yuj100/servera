@@ -1,19 +1,12 @@
 // A folder from this computer as one file for POST /plans: read in the browser, without what is
 // installed or built again on the server and without secrets, and packed as a .tar.gz. The rules are
 // the server's (internal/plan), which applies them once more; vectors.json there holds both to them.
+import { PackError, type Entry } from './dropped'
 import { bytes as size, count } from './format'
 import rules from './leave.json'
 
 /** Why something stayed on the computer (the server's words, internal/plan/leave.go). */
 export type Why = 'secret' | 'installed' | 'built' | 'history' | 'ignored' | 'link' | 'name' | 'junk'
-
-/** A file or a folder as a browser gives it. */
-export interface Entry {
-  name: string
-  /** A file's content; a folder has `list`. */
-  file?: () => Promise<Blob>
-  list?: () => Promise<Entry[]>
-}
 
 export interface Packed {
   /** What the folder is called; empty when things were dropped without one. */
@@ -30,9 +23,6 @@ export type Progress = { step: 'read'; files: number } | { step: 'pack'; done: n
 
 /** What the server takes (internal/archive). */
 export const MOST = { files: 100_000, bytes: 2 * 1024 ** 3, depth: 32 }
-
-/** Why a folder was not packed, in a sentence for the person who dropped it. */
-export class PackError extends Error {}
 
 // ---- what stays --------------------------------------------------------------------------------
 
@@ -396,65 +386,3 @@ export async function pack(root: Entry, { onProgress, signal }: { onProgress?: (
   for (const known of Object.values(env)) for (const key of Object.keys(known)) if (key.endsWith('\n')) delete known[key]
   return { name: root.name, body, files: files.length, left, env }
 }
-
-// ---- what a browser gives ------------------------------------------------------------------------
-
-/** What was dropped: a folder, or the files themselves, which count as one without a name. */
-export interface Dropped {
-  /** One file and no folder: an archive or a Compose file is not packed again. */
-  file?: File
-  folder?: Entry
-}
-
-/** Reads a drop. It must be called while the event is handled: afterwards the browser has forgotten it. */
-export function dropped(data: DataTransfer): Dropped | undefined {
-  const entries = Array.from(data.items, (i) => (i.kind === 'file' ? i.webkitGetAsEntry() : null)).filter((e) => e !== null)
-  if (entries.length === 0) return data.files.length ? given(data.files) : undefined
-  if (entries.length > 1) return { folder: { name: '', list: () => Promise.resolve(entries.map(entry)) } }
-  if (entries[0].isDirectory) return { folder: entry(entries[0]) }
-  return { file: data.files[0], folder: { name: '', list: () => Promise.resolve([entry(entries[0])]) } }
-}
-
-function entry(e: FileSystemEntry): Entry {
-  if (e.isFile) return { name: e.name, file: () => new Promise((ok, no) => (e as FileSystemFileEntry).file(ok, () => no(new PackError(`${e.name} could not be read.`)))) }
-  return {
-    name: e.name,
-    list: async () => {
-      const reader = (e as FileSystemDirectoryEntry).createReader()
-      const all: Entry[] = []
-      // A browser gives a folder in pieces of a hundred.
-      for (;;) {
-        const some = await new Promise<FileSystemEntry[]>((ok, no) => reader.readEntries(ok, () => no(new PackError(`${e.name} could not be read.`))))
-        if (some.length === 0) return all
-        all.push(...some.map(entry))
-      }
-    },
-  }
-}
-
-/** What was chosen with <input type="file">, with or without `webkitdirectory`. */
-export function given(files: FileList | File[]): Dropped | undefined {
-  const all = Array.from(files)
-  if (all.length === 0) return undefined
-  const root: Tree = new Map()
-  for (const f of all) {
-    const parts = (f.webkitRelativePath || f.name).split('/')
-    let at = root
-    for (const p of parts.slice(0, -1)) {
-      const next = at.get(p)
-      if (next instanceof Map) at = next
-      else at.set(p, (at = new Map()))
-    }
-    at.set(parts[parts.length - 1], f)
-  }
-  const [only] = root
-  if (root.size === 1 && only[1] instanceof Map) return { folder: branch(only[0], only[1]) }
-  return { file: all.length === 1 ? all[0] : undefined, folder: branch('', root) }
-}
-
-type Tree = Map<string, File | Tree>
-
-const branch = (name: string, tree: Tree): Entry => ({
-  name,
-  list: () => Promise.resolve([...tree].map(([n, v]) => (v instanceof Map ? branch(n, v) : { name: n, file: () => Promise.resolve(v) }))),
-})

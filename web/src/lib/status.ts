@@ -1,6 +1,6 @@
 // Presentation of deployment and backup states.
-import type { Deployment, DeploymentStatus, ServiceState } from './types'
-import { deploymentWords, lastFailedWord, serviceWords, type Tone, type Word } from './words'
+import type { DeploymentStatus, ServiceState } from './types'
+import { deploymentWords, serviceWords, type Tone, type Word } from './words'
 
 export type { Tone }
 export type StatusInfo = Word
@@ -14,6 +14,15 @@ export function deploymentStatusInfo(status: DeploymentStatus | string | undefin
 }
 
 /**
+ * What a deployment was held back for (ADR 0105), from the sentence it ended with: "/checkout answers 500
+ * on the new version". Null when it was not.
+ */
+export function heldFor(statusDetail: string | null | undefined): string | null {
+  const m = /^Not switched: ([\s\S]+?)\.?(?: Visitors still have the version before\.)?$/.exec(statusDetail ?? '')
+  return m && m[1]
+}
+
+/**
  * A service in one word (ADR 0101): what the server says it is, or what a newer deployment is doing
  * while one is on its way. No screen works this out for itself.
  */
@@ -23,26 +32,11 @@ export function serviceWord(s: ServiceState | undefined): Word {
   return serviceWords[s.is] ?? unknown(s.is)
 }
 
-/** What stands beside the word when the newest deployment failed and an older one still serves. */
-export const serviceNote = (s: ServiceState | undefined): Word | null => (s?.lastFailed && !s.doing ? lastFailedWord : null)
-
 /** Visitors, or whoever uses it, get an answer. */
 export const serves = (s: ServiceState | undefined): boolean => !!s && ['online', 'scheduled', 'idle', 'asleep'].includes(s.is)
 
 export function isInProgress(status: string): boolean {
   return status === 'waiting' || status === 'moving' || status === 'queued' || status === 'building' || status === 'deploying'
-}
-
-/**
- * Why a deployment is where it is, when that is worth a line: why it failed, what it waits for,
- * why it was skipped. Danger only for a failure.
- */
-export function deploymentReason(d: Pick<Deployment, 'status' | 'statusDetail'>): { text: string; danger: boolean } | null {
-  if (!d.statusDetail) return null
-  if (d.status === 'failed' || d.status === 'crashed') return { text: d.statusDetail, danger: true }
-  if (d.status === 'skipped') return { text: d.statusDetail, danger: d.statusDetail.startsWith('CI failed') }
-  if (d.status === 'waiting' || d.status === 'moving') return { text: d.statusDetail, danger: false }
-  return null
 }
 
 const unit: Record<string, number> = { bytes: 1, B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 }
@@ -59,37 +53,10 @@ export function moveProgress(detail: string | undefined | null): number | null {
   return total > 0 ? Math.min(1, done / total) : null
 }
 
-export function backupStatusInfo(status: string): Word {
-  switch (status) {
-    case 'succeeded':
-      return { label: 'Healthy', tone: 'success', busy: false }
-    case 'failed':
-      return { label: 'Failed', tone: 'danger', busy: false }
-    case 'running':
-    case 'pending':
-      return { label: 'Backing Up', tone: 'warning', busy: true }
-    default:
-      return unknown(status)
-  }
-}
-
-export const toneText: Record<Tone, string> = {
-  success: 'text-success',
-  warning: 'text-warning',
-  danger: 'text-danger',
-  neutral: 'text-fg-muted',
-}
-
-export const toneBg: Record<Tone, string> = {
+export const toneBg: Record<Tone | 'change', string> = {
   success: 'bg-success',
   warning: 'bg-warning',
   danger: 'bg-danger',
   neutral: 'bg-fg-subtle',
-}
-
-export const toneSoft: Record<Tone, string> = {
-  success: 'bg-success-soft text-success',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  neutral: 'bg-surface-3 text-fg-muted',
+  change: 'bg-change',
 }

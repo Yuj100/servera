@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Builds servera.build into www/public: the home page from src/home.html, src/site.css and
-src/site.js; the privacy and support pages below; and what search engines and AI assistants read
-(sitemap.xml, robots.txt, llms.txt, a Markdown copy of the home page, structured data). The mark
-comes from web/src/app/mark.ts and the template gallery from templates/. Run it after changing
-any of them, and commit what it writes:
+"""Builds servera.build into www/public, from www/src: what every page shares (site.css, site.js), the
+home page (home.*), the templates (templates.css, templates.js and the files in templates/), the
+privacy policy and the support page (privacy.html, support.html), and what search engines and AI
+assistants read (sitemap.xml, robots.txt, llms.txt, copies in Markdown, structured data). The mark
+comes from web/src/app/mark.ts. Run it after changing any of them, and commit what it writes:
 
     python3 www/build.py
 
-`--og` also renders the social preview image (public/og.png) with headless Chrome (set CHROME if
-it is not in /Applications).
+`--og` also renders the social previews of the list of templates and of each template, which are their
+first screens, with headless Chrome (set CHROME if it is not in /Applications). `--og=n8n,ghost` renders
+only the ones named (`templates`, or a template's key). The home page's, og.png, is made by hand.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
+import math
 import os
 import pathlib
 import re
@@ -29,9 +32,11 @@ SRC = ROOT / "src"
 SITE = "https://servera.build"
 DOCS = "https://docs.servera.build"
 GITHUB_URL = "https://github.com/servera-build/servera"
-DESCRIPTION = ("Servera is an open-source platform that deploys your apps, databases and domains on servers "
-               "you control: push to deploy, previews for pull requests, databases with backups and "
-               "point-in-time recovery, and a native Mac app.")
+TITLE = "Servera · Your apps, on your servers, with a way back"
+DESCRIPTION = ("An open-source alternative to Railway: your apps and databases on your own servers, with a way back "
+               "from a bad deploy, a deleted database, a careless agent or a lost server.")
+INSTALL = "curl -fsSL https://get.servera.build | sudo bash"
+MAC = "https://github.com/servera-build/ios/releases/latest/download/Servera.dmg"
 
 
 def git(*args: str) -> str:
@@ -58,8 +63,7 @@ MARK_TS = (REPO / "web/src/app/mark.ts").read_text()
 HALVES = re.findall(r"'([^']+)'", re.search(r"export const MARK_HALVES =(.*?)(?:\n\n|\nexport|\Z)", MARK_TS, re.S).group(1))
 MARK = '<svg viewBox="3 3 26 26" fill="currentColor" aria-hidden="true">' + "".join(f'<path d="{d}"/>' for d in HALVES) + "</svg>"
 LOGOS = REPO / "web/src/assets/logos"
-PG = (LOGOS / "postgresql.svg").read_text().strip()
-REDIS = (LOGOS / "redis.svg").read_text().strip()
+PG = (LOGOS / "postgresql.svg").read_text().strip().replace("<svg ", '<svg aria-hidden="true" ', 1)
 GITHUB = ('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57v-2.02c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .3"/></svg>')
 
 
@@ -81,6 +85,16 @@ def scope_svg(svg: str, prefix: str) -> str:
     return svg
 
 
+def slim(svg: str) -> str:
+    """The same picture in fewer letters: no comments and no blanks, and no decimals nobody sees."""
+    box = re.search(r'viewBox="[^"]*?([\d.]+)[ ,]+([\d.]+)"', svg) or re.search(r'width="([\d.]+)\D+?([\d.]+)', svg)
+    size = max(map(float, box.groups()))
+    places = 3 if size < 40 else 2 if size < 300 else 1
+    svg = re.sub(r">\s+<", "><", re.sub(r"<!--.*?-->|<(metadata|title|desc)\b.*?</\1>", "", svg, flags=re.S))
+    # Cut, not rounded: "1.9996.5" are two numbers, and have to stay two.
+    return re.sub(r"(\.\d{%d})\d+" % places, r"\1", svg)
+
+
 def load_templates() -> list[dict]:
     """The templates a project can start from (not the retired ones), with their marks."""
     out = []
@@ -91,14 +105,16 @@ def load_templates() -> list[dict]:
         compose = compose_f.read_text()
         if re.search(r"^  retired:", compose, re.M):
             continue
-        icon = scope_svg(icon_f.read_text().strip(), d.name)
+        icon = scope_svg(slim(icon_f.read_text().strip()), d.name)
         full = bool(re.search(r"icon:\s*\{[^}]*full:\s*true", compose))
         color = (re.search(r'icon:\s*\{[^}]*color:\s*"(#[0-9a-fA-F]{3,8})"', compose) or [None, ""])[1]
         if not full:
-            icon = re.sub(r"<svg ", '<svg fill="currentColor" aria-hidden="true" ', icon, count=1)
+            # One shape in one colour, as the dashboard draws it.
+            icon = re.sub(r"((?:fill|stroke)(?:=[\"']|:))(?:#[0-9a-fA-F]{3,8}|white|black)", r"\1currentColor", icon)
+        icon = icon.replace("<svg ", '<svg aria-hidden="true" ' if full else '<svg fill="currentColor" aria-hidden="true" ', 1)
         out.append({"key": d.name, "name": meta(compose, "name") or d.name, "category": meta(compose, "category"),
                     "description": meta(compose, "description"), "icon": icon, "full": full, "color": color})
-    return out
+    return sorted(out, key=lambda t: t["name"].lower())
 
 
 TEMPLATES = load_templates()
@@ -106,17 +122,22 @@ TEMPLATES = load_templates()
 # --- the page frame ----------------------------------------------------------------------------
 
 CSS = (SRC / "site.css").read_text()
-NAV = f"""<nav id="nav"><div class="wrap">
-  <a class="brand" href="/" aria-label="Servera home">{MARK}Servera</a>
-  <div class="navlinks"><a href="/#platform">Platform</a><a href="/templates/">Templates</a><a href="{DOCS}">Docs</a></div>
-  <div class="navright">
-    <a class="star" href="{GITHUB_URL}" aria-label="Servera on GitHub">{GITHUB}<span>GitHub</span></a>
-    <a class="btn btn-primary" href="/#start">Get started</a>
-  </div>
+
+
+def nav(place: str = "", path: str = "") -> str:
+    """The bar. Among the templates it says so beside the mark, as the dashboard's bar says where one is."""
+    current = ' aria-current="page"' if path == "templates/" else ""
+    here = f'<a class="here" href="/templates/"{current}>{place}</a>' if place else ""
+    return f"""<nav id="nav" aria-label="Servera"><div class="wrap">
+  <a class="brand" href="/" aria-label="Servera home">{MARK}<span>Servera</span></a>{here}
+  <a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a>
+  <a class="btn btn-primary" href="/#start">Install</a>
 </div></nav>"""
+
+
 FOOTER = f"""<footer><div class="wrap">
-  <span class="brand foot">{MARK}Servera</span><span>Open source under Apache 2.0</span>
-  <div class="fl"><a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a><a href="{GITHUB_URL}/discussions">Discussions</a><a href="/support">Support</a><a href="/privacy">Privacy</a></div>
+  <span>Open source, Apache 2.0. Public preview, <a href="{GITHUB_URL}/blob/main/CHANGELOG.md">{VERSION}</a></span>
+  <div class="fl"><a href="/templates/">Templates</a><a href="{DOCS}">Docs</a><a href="{GITHUB_URL}">GitHub</a><a href="/support">Support</a><a href="/privacy">Privacy</a></div>
 </div></footer>"""
 
 ORG = {"@type": "Organization", "@id": f"{SITE}/#org", "name": "Servera", "url": SITE,
@@ -130,13 +151,15 @@ def write(path: str, text: str) -> None:
 
 
 def frame(path: str, title: str, description: str, body: str, *, script: bool = False, ld: list | None = None,
-          markdown: str | None = None, og: str = "/og.png") -> str:
+          markdown: str | None = None, og: str = "/og.png", css: str = "", js: str = "", place: str = "") -> str:
     """A whole page: its head (title, description, canonical address, social preview, structured
     data), the navigation, the body and the footer."""
-    url = f"{SITE}/{path}" if path else f"{SITE}/"
+    url = f"{SITE}/{path}"
     graph = json.dumps({"@context": "https://schema.org", "@graph": [ORG, *(ld or [])]}, separators=(",", ":"))
     alt = f'\n<link rel="alternate" type="text/markdown" href="{markdown}">' if markdown else ""
-    js = '\n<script src="/site.js" defer></script>' if script else ""
+    # The script's address changes with it, so that a page never runs with the script of another day.
+    scripts = "".join(f'\n<script src="/{name}?{hashlib.sha256((SRC / name).read_bytes()).hexdigest()[:8]}" defer></script>'
+                      for name in ["site.js"] * script + [js] * bool(js))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -145,7 +168,8 @@ def frame(path: str, title: str, description: str, body: str, *, script: bool = 
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(description)}">
 <link rel="canonical" href="{url}">{alt}
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Servera">
 <meta property="og:title" content="{html.escape(title)}">
@@ -157,12 +181,12 @@ def frame(path: str, title: str, description: str, body: str, *, script: bool = 
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<style>{CSS}</style>
-<script type="application/ld+json">{graph}</script>{js}
+<style>{CSS}{css}</style>
+<script type="application/ld+json">{graph}</script>{scripts}
 <script defer src="https://stats.servera.build/script.js" data-website-id="b889ff53-2dc8-44b9-80c3-c29e756568b6" data-domains="servera.build" data-do-not-track="true"></script>
 </head>
 <body>
-{NAV}
+{nav(place, path)}
 {body.strip()}
 {FOOTER}
 </body>
@@ -170,155 +194,192 @@ def frame(path: str, title: str, description: str, body: str, *, script: bool = 
 """
 
 
-def doc(path: str, title: str, description: str, body: str, updated: str | None = None) -> None:
-    """A reading page (privacy, support): a title, an optional date and the text."""
-    stamp = f'<p class="updated">Updated {updated}</p>' if updated else ""
-    page = f'<main class="doc"><h1>{html.escape(title)}</h1>{stamp}\n{body.strip()}\n</main>'
-    write(f"{path}/index.html", frame(path, f"{title} · Servera", description, page))
+def fill(text: str, **values: str) -> str:
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", value)
+    assert "{{" not in text, re.findall(r"\{\{\w+\}\}", text)
+    return text.strip()
 
 
 PUBLIC.mkdir(exist_ok=True)
 
-doc("privacy", "Privacy Policy", "What the Servera app, its push relay and this website do with your data.", """
-<p class="lead">Servera is software you run on your own servers. The Servera app talks to the
-installation you connect it to, and to nobody else unless you turn on notifications. The app
-collects no analytics, we do not track you, we show no ads, and we sell nothing.</p>
+# The day the policy last said something else, by hand: a comma is no new policy.
+write("privacy/index.html", frame("privacy", "Privacy Policy · Servera", "What the Servera app, its push relay and this website do with your data.", f"""
+<main class="policy"><div class="head"><h1>Privacy.</h1></div>
+{fill((SRC / "privacy.html").read_text(), UPDATED="22 December 2026")}
+</main>"""))
 
-<p>"We" are the maintainers of the open-source Servera project
-(<a href="https://github.com/servera-build">github.com/servera-build</a>). This policy covers the
-Servera app for iPhone and iPad, the push relay at <code>relay.servera.build</code>, and this website.</p>
+write("support/index.html", frame("support", "Support · Servera", "Help with Servera and the Servera app: the docs, the discussions, and where to report a problem.", f"""
+<main class="help"><div class="head"><h1><span>Stuck?</span> <span>Ask.</span></h1></div>
+{fill((SRC / "support.html").read_text(), DOCS=DOCS, GITHUB=GITHUB_URL)}
+</main>"""))
 
-<h2>The app</h2>
-<ul>
-<li><strong>What it connects to.</strong> The app connects only to the Servera installation you pair
-it with, at the address you choose. Your projects, services, logs, metrics and members come from
-that installation and travel only between it and your device. We never receive them.</li>
-<li><strong>What it keeps on your device.</strong> Each installation's name and address, and the
-token that signs the device in, kept in the iOS Keychain and shared with the app's own widgets so
-they can show your installation's status. Removing an installation in the app deletes them, and
-the installation can revoke the device at any time.</li>
-<li><strong>Camera.</strong> Used only to scan the pairing code your dashboard shows. Nothing it
-sees is stored or sent anywhere.</li>
-<li><strong>Face ID.</strong> Used to confirm a redeploy, a rollback or a stop. iOS checks your face
-and tells the app only whether it matched.</li>
-<li><strong>The demo.</strong> "Try the Demo" runs entirely on your device, from sample data that
-ships with the app. It makes no network requests.</li>
-<li><strong>No analytics or tracking.</strong> The app contains no analytics, advertising or tracking
-code. If you choose in iOS Settings to share analytics with app developers, Apple may pass us
-anonymous crash reports.</li>
-</ul>
-
-<h2>Notifications and Live Activities</h2>
-<p>Notifications are off until you turn them on. When you do:</p>
-<ul>
-<li>The app gets a push token from Apple and registers it with the project's push relay at
-<code>relay.servera.build</code>. The relay stores that token, whether it belongs to a development
-or an App Store build, and a fingerprint (a SHA-256 hash) of a random key it gives the app. That is
-all it keeps about you.</li>
-<li>Each notification is sealed on your installation with a key that only your device holds. The
-relay cannot read it; it hands it to Apple's push service, which delivers it.</li>
-<li>Live Activities, which follow a deploy on your Lock Screen, are drawn by iOS without the app,
-so they cannot be sealed. For these, the relay passes on only the deploy's stage (for example
-"Deploying" or "Failed") and when it started. The service's name is put on the activity by the app,
-on your device.</li>
-<li>The relay does not keep the notifications it passes on. Turning notifications off or removing
-the installation from the app deletes the relay's record, and a record unused for 90 days is
-deleted on its own.</li>
-<li>Apple's push service delivers the notifications, under
-<a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>.</li>
-</ul>
-
-<h2>This website and the relay's server</h2>
-<p>This website and the documentation set no cookies. We count visits with
-<a href="https://umami.is">Umami</a>, which we run on our own server at
-<code>stats.servera.build</code>: it records the page, the site that linked to it, the country, and
-the kind of browser and device, without cookies and without storing IP addresses or anything else
-that identifies you. Browsers that send Do Not Track are not counted. We look at these counts only
-in total, to see what people read, and share them with no one.</p>
-<p>Like any web server, the server that runs this website and the relay records each request (the
-time, the IP address, the page, the result and the browser's user agent) to keep the service running
-and to stop abuse. These records are kept for at most 30 days and are not shared.</p>
-
-<h2>Servera on your own servers</h2>
-<p>The data on a Servera installation belongs to whoever runs it; Servera does not send it to us.
-When it checks for updates, an installation asks GitHub and the container registry for the latest
-release, not us.</p>
-
-<h2>Children</h2>
-<p>Servera is a tool for running software on servers and is not directed at children.</p>
-
-<h2>Your choices</h2>
-<p>Because we hold almost nothing about you, there is little to ask for: turning notifications off
-or removing an installation from the app deletes what the relay holds. For anything else, ask us
-below.</p>
-
-<h2>Changes</h2>
-<p>If this policy changes, the new version will be posted here with a new date.</p>
-
-<h2>Contact</h2>
-<p>Ask in <a href="https://github.com/servera-build/servera/discussions">GitHub Discussions</a>, or
-report a security problem privately through
-<a href="https://github.com/servera-build/servera/security/advisories/new">a security advisory</a>.</p>
-""", updated="20 December 2026")
-
-doc("support", "Support", "Help with Servera and the Servera app.", """
-<p class="lead">Servera is open source and supported in the open. Most answers are in the
-documentation; for everything else, the people who build it are on GitHub.</p>
-
-<h2>Get started</h2>
-<ul>
-<li><a href="https://docs.servera.build">Documentation</a>: installing Servera on your server,
-deploying apps and databases, domains, backups and more.</li>
-<li><a href="https://docs.servera.build/guides/phones">Connect the app</a>: on your dashboard, open
-Account and choose Connect an App under Apps, then scan the code with the app.</li>
-<li>No server yet? Open the app and choose "Try the Demo" to look around.</li>
-</ul>
-
-<h2>Ask a question or report a problem</h2>
-<ul>
-<li><a href="https://github.com/servera-build/servera/discussions">GitHub Discussions</a>: questions,
-ideas and help from the community and the maintainers.</li>
-<li><a href="https://github.com/servera-build/servera/issues">Issues</a>: something does not work as
-it should. Say what you did, what you expected and what happened, with your Servera version
-(Settings → Updates) and your iOS version.</li>
-<li><a href="https://github.com/servera-build/ios/issues">App issues</a>: problems with the iPhone and
-iPad app itself.</li>
-<li>Security problems: please report them privately through
-<a href="https://github.com/servera-build/servera/security/advisories/new">a security advisory</a>,
-not in a public issue.</li>
-</ul>
-
-<h2>Privacy</h2>
-<p>How the app and the push relay handle your data: <a href="/privacy">Privacy Policy</a>.</p>
-""")
-
-
-doc("404", "Not found", "This page does not exist.", """
-<p class="lead">There is nothing here. Try the <a href="https://docs.servera.build">documentation</a>
-or <a href="https://github.com/servera-build/servera">the project on GitHub</a>.</p>
-""")
-(PUBLIC / "404" / "index.html").replace(PUBLIC / "404.html")
-(PUBLIC / "404").rmdir()
+write("404.html", frame("404", "Not found · Servera", "Nothing lives at this address.", """
+<main class="nowhere"><h1>Nothing here but <a href="/">a way back.</a></h1></main>
+"""))
 
 # --- the home page -----------------------------------------------------------------------------
 
 
-def tile(t: dict) -> str:
-    style = f' style="--brand:{t["color"]}"' if t["color"] else ""
-    cls = "tpl full" if t["full"] else "tpl"
-    return (f'<li class="{cls}"{style} data-name="{html.escape(t["name"].lower())} {html.escape(t["category"].lower())}">'
-            f'<a href="/templates/{t["key"]}/" title="{html.escape(t["description"])}"><span class="tpl-icon">{t["icon"]}</span>'
-            f'<span class="tpl-name">{html.escape(t["name"])}</span></a></li>')
+# The two maps of the page stand still in the HTML, one picture for each shape of the window, so
+# that they are whole before and without the script. home.js moves the same cables: where they rest
+# is worked out in both the same way (lie, even, slopes and thread there), from the numbers in
+# home.css.
+
+HOME_CSS = (SRC / "home.css").read_text()
+PLUG = 34
+PLUG_PATH = ("M-17 4a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v9c0 6.5-4.5 11.5-10 13.200V28H-7v-1.800C-12.500 24.500-17 19.500-17 13Z"
+             "M-5.900 29.600H5.900l-.4 2.600h-11ZM-5.100 33.800H5.100l-.5 2.600h-9.200Z")
+PINS = "M-9.750-11.400a1.600 1.600 0 0 1 1.600-1.600h1.300a1.600 1.600 0 0 1 1.600 1.600V3h-4.500ZM5.250-11.400a1.600 1.600 0 0 1 1.600-1.600h1.300a1.600 1.600 0 0 1 1.600 1.600V3h-4.500Z"
+# How the last scene's plug lies on the pill, from where its cable comes out: the plug, its neck and
+# the points of the cable, as they came to rest when it was let go.
+LOOSE = [(127.1, -20), (93.1, -20), (72.2, -10), (49, -10), (25.9, -10), (3, -13.3), (-14.7, -28.2), (-27.1, -47.7),
+         (-43, -64.7), (-66.2, -65.7), (-83.4, -49.8), (-83.7, -26.4), (-67, -10), (-43.9, -10), (-20.8, -10), (0, 0)]
 
 
-home = (SRC / "home.html").read_text()
-for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": PG, "REDIS": REDIS, "VERSION": VERSION,
-                   "COUNT": str(len(TEMPLATES)), "GRID": "\n".join(tile(t) for t in TEMPLATES)}.items():
+def shapes() -> dict[str, tuple[dict, dict]]:
+    """The numbers of both scenes in every shape of the window, read from home.css."""
+    def numbers(selector: str) -> list[dict]:
+        return [{k: float(v) for k, v in re.findall(r"--(\w+):(-?[\d.]+);", block + ";")}
+                for block in re.findall(rf"(?m)^\s*{re.escape(selector)}\{{(.*?)\}}", HOME_CSS, re.S)]
+    wide, tall, phone, long, flat = numbers(".stage")
+    last, last_phone, last_short, last_flat = numbers("#yard")
+    tall = wide | tall
+    phone = tall | phone
+    return {"wide": (wide, wide | last), "tall": (tall, tall | last),
+            "phone": (phone, phone | last | last_phone), "long": (phone | long, phone | last | last_phone),
+            "short": (phone, phone | last | last_phone | last_short),
+            "flat": (wide | flat, wide | flat | last | last_flat)}
+
+
+def lie(h: tuple, r: tuple, side: int, size: float, flip: int, under: float) -> list[tuple]:
+    y = h[1] + PLUG * size
+    low = max(y, under)
+    d = r[1] - low
+    a = min(50, d * .36) * flip
+    line = [(h[0], y)] if low > y else []
+    for i in range(97):
+        t = i / 96
+        o, q = h[0] + side * 60, math.pi * t
+        if side and t < .5:
+            line.append((h[0] + side * 30 * (1 - math.cos(2 * q)), y + d * 1.2 * t))
+        elif side:
+            line.append((o + (r[0] - o) * (1 - math.sin(q)), y + d * (.6 - .4 * math.cos(q))))
+        else:
+            line.append((h[0] + (r[0] - h[0]) * t - a * math.sin(2 * math.pi * t) * math.sin(math.pi * t) * (.85 + .3 * t), low + d * t))
+    return line
+
+
+def even(line: list[tuple], n: int) -> list[tuple]:
+    at = [0.0]
+    for a, b in zip(line, line[1:]):
+        at.append(at[-1] + math.dist(a, b))
+    out, i = [], 0
+    for k in range(n):
+        want = at[-1] * k / (n - 1)
+        while i < len(line) - 2 and at[i + 1] < want:
+            i += 1
+        q = (want - at[i]) / ((at[i + 1] - at[i]) or 1)
+        out.append(tuple(a + (b - a) * q for a, b in zip(line[i], line[i + 1])))
+    return out
+
+
+def slopes(q: list[float], first: float) -> list[float]:
+    n, c, v = len(q) - 1, [0.0], [first]
+    for i in range(1, n + 1):
+        m = (4 if i < n else 2) - c[-1]
+        c.append(1 / m)
+        v.append((3 * (q[min(i + 1, n)] - q[i - 1]) - v[-1]) / m)
+    for i in range(n - 1, 0, -1):
+        v[i] -= c[i] * v[i + 1]
+    return v
+
+
+def thread(p: list[tuple]) -> str:
+    h, t, s = p[:3]
+    k = math.dist(s, t) / (math.dist(t, h) or 1)
+    x, y = [q[0] for q in p[1:]], [q[1] for q in p[1:]]
+    vx, vy = slopes(x, (t[0] - h[0]) * k), slopes(y, (t[1] - h[1]) * k)
+    d = f"M{h[0] + (t[0] - h[0]) * .7:.1f} {h[1] + (t[1] - h[1]) * .7:.1f}L{t[0]:.1f} {t[1]:.1f}"
+    for i in range(1, len(x)):
+        d += (f"C{x[i - 1] + vx[i - 1] / 3:.1f} {y[i - 1] + vy[i - 1] / 3:.1f} "
+              f"{x[i] - vx[i] / 3:.1f} {y[i] - vy[i] / 3:.1f} {x[i]:.1f} {y[i]:.1f}")
+    return d
+
+
+def still(name: str, g: dict) -> str:
+    """The first scene at rest: the lines between the services, the three cables and their plugs."""
+    card = lambda k: (g[k + "x"] + g["pad"], g[k + "y"] + g["top"], g[k + "w"] - 2 * g["pad"], g["card"])
+    s, t = card("s"), card("p")
+    if t[1] < s[1] + s[3] + 60 and t[0] + t[2] < s[0]:
+        x, y, ex, ty = s[0] - 4, s[1] + s[3] / 2, t[0] + t[2], t[1] + t[3] / 2
+        m = (x + ex) / 2
+        r = min(14, x - m, (ty - y) / 2)
+        uses = (f"M{x:g} {y:g}H{m + r:g}Q{m:g} {y:g} {m:g} {y + r:g}V{ty - r:g}Q{m:g} {ty:g} {m - r:g} {ty:g}H{ex + 7:g}",
+                f"M{ex:g} {ty:g}L{ex + 7:g} {ty - 4.5:g}V{ty + 4.5:g}Z")
+    else:
+        x, y, ty = (max(s[0], t[0]) + min(s[0] + s[2], t[0] + t[2])) / 2, s[1] + s[3] + 4, t[1]
+        uses = f"M{x:g} {y:g}V{ty - 7:g}", f"M{x:g} {ty:g}L{x - 4.5:g} {ty - 7:g}H{x + 4.5:g}Z"
+    disk = g["py"] + g["top"] + g["card"] + g["drop"] / 2
+    pair = f'<path class="l" d="M{g["px"] + g["pw"] + 5:g} {disk:g}H{g["bx"] - 5:g}"/>' if name in ("wide", "tall", "flat") else ""
+    cables = plugs = ""
+    upright = g["py"] > g["sy"] + g["sh"]
+    for k in "psb":
+        h = (g[k + "x"] + g[k + "w"] / 2, g[k + "y"] + g[k + "h"])
+        side = -1 if h[0] < g["lx"] else 1 if h[0] > g["lx"] + g["lw"] else 0
+        r = (h[0], g["ly"] + 6) if not side else (g["lx"] + 12 if side < 0 else g["lx"] + g["lw"] - 12, g["ly"] + g["lh"] / 2)
+        under = g["py"] + g["ph"] if k == "s" and upright else 0
+        cables += thread([h, *even(lie(h, r, side, g["plug"], -1 if k == "b" else 1, under), 15)])
+        plugs += f'<use href="#plug" transform="translate({h[0]:g} {h[1]:g}) scale({g["plug"]:g})"/>'
+    return (f'<svg class="still {name}" viewBox="0 0 {g["W"]:g} {g["H"]:g}" aria-hidden="true"><path class="l" d="{uses[0]}"/>'
+            f'<path class="tip" d="{uses[1]}"/>{pair}<path class="c" d="{cables}"/>{plugs}</svg>')
+
+
+def loose(names: str, g: dict) -> str:
+    """The last scene before anyone has touched it: a plug that lies on the pill."""
+    (hx, hy), (tx, ty) = LOOSE[:2]
+    turn = math.degrees(math.atan2(ty - hy, tx - hx)) - 90
+    x, y = (g["sx"] + g["sw"] / 2), g["ly"] + 6
+    return (f'<svg class="still {names}" viewBox="0 0 {g["W"]:g} {g["H"]:g}" aria-hidden="true"><g transform="translate({x:g} {y:g}) scale({g["plug"]:g})">'
+            f'<path class="c" d="{thread(LOOSE)}"/><g transform="translate({hx:g} {hy:g}) rotate({turn:g})"><use href="#pins"/><use href="#plug"/></g></g></svg>')
+
+
+SHAPES = shapes()
+STILL = (f'<svg width="0" height="0" class="still" aria-hidden="true"><defs><path id="plug" d="{PLUG_PATH}"/><path id="pins" d="{PINS}"/></defs></svg>'
+         + "".join(still(name, g) for name, (g, _) in SHAPES.items() if name != "short"))
+LAST = "".join(loose(names, SHAPES[names.split()[0]][1]) for names in ("wide", "tall", "phone long", "short", "flat"))
+curl, _, shell = INSTALL.partition(" | ")
+LINE = (f'<div class="line"><code><span>{curl}</span> <span>| {shell}</span></code>'
+        f'<button type="button" data-copy="{INSTALL}" aria-label="Copy the install line"><span><i>Copy</i><i>Copied</i></span></button></div>')
+
+# The product itself, in the reader's light or dark and for the width of the window.
+PRODUCT = ("<picture>" + "".join(
+    f'<source srcset="/product{phone}-{look}.webp" width="{w}" height="{h}" media="{narrow}(prefers-color-scheme:{look})">'
+    for phone, narrow, w, h in (("-phone", "(max-width:600px) and ", 390, 640), ("", "", 1120, 752)) for look in ("light", "dark"))
+    + '<img src="/product-light.webp" width="1120" height="752" loading="lazy" decoding="async" alt="The backups of a Postgres database '
+    'in Servera: any second since 16 December can be restored, and the last test restore passed two days ago."></picture>')
+
+home = re.sub(r"\s*<!--.*?-->", "", (SRC / "home.html").read_text(), flags=re.S)
+# The ways to break the map: what the pill says, and the answers in words.
+WAYS, UNWRITTEN = {}, []
+for row in re.search(r"\{\{WAYS\n(.*?)\n\s*\}\}", home, re.S)[1].splitlines():
+    key, name, short, answer, guide = re.split(r"\s*\|\s*", row.strip())
+    link = f"{DOCS}/guides/{guide}"
+    if not (REPO / "docs/guides" / f"{guide.split('#')[0]}.md").exists():
+        link = ""
+        UNWRITTEN.append(f"“{name}”: docs/guides/{guide}.md")
+    WAYS[key] = name, short, re.sub(r"\[(.*?)\]", rf'<a href="{link}">\1</a>' if link else r"\1", answer), link
+home = re.sub(r"\{\{WAYS.*?\}\}", lambda _: '<div class="ways" role="group" aria-label="Ways to break it">' + "".join(
+    f'<button type="button" data-way="{key}"' + f' data-guide="{link}"' * bool(link) + f'><span>{name}</span><span>{short}</span></button>'
+    for key, (name, short, _, link) in WAYS.items()) + "</div>", home, count=1, flags=re.S)
+home = re.sub(r"\{\{WITH (\w+)\}\}(.*?)\{\{/WITH\}\}", lambda m: m[2] if m[1] in WAYS else "", home, flags=re.S)
+home = home.replace("{{ANSWERS}}", "\n    ".join(f"<div><dt>{name}.</dt><dd>{answer}</dd></div>" for name, _, answer, _ in WAYS.values()))
+for key, value in {"MARK": MARK, "GITHUB": GITHUB, "PG": scope_svg(PG, "a"), "PG2": scope_svg(PG, "b"), "DOCS": DOCS, "MAC": MAC,
+                   "GITHUB_URL": GITHUB_URL, "PRODUCT": PRODUCT,
+                   "COUNT": str(len(TEMPLATES)), "STILL": STILL, "LAST": LAST, "LINE": LINE,
+                   "LOOSE": " ".join(f"{x:g},{y:g}" for x, y in LOOSE)}.items():
     home = home.replace("{{" + key + "}}", value)
 assert "{{" not in home, re.findall(r"\{\{\w+\}\}", home)
-# The page's own nav and footer are the shared ones.
-home = re.sub(r"<nav id=\"nav\">.*?</nav>\n", "", home, count=1, flags=re.S)
-home = re.sub(r"<footer>.*?</footer>\n?", "", home, count=1, flags=re.S)
 
 APP = {"@type": "SoftwareApplication", "@id": f"{SITE}/#app", "name": "Servera", "url": SITE,
        "description": DESCRIPTION, "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux",
@@ -328,83 +389,120 @@ CODE = {"@type": "SoftwareSourceCode", "name": "Servera", "codeRepository": GITH
         "license": "https://www.apache.org/licenses/LICENSE-2.0", "programmingLanguage": ["Go", "TypeScript", "Swift"],
         "targetProduct": {"@id": f"{SITE}/#app"}}
 WEBSITE = {"@type": "WebSite", "@id": f"{SITE}/#website", "url": SITE, "name": "Servera", "publisher": {"@id": f"{SITE}/#org"}}
-write("index.html", frame("", "Servera · Deploy anything, own every server", DESCRIPTION, home, script=True,
-                          ld=[WEBSITE, APP, CODE], markdown="/index.md"))
-write("site.js", (SRC / "site.js").read_text())
+write("index.html", frame("", TITLE, DESCRIPTION, home, script=True, ld=[WEBSITE, APP, CODE], markdown="/index.md",
+                          css=HOME_CSS, js="home.js"))
+for name in ("site.js", "home.js"):
+    write(name, (SRC / name).read_text())
 
-# The same page in Markdown, for AI assistants and agents that ask for it (llmstxt.org): what the
-# page says, in words, with the links.
-categories: dict[str, list[str]] = {}
-for t in TEMPLATES:
-    categories.setdefault(t["category"] or "Other", []).append(t["name"])
+# The same page in Markdown, for AI assistants and agents that ask for it (llmstxt.org): its own
+# sentences, with the links.
+
+
+def plain(text: str) -> str:
+    text = re.sub(r'<a href="([^"]+)">(.*?)</a>', lambda m: f"[{m[2]}]({SITE + m[1] if m[1].startswith('/') else m[1]})", text)
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).replace("\u00a0", " ")
+
+
+def sections(page: str) -> str:
+    title, back = re.search(r'<section class="screen time".*?<h2>(.*?)</h2>\s*<p>(.*?)</p>', page, re.S).groups()
+    facts = re.findall(r"<p>(.*?)</p>", re.search(r'<section class="facts">(.*?)</section>', page, re.S)[1], re.S)
+    out = "## What breaks, and what happens\n\n"
+    out += "\n".join(f"- **{plain(name)}.** {plain(answer)}" for name, _, answer, _ in WAYS.values())
+    out += f"\n- **{plain(title)}** {plain(back)}\n\n"
+    return out + "\n\n".join(plain(p) for p in facts) + "\n\n"
+
+
 write("index.md", f"""# Servera
 
 {DESCRIPTION}
 
-- License: Apache 2.0. Source: {GITHUB_URL}
-- Current release: {VERSION}
-- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of RAM, ports 80 and 443): `curl -fsSL https://get.servera.build | sudo bash`
+- License: Apache 2.0, without a paid tier. Source: {GITHUB_URL}
+- A public preview. Current release: {VERSION}
+- Install on a server (Ubuntu 24.04 or 26.04, 2 GB of memory, ports 80 and 443): `{INSTALL}`
+- Without a server: Servera for Mac turns the Mac itself into one ({DOCS}/guides/your-own-computer). Download: {MAC}
 - Documentation: {DOCS}
 
-## What it does
+{sections(home)}""".rstrip() + "\n")
 
-- **Deploys:** push to a branch and it builds with Railpack or your Dockerfile; the new version takes traffic once it answers, and a database deploy that does not start rolls back.
-- **Previews:** every pull request gets its own environment with empty databases and a link on the pull request; closing it removes everything.
-- **Databases:** Postgres, MySQL, MariaDB, Redis (Valkey) and MongoDB. Postgres can keep a standby on another server; backups go off-site, point-in-time recovery reaches back 7 days by default (up to 30), and a restore drill checks the backups every week.
-- **Domains:** automatic TLS certificates; Cloudflare can set up the DNS records.
-- **AI agents:** a CLI and an MCP server, so Claude Code, Cursor and Codex can deploy and run projects ({DOCS}/guides/agents).
-- **Mac app:** a native app with everything the dashboard does; a folder dropped on it deploys ({DOCS}/guides/drop-a-folder). Download: https://github.com/servera-build/ios/releases/latest/download/Servera.dmg
-- **Moving from Railway:** imports a project's services, variables and domains and copies its databases' data, while Railway keeps serving until traffic is switched ({DOCS}/guides/import-from-railway).
+# --- the templates ------------------------------------------------------------------------------
+# A page for each, made only of what Servera itself knows about it: what it is, the services it
+# creates, how the first sign-in is protected (SIGN_IN_GUIDE), and that it is deployed and checked
+# every night. Nothing is copied from the app's own site.
 
-## Templates ({len(TEMPLATES)})
+SIGN_IN_GUIDE = "docs/guides/template-sign-in.md"
 
-""" + "\n".join(f"- {c}: {', '.join(sorted(names))}" for c, names in sorted(categories.items())) + "\n")
-
-# --- the template pages ------------------------------------------------------------------------
-# One page per template, made only of what Servera itself knows about it: what it is (written for
-# the template), the services it creates and which become managed databases, the secrets generated
-# for it, where its domain goes, how the first sign-in is protected (docs/guides/new-project.md),
-# and that it is deployed and checked every night. Nothing is copied from the app's own site.
-
-MANAGED = {"postgres": "Postgres", "mysql": "MySQL", "mariadb": "MariaDB", "mongo": "MongoDB",
-           "redis": "Redis", "valkey/valkey": "Redis (Valkey)"}
+MANAGED = {"postgres": "postgresql", "pgvector/pgvector": "postgresql", "postgis/postgis": "postgresql", "mysql": "mysql",
+           "mariadb": "mariadb", "mongo": "mongodb", "redis": "redis", "valkey/valkey": "redis"}
 SECRET = re.compile(r"\$\{([A-Z0-9_]+)\}")
+STROKES = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
+           'stroke-linejoin="round" aria-hidden="true">{}</svg>')
+BUCKET = STROKES.format('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>')
+IMAGE = STROKES.format('<path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 '
+                       '0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5ZM10 21.9V14L2.1 9.1M10 14l11.9-6.9M14 19.8v-8.1M18 17.5V9.4"/>')
+PLUS = STROKES.format('<path d="M12 4v16M4 12h16"/>')
 
 
 def services_of(compose: str) -> list[dict]:
-    """The services in a template's Compose file, read from its plain two-space layout."""
+    """The services in a template's Compose file, read from its plain two-space layout: the one with
+    a domain first."""
     block = compose.split("\nservices:\n", 1)[1]
     block = re.split(r"\n(?=[a-z])", block, maxsplit=1)[0]
+    found = re.findall(r"^  ([a-z0-9][a-z0-9_-]*):\n(.*?)(?=^  [a-z0-9][a-z0-9_-]*:\n|\Z)", block, re.S | re.M)
     out = []
-    for m in re.finditer(r"^  ([a-z0-9][a-z0-9_-]*):\n(.*?)(?=^  [a-z0-9][a-z0-9_-]*:\n|\Z)", block, re.S | re.M):
-        key, body = m.group(1), m.group(2)
+    for key, body in found:
         image = (re.search(r"^    image: (\S+)", body, re.M) or [None, ""])[1]
         name = (re.search(r"x-servera: \{[^}]*name: ([^,}]+)", body) or [None, key])[1].strip()
         base = image.split(":")[0].split("@")[0]
         kind = "database" if base in MANAGED else "bucket" if re.search(r"(minio|silo|rustfs|garage)", base) else "app"
-        out.append({"key": key, "name": name, "image": image, "kind": kind,
+        waits = re.search(r"^    depends_on: \[(.+)\]", body, re.M)
+        calls = {k for k, _ in found if k != key and re.search(rf"(?<![\w.-]){k}:\d{{2,5}}\b", body)}
+        out.append({"key": key, "name": name, "image": image, "kind": kind, "base": base,
                     "public": bool(re.search(r"^    ports:", body, re.M)),
-                    "volumes": len(re.findall(r"^      - [a-z0-9_-]+:/", body, re.M)) if kind == "app" else 0})
-    return out
+                    "uses": calls | set(waits[1].replace(" ", "").split(",") if waits else []),
+                    "volumes": re.findall(r"^      - [a-z0-9_-]+:(/[^\s:]*)", body, re.M) if kind == "app" else []})
+    return sorted(out, key=lambda s: not s["public"])
 
 
 def sign_ins() -> dict[str, str]:
-    """The guide's "Signing in" table, by template name, as HTML."""
-    guide = (REPO / "docs/guides/new-project.md").read_text()
-    section = guide[guide.index("### Signing in"):]
+    """The table of SIGN_IN_GUIDE, by template name, as HTML."""
+    guide = (REPO / SIGN_IN_GUIDE).read_text()
     rows = {}
-    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", section, re.M):
+    for name, text in re.findall(r"^\| ([^|]+?) \| (.+?) \|$", guide, re.M):
         if name.strip() in ("Template", "---"):
             continue
-        t = html.escape(text.strip())
+        t = html.escape(text.strip(), quote=False)
         t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
-        t = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", t)
+        t = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", t)
         rows[name.strip()] = t
     return rows
 
 
+def fold(text: str) -> str:
+    """Small letters, words apart: "Uptime-Kuma" and "uptime kuma" are one name."""
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+# What the dashboard knows about words, so that its search and the one here find the same: the
+# products people know, and how the catalogue speaks of their kind.
+FIND_TS = (REPO / "web/src/features/add/find.ts").read_text()
+KIND = re.findall(r"^  '?(\w+)'?: '([^']+)',$", re.search(r"const KIND: .*?\{\n(.*?)\n\}", FIND_TS, re.S)[1], re.M)
+STORES = "Postgres|MySQL|MariaDB|MongoDB|SQLite|Redis|Valkey"
+
+
+def purpose(description: str) -> str:
+    """What it is for: the first sentence without where it keeps its data (purpose in find.ts)."""
+    return re.sub(rf",? (?:on|over|with its data in) (?:\w+(?: with \w+)?(?:, | and ))*(?:{STORES})\b[^,]*$", "",
+                  re.split(r";|\. ", description)[0].rstrip("."))
+
+
+def in_short(t: dict) -> str:
+    """The same for one line: cut where a part of the sentence ends, never inside a list."""
+    text = re.sub(r"^(?:An?|The) (.)", lambda m: m[1].upper(), re.sub(r" \([^)]*\)", "", purpose(t["description"])))
+    ends = [m.start() for m in re.finditer(r",? (?:with|on|over|for|by|as|signing|that) ", text) if m.start() <= 92]
+    return text if len(text) <= 92 else text[:([i for i in ends if text[i] == ","] or ends)[-1]]
+
+
 SIGN_IN = sign_ins()
-LICENSES = {}
 for t in TEMPLATES:
     compose = (REPO / "templates" / t["key"] / "compose.yaml").read_text()
     t["license"] = meta(compose, "license")
@@ -414,97 +512,223 @@ for t in TEMPLATES:
                            if re.search(r"(PASSWORD|SECRET|TOKEN|_KEY$|_PASS$)", v)})
     t["sign_in"] = SIGN_IN.get(t["name"], "")
     t["changed"] = changed(f"templates/{t['key']}")
+    t["short"] = in_short(t)
+    said = f" {fold(t['category'])} {fold(purpose(t['description']))} "
+    t["kin"] = " ".join(product for product, kind in KIND if f" {kind}" in said)
+
+TPL_CSS = (SRC / "templates.css").read_text()
 
 
-def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+def curly(text: str) -> str:
+    """The apostrophes and quotation marks of print, outside of code."""
+    parts = re.split(r"(<code>.*?</code>|<[^>]+>)", text)
+    return "".join(p if i % 2 else re.sub(r"(^|[\s(])\"", "\\1“", p).replace('"', "”").replace("'", "’") for i, p in enumerate(parts))
 
 
-def service_line(s: dict) -> str:
-    if s["kind"] == "database":
-        return f'<li><b>{html.escape(s["name"])}</b><span>Managed database · backups and the database browser · <code>{html.escape(s["image"])}</code></span></li>'
-    if s["kind"] == "bucket":
-        return f'<li><b>{html.escape(s["name"])}</b><span>Bucket: S3-compatible storage on your installation</span></li>'
-    where = "On its own domain" if s["public"] else "Private: reached by the others, not from the internet"
-    vols = {0: "", 1: " · a volume"}.get(s["volumes"], f" · {s['volumes']} volumes")
-    return f'<li><b>{html.escape(s["name"])}</b><span>{where}{vols} · <code>{html.escape(s["image"])}</code></span></li>'
+# The map of a template: a card for each service, as on the dashboard's map, in units of its own.
+# What uses others stands on the left, what is used on the right; on a phone the app is on top and
+# what it brings along below it. (x, y) is a place on the wide map, (a, b) on the narrow one.
+CARD, STRIP, ROWS, WIDE, BETWEEN = 80, 34, 26, 280, 110
+CARD_P, STRIP_P, ROWS_P, HALF_P, W_P = 64, 28, 20, 162, 350
 
 
-RENDER_OG = "--og" in sys.argv
+def path_of(services: list[dict], at: dict, edges: set) -> str:
+    """The lines of the wide map: one trunk between the columns, and straight down inside one."""
+    d = tips = ""
+    m, right, r = WIDE + BETWEEN / 2, WIDE + BETWEEN, 14
+    across = [(s, t) for s, t in sorted(edges) if at[s][0] != at[t][0]]
+    if across:
+        ends = {k: at[k][1] + CARD / 2 for edge in across for k in edge}
+        heads = {t for _, t in across}
+        low, high = min(ends.values()), max(ends.values())
+        turn = {}
+        for k, y in ends.items():
+            left = at[k][0] == 0
+            x = (WIDE if left else right) + (0 if k not in heads else 7 if left else -7) + (4 if left and k not in heads else -4 if not left and k not in heads else 0)
+            if k in heads:
+                tx, way = (WIDE, 1) if left else (right, -1)
+                tips += f"M{tx} {y:g}L{tx + 7 * way} {y - 4.5:g}V{y + 4.5:g}Z"
+            alone = sum(1 for v in ends.values() if v == y) == 1
+            if low != high and alone and y in (low, high):
+                turn[y] = r
+                d += f"M{x:g} {y:g}H{m - r if left else m + r:g}Q{m:g} {y:g} {m:g} {y + r if y == low else y - r:g}"
+            else:
+                d += f"M{x:g} {y:g}H{m:g}"
+        if low != high:
+            d += f"M{m:g} {low + turn.get(low, 0):g}V{high - turn.get(high, 0):g}"
+    for s, t in sorted(edges):
+        (x, a), (z, b) = at[s], at[t]
+        if x != z:
+            continue
+        up, down = sorted((s, t), key=lambda k: at[k][1])
+        foot, top = at[up][1] + CARD + STRIP * at[up + "?"], at[down][1]
+        if top - foot > ROWS + 1:
+            continue
+        c = x + WIDE / 2
+        d += f"M{c:g} {foot + 4:g}V{top - 7:g}" if t == down else f"M{c:g} {foot + 7:g}V{top - 4:g}"
+        tips += f"M{c:g} {top:g}L{c - 4.5:g} {top - 7:g}H{c + 4.5:g}Z" if t == down else f"M{c:g} {foot:g}L{c - 4.5:g} {foot + 7:g}H{c + 4.5:g}Z"
+    return f'<path d="{d}"/><path class="tip" d="{tips}"/>'
 
 
-def template_og(key: str) -> str:
-    """The template's own preview when it has one (or is about to be rendered), else the site's."""
-    path = f"/og/templates/{key}.jpg"
-    return path if RENDER_OG or (PUBLIC / path.lstrip("/")).exists() else "/og.png"
+def map_of(t: dict) -> tuple[str, str]:
+    """The cards and lines of a template, and the size of its maps."""
+    services = t["services"]
+    app = services[0]
+    keys = {s["key"] for s in services}
+    calls = {(s["key"], u) for s in services for u in s["uses"] & keys}
+    # Where two name each other, the one that has the domain uses the other.
+    edges = {(s, u) for s, u in calls if (u, s) not in calls or s == app["key"]}
+    for s in services:
+        s["strip"] = (s["volumes"][0] if len(s["volumes"]) == 1 else f"{len(s['volumes'])} volumes") if s["volumes"] else \
+            s["image"].split("/")[-1] if s["kind"] == "database" else ""
+    rest = [s for s in services if s is not app and s["uses"] & keys - {app["key"]}]
+    right = [s for s in services if s is not app and s not in rest]
+    left = [app]
+    while rest:
+        # Below a service stands what it uses, so that a line can join them.
+        used = [s for s in rest if (left[-1]["key"], s["key"]) in edges]
+        left.append(min(used, key=lambda s: any((s["key"], r["key"]) in edges for r in right)) if used else rest[0])
+        rest.remove(left[-1])
+    columns = [left, right]
+    tall = [sum(CARD + STRIP * bool(s["strip"]) + ROWS for s in c) - ROWS for c in columns]
+    H, W = max(tall), WIDE * (2 if columns[1] else 1) + BETWEEN * bool(columns[1])
+    at: dict = {}
+    for i, column in enumerate(columns):
+        # One beside one: their middles on one line, whatever hangs under them.
+        y = 0 if len(left) == len(columns[1]) == 1 else (H - tall[i]) / 2
+        for s in column:
+            at[s["key"]], at[s["key"] + "?"] = (i * (WIDE + BETWEEN), y), bool(s["strip"])
+            y += CARD + STRIP * bool(s["strip"]) + ROWS
+    t["tall"] = H > 400
+    lines = path_of(services, at, edges)
+
+    # The narrow map: a trunk goes down from the app, between two columns.
+    narrow, others = {app["key"]: (0, 0, W_P)}, services[1:]
+    y = foot = CARD_P + STRIP_P * bool(app["strip"])
+    d = tips = ""
+    used = {u for _, u in edges}
+    if len(others) == 1:
+        o = others[0]
+        y += 30
+        narrow[o["key"]] = (0, y, W_P)
+        c = W_P / 2
+        d = f"M{c:g} {foot + 4}V{y - 7}" if o["key"] in used else f"M{c:g} {foot + 7}V{y - 4}"
+        tips = f"M{c:g} {y}L{c - 4.5:g} {y - 7}H{c + 4.5:g}Z" if o["key"] in used else f"M{c:g} {foot}L{c - 4.5:g} {foot + 7}H{c + 4.5:g}Z"
+        H_P = y + CARD_P + STRIP_P * bool(o["strip"])
+    else:
+        H_P, c = foot, W_P / 2
+        for i in range(0, len(others), 2):
+            y = H_P + ROWS_P
+            for j, o in enumerate(others[i:i + 2]):
+                narrow[o["key"]] = (j * (W_P - HALF_P), y, HALF_P)
+                x, way, head_ = (HALF_P, 1, o["key"] in used) if j == 0 else (W_P - HALF_P, -1, o["key"] in used)
+                m = y + CARD_P / 2
+                last = i + 2 >= len(others)
+                d += (f"M{c:g} {m - 8:g}Q{c:g} {m:g} {c - 8 * way:g} {m:g}" if last else f"M{c:g} {m:g}") + f"H{x + 5 * way:g}"
+                if head_:
+                    tips += f"M{x} {m:g}l{6 * way} -4v8Z"
+            H_P = y + max(CARD_P + STRIP_P * bool(o["strip"]) for o in others[i:i + 2])
+        if others:
+            d += f"M{c:g} {foot + 4}V{m - 8:g}"
+    narrow_lines = f'<path d="{d}"/><path class="tip" d="{tips}"/>'
+
+    cards = ""
+    for n, s in enumerate(services):
+        x, y = at[s["key"]]
+        a, b, w = narrow[s["key"]]
+        own = s is app or fold(t["key"]).split()[0] in fold(s["image"]).replace(" ", "") or s["base"].split("/")[0].startswith("lang")
+        art = ((LOGOS / f"{MANAGED[s['base']]}.svg").read_text().strip() if s["kind"] == "database" else BUCKET if s["kind"] == "bucket"
+               else t["icon"] if own else (LOGOS / "rabbitmq.svg").read_text().strip() if s["base"] == "rabbitmq" else ICONS.get(s["key"], IMAGE))
+        art = scope_svg(art, f"s{n}")
+        if "aria-hidden" not in art:
+            art = art.replace("<svg ", '<svg aria-hidden="true" ', 1)
+        brand = f'--brand:{t["color"]};' if own and t["color"] else ""
+        address = f"<em>{t['key']}.example.com</em>" if s["public"] else ""
+        strip = f'<div class="disk">{html.escape(s["strip"])}</div>' if s["strip"] else ""
+        cards += (f'<li style="{brand}--x:{x:g};--y:{y:g};--a:{a:g};--b:{b:g};--w:{w}"><div class="card">{art}'
+                  f'<p><b>{html.escape(s["name"])}</b>{address}</p><i></i></div>{strip}</li>')
+    size = f"--W:{W};--H:{H:g};--V:{W_P};--K:{H_P:g}" + ";--most:1.25" * (len(services) == 1)
+    return (f'<div class="map"><svg class="wide" viewBox="0 0 {W} {H:g}" aria-hidden="true">{lines}</svg>'
+            f'<svg class="narrow" viewBox="0 0 {W_P} {H_P:g}" aria-hidden="true">{narrow_lines}</svg>'
+            f'<ul aria-label="What it creates">{cards}</ul></div>'), size
+
+
+ICONS = {t["key"]: t["icon"] for t in TEMPLATES}
+# How wide a name is, in ems, a little too much rather than too little.
+NARROW = {**dict.fromkeys("iljI.' ", .3), **dict.fromkeys("frt-", .42), **dict.fromkeys("mwMW", .9), **dict.fromkeys("ABCDEFGHJKLNOPQRSTUVXYZ", .72)}
+
+
+def ems(text: str) -> float:
+    return sum(NARROW.get(c, .58) for c in text)
+
+
+OG = next((a.partition("=")[2].split(",") if "=" in a else [""] for a in sys.argv if a.split("=")[0] == "--og"), None)
+
+
+def rendering(name: str) -> bool:
+    return OG is not None and (OG == [""] or name in OG)
+
+
+def og_of(key: str) -> str:
+    """The page's own preview when it has one (or is about to be rendered), else the site's."""
+    path = f"/og/{key}.png"
+    return path if rendering(key.split("/")[-1]) or (PUBLIC / path.lstrip("/")).exists() else "/og.png"
 
 
 def template_page(t: dict) -> None:
     key, name = t["key"], t["name"]
-    url = f"templates/{key}"
-    related = [r for r in TEMPLATES if r["category"] == t["category"] and r["key"] != key][:6]
-    icon_style = f' style="--brand:{t["color"]}"' if t["color"] else ""
-    apps = [s for s in t["services"] if s["kind"] == "app"]
+    url = f"templates/{key}/"
+    source = f"{GITHUB_URL}/blob/main/templates/{key}/compose.yaml"
     names = ", ".join(s["name"] for s in t["services"])
-    secrets = "".join(f"<code>{html.escape(v)}</code>" for v in t["secrets"]) or "None"
-    upstream = f'<a href="{html.escape(t["website"])}">{html.escape(t["website"].split("//")[-1].rstrip("/"))}</a>' if t["website"] else ""
-    body = f"""<main class="tp wrap">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="/templates/">Templates</a><span>/</span><a href="/templates/#{slug(t['category'])}">{html.escape(t['category'])}</a></nav>
-  <header class="tp-head">
-    <span class="tp-icon{' full' if t['full'] else ''}"{icon_style}>{t['icon']}</span>
-    <div>
-      <h1>{html.escape(name)}</h1>
-      <p class="lede">{html.escape(t['description'])}</p>
-    </div>
-  </header>
-  <div class="tp-grid">
-    <div class="tp-main">
-      <section class="panel tp-card"><h2>What it creates</h2><ul class="svc">{''.join(service_line(s) for s in t['services'])}</ul></section>
-      <section class="panel tp-card"><h2>The first sign-in</h2><p>{t['sign_in']}</p></section>
-      <section class="panel tp-card"><h2>Start it</h2>
-        <p>On your installation, choose <b>New Project → Template → {html.escape(name)}</b>, or from a terminal:</p>
-        <div class="cmd panel"><span class="p">$</span><span>servera add -t {key}</span><button class="copy" data-copy="servera add -t {key}" aria-label="Copy the command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="tip">Copied</span></button></div>
-        <p class="note">No Servera yet? <a href="/#start">Install it on a server</a> with one command.</p>
-      </section>
-    </div>
-    <aside class="tp-side panel">
-      <dl>
-        <dt>Category</dt><dd>{html.escape(t['category'])}</dd>
-        <dt>License</dt><dd>{html.escape(t['license'] or '—')}</dd>
-        {f'<dt>Website</dt><dd>{upstream}</dd>' if upstream else ''}
-        <dt>Generated for it</dt><dd class="secrets">{secrets}</dd>
-        <dt>Checked</dt><dd>Deployed and checked on a test server every night</dd>
-        <dt>Template</dt><dd><a href="{GITHUB_URL}/tree/main/templates/{key}">compose.yaml on GitHub</a></dd>
-      </dl>
-    </aside>
-  </div>
-  {f'''<section class="tp-related"><h2>More in {html.escape(t["category"])}</h2><ul class="grid">{"".join(tile(r) for r in related)}</ul></section>''' if related else ''}
+    picture, size = map_of(t)
+    # The first sentence says how one gets in; a long answer keeps the rest behind it.
+    signing, rest = curly(t["sign_in"]), ""
+    if len(re.sub(r"<[^>]+>", "", signing)) > 260:
+        first = re.match(r"(.*?(?:[^\d\s.]|</code>)[.])\s+(?=[A-Z<])", signing)
+        signing, rest = first[1], signing[first.end():]
+    more = f"<details><summary>More</summary><p>{rest}</p></details>" if rest else ""
+    website = f'<a href="{html.escape(t["website"])}">{html.escape(t["website"].split("//")[-1].removeprefix("www.").rstrip("/"))}</a>' if t["website"] else ""
+    facts = [f'<a href="/templates/#{fold(t["category"]).replace(" ", "-")}">{html.escape(t["category"])}</a>',
+             html.escape(t["license"]), website, f'<a href="{source}">Compose file</a>, deployed and checked every night']
+    says, _, also = curly(html.escape(t["description"], quote=False)).rstrip(".").partition("; ")
+    also = f"<p>{also[0].upper()}{also[1:]}.</p>" if also and " ".join(also.split()[:4]) not in signing.lower() + rest.lower() else ""
+    body = f"""<main class="app">
+<section class="first" style="{size}">
+<div class="head"><h1 style="--word:{max(map(ems, name.split())):.2f};--em:{ems(name):.2f}"><span>{html.escape(name)}</span></h1><p>{says}.</p></div>
+<div class="room">{picture}</div>
+<div class="run">
+<div class="line" style="--n:{len(key) + 15}"><code>servera add -t {key}</code><button type="button" data-copy="servera add -t {key}" aria-label="Copy the command"><span><i>Copy</i><i>Copied</i></span></button></div>
+<p>Or press + on your dashboard and type {html.escape(name)}. <span>No Servera yet? <a href="/#start">One line installs it.</a></span></p>
+</div>
+</section>
+<section class="know">
+<p><b>First sign-in.</b> {signing}</p>{more}{also}
+<p class="quiet">{" · ".join(f for f in facts if f)}</p>
+</section>
 </main>"""
     crumbs = {"@type": "BreadcrumbList", "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "Templates", "item": f"{SITE}/templates/"},
-        {"@type": "ListItem", "position": 2, "name": t["category"], "item": f"{SITE}/templates/#{slug(t['category'])}"},
-        {"@type": "ListItem", "position": 3, "name": name, "item": f"{SITE}/{url}"}]}
+        {"@type": "ListItem", "position": 2, "name": name, "item": f"{SITE}/{url}"}]}
     about = {"@type": "SoftwareApplication", "name": name, "applicationCategory": t["category"],
              **({"url": t["website"]} if t["website"] else {}), **({"license": t["license"]} if t["license"] else {})}
     page = {"@type": "WebPage", "@id": f"{SITE}/{url}", "url": f"{SITE}/{url}", "name": f"{name} on Servera",
             "dateModified": t["changed"], "about": about, "isPartOf": {"@id": f"{SITE}/#website"}}
     description = f"Self-host {name} on your own server with Servera: {names}, set up in one step. {t['description']}"
-    write(f"{url}/index.html", frame(url, f"Self-host {name} · Servera", description[:300], body, script=True,
-                                     ld=[WEBSITE, page, crumbs], markdown=f"/{url}/index.md", og=template_og(key)))
-    plain = lambda s: re.sub(r"<[^>]+>", "", s).replace("&amp;", "&").replace("&#x27;", "'").replace("&quot;", '"')
-    write(f"{url}/index.md", f"""# {name} on Servera
+    write(f"{url}index.html", frame(url, f"Self-host {name} · Servera", description[:300], body, script=True, css=TPL_CSS,
+                                    ld=[WEBSITE, page, crumbs], markdown=f"/{url}index.md", og=og_of(f"templates/{key}"), place="Templates"))
+    kinds = {"database": "managed database", "bucket": "bucket"}
+    write(f"{url}index.md", f"""# {name} on Servera
 
 {t['description']}
 
 - Category: {t['category']}
 - License: {t['license'] or 'unknown'}
-{f"- Website: {t['website']}" + chr(10) if t['website'] else ''}- Template: {GITHUB_URL}/tree/main/templates/{key}
-- Deployed and checked on a test server every night.
+{f"- Website: {t['website']}" + chr(10) if t['website'] else ''}- Compose file, deployed and checked every night: {source}
 
 ## What it creates
 
-""" + "\n".join(f"- {s['name']}: " + ("managed database" if s['kind'] == 'database' else "bucket" if s['kind'] == 'bucket'
-                   else ("on its own domain" if s['public'] else "private")) + f" (`{s['image']}`)" for s in t["services"]) + f"""
+""" + "\n".join(f"- {s['name']}: {kinds.get(s['kind']) or ('on its own domain' if s['public'] else 'private')} (`{s['image']}`)"
+                for s in t["services"]) + f"""
 
 Generated for it: {', '.join(t['secrets']) or 'nothing'}.
 
@@ -514,35 +738,46 @@ Generated for it: {', '.join(t['secrets']) or 'nothing'}.
 
 ## Start it
 
-On a Servera installation: New Project → Template → {name}, or `servera add -t {key}`.
+`servera add -t {key}`, or press + on a Servera dashboard and type {name}.
 """)
 
 
 for t in TEMPLATES:
     template_page(t)
 
-# The gallery: every template by category.
-by_cat: dict[str, list[dict]] = {}
-for t in TEMPLATES:
-    by_cat.setdefault(t["category"] or "Other", []).append(t)
-gallery = f"""<main class="wrap tg">
-  <div class="head"><div class="label">Templates</div>
-    <h1>{len(TEMPLATES)} apps, one click each. <span class="soft">Databases wired in, secrets generated.</span></h1>
-    <p class="lede">Each template is an app with the databases it needs, set up on your own server in one step. Every one is deployed and checked on a test server every night.</p>
-  </div>
-  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search templates" autocomplete="off"></label>
-  <p class="tg-empty" hidden>No template by that name yet. <a href="{GITHUB_URL}/issues/new?title=Template:%20">Ask for one</a>.</p>
-  {''.join(f'<section class="tg-cat" id="{slug(c)}"><h2>{html.escape(c)}</h2><ul class="grid">{"".join(tile(t) for t in ts)}</ul></section>' for c, ts in sorted(by_cat.items()))}
-</main>"""
-write("templates/index.html", frame("templates", f"{len(TEMPLATES)} self-hosted apps, one click each · Servera Templates",
-                                    f"Self-host {len(TEMPLATES)} open-source apps on your own server with Servera, each with its databases set up and its admin protected: "
-                                    + ", ".join(t["name"] for t in TEMPLATES[:12]) + " and more.", gallery, script=True, ld=[WEBSITE]))
+
+def entry(t: dict) -> str:
+    style = f' style="--brand:{t["color"]}"' if t["color"] else ""
+    words = "".join(f' data-{k}="{html.escape(v)}"' for k, v in (
+        ("names", fold(t["name"]) + ("" if fold(t["key"]) == fold(t["name"]) else "|" + fold(t["key"]))),
+        ("kind", fold(t["category"])), ("about", fold(purpose(t["description"]))), ("kin", t["kin"]), ("short", t["short"])) if v)
+    return f'<li{style}{words}><a href="/templates/{t["key"]}/">{t["icon"]}<span>{html.escape(t["name"])}</span></a></li>'
+
+
+ASK = f"{GITHUB_URL}/issues/new?title=Template:%20"
+COUNT = len(TEMPLATES)
+write("templates/index.html", frame(
+    "templates/", f"{COUNT} apps to self-host · Servera Templates",
+    f"Self-host {COUNT} apps on your own server with Servera, each with the databases it needs: " + ", ".join(t["name"] for t in TEMPLATES[:12]) + " and more.",
+    f"""<main class="all">
+<div class="head"><h1>Run <span class="field"><span>what?</span><input type="text" aria-label="Search templates" aria-describedby="say" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></span></h1>
+<p id="say" role="status">{COUNT} apps with the databases they need. <span>Type a name, or what it is for.</span></p></div>
+<ul>{"".join(entry(t) for t in TEMPLATES)}<li class="ask"><a href="{ASK}">{PLUS}<span>Ask for one</span></a></li></ul>
+</main>""", script=False, css=TPL_CSS, js="templates.js", ld=[WEBSITE], markdown="/templates/index.md", og=og_of("templates"), place="Templates"))
+write("templates.js", (SRC / "templates.js").read_text())
+write("templates/index.md", f"""# Servera templates
+
+{COUNT} apps, each with the databases it needs. Start one with `servera add -t <key>`, or press + on a Servera
+dashboard and type its name. Each has a page of its own in Markdown, `/templates/<key>/index.md`.
+
+""" + "\n".join(f"- [{t['name']}]({SITE}/templates/{t['key']}/) (`{t['key']}`, {t['category']}): {t['description']}" for t in TEMPLATES) + "\n")
 
 # --- what crawlers read ------------------------------------------------------------------------
 
-PAGES = {"": changed("www/src", "templates"), "templates/": changed("templates", "docs/guides/new-project.md"),
-         **{f"templates/{t['key']}/": max(t["changed"], changed("docs/guides/new-project.md")) for t in TEMPLATES},
-         "support": changed("www/build.py"), "privacy": changed("www/build.py")}
+GUIDE = changed(SIGN_IN_GUIDE)
+PAGES = {"": changed("www/src/home.html", "www/src/home.js"), "templates/": changed("templates", "www/src/templates.js"),
+         **{f"templates/{t['key']}/": max(t["changed"], GUIDE) for t in TEMPLATES},
+         "support": changed("www/src/support.html"), "privacy": changed("www/src/privacy.html")}
 write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + "".join(f"  <url><loc>{SITE}/{p}</loc><lastmod>{d}</lastmod></url>\n" for p, d in PAGES.items()) + "</urlset>\n")
 
@@ -557,17 +792,17 @@ write("llms.txt", f"""# Servera
 
 > {DESCRIPTION}
 
-Servera is installed on your own Linux servers with one command and is free and open source
-(Apache 2.0). It runs apps from a Git repository, a folder or a Docker image, managed databases,
-domains with TLS, previews for pull requests and {len(TEMPLATES)} one-click templates, across one or
-several servers.
+Servera is installed on your own Linux servers with one line and is free and open source (Apache 2.0). It runs apps
+from a Git repository, a folder, an image or a Compose file, managed databases, buckets, functions and cron jobs, with
+domains, previews of pull requests and backups that are test-restored every week, on one server or several.
 
 ## Start here
 
 - [What Servera is, in Markdown]({SITE}/index.md)
-- [Installation]({DOCS}/guides/installation): one command on Ubuntu 24.04 or 26.04
+- [Installation]({DOCS}/guides/installation): one line on Ubuntu 24.04 or 26.04
 - [AI agents]({DOCS}/guides/agents): the CLI and the MCP server
 - [Starting a project]({DOCS}/guides/new-project): repositories, databases, images and templates
+- [The {COUNT} templates]({SITE}/templates/index.md): apps with the databases they need
 - [Moving from Railway]({DOCS}/guides/import-from-railway)
 
 ## Reference
@@ -577,64 +812,40 @@ several servers.
 - [Changelog]({GITHUB_URL}/blob/main/CHANGELOG.md)
 """)
 
-# --- media and icons ---------------------------------------------------------------------------
+# --- icons --------------------------------------------------------------------------------------
 
-(PUBLIC / "media").mkdir(exist_ok=True)
-# Each recording's poster is the frame that makes its point before it plays: the folder over the
-# dock, and the template's service live on the canvas.
-for name, at in (("mac-folder-drop", "4.2"), ("deploy-template", "18.5")):
-    shutil.copyfile(REPO / f"docs/images/{name}.mp4", PUBLIC / f"media/{name}.mp4")
-    poster = PUBLIC / f"media/{name}.jpg"
-    if shutil.which("ffmpeg") and not poster.exists():
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(PUBLIC / f"media/{name}.mp4"),
-                        "-frames:v", "1", "-q:v", "3", str(poster)], check=True)
 for name in ("favicon.svg", "apple-touch-icon.png", "icon-512.png"):
     shutil.copyfile(REPO / "web/public" / name, PUBLIC / name)
 
-# --- the social preview ------------------------------------------------------------------------
+# --- the social previews -----------------------------------------------------------------------
 
-if "--og" in sys.argv:
+
+def picture(page: str, out: str, css: str) -> None:
+    """The first screen of a page as it stands without its script, by headless Chrome: a window of 960 by
+    504 drawn at 1200 by 630, so that its words are still read at the size a chat shows it."""
     chrome = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-    og = f"""<!doctype html><html><head><style>{CSS}
-body{{width:1200px;height:630px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 96px;
-background:radial-gradient(60% 70% at 30% 20%,rgb(255 255 255/.09),transparent 70%),#000}}
-.ogmark{{width:64px;height:64px;color:var(--fg)}}.ogmark svg{{width:64px;height:64px}}
-h1{{font-size:88px;line-height:1.02;font-weight:600;letter-spacing:-.042em;margin:40px 0 0}}
-p{{margin-top:26px;font-size:28px;color:var(--muted);max-width:40ch;line-height:1.35}}
-.u{{position:absolute;top:84px;right:96px;font:500 22px var(--mono);color:var(--subtle)}}</style></head>
-<body><div class="ogmark">{MARK}</div><h1>Deploy anything.<br>Own every server.</h1>
-<p>The open-source platform for apps, databases and domains on your own servers.</p><div class="u">servera.build</div></body></html>"""
+    text = re.sub(r"<script.*?</script>", "", (PUBLIC / page).read_text(), flags=re.S)
+    text = text.replace("</style>", f"#nav a:not(.brand),footer{{display:none!important}}{css}</style>", 1)
+    (PUBLIC / out).parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
-        page = pathlib.Path(work) / "og.html"
-        page.write_text(og)
-        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                        "--window-size=1200,630", f"--screenshot={PUBLIC / 'og.png'}", f"file://{page}"],
-                       check=True, capture_output=True)
-    print("rendered", PUBLIC / "og.png")
+        source = pathlib.Path(work) / "page.html"
+        source.write_text(text)
+        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1.25",
+                        "--window-size=960,504", f"--screenshot={PUBLIC / out}", source.as_uri()], check=True, capture_output=True)
+    print("rendered", out)
 
-    # One per template: its mark, its name and what it is, as the home's preview draws them.
-    (PUBLIC / "og/templates").mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as work:
-        for t in TEMPLATES:
-            mark_style = f"color:{t['color']}" if t["color"] else "color:var(--fg)"
-            card = f"""<!doctype html><html><head><style>{CSS}
-body{{width:1200px;height:630px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 96px;
-background:radial-gradient(60% 70% at 30% 20%,rgb(255 255 255/.09),transparent 70%),#000}}
-.tile{{width:112px;height:112px;border-radius:28px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--border);box-shadow:inset 0 1px 0 var(--hi)}}
-.tile svg{{width:60px;height:60px}}
-h1{{font-size:76px;line-height:1.02;font-weight:600;letter-spacing:-.04em;margin:44px 0 0}}
-p{{margin-top:22px;font-size:27px;color:var(--muted);max-width:44ch;line-height:1.35}}
-.u{{position:absolute;top:84px;right:96px;display:flex;align-items:center;gap:12px;font:500 22px var(--mono);color:var(--subtle)}}
-.u svg{{width:30px;height:30px;color:var(--fg)}}</style></head>
-<body><div class="tile" style="{mark_style}">{t['icon']}</div><h1>Self-host {html.escape(t['name'])}</h1>
-<p>{html.escape(t['description'])}</p><div class="u">{MARK}servera.build</div></body></html>"""
-            page = pathlib.Path(work) / f"{t['key']}.html"
-            page.write_text(card)
-            png = pathlib.Path(work) / f"{t['key']}.png"
-            subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                            "--window-size=1200,630", f"--screenshot={png}", f"file://{page}"], check=True, capture_output=True)
-            subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", str(png), "--out",
-                            str(PUBLIC / "og/templates" / f"{t['key']}.jpg")], check=True, capture_output=True)
-    print("rendered", len(TEMPLATES), "template previews")
 
-print("built", PUBLIC, f"({len(TEMPLATES)} templates, {VERSION})")
+if rendering("templates"):
+    picture("templates/index.html", "og/templates.png", ".all{height:448px;min-height:0;overflow:hidden}.all .head{padding-top:6px}.all ul{margin-top:24px;font-size:16.5px}.ask{display:none!important}")
+for t in TEMPLATES:
+    if rendering(t["key"]):
+        # A map too tall for the picture runs out of it.
+        css = ".know,.run{display:none}.app .first{height:448px;min-height:0}.app .head{padding-top:6px}.room{min-height:0;margin-block:20px 32px}"
+        if t["tall"]:
+            css += ".room{container-type:inline-size;place-items:start center;overflow:hidden;-webkit-mask:linear-gradient(#000 60%,transparent)}.map{--u:1px}"
+        picture(f"templates/{t['key']}/index.html", f"og/templates/{t['key']}.png", css)
+
+print("built", PUBLIC, f"({COUNT} templates, {VERSION})")
+if UNWRITTEN:
+    print("\nNOT READY TO GO OUT. The home page shows what this repository has no guide for:\n  " + "\n  ".join(UNWRITTEN)
+          + "\nMerge it, or take its line out of WAYS in www/src/home.html (www/README.md, Before it goes out).", file=sys.stderr)

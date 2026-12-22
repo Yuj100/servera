@@ -9,6 +9,7 @@ x-servera:
   category: Productivity
   website: https://joplinapp.org
   license: Joplin Server Personal Use License
+  signIn: { user: admin@localhost, passwordVariable: DEFAULT_ADMIN_PASSWORD }
   icon: { color: "#1071d3" }
 
 services:

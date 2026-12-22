@@ -159,7 +159,7 @@ func bucketCmd() *cobra.Command {
 		return nil
 	}}
 
-	create := &cobra.Command{Use: "create [NAME]", Short: "Create a bucket (one bucket and key per environment)", Args: cobra.MaximumNArgs(1),
+	create := &cobra.Command{Use: "create [NAME]", Short: "Create a bucket (one bucket and key per environment)", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -181,7 +181,7 @@ func bucketCmd() *cobra.Command {
 			return nil
 		}}
 
-	creds := &cobra.Command{Use: "credentials [BUCKET]", Aliases: []string{"creds"}, Short: "Show (or --reset) a bucket's S3 credentials", Args: cobra.MaximumNArgs(1),
+	creds := &cobra.Command{Use: "credentials [BUCKET]", Aliases: []string{"creds"}, Short: "Show (or --reset) a bucket's S3 credentials", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -222,7 +222,7 @@ func bucketCmd() *cobra.Command {
 	creds.Flags().BoolVar(&reset, "reset", false, "Issue a new key and revoke the current one")
 	creds.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 
-	del := &cobra.Command{Use: "delete BUCKET", Aliases: []string{"rm", "remove"}, Short: "Delete a bucket service and its buckets in every environment", Args: cobra.ExactArgs(1),
+	del := &cobra.Command{Use: "delete BUCKET", Aliases: []string{"rm", "remove"}, Short: "Delete a bucket service and its buckets in every environment", Args: which("servera bucket list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -232,14 +232,14 @@ func bucketCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirm(fmt.Sprintf("Delete bucket %s in every environment? Its keys stop working now and its data is removed after 48 hours.", b.Service.Name), yes); err != nil {
+			if err := confirm(fmt.Sprintf("Delete bucket %s in every environment? Its keys stop working now.", b.Service.Name), yes); err != nil {
 				return err
 			}
 			if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+b.Service.ID, map[string]string{"confirmName": b.Service.Name}, nil); err != nil {
 				return err
 			}
 			if !asJSON {
-				fmt.Println(green("✔ Deleted ") + b.Service.Name)
+				fmt.Println("Deleted", b.Service.Name+putBackHint(cmd.Context(), tg.client, b.Service.ID, b.Service.Name))
 			}
 			return nil
 		}}
@@ -319,7 +319,7 @@ func registerBucketTools(s *mcp.Server) {
 		return out, nil
 	}, destructive)
 
-	tool(s, "delete-bucket", "Delete a bucket service in every environment: keys stop working at once, data is removed after 48 hours.", func(ctx context.Context, in bucketIn) (any, error) {
+	tool(s, "delete-bucket", "Delete a bucket service in every environment: its keys stop working at once. It can be put back for a week (put-back-deleted) and gets new keys then.", func(ctx context.Context, in bucketIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err

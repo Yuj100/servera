@@ -10,7 +10,8 @@
     "stopped": { "label": "Stopped", "tone": "neutral" },
     "unknown": { "label": "Cannot reach", "tone": "neutral" }
   },
-  "lastFailed": { "label": "last deploy failed", "tone": "danger" },
+  "lastFailed": { "label": "last deployment failed", "tone": "danger" },
+  "lastHeld": { "label": "last deployment was held back", "tone": "warning" },
   "deployment": {
     "waiting": { "label": "Waiting for Checks", "tone": "warning", "busy": true },
     "moving": { "label": "Moving", "tone": "warning", "busy": true },

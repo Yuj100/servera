@@ -18,11 +18,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // SCIM 2.0 (RFC 7643, 7644; ADR 0073): an identity provider keeps Servera's accounts and groups in
 // step with its directory. Each provider has its own bearer token; what it reaches is its own
-// users and groups, and the accounts of its e-mail domains. An administrator's account is never
+// users and groups, and the accounts of its email domains. An administrator's account is never
 // deactivated through SCIM: that stays a decision made in Servera.
 
 const (
@@ -321,11 +322,11 @@ func (s *Server) scimCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	in := scimInputOf(u)
 	if !strings.Contains(in.email, "@") {
-		scimFail(w, http.StatusBadRequest, "invalidValue", "userName or a primary e-mail is the person's address")
+		scimFail(w, http.StatusBadRequest, "invalidValue", "userName or a primary email is the person's address")
 		return
 	}
 	if !p.reaches(in.email) {
-		scimFail(w, http.StatusForbidden, "", in.email+" is not of this provider's e-mail domains")
+		scimFail(w, http.StatusForbidden, "", in.email+" is not of this provider's email domains")
 		return
 	}
 	ctx := r.Context()
@@ -479,7 +480,7 @@ func (s *Server) scimPatchUser(w http.ResponseWriter, r *http.Request) {
 func (s *Server) scimApply(w http.ResponseWriter, r *http.Request, p SignInProvider, a scimAccount, in scimInput) {
 	ctx := r.Context()
 	if in.name != "" && in.name != a.name {
-		if _, err := s.store.db.Exec(ctx, `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, a.id, truncate(in.name, 100)); err != nil {
+		if _, err := s.store.db.Exec(ctx, `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, a.id, words.Cut(in.name, 100)); err != nil {
 			scimFail(w, http.StatusInternalServerError, "", "the account could not be changed")
 			return
 		}
@@ -910,7 +911,7 @@ func (s *Server) scimServiceProviderConfig(w http.ResponseWriter, r *http.Reques
 		"sort":           map[string]bool{"supported": false},
 		"etag":           map[string]bool{"supported": false},
 		"authenticationSchemes": []map[string]any{{"type": "oauthbearertoken", "name": "Bearer token",
-			"description": "The SCIM token made for this provider in Settings → Sign-in.", "primary": true}},
+			"description": "The SCIM token made for this provider in Settings → People → Sign-In.", "primary": true}},
 	})
 }
 
@@ -968,11 +969,16 @@ func (s *Server) deleteSCIMToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if _, err := s.store.db.Exec(r.Context(), `UPDATE sign_in_providers SET scim_token_hash=NULL WHERE id=$1`, id); err != nil {
+	p, err := s.store.SignInProvider(r.Context(), id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, nil, "signin.scim.token.delete", "settings", nil, map[string]string{"id": id.String()})
+	if _, err := s.store.db.Exec(r.Context(), `UPDATE sign_in_providers SET scim_token_hash=NULL WHERE id=$1`, p.ID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, nil, "signin.scim.token.delete", "settings", nil, map[string]string{"provider": p.Name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

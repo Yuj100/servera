@@ -5,8 +5,7 @@ Project management with issue tracking, Gantt charts, time tracking, wikis and f
 - Category: Developer tools
 - License: GPL-2.0-or-later
 - Website: https://www.redmine.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/redmine
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/redmine/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ admin with REDMINE_ADMIN_PASSWORD. Redmine makes admin with the published passwo
 
 ## Start it
 
-On a Servera installation: New Project → Template → Redmine, or `servera add -t redmine`.
+`servera add -t redmine`, or press + on a Servera dashboard and type Redmine.

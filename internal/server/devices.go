@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Phones paired with an installation (ADR 0075). The dashboard shows a QR code holding the
@@ -103,13 +105,12 @@ func (s *Store) ListDevices(ctx context.Context, userID uuid.UUID) ([]Device, er
 	})
 }
 
-// RevokeDevice removes one of the account's paired phones; its token stops working at once.
-func (s *Store) RevokeDevice(ctx context.Context, userID, id uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `DELETE FROM api_tokens WHERE id=$1 AND user_id=$2 AND kind='device'`, id, userID)
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+// RevokeDevice removes one of the account's paired phones, whose token stops working at once, and
+// returns its name for the log.
+func (s *Store) RevokeDevice(ctx context.Context, userID, id uuid.UUID) (string, error) {
+	var name string
+	err := s.db.QueryRow(ctx, `DELETE FROM api_tokens WHERE id=$1 AND user_id=$2 AND kind='device' RETURNING name`, id, userID).Scan(&name)
+	return name, mapErr(err)
 }
 
 // pairingCode is 160 random bits in lowercase base32: short enough for a QR code a phone reads at
@@ -183,13 +184,13 @@ func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	name := strings.TrimSpace(truncate(in.Name, 80))
+	name := strings.TrimSpace(words.Cut(in.Name, 80))
 	if name == "" {
 		name = "Phone"
 	}
 	tok, hash := newToken(tokenPrefix)
 	userID, deviceID, err := s.store.pairDevice(r.Context(), hashToken(strings.ToLower(strings.TrimSpace(in.Code))), hash, tok[:8],
-		name, strings.TrimSpace(truncate(in.Model, 80)))
+		name, strings.TrimSpace(words.Cut(in.Model, 80)))
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "this pairing code is unknown, expired or already used; show a new one in the dashboard")
 		return
@@ -233,11 +234,12 @@ func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principal(r.Context())
-	if err := s.store.RevokeDevice(r.Context(), p.UserID, id); err != nil {
+	name, err := s.store.RevokeDevice(r.Context(), p.UserID, id)
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, nil, "device.revoke", "device", &id, nil)
+	s.audit(r, nil, "device.revoke", "device", &id, map[string]string{"name": name})
 	go s.forgetPhones(context.Background()) // drop its grant at the relay now, not at the next sweep
 	w.WriteHeader(http.StatusNoContent)
 }

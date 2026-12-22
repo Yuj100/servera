@@ -25,7 +25,7 @@ var auditRoutes = []route{
 type auditLogRequest struct {
 	workspaceParams
 	Before       string    `query:"before" json:"-" description:"The next of the previous page."`
-	Category     string    `query:"category" json:"-" description:"The first part of the actions to keep, such as service, deployment, variables or domain."`
+	Category     string    `query:"category" json:"-" description:"The first part of the actions to keep, such as service, deployment or domain; several with commas between them."`
 	Actor        uuid.UUID `query:"actor" json:"-" description:"Only what this user did."`
 	Installation bool      `query:"installation" json:"-" description:"Add the installation's own entries (its administrator only)."`
 }
@@ -48,16 +48,19 @@ type AuditEntry struct {
 	TargetKind string          `json:"targetKind"`
 	TargetID   *uuid.UUID      `json:"targetId,omitempty"`
 	TargetName string          `json:"targetName,omitempty"`
+	Person     string          `json:"person,omitempty" description:"Whose membership, invitation or account it changed: a name, or an email."`
 	ProjectID  *uuid.UUID      `json:"projectId,omitempty"`
 	Project    string          `json:"project,omitempty"`
 	Data       json.RawMessage `json:"data" description:"What the action recorded: names, settings changed, never secret values."`
 }
 
 type AuditActor struct {
-	ID    *uuid.UUID `json:"id,omitempty"`
-	Kind  string     `json:"kind" description:"user, token (a user's API token), agent or system."`
-	Name  string     `json:"name,omitempty"`
-	Email string     `json:"email,omitempty"`
+	ID   *uuid.UUID `json:"id,omitempty"`
+	Kind string     `json:"kind" description:"session or user (the dashboard), device (a paired app), token (a user's API token) or system."`
+	// Token is the name of the token or the app it was done with: which agent or script it was.
+	Token string `json:"token,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
 	// Avatar is the person's picture, for a user or their token; empty without one (ADR 0084).
 	Avatar string `json:"avatar,omitempty"`
 }
@@ -89,13 +92,16 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 		}
 		actor = &id
 	}
-	category := strings.TrimSpace(q.Get("category"))
-	if strings.ContainsAny(category, "%_\\") || len(category) > 64 {
-		s.fail(w, validationError{errors.New("category is the first part of an action, such as service")})
-		return
+	var categories []string // nil: every action
+	if c := strings.TrimSpace(q.Get("category")); c != "" {
+		if len(c) > 256 {
+			s.fail(w, validationError{errors.New("category is the first part of an action, such as service")})
+			return
+		}
+		categories = strings.Split(c, ",")
 	}
 	installation := q.Get("installation") == "true" && s.isInstanceAdmin(r)
-	entries, err := s.store.AuditEntries(r.Context(), ws, installation, before, category, actor, auditPage+1)
+	entries, err := s.store.AuditEntries(r.Context(), ws, installation, before, categories, actor, auditPage+1)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -143,7 +149,7 @@ func parseAuditCursor(s string) (auditCursor, error) {
 
 // AuditEntries reads a workspace's log (and, with installation, the entries of no workspace),
 // newest first, with the names of what each entry touched.
-func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation bool, before *auditCursor, category string, actor *uuid.UUID, limit int) ([]AuditEntry, error) {
+func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation bool, before *auditCursor, categories []string, actor *uuid.UUID, limit int) ([]AuditEntry, error) {
 	var beforeAt *time.Time
 	var beforeID *uuid.UUID
 	if before != nil {
@@ -151,7 +157,7 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 	}
 	rows, err := s.db.Query(ctx, `SELECT a.id, a.created_at, a.actor_kind, a.actor_id, coalesce(u.name, ''), coalesce(u.email, ''), u.avatar_updated_at,
 			a.action, a.target_kind, a.target_id, a.data,
-			coalesce(sv.name, dsv.name, p.name, e.name, n.name, w.name, ''),
+			coalesce(sv.name, dsv.name, p.name, e.name, n.name, w.name, ''), coalesce(nullif(tu.name, ''), tu.email, i.email, ''),
 			coalesce(sp.id, dp.id, p.id, ep.id), coalesce(sp.name, dp.name, p.name, ep.name, '')
 		FROM audit_log a
 		LEFT JOIN users u ON u.id = a.actor_id
@@ -165,12 +171,15 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		LEFT JOIN projects ep ON ep.id = e.project_id
 		LEFT JOIN nodes n ON a.target_kind = 'node' AND n.id = a.target_id
 		LEFT JOIN workspaces w ON a.target_kind = 'workspace' AND w.id = a.target_id
+		LEFT JOIN users tu ON tu.id = CASE WHEN a.target_kind = 'user' THEN a.target_id
+			WHEN a.action IN ('workspace.member.role', 'workspace.member.remove') THEN (a.data->>'user')::uuid END
+		LEFT JOIN workspace_invites i ON i.id = CASE WHEN a.action = 'workspace.invite.revoke' THEN (a.data->>'invite')::uuid END
 		WHERE (a.workspace_id = $1 OR ($2 AND a.workspace_id IS NULL))
 			AND ($3::timestamptz IS NULL OR (a.created_at, a.id) < ($3, $4))
-			AND ($5 = '' OR a.action = $5 OR a.action LIKE $5 || '.%')
+			AND ($5::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($5::text[]) c WHERE a.action = c OR starts_with(a.action, c || '.')))
 			AND ($6::uuid IS NULL OR a.actor_id = $6)
 		ORDER BY a.created_at DESC, a.id DESC
-		LIMIT $7`, ws, installation, beforeAt, beforeID, category, actor, limit)
+		LIMIT $7`, ws, installation, beforeAt, beforeID, categories, actor, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -181,9 +190,10 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		var data []byte
 		var avatar *time.Time
 		if err := rows.Scan(&e.ID, &e.At, &e.Actor.Kind, &e.Actor.ID, &e.Actor.Name, &e.Actor.Email, &avatar, &e.Action, &e.TargetKind, &e.TargetID,
-			&data, &e.TargetName, &e.ProjectID, &e.Project); err != nil {
+			&data, &e.TargetName, &e.Person, &e.ProjectID, &e.Project); err != nil {
 			return nil, err
 		}
+		e.Actor.Token, data = takeToken(data)
 		if avatar != nil && e.Actor.ID != nil {
 			e.Actor.Avatar = userAvatarURL(*e.Actor.ID, *avatar)
 		}
@@ -194,6 +204,18 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// takeToken splits what byToken added from the rest of an entry's data.
+func takeToken(data []byte) (name string, rest []byte) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(data, &m) != nil || m[byTokenKey] == nil {
+		return "", data
+	}
+	_ = json.Unmarshal(m[byTokenKey], &name)
+	delete(m, byTokenKey)
+	rest, _ = json.Marshal(m)
+	return name, rest
 }
 
 // auditDataName is the name an entry recorded itself, for what has no table to look it up in (a

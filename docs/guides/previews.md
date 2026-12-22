@@ -9,25 +9,26 @@ GitLab (merge requests), Gitea or Forgejo ([Git servers](git-servers.md),
 
 ## Turning them on
 
-Project → Settings → **Previews** → **Preview every pull request**.
+Project → Settings → **Environments** → **Pull request previews**.
 
-Previews need the repository's Git server connected (Settings → Git providers: the GitHub App or
+Previews need the repository's Git server connected (Settings → Sources: the GitHub App or
 `SERVERA_GITHUB_TOKEN`, or a GitLab, Gitea or Forgejo connection given to the project's workspace)
-and a service in the base environment built from one of its repositories. Until both are there the
-page lists them as steps, each with what to do: connect a Git server, or connect one of the
-project's apps to its repository; the switch waits for them. A repository on a server no connection
-reads is named in a warning. When the GitHub App is not installed on a repository's account, the page
-says so with a link to install it.
+and a service in the base environment built from one of its repositories. Until both are there, the
+row says what is missing and **Connect** leads to it; the switch comes after. A repository that no
+connection reads has a row of its own that says so, and so has an account the GitHub App is not
+installed on, with **Install…**.
 
-- **Copy from**: the environment a preview copies, production unless you choose another. A
+**Each preview** opens what they are made from:
+
+- **Copied from**: the environment a preview copies, production unless you choose another. A
   preview gets its services' settings and variables, never its data unless you choose a backup
   for a database (below).
 - **At most**: how many previews run at once (5 by default, up to 20). Each runs every service of
   the project; a pull request over the limit waits and gets a preview when another closes.
 
-The list below shows every open pull request the project sees and what became of it: **Preview**
-(with **Open** to switch to its environment), **Waiting for a Slot**, **From a Fork**, **New Commit**
-or **Dismissed**. **Check Now** looks at the Git servers at once.
+The rows below are the open pull requests the project sees. One with a preview opens it; the others
+say what they wait for (**Waiting for a slot**, a fork's commit to be run) or that their preview
+was deleted. Their ⋯ menus lead to the pull request and delete its preview.
 
 ## Which pull requests
 
@@ -35,32 +36,32 @@ A pull request gets a preview when it is open (drafts too), on a repository a se
 environment builds, and aimed at the branch that service follows (`main` for a service that
 follows `main`).
 
-**A pull request from a fork runs only once a project admin approves it.** A preview runs the pull
+**A pull request from a fork runs only when a project admin runs it.** A preview runs the pull
 request's code with a copy of the base environment's variables (not sealed ones), and anyone can
-open a pull request from a fork. Its row says **From a Fork**; read its changes, then **Run Preview…**
-approves the commit shown, and only that commit
+open a pull request from a fork. Its row says whose fork it is from; **Run…** leads to its changes
+and runs the commit shown, and only that commit
 ([ADR 0059](../adr/0059-approving-pull-requests-from-forks.md)):
 
-- the preview builds exactly the approved commit, and a push to the fork deploys nothing;
-- a newer commit leaves the preview on the approved one, listed as **New Commit**, until
-  **Run New Commit…**; the pull request's comment says so;
-- Deploy in the preview builds the approved commit too.
+- the preview builds exactly the commit you ran, and a push to the fork deploys nothing;
+- a newer commit leaves the preview on that one, and the row says **New commit**, until
+  **Run…** again; the pull request's comment says so;
+- Deploy in the preview builds that commit too.
 
-The branches of the repository itself need no approval: anyone who can push one runs code with
+The branches of the repository itself run by themselves: anyone who can push one runs code with
 those variables before review. If the base environment holds secrets your repository's
 collaborators must not reach, copy from a staging environment instead, or keep previews off.
 
 ## What a preview is
 
 An environment named `pr-<number>` (the dashboard shows the pull request's title and number, with
-a link to it in the top bar), copied from the base environment:
+a link to it in the menu of its name), copied from the base environment:
 
 - the services built from the pull request's repository follow its branch, and each push to it
   deploys, as with any branch;
 - every other service (databases, images, services of other repositories) runs as in the base
   environment;
 - **databases start empty, with new passwords.** Run migrations and seed data as a pre-deploy
-  command (Settings → Deploy), which the preview runs before it starts, or
+  command (Settings → Running), which the preview runs before it starts, or
   [start them from a backup](#starting-databases-from-a-backup);
 - a service with a domain in the base environment gets a generated one,
   `<service>-<project>-pr-42.<apps domain>`; custom domains are not copied;
@@ -74,45 +75,48 @@ request from getting another until it is reopened. Turning previews off deletes 
 
 An empty database says little about a change to a report, a search or a data migration. A project
 admin can choose, for each database of the base environment, a backup that new previews start
-from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087](../adr/0087-seeding-previews-from-a-chosen-backup.md)).
+from: **Each preview** → **Data in** the database
+([ADR 0087](../adr/0087-seeding-previews-from-a-chosen-backup.md)).
 
 - Each database is chosen on its own: Postgres from a backup, Redis empty, for example. Any
   successful logical backup of that database in the base environment can be chosen; take one first
-  from the database's Backups tab if there is none. Redis and Valkey are not offered: Servera
+  in the database's Backups if there is none. Redis and Valkey are not offered: Servera
   cannot restore their backups yet, so their previews start empty.
 - **The backup's data reaches the code of every pull request that gets a preview.** Prefer a backup
   of an environment whose data is anonymized, such as a staging environment kept for it. Pull
-  requests from forks always start empty, approved or not.
+  requests from forks always start empty.
 - A new preview deploys its databases first, restores each chosen backup into its own copy of the
   database (with its new password), and then deploys its apps, so their pre-deploy migrations run
   on top of the restored data. A database gets ten minutes to start and its restore an hour.
 - If a restore fails or runs out of time, the apps deploy anyway and that database stays empty. The
-  preview list and the pull request's comment say which database started from which backup, and
-  why one started empty.
+  list says so under the pull request, and why; its ⋯ menu has the backup each database started
+  from. The pull request's comment says both.
 - A preview is seeded once, when it is made. Pushes to the pull request do not restore again;
   delete the preview's environment and reopen the pull request to start it over.
 - The chosen backup is kept while it is chosen, even past its retention. Choose a newer one to
-  refresh what previews start from. Choosing or removing a backup is in the audit log, and so is
+  refresh what previews start from. Choosing or removing a backup is in the Activity Log, and so is
   what became of each seed.
 - A seeded database starts on the server that holds its backup's file, so the restore reads it
   there. When that server is offline or takes no new services (one behind a router), the
-  database starts elsewhere and the restore uses the backup's off-site copy
-  ([off-site storage](backups.md#off-site-storage)); without one, that database starts empty and
+  database starts on another one and the restore uses the backup's copy elsewhere
+  ([copies elsewhere](backups.md#copies-elsewhere)); without one, that database starts empty and
   the pull request's comment says why.
 
 ## Sleeping
 
 A preview mostly waits for someone to look at it. Its apps with a domain sleep once nobody asked for
-them for **30 minutes** (Project → Settings → Previews → **Sleep after**: 15 minutes, 30 minutes,
-1 hour, 4 hours or Never): their containers stop and their memory is free. The domain stays.
+them for **30 minutes**: their containers stop and their memory is free. The domain stays. Project →
+Settings → Environments → **Each preview** → **Sleep after** changes it: 15 minutes, 30 minutes,
+1 hour, 4 hours or Never.
 
 - The next visit wakes it: the page loads while the app starts, usually in seconds, then the visitor
   lands where they were going (the edge answers `307` to the same address; browsers and most HTTP
-  clients follow it on their own). An app that takes longer than 90 seconds gets a page that reloads.
+  clients follow it on their own). A browser that waits longer than two seconds shows **Waking Up**
+  meanwhile; other clients wait up to 90 seconds.
 - **Wake Up** on the service's Overview, or a new deployment, wakes it too.
 - Databases, workers and cron jobs never sleep: nothing reaches them through a domain to wake them.
   Calls from another service over the private network do not wake a sleeping app either.
-- The canvas shows a sleeping app as **Asleep**.
+- The map shows a sleeping app as **Asleep**.
 
 See [ADR 0066](../adr/0066-sleeping-previews.md).
 
@@ -122,11 +126,13 @@ Every deployment reports a commit status, `servera/<service> (pr-42)`, on the pu
 commit; a preview's **Details** link opens the service's preview domain.
 
 With the GitHub App's **Pull requests: write** permission, Servera also keeps one comment on the
-pull request listing each service with its link and status, updated as they deploy. Apps created
-before previews ask for **Pull requests: read** only: add the permission on GitHub (the app's
-settings → Permissions & events → Pull requests: Read and write) and accept it on the
-installation. Without it, the commit statuses carry the links. The comment and the statuses need an
-installation GitHub can reach (`https://`), since their links must open.
+pull request listing each service with its link and status, updated as they deploy, and says when a
+page is broken that worked in the version before, or that a preview was held back because everybody
+could read a secret in it ([the first visitor](first-visitor.md#previews)). Apps created before
+previews ask for **Pull requests: read** only: add the permission on GitHub (the app's settings →
+Permissions & events → Pull requests: Read and write) and accept it on the installation. Without it,
+the commit statuses carry the links. The comment and the statuses need an installation GitHub can
+reach (`https://`), since their links must open.
 
 On GitLab the comment is a note on the merge request, on Gitea and Forgejo a comment on the pull
 request, written with the connection's token. It is written when the installation is reachable

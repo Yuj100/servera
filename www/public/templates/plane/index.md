@@ -5,8 +5,7 @@ Project management for teams, with work items, cycles, modules, pages and views,
 - Category: Productivity
 - License: AGPL-3.0
 - Website: https://plane.so
-- Template: https://github.com/servera-build/servera/tree/main/templates/plane
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/plane/compose.yaml
 
 ## What it creates
 
@@ -24,4 +23,4 @@ admin@example.com (PLANE_ADMIN_EMAIL) with PLANE_ADMIN_PASSWORD, at /god-mode fo
 
 ## Start it
 
-On a Servera installation: New Project → Template → Plane, or `servera add -t plane`.
+`servera add -t plane`, or press + on a Servera dashboard and type Plane.

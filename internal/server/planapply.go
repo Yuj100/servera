@@ -133,14 +133,14 @@ func (s *Server) applyPlan(w http.ResponseWriter, r *http.Request) {
 	job := &planJob{s: s, id: id, plan: &pl.Plan, src: pl.Source, in: in, by: who.UserID}
 	if in.Update {
 		if pl.Source.Update == nil {
-			writeError(w, http.StatusConflict, "none of its apps are in this project")
+			writeError(w, http.StatusConflict, "this project has none of its apps")
 			return
 		}
 		job.update = pl.Source.Update
 		in.ProjectID, in.EnvironmentID = &job.update.ProjectID, &job.update.EnvironmentID
 	}
 	if job.project, job.env, job.workspace, err = s.planTarget(r, in.ProjectID, in.EnvironmentID, in.WorkspaceID); err != nil {
-		s.failPlan(w, r, err)
+		s.refusePlan(w, r, err)
 		return
 	}
 	if in.NodeID != nil {

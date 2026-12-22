@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/netguard"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Telegram has no webhook URL to paste: a bot posts to a chat by its ID. Finding that ID is where
@@ -75,10 +76,7 @@ func (s *Server) telegramCall(ctx context.Context, token, method string, in, out
 		} `json:"parameters"`
 	}
 	if json.Unmarshal(raw, &r) != nil || !r.OK || resp.StatusCode != http.StatusOK {
-		short := strings.TrimSpace(string(raw))
-		if len(short) > 300 {
-			short = short[:300]
-		}
+		short := words.Cut(strings.TrimSpace(string(raw)), 300)
 		return &errTelegram{Status: resp.Status, Code: resp.StatusCode, Description: r.Description, MigrateTo: r.Parameters.MigrateTo, raw: short}
 	}
 	if out != nil {
@@ -91,7 +89,7 @@ func (s *Server) telegramCall(ctx context.Context, token, method string, in, out
 // ID: Telegram says which, so the message is sent there and a saved channel keeps the new ID.
 func (s *Server) sendTelegram(ctx context.Context, c *NotificationChannel, text string) error {
 	msg := func() error {
-		return s.telegramCall(ctx, c.cfg.BotToken, "sendMessage", map[string]any{"chat_id": c.cfg.ChatID, "text": truncate(text, 4000), "disable_web_page_preview": true}, nil)
+		return s.telegramCall(ctx, c.cfg.BotToken, "sendMessage", map[string]any{"chat_id": c.cfg.ChatID, "text": words.Cut(text, 4000), "disable_web_page_preview": true}, nil)
 	}
 	err := msg()
 	var te *errTelegram

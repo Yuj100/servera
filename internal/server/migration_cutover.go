@@ -66,11 +66,11 @@ func (s *Server) cutoverPlan(ctx context.Context, m *Migration, env *MigrationEn
 	case env.switching() && env.Cutover.State == "switched":
 		p.Blocker = "This environment already moved. Move Back first to switch again."
 	case env.switching():
-		p.Blocker = "A cutover or Move Back is running."
+		p.Blocker = "A switch or Move Back is running."
 	}
 	for _, c := range env.Copies {
 		if c.State == "running" {
-			p.Blocker = "A copy of " + names[c.ServiceID] + " is running; switch once it is done."
+			p.Blocker = names[c.ServiceID] + " is being copied: switch once that is done."
 		}
 	}
 	ds, err := s.store.EnvironmentDomains(ctx, env.EnvironmentID)
@@ -131,7 +131,7 @@ type cutoverRequest struct {
 	Token string `json:"token,omitempty"`
 }
 
-var errPlanChanged = errors.New("the records in Cloudflare changed since you reviewed them; review the cutover again")
+var errPlanChanged = errors.New("the records in Cloudflare changed since you saw them: look again before you switch")
 
 // startCutover checks the request against a fresh plan, records the cutover and runs it in the
 // background.
@@ -156,8 +156,40 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 	if token == "" && (in.Pause || len(plan.Databases) > 0) {
 		return nil, validationError{errors.New("the Railway token is needed to pause the apps and copy the data: paste it again")}
 	}
+	co, err := newCutover(plan, env.Cutover, in)
+	if err != nil {
+		return nil, err
+	}
+	m, err = s.store.UpdateMigration(ctx, m.ProjectID, func(m *Migration) error {
+		e := m.env(envID)
+		if e.switching() {
+			return conflictError{errors.New("a switch is already running")}
+		}
+		e.Cutover = co
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	go s.runCutover(uid, m, envID, token)
+	return m, nil
+}
+
+// newCutover is the cutover a reviewed plan becomes, its steps in order. What an earlier one that
+// failed could not put back (domains still here, apps still paused) stays part of it, so that Move
+// Back can still do so.
+func newCutover(plan *CutoverPlan, earlier *Cutover, in cutoverRequest) (*Cutover, error) {
 	co := &Cutover{State: "running", Pause: in.Pause && len(plan.Apps) > 0, StartedAt: time.Now().UTC(), Steps: []CutoverStep{},
 		Domains: []CutoverDomain{}, Stopped: []string{}}
+	switched := map[uuid.UUID]CutoverDomain{}
+	if earlier != nil && earlier.State == "failed" {
+		co.Stopped = append(co.Stopped, earlier.Stopped...)
+		for _, d := range earlier.Domains {
+			if d.Switched {
+				switched[d.DomainID] = d
+			}
+		}
+	}
 	cloudflare, proxy := false, false
 	for _, d := range plan.Domains {
 		switch d.Mode {
@@ -169,6 +201,11 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 			co.Domains = append(co.Domains, CutoverDomain{DomainID: d.DomainID, Hostname: d.Hostname, Mode: "cloudflare", Proxy: d.Proxy})
 		case "manual":
 			co.Domains = append(co.Domains, CutoverDomain{DomainID: d.DomainID, Hostname: d.Hostname, Mode: "manual"})
+		case "here":
+			if before, ok := switched[d.DomainID]; ok {
+				cloudflare, proxy = true, proxy || before.Proxy
+				co.Domains = append(co.Domains, before)
+			}
 		}
 	}
 	step := func(id, title string) {
@@ -185,21 +222,9 @@ func (s *Server) startCutover(ctx context.Context, uid uuid.UUID, m *Migration, 
 		step("certificate", "Wait for the certificates")
 	}
 	if proxy {
-		step("proxy", "Turn Cloudflare's proxy back on")
+		step("proxy", "Turn Cloudflare’s proxy back on")
 	}
-	m, err = s.store.UpdateMigration(ctx, m.ProjectID, func(m *Migration) error {
-		e := m.env(envID)
-		if e.switching() {
-			return conflictError{errors.New("a cutover is already running")}
-		}
-		e.Cutover = co
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	go s.runCutover(uid, m, envID, token)
-	return m, nil
+	return co, nil
 }
 
 // cutoverJob is one cutover or Move Back as it runs: it records each step with the move.
@@ -219,7 +244,7 @@ func (j *cutoverJob) update(fn func(co *Cutover)) {
 		return nil
 	})
 	if err != nil {
-		j.s.log.Warn("migration: record the cutover", "project", j.projectID, "err", err)
+		j.s.log.Warn("migration: record the switch", "project", j.projectID, "err", err)
 	}
 }
 
@@ -263,7 +288,7 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 
 	// fail puts back what was done and records why it stopped.
 	fail := func(stepID string, err error) {
-		j.step(stepID, "failed", err.Error())
+		j.step(stepID, "failed", upperFirst(err.Error())+".")
 		reverted, _ := j.revert(ctx)
 		j.update(func(co *Cutover) {
 			now := time.Now().UTC()
@@ -316,7 +341,7 @@ func (s *Server) runCutover(uid uuid.UUID, m *Migration, envID uuid.UUID, token 
 		j.step("proxy", "running", "")
 		if err := j.proxyOn(ctx); err != nil {
 			// Not worth moving back for: the domains work, without Cloudflare's proxy.
-			j.step("proxy", "failed", err.Error()+". The domains work; turn the proxy on from each one's settings.")
+			j.step("proxy", "failed", upperFirst(err.Error())+".")
 		} else {
 			j.step("proxy", "done", "")
 		}
@@ -348,14 +373,14 @@ func (j *cutoverJob) pause(ctx context.Context, env MigrationEnv) (int, error) {
 		}
 		ids, err := j.c.activeDeployments(ctx, env.RailwayID, ms.RailwayID)
 		if err != nil {
-			return n, fmt.Errorf("read %s on Railway: %w", ms.Name, err)
+			return n, fmt.Errorf("could not read %s on Railway: %w", ms.Name, err)
 		}
 		if len(ids) > 0 {
 			n++
 		}
 		for _, id := range ids {
 			if err := j.c.stopDeployment(ctx, id); err != nil {
-				return n, fmt.Errorf("stop %s on Railway: %w", ms.Name, err)
+				return n, fmt.Errorf("could not stop %s on Railway: %w", ms.Name, err)
 			}
 			j.update(func(co *Cutover) { co.Stopped = append(co.Stopped, id) })
 		}
@@ -402,19 +427,19 @@ func (j *cutoverJob) switchDomains(ctx context.Context) error {
 		}
 		d, err := j.s.store.GetDomain(ctx, cd.DomainID)
 		if err != nil {
-			return fmt.Errorf("%s: %w", cd.Hostname, err)
+			return fmt.Errorf("could not point %s here: %w", cd.Hostname, err)
 		}
 		x, err := j.s.cloudflareDomainFor(ctx, d)
 		if err != nil {
-			return fmt.Errorf("%s: %w", cd.Hostname, err)
+			return fmt.Errorf("could not point %s here: %w", cd.Hostname, err)
 		}
 		p, err := x.plan(ctx)
 		if err != nil {
-			return fmt.Errorf("%s: %w", cd.Hostname, err)
+			return fmt.Errorf("could not point %s here: %w", cd.Hostname, err)
 		}
 		if !p.Done {
 			if err := j.s.applyDomainPlan(ctx, &x, p); err != nil {
-				return fmt.Errorf("%s: %w", cd.Hostname, err)
+				return fmt.Errorf("could not point %s here: %w", cd.Hostname, err)
 			}
 			j.audit("domain.cloudflare.apply", map[string]any{"hostname": cd.Hostname, "changes": p.Changes})
 		}
@@ -457,7 +482,7 @@ func (j *cutoverJob) waitLive(ctx context.Context) error {
 		}
 		j.step("certificate", "running", "Waiting for "+strings.Join(waiting, ", ")+".")
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s did not get a certificate within %s", strings.Join(waiting, ", "), certificateWait)
+			return fmt.Errorf("no certificate for %s within %s", strings.Join(waiting, ", "), plural(int(certificateWait.Minutes()), "minute"))
 		}
 		select {
 		case <-ctx.Done():
@@ -467,31 +492,39 @@ func (j *cutoverJob) waitLive(ctx context.Context) error {
 	}
 }
 
+// proxyOn turns Cloudflare's proxy back on where it was. A domain that refuses does not keep the
+// others from it.
 func (j *cutoverJob) proxyOn(ctx context.Context) error {
 	_, e, err := j.current()
 	if err != nil {
 		return err
 	}
+	var off []string
+	var reason error
 	for _, cd := range e.Cutover.Domains {
 		if !cd.Proxy || !cd.Switched {
 			continue
 		}
-		d, err := j.s.store.GetDomain(ctx, cd.DomainID)
-		if err != nil {
-			return err
-		}
-		x, err := j.s.cloudflareDomainFor(ctx, d)
-		if err != nil {
-			return err
-		}
-		if x.d.Cloudflare == nil {
-			continue
-		}
-		if err := j.s.setDomainProxy(ctx, &x, true); err != nil {
-			return fmt.Errorf("%s: %w", cd.Hostname, err)
+		if err := j.proxyDomain(ctx, cd.DomainID); err != nil {
+			off, reason = append(off, cd.Hostname), err
 		}
 	}
+	if len(off) > 0 {
+		return fmt.Errorf("could not turn Cloudflare’s proxy on for %s: %w", strings.Join(off, ", "), reason)
+	}
 	return nil
+}
+
+func (j *cutoverJob) proxyDomain(ctx context.Context, id uuid.UUID) error {
+	d, err := j.s.store.GetDomain(ctx, id)
+	if err != nil {
+		return err
+	}
+	x, err := j.s.cloudflareDomainFor(ctx, d)
+	if err != nil || x.d.Cloudflare == nil {
+		return err
+	}
+	return j.s.setDomainProxy(ctx, &x, true)
 }
 
 // revert puts DNS back for the switched domains and starts the stopped Railway apps again. It
@@ -642,7 +675,7 @@ func (s *Server) recoverMigrations(ctx context.Context) {
 				for k := range e.Copies {
 					if e.Copies[k].State == "running" {
 						e.Copies[k].State, e.Copies[k].FinishedAt = "failed", &now
-						e.Copies[k].Error = "Interrupted by a restart of Servera; copy again."
+						e.Copies[k].Error = "Interrupted by a restart of Servera"
 					}
 				}
 				if co := e.Cutover; co != nil && (co.State == "running" || co.State == "moving-back") {

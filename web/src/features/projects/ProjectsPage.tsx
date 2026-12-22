@@ -1,57 +1,59 @@
 import { Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type PointerEvent } from 'react'
 import { Page } from '@/components/Page'
 import { ProjectLogo } from '@/components/ProjectLogo'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { FirstApp } from '@/features/add/FirstApp'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { ProjectMap } from '@/features/project/ProjectMap'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useToggleFavorite } from '@/lib/favorites'
+import { pressedKey } from '@/lib/focus'
+import { heldOrder } from '@/lib/projectOrder'
 import { useProjects } from '@/lib/queries'
-import { lastStage, stageStyle } from '@/lib/stage'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
+import { lastStage, leftProject, stageStyle } from '@/lib/stage'
 import type { ProjectListItem } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useWorkspace } from '@/lib/workspace'
-import { ImportRailwayDialog } from './ImportRailwayDialog'
 import { projectNote, type ProjectNote } from './projectNote'
-
-/** The latest thing that happened in a project: its newest deployment, else its last edit. */
-function lastActivity(p: ProjectListItem): number {
-  const at = (p.preview ?? []).reduce((m, s) => Math.max(m, s.at ? new Date(s.at).getTime() : 0), 0)
-  return Math.max(at, new Date(p.updatedAt).getTime())
-}
-
-/** Favorites first, then what was worked on last. */
-const byUse = (a: ProjectListItem, b: ProjectListItem) => Number(b.favorite) - Number(a.favorite) || lastActivity(b) - lastActivity(a)
 
 /** Projects (experience.md, "Projects"): each as its map, seen from afar, and its name. */
 export function ProjectsPage() {
   const projects = useProjects()
-  // Links from guides and older versions open the import with #import.
-  const [importOpen, setImportOpen] = useState(() => window.location.hash === '#import')
   const { current } = useWorkspace()
 
-  useEffect(() => {
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
-  }, [])
-
+  const failure = useFailure(projects)
+  const all = useHeld(projects)
   // The current workspace's projects (ADR 0042); Search and the state cover every workspace.
-  const list = useMemo(() => (projects.data ?? []).filter((p) => !current || p.workspaceId === current.id).sort(byUse), [projects.data, current])
+  const list = useMemo(() => all.filter((p) => !current || p.workspaceId === current.id), [all, current])
+  const before = useRowsLastTime('projects', projects.data && list.length, 6)
+  const known = !!projects.data
+  // Coming back from a project, the keys go on from its card.
+  useEffect(() => {
+    const at = document.activeElement
+    const from = known && (!at || at === document.body) && leftProject()
+    if (from) document.querySelector<HTMLElement>(`[data-project="${CSS.escape(from)}"]`)?.focus({ focusVisible: pressedKey() })
+  }, [known])
 
   return (
     <Page width="wide">
       <h1 className="sr-only">Projects</h1>
-      {projects.isPending ? (
-        <div className={grid(6)} role="status" aria-label="Loading projects">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="aspect-[1.7] rounded-card" />
+      {failure ? (
+        <PageError className="min-h-[60dvh]" title="The projects could not be read" error={failure} onRetry={projects.refetch} />
+      ) : !known ? (
+        <div className={cn(grid(before), 'animate-appear')} role="status" aria-label="Loading projects">
+          {Array.from({ length: before }, (_, i) => (
+            <div key={i}>
+              <Skeleton className="aspect-[1.7] rounded-card" />
+              <div className="flex h-11 items-center px-1 pt-1.5">
+                <Skeleton className="h-3 w-28 max-w-1/2" />
+              </div>
+            </div>
           ))}
         </div>
-      ) : projects.isError ? (
-        <ErrorState message={errorMessage(projects.error)} onRetry={() => void projects.refetch()} />
       ) : list.length === 0 ? (
         <FirstApp
           // A new workspace of someone with projects elsewhere is not their first app.
@@ -67,10 +69,20 @@ export function ProjectsPage() {
           ))}
         </ul>
       )}
-      <RecentlyDeletedLink className="mt-10 flex justify-center" />
-      <ImportRailwayDialog open={importOpen} onOpenChange={setImportOpen} />
+      {known && <RecentlyDeletedLink className="mt-10 flex justify-center" />}
     </Page>
   )
+}
+
+/**
+ * The projects in the order they had when the page opened. What the first answer brings that was not
+ * known before stands in front, as the newest does; what appears later comes last.
+ */
+function useHeld({ data, isFetchedAfterMount }: ReturnType<typeof useProjects>): ProjectListItem[] {
+  const [held, setHeld] = useState<{ ids: string[]; settled: boolean }>({ ids: [], settled: false })
+  const all = useMemo(() => heldOrder(data ?? [], held.ids, !held.settled), [data, held])
+  if (data && (held.settled !== isFetchedAfterMount || all.some((p) => !held.ids.includes(p.id)))) setHeld({ ids: all.map((p) => p.id), settled: isFetchedAfterMount })
+  return all
 }
 
 /** One or two stand in the middle; many stand closer, so that they are still seen at once. */
@@ -87,16 +99,22 @@ const MANY = 12
 
 // ---- pieces -----------------------------------------------------------------------------------
 
+/** A name that is cut, and what a word leaves out, are said when the pointer rests on the card. */
+function sayWhole(e: PointerEvent<HTMLElement>, name: string, note: ProjectNote) {
+  const h2 = e.currentTarget.querySelector('h2')!
+  e.currentTarget.querySelector('a')!.title = [h2.scrollWidth > h2.clientWidth && name, note.text && note.whole].filter(Boolean).join(' · ')
+}
+
 /**
  * A project as its map shows it, from afar: opening it comes closer to the same picture. Under it the
- * name and its dot, and words only when there is something to say.
+ * name and its dot, and a word only when there is something to say.
  */
 function ProjectCard({ project: p }: { project: ProjectListItem }) {
   const note = projectNote(p)
   return (
-    <article className="project-card group relative">
+    <article className="project-card group relative" onPointerEnter={(e) => sayWhole(e, p.name, note)}>
       {/* The whole card opens the project; the star and the services sit above this link. */}
-      <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} aria-label={[p.name, note.text ?? note.label].join(', ')} className="absolute inset-0 z-[1] rounded-card" />
+      <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} data-project={p.id} aria-label={`${p.name}, ${note.whole}`} className="absolute inset-0 z-[1] rounded-card" />
       <div
         data-stage={p.id}
         style={stageStyle(lastStage() === p.id)}
@@ -108,24 +126,25 @@ function ProjectCard({ project: p }: { project: ProjectListItem }) {
         {p.logo && <ProjectLogo logo={p.logo} />}
         <h2 className="min-w-0 truncate text-lead font-semibold tracking-[-0.01em]">{p.name}</h2>
         <StarButton project={p} />
-        <Note note={note} className="ml-auto" />
+        <Note note={note} />
       </div>
     </article>
   )
 }
 
-/** The dot that says how a project is, and before it, where there is room, what is wrong or under way. */
-function Note({ note, className }: { note: ProjectNote; className?: string }) {
+/** The dot that says how a project is, and before it what is wrong or under way: the name takes its room first. */
+function Note({ note }: { note: ProjectNote }) {
   return (
-    <span className={cn('flex shrink-0 items-center gap-2 text-caption', className)}>
-      {note.text && <span className={cn('max-sm:hidden', note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted')}>{note.text}</span>}
-      <span
-        role={note.text ? undefined : 'img'}
-        aria-label={note.text ? undefined : note.label}
-        title={note.text ? undefined : note.label}
-        className={cn('size-2 rounded-full', dot[note.tone], note.busy && 'animate-pulse-dot')}
-      />
-    </span>
+    <>
+      {/* One line high: a word that does not fit beside the name falls under it, out of sight. */}
+      {note.text && (
+        <span aria-hidden className="-mr-0.5 ml-auto flex h-5 min-w-0 shrink-[9999] flex-wrap justify-end overflow-hidden text-caption leading-5 whitespace-nowrap">
+          <span className="h-5 w-0" />
+          <span className={note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted'}>{note.text}</span>
+        </span>
+      )}
+      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', !note.text && 'ml-auto', dot[note.tone], note.busy && 'animate-pulse-dot')} />
+    </>
   )
 }
 
@@ -142,7 +161,8 @@ function StarButton({ project: p }: { project: ProjectListItem }) {
       onClick={() => toggle(p)}
       className={cn(
         'pointer-events-auto relative z-10 -ml-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-[opacity,color] hover:text-fg',
-        p.favorite ? 'text-fg' : 'text-fg-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden',
+        // Until it is there it takes no room from the name.
+        p.favorite ? 'text-fg' : '-mr-[34px] bg-bg text-fg-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden',
       )}
     >
       <Star className={cn('size-3.5', p.favorite && 'fill-current')} />

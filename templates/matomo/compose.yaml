@@ -8,6 +8,7 @@ x-servera:
   category: Analytics
   website: https://matomo.org
   license: GPL-3.0-or-later
+  signIn: { userVariable: MATOMO_ADMIN_USER, passwordVariable: MATOMO_ADMIN_PASSWORD }
   icon: { color: "#3152a0" }
 
 services:

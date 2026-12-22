@@ -1,4 +1,4 @@
-# Upgrading Servera
+# Updates
 
 Servera releases are versioned container images (`ghcr.io/servera-build/servera-server` and
 `servera-agent`, `linux/amd64` and `linux/arm64`, signed with cosign) built by the release workflow
@@ -7,20 +7,27 @@ directly to the newest one ([ADR 0021](../adr/0021-upgrade-compatibility.md)).
 
 ## Is there a new version?
 
-**Settings → Updates** opens with where the installation stands: up to date (and when it was
-last checked, with **Check Now**), a newer release available (with **Upgrade**), an upgrade running,
-or the last one failed (with **Try Again**). Below are the notes of every release an upgrade brings
-(newest first), or, when up to date, the notes of the version you run; then every server with its
-agent's version, how the last upgrade went (with its log), and the command that does the same from a
-terminal. The Settings tab shows a dot when a newer release exists.
+**Settings → Updates** says where the installation stands in one line: up to date, a newer version is
+available, an update is running, or the last one failed. With a newer version, what is new in it is
+below: first what has to be done or known before upgrading, when there is something, then one line for
+each change that opens for the rest. When everything is current, the page has the version and nothing
+else. When GitHub cannot be asked, it says so instead of calling an old answer current.
 
-Administrators also see it at the top of **Projects**, with the release's headlines and **Update**.
-**Not now** puts it aside until the next release. It cannot be put aside when the installation is two
-releases behind or more, or when a release fixes a security issue. After an upgrade, Projects says
-so once, with **What's New**
-([ADR 0069](../adr/0069-update-notice-and-release-notes.md)). An installation on a final release is offered final releases; one on a release
-candidate is offered the next candidate too. The control plane asks GitHub every hour, and keeps what it found across restarts (a plain request that reveals only that an installation of your version
-exists). Turn it off with `SERVERA_UPDATE_CHECK=off` in `/opt/servera/.env`.
+The **⋯** beside it holds the rest: **What’s New** (the notes of the version you run), **Check Now**,
+**Update from a Terminal…** (the commands that do the same) and **Last Update…** (when, from which
+version, how long it took, and its log). Servers that were left behind are named with their version, and
+**Update Servers** takes them along.
+
+Administrators also see it in [the list of what needs them](needs.md): as something worth doing, which
+**Not Now** puts aside, or as something that waits and cannot be put aside, when a release fixes a security
+issue or the installation is two releases behind
+([ADR 0069](../adr/0069-update-notice-and-release-notes.md)). After an upgrade, Settings → Updates greets
+you once with what is new.
+
+An installation on a final release is offered final releases; one on a release candidate is offered the
+next candidate too. The control plane asks GitHub every hour, and keeps what it found across restarts (a
+plain request that reveals only that an installation of your version exists). Turn it off with
+`SERVERA_UPDATE_CHECK=off` in `/opt/servera/.env`.
 
 On the server:
 
@@ -30,34 +37,56 @@ sudo /opt/servera/upgrade.sh --check
 
 ## Upgrade from the dashboard
 
-**Settings → Updates → Upgrade** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
+**Settings → Updates → Update** ([ADR 0022](../adr/0022-one-click-upgrades.md)): confirm with your
 password (and a current code, with two-step sign-in on), and Servera upgrades itself the way the command below does, backup and automatic
 rollback included.
 
 - The button starts the **upgrader** on the control plane's server: a one-off container of the new
   release's agent image (`servera-upgrader`) that runs that release's `upgrade.sh`. It is neither
   the control plane nor the agent, so it keeps going while both restart.
+- While they do (a few seconds), a page your browser has not loaded yet says **Cannot Reach Servera**,
+  and opens by itself when it is back.
 - The images are the release's own, by digest: its `images.txt`, published with the release by the
   workflow that verified their signatures. The API takes only the newest release's version, never
   an image name, and only from an owner's dashboard session or paired app, with the password.
-- The page shows one list of steps: downloading, backing up, restarting Servera, then the other
-  servers. While Servera restarts (a few seconds) the page waits for it without errors, and your
-  session stays: it is kept in Servera's database. Once the new version answers, the page loads
-  that version's dashboard, which shows how it ended: **Servera is on vX** with the versions, the
-  servers and how long it took, or **Went back to vY** with the reason and the log. You can close
-  the page meanwhile; Projects says how it ended, and the result is kept in
+- The page shows the steps as they happen: **Download**, **Back up**, **Restart**, then **Other
+  servers**, with the upgrader's log below. While Servera restarts (a few seconds) the page waits for
+  it without errors, and your session stays: it is kept in Servera's database. Once the new version
+  answers, the page loads that version's dashboard, which shows how it ended: **Servera is on X** with
+  what is new, or **The update to X failed** with the reason, the log and **Try Again**. You can leave
+  the page meanwhile; the list of what needs you says so when it failed, and the result is kept in
   `/var/lib/servera/upgrade/status.json`, the log beside it.
 - **One upgrade carries every server** ([ADR 0070](../adr/0070-one-click-upgrade-of-every-server.md)):
   once Servera runs the new version, it upgrades each other server's agent the same way, one at a
-  time, stopping at the first that does not come back. The page shows them; it does not have to
-  stay open. **Upgrade Servers** in the Servers section does the same for servers left behind.
+  time, stopping at the first that does not come back. The page does not have to stay open.
   A server that cannot reach the registry for a moment (a laptop just woken or on another network)
-  keeps trying for about a minute and a half before it gives up; asleep or offline, it is left
-  behind with the reason, and Upgrade Servers takes it on once it is back.
-- A deploy running at the time is restarted: the page says so first.
+  keeps trying for about a minute and a half before it gives up. One that is asleep or offline is
+  passed over and listed as running an older version; **Update Servers** takes it on once it is back.
+- A deploy running at the time starts over: the question before the upgrade says so. A backup, a
+  restore, a rebuild or a move would be broken off instead, so the update does not start while one
+  runs, and says which it is.
 
 The button needs a release that publishes `images.txt` (from v0.1.0-rc.5 on) and an agent that can
-start the upgrader: an installation older than that upgrades with the command once.
+start the upgrader. Where it cannot, the page says why and shows the command instead of the button: an
+installation older than that upgrades with the command once.
+
+## Let Servera update itself
+
+**Settings → Updates → Update automatically** ([ADR 0104](../adr/0104-servera-updates-itself-in-a-window.md)):
+choose the days and hours, in UTC, and confirm with your password. It is off until you turn it on.
+
+- In those hours Servera installs the newest release **of the series it runs**: 0.4.3 on 0.4.2. A new
+  series (0.5.0) always waits for you.
+- It is the same upgrade as the button's: a backup first, back by itself when the new version does not
+  start, then the other servers one at a time. It waits while a deploy, a backup, a restore, a rebuild or a
+  move runs.
+- A release whose **Upgrade notes** ask something of you is left to you, and the row says so.
+- Each release is tried once. One that failed is in the list of what needs you in the morning, and in
+  Settings → Updates with the reason; the next release of the series gets its own try.
+- The row says what it takes next and when, such as "0.4.3, Sunday 02:00 UTC".
+
+The switch turns it off at once. **Update window**, below it, changes the days and hours. The activity log has every change of it and every
+upgrade it made.
 
 ## Upgrade the control-plane server from the terminal
 
@@ -102,22 +131,22 @@ Running the installer again (`install.sh --version …`) does the same.
 **From the 0.1.0 release candidates**, run the installer again instead of `upgrade.sh`: their
 upgrade script cannot take over the new stack definition.
 
-## Upgrade worker nodes
+## Upgrade the other servers
 
-On each additional node, after the control plane:
+On each additional server, after the control plane's:
 
 ```bash
 sudo /opt/servera/upgrade.sh --agent-only
 ```
 
-The agent and the node's stack definition are switched; the agent must reconnect within 3 minutes,
+The agent and the server's stack definition are switched; the agent must reconnect within 3 minutes,
 otherwise the previous ones come back. Agents of the previous version keep working with the new
-control plane, so nodes can be upgraded one at a time.
+control plane, so servers can be upgraded one at a time.
 
 **An installation built from source** (`--build`) has no images in a registry: each server builds
 its own, Servera's PostgreSQL images included, tagged with the version it was built from. Upgrade
 every server, the control plane's first, by running the installer again on each with `--build` and
-the same `--ref` (a worker node with its `--join` and `--node-token`). Give a full commit hash rather
+the same `--ref` (an additional server with its `--join` and `--node-token`). Give a full commit hash rather
 than a branch: a branch that moves while the servers build gives them different versions. Until a server is rebuilt, new
 databases cannot be placed on it: it does not have the new version's PostgreSQL images, and
 Servera's own images are never pulled from a public registry.
@@ -156,13 +185,14 @@ The installer does this automatically when `cosign` is installed.
    schema, tests the hand-over to a newer upgrade script, an edge restart (the app may go at most
    3 s without an answer, measured from request to request), an edge recreated outside an
    upgrade, and a rollback.
-3. **Regression**: `scripts/regression.sh` on the dev stack with node 2 and node 3 runs every
+3. **Regression**: `scripts/regression.sh` on the dev stack with a second and a third server runs every
    end-to-end test the release needs, each in the conditions it was written for (two-server tests
-   with node 3 out of placement, takeover with all three, a pause for the sign-in limit), and prints
+   with the third out of placement, takeover with all three, a pause for the sign-in limit), and prints
    one summary. The templates run in CI (`templates.yml`, every night and by hand).
 4. **Release notes**: rename `## Unreleased` in `CHANGELOG.md` to the version and date, with
-   **Upgrade notes** when anyone has to do something. A final release without its section is
-   refused; the section becomes the GitHub release notes and the text in Settings → Updates.
+   **Upgrade notes** when anyone has to do something: an installation that updates itself then leaves
+   the release to a person. A final release without its section is refused; the section becomes the
+   GitHub release notes and the text in Settings → Updates.
 5. Tag and push:
 
 ```bash

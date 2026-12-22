@@ -1,105 +1,64 @@
-import { Link } from '@tanstack/react-router'
-import { KeyRound, Layers, Settings2, SlidersHorizontal, Webhook } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { LinkProps } from '@tanstack/react-router'
 import { projectSettingsRoute } from '@/app/router'
-import { InfoTip } from '@/components/ui/InfoTip'
+import { NotYours } from '@/components/NotYours'
+import { SettingsFrame } from '@/components/Pane'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
-import { PROJECT_PANES, type ProjectPane } from '@/lib/places'
-import { openingEnvironment, useProject } from '@/lib/queries'
-import { DangerSection } from './DangerSection'
+import { PROJECT_PANE_NAMES, PROJECT_PANES, type ProjectPane } from '@/lib/places'
+import { environmentAt, useProject } from '@/lib/queries'
+import { useCanDeploy } from '@/lib/workspace'
+import { useInstead } from '../useInstead'
+import { AccessSection } from './AccessSection'
 import { EnvironmentsSection } from './EnvironmentsSection'
 import { GeneralSection } from './GeneralSection'
-import { PreviewsSection } from './PreviewsSection'
 import { SharedVariablesSection } from './SharedVariablesSection'
-import { TokensSection } from './TokensSection'
 import { WebhooksSection } from './WebhooksSection'
 
-const PANES: Record<ProjectPane, { title: string; icon: ReactNode }> = {
-  general: { title: 'General', icon: <Settings2 /> },
-  variables: { title: 'Variables', icon: <SlidersHorizontal /> },
-  environments: { title: 'Environments', icon: <Layers /> },
-  access: { title: 'Access', icon: <KeyRound /> },
-  webhooks: { title: 'Webhooks', icon: <Webhook /> },
-}
-
-/** A pane's title, with an (i) for what it would otherwise explain in text, and its action. */
-export function SectionHeader({ title, info, action }: { title: string; info?: ReactNode; action?: ReactNode }) {
-  return (
-    <header className="mb-6 flex min-h-9 items-center gap-2 sm:mb-8">
-      <h1 className="text-heading leading-tight font-semibold tracking-[-0.015em]">{title}</h1>
-      {info && <InfoTip>{info}</InfoTip>}
-      {action && <div className="ml-auto">{action}</div>}
-    </header>
-  )
-}
-
-/** A project's settings (experience.md, "Settings"): the form of the home's, with five panes. */
+/** A project's settings (experience.md, "Settings"): the form of Servera's own, with five panes. */
 export function SettingsPage() {
   const { projectId, pane } = projectSettingsRoute.useParams() as { projectId: string; pane: ProjectPane }
   const search = projectSettingsRoute.useSearch()
-  const project = useProject(projectId)
-  const environments = project.data?.environments ?? []
-  const env = environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
-
-  let body: ReactNode = <SkeletonRows rows={4} />
-  if (project.isError) body = <PageError message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
-  else if (project.data && env) {
-    const p = project.data.project
-    body = {
-      general: (
-        <div className="flex flex-col gap-10">
-          <GeneralSection project={p} />
-          <DangerSection project={p} environmentId={env.id} />
-        </div>
-      ),
-      variables: <SharedVariablesSection projectId={p.id} environments={environments} initial={env} />,
-      environments: (
-        <div className="flex flex-col gap-10">
-          <EnvironmentsSection projectId={p.id} environments={environments} current={env} />
-          <PreviewsSection projectId={p.id} environments={environments} />
-        </div>
-      ),
-      access: <TokensSection projectId={p.id} />,
-      webhooks: <WebhooksSection projectId={p.id} environments={environments} />,
-    }[pane]
-  }
-
+  // Variables hold secrets: whoever only looks does not see them, and has no pane for them.
+  const deploys = useCanDeploy(projectId)
+  const items = PROJECT_PANES.filter((p) => p !== 'variables' || deploys).map((p) => ({
+    id: p,
+    label: PROJECT_PANE_NAMES[p],
+    to: { to: '/projects/$projectId/settings/$pane', params: { projectId, pane: p }, search: { env: search.env } } as LinkProps,
+    current: p === pane,
+  }))
+  // Only the shared variables are an environment's.
+  const instead = useInstead(projectId, pane === 'variables' ? search.env : undefined)
+  if (instead) return instead
   return (
-    // Below a tablet's width the panes are one row that scrolls sideways, above the pane (ADR 0049).
-    <div className="flex h-full flex-col md:flex-row">
-      <nav
-        aria-label="Project settings"
-        className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:none] md:w-56 md:flex-col md:gap-0.5 md:overflow-visible md:border-r md:border-b-0 md:p-3 md:pt-6"
-      >
-        {PROJECT_PANES.map((p) => (
-          <Link
-            key={p}
-            to="/projects/$projectId/settings/$pane"
-            params={{ projectId, pane: p }}
-            search={{ env: search.env }}
-            aria-current={pane === p ? 'page' : undefined}
-            className={cn(
-              'flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-body whitespace-nowrap transition-colors md:gap-2.5 md:rounded-control md:px-2.5 md:text-lead [&>svg]:size-4 [&>svg]:stroke-[1.75] md:[&>svg]:size-[18px]',
-              pane === p
-                ? 'bg-fg font-medium text-bg md:bg-surface-3 md:text-fg'
-                : 'bg-surface-2 text-fg-muted hover:text-fg md:bg-transparent md:hover:bg-surface-2',
-            )}
-          >
-            {PANES[p].icon}
-            {PANES[p].title}
-          </Link>
-        ))}
-      </nav>
-      {/* The gutter is kept on every pane, so a long one does not narrow the page by a scrollbar's
-          width and move it sideways. */}
-      <div className="h-full min-w-0 flex-1 overflow-y-auto scrollbar-gutter-stable">
-        <div key={pane} className="mx-auto max-w-[820px] px-4 pt-6 pb-20 animate-appear sm:px-8 sm:pt-10 lg:px-12">
-          {body}
-        </div>
-      </div>
-    </div>
+    <SettingsFrame label="Project settings" items={items} pane={pane}>
+      {/* The old Variables pane brings its own. */}
+      {pane !== 'variables' && <h1 className="sr-only">{PROJECT_PANE_NAMES[pane]}</h1>}
+      {pane === 'variables' && !deploys ? (
+        <NotYours who="viewers" />
+      ) : (
+        <PaneBody projectId={projectId} pane={pane} env={search.env} />
+      )}
+    </SettingsFrame>
   )
+}
+
+function PaneBody({ projectId, pane, env }: { projectId: string; pane: ProjectPane; env?: string }) {
+  const { data, error, refetch } = useProject(projectId)
+  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
+  if (!data) return <SkeletonRows rows={3} />
+  const { project, environments } = data
+  switch (pane) {
+    case 'general':
+      return <GeneralSection project={project} />
+    case 'variables': {
+      const shown = environmentAt(environments, env)
+      return shown && <SharedVariablesSection projectId={projectId} environments={environments} initial={shown} />
+    }
+    case 'environments':
+      return <EnvironmentsSection project={project} environments={environments} viewed={env} />
+    case 'access':
+      return <AccessSection projectId={projectId} />
+    case 'webhooks':
+      return <WebhooksSection projectId={projectId} environments={environments} />
+  }
 }

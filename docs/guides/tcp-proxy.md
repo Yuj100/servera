@@ -1,14 +1,14 @@
-# TCP proxies: public ports for databases and non-HTTP services
+# TCP proxies
 
 HTTP services get domains through the edge. Everything else (a database you want to open from
-your laptop, a game server, an MQTT broker) can get a **TCP proxy**: a public port on the node that
-runs the service, forwarded to a port inside the service. This is Railway's TCP proxy, with the
+your laptop, a game server, an MQTT broker) can get a **TCP proxy**: a public port on the server
+that runs the service, forwarded to a port inside the service. This is Railway's TCP proxy, with the
 same variables.
 
 ## Create one
 
-Dashboard: service → Settings → **TCP proxy** → *Enable public access* (databases) or *Add TCP
-proxy* (other services, enter the port the service listens on).
+Dashboard: service → Settings → **Public access** (databases), or Networking → **Add Address → TCP
+Proxy…** (other services: enter the port the service listens on).
 
 ```bash
 servera tcp-proxy create -s Postgres            # databases: their own port by default
@@ -21,7 +21,7 @@ servera tcp-proxy delete 24817 -s Postgres -y
 MCP: `create-tcp-proxy`, `list-tcp-proxies`, `update-tcp-proxy`, `delete-tcp-proxy`.
 
 Public ports come from `SERVERA_TCP_PROXY_PORTS` (default `20000-29999`) and are unique across
-the installation, so a proxy keeps its port when the service moves to another node.
+the installation, so a proxy keeps its port when the service moves to another server.
 
 ## Address and variables
 
@@ -31,9 +31,9 @@ the installation, so a proxy keeps its port when the service moves to another no
 | `SERVERA_TCP_PROXY_PORT` | public port |
 | `SERVERA_TCP_APPLICATION_PORT` | port inside the service |
 
-The host is `SERVERA_TCP_PROXY_DOMAIN` of the server configuration (default `tcp.<base domain>`,
-which the wildcard DNS record already covers) when the service runs on the control-plane node, and
-the node's public address when it runs on another node. Databases also get a ready-made connection
+The host is `SERVERA_TCP_PROXY_DOMAIN` of the installation's configuration (default `tcp.<base domain>`,
+which the wildcard DNS record already covers) when the service runs on the control plane's server,
+and the server's public address when it runs on another one. Databases also get a ready-made connection
 string while they have a proxy, named as in Railway's templates: `DATABASE_PUBLIC_URL` (Postgres,
 ending in `?sslmode=require`), `MYSQL_PUBLIC_URL`, `REDIS_PUBLIC_URL` (`rediss://`) and
 `MONGO_PUBLIC_URL` (`/?tls=true`). It is removed with the proxy unless you edited it. Services that
@@ -52,7 +52,7 @@ so clients connect as they would to a managed database, and it presents a certif
 host name that clients can verify:
 
 - `tcp.<base domain>`: a Let's Encrypt certificate, like the dashboard's.
-- A node addressed by its IP: Let's Encrypt's certificate for an IP address, valid six days and
+- A server addressed by its IP: Let's Encrypt's certificate for an IP address, valid six days and
   renewed every few days by the edge.
 - An installation with `SERVERA_TLS_MODE=internal` (no public certificates): the edge's own CA. Give
   clients its root, from the control plane's server:
@@ -68,12 +68,12 @@ host name that clients can verify:
 node-postgres checks the certificate when the URL says `sslmode=require`, which works because the
 certificate is a real one. Postgres 17's direct TLS (`sslnegotiation=direct`) works too.
 
-**Require TLS** (service → Settings → Public network, or `servera tcp-proxy update`) refuses clients
+**Require TLS** (database → Settings, or `servera tcp-proxy update`) refuses clients
 that do not encrypt, with an error that says so: `this port requires TLS: connect with
 sslmode=require`. It is on for every proxy created since v0.1.0-rc.10. A proxy created earlier lets
-plaintext clients in until you turn it on, and the dashboard marks it with an open lock; turning it
-on also moves its `*_PUBLIC_URL` to the TLS form if you had not edited it, so update clients outside
-Servera that copied the old one.
+plaintext clients in until you turn it on, and the setting says so; turning it on also moves its
+`*_PUBLIC_URL` to the TLS form if you had not edited it, so update clients outside Servera that
+copied the old one.
 
 What to know:
 
@@ -89,7 +89,7 @@ What to know:
 
 ## How it works
 
-The agent on the node that runs the service starts a small proxy container
+The agent on the server that runs the service starts a small proxy container
 (`srv-tcp-<service>-<port>`, the agent image running `servera-agent proxy`). It publishes the
 public port through Docker's default bridge and joins the service's environment network only to
 dial the service by its private name, so it follows replicas and redeploys and never exposes the

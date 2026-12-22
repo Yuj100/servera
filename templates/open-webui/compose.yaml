@@ -9,6 +9,7 @@ x-servera:
   category: AI
   website: https://openwebui.com
   license: Open WebUI License
+  signIn: { userVariable: WEBUI_ADMIN_EMAIL, passwordVariable: WEBUI_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

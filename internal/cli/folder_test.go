@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -182,6 +183,8 @@ func planServer(t *testing.T, dir string) *plans {
 			answer(w, 200, map[string]any{})
 		case p == "/services/s1/variables":
 			answer(w, 200, map[string]any{"resolved": map[string]string{"THERE": "1"}, "sealed": []string{"HIDDEN"}})
+		case strings.HasPrefix(p, "/deployments/") && strings.Count(p, "/") == 2:
+			answer(w, 200, map[string]any{"deployment": map[string]any{"id": path.Base(p), "serviceId": "s1", "status": "active"}})
 		case p == "/services/s1/uploads":
 			s.uploads++
 			answer(w, 201, map[string]any{"id": "d2", "status": "queued"})

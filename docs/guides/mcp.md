@@ -1,4 +1,4 @@
-# The Servera MCP server
+# MCP server
 
 `servera mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI
 agents (Claude Code, Claude Desktop, Cursor, VS Code, …) deploy, inspect and operate your Servera
@@ -10,7 +10,7 @@ credentials of `servera login`. Design: [ADR 0012](../adr/0012-cli-and-mcp.md).
 
 1. Install the CLI and sign in ([CLI guide](cli.md)):
    `curl -fsSL https://servera.example.com/cli/install.sh | sh`, then
-   `servera login https://servera.example.com`. The dashboard's **Agents** page has these with your
+   `servera login https://servera.example.com`. **Settings → You → Agents and Tokens** has these with your
    address, and a prompt that has an agent do all of it ([AI agents](agents.md)).
 2. Register the server with your agent:
 
@@ -76,7 +76,7 @@ ask before running them. Deleting a project, environment or service also needs `
 | Databases | `describe-database`, `list-service-backups`, `create-service-backup`, `restore-service-backup`, `update-service-backup-schedule`, `restore-database-to-time` |
 | Database passwords | `reset-database-password`, `get-database-password-rotation-progress` |
 | Postgres tuning | `get-database-stats`, `audit-database`, `list-database-indexes`, `create-database-index`, `drop-database-index`, `list-database-extensions`, `install-database-extension`, `update-database-extension`, `uninstall-database-extension` |
-| Operations | `exec-command`, `run-cron`, `get-service-metrics`, `http-requests`, `http-error-rate`, `http-response-time` |
+| Operations | `exec-command`, `run-cron`, `stop-cron`, `get-service-metrics`, `http-requests`, `http-error-rate`, `http-response-time` |
 | Templates & docs | `search-templates`, `describe-template`, `deploy-template` (apps with their databases, and databases), `search-docs`, `fetch-docs` |
 
 Notes on a few of them:
@@ -85,17 +85,25 @@ Notes on a few of them:
   (`{"deploy": {"replicas": 2, "startCommand": "npm start"}}`), an optional new `name`, and
   `deploy: true` to apply it right away. `get-service-config` shows the fields.
 - **`deploy-directory`** is `servera up` for agents: it uploads a local directory (Git-ignored
-  files skipped) and, with `wait: true`, returns the final status and the build log tail.
+  files skipped).
+- **`create-deployment`, `deploy-directory`, `redeploy`** wait until the deployment is live, for up
+  to 50 seconds, and return its status and the end of its log. One that takes longer is still on its
+  way then: `get-deployment-diagnosis` with `wait: true` tells how it ends. (`deploy-directory` with
+  `wait: true` waits up to 20 minutes, for a client that lets it.) A deployment that is [held
+  back](first-visitor.md) is an error with the page, both answers and what the app printed.
+  `redeploy` with `anyway: true` then deploys it all the same: a person's decision.
 - **`get-logs`** returns runtime logs, or build logs with `type: "build"` / `deploymentId`;
   `filter` keeps matching lines and `lines` limits the count.
-- **`get-deployment-diagnosis`** returns a deployment's status, the reason it failed and the last
-  120 log lines: the first thing to call when a deploy goes wrong.
+- **`get-deployment-diagnosis`** returns a deployment's status, the reason it failed, the pages opened
+  before it went live and the last 120 log lines: the first thing to call when a deploy goes wrong.
+  `wait: true` waits up to 50 seconds for the end of one that is still on its way.
 - **`exec-command`** runs a command in the running container (`["sh","-c","ls /app"]`) and returns
   stdout, stderr and the exit code; output is capped at 256 KiB per stream.
 - **Postgres tools** run SQL with `psql` inside the database container. Index tools use
   `CONCURRENTLY` so writes are not blocked, and accept only plain identifiers.
 - **`restore-database-to-time`** never touches the original database: it restores into a new
-  service, which you then point your app at (see [backups](backups.md)).
+  service, which you then point your app at
+  (see [backups](backups.md#the-apps-that-use-a-restored-database)).
 - **`search-docs` / `fetch-docs`** serve this documentation, embedded in the binary, so answers
   match the installed version.
 
@@ -104,8 +112,8 @@ Notes on a few of them:
 The server can do whatever its API token can. Give agents a scoped token
 (`servera token create agent --project shop --role member`, see [API tokens](api-tokens.md)) through
 `SERVERA_TOKEN` instead of your own login, keep destructive tool confirmations on in your client,
-and remember that `list-variables` and `describe-database` return secrets. Every action is
-recorded in the audit log under the token's user, as from the dashboard.
+and remember that `list-variables` and `describe-database` return secrets. Every change is in the
+[Activity Log](workspaces.md#activity-log) under the token's name, with whose token it is.
 
 ## Testing
 

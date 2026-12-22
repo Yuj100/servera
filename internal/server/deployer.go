@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/robfig/cron/v3"
@@ -31,27 +33,84 @@ import (
 // the database, so a control-plane restart requeues interrupted builds and resumes
 // watching deployments that were starting.
 
+// maxConcurrentBuilds is how many deployments build at once. Only what builds takes a slot, and only
+// until its image is there. An image, a database or something put back takes none, and nobody waits
+// while another's containers start, which for a broken app takes minutes.
 const maxConcurrentBuilds = 2
 
 type deployer struct {
-	srv  *Server
-	wake chan struct{}
-	// sem holds a slot per deployment being processed (maxConcurrentBuilds); one that waits for
-	// its databases gives its slot back meanwhile.
-	sem chan struct{}
+	srv    *Server
+	wake   chan struct{}
+	builds chan struct{} // one in it per build under way
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
+	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
+	ctx     context.Context    // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), running: map[uuid.UUID]context.CancelFunc{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
+}
+
+// buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
+// free one do nothing.
+type buildSlot struct {
+	d    *deployer
+	held bool
+}
+
+// take waits for a place; false when ctx ends first.
+func (b *buildSlot) take(ctx context.Context) bool {
+	if b.held {
+		return true
+	}
+	select {
+	case b.d.builds <- struct{}{}:
+		b.held = true
+	case <-ctx.Done():
+	}
+	return b.held
+}
+
+// tryTake takes a place if one is free.
+func (b *buildSlot) tryTake() {
+	select {
+	case b.d.builds <- struct{}{}:
+		b.held = true
+	default:
+	}
+}
+
+func (b *buildSlot) release() {
+	if b.held {
+		b.held = false
+		<-b.d.builds
+		b.d.kick() // the next build
+	}
 }
 
 func (d *deployer) kick() {
 	select {
 	case d.wake <- struct{}{}:
 	default:
+	}
+}
+
+// waitingFor begins a status detail that names what a deployment waits for; the dashboard and the apps
+// read the names after it.
+const waitingFor = "Waiting for "
+
+// sayWhyQueued tells what queued deployments wait for: the builds under way, when there are as many as
+// may be. One that builds nothing waits for none of them, and with room for one more nothing has to be said.
+func (d *deployer) sayWhyQueued(deps ...*Deployment) {
+	if d == nil || len(d.builds) < cap(d.builds) {
+		return
+	}
+	for _, dep := range deps {
+		if dep != nil && dep.Status == StatusQueued && dep.builds() {
+			dep.StatusDetail = fmt.Sprintf("%s%d other builds", waitingFor, cap(d.builds))
+		}
 	}
 }
 
@@ -64,6 +123,9 @@ func (d *deployer) cancel(id uuid.UUID) {
 }
 
 func (d *deployer) run(ctx context.Context) {
+	d.mu.Lock()
+	d.ctx = ctx
+	d.mu.Unlock()
 	if n, err := d.srv.store.RequeueInterrupted(ctx); err == nil && n > 0 {
 		d.srv.log.Info("requeued interrupted builds", "count", n)
 	}
@@ -73,29 +135,10 @@ func (d *deployer) run(ctx context.Context) {
 			go d.watch(ctx, dep)
 		}
 	}
-	sem := make(chan struct{}, maxConcurrentBuilds)
-	d.sem = sem
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
-		for {
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			dep, err := d.srv.store.ClaimQueuedDeployment(ctx)
-			if err != nil {
-				<-sem
-				if !errors.Is(err, ErrNotFound) {
-					d.srv.log.Error("claim deployment", "err", err)
-				}
-				break
-			}
-			go func() {
-				defer func() { <-sem }()
-				d.process(ctx, dep)
-			}()
+		for d.startNext(ctx) {
 		}
 		select {
 		case <-ctx.Done():
@@ -104,6 +147,31 @@ func (d *deployer) run(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// startNext takes the oldest deployment off the queue that can go on now: any while fewer builds are
+// under way than may be, otherwise one that builds nothing. False when there is none.
+func (d *deployer) startNext(ctx context.Context) bool {
+	slot := &buildSlot{d: d}
+	slot.tryTake()
+	dep, err := d.srv.store.ClaimQueuedDeployment(ctx, slot.held)
+	if err != nil {
+		if slot.held {
+			<-d.builds // without a kick: nothing waits for it
+		}
+		if !errors.Is(err, ErrNotFound) && ctx.Err() == nil {
+			d.srv.log.Error("claim deployment", "err", err)
+		}
+		return false
+	}
+	if !dep.builds() {
+		slot.release()
+	}
+	go func() {
+		defer slot.release()
+		d.process(ctx, dep, slot)
+	}()
+	return true
 }
 
 func (d *deployer) logf(dep uuid.UUID, stream, format string, args ...any) {
@@ -178,18 +246,24 @@ func (d *deployer) applyCodeConfig(ctx context.Context, dep *Deployment, cfg *mo
 
 // placeWaiting picks the node for a deployment. When no node can take it because the servers are
 // offline (an agent reconnecting, a server rebooting), it waits for one to come back instead of
-// failing at once: a few seconds without a connection should not fail a deploy.
-func (d *deployer) placeWaiting(ctx context.Context, dep Deployment) (uuid.UUID, error) {
+// failing at once: a few seconds without a connection should not fail a deploy. Others build
+// meanwhile.
+func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *buildSlot) (uuid.UUID, error) {
 	deadline := time.Now().Add(placementWait)
 	logged := false
 	for {
 		node, err := d.srv.placeService(ctx, dep.ServiceID, dep.EnvironmentID)
 		if err == nil || !errors.Is(err, errNoNodeOnline) || time.Now().After(deadline) {
+			if logged {
+				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, "")
+			}
 			return node, err
 		}
 		if !logged {
 			d.logf(dep.ID, "deploy", "Waiting for a server to come online (%s)", err)
+			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingFor+"a server to come online")
 			logged = true
+			slot.release()
 		}
 		select {
 		case <-ctx.Done():
@@ -261,12 +335,9 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 	}
 	deadline := time.Now().Add(databaseWait)
 	logged := false
-	// While it waits, its slot goes to others (what it waits for may be the next in the queue); it
-	// takes one again before it goes on.
-	released := false
 	defer func() {
-		if released {
-			d.sem <- struct{}{}
+		if logged {
+			_, _ = d.srv.store.SetProgressDetail(context.WithoutCancel(ctx), dep.ID, StatusBuilding, "")
 		}
 	}()
 	for {
@@ -293,12 +364,8 @@ func (d *deployer) waitForReferences(ctx context.Context, dep Deployment, sv Ser
 		if !logged {
 			sort.Strings(pending)
 			d.logf(dep.ID, "deploy", "Waiting for %s to go live", strings.Join(pending, ", "))
+			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingFor+strings.Join(pending, ", "))
 			logged = true
-		}
-		if !released && d.sem != nil {
-			<-d.sem
-			released = true
-			d.kick()
 		}
 		select {
 		case <-ctx.Done():
@@ -354,16 +421,32 @@ func reaches(refs map[uuid.UUID]map[uuid.UUID]bool, from, to uuid.UUID) bool {
 	return walk(from)
 }
 
+// fail ends a deployment that cannot go live, and tells about it. One that was cancelled or overtaken
+// meanwhile did not fail: what broke off is its own end. Nor did one that breaks off because Servera
+// stops: it keeps its status and goes on after the start.
 func (d *deployer) fail(dep Deployment, err error) {
+	d.mu.Lock()
+	stops := d.ctx != nil && d.ctx.Err() != nil
+	d.mu.Unlock()
+	if stops {
+		return
+	}
+	switch failed, dbErr := d.srv.store.FailDeployment(context.Background(), dep.ID, err.Error()); {
+	case dbErr != nil:
+		d.srv.log.Error("record a failed deployment", "deployment", dep.ID, "err", dbErr)
+	case !failed:
+		return
+	}
 	d.srv.reportStatus(dep, "failure", err.Error())
 	d.srv.emitDeployment(dep, EventDeploymentFailed, err.Error())
 	d.srv.log.Warn("deployment failed", "deployment", dep.ID, "err", err)
 	d.logf(dep.ID, "deploy", "✖ %s", err)
-	_ = d.srv.store.SetDeploymentStatus(context.Background(), dep.ID, StatusFailed, err.Error())
 	d.srv.hub.PushAll(context.Background())
 }
 
-func (d *deployer) process(parent context.Context, dep Deployment) {
+// process takes a deployment from the queue to live or failed. slot is its place among the builds,
+// which it gives back once its image is there.
+func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSlot) {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Minute)
 	d.mu.Lock()
 	d.running[dep.ID] = cancel
@@ -378,6 +461,9 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	if ids, err := d.srv.store.SupersedeQueued(ctx, dep); err == nil {
 		for _, id := range ids {
 			d.cancel(id)
+			if old, err := d.srv.store.GetDeployment(ctx, id); err == nil {
+				d.srv.reportStatus(old, "cancelled", "Superseded by a newer deployment")
+			}
 		}
 	}
 	sv, err := d.srv.store.GetService(ctx, dep.ServiceID)
@@ -391,7 +477,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	}
 	cfg := dep.Config.Defaults()
 
-	nodeID, err := d.placeWaiting(ctx, dep)
+	nodeID, err := d.placeWaiting(ctx, dep, slot)
 	if err != nil {
 		d.fail(dep, err)
 		return
@@ -434,7 +520,12 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	// An agent from before the static builder would build the service as a Railpack app and
 	// serve whatever it detects, not the chosen folder (ADR 0048).
 	if sourceType != "reuse" && cfg.Build.Builder == model.BuilderStatic && !d.srv.hub.hasFeature(nodeID, protocol.FeatureStaticBuild) {
-		d.fail(dep, errors.New("this server's agent is older than the static builder: upgrade Servera on it (Settings → Updates → Upgrade Servers), then deploy again"))
+		d.fail(dep, errors.New("this server's agent is older than the static builder: update Servera on it (Settings → Updates → Update Servers), then deploy again"))
+		return
+	}
+	// Not held any more after waiting for a server, and not yet by an image that has to be built again.
+	if slices.Contains(buildingSources, sourceType) && !slot.take(ctx) {
+		d.logf(dep.ID, "build", "Build cancelled")
 		return
 	}
 	switch sourceType {
@@ -479,7 +570,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		// Plain HTTP reaches the installation's own network: only through a Git server an
 		// administrator connected and gave this workspace, never to an address a member typed.
 		if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {
-			d.fail(dep, fmt.Errorf("cannot build %s: a plain http:// repository builds only from a Git server connected in Settings → Git and given to this workspace", repoURL))
+			d.fail(dep, fmt.Errorf("cannot build %s: a plain http:// repository builds only from a Git server connected in Settings → Sources and given to this workspace", repoURL))
 			return
 		}
 		req := protocol.BuildRequest{
@@ -575,6 +666,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		d.fail(dep, errors.New("the service has no source; connect a repository or an image"))
 		return
 	}
+	slot.release()
 	// The image must open the database's data (ADR 0027). A deployment cancelled or superseded
 	// meanwhile keeps that status: the check failing for it is not the image's fault.
 	for _, check := range []func() error{
@@ -628,6 +720,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 	if cfg.Deploy.PreDeployCommand != "" {
 		d.logf(dep.ID, "deploy", "Running pre-deploy command: %s", cfg.Deploy.PreDeployCommand)
 		var res protocol.ExecResult
+		printed := newTailBuffer(cronOutputMax)
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
 			Name: "srv-predeploy-" + compactID(dep.ID), Image: dep.Image, PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
@@ -637,11 +730,12 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 			out := make([]LogLine, len(lines))
 			for i, l := range lines {
 				out[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
+				printed.WriteLine(l.Line)
 			}
 			_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "deploy", out)
 		}, &res)
 		if err == nil && res.ExitCode != 0 {
-			err = fmt.Errorf("pre-deploy command exited with code %d", res.ExitCode)
+			err = errors.New("pre-deploy command " + commandFailure(res.ExitCode, printed))
 		}
 		if err != nil {
 			d.fail(dep, err)
@@ -688,7 +782,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		d.fail(dep, err)
 		return
 	}
-	d.logf(dep.ID, "deploy", "Starting %d container(s)", max(cfg.Deploy.Replicas, 1))
+	d.logf(dep.ID, "deploy", "Starting %s", plural(max(cfg.Deploy.Replicas, 1), "container"))
 	if len(dep.ReplicaNodes) > 0 {
 		d.srv.hub.PushAll(ctx) // replicas on several nodes, whose address holders all change
 	} else {
@@ -719,7 +813,7 @@ func (d *deployer) restorePrevious(ctx context.Context, failed Deployment) {
 		return
 	}
 	r := Deployment{ServiceID: prev.ServiceID, EnvironmentID: prev.EnvironmentID, Trigger: "restore", Config: prev.Config,
-		Source: repeatSource(prev),
+		Source: sameImageSource(prev), // its own image: building it again would keep the service down meanwhile
 		NodeID: prev.NodeID}
 	if err := d.srv.store.CreateDeployment(ctx, &r); err != nil {
 		d.logf(failed.ID, "deploy", "warning: could not restore the previous deployment: %v", err)
@@ -762,29 +856,83 @@ var (
 	ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 	// errorWordRe: words a line that says why a program stopped usually has.
 	// ModuleNotFoundError and NullPointerException count, as words of their own do.
-	errorWordRe = regexp.MustCompile(`(?i)(error|exception)\b|\b(err|panic|fatal|refused|denied|not found|no such|cannot|can't|could not|failed|missing|invalid|unable|undefined|timed? ?out|eaddrinuse|econn\w*)\b`)
+	errorWordRe = regexp.MustCompile(`(?i)(errors?|exception)\b|\b(err|panic|panicked|fatal|refused|denied|not found|no such|does not exist|cannot|can't|could not|failed|missing|invalid|unable|undefined|timed? ?out|eaddrinuse|econn\w*)\b`)
+	// aroundErrorRe: lines that have such a word and do not say why: the code that throws, the steps
+	// of a trace, and what the tool that started the program adds.
+	aroundErrorRe = regexp.MustCompile("(?i)^(throw |raise |at |file \"|note: |goroutine |make(\\[\\d+\\])?: \\*\\*\\*|(elifecycle\\s+|error:? |lifecycle )*(command|script) .*(failed|exited))")
+	npmPrefixRe   = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
+	lineTimeRe    = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
 )
 
-// tellingLine is the line of a container's last output that most likely says why it stopped: the
-// last one with an error word, else the last one that is not blank. Colours are removed and it is
-// cut to a line's worth, so it can stand in the failure's message.
+// tellingLine is the line of a program's last output that most likely says why it stopped: the
+// last one with an error word, else the last one with any words. Its time and colours are removed, a
+// structured one gives its message, and it is cut to a line's worth, so it can stand in the
+// failure's message.
 func tellingLine(lines []string) string {
-	clean := func(l string) string {
-		return strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(l, ""), "\t", " "))
-	}
-	pick := ""
-	for i := len(lines) - 1; i >= 0 && pick == ""; i-- {
-		if l := clean(lines[i]); l != "" && errorWordRe.MatchString(l) {
-			pick = l
+	pick, rest, last := "", "", ""
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(lines[i], ""), "\t", " "))
+		l = lineTimeRe.ReplaceAllString(l, "")
+		l, wrong := structuredMessage(npmPrefixRe.ReplaceAllString(l, ""))
+		if !strings.ContainsFunc(l, unicode.IsLetter) {
+			continue
+		}
+		if (wrong || errorWordRe.MatchString(l)) && !aroundErrorRe.MatchString(l) {
+			pick = strings.TrimPrefix(l, "[cause]: ")
+			// "panicked at src/main.rs:2:5:" says what in its next line.
+			if strings.HasSuffix(pick, ":") && rest != "" {
+				pick += " " + rest
+			}
+			break
+		}
+		rest = l
+		if last == "" {
+			last = l
 		}
 	}
-	for i := len(lines) - 1; i >= 0 && pick == ""; i-- {
-		pick = clean(lines[i])
-	}
+	pick = firstNonEmpty(pick, last)
 	if r := []rune(pick); len(r) > 200 {
 		pick = string(r[:199]) + "…"
 	}
 	return pick
+}
+
+// lastPrinted stands before a program's own words in what is said of its end; the dashboard and the
+// apps read them out of it.
+const lastPrinted = "; it last printed: "
+
+// commandFailure says how a command ended and, when its output tells, why.
+func commandFailure(code int, out *tailBuffer) string {
+	how := fmt.Sprintf("exited with code %d", code)
+	if why := tellingLine(out.last(40)); why != "" {
+		how += lastPrinted + why
+	}
+	return how
+}
+
+// structuredMessage is what a line of a JSON log says, and whether it is an error's; another line is
+// itself.
+func structuredMessage(line string) (message string, wrong bool) {
+	var o struct{ Level, Msg, Message, Error, Err any }
+	if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &o) != nil {
+		return line, false
+	}
+	text := func(vs ...any) string {
+		for _, v := range vs {
+			if s, ok := v.(string); ok && s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	say, why := text(o.Msg, o.Message), text(o.Error, o.Err)
+	if say != "" && why != "" && !strings.Contains(say, why) {
+		say += ": " + why
+	}
+	if say = firstNonEmpty(say, why); say == "" {
+		return line, false
+	}
+	return say, slices.Contains([]string{"error", "fatal", "panic", "critical"}, strings.ToLower(text(o.Level)))
 }
 
 // stopPrevious marks the currently active deployment removed and waits until its
@@ -826,24 +974,68 @@ func (d *deployer) stopPrevious(ctx context.Context, dep Deployment, overtaken [
 	return errors.New("the previous deployment did not stop within 2 minutes")
 }
 
+// checkLine says in the deployment's log what its running containers are waited for. The dashboard
+// tells the time they took to start from the time they took to be ready by this line.
+func checkLine(cfg model.DeployConfig) string {
+	switch {
+	case cfg.HealthcheckPath != "":
+		return "Checking " + cfg.HealthcheckPath
+	case cfg.HealthcheckCommand != "":
+		return "Checking with the health command"
+	}
+	return "Checking that it is ready"
+}
+
+// runningSince says whether all the containers a deployment wants run, and when the last of them
+// started. That time is the node's, whose clock may be off, so it is kept between the deployment's
+// start and now.
+func runningSince(statuses []protocol.WorkloadStatus, want int, begun *time.Time) (at time.Time, all bool) {
+	n := 0
+	for _, w := range statuses {
+		if w.StartedAt.IsZero() || w.State == protocol.StateFailed || w.State == protocol.StateExited {
+			continue
+		}
+		n++
+		if w.StartedAt.After(at) {
+			at = w.StartedAt
+		}
+	}
+	if begun != nil && at.Before(*begun) {
+		at = *begun
+	}
+	if now := time.Now(); at.After(now) {
+		at = now
+	}
+	return at, n >= want
+}
+
 // watch waits for a deploying deployment's containers to become healthy, then switches
 // traffic. It returns when the deployment is active, failed or superseded.
 func (d *deployer) watch(ctx context.Context, dep Deployment) {
 	cfg := dep.Config.Defaults()
+	// The node gives its check this long and then says what it found; the minute on top is for one that
+	// says nothing. It counts from when the containers run, as the node's does.
 	timeout := time.Duration(cfg.Deploy.HealthcheckTimeout+60) * time.Second
 	deadline := time.Now().Add(timeout)
 	want := max(cfg.Deploy.Replicas, 1)
 	if vols, _ := d.srv.store.ServiceVolumes(ctx, dep.ServiceID, dep.EnvironmentID); len(vols) > 0 {
 		want = 1
 	}
-	lastDetail := ""
+	lastDetail, checking := "", false
+	var first firstVisit
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
 		if err != nil || cur.Status != StatusDeploying {
 			return
 		}
+		statuses := d.srv.hub.WorkloadStatuses(dep.ID)
+		if at, all := runningSince(statuses, want, cur.StartedAt); all && !checking {
+			checking = true
+			deadline = at.Add(timeout)
+			_ = d.srv.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: at, Stream: "deploy", Line: checkLine(cfg.Deploy)}})
+		}
 		healthy, failed, detail := 0, false, ""
-		for _, w := range d.srv.hub.WorkloadStatuses(dep.ID) {
+		for _, w := range statuses {
 			switch w.State {
 			case protocol.StateHealthy, protocol.StateIdle: // idle: a serverless instance that answered, then paused
 				healthy++
@@ -868,17 +1060,28 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		if detail != "" && detail != lastDetail && detail != "starting" {
 			d.logf(dep.ID, "deploy", "%s", detail)
 			lastDetail = detail
+			if !failed {
+				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusDeploying, detail)
+			}
 		}
 		switch {
 		case failed:
 			// The failure says why in the app's own words when its output does: the line people
 			// otherwise dig out of the logs (a refused connection, a missing variable).
 			if why := tellingLine(d.appendContainerLogs(ctx, cur)); why != "" && !strings.Contains(detail, why) {
-				detail = strings.TrimSuffix(detail, "; check the deploy logs") + "; it last printed: " + why
+				detail = strings.TrimSuffix(detail, "; check the deploy logs") + lastPrinted + why
 			}
 			d.fail(cur, fmt.Errorf("deployment failed: %s", detail))
 			d.restorePrevious(ctx, cur)
 			return
+		case healthy >= want && !first.over:
+			// The pages people open, before anybody is sent there (ADR 0105). Then everything again: it
+			// took a moment.
+			if !d.visit(ctx, cur, &first) {
+				return
+			}
+			deadline = time.Now().Add(timeout)
+			continue
 		case healthy >= want:
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
 				if errors.Is(err, errSuperseded) {
@@ -892,7 +1095,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}
 			d.logf(dep.ID, "deploy", "✔ Deployment is live")
 			go d.srv.ensureExtensions(cur) // a Postgres database's declared extensions (ADR 0027)
-			go d.srv.autoDomain(context.WithoutCancel(ctx), cur)
+			go func() {
+				ctx := context.WithoutCancel(ctx)
+				d.srv.autoDomain(ctx, cur)
+				d.lookForSecrets(ctx, cur.ID)
+			}()
 			d.srv.reportStatus(cur, "success", "Deployed")
 			d.srv.emitDeployment(cur, EventDeploymentSucceeded, "")
 			d.srv.hub.PushAll(ctx)
@@ -903,7 +1110,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}()
 			return
 		case time.Now().After(deadline):
-			d.fail(cur, errors.New("deployment did not become healthy in time"))
+			why := "deployment did not become healthy in time"
+			if lastDetail != "" {
+				why = "deployment failed: not healthy before timeout: " + lastDetail
+			}
+			d.fail(cur, errors.New(why))
 			d.restorePrevious(ctx, cur)
 			return
 		}
@@ -1024,7 +1235,7 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	} else {
 		var err error
 		if node, err = s.pickNodeWith(ctx, need); err != nil {
-			return uuid.Nil, fmt.Errorf("%w: no schedulable node is online to run this deployment", errNoNodeOnline)
+			return uuid.Nil, fmt.Errorf("%w: no server that takes new services is online to run this deployment", errNoNodeOnline)
 		}
 	}
 	if err := s.store.SetInstanceNode(ctx, serviceID, envID, node); err != nil {
@@ -1120,12 +1331,15 @@ func (s *Server) runScheduler(ctx context.Context) {
 // run that comes due while the last one still runs is skipped, not started over it). Each run is
 // recorded with how it ended and the end of its output (ADR 0055); a failed one is an alert.
 func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string, by *uuid.UUID) {
-	key := si.ServiceID.String() + "/" + si.EnvironmentID.String()
+	key := cronKey(si.ServiceID, si.EnvironmentID)
 	dep, err := s.store.ActiveDeployment(ctx, si.ServiceID, si.EnvironmentID)
 	if err != nil || dep.NodeID == nil {
 		return
 	}
-	if _, busy := s.cronRunning.LoadOrStore(key, true); busy {
+	out := newTailBuffer(cronOutputMax)
+	job, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	if _, busy := s.cronRunning.LoadOrStore(key, &cronJob{out: out, stop: stop}); busy {
 		_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run skipped: the previous run is still running"}})
 		_, _ = s.store.StartCronRun(ctx, CronRun{ServiceID: si.ServiceID, EnvironmentID: si.EnvironmentID, DeploymentID: &dep.ID,
 			Trigger: trigger, TriggeredBy: by, Status: cronSkipped, Detail: "the previous run was still running"})
@@ -1137,14 +1351,11 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	if err != nil {
 		s.log.Error("record cron run", "err", err)
 	}
-	finish := func(status string, code *int, detail string, out *tailBuffer) {
+	finish := func(status string, code *int, detail string) {
 		if run.ID == uuid.Nil {
 			return
 		}
-		run.Status, run.ExitCode, run.Detail = status, code, detail
-		if out != nil {
-			run.Output = out.String()
-		}
+		run.Status, run.ExitCode, run.Detail, run.Output = status, code, detail, out.String()
 		if err := s.store.FinishCronRun(context.Background(), run); err != nil {
 			s.log.Error("record cron run", "err", err)
 		}
@@ -1154,7 +1365,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	}
 	env, err := s.store.DeploymentEnv(ctx, dep.ID)
 	if err != nil {
-		finish(cronFailed, nil, "its variables could not be read: "+err.Error(), nil)
+		finish(cronFailed, nil, "its variables could not be read: "+err.Error())
 		return
 	}
 	cfg := dep.Config.Defaults()
@@ -1169,7 +1380,6 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 		}
 	}
 	s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: "Cron run started"}}) //nolint:errcheck
-	out := newTailBuffer(cronOutputMax)
 	var res protocol.ExecResult
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 	req := protocol.ExecRequest{
@@ -1186,7 +1396,7 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 			req.User, req.WorkingDir = "", "" // the launcher's own
 		}
 	}
-	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
+	err = s.hub.RequestOK(job, *dep.NodeID, protocol.RequestExec, req, func(lines []protocol.LogLine) {
 		ls := make([]LogLine, len(lines))
 		for i, l := range lines {
 			ls[i] = LogLine{TS: l.TS, Stream: "deploy", Line: l.Line}
@@ -1196,15 +1406,18 @@ func (s *Server) runCron(ctx context.Context, si ServiceInstance, trigger string
 	}, &res)
 	msg := fmt.Sprintf("Cron run finished with exit code %d", res.ExitCode)
 	switch {
+	case err != nil && errors.Is(context.Cause(job), errCronStopped):
+		msg = "Cron run stopped"
+		finish(cronStopped, nil, "")
 	case err != nil:
 		msg = "Cron run failed: " + err.Error()
-		finish(cronFailed, nil, err.Error(), out)
+		finish(cronFailed, nil, err.Error())
 	case res.ExitCode != 0:
 		code := res.ExitCode
-		finish(cronFailed, &code, fmt.Sprintf("exited with code %d", code), out)
+		finish(cronFailed, &code, commandFailure(code, out))
 	default:
 		code := 0
-		finish(cronSucceeded, &code, "", out)
+		finish(cronSucceeded, &code, "")
 	}
 	_ = s.store.AppendLogs(ctx, dep.ID, "deploy", []LogLine{{TS: time.Now(), Stream: "deploy", Line: msg}})
 }

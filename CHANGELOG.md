@@ -17,48 +17,168 @@ How to write an entry:
 
 ### Added
 
+- **The first visitor of every deploy is Servera.** Before a new version goes live, Servera opens the
+  pages your visitors open, on it and on the version that is running, and compares. When one that
+  worked is broken, or a secret can be read in one, nothing is switched: visitors keep the version
+  they had, and you read which page, what it answered before and now, and what the app printed.
+  **Deploy Anyway** is there when you know better. A secret that was always readable is told too, on
+  Overview. ([guide](docs/guides/first-visitor.md))
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
   ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
 - `install.sh --node-name` names the server.
-
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports. The message after a delete has **Put Back**; later there is
-  **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
+  **Recently Deleted** on the Projects page, `servera put-back` and an agent tool. Only a person can
   delete for good, never an API token. ([guide](docs/guides/deleted.md))
-- **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
+- **Projects you recognise by their shape.** A project's card is a small picture of its map: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
+- **Watch a deploy on the map.** A light travels around the card of a service that builds, and the time
+  runs beside it. When it is live the edge closes in green; when it fails, the card says why.
 - **One answer to "is everything fine?"** Servera keeps one list of what needs a person: a service that is
   down, a domain that does not open, a disk that will be full on Thursday, a backup that failed. Each
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
   any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
   ([guide](docs/guides/needs.md))
+- **Stop a cron run that hangs.** While a job runs, **Run Now** on its Overview is **Stop Run**;
+  `servera cron stop` does the same. The schedule goes on. ([guide](docs/guides/cron-jobs.md))
+- **Your visitors see a page, not an empty window.** When an app does not answer, its server is offline
+  or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
+  opens the app by itself as soon as it answers.
+  ([guide](docs/guides/domains.md#when-the-app-does-not-answer))
+- **Servera can update itself.** Settings → Updates → **Update automatically** gives it days and hours.
+  In them it installs the fixes of the version you run (0.4.3 on 0.4.2, never 0.5), with a backup
+  first, and the other servers after it. Whatever asks something of you waits for you.
+  ([guide](docs/guides/upgrading.md#let-servera-update-itself))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
+- **Alerts can be edited**, and are named by what they watch for ("CPU above 80%") when you give them no
+  name. A service's alerts say so when nobody would hear one: no webhook, no channel and no phone.
+  ([guide](docs/guides/alerts.md))
+- **Another image for a database**, such as your own build with other extensions: in the menu of its
+  image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
+
+- **Who to sign in as** after a template was deployed: the service's Overview has the first user, the page
+  and the password to copy, while its variables hold them.
+- **The terminal on a phone** has a row with Escape, Tab, Control and the arrows, so what runs can be
+  stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
+  leave it, and a service that sleeps stays awake while it is open.
 
 ### Changed
 
+- **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
+  card opens into its map, a service's card into its page, and Back, Escape or the name in the bar takes
+  you out again. One thin bar says where you are, everywhere; the rail and the panel beside the map are
+  gone. The Mac and the iPhone app have the same pages in the same words.
+- **Much less on every page.** What is well is quiet, a row says one thing and keeps the rest in its menu,
+  and nothing is said twice. Nothing you could do is gone: Search (⌘K) finds every setting and does
+  what can be done to a service.
+- **Settings has seven panes**, and a service's and a project's settings have the same form. A field saves
+  when you leave it. Old links lead to where things are now.
+- **One + starts everything** (⇧⌘K). It takes a repository's link, an image's name, a `docker run` line, a
+  Compose file or a word such as "wordpress".
+- `servera redeploy` waits until the deployment is live, as `servera up` does, and exits with 1 when it is
+  not; `--detach` returns at once. The agent tools that deploy wait too, for up to three minutes.
 - A service that runs well says "Online" everywhere, as servers and projects do.
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
+- **A deployment is called by what it changed** where its code is the one that ran before: "Port 9999",
+  "GREETING added". A failure is red only until something newer is live, and one that is queued says what
+  it waits for. ([guide](docs/guides/deployments.md))
+- **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
+  Deploy. Review shows what runs now beside what will, and puts back a single change.
+  ([guide](docs/guides/changes.md))
+- **The map answers a mouse, a finger and the keyboard.** A right-click, or a finger held down, opens what
+  can be done to a service; on the ground it opens Arrange and Show Everything. The arrow keys go from
+  card to card, and Enter comes closer.
+- What watches a service is an alert everywhere: `servera alert` does what `servera monitor` did, which
+  still works, and webhooks name their events that way too. The types they send are the same.
+- New addresses carry the name a project has now, not the one it was made with. The ones there are stay.
 - Domains are checked every ten minutes instead of every six hours.
-- Messages say "server" instead of "node", and sizes and times are written one way everywhere.
+- **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.
+  They follow by themselves and stay where you read. A line opens beside them with what came before
+  and after it, a stack trace opens as one, and a drag over the bars goes into a span of time.
+  **Download…** takes the whole search. ([guide](docs/guides/logs.md))
+- **Observability is now Health, and draws itself**: requests, response time, CPU and memory with a line
+  per service, what fails above them, and who changed what below. What you arranged there yourself is
+  kept; **Edit** changes it. ([guide](docs/guides/observability.md))
+- Messages and guides say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
+- A new notification channel is told what goes wrong and when it works again, not every deployment that
+  goes well. **Everything** adds those. ([guide](docs/guides/alerts.md))
+- A project's webhook is tried before it is added, as a notification channel is.
+- **Update automatically** is a switch, with its days and hours in a row of their own.
+- Removing a server says which backups go with it.
+- The email server is tried before it is saved, and an answer such as "Google refused the sign-in" says
+  what to do.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
+- The pages you come in by are new: creating the first account, signing in, joining from an invitation
+  and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
+  about, and show the password while you type it if you want, so nothing asks for it twice. If you
+  lost the password or the recovery codes, the page has the command that opens the account again.
+- **Agents, terminals and tokens are one list**, under Settings → You → Agents and Tokens, with when each
+  was last used. **Copy Prompt** sets up any agent in one paste, and the page says when it has signed
+  in. A new token starts with Deploy instead of everything you can do yourself; **Same as yours** is
+  still there. ([guide](docs/guides/agents.md))
+- **People and their invitations are one list** in Settings → People, with how they sign in and the Activity
+  Log under it. The log can be narrowed to one person. ([guide](docs/guides/workspaces.md))
+- **Where you are signed in** has the browsers and the apps together, this one first.
+- **The command line speaks as the dashboard does**: a deployment is Live, not `active`, and a backup is
+  "On schedule". `servera --help` is grouped and says everything once, a missing name is asked for in
+  words, and an empty list says how to fill it. `servera server list` is the name of `node list`, and
+  `servera put-back` that of `restore`; the old names still work, and `--json` is unchanged.
+- **Reasons in words.** The list, the messages and the command line said what Docker or `pg_dump` had
+  answered. They say "It was not running on its server" now; the raw line is in the log.
+- An installation's own update waits for a build, a backup or a move that it would break off.
+- The dashboard and its data are sent compressed: a first visit loads a third of what it did.
+- Crawlers and monitors are told when to come back to an app that is away (`Retry-After`).
 
 ### Fixed
 
+- **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
+  listed as failed with "context canceled", and sends no failure alert.
+- Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
+  off, and two settings of a service that change at the same moment both stay.
+- **Changing what a database runs** through Sync, a discarded change or a build setting asks for an
+  admin of the project, as changing its image does.
+- **A deploy that needs no build** no longer waits behind the builds of others.
+- **A domain without a DNS record** on an installation without public certificates was said to work. It is
+  looked up now, and a check of an address no longer reaches your app.
+- **A domain that worked and then lost its DNS record** is told apart from one you have not set up yet.
+- **One broken storage or server filled the list** with a row for everything on it. It is one row now.
+- **Requests counted from 0 again** whenever a server's agent restarted.
+- **What was put back stayed stopped** when the browser was closed at that moment.
+- **Names with letters such as ü or 日** were refused as too long before they were.
+- Messages that sent you to a place in Settings that is gone.
+- `servera open` and `servera status` said nothing needs you when the list could not be read.
+- A service had one logo on the map and another in Search and on its server's page.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
+- **An invitation that could not be mailed** says so in the list of people.
+- **An update check that failed** no longer reads as up to date.
 - **Images of deleted services** stayed on the server for good. They go with the service now.
+- **A service's icon** can go back to the logo of what it runs. Once you had chosen one, there was only
+  another to choose.
+- **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
+  change: nothing said that it waited for a deploy, and Discard left it.
+- A service that moves to another server says so from the first step, not only once its data is copied.
+- **A volume added to a running service** waits for a deploy like any other change, and can be discarded
+  or deleted while the service runs. Nothing said that it was not mounted yet, and one with a wrong path
+  could only be removed by stopping the service.
+- A volume that no deploy had mounted yet did not come back with its deleted service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
+- **Healthy lines in red.** Whatever a program wrote to its error output counted as an error, and many
+  write everything there. A line now has the level it gives itself, wherever errors are shown,
+  searched or counted. Plain lines that are already kept are corrected once.
+  ([guide](docs/guides/logs.md#levels))
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,
   and it then failed because the move had no source to start from. It now runs the same image on the
   new server, copied there while it still runs, and settings you changed but did not deploy stay
@@ -68,8 +188,33 @@ How to write an entry:
   between servers goes on while the connection is away. If the agent restarted, the job fails at
   once and the service runs again.
 - **Trying a failed move again** no longer stops at "target volume is not empty".
+- A double click on a button no longer closes the dialog that it opens.
 - A moved Postgres keeps the start options its extensions and point-in-time recovery need.
+- **The browser's error page while Servera restarts.** Going to a page that had not been loaded yet
+  ended there. The dashboard now says that it cannot reach Servera, tries again by itself, and opens
+  the page when it is back.
+- **A button that turned for ever without a network.** What you pressed waited for the network and was
+  then done by itself, perhaps hours later. It is now refused at once, and signing in says that the
+  device is offline. Servera on the same computer does not need the network, and is not waited for.
 - A move is refused before anything stops when the target has no room for the data.
+- **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
+  that is taken is refused now, for a new environment and for a renamed one.
+- **A deployment that waited six minutes for a wrong port** and then said only that it was not ready. It now
+  says what its health check meets while it waits, and why it failed. A tag that does not exist and
+  Docker Hub's pull limit have a sentence of their own.
+- **A failure that was put back** went on needing you. It is over once its change is gone.
+- **The database of an app that was deleted**: its app was offered another app's database. It now has **Put
+  Back** where the variable misses it.
+- **Figures nobody knew read 0** on a service's Overview. They are a dash, and the charts leave a gap
+  where nothing was measured.
+- **Older deployments could not be reached** beyond the first hundred.
+- The page of an offline server no longer lists what already runs on another.
+- **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
+  dialog says why and asks once more. The other databases are still backed up.
+- **A link to something that was deleted** showed another environment, or waited for ever. It now says
+  that it is not here and leads to what is.
+- A project with a stopped service had a green dot. It says "2 of 6 online" now.
+- Putting a project back no longer says that what was deleted in it long ago was deleted just now.
 
 ## v0.1.0-rc.41 (2026-12-21)
 
@@ -923,7 +1068,7 @@ SAML, group mapping and SCIM.
   whether it takes an import from a URL and point-in-time recovery, so a client need not know each
   template ([guide](docs/guides/api-tokens.md#api-reference)).
 - **The outbound address, said.** A server's page notes that its apps reach the internet from its
-  public address, and the [multi-node guide](docs/guides/multi-node.md#outbound-address) says how to
+  public address, and the [guide to several servers](docs/guides/servers.md#outbound-address) says how to
   keep one for an API that accepts only known addresses.
 
 ### Fixed
@@ -987,7 +1132,7 @@ SAML, group mapping and SCIM.
   the new Cron run failed alert ([guide](docs/guides/cron-jobs.md), [ADR 0055](docs/adr/0055-cron-runs.md)).
 - **Audit log.** Settings → Audit log lists every change made in the workspace, newest first, by whom
   and to what, with filters by category and person; the installation's administrator can add the
-  installation's own entries ([guide](docs/guides/workspaces.md#audit-log), [ADR 0054](docs/adr/0054-audit-log.md)).
+  installation's own entries ([guide](docs/guides/workspaces.md#activity-log), [ADR 0054](docs/adr/0054-audit-log.md)).
 - **Automatic image updates.** Under a service's image, **Update automatically** takes a newer image of
   its tag by itself inside the days and hours you choose; a database is checked first, as with Update.
   Each new image is tried once ([images guide](docs/guides/images.md#update-automatically),

@@ -1,15 +1,15 @@
-import { ChevronRight, CircleAlert } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
-import { InfoTip } from '@/components/ui/InfoTip'
+import { Disclosure } from '@/components/ui/Disclosure'
+import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select, Textarea } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
-import { errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
+import { chooseFolder } from '@/lib/dropped'
 import { pluralize } from '@/lib/format'
 import { readEnv } from '@/lib/pack'
-import type { Variable } from './plans'
+import type { Place, Variable } from './plans'
 import type { Drop, DropState } from './useDrop'
 import { asked, choices, NEW, OWN, ownValue, places } from './values'
 
@@ -35,12 +35,12 @@ export function DropReview({ drop }: { drop: Drop }) {
       }}
     >
       {state && (
-        <DialogContent title={<span className="[overflow-wrap:anywhere]">{state.name}</span>} description={says(state, update)}>
+        <DialogContent title={state.name} description={says(state, update)}>
           {state.at === 'working' && <Way done={state.done} says={state.says} />}
-          {state.at === 'failed' && <Stopped problem={state.problem} again={state.packed && drop.again} drop={drop} />}
+          {state.at === 'failed' && <Stopped problem={state.problem} again={state.packed && drop.again} drop={drop} place={state.place} />}
           {state.at === 'planned' &&
             (state.planned.plan.kind === 'unclear' ? (
-              <Stopped problem={state.planned.plan.problem ?? ''} drop={drop} />
+              <Stopped problem={state.planned.plan.problem ?? ''} drop={drop} place={state.place} />
             ) : (
               <Review key={`${state.planned.id}${update}`} state={state} update={update} drop={drop} onInstead={planned?.update && (() => setAgain(!again))} />
             ))}
@@ -68,7 +68,7 @@ function Way({ done, says }: { done: number; says: string }) {
   )
 }
 
-function Stopped({ problem, again, drop }: { problem: string; again?: () => void; drop: Drop }) {
+function Stopped({ problem, again, drop, place }: { problem: string; again?: () => void; drop: Drop; place: Place }) {
   return (
     <div className="animate-fade-in">
       <p role="alert" className="text-body leading-relaxed text-fg-muted">
@@ -80,7 +80,7 @@ function Stopped({ problem, again, drop }: { problem: string; again?: () => void
             Try Again
           </Button>
         ) : (
-          <Button onClick={drop.choose}>Choose Another Folder…</Button>
+          <Button onClick={() => chooseFolder((what) => drop.open(what, place))}>Choose Another Folder…</Button>
         )}
       </DialogFooter>
     </div>
@@ -96,7 +96,8 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
   const [start, setStart] = useState<Record<string, string>>({})
   const [databases, setDatabases] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string>()
+  const [error, setError] = useState<unknown>()
+  const [pressed, setPressed] = useState(false)
 
   const body = useRef<HTMLFormElement>(null)
   useEffect(() => {
@@ -110,13 +111,14 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
   const chosen = update ? [] : places(planned, packed.env).filter((d) => d.among.length > 1)
 
   const deploy = async () => {
+    setPressed(true)
+    if (still.length > 0) return document.getElementById(`start-${still[0].name}`)?.focus()
     setBusy(true)
-    setProblem(undefined)
+    setError(undefined)
     try {
       await drop.deploy(choices(planned, packed.env, { values, start, databases }, update))
     } catch (err) {
-      const text = errorMessage(err)
-      setProblem(text.charAt(0).toUpperCase() + text.slice(1))
+      setError(err)
       setBusy(false)
     }
   }
@@ -160,8 +162,8 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
           </ul>
         )}
         {starts.map((a) => (
-          <Field key={a.name} label={starts.length > 1 ? `Start command of ${a.name}` : 'Start command'} htmlFor={`start-${a.name}`} hint="Nothing in the folder says how it starts">
-            <Input id={`start-${a.name}`} data-asked className="font-mono" autoComplete="off" autoCapitalize="off" spellCheck={false} value={start[a.name] ?? ''} onChange={(e) => setStart({ ...start, [a.name]: e.target.value })} onKeyDown={onEnter} />
+          <Field key={a.name} label={starts.length > 1 ? `Start command of ${a.name}` : 'Start command'} htmlFor={`start-${a.name}`} hint="Nothing in the folder says how it starts" error={pressed && !start[a.name]?.trim() ? 'Type the command that starts it' : undefined}>
+            <Input id={`start-${a.name}`} aria-invalid={(pressed && !start[a.name]?.trim()) || undefined} data-asked className="font-mono" autoComplete="off" autoCapitalize="off" spellCheck={false} value={start[a.name] ?? ''} onChange={(e) => setStart({ ...start, [a.name]: e.target.value })} onKeyDown={onEnter} />
           </Field>
         ))}
         {fields.map((v) => value(v, true))}
@@ -177,38 +179,35 @@ function Review({ state, update, drop, onInstead }: { state: Extract<DropState, 
           </Field>
         ))}
         {(more || stayed.length > 0) && (
-          <div className="flex flex-col gap-2.5">
-            {more && <More says={more}>{[...own.map((v) => value(v)), ...optional.map((v) => value(v))]}</More>}
+          <div className="-my-1.5 divide-y divide-border">
+            {more && (
+              <Disclosure title={more} inset="">
+                <div className="flex flex-col gap-5 pt-1">{[...own, ...optional].map((v) => value(v))}</div>
+              </Disclosure>
+            )}
             {stayed.length > 0 && (
-              <p className="flex items-center gap-1.5 text-body text-fg-muted">
-                {pluralize(stayed.length, 'file')} with secrets stayed on your computer
-                <InfoTip label="Which files">
-                  <span className="flex flex-col gap-1 font-mono">
-                    {stayed.slice(0, 12).map((p) => (
-                      <span key={p} className="[overflow-wrap:anywhere]">
-                        {p}
-                      </span>
-                    ))}
-                    {stayed.length > 12 && <span>{stayed.length - 12} more</span>}
-                  </span>
-                </InfoTip>
-              </p>
+              <Disclosure title={`${pluralize(stayed.length, 'file')} with secrets stayed on your computer`} inset="">
+                <ul className="flex flex-col gap-1 font-mono text-caption wrap-anywhere text-fg-muted">
+                  {stayed.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </Disclosure>
             )}
           </div>
         )}
-        {problem && (
-          <p role="alert" className="text-body leading-relaxed text-danger">
-            {problem}
-          </p>
-        )}
       </div>
-      <DialogFooter>
-        {onInstead && (
-          <Button variant="ghost" className="mr-auto -ml-4" disabled={busy} onClick={onInstead}>
-            {update ? (state.place.projectId ? 'Add It as Another App' : 'Make a New Project') : 'Make It a New Version'}
-          </Button>
-        )}
-        <Button type="submit" variant={missing.length ? 'secondary' : 'primary'} loading={busy} disabled={still.length > 0}>
+      <DialogFooter
+        over={!!error && <FormError error={error} />}
+        aside={
+          onInstead && (
+            <Button variant="ghost" className="-ml-4" disabled={busy} onClick={onInstead}>
+              {update ? (state.place.projectId ? 'Add It as Another App' : 'Make a New Project') : 'Make It a New Version'}
+            </Button>
+          )
+        }
+      >
+        <Button type="submit" variant={missing.length ? 'secondary' : 'primary'} loading={busy}>
           {missing.length === 0 || busy ? 'Deploy' : missing.length === 1 ? 'Deploy Without It' : `Deploy Without ${missing.length === fields.length ? 'Them' : `${missing.length} of Them`}`}
         </Button>
       </DialogFooter>
@@ -284,19 +283,5 @@ function Hint({ text }: { text: string }): ReactNode {
       <Ext href={url[0]}>{url[0].replace(/^https:\/\//, '')}</Ext>
       {said.slice(url.index + url[0].length)}
     </>
-  )
-}
-
-/** Values nobody has to look at, one press away. */
-function More({ says, children }: { says: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-ml-1 flex items-center gap-1 rounded-control text-body text-fg-muted transition-colors hover:text-fg">
-        <ChevronRight aria-hidden className={cn('size-4 transition-transform duration-press', open && 'rotate-90')} />
-        {says}
-      </button>
-      {open && <div className="mt-4 flex flex-col gap-5 animate-fade-in">{children}</div>}
-    </div>
   )
 }

@@ -93,11 +93,12 @@ as Railway does. Values in the file win over the service settings for that deplo
 
 | Key | Effect |
 |---|---|
-| `build.builder` | `RAILPACK` (also `NIXPACKS`), or `DOCKERFILE` (Railway has no static builder; set **Static** in the service settings) |
+| `build.builder` | `RAILPACK` (also `NIXPACKS`), or `DOCKERFILE` (Railway has no static builder; set **Static files** in the service's Settings → Source → Advanced) |
 | `build.buildCommand`, `build.dockerfilePath` | as in the service's build settings |
 | `deploy.startCommand`, `preDeployCommand` (string or list, joined with `&&`) | as in the deploy settings |
 | `deploy.healthcheckPath`, `healthcheckTimeout` | health check (Servera's own `healthcheckCommand` and `liveness` are set in the dashboard or `servera.ts`) |
 | `deploy.restartPolicyType` (`ON_FAILURE`, `ALWAYS`, `NEVER`), `restartPolicyMaxRetries` | restart policy |
+| `deploy.pageCheck` | `false`: do not open the pages of a new version before it goes live ([the first visitor](first-visitor.md)). Servera's own: Railway ignores it |
 | `deploy.numReplicas`, `cronSchedule`, `drainingSeconds`, `overlapSeconds` | replicas, cron service, draining and overlap ([health checks](health-checks.md#switching-to-the-new-deployment)) |
 
 Other keys (for example `multiRegionConfig`, `sleepApplication`) are ignored and listed in the build
@@ -106,8 +107,8 @@ that come from the file are not shown as unsaved changes of the service: they be
 
 ### Cron services
 
-A service with a cron schedule (`deploy.cronSchedule`, Settings → Deploy, or Add → **A Cron Job**,
-which sets up a repository or an image with its schedule in one step) behaves as on Railway:
+A service with a cron schedule (`deploy.cronSchedule`, Settings → Running, or **+ → Cron Job**, which
+sets up a repository, an image or a new function with its schedule) behaves as on Railway:
 
 - no container runs between runs; each run starts a fresh one and ends when the command exits (at
   most 24 hours);
@@ -119,8 +120,7 @@ which sets up a repository or an image with its schedule in one step) behaves as
   never started over it.
 
 **Run Now** on the cron job's overview (or `servera cron run`) starts a run outside the schedule with
-the same rules; its output is in the deployment's logs. The overview and the canvas show a cron job
-as **Scheduled**, with when it runs.
+the same rules; its output is in the deployment's logs. The Overview says when it runs next.
 
 ## servera.json
 

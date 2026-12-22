@@ -1,4 +1,4 @@
-# HTTP logs and request metrics
+# Requests
 
 Every request that reaches a service through the edge proxy (Caddy) is recorded: method, path,
 status, response time, size, client IP, user agent and a request ID. From that, Servera shows
@@ -7,8 +7,11 @@ Railway's HTTP logs and HTTP metrics.
 
 ## Where to see them
 
-- **Dashboard:** service → Metrics → *HTTP traffic*: requests, error rate and p95 for the last
-  1/6/24 hours, and the most recent requests.
+- **Dashboard:** service → Logs → **Requests**: every request that is still kept, the newest last,
+  with a search over method, path, status (`404`, `5xx`), domain and address; `-` before a word
+  leaves it out. Pressing one shows all of it and what the service wrote meanwhile; its address can be
+  shared. The requests and response times of all services are on the project's
+  [Health](observability.md).
 - **CLI:** `servera logs --http`, with Railway's filters:
 
   ```bash
@@ -35,27 +38,32 @@ own log line leads straight to the request: `servera logs --http --request-id <i
 
 ## How it works and what is kept
 
-Caddy writes its access log as JSON to a unix socket shared with the node's agent
+Caddy writes its access log as JSON to a unix socket shared with the server's agent
 (`/run/servera-edge/access.sock`); it is not written to the proxy's container log. The agent
-attributes each request to a service through the routes it configured and keeps, **in memory**:
+attributes each request to a service through the routes it configured and keeps:
 
 | Data | Kept |
 |---|---|
-| Individual requests | the last 5,000 per service and environment, per node |
-| Per-minute counts by status class and a latency histogram | 24 hours |
+| Individual requests | the last 5,000 per service and environment, per server, **in memory** |
+| Per-minute counts by status class and a latency histogram | 24 hours, also in `/var/lib/servera/requests.json.gz` |
+| How often each page was opened | 24 hours, in memory |
 
-The control plane asks every online node and merges the answers, because any node's edge can
-serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
+The pages opened most, by path and count, are also saved in the control plane's database for 30 days:
+[the first visitor](first-visitor.md) of the next deployment opens them.
+
+The control plane asks every online server and merges the answers, because any server's edge
+can serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
 1, 2.5, 5, 10 s) with linear interpolation, which is precise enough for alerting and trends.
 
-Limits, by design for now: restarting an agent clears its node's HTTP history, and nothing is
-archived. Long-term request storage and alerting on these metrics are part of M7 (observability).
+Restarting an agent, as an update of Servera does, clears the individual requests of its server. The
+counts go on: they are written every five minutes and when the agent stops. Nothing is archived.
 Caddy's `soft_start` keeps the proxy serving if the agent is down; requests during that time are
 simply not recorded.
 
 ## Privacy
 
 Paths with query strings, client IPs and user agents are personal data in many jurisdictions. They
-stay on your servers, in memory, for at most 24 hours (metrics carry no personal data). Caddy
+stay on your servers, in memory, for at most 24 hours (metrics carry no personal data, and a page is
+saved without its query or anybody's address, once three different addresses opened it). Caddy
 redacts `Cookie` and `Authorization` headers, and Servera records no request headers other than
 the user agent.

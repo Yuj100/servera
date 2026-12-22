@@ -14,22 +14,27 @@ export function useMarker<T extends HTMLElement>() {
     const marker = row?.querySelector<HTMLElement>(':scope > [data-marker]')
     if (!row || !marker) return
     let placed = false
+    let changedAt = -Infinity
     const place = () => {
       const on = row.querySelector<HTMLElement>(CURRENT)
       marker.style.opacity = on ? '1' : '0'
       if (!on) return void (placed = false)
       // It appears where it belongs and travels only from one to another.
       marker.style.transitionProperty = placed ? 'translate, width, opacity' : 'none'
-      const x = on.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft - row.clientLeft
-      marker.style.translate = `${x}px 0`
-      marker.style.width = `${on.getBoundingClientRect().width}px`
+      // As it is laid out, not as it is seen: a dialog that is still growing shows it smaller.
+      marker.style.translate = `${on.offsetLeft}px 0`
+      marker.style.width = `${on.offsetWidth}px`
       placed = placed || row.offsetWidth > 0
     }
     place()
-    const changed = new MutationObserver(place)
+    const changed = new MutationObserver(() => {
+      changedAt = performance.now()
+      place()
+    })
     changed.observe(row, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-current', 'data-state', 'aria-pressed', 'aria-checked', 'aria-selected'] })
     const resized = new ResizeObserver(() => {
-      placed = false
+      // Other words are another width, and it travels to them; another window is not a way to travel.
+      if (performance.now() - changedAt > 50) placed = false
       place()
     })
     resized.observe(row)

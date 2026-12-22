@@ -5,8 +5,7 @@ Error tracking that works with Sentry's SDKs, with uptime monitoring, on Postgre
 - Category: Monitoring
 - License: MIT
 - Website: https://glitchtip.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/glitchtip
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/glitchtip/compose.yaml
 
 ## What it creates
 
@@ -18,8 +17,8 @@ Generated for it: GLITCHTIP_SECRET_KEY, POSTGRES_PASSWORD.
 
 ## The first sign-in
 
-The first account to sign up is the admin; sign-up closes after it.
+The first account to sign up is the admin; sign-up closes after it. Its emails go to its log until you set EMAIL_URL to an SMTP server.
 
 ## Start it
 
-On a Servera installation: New Project → Template → GlitchTip, or `servera add -t glitchtip`.
+`servera add -t glitchtip`, or press + on a Servera dashboard and type GlitchTip.

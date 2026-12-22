@@ -101,7 +101,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	}
 	dst, ok := s.copyableNode(ctx, to)
 	if !ok {
-		return res, errors.New("the target node is offline or cannot copy images")
+		return res, errors.New("the target server is offline or cannot copy images")
 	}
 	// An image runs on the processor it was built for: a server of another is given a build of its
 	// own instead (ADR 0089).
@@ -130,7 +130,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	case recvErr != nil:
 		return res, fmt.Errorf("receive on %s: %w", dst.Name, recvErr)
 	case res.SHA256 != recvRes.SHA256 || res.Bytes != recvRes.Bytes:
-		return res, errors.New("the two nodes saw different bytes")
+		return res, errors.New("the two servers saw different bytes")
 	}
 	if err := s.store.RecordImage(context.WithoutCancel(ctx), dep.ID, dst.ID, res.Bytes); err != nil {
 		return res, err
@@ -167,7 +167,7 @@ func (s *Server) ensureImageOn(ctx context.Context, dep Deployment, node uuid.UU
 		errs = append(errs, err)
 	}
 	if len(errs) == 0 {
-		return errors.New("no online node holds the image")
+		return errors.New("no online server holds the image")
 	}
 	return errors.Join(errs...)
 }
@@ -219,9 +219,9 @@ func (s *Server) keepSpareImage(dep Deployment) {
 		name, max(res.Bytes>>20, 1), time.Since(start).Round(100*time.Millisecond))
 }
 
-// reuseImage prepares a deployment that runs the image of the deployment it moves (Source.ReuseOf)
-// on node: the image is copied there when the node lacks it. It reports false when the image
-// cannot be had, and the deployment is then built from the same source instead.
+// reuseImage prepares a deployment that runs another one's image (Source.ReuseOf: the one it moves, or
+// the one deployed anyway) on node: the image is copied there when the node lacks it. It reports
+// false when the image cannot be had, and the deployment is then built from the same source instead.
 func (d *deployer) reuseImage(ctx context.Context, dep *Deployment, node uuid.UUID) bool {
 	prevID, err := uuid.Parse(dep.Source.ReuseOf)
 	if err != nil {
@@ -229,7 +229,7 @@ func (d *deployer) reuseImage(ctx context.Context, dep *Deployment, node uuid.UU
 	}
 	prev, err := d.srv.store.GetDeployment(ctx, prevID)
 	if err != nil || !builtImage(prev.Image) {
-		d.logf(dep.ID, "build", "The image of the deployment being moved is gone; building it again from the same source")
+		d.logf(dep.ID, "build", "The image of deployment %s is gone; building it again from the same source", compactID(prevID)[:8])
 		return false
 	}
 	// The image keeps its name: the nodes that hold it for that deployment hold it for this one.
@@ -246,7 +246,7 @@ func (d *deployer) reuseImage(ctx context.Context, dep *Deployment, node uuid.UU
 		d.logf(dep.ID, "build", "Could not copy the image to this server (%v); building it again from the same source", err)
 		return false
 	}
-	d.logf(dep.ID, "build", "Running the same image as deployment %s, copied to this server; nothing to build", compactID(prev.ID)[:8])
+	d.logf(dep.ID, "build", "Running the same image as deployment %s; nothing to build", compactID(prev.ID)[:8])
 	return true
 }
 

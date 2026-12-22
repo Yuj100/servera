@@ -8,14 +8,14 @@ Practice it once before you need it.
 | Item | Where it comes from | Why |
 |---|---|---|
 | `/opt/servera/.env` (at least `SERVERA_SECRET_KEY`) | the installer created it | decrypts every variable in the control-plane database |
-| The **recovery key** (`AGE-SECRET-KEY-1…`) | Settings → Backups → Recovery kit | decrypts off-site backups |
-| Access to the off-site storage | your Storage Box / S3 account | holds the encrypted backups |
+| The **recovery key** (`AGE-SECRET-KEY-1…`) | the recovery kit: Settings → Backups → Recovery kit → **Save…** | decrypts the copies elsewhere |
+| Access to the storage elsewhere | your Storage Box / S3 account | holds the encrypted copies |
 
 Without `SERVERA_SECRET_KEY`, the configuration can be restored but variable values (passwords, API
-keys) cannot be decrypted and must be entered again. Without the recovery key, off-site backups
+keys) cannot be decrypted and must be entered again. Without the recovery key, the copies elsewhere
 cannot be decrypted at all.
 
-## Off-site layout
+## What the storage holds
 
 ```
 <prefix>/control-plane/<time>-<id>.dump.age            control-plane database (daily, 14 kept)
@@ -38,13 +38,13 @@ cannot be decrypted at all.
    docker exec -i servera-db pg_restore -U servera -d servera --clean --if-exists --no-owner < control-plane.dump
    docker compose up -d
    ```
-5. **Sign in** with your old account. Projects, services, variables and domains are back; the node
+5. **Sign in** with your old account. Projects, services, variables and domains are back; the server
    shows as `local`. Services have no running deployment yet.
-6. **Restore each database** in a new service: open the database → Backups → Point-in-time recovery,
-   choose the latest time (or a known-good one). Servera reads base backups and WAL from off-site
-   storage. For MySQL/MongoDB, create the service and restore the newest logical backup.
-7. **Restore each bucket**: open it → Bucket → **Restore from copy**. The bucket is created again
-   with the same name and a new key, its objects come back from the off-site copy, and the services
+6. **Restore each database** into a new one: open it → Backups → **Restore…**, choose the last moment (or
+   a known-good one). Servera reads the backup and the log from elsewhere. A MongoDB is started empty
+   first; then **Restore…** puts its newest backup back.
+7. **Restore each bucket**: open it → **Restore**. The bucket is created again with the same name
+   and a new key, its objects come back from the copy elsewhere, and the services
    that use it are redeployed with the new key ([buckets](buckets.md)).
 8. **Redeploy the apps** (each builds from its last commit). Point app variables at the restored
    databases if their names changed.
@@ -52,9 +52,9 @@ cannot be decrypted at all.
 
 ## Recovery objectives (single server)
 
-| | Postgres | MySQL / MongoDB / Redis |
+| | Postgres, MySQL, MariaDB | MongoDB, Redis |
 |---|---|---|
-| Data loss (RPO) | about 1 minute (WAL shipping interval) | up to the backup schedule: a day by default, an hour when hourly ([how often](backups.md#how-often)) |
+| Data loss (RPO) | about 1 minute (their log is copied every minute; an older MariaDB needs it [turned on](backups.md#point-in-time-recovery-mysql-and-mariadb)) | up to the backup schedule: a day by default, an hour when hourly ([how often](backups.md#how-often)) |
 | Time to recover (RTO) | server provisioning + install + restore time; minutes for small databases | same |
 
 A synchronous standby on a second server ([high availability](high-availability.md)) reduces

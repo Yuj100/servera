@@ -1,5 +1,7 @@
-// Backup schedules in words. A schedule is a cron expression in UTC; the presets cover what most
-// people want, and any other expression is still accepted as "custom".
+// Backup schedules. A schedule is a cron expression in UTC; the presets cover what most people want,
+// and any other expression is still accepted as "custom".
+import { describeSchedule, nextRun } from './cron'
+import { clockTime } from './format'
 
 export const SCHEDULE_PRESETS = [
   { id: 'daily', label: 'Every day', cron: '17 3 * * *' },
@@ -14,29 +16,14 @@ export function presetOf(cron: string | undefined): SchedulePreset {
   return SCHEDULE_PRESETS.find((p) => p.cron === (cron ?? '').trim())?.id ?? 'custom'
 }
 
-/** "every day", "every hour", or the expression itself. */
-export function describeSchedule(cron: string | undefined): string {
-  const p = SCHEDULE_PRESETS.find((x) => x.cron === (cron ?? '').trim())
-  return p ? p.label.toLowerCase() : `on ${cron}`
-}
-
-/**
- * How much data losing the server can cost, in words: what the person needs to know about their
- * backups. pitr: Postgres archives its WAL continuously; offsite: copies leave the server.
- */
-export function lossIfServerLost(cron: string | undefined, pitr: boolean, offsite: boolean): string {
-  if (!offsite) return 'everything: the backups are on this server too. An owner can keep copies elsewhere under Settings → Backups.'
-  if (pitr) return 'about the last minute of writes (every change leaves the server within a minute).'
-  switch (presetOf(cron)) {
-    case 'hourly':
-      return 'up to an hour of writes.'
-    case 'six-hours':
-      return 'up to 6 hours of writes.'
-    case 'daily':
-      return 'up to a day of writes.'
-    case 'off':
-      return 'everything since the last manual backup: no backups are scheduled.'
-    default:
-      return 'the writes since the last scheduled backup.'
+/** "Every day at 06:17" in the time of whoever reads it, "Every 6 hours", "Mondays at 03:00 UTC". */
+export function scheduleWords(cron: string | undefined, now = Date.now()): string {
+  const id = presetOf(cron)
+  if (id === 'custom') {
+    const words = describeSchedule(cron ?? '')
+    return words.charAt(0).toUpperCase() + words.slice(1)
   }
+  const label = SCHEDULE_PRESETS.find((p) => p.id === id)!.label
+  const at = id === 'daily' && cron ? nextRun(cron, new Date(now)) : undefined
+  return at ? `${label} at ${clockTime(at.toISOString(), { seconds: false })}` : label
 }

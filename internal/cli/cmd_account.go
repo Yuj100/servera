@@ -23,7 +23,7 @@ func loginCmd() *cobra.Command {
 		Use:   "login [URL]",
 		Short: "Sign in to a Servera installation",
 		Long:  "Opens the dashboard to approve this CLI and stores an API token in ~/.config/servera/config.json.\nUse --token for CI (or set SERVERA_URL and SERVERA_TOKEN).",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := LoadConfig()
 			if err != nil {
@@ -58,43 +58,77 @@ func loginCmd() *cobra.Command {
 				return err
 			}
 			if forPeople() {
-				show(tui.Done("Logged in as "+me.User.Email, "") + tui.Muted.Render("  on "+hostOf(cfg.URL)))
+				show(tui.Done("Signed in as "+me.User.Email, "") + tui.Muted.Render("  on "+hostOf(cfg.URL)))
 				return nil
 			}
-			fmt.Printf("Logged in as %s on %s\n", bold(me.User.Email), cfg.URL)
+			fmt.Printf("Signed in as %s on %s\n", bold(me.User.Email), cfg.URL)
 			return nil
 		},
 	}
-	c.Flags().StringVar(&token, "token", "", "API token (non-interactive login)")
+	c.Flags().StringVar(&token, "token", "", "API token, for signing in without a browser")
 	c.Flags().BoolVar(&browserless, "browserless", false, "Print the approval URL instead of opening a browser")
 	return c
+}
+
+// runningAgent is the coding agent whose shell this is, by the variable each sets in the commands it
+// runs; empty when a person typed it.
+func runningAgent(env func(string) string) string {
+	for _, a := range [][2]string{
+		{"CLAUDECODE", "Claude Code"},
+		{"CURSOR_AGENT", "Cursor"},
+		{"GEMINI_CLI", "Gemini CLI"},
+		{"CODEX_THREAD_ID", "Codex"},
+		{"CODEX_SANDBOX", "Codex"},
+	} {
+		if env(a[0]) != "" {
+			return a[1]
+		}
+	}
+	return ""
+}
+
+type loginStart struct {
+	DeviceCode string `json:"deviceCode"`
+	UserCode   string `json:"userCode"`
+	VerifyURL  string `json:"verifyUrl"`
+	Interval   int    `json:"interval"`
+	ExpiresIn  int    `json:"expiresIn"`
+}
+
+// startLogin asks for a login to approve, for this computer and the agent on it, if one runs this.
+func startLogin(ctx context.Context, anon *Client, host, agent string) (start loginStart, err error) {
+	who := map[string]string{"client": host}
+	if agent != "" {
+		who["agent"] = agent
+	}
+	err = anon.Do(ctx, http.MethodPost, "/cli/login", who, &start)
+	var ae *APIError
+	if agent != "" && errors.As(err, &ae) && strings.Contains(ae.Message, "unknown field") {
+		// An older server names the login after the computer alone.
+		return startLogin(ctx, anon, host, "")
+	}
+	return start, err
 }
 
 // deviceLogin runs the browser approval flow and returns the new API token.
 func deviceLogin(ctx context.Context, base string, browserless bool) (string, error) {
 	host, _ := os.Hostname()
 	anon := &Client{URL: base, HTTP: &http.Client{Timeout: 30 * time.Second}}
-	var start struct {
-		DeviceCode string `json:"deviceCode"`
-		UserCode   string `json:"userCode"`
-		VerifyURL  string `json:"verifyUrl"`
-		Interval   int    `json:"interval"`
-		ExpiresIn  int    `json:"expiresIn"`
-	}
-	if err := anon.Do(ctx, http.MethodPost, "/cli/login", map[string]string{"client": host}, &start); err != nil {
+	start, err := startLogin(ctx, anon, host, runningAgent(os.Getenv))
+	if err != nil {
 		return "", fmt.Errorf("cannot reach %s: %w", base, err)
 	}
 	var wait *tui.Live
 	if moving() {
 		ui()
-		how := "Opening it in your browser: approve the login there,"
+		how := "Opening it in your browser: approve the sign-in there,"
 		if browserless {
-			how = "Open " + start.VerifyURL + " and approve the login,"
+			how = "Open " + start.VerifyURL + " and approve the sign-in,"
 		}
-		showErr(tui.Header("Log in to "+hostOf(base)) + "\n" +
+		showErr(tui.Header("Sign in to "+hostOf(base)) + "\n" +
 			"  " + tui.Muted.Render("Your code") + "   " + tui.Title.Render(start.UserCode) + "\n\n" +
 			"  " + tui.Muted.Render(how) + "\n" +
-			"  " + tui.Muted.Render("or in the Servera app on a paired phone (Settings → CLI Sign-in).") + "\n")
+			"  " + tui.Muted.Render("or in the Servera app: Settings → You → Agents and Tokens → Approve a Sign-In.") + "\n")
 		if !browserless {
 			openBrowser(start.VerifyURL)
 		}
@@ -103,11 +137,11 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 		})
 		defer wait.Stop("")
 	} else {
-		fmt.Fprintf(os.Stderr, "Your login code: %s\n", bold(start.UserCode))
+		fmt.Fprintf(os.Stderr, "Your code: %s\n", bold(start.UserCode))
 		if browserless || !isTTY(os.Stdout) {
-			fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the login,\nor approve it in the Servera app on a paired phone (Settings → CLI Sign-in).\n", start.VerifyURL)
+			fmt.Fprintf(os.Stderr, "Open %s, enter the code and approve the sign-in,\nor approve it in the Servera app: Settings → You → Agents and Tokens → Approve a Sign-In.\n", start.VerifyURL)
 		} else {
-			fmt.Fprintf(os.Stderr, "Opening %s: enter the code above and approve the login.\n", start.VerifyURL)
+			fmt.Fprintf(os.Stderr, "Opening %s: enter the code above and approve the sign-in.\n", start.VerifyURL)
 			openBrowser(start.VerifyURL)
 		}
 	}
@@ -130,7 +164,7 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 			return "", err
 		}
 	}
-	return "", errors.New("login timed out")
+	return "", errors.New("nobody approved the sign-in in time: run `servera login` again")
 }
 
 type meResponse struct {
@@ -154,33 +188,48 @@ func whoami(ctx context.Context, cl *Client) (*meResponse, error) {
 
 func logoutCmd() *cobra.Command {
 	var keep bool
-	c := &cobra.Command{Use: "logout", Short: "Revoke and remove the stored API token", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "logout", Short: "Sign out, and revoke the token this computer has", RunE: func(cmd *cobra.Command, _ []string) error {
 		cfg, err := LoadConfig()
 		if err != nil {
 			return err
 		}
-		revoked := false
-		if cl, err := NewClient(cfg); err == nil && !keep {
-			var cur struct {
-				ID string `json:"id"`
+		cl, err := NewClient(cfg)
+		if err != nil {
+			fmt.Println("You are not signed in.")
+			return nil
+		}
+		said := "Signed out. The token still works, as you asked; revoke it with `servera token revoke` or in the dashboard."
+		if !keep {
+			said = "Signed out, and the token revoked."
+			var ae *APIError
+			if err := revokeOwnToken(cmd.Context(), cl); errors.As(err, &ae) && ae.Status == http.StatusUnauthorized {
+				said = "Signed out. The token had stopped working before."
+			} else if err != nil {
+				said = fmt.Sprintf("Signed out here. The token could not be revoked (%v): revoke it in the dashboard, under Settings → You → Agents and Tokens.", err)
 			}
-			if cl.Do(cmd.Context(), http.MethodGet, "/tokens/current", nil, &cur) == nil && cur.ID != "" {
-				revoked = cl.Do(cmd.Context(), http.MethodDelete, "/tokens/"+cur.ID, nil, nil) == nil
-			}
+		}
+		if os.Getenv("SERVERA_TOKEN") != "" {
+			said += "\nSERVERA_TOKEN is set in this shell: remove it there."
 		}
 		cfg.Token = ""
 		if err := cfg.Save(); err != nil {
 			return err
 		}
-		if revoked {
-			fmt.Println("Logged out; the token was revoked.")
-		} else {
-			fmt.Println("Logged out. The token was not revoked (offline or --keep-token); revoke it in the dashboard if it may have leaked.")
-		}
+		fmt.Println(said)
 		return nil
 	}}
 	c.Flags().BoolVar(&keep, "keep-token", false, "Only forget the token locally")
 	return c
+}
+
+func revokeOwnToken(ctx context.Context, cl *Client) error {
+	var cur struct {
+		ID string `json:"id"`
+	}
+	if err := cl.Do(ctx, http.MethodGet, "/tokens/current", nil, &cur); err != nil {
+		return err
+	}
+	return cl.Do(ctx, http.MethodDelete, "/tokens/"+cur.ID, nil, nil)
 }
 
 func whoamiCmd() *cobra.Command {
@@ -209,9 +258,13 @@ func whoamiCmd() *cobra.Command {
 		if cl.Do(cmd.Context(), http.MethodGet, "/tokens/current", nil, &cur) == nil && (cur.Role != "" || cur.Projects != nil) {
 			scope := "all projects"
 			if cur.Projects != nil {
-				scope = fmt.Sprintf("%d project(s)", len(cur.Projects))
+				scope = words.Plural(len(cur.Projects), "project", "projects")
 			}
-			fmt.Printf("Token scope: %s, role ceiling %s\n", scope, firstNonEmpty(cur.Role, "none"))
+			role := "with your own role"
+			if cur.Role != "" {
+				role = "at most as " + cur.Role
+			}
+			fmt.Printf("The token reaches %s, %s\n", scope, role)
 		}
 		return nil
 	}}
@@ -329,7 +382,7 @@ func projectCmd() *cobra.Command {
 		if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID, map[string]string{"confirmName": tg.project.Name}, nil); err != nil {
 			return err
 		}
-		fmt.Println("Deleted", tg.project.Name+restoreHint(tg.project.Name))
+		fmt.Println("Deleted", tg.project.Name+putBackHint(cmd.Context(), tg.client, tg.project.ID, tg.project.Name))
 		return nil
 	}}
 	addTargetFlags(del, &t, false)
@@ -440,7 +493,7 @@ func unlinkCmd() *cobra.Command {
 func statusCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
-	c := &cobra.Command{Use: "status", Short: "Show the linked project's services, and everything that needs you", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "status", Short: "Show the linked project's services, and everything that needs you", RunE: func(cmd *cobra.Command, _ []string) (err error) {
 		ctx := cmd.Context()
 		tg, err := resolve(ctx, t, false)
 		if errors.Is(err, errNotLinked) && t.environment == "" {
@@ -453,10 +506,23 @@ func statusCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		needs := tg.client.Needs(ctx)
-		if asJSON {
-			return printJSON(map[string]any{"project": tg.project, "environment": tg.env, "services": svcs, "needs": needs})
+		needs, unread := tg.client.Needs(ctx)
+		if errors.Is(unread, errNoList) {
+			unread = nil // an older Servera: its services are all there is to say
 		}
+		if asJSON {
+			out := map[string]any{"project": tg.project, "environment": tg.env, "services": svcs, "needs": needs}
+			if unread != nil {
+				out["needsError"] = unread.Error()
+			}
+			return printJSON(out)
+		}
+		// The services are read; the list is not. It is said, and the command fails.
+		defer func() {
+			if err == nil {
+				err = unread
+			}
+		}()
 		// Which server each service runs on: a person's Mac or a machine behind a router matters now.
 		servers := map[string]string{}
 		var ns []struct{ ID, Name string }
@@ -538,10 +604,12 @@ func installationStatus(ctx context.Context, asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	needs := cl.Needs(ctx)
+	needs, err := cl.Needs(ctx)
 	switch {
-	case needs == nil:
+	case errors.Is(err, errNoList):
 		return errNotLinked
+	case err != nil:
+		return err
 	case asJSON:
 		return printJSON(map[string]any{"needs": needs})
 	case forPeople():
@@ -570,9 +638,9 @@ func (s CanvasService) word() words.Word {
 				doing = d
 			}
 		}
-		return words.Service(is, doing, false)
+		return words.Service(is, doing, false, false)
 	}
-	return words.Service(s.State.Is, s.State.Doing, s.State.LastFailed)
+	return words.Service(s.State.Is, s.State.Doing, s.State.LastFailed, s.State.LastHeld)
 }
 
 // elsewhere counts the rows of other projects: in a linked directory they are named, not listed.
@@ -587,7 +655,7 @@ func (n *Needs) elsewhere(project string) (here func(Need) bool, others string) 
 	if count == 0 {
 		return here, ""
 	}
-	return here, words.Count(count) + " more in other projects"
+	return here, words.Count(count) + " of them in other projects"
 }
 
 // needsScreen draws the one list (ADR 0101): what needs someone, or else what was checked. Rows keep
@@ -649,7 +717,10 @@ func needsText(n *Needs, project string, now time.Time) string {
 		out += "  " + r.Action.Label + ": " + r.Action.URL + "\n"
 	}
 	if others != "" {
-		out += "- " + others + "\n"
+		out += others + "\n"
+	}
+	if len(n.Rows) > 0 {
+		return out // what is well is not worth a line beside what is not
 	}
 	for _, f := range n.Facts {
 		old := ""
@@ -664,7 +735,7 @@ func needsText(n *Needs, project string, now time.Time) string {
 func openCmd() *cobra.Command {
 	var t targetFlags
 	var printOnly bool
-	c := &cobra.Command{Use: "open [number]", Short: "Open the project in the dashboard, or a row of `servera status`", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "open [number]", Short: "Open the project in the dashboard, or a row of `servera status`", Args: takes(0, 1, ""),
 		Example: "  servera open      # the linked project\n  servera open 2    # where the second thing that needs you is fixed",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			u, err := pageToOpen(cmd.Context(), t, args)
@@ -695,8 +766,14 @@ func pageToOpen(ctx context.Context, t targetFlags, args []string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	needs := cl.Needs(ctx)
-	if needs == nil || len(needs.Rows) == 0 {
+	needs, err := cl.Needs(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(needs.Rows) == 0 {
+		if needs.State == "unknown" {
+			return "", errors.New("it cannot be checked now whether something needs you")
+		}
 		return "", errors.New("nothing needs you")
 	}
 	n, err := strconv.Atoi(args[0])

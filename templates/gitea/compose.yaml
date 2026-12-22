@@ -9,6 +9,7 @@ x-servera:
   category: Developer tools
   website: https://about.gitea.com
   license: MIT
+  signIn: { userVariable: GITEA_ADMIN_USERNAME, passwordVariable: GITEA_ADMIN_PASSWORD }
   icon: { color: "#609926" }
 
 services:

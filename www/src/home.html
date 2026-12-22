@@ -1,161 +1,108 @@
-
-<nav id="nav"><div class="wrap">
-  <a class="brand" href="/" aria-label="Servera">{{MARK}}Servera</a>
-  <div class="navlinks"><a href="#platform">Platform</a><a href="#templates">Templates</a><a href="https://docs.servera.build">Docs</a></div>
-  <div class="navright">
-    <a class="star" href="https://github.com/servera-build/servera">{{GITHUB}}<span>GitHub</span></a>
-    <a class="btn btn-primary" href="#start">Get started</a>
+<main>
+<section class="screen first">
+  <div class="voice">
+    <h1 id="say"><span>Go ahead.</span> <span>Break it.</span></h1>
+    <p id="why">Your apps and databases on your own servers, with a way back. <span>An open-source alternative to Railway.</span></p>
   </div>
-</div></nav>
+  <p class="sr" id="told" role="status"></p>
+  <div class="room">
+    <div class="stage" id="stage">
+      <p class="sr">An example: a small company on three servers of its own. A shop runs on frankfurt, its Postgres database on paris, and a standby of the database on helsinki, where Servera itself runs too.</p>
+      {{STILL}}
+      <div class="pane p"><i></i><b>paris</b><em>Cannot reach</em></div>
+      <div class="pane s"><i></i><b>frankfurt</b><em>Cannot reach</em></div>
+      <div class="pane b"><i></i><b>helsinki{{MARK}}</b><em>Cannot reach</em></div>
 
-<header class="hero">
-  <div class="wrap">
-    <div class="label">Open source · Apache 2.0 · <span style="text-transform:none">{{VERSION}}</span></div>
-    <h1>Deploy anything. Own every server.</h1>
-    <p class="lede">An open-source platform that deploys your apps, databases and domains on servers you control.</p>
-    <div class="actions" id="start">
-      <div class="cmd panel"><span class="p">$</span><span>curl -fsSL get.servera.build | sudo bash</span>
-        <button class="copy" data-copy="curl -fsSL https://get.servera.build | sudo bash" aria-label="Copy the install command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="tip">Copied</span></button>
-      </div>
-      <a class="btn btn-quiet" href="https://docs.servera.build/guides/agents">Set up your agent</a>
-    </div>
-    <p class="req">Ubuntu 24.04 or 26.04 · 2 GB of RAM · ports 80 and 443</p>
-  </div>
+      <div class="folk" aria-hidden="true"></div>
 
-  <div class="stage wrap reveal">
-    <div class="window panel">
-      <div class="bar">
-        <span class="proj">storefront</span><span class="sep">/</span><span class="env"><i></i>production</span>
-        <div class="change" id="change"><span><b>1 change</b> · api</span><span class="go">Deploy</span></div>
+      <div class="unit next" aria-hidden="true"><div class="card"><s aria-hidden="true"></s>{{GITHUB}}<p><b>shop</b><em>Building</em></p><i></i></div></div>
+      <div class="unit s"><div class="card"><s aria-hidden="true"></s>{{GITHUB}}<p><b>shop</b><em>shop.example.com</em></p><i></i></div></div>
+      <div class="unit p"><div class="card"><s aria-hidden="true"></s>{{PG}}<p><b>postgres</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
+      <div class="unit b"><div class="card"><s aria-hidden="true"></s>{{PG2}}<p><b><span>postgres-</span>standby</b></p><i></i></div><div class="disk"><span>48,231</span> orders</div></div>
+
+      <div class="us" aria-hidden="true">{{MARK}}</div>
+      <div class="agent" aria-hidden="true"><svg viewBox="0 0 20 22"><path d="M2 1.6 17.6 12.2l-7.4 1.2-4.6 6.2z"/></svg><span></span></div>
+
+      <div class="pill">
+        <!-- The ways to break it, a line each: its key in home.js, its name, its name on a phone, the
+             answer in words, for a page without the script and for index.md, and the guide that
+             proves it. The words in [ ] lead to that guide once it is written. A line taken out
+             takes that way off the page, and home.js needs no change. -->
+        {{WAYS
+        ship   | Ship a broken version | Ship a bug   | Servera is the [first visitor]: it opens your pages on the new version before anyone else. When one of them fails, visitors keep the version before. | first-visitor
+        delete | Delete the database   | Delete DB    | What you delete is [kept for seven days], with its data. Put Back, and every row is there. | deleted
+        agent  | Let an agent loose    | Run an agent | It has to ask you. Deleting a database [waits for a person’s yes], on a phone or a screen. | ask-first
+        plug   | Pull the plug         | Unplug       | The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a [72-hour test]. No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on. | high-availability#measured
+        }}
+        {{LINE}}
       </div>
-      <div class="board" id="board">
-        <div class="scene" id="scene">
-        <svg class="edges" id="edges"></svg>
-        <div class="node" id="web" style="left:7%;top:84px"><div class="top"><span class="ic">{{GITHUB}}</span><div><div class="nm">web</div><div class="sub">storefront.example.com</div></div></div><div class="st"><i></i>Live</div></div>
-        <div class="node" id="api" style="left:39%;top:84px"><span class="ring"></span><div class="top"><span class="ic">{{GITHUB}}</span><div><div class="nm">api</div><div class="sub">api.storefront.example.com</div></div></div><div class="st"><i></i><span id="apist">Live</span></div></div>
-        <div class="node" id="worker" style="left:7%;top:270px"><div class="top"><span class="ic">{{GITHUB}}</span><div><div class="nm">worker</div><div class="sub">Every 5 minutes</div></div></div><div class="st"><i></i>Live</div></div>
-        <div class="node" id="pg" style="left:71%;top:176px"><div class="top"><span class="ic">{{PG}}</span><div><div class="nm">Postgres</div><div class="sub">Standby on fsn1 · in sync</div></div></div><div class="st"><i></i>Live</div></div>
-        <div class="node" id="redis" style="left:71%;top:304px"><div class="top"><span class="ic">{{REDIS}}</span><div><div class="nm">Redis</div><div class="sub">Private</div></div></div><div class="st"><i></i>Live</div></div>
+
+      <button type="button" class="plug p" aria-label="Pull the plug of paris"></button>
+      <button type="button" class="plug s" aria-label="Pull the plug of frankfurt"></button>
+      <button type="button" class="plug b" aria-label="Pull the plug of helsinki"></button>
+
+      <div class="place p"><span></span><button type="button"></button></div>
+      <div class="place b"><span></span><button type="button"></button></div>
+
+      {{WITH agent}}
+      <div class="ask" role="dialog" aria-labelledby="asked">
+        <div>
+          {{MARK}}
+          <h2 id="asked">Your agent wants to delete postgres</h2>
+          <p><span>2.1 GB, 12 tables</span> <span>shop uses it</span> <span>Last tested backup: 2 days ago</span></p>
+          <button type="button" class="no">Don’t Allow</button>
+          <button type="button" class="yes">Allow Once</button>
+          <small>Without an answer it is refused after ten minutes</small>
         </div>
       </div>
+      {{/WITH}}
     </div>
   </div>
-</header>
-
-<section id="platform"><div class="wrap">
-  <div class="head reveal">
-    <div class="label">Platform</div>
-    <h2>Everything a product runs on. <span class="soft">Without a bill that grows with every request.</span></h2>
+</section>
+<noscript>
+<section class="words">
+  <h2>What breaks, and what happens.</h2>
+  <dl>
+    {{ANSWERS}}
+  </dl>
+</section>
+</noscript>
+<section class="screen time" id="second">
+  <div class="voice">
+    <h2><span>You forgot the WHERE.</span> <span class="go">Go back one second.</span></h2>
+    <p>Postgres, MySQL and MariaDB: <a href="{{DOCS}}/guides/backups#point-in-time-recovery-postgres">any second of the past seven days</a>, in a new database.</p>
   </div>
-  <div class="tabs reveal" role="tablist"><span class="pill"></span>
-    <button role="tab" aria-selected="true" data-p="0">Deploys</button><button role="tab" data-p="1">Previews</button><button role="tab" data-p="2">Databases</button><button role="tab" data-p="3">Domains</button>
+  <div class="moment">
+    <p class="sr">An example: at 14:02:06 there were 48,231 orders. One second later, after DELETE FROM orders without a WHERE, there were none.</p>
+    <p class="clock" aria-hidden="true">14:02:06</p>
+    <div class="seconds" aria-hidden="true"><div></div><p><i></i><code>DELETE FROM orders;</code></p></div>
+    <p class="count" aria-hidden="true"><b>48,231</b> orders</p>
   </div>
-  <div class="feature reveal">
-    <div class="say panel" id="say"></div>
-    <div class="show panel">
-      <div class="pane on" data-p="0"><div class="log" id="log"></div></div>
-      <div class="pane" data-p="1">
-        <div class="pr"><span class="n">#142</span>Add search to the catalog<span class="u">pr-142.storefront…</span><span class="s"><i></i>Ready</span></div>
-        <div class="pr wait" id="pr2"><span class="n">#143</span>Faster checkout<span class="u">pr-143.storefront…</span><span class="s"><i></i>Building</span></div>
-        <div class="pr"><span class="n">#139</span>New pricing page<span class="u">pr-139.storefront…</span><span class="s"><i></i>Ready</span></div>
+</section>
+<section class="facts">
+  {{PRODUCT}}
+  <p>Every week a test <a href="{{DOCS}}/guides/backups#test-restores">restores your database backups</a>. Deploy from Git, an image, a Compose file or one of <a href="/templates/">{{COUNT}}&nbsp;templates</a>. A&nbsp;project <a href="{{DOCS}}/guides/import-from-railway">moves in from Railway</a>, with its databases.</p>
+  <p>Pay for your servers. <span>No meter, no paid tier.</span></p>
+</section>
+<section class="screen last" id="start">
+  <div class="voice">
+    <h2><span>Now plug</span> <span>in yours.</span></h2>
+    <p>On a fresh Ubuntu 24.04 or 26.04 server with 2 GB of memory.</p>
+  </div>
+  <div class="room">
+    <div class="stage" id="yard" data-loose="{{LOOSE}}">
+      {{LAST}}
+      <div class="pane s off"><i></i><b>your server</b></div>
+      <div class="unit s"><div class="card busy"><s aria-hidden="true"></s>{{MARK}}<p><b>Servera</b><em class="busy">Waiting for you</em></p><i></i></div></div>
+      <div class="pill">
+        {{LINE}}
       </div>
-      <div class="pane" data-p="2">
-        <div class="label">Postgres · point-in-time recovery</div>
-        <div class="track"><span class="fill" id="fill"></span><span class="knob" id="knob" data-t="Tue 09:00"></span></div>
-        <div class="ticks"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Now</span></div>
-        <div class="restore"><span class="mono" style="color:var(--fg)">Restore to a new database</span>· the original keeps running</div>
-      </div>
-      <div class="pane" data-p="3">
-        <div class="dom"><div class="h">shop.example.com</div>
-          <div class="steps" id="dsteps"><div class="step"><i></i>DNS points here</div><div class="step"><i></i>Certificate issued</div><div class="step"><i></i>Live over HTTPS</div></div>
-        </div>
-      </div>
+      <button type="button" class="plug s" aria-label="Plug in your server"></button>
     </div>
   </div>
-</div></section>
-
-<section><div class="wrap">
-  <div class="head reveal">
-    <div class="label">Your way in</div>
-    <h2>Your terminal, your agent or your Mac. <span class="soft">One API behind all of them.</span></h2>
+  <div class="else">
+    <p>Read <a href="{{GITHUB_URL}}/blob/main/scripts/get.sh">the script</a>, and <a href="{{DOCS}}/guides/installation#what-it-changes-on-your-server">what it changes on your server</a>.</p>
+    <p>No server? <a href="{{MAC}}">Download the Mac app</a> (macOS&nbsp;26): it turns your Mac into one.</p>
   </div>
-  <div class="ways">
-    <div class="way panel reveal">
-      <div class="cap"><h3>For AI agents</h3><p>A CLI and an MCP server, so Claude Code, Cursor and Codex deploy and run your projects for you.</p></div>
-      <div class="term" id="term">
-        <div><span class="d">$</span> <span class="c">servera mcp install</span></div>
-        <div class="ok">✓ Claude Code can deploy to servera.example.com</div>
-        <div>&nbsp;</div>
-        <div><span class="d">›</span> <span class="c">deploy this folder and give it a database</span></div>
-        <div><span class="d">●</span> create-service <span class="u">storefront-api</span></div>
-        <div><span class="d">●</span> create-service <span class="u">postgres</span> · wired as DATABASE_URL</div>
-        <div><span class="d">●</span> deploy · building with Railpack</div>
-        <div class="ok">✓ Live at https://api.storefront.example.com <span class="cursor"></span></div>
-      </div>
-      <div class="more"><a href="https://docs.servera.build/guides/agents">AI agents guide →</a></div>
-    </div>
-    <div class="way panel reveal">
-      <div class="cap"><h3>For your Mac</h3><p>A native app with everything the dashboard does. Drop a folder on it and it deploys.</p></div>
-      <div class="mac"><video id="macvideo" src="/media/mac-folder-drop.mp4" poster="/media/mac-folder-drop.jpg" muted loop playsinline preload="none" width="1280" height="876" aria-label="A folder dragged onto Servera for Mac and deployed"></video></div>
-      <div class="more"><a href="https://github.com/servera-build/ios/releases/latest/download/Servera.dmg">Download for Mac →</a><a href="https://docs.servera.build/guides/drop-a-folder">How a dropped folder deploys →</a></div>
-    </div>
-  </div>
-</div></section>
-
-<section id="templates"><div class="wrap">
-  <div class="tplhead reveal">
-    <div class="head">
-      <div class="label">Templates</div>
-      <h2>{{COUNT}} apps, one click each. <span class="soft">Databases wired in, secrets generated.</span></h2>
-    </div>
-    <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search templates" autocomplete="off"></label>
-  </div>
-  <div class="tplbody">
-    <div class="tplvid reveal"><video id="tplvideo" src="/media/deploy-template.mp4" poster="/media/deploy-template.jpg" muted loop playsinline preload="none" width="1428" height="976" aria-label="Excalidraw picked from the templates in Servera for Mac, live seconds later and open in a browser"></video></div>
-    <div>
-      <ul class="grid clip reveal" id="grid">
-{{GRID}}
-      </ul>
-      <div class="allbtn reveal"><a class="btn btn-quiet" href="/templates/">All {{COUNT}} templates</a></div>
-    </div>
-  </div>
-</div></section>
-
-<section id="railway"><div class="wrap">
-  <div class="head reveal">
-    <div class="label">Move from Railway</div>
-    <h2>Bring a whole project over. <span class="soft">Services, variables, domains and the data.</span></h2>
-  </div>
-  <div class="move">
-    <div class="mig panel reveal" id="mig">
-      <div class="row done"><span class="k">1</span>Services and settings<span class="r">6 services</span></div>
-      <div class="row now" id="copyrow"><span class="k">2</span>Copy the data<span class="r" id="copyr">0.0 of 2.4 GB</span></div>
-      <div class="bar2" id="bar2"><i id="copybar"></i></div>
-      <div class="row" id="lastrow"><span class="k">3</span>Check the services</div>
-      <div class="row"><span class="k">4</span>Switch traffic</div>
-      <div class="row"><span class="k">5</span>Remove the project on Railway</div>
-    </div>
-    <div class="points reveal">
-      <div><b>Nothing stops while it copies.</b><span>Railway keeps serving until you switch the domains over.</span></div>
-      <div><b>Every database engine.</b><span>Postgres, MySQL, MariaDB, Redis and MongoDB, with their data.</span></div>
-      <div><b>A way back.</b><span>Until you finish, moving back is one step.</span></div>
-      <a class="textlink" href="https://docs.servera.build/guides/import-from-railway">How the move works →</a>
-    </div>
-  </div>
-</div></section>
-
-<section class="close"><div class="wrap">
-  <h2 class="reveal">Start on one server. <span class="soft">Add more when you need them.</span></h2>
-  <div class="actions reveal">
-    <div class="cmd panel"><span class="p">$</span><span>curl -fsSL get.servera.build | sudo bash</span>
-      <button class="copy" data-copy="curl -fsSL https://get.servera.build | sudo bash" aria-label="Copy the install command"><svg class="cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="tip">Copied</span></button>
-    </div>
-    <a class="btn btn-quiet" href="https://docs.servera.build/guides/installation">Installation guide</a>
-  </div>
-</div></section>
-
-<footer><div class="wrap">
-  <span class="brand foot">{{MARK}}Servera</span><span>Open source under Apache 2.0</span>
-  <div class="fl"><a href="https://docs.servera.build">Docs</a><a href="https://github.com/servera-build/servera">GitHub</a><a href="https://github.com/servera-build/servera/discussions">Discussions</a><a href="/support">Support</a><a href="/privacy">Privacy</a></div>
-</div></footer>
-
+</section>
+</main>

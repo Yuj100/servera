@@ -32,7 +32,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	}
 	path, cleanup, err := localOrOffsite(ctx, backupDir, location, req.SHA256, ref)
 	if err != nil {
-		return nil, fmt.Errorf("fetch backup: %w", err)
+		return nil, err
 	}
 	defer cleanup()
 	res.Source = "local"
@@ -52,7 +52,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 		"redis":    {},
 	}[req.Engine]
 	if env == nil {
-		return nil, fmt.Errorf("restore drills are not supported for %q", req.Engine)
+		return nil, fmt.Errorf("test restores are not supported for %q", req.Engine)
 	}
 	if err := r.ensureImage(ctx, req.Image); err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 			code, err = r.execIn(ctx, name, []string{"sh", "-c", cmd}, nil, &out, &errb)
 		}
 		if err == nil && code != 0 {
-			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(lastLines(errb.String()+out.String(), 5)))
+			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(lastLines(toolError(errb.String()+out.String()), 5)))
 		}
 		return strings.TrimSpace(out.String()), err
 	}
@@ -105,7 +105,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 			break
 		}
 		if time.Now().After(deadline) {
-			return nil, errors.New("the drill database did not start within 3 minutes")
+			return nil, errors.New("the database it was restored into did not start within 3 minutes")
 		}
 		select {
 		case <-ctx.Done():
@@ -123,7 +123,7 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	restore := map[string]string{
 		"postgres": `PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h 127.0.0.1 -U drill -d drill --no-owner --no-privileges --single-transaction --exit-on-error`,
 		"mysql":    mysqlTools + `gunzip | ` + mysqlStripGTID + ` | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root`,
-		"mongo":    `mongorestore --quiet --archive --gzip -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`,
+		"mongo":    `mongorestore --archive --gzip -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`,
 		"redis":    `cat > /tmp/drill.rdb`,
 	}[req.Engine]
 	if _, err := run(restore, f); err != nil {
@@ -134,9 +134,9 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 	var out string
 	switch req.Engine {
 	case "postgres":
-		out, err = run(`PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U drill -d drill -qXAt -c 'ANALYZE' -c "SELECT count(*), coalesce(sum(greatest(c.reltuples, 0)), 0)::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%'"`, nil)
+		out, err = run(countPostgres, nil)
 	case "mysql":
-		out, err = run(mysqlTools+`MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root -N -B -e "SELECT count(*), coalesce(sum(table_rows),0) FROM information_schema.tables WHERE table_schema NOT IN ('mysql','sys','information_schema','performance_schema')" | tr '\t' '|'`, nil)
+		out, err = run(countMySQL, nil)
 	case "mongo":
 		out, err = run(`mongosh --quiet -u drill -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'let c=0,n=0; db.adminCommand({listDatabases:1}).databases.filter(d=>!["admin","local","config"].includes(d.name)).forEach(d=>{const x=db.getSiblingDB(d.name); x.getCollectionNames().forEach(k=>{c++; n+=x.getCollection(k).estimatedDocumentCount()})}); print(c+"|"+n)'`, nil)
 	case "redis":
@@ -178,9 +178,26 @@ func (r *Runtime) RestoreDrill(ctx context.Context, backupDir string, req protoc
 		}
 	}
 	res.DurationMS = time.Since(start).Milliseconds()
-	logf("system", fmt.Sprintf("Restored %d tables/collections, about %d rows/keys, in %s", res.Tables, res.Rows, time.Since(start).Round(time.Second)))
+	logf("system", fmt.Sprintf("Restored %d tables/collections, %d rows/keys, in %s", res.Tables, res.Rows, time.Since(start).Round(time.Second)))
 	return res, nil
 }
+
+// The checks of a test restore print "tables|rows". They read every table once instead of asking the
+// database what it reckons: MySQL's guess is off by any amount in a database that was just filled. A
+// partitioned table is one table, whose rows are in its partitions.
+const (
+	countPostgres = `export PGPASSWORD="$POSTGRES_PASSWORD"; sql() { psql -h 127.0.0.1 -U drill -d drill -qXAt -v ON_ERROR_STOP=1 "$@"; }
+all="c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%'"
+from="FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE $all"
+tables=$(sql -c "SELECT count(*) $from AND NOT c.relispartition") &&
+each=$(sql -c "SELECT format('SELECT count(*) FROM ONLY %I.%I;', n.nspname, c.relname) $from AND c.relkind = 'r'") &&
+rows=$(printf '%s\n' "$each" | sql -f -) && printf '%s\n' "$rows" | awk -v t="$tables" '{ n += $1 } END { printf "%d|%.0f\n", t, n }'`
+
+	countMySQL = mysqlTools + `sql() { MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root -N -B -r "$@"; }
+each=$(sql -e "SET @q = char(96 USING utf8mb4); SELECT concat('SELECT count(*) FROM ', @q, replace(table_schema, @q, concat(@q, @q)), @q, '.', @q, replace(table_name, @q, concat(@q, @q)), @q, ';')
+	FROM information_schema.tables WHERE table_type IN ('BASE TABLE', 'SYSTEM VERSIONED') AND table_schema NOT IN ('mysql', 'sys', 'information_schema', 'performance_schema')") &&
+rows=$(printf '%s\n' "$each" | sql) && printf '%s\n' "$rows" | awk '/./ { t++; n += $1 } END { printf "%d|%.0f\n", t, n }'`
+)
 
 func randomHex(n int) string {
 	b := make([]byte, n)

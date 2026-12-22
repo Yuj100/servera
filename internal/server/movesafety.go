@@ -92,17 +92,18 @@ func (s *Server) moveImage(ctx context.Context, sv Service, envID uuid.UUID, ins
 		// Servera's own image of an installation built from source: only the servers it was built
 		// on have it, and nothing can fetch it.
 		return "", fmt.Errorf("%s does not have %s, an image of Servera's own that only the servers it was built on have, "+
-			"so nothing was moved. Update the database to this release's image (Settings → Database), then move it", target.Name, name)
+			"so nothing was moved. Update the database to this release's image (its Settings), then move it", target.Name, name)
 	}
 	return "", fmt.Errorf("%s cannot run this service's image, so nothing was moved: %w", target.Name, probe)
 }
 
 // takeUpdatedImage makes a database's settings name this release's build of its image, as
-// Settings → Database → Update does; the move's deployment then runs it.
-func (s *Server) takeUpdatedImage(ctx context.Context, sv Service, envID uuid.UUID, inst ServiceInstance, image string, by *uuid.UUID) error {
-	cfg := inst.Config
-	cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
-	if err := s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg); err != nil {
+// Settings → Update does; the move's deployment then runs it.
+func (s *Server) takeUpdatedImage(ctx context.Context, sv Service, envID uuid.UUID, image string, by *uuid.UUID) error {
+	if _, err := s.store.ChangeInstanceConfig(ctx, sv.ID, envID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = model.SourceConfig{Type: model.SourceImage, Image: image}
+		return nil
+	}); err != nil {
 		return err
 	}
 	var ws *uuid.UUID
@@ -219,7 +220,7 @@ func (s *Server) watchMove(sv Service, envID uuid.UUID, vol Volume, source, targ
 			}
 			if err := s.returnVolume(ctx, sv, envID, vol, source, target, by, why); err != nil {
 				s.log.Warn("move: could not go back", "service", sv.Name, "err", err)
-				s.deployer.logf(depID, "build", "Could not go back to %s on its own: %v. Move it back from its Settings → Server.", source.Name, err)
+				s.deployer.logf(depID, "build", "Could not go back to %s on its own: %v. Move it back in its Settings → Scale → Server.", source.Name, err)
 			}
 			return
 		case StatusRemoved, StatusCancelled:

@@ -1,4 +1,4 @@
-# The servera CLI
+# CLI
 
 `servera` deploys and operates apps and databases on your Servera installation from a terminal.
 Its commands and flags follow the Railway CLI, so `railway up` becomes `servera up`, `railway
@@ -8,7 +8,7 @@ logs -b` becomes `servera logs -b`, and so on. The full mapping is in the
 
 In a terminal its screens look like the dashboard: aligned tables, states as a dot and a word,
 lists to move through and filter, a deployment's steps redrawn in place. Piped, with `--json` or
-`--ci`, it prints plain text for scripts. `NO_COLOR` turns colours off, and `SERVERA_THEME=light`
+`--ci`, it prints plain text for scripts. `NO_COLOR` turns colors off, and `SERVERA_THEME=light`
 or `dark` skips asking the terminal for its background ([ADR 0092](../adr/0092-the-cli-looks-like-the-dashboard.md)).
 
 ## Install
@@ -57,10 +57,15 @@ servera login https://servera.example.com
 
 The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. Type the code from
 your terminal (the link never carries it, so nobody can send you a link that approves their own
-CLI), check the client name, address and time shown, and click **Authorize**; the CLI receives an API token named "CLI on <hostname>" and stores
-it in `~/.config/servera/config.json` (mode 0600). `--browserless` prints the URL instead of
-opening a browser (SSH sessions, containers). A paired phone approves it too: in the Servera app,
-**Settings → CLI Sign-in**, type the code and confirm with Face ID ([Phones](phones.md#approve-a-cli-sign-in)).
+CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
+an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+**Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
+sessions, containers). A paired phone approves it too: in the Servera app,
+**Settings → You → Agents and Tokens → Approve a Sign-In**, type the code and confirm with Face ID
+([iPhone and Mac apps](phones.md#approve-a-cli-sign-in)).
+
+An [agent](agents.md) that runs `servera login` gives the token its own name: "Claude Code on
+<hostname>". **Settings → You → Agents and Tokens** lists these tokens, and signs them out.
 
 For CI and scripts, create a scoped token (`servera token create ci --project shop --role member`,
 see [API tokens](api-tokens.md)) and either run
@@ -109,6 +114,7 @@ Without a linked service, a project with exactly one app service uses that one.
 | Deploy the configured repository/image | `servera redeploy --from-source` |
 | Deploy one commit | `servera redeploy --commit 3f2a9c1` |
 | Re-run the latest deployment with current settings | `servera redeploy -y` |
+| Deploy the version that was [held back](first-visitor.md) all the same | `servera redeploy --anyway` |
 | Restart containers without rebuilding | `servera restart -y` |
 | Stop the service (volumes are kept) | `servera down -y` |
 | Scale | `servera scale 3` |
@@ -121,13 +127,14 @@ honouring `.gitignore`). Outside a Git repository it walks the directory and ski
 there is one, otherwise Railpack (see [ADR 0006](../adr/0006-builds.md)); set the builder
 explicitly in the service settings to override that. In a terminal, `servera up` shows its steps
 (packed, uploaded, built, started) with the build's last lines under them, and all of them when the
-build fails; once the deployment is live it keeps streaming the service's logs. Ctrl-C stops
+build fails; once the deployment is live it keeps streaming the service's logs. `servera redeploy` waits
+for the end too, and exits with 1 when the deployment did not go live; `-d` returns at once. Ctrl-C stops
 watching, not the service.
 
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start
-([multi-node guide](multi-node.md)).
+([Several servers](servers.md)).
 
 ## Services, databases, domains, volumes
 
@@ -137,9 +144,8 @@ servera add -r owner/repo --branch main  # from GitHub (private repos need the G
 servera add -i nginx:1.27 -s proxy       # from an image
 servera add -t n8n                       # a template: the app with its databases (-t list lists them)
 servera add -s web                       # empty; deploy it with `servera up`
-servera add -d postgres --server tayfuns-mac-studio   # on that server from the start (servera node list)
+servera add -d postgres --server tayfuns-mac-studio   # on that server from the start (servera server list)
 servera service source connect --repo owner/repo   # (re)connect a source
-servera deploy -t postgres               # provision a template
 servera templates search redis
 
 servera domain                           # generate <service>-<project>.<base domain> (see Domains)
@@ -227,14 +233,16 @@ servera volume files download 18/docker/PG_VERSION -s Postgres
 ```
 
 The remote exit code becomes the CLI's exit code. Sessions go through the control plane, which
-checks your project role and writes an audit log entry; nothing is opened on the nodes.
+checks your project role and writes an Activity Log entry; nothing is opened on the servers.
 
-The dashboard has the same sessions in a service's **Terminal** tab: a shell in the running
-container, and for a database a **Database client** tab that opens what `servera connect` opens.
-The same rules apply: any member can open a shell in an app, while a database's shell and client
-both need a project admin (the tab is not shown to others on a database), and each session is
-written to the audit log. When a service runs more than one replica, the tab picks
-which one. **Restart** opens a fresh session; the old one ends when you leave the tab.
+The dashboard has the same sessions: **Terminal**, in a service's menu and in Search, opens a shell in
+the running container. A database opens with its own client, as `servera connect` does, with **Shell**
+beside it. The same rules apply: any member can open a shell in an app, while a database's shell and
+client both need a project admin, and each session is written to the Activity Log. When a service runs
+more than one replica, you choose which one. A session that ended says why; **Reconnect** opens a new
+one under what is on the screen. Going back ends the session, and so do Control, Shift and Escape
+together, since Escape alone belongs to the program. A touch screen has a row with Escape, Tab, Control
+and the arrows. A function or a service that sleeps stays awake while its terminal is open.
 
 ## Backups and point-in-time recovery
 
@@ -252,20 +260,21 @@ See [Backups and point-in-time recovery](backups.md).
 ## Everything else
 
 ```bash
-servera list                       # projects (also: servera project list)
-servera project link shop
-servera delete -p old-project -y   # final database backups first
+servera list                       # projects
+servera link -p shop
+servera project delete -p old-project -y   # final database backups first
 servera environment new staging -d production
 servera environment delete staging -y
 servera deleted                    # what was deleted and can be put back, for a week
-servera restore old-project        # with its data, domains and ports
+servera put-back old-project       # with its data, domains and ports
 servera config init && servera config plan && servera config apply   # servera.ts, see config as code
 servera cron list
 servera webhook add https://hooks.slack.com/services/…   # alerts, see the alerts guide
-servera monitor add memory_percent --threshold 90 --for 10
+servera alert add memory_percent --threshold 90 --for 10
 servera cron run -s nightly-report
+servera cron stop -s nightly-report        # the run that is under way
 servera metrics --all              # CPU and memory of every service
-servera node list                  # servers of this installation
+servera server list                # servers of this installation
 servera open                       # the project in the dashboard
 servera api GET /projects          # any API call with your token
 servera api PATCH /services/<id> '{"name":"api"}'
@@ -273,8 +282,12 @@ servera mcp                        # MCP server for AI agents, see the MCP guide
 servera mcp install                # register it with Claude Code (or --agent cursor|vscode)
 ```
 
-Every listing command takes `--json`. Commands that destroy something ask for confirmation in a
-terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colours.
+`servera --help` lists the commands by what they are about. Commands of Railway's CLI that have another
+name here (`servera delete`, `servera deploy -t`, `servera service logs`) work without being listed.
+
+Every listing command takes `--json`: its values are the API's and do not change, while a table says
+things in the dashboard's words. Commands that destroy something ask for confirmation in a
+terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
 
 ## Exit codes
 

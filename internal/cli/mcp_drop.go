@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	planner "github.com/servera-build/servera/internal/plan"
 )
@@ -20,14 +21,15 @@ type deployDirIn struct {
 	Variables map[string]string `json:"variables,omitempty" jsonschema:"Values for the variables it was missing. With a service they are set on it before it is deployed."`
 	Without   []string          `json:"without,omitempty" jsonschema:"Variables it goes without on purpose, by name"`
 	Message   string            `json:"message,omitempty"`
-	Wait      bool              `json:"wait,omitempty" jsonschema:"Wait for the deployment to finish and return the build log tail"`
+	Wait      bool              `json:"wait,omitempty" jsonschema:"Wait for the end of a long build too, up to 20 minutes"`
 	Server    string            `json:"server,omitempty" jsonschema:"For what was never deployed yet: the server to run it on, by name or ID (list-nodes); a running service moves with move-service"`
 }
 
 const deployDirAbout = "Put a local directory online. For a directory that is linked to a service, or with service, it deploys a new version of it. " +
 	"With new it looks at the directory and makes everything it needs at once, or nothing: its apps, databases, secrets and addresses. " +
 	"When a value is missing that only the person knows, it answers `missing: NAME (where the directory says what it is)` before anything is built: " +
-	"ask the person, then call it again with variables, or with without for what it can go without."
+	"ask the person, then call it again with variables, or with without for what it can go without. " +
+	"It waits for the deployment, up to 50 seconds. " + heldToolNote
 
 const howToGive = "\nAsk the person for it and call deploy-directory again with variables, or pass its name in without to deploy without it."
 
@@ -62,7 +64,7 @@ func deployDirectory(ctx context.Context, in deployDirIn) (any, error) {
 			return nil, err
 		}
 	}
-	archive, files, err := packDirectory(dir, true)
+	archive, _, err := packDirectory(dir, true)
 	if err != nil {
 		return nil, err
 	}
@@ -70,10 +72,14 @@ func deployDirectory(ctx context.Context, in deployDirIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !in.Wait {
-		return map[string]any{"deployment": d, "files": files, "bytes": len(archive)}, nil
+	return waitDeployment(ctx, tg.client, d.ID, in.patience())
+}
+
+func (in deployDirIn) patience() time.Duration {
+	if in.Wait {
+		return waitLimit
 	}
-	return waitDeployment(ctx, tg.client, d.ID)
+	return toolWait
 }
 
 // needsNothing answers what the directory needs and the service does not have. The planner is in this
@@ -210,25 +216,31 @@ func deployFolder(ctx context.Context, in deployDirIn, dir string, notLinked err
 	}
 	services := d.results(ctx, res)
 	out := map[string]any{"project": res.Project.Name, "projectId": res.Project.ID, "environment": res.Environment.Name, "is": what, "notes": nonNil(notes), "services": services}
-	if in.Wait {
-		logs := map[string]any{}
-		for i, r := range services {
-			if r.DeploymentID == "" {
-				continue
-			}
-			end, err := waitDeployment(ctx, cl, r.DeploymentID)
-			if err != nil {
-				return nil, err
-			}
-			m, _ := end.(map[string]any)
-			if dep, ok := m["deployment"].(Deployment); ok {
-				services[i].Status, services[i].StatusDetail = dep.Status, dep.StatusDetail
-				if r.Kind == "app" {
-					logs[r.Service] = m["logTail"]
-				}
-			}
+	// One patience for all of them: they deploy at the same time.
+	logs, until := map[string]any{}, time.Now().Add(in.patience())
+	var held []string
+	for i, r := range services {
+		if r.DeploymentID == "" {
+			continue
 		}
-		out["logTail"] = logs
+		dep, over, err := awaitDeployment(ctx, cl, r.DeploymentID, time.Until(until))
+		if err != nil {
+			return nil, err
+		}
+		services[i].Status, services[i].StatusDetail = dep.Status, dep.StatusDetail
+		switch {
+		case !over:
+			out["note"] = "not all of it is live yet: get-deployment-diagnosis with a deploymentId and wait=true tells how it ends"
+		case heldBack(dep):
+			held = append(held, r.Service+": "+heldNote(dep))
+		case r.Kind == "app":
+			lines, _ := deploymentLogLines(ctx, cl, r.DeploymentID)
+			logs[r.Service] = lines[max(0, len(lines)-60):]
+		}
 	}
+	if len(held) > 0 {
+		return nil, errors.New(strings.Join(held, "\n\n"))
+	}
+	out["logTail"] = logs
 	return out, nil
 }

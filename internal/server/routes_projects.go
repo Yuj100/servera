@@ -38,7 +38,7 @@ var projectRoutes = []route{
 		Description: "Renames the environment and changes its slug to match.",
 		Request:     renameEnvironmentRequest{}, Response: Environment{}, Handler: (*Server).renameEnvironment},
 	{Method: http.MethodDelete, Path: "/projects/{projectID}/environments/{environmentID}", Access: accessAdmin,
-		Description: "Returns 409 if the environment is the project's last or if a running database's final backup fails. Preview environments skip final backups.",
+		Description: "Makes a final backup of each running database, except in a preview. A failed backup prevents deletion and returns 409 final_backup_failed unless skipFinalBackup is true. Returns 409 also if the environment is the project's last.",
 		Request:     deleteEnvironmentRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteEnvironment},
 
 	{Method: http.MethodGet, Path: "/projects/{projectID}/canvas", Access: accessViewer,

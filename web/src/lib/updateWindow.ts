@@ -1,4 +1,4 @@
-// An image update's window (ADR 0053): when a newer image of the tag is applied by itself, in UTC.
+// When something updates by itself, in UTC: a service's image (ADR 0053), or Servera (ADR 0104).
 import type { UpdateWindow } from './types'
 
 // The week as the calendar reads it here, Monday first; the values are the server's (0 is Sunday).
@@ -26,6 +26,24 @@ export function localHint(w: UpdateWindow): string | null {
     return Number.isInteger(local) ? hh(local) : `${String(Math.floor(local)).padStart(2, '0')}:${String(Math.round((local % 1) * 60)).padStart(2, '0')}`
   }
   return `${at(w.startHour)}–${at(w.endHour)} your time`
+}
+
+/** The days of the week in as few words as they take: "Weekdays", "Mon–Sat", "Mon, Wed, Fri". */
+function describeDays(days: number[] = []): string {
+  const at = DAYS.flatMap(([d], i) => (days.includes(d) ? i : []))
+  if (at.length === 0 || at.length === 7) return 'Every day'
+  if (at.join('') === '01234') return 'Weekdays'
+  if (at.join('') === '56') return 'Weekends'
+  const name = (i: number) => DAYS[i][2].slice(0, 3)
+  const last = at[at.length - 1]
+  if (at.length > 2 && last - at[0] === at.length - 1) return `${name(at[0])}–${name(last)}`
+  return at.map(name).join(', ')
+}
+
+/** "Every day, 02:00–05:00 UTC", "Mon, Sat, 22:00–04:00 UTC"; without the hours when it is open all day. */
+export function describeWindow(w: UpdateWindow): string {
+  const when = describeDays(w.days)
+  return w.startHour === w.endHour ? when : `${when}, ${hh(w.startHour)}–${hh(w.endHour)} UTC`
 }
 
 /** When the window opens next, for a pending update: "Wednesday 02:00 UTC". */

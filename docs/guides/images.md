@@ -1,4 +1,4 @@
-# Images: pinned, updated by you
+# Images
 
 A service that runs a Docker image (an app such as `ghcr.io/acme/api:latest`, or a database such as
 `mysql:9.7`) names it by a tag, and a tag moves: its publisher points it at each new release. Servera
@@ -7,18 +7,18 @@ one is out ([ADR 0029](../adr/0029-pinned-images-and-version-catalog.md)).
 
 ## One exact image per deployment
 
-When a deployment of an image starts, the node pulls the tag and Servera records the image's
+When a deployment of an image starts, the server pulls the tag and Servera records the image's
 digest: the deployment log says `Using image mysql:9.7, now sha256:b0007ee20ed1`, and the service's
 image setting says which digest it runs. Everything of that deployment runs exactly that image:
 its replicas on every server, restarts, a move to another server, its cron runs and pre-deploy
-command, restore drills.
+command, test restores.
 
 When a new deployment takes the newest image of the tag:
 
 | Deployment | App | Database |
 | --- | --- | --- |
 | Deploy (a person, the CLI, an agent, a push) | the newest | the one it runs |
-| Redeploy or rollback of an earlier deployment | that deployment's image | that deployment's image |
+| An earlier deployment, redeployed or put back | that deployment's image | that deployment's image |
 | **Update** (below) | the newest | the newest, checked first |
 
 A database never changes release because a variable changed or a server was added: only an update,
@@ -31,10 +31,10 @@ Every six hours Servera asks each registry what the tags in use point to now: on
 that counts against no pull limit (signed in with the workspace's credentials for a private
 registry). A tag that moved shows up:
 
-- in the service's **Settings → Image** (a database's **Settings → Database → Image**): "A newer
-  image of mysql:9.7 is available: 9.7.4 → 9.7.5", with **Update**;
-- for a **database**, also as an amber "needs attention" item on its card, as it usually carries
-  security fixes.
+- in the service's **Settings → Source** (a database's **Settings**), under its image:
+  **Newer image**, 9.7.4 → 9.7.5, with **Update**;
+- for a **database**, also in amber on its card and its Overview (**A newer image is available**), as it
+  usually carries security fixes.
 
 **Update** deploys the newest image. A database restarts on it after the checks of the
 [databases guide](databases.md) (an image that cannot open the data is refused with the database left
@@ -43,10 +43,10 @@ Update moves it to the new one.
 
 ### Update automatically
 
-Turn on **Update automatically** (under the image, or a database's **Settings → Database**) to have a
-newer image taken by itself inside a window: the days and hours you pick, in UTC (the browser's own
-time is shown beside them). A window whose end is before its start runs past midnight
-([ADR 0053](../adr/0053-automatic-image-updates.md)).
+Turn on **Update automatically** (under the image, or in a database's **Settings**) to have
+a newer image taken by itself inside the **Update window** under it: the days and hours you pick, in
+UTC (the dialog says when that is where you are). A window whose end is before its start runs past
+midnight ([ADR 0053](../adr/0053-automatic-image-updates.md)).
 
 - Within a few minutes of the window opening, a service with a known newer image is deployed on it,
   as **Update** would; a database goes through the same checks first.
@@ -65,8 +65,9 @@ by its digest.
 ## Private registries
 
 An image on a private registry is pulled with credentials the workspace keeps under **Settings →
-Registries** ([ADR 0050](../adr/0050-private-registries.md)). Add one set per registry, or per
-namespace in it; an image uses the set whose registry its name starts with, the longest first.
+Sources** ([ADR 0050](../adr/0050-private-registries.md)): **Add Source**, then the registry. Add one
+set per registry, or per namespace in it; an image uses the set whose registry its name starts with,
+the longest first.
 
 | Registry | Registry to enter | Username | Password |
 |---|---|---|---|
@@ -78,8 +79,8 @@ namespace in it; an image uses the set whose registry its name starts with, the 
 Saving signs in to the registry first and says why when it refuses. A registry that only your
 servers can reach (on a private network) cannot be checked from the control plane: use **Save
 Anyway**. The service's Source setting says which credentials its image is pulled with. The token
-is stored encrypted and never shown again; to change it, use **Change Credentials** and enter a new
-one. Members see which registries are set up; owners and admins change them.
+is stored encrypted and never shown again; to change it, use **Change Credentials…** in the line's ⋯
+menu and enter a new one. Members see which registries are set up; owners and admins change them.
 
 A pull the registry refuses fails the deployment with what to do: add credentials (the image is
 private, or the name is wrong), or check the saved ones (the token was revoked or cannot read the
@@ -97,7 +98,7 @@ Through the API: `GET`, `POST /api/v1/workspaces/{id}/registries`, `PATCH` and `
 ## How it runs
 
 A service runs its image's own command, as its image's user, in its image's working directory, with
-Docker's 64 MB of shared memory. Settings → Deploy changes each:
+Docker's 64 MB of shared memory. Settings → Running changes each, the last three under **Advanced**:
 
 - **Start command** replaces the command, run with `sh -c`.
 - **User** runs it as another user: a name or UID, with an optional `:group` (`1000:1000`,
@@ -107,8 +108,9 @@ Docker's 64 MB of shared memory. Settings → Deploy changes each:
   need more than the default for large pages; 1024 is a common choice. It counts against the
   service's memory limit.
 
-The pre-deploy command and cron runs use the same settings. On a database, changing the user or the
-working directory takes a project admin.
+The pre-deploy command and cron runs use the same settings. On a database, whatever chooses what runs
+on its data (its image or source, its commands, its user, its working directory, its schedule) takes a
+project admin, in its settings and through **Sync** alike.
 
 ## What to know
 

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +24,7 @@ func environmentCmd() *cobra.Command {
 	var asJSON, yes bool
 	var duplicate string
 	c := &cobra.Command{Use: "environment [ENVIRONMENT]", Aliases: []string{"env"}, Short: "Create, delete, list or link environments",
-		Args: cobra.MaximumNArgs(1),
+		Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error { // `servera environment NAME` links it
 			if len(args) == 0 {
 				return cmd.Help()
@@ -55,7 +57,7 @@ func environmentCmd() *cobra.Command {
 		}
 		return nil
 	}}
-	newEnv := &cobra.Command{Use: "new NAME", Aliases: []string{"create", "add"}, Short: "Create an environment (optionally duplicating another)", Args: cobra.ExactArgs(1),
+	newEnv := &cobra.Command{Use: "new NAME", Aliases: []string{"create", "add"}, Short: "Create an environment (optionally duplicating another)", Args: takes(1, 1, "what should it be called?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -80,7 +82,7 @@ func environmentCmd() *cobra.Command {
 			return nil
 		}}
 	newEnv.Flags().StringVarP(&duplicate, "duplicate", "d", "", "Copy services, settings and variables from this environment")
-	del := &cobra.Command{Use: "delete NAME", Aliases: []string{"rm", "remove"}, Short: "Delete an environment (databases get a final backup)", Args: cobra.ExactArgs(1),
+	del := &cobra.Command{Use: "delete NAME", Aliases: []string{"rm", "remove"}, Short: "Delete an environment (databases get a final backup)", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
 			if err != nil {
@@ -96,10 +98,10 @@ func environmentCmd() *cobra.Command {
 			if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID+"/environments/"+env.ID, map[string]string{"confirmName": env.Name}, nil); err != nil {
 				return err
 			}
-			fmt.Println("Deleted environment", env.Name+restoreHint(env.Name))
+			fmt.Println("Deleted environment", env.Name+putBackHint(cmd.Context(), tg.client, env.ID, env.Name))
 			return nil
 		}}
-	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: cobra.ExactArgs(1),
+	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkEnvironment(cmd, t, args[0]) }}
 	for _, sc := range []*cobra.Command{list, newEnv, del, link} {
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
@@ -130,7 +132,7 @@ func linkEnvironment(cmd *cobra.Command, t targetFlags, name string) error {
 func serviceCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, yes bool
-	c := &cobra.Command{Use: "service [SERVICE]", Short: "Manage services", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "service [SERVICE]", Short: "Manage services", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return cmd.Help()
@@ -162,10 +164,10 @@ func serviceCmd() *cobra.Command {
 			}
 			rows = append(rows, []string{s.Service.Name, kind, dim(s.Service.ID)})
 		}
-		table(rows)
+		listed(rows, "No services. Make one with: servera add")
 		return nil
 	}}
-	link := &cobra.Command{Use: "link SERVICE", Short: "Link a service to this directory", Args: cobra.ExactArgs(1),
+	link := &cobra.Command{Use: "link SERVICE", Short: "Link a service to this directory", Args: which("servera service list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkService(cmd, t, args[0]) }}
 	var st targetFlags
 	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a service (databases get a final backup)", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -182,7 +184,7 @@ func serviceCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(map[string]string{"deleted": tg.service.Service.ID})
 		}
-		fmt.Println("Deleted", tg.service.Service.Name+restoreHint(tg.service.Service.Name))
+		fmt.Println("Deleted", tg.service.Service.Name+putBackHint(cmd.Context(), tg.client, tg.service.Service.ID, tg.service.Service.Name))
 		return nil
 	}}
 	addTargetFlags(del, &st, true)
@@ -302,7 +304,7 @@ func addCmd() *cobra.Command {
 	c.Flags().StringVarP(&image, "image", "i", "", "Docker image to deploy")
 	c.Flags().StringVarP(&stack, "template", "t", "", "Template to add with its databases, wired and deployed: n8n, uptime-kuma, umami… (servera add -t list)")
 	c.Flags().StringArrayVarP(&vars, "variables", "v", nil, "KEY=VALUE variable (repeatable)")
-	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera node list)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start (a Mac, a machine behind a router): name or ID (servera server list)")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	return c
 }
@@ -379,17 +381,21 @@ func deploymentCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(deps)
 		}
-		rows := [][]string{{dim("ID"), dim("STATUS"), dim("TRIGGER"), dim("SOURCE"), dim("CREATED")}}
+		rows := [][]string{{dim("ID"), dim("STATE"), dim("TRIGGER"), dim("SOURCE"), dim("CREATED")}}
 		for _, d := range deps {
 			src := d.Source.Image
 			if d.Source.Commit != "" {
-				src = d.Source.Commit[:min(7, len(d.Source.Commit))] + " " + truncate(d.Source.Message, 40)
+				src = d.Source.Commit[:min(7, len(d.Source.Commit))] + " " + words.Cut(d.Source.Message, 40)
 			} else if d.Source.Upload != "" {
-				src = "upload " + truncate(d.Source.Message, 40)
+				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
-			rows = append(rows, []string{d.ID, statusColor(d.Status), d.Trigger, src, ago(d.CreatedAt)})
+			status := stateWord(d.Status)
+			if heldBack(d) {
+				status = inColor(words.Word{Label: "Held back", Tone: "warning"})
+			}
+			rows = append(rows, []string{d.ID, status, words.Trigger(d.Trigger), src, ago(d.CreatedAt)})
 		}
-		table(rows)
+		listed(rows, "No deployments. Make one with: servera up")
 		return nil
 	}}
 	addTargetFlags(list, &t, true)
@@ -403,52 +409,106 @@ func deploymentCmd() *cobra.Command {
 
 func redeployCmd() *cobra.Command {
 	var t targetFlags
-	var yes, asJSON, fromSource bool
+	var yes, asJSON, fromSource, detach, anyway bool
 	var commit string
-	c := &cobra.Command{Use: "redeploy", Short: "Redeploy the latest deployment (or the configured source with --from-source)", RunE: func(cmd *cobra.Command, _ []string) error {
-		ctx := cmd.Context()
-		tg, err := resolve(ctx, t, true)
-		if err != nil {
-			return err
-		}
-		if err := confirm("Redeploy "+tg.service.Service.Name+"?", yes || !isTTY(stdin())); err != nil {
-			return err
-		}
-		var d Deployment
-		switch {
-		case fromSource:
-			err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
-		case commit != "":
-			err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), map[string]string{"commit": commit}, &d)
-		default:
-			deps, lerr := listDeployments(ctx, tg, 1)
-			if lerr != nil {
-				return lerr
+	c := &cobra.Command{Use: "redeploy", Short: "Redeploy the latest deployment (or the configured source with --from-source)",
+		Long: "Deploys the latest deployment's commit or image again and waits until it is live. The exit code is 1\n" +
+			"when it does not go live. When it was held back because a page is broken on the new version,\n" +
+			"the page and what the app printed are shown; --anyway then deploys that same version all the same.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+			defer stop()
+			tg, err := resolve(ctx, t, true)
+			if err != nil {
+				return err
 			}
-			if len(deps) == 0 {
-				return errors.New("the service has no deployment yet: use `servera up` or `servera redeploy --from-source`")
+			question := "Redeploy " + tg.service.Service.Name + "?"
+			if anyway {
+				question = "Deploy the version of " + tg.service.Service.Name + " that was held back?"
 			}
-			err = tg.client.Do(ctx, http.MethodPost, "/deployments/"+deps[0].ID+"/redeploy", nil, &d)
-		}
-		if err != nil {
-			return err
-		}
-		if asJSON {
-			return printJSON(d)
-		}
-		if forPeople() {
-			ui()
-			show(tui.Done("Redeploying "+tg.service.Service.Name, "") + "\n" + tui.Note("Follow it:", "servera logs -b "+d.ID))
-			return nil
-		}
-		fmt.Printf("Redeploying %s (%s)\n", tg.service.Service.Name, d.ID)
-		return nil
-	}}
+			if err := confirm(question, yes || !isTTY(stdin())); err != nil {
+				return err
+			}
+			var d Deployment
+			switch {
+			case fromSource:
+				err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
+			case commit != "":
+				err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), map[string]string{"commit": commit}, &d)
+			default:
+				d, err = redeployOf(ctx, tg, anyway)
+			}
+			if err != nil {
+				return err
+			}
+			if detach && asJSON {
+				return printJSON(d)
+			}
+			people := !asJSON && forPeople()
+			if detach && people {
+				ui()
+				show(tui.Done("Redeploying "+tg.service.Service.Name, "") + "\n" + tui.Note("Follow it:", "servera logs -b "+d.ID))
+				return nil
+			}
+			if people && moving() {
+				p := newProcess("Redeploying "+tg.project.Name+" / "+tg.service.Service.Name, []string{tg.env.Name, hostOf(tg.client.URL)}, "Building", "Starting")
+				defer p.stop()
+				final, err := p.follow(ctx, tg, d.ID, 0)
+				if final == nil {
+					return err
+				}
+				url := ""
+				if len(tg.service.Domains) > 0 {
+					url = tg.client.address(tg.service.Domains[0])
+				}
+				p.done("  " + tui.Done(tg.service.Service.Name+" is live", url))
+				return nil
+			}
+			if !asJSON {
+				fmt.Printf("Redeploying %s (%s)\n", tg.service.Service.Name, d.ID)
+			}
+			if detach {
+				return nil
+			}
+			said := ""
+			var line func(LogLine)
+			if !asJSON {
+				line = func(l LogLine) { said = l.Line; printLog(l, false) }
+			}
+			final, err := followToEnd(ctx, tg.client, d.ID, line, nil)
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				if err := printJSON(final); err != nil {
+					return err
+				}
+			}
+			if final.Status == "active" {
+				if !asJSON {
+					fmt.Fprintln(os.Stderr, green("✔ Deployed"))
+				}
+				return nil
+			}
+			if !asJSON {
+				if why := "✖ " + firstNonEmpty(final.StatusDetail, "The deployment ended "+final.Status+"."); said != why {
+					fmt.Fprintln(os.Stderr, red(why))
+				}
+				if heldBack(*final) {
+					fmt.Fprintln(os.Stderr, "Deploy it all the same: "+anywayCommand)
+				}
+			}
+			return &exitError{code: 1}
+		}}
 	addTargetFlags(c, &t, true)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	c.Flags().BoolVar(&fromSource, "from-source", false, "Deploy the latest commit or image of the configured source")
 	c.Flags().StringVar(&commit, "commit", "", "Deploy a specific commit")
+	c.Flags().BoolVar(&anyway, "anyway", false, "Deploy the version that was held back, without opening its pages first")
+	c.Flags().BoolVarP(&detach, "detach", "d", false, "Return once the deployment is queued")
+	c.Flags().BoolVar(&detach, "no-wait", false, "Alias of --detach")
+	c.MarkFlagsMutuallyExclusive("anyway", "from-source", "commit")
 	return c
 }
 
@@ -527,7 +587,7 @@ func downCmd() *cobra.Command {
 func scaleCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
-	c := &cobra.Command{Use: "scale REPLICAS | REGION=REPLICAS...", Short: "Set the number of replicas", Args: cobra.MinimumNArgs(1),
+	c := &cobra.Command{Use: "scale REPLICAS | REGION=REPLICAS...", Short: "Set the number of replicas", Args: takes(1, 0, "how many?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			total := 0
 			for _, a := range args {
@@ -583,7 +643,7 @@ func domainCmd() *cobra.Command {
 	var t targetFlags
 	var port int
 	var asJSON, yes bool
-	c := &cobra.Command{Use: "domain [DOMAIN]", Short: "Generate a domain, or add a custom one", Args: cobra.MaximumNArgs(1),
+	c := &cobra.Command{Use: "domain [DOMAIN]", Short: "Generate a domain, or add a custom one", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -638,12 +698,15 @@ func domainCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ds)
 		}
+		if len(ds) == 0 {
+			fmt.Println("No domains. Make one with: servera domain")
+		}
 		for _, d := range ds {
 			fmt.Printf("%s  %s\n", d["hostname"], dim(fmt.Sprint(d["kind"])))
 		}
 		return nil
 	}}
-	del := &cobra.Command{Use: "delete DOMAIN", Aliases: []string{"remove", "rm"}, Short: "Delete a domain", Args: cobra.ExactArgs(1),
+	del := &cobra.Command{Use: "delete DOMAIN", Aliases: []string{"remove", "rm"}, Short: "Delete a domain", Args: which("servera domain list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -658,7 +721,11 @@ func domainCmd() *cobra.Command {
 					if err := confirm("Delete domain "+args[0]+"?", yes); err != nil {
 						return err
 					}
-					return tg.client.Do(cmd.Context(), http.MethodDelete, "/domains/"+fmt.Sprint(d["id"]), nil, nil)
+					if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/domains/"+fmt.Sprint(d["id"]), nil, nil); err != nil {
+						return err
+					}
+					fmt.Println("Deleted domain", args[0])
+					return nil
 				}
 			}
 			return fmt.Errorf("domain %s not found on %s", args[0], tg.service.Service.Name)
@@ -669,7 +736,7 @@ func domainCmd() *cobra.Command {
 	}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	var replace bool
-	dns := &cobra.Command{Use: "dns DOMAIN", Short: "Point a custom domain at the service through Cloudflare", Args: cobra.ExactArgs(1),
+	dns := &cobra.Command{Use: "dns DOMAIN", Short: "Point a custom domain at the service through Cloudflare", Args: which("servera domain list"),
 		Long: "Creates the domain's DNS records in Cloudflare, with the token the installation has. Records that exist\n" +
 			"there now are only replaced with --replace: that moves the traffic they carry to this service.",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -735,6 +802,9 @@ func volumeCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(vs)
 		}
+		if len(vs) == 0 {
+			fmt.Println("No volumes. Add one with: servera volume add --mount-path /data")
+		}
 		for _, v := range vs {
 			fmt.Printf("%s  %s  %s\n", v["name"], v["mountPath"], dim(fmt.Sprint(v["id"])))
 		}
@@ -757,7 +827,7 @@ func volumeCmd() *cobra.Command {
 	}}
 	add.Flags().StringVarP(&mount, "mount-path", "m", "", "Mount path inside the container")
 	_ = add.MarkFlagRequired("mount-path")
-	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (the service must be stopped)", RunE: func(cmd *cobra.Command, _ []string) error {
+	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (stop the service that runs with it first)", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -771,7 +841,11 @@ func volumeCmd() *cobra.Command {
 				if err := confirm(fmt.Sprintf("Delete volume %s (%s)?", v["name"], v["mountPath"]), yes); err != nil {
 					return err
 				}
-				return tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil)
+				if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil); err != nil {
+					return err
+				}
+				fmt.Println("Deleted volume", fmt.Sprint(v["name"])+putBackHint(cmd.Context(), tg.client, fmt.Sprint(v["id"]), fmt.Sprint(v["name"])))
+				return nil
 			}
 		}
 		return errors.New("volume not found")
@@ -792,7 +866,7 @@ func volumeCmd() *cobra.Command {
 
 func cronCmd() *cobra.Command {
 	var t targetFlags
-	c := &cobra.Command{Use: "cron", Short: "Run a cron service off-schedule"}
+	c := &cobra.Command{Use: "cron", Short: "Run a cron service off-schedule, or stop its run"}
 	run := &cobra.Command{Use: "run", Short: "Trigger a cron service now", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
@@ -804,8 +878,20 @@ func cronCmd() *cobra.Command {
 		fmt.Println("Started", tg.service.Service.Name, "- follow it with `servera logs -d`")
 		return nil
 	}}
+	stop := &cobra.Command{Use: "stop", Short: "Stop the run that is under way; the schedule goes on", RunE: func(cmd *cobra.Command, _ []string) error {
+		tg, err := resolve(cmd.Context(), t, true)
+		if err != nil {
+			return err
+		}
+		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/cron/stop"+tg.envQ(), nil, nil); err != nil {
+			return err
+		}
+		fmt.Println("Stopping", tg.service.Service.Name)
+		return nil
+	}}
 	addTargetFlags(run, &t, true)
-	c.AddCommand(run, cronListCmd())
+	addTargetFlags(stop, &t, true)
+	c.AddCommand(run, stop, cronListCmd())
 	return c
 }
 
@@ -909,18 +995,11 @@ func deployTemplateCmd() *cobra.Command {
 	}}
 	addTargetFlags(c, &t, false)
 	c.Flags().StringArrayVarP(&tmpl, "template", "t", nil, "Template key (repeatable)")
-	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start: name or ID (servera node list)")
+	c.Flags().StringVar(&server, "server", "", "Server to run it on from the start: name or ID (servera server list)")
 	return c
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
 
 func ago(ts string) string {
 	t, err := time.Parse(time.RFC3339Nano, ts)

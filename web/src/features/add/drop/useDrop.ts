@@ -1,10 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { errorMessage, isApiError } from '@/lib/api'
+import { PackError, type Dropped } from '@/lib/dropped'
 import { bytes, pluralize } from '@/lib/format'
-import { given, pack, PackError, type Dropped, type Packed } from '@/lib/pack'
+import { pack, type Packed } from '@/lib/pack'
 import { canvasQuery, keys, projectQuery } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
+import { arrive, staying } from '../arrive'
 import { apply, plan, type Applied, type Choices, type Place, type Planned } from './plans'
 
 export type DropState =
@@ -18,9 +22,7 @@ export interface Drop {
   /** None while nothing was dropped. */
   state?: DropState
   /** Takes what was dropped (lib/pack.ts, `dropped`) and works out what it becomes. */
-  open: (what: Dropped) => void
-  /** Asks for a folder with the browser's own dialog. */
-  choose: () => void
+  open: (what: Dropped, place: Place) => void
   /** Sends the folder again that did not arrive. */
   again: () => void
   /** Makes it, deploys it and opens it; it fails with what the server says when nothing was made. */
@@ -33,9 +35,10 @@ const ARCHIVE = /\.(?:zip|tar\.gz|tgz)$/i
 const MOST = 1024 ** 3
 
 /** One folder on its way online (docs/guides/drop-a-folder.md): read, packed, planned, deployed. */
-export function useDrop(place: Place): Drop {
+export function useDrop(): Drop {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const { history } = useRouter()
   const [state, setState] = useState<DropState>()
   const work = useRef<AbortController>(undefined)
   useEffect(() => () => work.current?.abort(), [])
@@ -57,8 +60,8 @@ export function useDrop(place: Place): Drop {
     }
   }, [])
 
-  const open = useCallback(
-    async (what: Dropped) => {
+  const read = useCallback(
+    async (what: Dropped, place: Place) => {
       work.current?.abort()
       const stop = (work.current = new AbortController())
       const { file, folder } = what
@@ -87,8 +90,9 @@ export function useDrop(place: Place): Drop {
         show({ at: 'failed', name, problem: sentence(errorMessage(err)), place })
       }
     },
-    [place, send],
+    [send],
   )
+  const open = useCallback((what: Dropped, place: Place) => void read(what, place), [read])
 
   const reveal = useCallback(
     async ({ project, environment, services, deployments }: Applied) => {
@@ -114,40 +118,37 @@ export function useDrop(place: Place): Drop {
   return useMemo(
     () => ({
       state,
-      open: (what) => void open(what),
-      choose: () => {
-        const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, webkitdirectory: true, hidden: true })
-        input.onchange = () => {
-          const what = input.files && given(input.files)
-          input.remove()
-          if (what) void open(what)
-        }
-        input.oncancel = () => input.remove()
-        document.body.append(input) // Safari opens it only when it is on the page
-        input.click()
-      },
+      open,
       again: () => {
         if (state?.at === 'failed' && state.packed) void send(state.packed, state.place)
       },
       deploy: async (choices) => {
         if (state?.at !== 'planned') return
-        const { planned, packed, place: to } = state
-        const made = await apply(planned.id, choices).catch(async (err: unknown) => {
-          // It lay here for more than an hour, or the server was set up anew: send the folder again.
-          if (!isApiError(err) || err.status !== 404) throw err
-          return apply((await plan(packed.body, packed.name, to)).id, choices)
-        })
-        await reveal(made)
-        setState(undefined)
+        const { planned, packed, place: to, name } = state
+        const [mine, here] = [work.current, staying(history)]
+        const waited = () => !mine?.signal.aborted && here()
+        let made
+        try {
+          made = await apply(planned.id, choices, to).catch(async (err: unknown) => {
+            // It lay here for more than an hour, or the server was set up anew: send the folder again.
+            if (!isApiError(err) || err.status !== 404) throw err
+            return apply((await plan(packed.body, packed.name, to)).id, choices, to)
+          })
+        } catch (err) {
+          if (waited()) throw err
+          toast.error(`${name} was not deployed: ${errorMessage(err)}`)
+          return
+        }
+        const { project, updated } = made
+        await arrive(waited(), to.projectId ? name : project.name, () => reveal(made), undefined, updated ? 'is deploying' : undefined)
+        // Another folder may have been dropped meanwhile.
+        if (work.current === mine) setState(undefined)
       },
       close: () => {
         work.current?.abort()
         setState(undefined)
       },
     }),
-    [state, open, send, reveal],
+    [state, open, send, reveal, history],
   )
 }
-
-/** What the server says begins small: here it stands alone. */
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

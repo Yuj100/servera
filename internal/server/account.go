@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -341,6 +340,7 @@ type AccountSession struct {
 func sessionID(hash []byte) string { return hex.EncodeToString(hash[:12]) }
 
 type accountSecurity struct {
+	Password      bool             `json:"password" description:"Whether the account has a password. One made by an identity provider has none, and no second step here."`
 	TwoStep       bool             `json:"twoStep"`
 	EnabledAt     *time.Time       `json:"enabledAt"`
 	RecoveryCodes int              `json:"recoveryCodesLeft"`
@@ -377,8 +377,8 @@ func (s *Server) getAccountSecurity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	prows.Close()
-	if err := s.store.db.QueryRow(ctx, `SELECT totp_enabled_at, (SELECT count(*) FROM recovery_codes WHERE user_id=$1 AND used_at IS NULL)
-		FROM users WHERE id=$1`, p.UserID).Scan(&out.EnabledAt, &out.RecoveryCodes); err != nil {
+	if err := s.store.db.QueryRow(ctx, `SELECT password_hash<>'', totp_enabled_at, (SELECT count(*) FROM recovery_codes WHERE user_id=$1 AND used_at IS NULL)
+		FROM users WHERE id=$1`, p.UserID).Scan(&out.Password, &out.EnabledAt, &out.RecoveryCodes); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -422,6 +422,11 @@ func (s *Server) setupTwoStep(w http.ResponseWriter, r *http.Request) {
 	}
 	if u.TwoStep {
 		writeError(w, http.StatusConflict, "two-step sign-in is already on")
+		return
+	}
+	// It would guard nothing, and only a password turns it off again.
+	if u.hash == "" {
+		writeError(w, http.StatusConflict, "this account signs in through an identity provider, which asks for a second step itself")
 		return
 	}
 	secret := randomBytes(20)
@@ -561,7 +566,7 @@ func (s *Server) confirmDevice(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "auth.device.confirm", "api_token", &p.Scope.TokenID, map[string]string{"ip": s.clientIP(r)})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "auth.device.confirm", "api_token", &p.Scope.TokenID, p.byToken(map[string]string{"ip": s.clientIP(r)}))
 	writeJSON(w, http.StatusOK, confirmResponse{Until: at.Add(confirmWindow)})
 }
 
@@ -665,9 +670,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" || utf8.RuneCountInString(name) > 80 {
-		writeError(w, http.StatusUnprocessableEntity, "a name of 1 to 80 characters")
+	name, err := givenName(in.Name, personNameMax)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	if _, err := s.store.db.Exec(r.Context(), `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, p.UserID, name); err != nil {

@@ -57,7 +57,7 @@ type LongOp struct {
 // ---- MySQL and MariaDB -----------------------------------------------------------------------------
 
 func (s *Server) myHealth(ctx context.Context, t *dbTarget) (*EngineHealth, error) {
-	script := `SHOW GLOBAL STATUS WHERE Variable_name IN ('Uptime', 'Threads_connected', 'Threads_running', 'Max_used_connections',
+	script := `SHOW GLOBAL STATUS WHERE Variable_name IN ('Uptime', 'Threads_connected', 'Max_used_connections',
   'Slow_queries', 'Questions', 'Innodb_buffer_pool_read_requests', 'Innodb_buffer_pool_reads', 'Aborted_connects');
 SHOW GLOBAL VARIABLES WHERE Variable_name IN ('max_connections', 'long_query_time', 'slow_query_log');
 SELECT VERSION() AS version;
@@ -119,16 +119,15 @@ FROM information_schema.PROCESSLIST WHERE COMMAND NOT IN ('Sleep', 'Daemon', 'Bi
 	h.UptimeSeconds = num("uptime")
 	h.Connections.Current, h.Connections.Max = num("threads_connected"), num("max_connections")
 	if up := h.UptimeSeconds; up > 0 {
-		h.Numbers = append(h.Numbers, HealthNumber{Label: "Queries", Value: fmt.Sprintf("%.1f/s", float64(num("questions"))/float64(up)), Hint: "since it started"})
+		h.Numbers = append(h.Numbers, HealthNumber{Label: "Queries", Value: perSecond(float64(num("questions")) / float64(up)), Hint: "since it started"})
 	}
 	h.Numbers = append(h.Numbers,
-		HealthNumber{Label: "Running now", Value: vals["threads_running"], Hint: "connections running a query"},
 		HealthNumber{Label: "Most connections", Value: fmt.Sprintf("%d of %d", num("max_used_connections"), h.Connections.Max), Hint: "at once, since it started"},
 		HealthNumber{Label: "Slow queries", Value: vals["slow_queries"], Hint: "longer than long_query_time (" + strings.TrimSuffix(vals["long_query_time"], ".000000") + " s)"},
 	)
 	reads, misses := num("innodb_buffer_pool_read_requests"), num("innodb_buffer_pool_reads")
 	if reads > 0 {
-		h.Numbers = append(h.Numbers, HealthNumber{Label: "Read from memory", Value: fmt.Sprintf("%.1f%%", 100*float64(reads-misses)/float64(reads)), Hint: "InnoDB buffer pool hits"})
+		h.Numbers = append(h.Numbers, HealthNumber{Label: "Read from disk", Value: words.Percent(100 * float64(misses) / float64(reads)), Hint: "the other reads came from InnoDB's buffer pool"})
 	}
 	sortObjects(h.Objects)
 	h.Findings = myFindings(h, reads, misses)
@@ -145,7 +144,7 @@ func myFindings(h *EngineHealth, reads, misses int64) []Finding {
 	out = append(out, longFindings(h.Long)...)
 	if reads > 100_000 && float64(misses)/float64(reads) > 0.05 {
 		out = append(out, Finding{Level: "info", Title: "Many reads go to disk",
-			Detail: fmt.Sprintf("%.1f%% of reads missed the buffer pool. Giving the database more memory (innodb_buffer_pool_size) keeps more of it in memory.", 100*float64(misses)/float64(reads))})
+			Detail: fmt.Sprintf("%.1f%% of reads missed the buffer pool; a larger innodb_buffer_pool_size keeps more in memory.", 100*float64(misses)/float64(reads))})
 	}
 	var noPK []string
 	for _, o := range h.Objects {
@@ -180,7 +179,7 @@ func longFindings(ops []LongOp) []Finding {
 			q = op.State
 		}
 		out = append(out, Finding{Level: "warning", Title: "A query has been running for " + humanSeconds(op.Seconds),
-			Detail: truncate(q, 300), Action: "cancel:" + op.ID})
+			Detail: words.Cut(q, 300), Action: "cancel:" + op.ID})
 	}
 	return out
 }
@@ -250,8 +249,8 @@ func (s *Server) mongoHealth(ctx context.Context, t *dbTarget) (*EngineHealth, e
 		ops := r.Opcounters["query"] + r.Opcounters["getmore"]
 		writes := r.Opcounters["insert"] + r.Opcounters["update"] + r.Opcounters["delete"]
 		h.Numbers = append(h.Numbers,
-			HealthNumber{Label: "Reads", Value: fmt.Sprintf("%.1f/s", ops/up), Hint: "queries and cursor reads, since it started"},
-			HealthNumber{Label: "Writes", Value: fmt.Sprintf("%.1f/s", writes/up), Hint: "inserts, updates and deletes, since it started"},
+			HealthNumber{Label: "Reads", Value: perSecond(ops / up), Hint: "queries and cursor reads, since it started"},
+			HealthNumber{Label: "Writes", Value: perSecond(writes / up), Hint: "inserts, updates and deletes, since it started"},
 		)
 	}
 	if r.Cache.Max > 0 {
@@ -262,12 +261,23 @@ func (s *Server) mongoHealth(ctx context.Context, t *dbTarget) (*EngineHealth, e
 	h.Findings = append(h.Findings, longFindings(h.Long)...)
 	if r.Cache.Max > 0 && r.Cache.Used/r.Cache.Max > 0.95 && r.Cache.ReadInto > 1_000_000 {
 		h.Findings = append(h.Findings, Finding{Level: "info", Title: "The cache is full",
-			Detail: "Data and indexes no longer fit in WiredTiger's cache, so reads go to disk. More memory for the database keeps more of it in memory."})
+			Detail: "Data and indexes no longer fit in WiredTiger's cache, so reads go to disk; more memory helps.", Place: "scale"})
 	}
 	if len(h.Findings) == 0 {
 		h.Findings = append(h.Findings, Finding{Level: "good", Title: "Nothing needs attention", Detail: "Connections, running operations and the cache look fine."})
 	}
 	return h, nil
+}
+
+// perSecond writes a rate: one decimal below ten, none from ten.
+func perSecond(v float64) string {
+	switch {
+	case v > 0 && v < 0.1:
+		return "<0.1/s"
+	case v >= 10:
+		return fmt.Sprintf("%.0f/s", v)
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0") + "/s"
 }
 
 // ---- cancel ---------------------------------------------------------------------------------------------

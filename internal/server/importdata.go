@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (s *Server) copyService(ctx context.Context, c *railwayClient, projectID uu
 			cp.Counts = []protocol.ImportCount{}
 		}
 		if err != nil {
-			cp.State, cp.Error = "failed", err.Error()
+			cp.State, cp.Error = "failed", upperFirst(err.Error())
 		}
 	})
 	return err
@@ -187,11 +188,16 @@ func countsSummary(engine string, counts []protocol.ImportCount) string {
 	return fmt.Sprintf("✔ Verified %s: the same as on Railway", head)
 }
 
+// plural is a count with its word: "1 object", "14,298 objects".
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
 	}
-	return strconv.Itoa(n) + " " + word + "s"
+	count := strconv.Itoa(n)
+	for i := len(count) - 3; i > 0; i -= 3 {
+		count = count[:i] + "," + count[i:]
+	}
+	return count + " " + word + "s"
 }
 
 // sourceURL is the connection URL of the Railway database through its proxy. The importer
@@ -236,6 +242,25 @@ func sourceURL(engine string, env map[string]string, host string, port int) stri
 	return ""
 }
 
+// sourceSchemes is what the address of a database an engine can import from begins with.
+var sourceSchemes = map[string][]string{
+	dbengine.Postgres: {"postgresql", "postgres"},
+	dbengine.MySQL:    {"mysql", "mariadb"},
+	dbengine.Mongo:    {"mongodb", "mongodb+srv"},
+	dbengine.Redis:    {"redis", "rediss", "valkey"},
+}
+
+// checkSourceURL refuses what is not the address of another database of the engine: PostgreSQL's
+// tools take any other text for the name of a database on their own server.
+func checkSourceURL(engine, address string) error {
+	schemes := sourceSchemes[engine]
+	scheme, _, ok := strings.Cut(address, "://")
+	if !ok || !slices.Contains(schemes, scheme) {
+		return fmt.Errorf("the address must begin with %s://", schemes[0])
+	}
+	return nil
+}
+
 // waitActive waits until the service has an active deployment on a node.
 func (s *Server) waitActive(ctx context.Context, serviceID, envID uuid.UUID, limit time.Duration) (Deployment, error) {
 	deadline := time.Now().Add(limit)
@@ -262,7 +287,7 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return nil, errors.New("the database is not running")
 	}
-	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-restore"); err != nil {
+	if _, err := s.runBackup(ctx, sv.ID, envID, "pre-import"); err != nil {
 		return nil, fmt.Errorf("safety backup failed, nothing was copied: %w", err)
 	}
 	denv, err := s.store.DeploymentEnv(ctx, dep.ID)
@@ -270,9 +295,13 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 		return nil, err
 	}
 	res := &protocol.ImportDBResult{}
-	if err := s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, protocol.ImportDBRequest{
+	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, protocol.ImportDBRequest{
 		Engine: engine, Container: workloadName(sv.Slug, dep.ID, 0), Env: denv, SourceURL: sourceURL,
-	}, nil, res); err != nil {
+	}, nil, res)
+	if engine == dbengine.MySQL && (err == nil || !strings.HasPrefix(err.Error(), protocol.ImportUntouched)) {
+		s.binlogStartsAnew(context.WithoutCancel(ctx), sv.ID, envID)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if res.Counts == nil {

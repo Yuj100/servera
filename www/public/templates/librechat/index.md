@@ -5,8 +5,7 @@ A ChatGPT-style chat for OpenAI, Anthropic, Google and many more providers at on
 - Category: AI
 - License: MIT
 - Website: https://www.librechat.ai
-- Template: https://github.com/servera-build/servera/tree/main/templates/librechat
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/librechat/compose.yaml
 
 ## What it creates
 
@@ -23,4 +22,4 @@ admin@example.com (LIBRECHAT_ADMIN_EMAIL) with LIBRECHAT_ADMIN_PASSWORD. Sign-up
 
 ## Start it
 
-On a Servera installation: New Project → Template → LibreChat, or `servera add -t librechat`.
+`servera add -t librechat`, or press + on a Servera dashboard and type LibreChat.

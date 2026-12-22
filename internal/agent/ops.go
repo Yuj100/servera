@@ -42,7 +42,7 @@ func (r *Runtime) StreamLogs(ctx context.Context, req protocol.LogsRequest, send
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	tail := "200"
 	if req.Tail > 0 {
@@ -188,6 +188,12 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 	case err := <-wait.Error:
 		return -1, err
 	case <-ctx.Done():
+		// Its last moment to put things in order, before it is removed.
+		grace := 10
+		_, _ = r.docker.ContainerStop(context.Background(), created.ID, client.ContainerStopOptions{Timeout: &grace})
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return -1, errors.New("the command was stopped")
+		}
 		return -1, fmt.Errorf("command timed out after %s", timeout)
 	}
 }
@@ -233,12 +239,18 @@ func dumpCommand(engine string) ([]string, error) {
 		// fails must fail the backup, not leave a short file.
 		return []string{"bash", "-c", mysqlDumpScript}, nil
 	case "mongo":
-		return []string{"sh", "-c", `mongodump --quiet --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
+		return []string{"sh", "-c", `mongodump --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
 	case "redis":
-		return []string{"sh", "-c", `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --rdb /tmp/servera-dump.rdb >/dev/null 2>&1 || REDISCLI_AUTH="$REDIS_PASSWORD" valkey-cli --rdb /tmp/servera-dump.rdb >/dev/null; cat /tmp/servera-dump.rdb; rm -f /tmp/servera-dump.rdb`}, nil
+		return []string{"sh", "-c", redisDumpScript}, nil
 	}
 	return nil, fmt.Errorf("backups are not supported for %q", engine)
 }
+
+// redisDumpScript has the server write its data to a file first. One that is cut short, as when the
+// disk is full, must fail the backup, not be taken for it.
+const redisDumpScript = `f=/tmp/servera-dump.rdb; cli=` + dbengine.RedisClient + `
+said=$(REDISCLI_AUTH="$REDIS_PASSWORD" "$cli" --rdb "$f" 2>&1) && cat "$f" || { echo "$said" | tail -n 1 >&2; rm -f "$f"; exit 1; }
+rm -f "$f"`
 
 // mysqlDumpScript dumps every database of a MySQL or MariaDB server but the system schemas, with
 // their routines, triggers and events, gzipped on stdout.
@@ -261,9 +273,10 @@ MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQLDUMP" -h 127.0.0.1 -u root --single-tran
 `
 
 // mysqlStripGTID drops the GTID set older MySQL backups carry (taken with GTIDs on), which a server
-// that has executed those transactions refuses; nothing else in a dump is changed. A set of several
-// servers spans lines (",\n"), so the statement is skipped up to its semicolon.
-const mysqlStripGTID = `awk '/^SET @@GLOBAL.GTID_PURGED=/ { skip = 1 } skip { if (/;$/) skip = 0; next } { print }'`
+// that has executed those transactions refuses, and the line that would keep the restore out of the
+// binary log, where point-in-time recovery has to find it; nothing else in a dump is changed. A set of
+// several servers spans lines (",\n"), so the statement is skipped up to its semicolon.
+const mysqlStripGTID = `awk '/^SET @@SESSION.SQL_LOG_BIN= *0;$/ { next } /^SET @@GLOBAL.GTID_PURGED=/ { skip = 1 } skip { if (/;$/) skip = 0; next } { print }'`
 
 // mysqlTools finds the client tools of the image, MySQL's or MariaDB's (MariaDB 11 and later ship
 // no mysql* names), as $MYSQL, $MYSQLDUMP and $MYSQLADMIN. The agent is told the engine, which the
@@ -277,7 +290,7 @@ func restoreCommand(engine string) ([]string, error) {
 	case "mysql":
 		return []string{"sh", "-c", mysqlTools + `gunzip | ` + mysqlStripGTID + ` | MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQL" -h 127.0.0.1 -u root`}, nil
 	case "mongo":
-		return []string{"sh", "-c", `mongorestore --quiet --archive --gzip --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
+		return []string{"sh", "-c", `mongorestore --archive --gzip --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin`}, nil
 	}
 	return nil, fmt.Errorf("one-click restore is not supported for %q yet", engine)
 }
@@ -294,7 +307,7 @@ func (r *Runtime) Backup(ctx context.Context, backupDir string, req protocol.Bac
 	res, err := writeBackupFile(backupDir, req.Target, func(w io.Writer) error {
 		code, err := r.execIn(ctx, req.Container, cmd, nil, w, &stderr)
 		if err == nil && code != 0 {
-			err = fmt.Errorf("dump exited with code %d: %s", code, strings.TrimSpace(stderr.String()))
+			err = fmt.Errorf("dump exited with code %d: %s", code, toolError(stderr.String()))
 		}
 		return err
 	})
@@ -379,7 +392,7 @@ func (r *Runtime) Restore(ctx context.Context, backupDir string, req protocol.Re
 		return err
 	}
 	if code != 0 {
-		return fmt.Errorf("restore exited with code %d: %s", code, strings.TrimSpace(stderr.String()))
+		return fmt.Errorf("restore exited with code %d: %s", code, toolError(stderr.String()))
 	}
 	return nil
 }
@@ -395,7 +408,7 @@ func verifyChecksum(path, want string) error {
 		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); want != "" && got != want {
-		return fmt.Errorf("backup checksum mismatch: file is corrupted (want %s, got %s)", want, got)
+		return errors.New("the backup's file on this server is damaged")
 	}
 	return nil
 }
@@ -527,6 +540,34 @@ func (r *Runtime) DeleteBackup(ctx context.Context, backupDir string, req protoc
 	return err
 }
 
+// readBackup returns a piece of a backup file. Paths are confined to the backup directory.
+func readBackup(backupDir string, req protocol.ReadBackupRequest) (*protocol.ReadBackupResult, error) {
+	if req.Offset < 0 || req.Length < 0 || req.Location == "" {
+		return nil, errors.New("invalid read of a backup")
+	}
+	f, err := os.Open(filepath.Join(backupDir, filepath.Clean("/"+req.Location)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("the backup's file is not on this server")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("not a backup file")
+	}
+	buf := make([]byte, min(int64(req.Length), protocol.ReadBackupMax, max(0, st.Size()-req.Offset)))
+	n, err := f.ReadAt(buf, req.Offset)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return &protocol.ReadBackupResult{Size: st.Size(), Data: buf[:n]}, nil
+}
+
 // importCommand streams a dump from SOURCE_URL straight into the local database.
 // pipefail makes a failing dump fail the whole import.
 func importCommand(engine string) ([]string, error) {
@@ -586,6 +627,8 @@ counts "$src" "$tgt"; rm -f "$src" "$tgt"
 // then are the target's own databases dropped and the dump loaded. The connection must be
 // encrypted (MySQL always offers TLS; MariaDB does from 11.4). Accounts are not copied: they are
 // listed as warnings (the root password is the service's own variable, which the import keeps).
+// The load stays out of the binary log, which would hold all of the data a second time: the server
+// starts point-in-time recovery anew after it. "loading" tells it that the database is touched.
 // Then the rows of every table are counted on both sides.
 const mysqlImportScript = `set -e -o pipefail
 ` + mysqlTools + `
@@ -595,13 +638,14 @@ src() { local bin=$1; shift; MYSQL_PWD="$SOURCE_PASSWORD" "$bin" "${conn[@]}" "$
 tgt() { local bin=$1; shift; MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$bin" --protocol=TCP -h 127.0.0.1 -u root "$@"; }
 system="'mysql','sys','information_schema','performance_schema'"
 cipher=$(src "$MYSQL" -N -B -e "SHOW SESSION STATUS LIKE 'Ssl_cipher'" | cut -f2)
-if [ -z "$cipher" ]; then echo "the source offers no encrypted connection (MariaDB before 11.4 needs TLS set up); nothing was copied" >&2; exit 1; fi
+if [ -z "$cipher" ]; then echo "the source offers no encrypted connection (MariaDB before 11.4 needs TLS set up)" >&2; exit 1; fi
 list=$(src "$MYSQL" -N -B -r -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ($system) ORDER BY 1")
 if [ -z "$list" ]; then echo "the source has no databases to copy" >&2; exit 1; fi
 mapfile -t dbs <<<"$list"
 dump=$(mktemp); trap 'rm -f "$dump"' EXIT
 src "$MYSQLDUMP" --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases "${dbs[@]}" | gzip -1 >"$dump"
 drops=$(tgt "$MYSQL" -N -B -r -e "SELECT CONCAT('DROP DATABASE ', CHAR(96), REPLACE(schema_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ';') FROM information_schema.schemata WHERE schema_name NOT IN ($system)")
+echo loading
 { echo "SET SESSION sql_log_bin = 0;"; printf '%s\n' "$drops"; gunzip -c "$dump"; } | tgt "$MYSQL" --max-allowed-packet=1G
 users=$(src "$MYSQL" -N -B -r -e "SELECT GROUP_CONCAT(CONCAT(user, '@', host) ORDER BY user SEPARATOR ', ') FROM mysql.user WHERE user NOT IN ('root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck')" 2>/dev/null || true)
 if [ -n "$users" ] && [ "$users" != NULL ]; then printf 'warn\tAccounts other than root are not copied: %s. Create them on this database if an app signs in with them.\n' "$users"; fi
@@ -621,7 +665,7 @@ counts "$s" "$t"
 // collection it brings, the admin database's users too), then counts the documents of every
 // collection on both sides.
 const mongoImportScript = `set -e -o pipefail
-mongodump --quiet --archive --uri "$SOURCE_URL" | mongorestore --quiet --archive --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
+mongodump --archive --uri "$SOURCE_URL" | mongorestore --archive --drop -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
 counts() { awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; next } { seen[$1] = 1; print "count\t" $1 "\t" (($1 in s) ? s[$1] : -1) "\t" $2 } END { for (k in s) if (!(k in seen)) print "count\t" k "\t" s[k] "\t-1" }' "$1" "$2"; }
 js='db.getMongo().getDBNames().filter(function (d) { return ["admin", "local", "config"].indexOf(d) < 0 }).forEach(function (d) { var x = db.getSiblingDB(d); x.getCollectionNames().filter(function (c) { return c.indexOf("system.") !== 0 }).forEach(function (c) { print(d + "." + c + "\t" + x.getCollection(c).countDocuments({})) }) })'
 src=$(mktemp); tgt=$(mktemp)
@@ -645,6 +689,10 @@ trap restore EXIT
 # Valkey reads a newer Redis's RDB with the check relaxed; Redis copies from the same series and
 # has no such setting.
 c config set rdb-version-check relaxed >/dev/null 2>&1 || true
+# A replica goes on trying to reach a source that is not there: ask it first.
+src() { if [ -n "$SOURCE_PASSWORD" ]; then set -- --user "${SOURCE_USER:-default}" --pass "$SOURCE_PASSWORD" "$@"; fi; "$cli" --no-auth-warning -h "$SOURCE_HOST" -p "$SOURCE_PORT" "$@"; }
+said=$(src ping 2>&1 || true)
+case "$said" in *PONG*|*NOPERM*) ;; *) echo "$said" | head -n 1 >&2; exit 1 ;; esac
 [ -n "$SOURCE_USER" ] && [ "$SOURCE_USER" != default ] && c config set masteruser "$SOURCE_USER" >/dev/null
 c config set masterauth "$SOURCE_PASSWORD" >/dev/null
 c replicaof "$SOURCE_HOST" "$SOURCE_PORT" >/dev/null
@@ -659,8 +707,8 @@ done
 c replicaof no one >/dev/null
 c bgrewriteaof >/dev/null 2>&1 || true
 # Verification: the number of keys on both sides (a source still in use keeps changing).
-src=$("$cli" --no-auth-warning -h "$SOURCE_HOST" -p "$SOURCE_PORT" --user "${SOURCE_USER:-default}" --pass "$SOURCE_PASSWORD" dbsize 2>/dev/null || echo -1)
-printf 'count\tkeys\t%s\t%s\n' "$src" "$(c dbsize)"
+there=$(src dbsize 2>/dev/null || echo -1)
+printf 'count\tkeys\t%s\t%s\n' "$there" "$(c dbsize)"
 `
 
 // ImportDB copies a database from req.SourceURL into the container. The source URL is
@@ -703,16 +751,34 @@ func (r *Runtime) ImportDB(ctx context.Context, req protocol.ImportDBRequest) (*
 		return nil, err
 	}
 	if insp.ExitCode != 0 {
-		msg := importError(stderr.String())
+		msg := importError(toolError(stderr.String()))
 		if len(msg) > 2000 {
 			msg = msg[len(msg)-2000:]
 		}
 		if msg == "" {
-			return nil, fmt.Errorf("the import failed (exit %d)", insp.ExitCode)
+			msg = fmt.Sprintf("the import failed (exit %d)", insp.ExitCode)
+		}
+		if req.Engine == "mysql" && !strings.Contains(stdout.String(), "loading\n") {
+			msg = protocol.ImportUntouched + msg
 		}
 		return nil, errors.New(redactURL(msg))
 	}
 	return &protocol.ImportDBResult{Counts: parseImportCounts(stdout.String()), Warnings: parseImportWarnings(stdout.String())}, nil
+}
+
+// mongoLine is a line of MongoDB's tools: they log every collection they read or write, and why they
+// failed in one of them.
+var mongoLine = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\S+\s+(?:Failed: |(error connecting to host: ))(.*)$`)
+
+// toolError is what a database's tool printed when it failed, without the log around it. Of two in a
+// pipe the first to fail is the reason, and the other one only heard of it.
+func toolError(stderr string) string {
+	for line := range strings.Lines(stderr) {
+		if m := mongoLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			return m[1] + m[2]
+		}
+	}
+	return strings.TrimSpace(stderr)
 }
 
 // importError keeps what explains a failed import: PostgreSQL's notices and their details

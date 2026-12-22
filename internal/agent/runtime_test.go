@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -20,6 +21,17 @@ func TestSharesVolume(t *testing.T) {
 	}
 	if sharesVolume(old, protocol.Workload{}) {
 		t.Fatal("a workload without volumes shares nothing")
+	}
+}
+
+func TestAddressTaken(t *testing.T) {
+	// Docker's own words when another container has the address.
+	taken := errors.New("Error response from daemon: failed to set up container networking: Address already in use")
+	if !addressTaken(taken) {
+		t.Fatal("a taken address starts the container with a new one")
+	}
+	if addressTaken(nil) || addressTaken(errors.New("Error response from daemon: No such container: web")) {
+		t.Fatal("any other answer leaves the address alone")
 	}
 }
 

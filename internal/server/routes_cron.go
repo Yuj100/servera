@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Cron runs (ADR 0055). A cron service's runs were lines in its deployment's log ("Cron run
@@ -27,6 +31,7 @@ const (
 	cronSucceeded = "succeeded"
 	cronFailed    = "failed"
 	cronSkipped   = "skipped"
+	cronStopped   = "stopped"
 
 	cronOutputMax = 64 << 10
 	cronRunsKept  = 100
@@ -36,8 +41,16 @@ const (
 
 var cronRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/cron-runs", Access: accessViewer,
-		Description: "The service's last 100 runs, newest first, and when the next is due.",
-		Request:     serviceEnvParams{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
+		Description: "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
+		Request:     listCronRunsRequest{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
+	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember,
+		Description: "Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs.",
+		Request:     serviceEnvParams{}, Response: stopCronResponse{}, Status: http.StatusAccepted, Handler: (*Server).stopCronRun},
+}
+
+type listCronRunsRequest struct {
+	serviceEnvParams
+	Limit int `query:"limit" json:"-" minimum:"1" maximum:"100" default:"100" description:"A limit outside 1-100 gives the default."`
 }
 
 // CronRun is one run of a cron service.
@@ -50,7 +63,7 @@ type CronRun struct {
 	TriggeredBy   *uuid.UUID `json:"triggeredBy,omitempty"`
 	// TriggeredByName is who ran it by hand.
 	TriggeredByName string     `json:"triggeredByName,omitempty"`
-	Status          string     `json:"status" enum:"running,succeeded,failed,skipped"`
+	Status          string     `json:"status" enum:"running,succeeded,failed,skipped,stopped"`
 	ExitCode        *int       `json:"exitCode,omitempty"`
 	Detail          string     `json:"detail,omitempty"`
 	Output          string     `json:"output" description:"The last 64 KiB of what the run printed."`
@@ -70,11 +83,16 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	runs, err := s.store.CronRuns(r.Context(), sv.ID, env.ID)
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > cronRunsKept {
+		limit = cronRunsKept
+	}
+	runs, err := s.store.CronRuns(r.Context(), sv.ID, env.ID, limit)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	s.addRunningOutput(runs)
 	out := cronRunsResponse{Runs: runs}
 	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil && inst.Config.Deploy.CronSchedule != "" {
 		parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
@@ -85,6 +103,50 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+type stopCronResponse struct {
+	Status string `json:"status" enum:"stopping"`
+}
+
+// cronJob is a run under way: what it printed so far, and how it is stopped.
+type cronJob struct {
+	out  *tailBuffer
+	stop context.CancelCauseFunc
+}
+
+// errCronStopped is why a run a person stopped was cancelled.
+var errCronStopped = errors.New("stopped by a person")
+
+func (s *Server) stopCronRun(w http.ResponseWriter, r *http.Request) {
+	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	job, ok := s.cronRunning.Load(cronKey(sv.ID, env.ID))
+	if !ok {
+		writeError(w, http.StatusConflict, "nothing runs now")
+		return
+	}
+	s.audit(r, &sv.ProjectID, "cron.stop", "service", &sv.ID, nil)
+	job.(*cronJob).stop(errCronStopped)
+	writeJSON(w, http.StatusAccepted, stopCronResponse{Status: "stopping"})
+}
+
+// addRunningOutput gives the run that is under way what it printed so far: it is recorded only at
+// its end.
+func (s *Server) addRunningOutput(runs []CronRun) {
+	for i, run := range runs {
+		if run.Status != cronRunning {
+			continue
+		}
+		if job, ok := s.cronRunning.Load(cronKey(run.ServiceID, run.EnvironmentID)); ok {
+			runs[i].Output = strings.ToValidUTF8(job.(*cronJob).out.String(), "�")
+		}
+	}
+}
+
+func cronKey(serviceID, envID uuid.UUID) string { return serviceID.String() + "/" + envID.String() }
 
 const cronRunCols = `r.id, r.service_id, r.environment_id, r.deployment_id, r.trigger, r.triggered_by, coalesce(u.name, u.email, ''),
 	r.status, r.exit_code, r.detail, r.output, r.started_at, r.finished_at`
@@ -102,9 +164,10 @@ func (s *Store) StartCronRun(ctx context.Context, run CronRun) (CronRun, error) 
 			run.Status, run.Detail, run.StartedAt, run.FinishedAt); err != nil {
 			return err
 		}
-		// The newest are kept; a long-lived job every minute would otherwise grow without end.
+		// The newest are kept; a long-lived job every minute would otherwise grow without end. The one
+		// that runs is never among those that go: it still has to say how it ended.
 		_, err := tx.Exec(ctx, `DELETE FROM cron_runs WHERE service_id = $1 AND environment_id = $2 AND id NOT IN (
-			SELECT id FROM cron_runs WHERE service_id = $1 AND environment_id = $2 ORDER BY started_at DESC LIMIT $3)`,
+			SELECT id FROM cron_runs WHERE service_id = $1 AND environment_id = $2 ORDER BY status = 'running' DESC, started_at DESC LIMIT $3)`,
 			run.ServiceID, run.EnvironmentID, cronRunsKept)
 		return err
 	})
@@ -121,10 +184,11 @@ func (s *Store) FinishCronRun(ctx context.Context, run CronRun) error {
 	return err
 }
 
-// CronRuns are a service's runs in an environment, newest first.
-func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID) ([]CronRun, error) {
+// CronRuns are a service's last runs in an environment: the one that runs now, however long ago it
+// started, then the newest.
+func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID, limit int) ([]CronRun, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+cronRunCols+` FROM cron_runs r LEFT JOIN users u ON u.id = r.triggered_by
-		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.started_at DESC LIMIT $3`, serviceID, envID, cronRunsKept)
+		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.status = 'running' DESC, r.started_at DESC LIMIT $3`, serviceID, envID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +224,7 @@ func (s *Server) emitCronFailed(run CronRun) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(run.Detail, 200))
+		ev.Message = fmt.Sprintf("%s (%s/%s) cron run failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(run.Detail).String(), 300))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -189,6 +253,13 @@ func (t *tailBuffer) WriteLine(line string) {
 		t.lines = t.lines[1:]
 		t.cut = true
 	}
+}
+
+// last are its last n lines.
+func (t *tailBuffer) last(n int) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.lines[max(0, len(t.lines)-n):])
 }
 
 func (t *tailBuffer) String() string {

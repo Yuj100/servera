@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/servera-build/servera/internal/model"
@@ -33,6 +34,33 @@ func TestSettingChanges(t *testing.T) {
 	}
 	if len(settingChanges(base, base)) != 0 {
 		t.Error("equal settings differ")
+	}
+}
+
+func TestChangedSections(t *testing.T) {
+	db, app := Service{Kind: "database", Template: "postgres"}, Service{Kind: "app"}
+	off := false
+	base := model.ServiceConfig{}
+	recovery, replicas, schedule := base, base, base
+	recovery.Backup.PITR = &off
+	replicas.Deploy.Replicas = 3
+	schedule.Backup.Schedule = "0 3 * * *" // the control plane's: applies without a deploy
+
+	for _, c := range []struct {
+		name string
+		sv   Service
+		now  model.ServiceConfig
+		want []serviceChangeSection
+	}{
+		{"nothing", db, base, nil},
+		{"a setting", app, replicas, []serviceChangeSection{changeDeploy}},
+		{"point-in-time recovery", db, recovery, []serviceChangeSection{changeBackup}},
+		{"recovery of what is no database", app, recovery, nil},
+		{"a schedule", db, schedule, nil},
+	} {
+		if got := changedSections(c.sv, c.now, base); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

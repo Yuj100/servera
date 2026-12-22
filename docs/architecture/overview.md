@@ -76,7 +76,7 @@ Consequences:
 ```
 
 A push to a service that waits for CI starts as `waiting` until the commit's GitHub checks pass,
-and ends as `skipped` when one fails or a newer push replaces it (guides/github.md, Wait for CI).
+and ends as `skipped` when one fails or a newer push replaces it (guides/github.md, Wait for checks).
 
 1. **Claim** the oldest queued deployment (`FOR UPDATE SKIP LOCKED`); cancel older queued ones.
 2. **Place** it: a service with a volume stays on the volume's node; otherwise the current node
@@ -94,7 +94,13 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
    `restore`, its image and settings unchanged; the data was not touched) and
    `deployment.restored` is sent. A failed restore is not retried.
 7. **Health**: HTTP health path → 2xx, else TCP port open, else running for 3 s.
-8. **Switch**: the deployment becomes active, routes move to it, the previous one drains for
+8. **First visit** ([ADR 0105](../adr/0105-the-first-visitor.md)): the agent of the new containers'
+   server opens the pages people open most on both versions, inside the environment's network, and
+   looks for secrets anybody could read. A page that worked and is broken ends the deployment as
+   failed (`check` on it says why); a check that cannot be made is skipped. Not for a first
+   deployment, a service with a volume or without a domain, functions and cron jobs. The agents
+   count the pages from the proxy's access log, in memory; `service_pages` keeps the counts.
+9. **Switch**: the deployment becomes active, routes move to it, the previous one drains for
    `drainSeconds` and is removed.
 
 ## Networking
@@ -119,7 +125,7 @@ and ends as `skipped` when one fails or a newer push replaces it (guides/github.
 - Multi-node: a WireGuard mesh (`servera0`, `10.127.0.N`) between nodes; each environment network gets a
   routable /24 from its node's `10.(128+N).0.0/16`; a firewall chain admits mesh traffic into an
   environment only from the same environment on other nodes; per-node TCP proxies give remote services
-  their private names. See [ADR 0011](../adr/0011-multi-node.md) and the [multi-node guide](../guides/multi-node.md).
+  their private names. See [ADR 0011](../adr/0011-multi-node.md) and [Several servers](../guides/servers.md).
 
 ## Durability
 

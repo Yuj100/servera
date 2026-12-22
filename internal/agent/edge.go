@@ -266,12 +266,12 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		if r.Unavailable {
 			// Every server running it is offline: say so at once (Retry-After for clients that
 			// honour it), rather than trying replicas that cannot answer.
-			route := obj{"match": []obj{{"host": []string{r.Host}}}, "terminal": true, "handle": append(handlers, obj{
+			route := obj{"match": []obj{{"host": []string{r.Host}}}, "terminal": true, "handle": append(handlers, pageOr(awayPage, obj{
 				"handler":     "static_response",
 				"status_code": 503,
 				"headers":     obj{"Retry-After": []string{"30"}, "Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
 				"body":        "The server running this service is offline. It answers again when the server is back.\n",
-			})}
+			}))}
 			switch r.TLS {
 			case "acme":
 				acmeHosts = append(acmeHosts, r.Host)
@@ -353,6 +353,12 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}
 	}
 
+	if hosts := servedHosts(httpRoutes); len(hosts) > 0 {
+		httpRoutes = append([]obj{checkRoute(hosts)}, httpRoutes...)
+	}
+	if hosts := servedHosts(httpsRoutes); len(hosts) > 0 {
+		httpsRoutes = append([]obj{checkRoute(hosts)}, httpsRoutes...)
+	}
 	if e.TunnelSubnet != "" {
 		// Cloudflare reached over HTTP: on to HTTPS, which Cloudflare serves (ADR 0086). Only the
 		// connector is believed about the scheme.
@@ -367,15 +373,16 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}
 		httpRoutes = append([]obj{toHTTPS}, httpRoutes...)
 	}
-	notFound := obj{"handle": []obj{{
+	notFound := obj{"handle": []obj{pageOr(emptyPage, obj{
 		"handler":     "static_response",
 		"status_code": 404,
 		"body":        "No service is deployed at this address.\n",
-	}}}
+	})}}
 	servers := obj{
 		"http": e.withEdgeTimeouts(obj{
 			"listen":          []string{":80"},
 			"routes":          append(httpRoutes, notFound),
+			"errors":          errorPages(),
 			"automatic_https": obj{"disable_redirects": len(httpsRoutes) == 0},
 			"logs":            obj{},
 		}),
@@ -384,6 +391,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		servers["https"] = e.withEdgeTimeouts(obj{
 			"listen": []string{":443"},
 			"routes": append(httpsRoutes, notFound),
+			"errors": errorPages(),
 			"logs":   obj{},
 		})
 	}
@@ -489,6 +497,29 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}}
 	}
 	return cfg
+}
+
+// servedHosts are the names routes answer.
+func servedHosts(routes []obj) []string {
+	var out []string
+	for _, r := range routes {
+		out = append(out, r["match"].([]obj)[0]["host"].([]string)...)
+	}
+	return out
+}
+
+// checkRoute answers the control plane's look at a domain (ADR 0101) in the app's place: the app is
+// not asked, one that sleeps is not woken, and nobody has to sign in first.
+func checkRoute(hosts []string) obj {
+	return obj{
+		"match": []obj{{"host": hosts, "path": []string{protocol.DomainCheckPath}}},
+		"handle": []obj{{
+			"handler":     "static_response",
+			"status_code": 204,
+			"headers":     obj{"Cache-Control": []string{"no-store"}},
+		}},
+		"terminal": true,
+	}
 }
 
 // wakeUpstream is the agent's own endpoint, which wakes sleeping services: the host of AskURL.

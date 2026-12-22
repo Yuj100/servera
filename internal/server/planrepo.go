@@ -34,7 +34,7 @@ func (s *Server) repositoryArchive(ctx context.Context, ws uuid.UUID, in planRep
 		return nil, validationError{errors.New("branch is not a valid branch name")}
 	}
 	if clean := path.Clean("/" + in.Path); in.Path != "" && clean != "/"+strings.Trim(in.Path, "/") {
-		return nil, validationError{errors.New("path must be a folder of the repository")}
+		return nil, validationError{errors.New("the path must be a folder of the repository")}
 	}
 	repoURL, err := model.NormalizeRepoURL(in.Repository)
 	if err != nil {
@@ -44,7 +44,7 @@ func (s *Server) repositoryArchive(ctx context.Context, ws uuid.UUID, in planRep
 	if gh, ok := strings.CutPrefix(repoURL, "https://github.com/"); ok {
 		gh = strings.TrimSuffix(gh, ".git")
 		if !githubRepoRe.MatchString(gh) || strings.Contains(gh, "..") {
-			return nil, validationError{errors.New("repository must be owner/name on GitHub, or a repository's https URL")}
+			return nil, validationError{errors.New("the repository must be owner/name on GitHub, or a repository's https URL")}
 		}
 		at := githubAPI + "/repos/" + gh + "/tarball"
 		if in.Branch != "" {

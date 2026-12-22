@@ -5,8 +5,7 @@ Publishing for blogs and newsletters, on MySQL 8.4.
 - Category: Publishing
 - License: MIT
 - Website: https://ghost.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/ghost
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/ghost/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ Open /ghost right after deploying and create the owner account; whoever does it 
 
 ## Start it
 
-On a Servera installation: New Project → Template → Ghost, or `servera add -t ghost`.
+`servera add -t ghost`, or press + on a Servera dashboard and type Ghost.

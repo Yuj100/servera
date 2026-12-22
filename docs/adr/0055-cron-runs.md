@@ -25,6 +25,9 @@ status.
    were given, so a migration adds it to those that receive `deployment.failed`: someone told of a
    failed deployment wants to know of a failed job.
 
+6. **A person can stop a run** (2026-12-22). A job that hangs held back every run after it for up to a
+   day. A stopped run is `stopped`, neither a success nor a failure, and tells nobody.
+
 ## Consequences
 
 - The Overview of a cron service shows its runs and when the next is due; Run Now shows its run

@@ -4,10 +4,11 @@
 # sign-in is SNIPEIT_ADMIN_USER with the generated SNIPEIT_ADMIN_PASSWORD.
 x-servera:
   name: Snipe-IT
-  description: IT asset management for hardware, software licences, accessories and consumables, and who has them, on MariaDB.
+  description: IT asset management for hardware, software licenses, accessories and consumables, and who has them, on MariaDB.
   category: Productivity
   website: https://snipeitapp.com
   license: AGPL-3.0
+  signIn: { userVariable: SNIPEIT_ADMIN_USER, passwordVariable: SNIPEIT_ADMIN_PASSWORD }
   icon: { color: "#853693" }
 
 services:

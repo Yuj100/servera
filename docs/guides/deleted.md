@@ -1,16 +1,16 @@
-# Putting deleted things back
+# Recently deleted
 
 What you delete is kept for a week: projects, environments, services and volumes, with their data,
 settings, variables, domains and ports.
 
 - **Right after deleting**, the message at the bottom of the dashboard has **Put Back**.
 - **Later**, open **Recently Deleted** at the foot of the Projects page, or press ⌘K and type
-  "deleted". A project's Danger Zone lists what was deleted in that project.
+  "deleted". What was deleted in one project is also in that project, under Settings → General.
 - **From a terminal:**
 
   ```bash
   servera deleted            # what can be put back, and until when
-  servera restore postgres   # by name or ID
+  servera put-back postgres  # by name or ID
   ```
 
 - **Your agent** can do it too: `list-deleted` and `put-back-deleted` ([MCP](mcp.md)).
@@ -36,8 +36,8 @@ Whoever may delete a thing may put it back: the owner of the workspace for a pro
 the rest. When something is deleted with an API token, or by someone else, every open dashboard says
 so and offers to put it back.
 
-**Delete for Good** in the list removes the data at once. Only a person signed in to the dashboard
-can do that; an API token, and so an agent, cannot.
+**Delete for Good**, in the menu at the end of a row, removes the data at once. Only a person signed in
+to the dashboard can do that; an API token, and so an agent, cannot.
 
 ## How long
 

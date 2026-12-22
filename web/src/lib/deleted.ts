@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { api } from './api'
-import { shortDate } from './format'
+import { pluralize } from './format'
 import { keys } from './queries'
 import type { Deleted } from './types'
 
@@ -16,11 +16,16 @@ export function useWayBack(name: string | undefined): { says: string; confirmTex
   const hours = list.data?.keepHours
   if (hours === 0) return { says: 'It cannot be put back.', confirmText: name }
   if (hours === undefined) return { says: 'You can put it back later.' }
-  return { says: `You can put it back until ${shortDate(new Date(list.dataUpdatedAt + hours * 3_600_000).toISOString())}.` }
+  return { says: `You can put it back for ${span(hours)}.` }
 }
+
+const span = (hours: number) => (hours === 168 ? 'a week' : hours % 24 === 0 ? pluralize(hours / 24, 'day') : pluralize(hours, 'hour'))
 
 /** Ids this page deleted or put back itself: it has said so already. */
 const own = new Set<string>()
+
+/** Something is about to be deleted here, or was not after all: the news of it may be here before the answer. */
+export const expectDeleted = (id: string, now = true) => void (now ? own.add(id) : own.delete(id))
 
 /** " by Ayşe", or " with Ayşe's token" when a script or an agent did it in that person's name. */
 export const deletedBy = (d: Deleted) => (d.deletedBy ? (d.byToken ? ` with ${d.deletedBy}'s token` : ` by ${d.deletedBy}`) : '')
@@ -29,7 +34,8 @@ async function putBack(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>) {
   own.add(d.id)
   const back = await api.putBack(d.id)
   await qc.invalidateQueries()
-  toast.success(`${d.name} is back`, { description: back.notes.join(' ') || undefined, duration: back.notes.length ? 12_000 : undefined })
+  // What ran starts again, and that takes a while: its page and its card say when it is online.
+  toast.success(`${d.name} is ${back.starting > 0 ? 'coming back' : 'back'}`, { description: back.notes.join(' ') || undefined, duration: back.notes.length ? 12_000 : undefined })
   return back
 }
 
@@ -45,7 +51,7 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
   const kept = qc.getQueryData<{ keepHours: number }>(keys.deleted)?.keepHours !== 0
   toast(message, {
     id: `deleted-${d.id}`,
-    duration: 10_000,
+    duration: 20_000,
     action: kept
       ? {
           label: 'Put Back',
@@ -55,19 +61,26 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
   })
 }
 
+/** What was deleted after everything seen so far: what lay in something that came back is listed again, but is old. */
+export const deletedSince = (items: Deleted[], seen: number) => items.filter((d) => Date.parse(d.deletedAt) > seen)
+
+/** Where the news of something is worth a message: on the list of projects, and in its own. */
+export const concerns = (d: Pick<Deleted, 'projectId'>, path: string) => path === '/' || path.split('/')[2] === d.projectId
+
 /** Says when someone else, or an agent holding a token, deletes something while this page is open. */
-export function useDeletedNews() {
+export function useDeletedNews(path: string) {
   const items = useDeleted().data?.items
   const putBack = usePutBack()
-  const seen = useRef<Set<string> | null>(null)
+  const seen = useRef<number | null>(null)
   useEffect(() => {
     if (!items) return
     const before = seen.current
-    seen.current = new Set(items.map((d) => d.id))
-    if (!before) return // what was there when the page opened is not news
-    for (const d of items) {
-      if (before.has(d.id) || own.has(d.id)) continue
-      toast(`${d.name} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 20_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
+    seen.current = Math.max(before ?? 0, ...items.map((d) => Date.parse(d.deletedAt)))
+    if (before === null) return // what was there when the page opened is not news
+    for (const d of deletedSince(items, before)) {
+      if (own.has(d.id) || !concerns(d, path)) continue
+      const what = d.kind === 'project' ? d.name : `${d.name} in ${d.project}`
+      toast(`${what} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 10_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
     }
-  }, [items, putBack])
+  }, [items, putBack, path])
 }

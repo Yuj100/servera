@@ -1,8 +1,9 @@
 // Query keys and TanStack Query hooks for every API resource.
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isApiError } from './api'
+import { api } from './api'
+import { withStarted } from './pending'
 import { withViewTransition } from './motion'
-import type { APIToken, Backup, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
+import type { APIToken, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
 
 // An `all…` or `project…` key is a prefix: invalidating it reaches every key that starts with it.
 export const keys = {
@@ -15,6 +16,8 @@ export const keys = {
   /** Who opened the invitation. Not `me`: a 401 here means nobody is signed in, and the app drops `me` on a 401. */
   invitationAccount: (token: string) => ['invitation', token, 'me'] as const,
   signInOptions: ['sign-in', 'options'] as const,
+  /** Who opens the sign-in page. Not `me`, for the same reason as `invitationAccount`. */
+  signedIn: ['sign-in', 'me'] as const,
   signInSettings: ['sign-in', 'settings'] as const,
   version: ['system', 'version'] as const,
   upgrade: ['system', 'upgrade'] as const,
@@ -27,6 +30,9 @@ export const keys = {
   functionRuntimes: ['functions', 'runtimes'] as const,
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
+  /** What a function printed for the request that was sent at this moment. */
+  functionCall: (serviceId: string, environmentId: string, at: number) => ['functions', 'call', serviceId, environmentId, at] as const,
+  functionTest: (serviceId: string, environmentId: string, sentAt: number) => ['functions', 'test', serviceId, environmentId, sentAt] as const,
   deleted: ['deleted'] as const,
   needs: ['needs'] as const,
   templates: ['templates'] as const,
@@ -45,6 +51,7 @@ export const keys = {
   gitTree: (repo: string, branch: string, workspaceId: UUID) => ['github', 'tree', repo, branch, workspaceId] as const,
   /** A cron service's runs (ADR 0055). */
   cronRuns: (id: UUID, envId: UUID) => ['service', id, envId, 'cron-runs'] as const,
+  olderCronRuns: (id: UUID, envId: UUID) => ['service', id, envId, 'cron-runs', 'older'] as const,
   /** A workspace's audit log, by its filters (ADR 0054). */
   auditLog: (id: UUID, category: string, actor: string, installation: boolean) => ['workspace', id, 'audit-log', category, actor, installation] as const,
   tokens: ['tokens'] as const,
@@ -56,7 +63,7 @@ export const keys = {
   canvas: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId] as const,
   // Under the canvas's key: whatever refreshes the canvas refreshes these too.
   environmentChanges: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'changes'] as const,
-  changeSets: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'change-sets'] as const,
+  activity: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'activity'] as const,
   environmentComparison: (projectId: UUID, from: UUID, to: UUID) => ['canvas', projectId, to, 'compare', from] as const,
   migration: (projectId: UUID) => ['project', projectId, 'migration'] as const,
   cutoverPlan: (projectId: UUID, envId: UUID) => ['project', projectId, 'migration', 'cutover', envId] as const,
@@ -74,10 +81,13 @@ export const keys = {
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
   changes: (id: UUID, envId: UUID) => ['service', id, envId, 'changes'] as const,
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
+  /** As many as the server gives, for whoever looks further back. */
+  olderDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'older'] as const,
+  /** All of them, page by page. */
+  pastDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'past'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,
-  volumes: (id: UUID, envId: UUID) => ['service', id, envId, 'volumes'] as const,
   standby: (id: UUID, envId: UUID) => ['service', id, envId, 'standby'] as const,
   /** Everything read from inside a database, so a write to it refreshes all of it. */
   database: (id: UUID, envId: UUID) => ['service', id, envId, 'db'] as const,
@@ -85,6 +95,8 @@ export const keys = {
   dbHealth: (id: UUID, envId: UUID) => ['service', id, envId, 'db', 'health'] as const,
   dbExtensions: (id: UUID, envId: UUID) => ['service', id, envId, 'db', 'extensions'] as const,
   dbDatabases: (id: UUID, envId: UUID) => ['service', id, envId, 'db', 'databases'] as const,
+  /** What its tables are made of: columns, the values an enum takes, what refers to what. */
+  dbCatalog: (id: UUID, envId: UUID) => ['service', id, envId, 'db', 'catalog'] as const,
   /** Its tables, or MongoDB's collections. */
   dbTables: (id: UUID, envId: UUID) => ['service', id, envId, 'db', 'tables'] as const,
   dbRows: (id: UUID, envId: UUID, table: string, offset: number, sort: { column: string; desc: boolean } | undefined, filters: DBFilter[]) =>
@@ -92,8 +104,8 @@ export const keys = {
   /** One row, its values in full, by its primary key. */
   dbRow: (id: UUID, envId: UUID, table: string, primaryKey: Record<string, string | null> | null) =>
     ['service', id, envId, 'db', 'row', table, primaryKey] as const,
-  dbDocuments: (id: UUID, envId: UUID, table: string, filter: string, sort: string, skip: number) =>
-    ['service', id, envId, 'db', 'documents', table, filter, sort, skip] as const,
+  dbDocuments: (id: UUID, envId: UUID, table: string, filter: string, sort: string) =>
+    ['service', id, envId, 'db', 'documents', table, filter, sort] as const,
   redisKeys: (id: UUID, envId: UUID, pattern: string) => ['service', id, envId, 'db', 'keys', pattern] as const,
   redisKey: (id: UUID, envId: UUID, hex: string | undefined) => ['service', id, envId, 'db', 'key', hex] as const,
   backups: (id: UUID, envId: UUID) => ['service', id, envId, 'backups'] as const,
@@ -107,17 +119,21 @@ export const keys = {
   httpLogs: (id: UUID, envId: UUID, limit: number) => ['service', id, envId, 'http-logs', limit] as const,
   backupTarget: ['settings', 'backup-target'] as const,
   backupOverview: ['settings', 'backup-overview'] as const,
+  backupCoverage: ['settings', 'backup-coverage'] as const,
   controlPlaneBackups: ['settings', 'control-plane-backups'] as const,
-  recoveryKey: ['settings', 'recovery-key'] as const,
   notifications: ['settings', 'notifications'] as const,
   /** Who a Telegram bot is and the chats it can write to: by a pasted token, or a saved channel's. */
   telegramLookup: (botToken: string, channelId?: UUID) => ['settings', 'notifications', 'telegram', botToken, channelId ?? ''] as const,
   deployment: (id: UUID) => ['deployment', id] as const,
-  logs: (projectId: UUID, envId: UUID, q: string, from: string, until?: string) => ['logs', projectId, envId, q, from, until] as const,
-  logHistogram: (projectId: UUID, envId: UUID | undefined, q: string, from: string, until?: string) =>
-    ['log-histogram', projectId, envId, q, from, until] as const,
+  logHistogram: (projectId: UUID, envId: UUID, serviceId: UUID | undefined, q: string, from: string, until: string | undefined, steps: number) =>
+    ['log-histogram', projectId, envId, serviceId, q, from, until, steps] as const,
+  logContext: (projectId: UUID, envId: UUID, id: number) => ['log-context', projectId, envId, id] as const,
+  /** What a service wrote around a request. */
+  logsAround: (serviceId: UUID, envId: UUID, ts: string) => ['service', serviceId, envId, 'logs-around', ts] as const,
   logAttributes: (projectId: UUID, envId: UUID | undefined) => ['log-attributes', projectId, envId] as const,
   dashboard: (projectId: UUID, envId: UUID | undefined) => ['dashboard', projectId, envId] as const,
+  /** The errors its services wrote, for the top of Health. */
+  failures: (projectId: UUID, envId: UUID, range: string) => ['failures', projectId, envId, range] as const,
   // The blocks of an environment's dashboard, each by what it shows.
   observability: (projectId: UUID, envId: UUID, metric: ObsMetric, range: string, services?: UUID[]) =>
     ['observability', projectId, envId, metric, range, services?.join(',') ?? ''] as const,
@@ -186,24 +202,30 @@ export function useRevokeToken() {
   })
 }
 export const projectQuery = (id: UUID) => queryOptions({ queryKey: keys.project(id), queryFn: () => api.project(id) })
-export const useProject = (id: UUID) => useQuery(projectQuery(id))
+/** Without an id there is no project to ask for: a page that can stand outside of one passes ''. */
+export const useProject = (id: UUID) => useQuery({ ...projectQuery(id), enabled: !!id })
 
 /** The environment a project opens with: production, or else its first. */
 export const openingEnvironment = <E extends { slug: string }>(environments: E[]): E | undefined =>
   environments.find((e) => e.slug === 'production') ?? environments[0]
+
+/** The environment an address names, or the opening one when it names none. One that is gone is not replaced by another. */
+export const environmentAt = <E extends { id: string; slug: string }>(environments: E[], id: string | undefined): E | undefined =>
+  id ? environments.find((e) => e.id === id) : openingEnvironment(environments)
 
 export const canvasQuery = (projectId: UUID, envId: UUID) =>
   queryOptions({ queryKey: keys.canvas(projectId, envId), queryFn: () => api.canvas(projectId, envId) })
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
   useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
-/** The project's move from Railway, if it has one; polled while a copy or the cutover runs. */
+/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs. */
 export const useMigration = (projectId: UUID) =>
   useQuery({
     queryKey: keys.migration(projectId),
-    queryFn: () => api.migration(projectId).catch((e: unknown) => (isApiError(e) && e.status === 404 ? null : Promise.reject(e))),
+    queryFn: () => api.migration(projectId),
     refetchInterval: (q) => {
       const m = q.state.data
+      if (m === null || m?.finishedAt) return false
       const busy = m?.environments.some(
         (e) => e.copies.some((c) => c.state === 'running') || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
       )
@@ -223,54 +245,38 @@ export const useSharedVariables = (projectId: UUID, envId: UUID) =>
 export const useDeployments = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.deployments(id, envId), queryFn: () => api.deployments(id, envId), refetchInterval: 3000 })
 
+/** A service's domains, read again while one is looked up or waits for its certificate. */
 export const useDomains = (id: UUID, envId: UUID) =>
-  useQuery({ queryKey: keys.domains(id, envId), queryFn: () => api.domains(id, envId) })
+  useQuery({
+    queryKey: keys.domains(id, envId),
+    queryFn: () => api.domains(id, envId),
+    refetchInterval: (q) => (q.state.data?.some((d) => d.dns.state === 'unchecked' || d.dns.state === 'ready') ? 4000 : false),
+  })
 export const useTCPProxies = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.tcpProxies(id, envId), queryFn: () => api.tcpProxies(id, envId) })
 
-export const useVolumes = (id: UUID, envId: UUID) =>
-  useQuery({ queryKey: keys.volumes(id, envId), queryFn: () => api.volumes(id, envId) })
-
-export interface BackupWatch {
-  /** When the backup was requested (ms since epoch). */
-  since: number
-  kind: string
-}
-
-/** The backup requested at `watch.since`, once it is listed with a final status. */
-export function finishedBackup(list: Backup[] | undefined, watch: BackupWatch | null): Backup | undefined {
-  if (!watch || !list) return undefined
-  return list.find(
-    (b) =>
-      b.kind === watch.kind &&
-      new Date(b.createdAt).getTime() >= watch.since - 5000 &&
-      (b.status === 'succeeded' || b.status === 'failed'),
-  )
-}
-
 /**
- * Backups of a database. Polls while a backup runs, while an off-site upload is pending,
- * and while a just-requested backup (`watch`) has not finished yet.
+ * Backups of a database or a volume, newest first. Read again while one runs, while a copy is on its
+ * way elsewhere, and while one that was asked for is not listed yet (`expecting`).
  */
-export const useBackups = (id: UUID, envId: UUID, watch: BackupWatch | null = null) =>
+export const useBackups = (id: UUID, envId: UUID, expecting = false) =>
   useQuery({
     queryKey: keys.backups(id, envId),
     queryFn: () => api.backups(id, envId),
     refetchInterval: (q) => {
       const list = q.state.data ?? []
-      if (watch && !finishedBackup(list, watch)) return 2000
-      if (list.some((b) => b.status === 'running' || b.status === 'pending')) return 2000
-      if (list.some((b) => b.offsiteStatus === 'pending')) return 5000
-      return false
+      if (expecting || list.some((b) => b.status === 'running' || b.status === 'pending')) return 2000
+      return list.some((b) => b.offsiteStatus === 'pending') ? 5000 : false
     },
   })
 
+/** How far back it can go, and the restore that runs now: that one is watched closely. */
 export const useRecovery = (id: UUID, envId: UUID, enabled = true) =>
   useQuery({
     queryKey: keys.recovery(id, envId),
     queryFn: () => api.recovery(id, envId),
     enabled,
-    refetchInterval: 15_000,
+    refetchInterval: (q) => (q.state.data?.restore && !q.state.data.restore.finishedAt ? 2000 : 15_000),
   })
 
 export const useBackupTarget = () =>
@@ -289,25 +295,22 @@ function useInvalidateService() {
 }
 
 /**
- * Shows deployments that just started on the canvas at once, instead of after its next poll: the
- * service stops showing its changes the moment Deploy is pressed (the server, too, measures them
- * against the deployment on its way).
+ * Shows deployments that just started on the canvas at once, not after its next reading: the service is
+ * at work, and stops showing its changes, the moment Deploy is answered. A reading that is on its way
+ * may be from before, and would take that back.
  */
 function useShowStarted() {
   const qc = useQueryClient()
-  return (projectId: UUID, envId: UUID, started: Deployment[]) => {
+  return async (projectId: UUID, envId: UUID, started: Deployment[]) => {
+    const queryKey = keys.canvas(projectId, envId)
+    await qc.cancelQueries({ queryKey, exact: true })
     const by = new Map(started.map((d) => [d.serviceId, d]))
-    qc.setQueryData<Canvas>(keys.canvas(projectId, envId), (c) =>
+    qc.setQueryData<Canvas>(queryKey, (c) =>
       c && {
         ...c,
         services: c.services.map((s) => {
           const d = by.get(s.service.id)
-          // The canvas keeps showing the running deployment until the new one is live (as the
-          // server does); only a service with none shows the new one.
-          if (!d) return s
-          return s.deployment && s.deployment.status !== 'removed'
-            ? { ...s, next: d, variablesChanged: false, settingsChanged: false, changes: 0 }
-            : { ...s, deployment: d, variablesChanged: false, settingsChanged: false, changes: 0 }
+          return d ? withStarted(s, d) : s
         }),
       },
     )
@@ -319,8 +322,8 @@ export function useDeploy(projectId: UUID, envId: UUID) {
   const showStarted = useShowStarted()
   return useMutation({
     mutationFn: (serviceId: UUID) => api.deploy(serviceId, envId),
-    onSuccess: (d, serviceId) => {
-      showStarted(projectId, envId, [d])
+    onSuccess: async (d, serviceId) => {
+      await showStarted(projectId, envId, [d])
       invalidate(serviceId, envId, projectId)
     },
   })
@@ -328,9 +331,13 @@ export function useDeploy(projectId: UUID, envId: UUID) {
 
 export function useRedeploy(projectId: UUID, envId: UUID) {
   const invalidate = useInvalidateService()
+  const showStarted = useShowStarted()
   return useMutation({
-    mutationFn: ({ id, rollback }: { id: UUID; rollback?: boolean; serviceId: UUID }) => api.redeploy(id, rollback),
-    onSuccess: (_d, v) => invalidate(v.serviceId, envId, projectId),
+    mutationFn: ({ id, serviceId: _, ...how }: { id: UUID; serviceId: UUID; rollback?: true; unchecked?: true }) => api.redeploy(id, how),
+    onSuccess: async (d, v) => {
+      await showStarted(projectId, envId, [d])
+      invalidate(v.serviceId, envId, projectId)
+    },
   })
 }
 
@@ -342,10 +349,11 @@ export function useCancelDeployment(projectId: UUID, envId: UUID) {
   })
 }
 
-export function usePatchVariables(serviceId: UUID, envId: UUID) {
+export function usePatchVariables(serviceId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: VariablesPatch) => api.patchVariables(serviceId, envId, patch),
+    meta: { silent },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.variables(serviceId, envId) })
       void qc.invalidateQueries({ queryKey: keys.allReferences })
@@ -353,6 +361,15 @@ export function usePatchVariables(serviceId: UUID, envId: UUID) {
       // The card shows when variables differ from the deployment's.
       void qc.invalidateQueries({ queryKey: keys.allCanvases })
     },
+  })
+}
+
+/** Says of variables that they are meant to be public, or takes it back: in every environment (ADR 0105). */
+export function useSetPublicVariables(serviceId: UUID) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ names, isPublic }: { names: string[]; isPublic: boolean }) => Promise.all(names.map((name) => api.setPublicVariable(serviceId, name, isPublic))),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.service(serviceId) }),
   })
 }
 
@@ -378,14 +395,17 @@ export function useEnvironmentComparison(projectId: UUID, from: UUID | undefined
     queryKey: keys.environmentComparison(projectId, from ?? '', to),
     queryFn: () => api.compareEnvironments(projectId, from as UUID, to),
     enabled: !!from,
+    // Asked anew each time: what is copied from it has to be there still.
+    gcTime: 0,
   })
 }
 
 /** Copies settings and variables into an environment; they wait there for its deploy. */
-export function useSyncEnvironments(projectId: UUID, to: UUID) {
+export function useSyncEnvironments(projectId: UUID, to: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: Omit<EnvSyncRequest, 'to'>) => api.syncEnvironments(projectId, { ...body, to }),
+    meta: { silent },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, to) })
       void qc.invalidateQueries({ queryKey: keys.allServices })
@@ -394,18 +414,18 @@ export function useSyncEnvironments(projectId: UUID, to: UUID) {
   })
 }
 
-export function useChangeSets(projectId: UUID, envId: UUID, enabled = true) {
-  return useQuery({ queryKey: keys.changeSets(projectId, envId), queryFn: () => api.changeSets(projectId, envId), enabled })
-}
-
-/** Deploys reviewed changes together; with no services listed, every service with changes. */
-export function useDeployChanges(projectId: UUID, envId: UUID) {
+/**
+ * Deploys reviewed changes together; with no services listed, every service with changes.
+ * `silent`: the caller shows a failure itself.
+ */
+export function useDeployChanges(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   const showStarted = useShowStarted()
   return useMutation({
     mutationFn: (body: { services?: UUID[]; message?: string }) => api.deployChanges(projectId, envId, body),
-    onSuccess: (res) => {
-      showStarted(projectId, envId, res.deployments)
+    meta: { silent },
+    onSuccess: async (res) => {
+      await showStarted(projectId, envId, res.deployments)
       for (const d of res.deployments) void qc.invalidateQueries({ queryKey: keys.serviceScoped(d.serviceId, envId) })
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })
     },
@@ -413,29 +433,21 @@ export function useDeployChanges(projectId: UUID, envId: UUID) {
 }
 
 /** Puts some of a service's changes back: variables by key, settings by path. */
-export function useDiscardSome(projectId: UUID, envId: UUID) {
+export function useDiscardSome(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const invalidate = useInvalidateService()
   return useMutation({
     mutationFn: (v: { serviceId: UUID; keys?: string[]; paths?: string[] }) =>
       api.discardChanges(v.serviceId, envId, { keys: v.keys, paths: v.paths }),
+    meta: { silent },
     onSuccess: (_d, v) => invalidate(v.serviceId, envId, projectId),
   })
 }
 
-/** `silent`: the caller shows a failure itself, for several services at once. */
-export function useDiscardChanges(projectId: UUID, envId: UUID, { silent = false } = {}) {
-  const invalidate = useInvalidateService()
-  return useMutation({
-    mutationFn: (serviceId: UUID) => api.discardChanges(serviceId, envId),
-    meta: { silent },
-    onSuccess: (_d, serviceId) => invalidate(serviceId, envId, projectId),
-  })
-}
-
-export function usePatchSharedVariables(projectId: UUID, envId: UUID) {
+export function usePatchSharedVariables(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: VariablesPatch) => api.patchSharedVariables(projectId, envId, patch),
+    meta: { silent },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.sharedVariables(projectId, envId) })
       void qc.invalidateQueries({ queryKey: keys.references(projectId, envId) })
@@ -467,21 +479,7 @@ export function useCreateBackup(serviceId: UUID, envId: UUID) {
   })
 }
 
-/**
- * Restores a backup in place, after a safety backup, which a failure leaves in the list too.
- * `onRestored` is said here and not in `mutate`: a restore takes long, and its end is told even
- * when its screen has been left.
- */
-export function useRestoreBackup(serviceId: UUID, envId: UUID, onRestored: () => void) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (b: Backup) => api.restoreBackup(b.id),
-    onSuccess: onRestored,
-    onSettled: () => void qc.invalidateQueries({ queryKey: keys.backups(serviceId, envId) }),
-  })
-}
-
-/** What the database's Health offers to do. `onDone` is told even when its screen has been left, as above. */
+/** What the database's Health offers to do. `onDone` is said here and not in `mutate`: it is told even when its screen has been left. */
 export function useDatabaseAction(serviceId: UUID, envId: UUID, onDone: (r: DBActionResult) => void) {
   const qc = useQueryClient()
   return useMutation({
@@ -505,11 +503,13 @@ export function usePutPooling(serviceId: UUID, envId: UUID) {
   })
 }
 
-export function useUpdateService(projectId: UUID) {
+/** `silent`: the caller shows a failure itself, at the field. */
+export function useUpdateService(projectId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...input }: { id: UUID; name?: string; canvasX?: number; canvasY?: number }) =>
+    mutationFn: ({ id, ...input }: { id: UUID; name?: string; icon?: string; canvasX?: number; canvasY?: number }) =>
       api.updateService(id, input),
+    meta: { silent },
     onSuccess: (svc: Service) => {
       // Patch every cached canvas of this project so the new name/position shows at once.
       qc.setQueriesData<Canvas>({ queryKey: keys.projectCanvases(projectId) }, (old) =>

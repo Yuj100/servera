@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -77,10 +78,25 @@ func TestParseCSV(t *testing.T) {
 	if rs, _ := parseCSV("UPDATE 3\n", 0); rs.Status != "UPDATE 3" || len(rs.Columns) != 0 {
 		t.Errorf("command tag: %+v", rs)
 	}
+	rs, _ = parseCSV("note\nHello\n\n\"two\n\nparts\"\n\n", 0)
+	var notes []string
+	for _, r := range rs.Rows {
+		notes = append(notes, *r[0])
+	}
+	if !reflect.DeepEqual(notes, []string{"Hello", "", "two\n\nparts", ""}) {
+		t.Errorf("a column with empty strings: %q", notes)
+	}
 	long := strings.Repeat("é", 30)
 	rs, _ = parseCSV("v\n"+long+"\n", 10)
 	if len([]rune(*rs.Rows[0][0])) != 10 || !reflect.DeepEqual(rs.Cut, [][2]int{{0, 0}}) {
 		t.Errorf("cut: %+v", rs)
+	}
+}
+
+func TestSections(t *testing.T) {
+	got := sections("@@count\n3\n@@rows\npatch\n\"@@ -1,2 +1,2 @@\n+a\"\nends in a space \n\n")
+	if got["count"] != "3\n" || got["rows"] != "patch\n\"@@ -1,2 +1,2 @@\n+a\"\nends in a space \n\n" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -212,6 +228,125 @@ func TestReadOnlyRefused(t *testing.T) {
 	} {
 		if got := readOnlyRefused(splitSQL(sql)); got != want {
 			t.Errorf("%q: %q, want %q", sql, got, want)
+		}
+	}
+}
+
+func TestRowsOrder(t *testing.T) {
+	columns := []string{"id", "status", "total"}
+	for _, c := range []struct {
+		name string
+		q    rowsQuery
+		pk   []string
+		want string
+	}{
+		{"by the key when nothing is asked", rowsQuery{}, []string{"id"}, ` order by "id"`},
+		{"the key settles equal values", rowsQuery{Sort: "status"}, []string{"id"}, ` order by "status", "id"`},
+		{"downwards, without NULL first", rowsQuery{Sort: "total", Desc: true}, []string{"id"}, ` order by "total" desc nulls last, "id"`},
+		{"the key itself once", rowsQuery{Sort: "id", Desc: true}, []string{"id"}, ` order by "id" desc nulls last`},
+		{"a table without a key", rowsQuery{Sort: "status"}, nil, ` order by "status"`},
+		{"a table without a key, unsorted", rowsQuery{}, nil, ``},
+	} {
+		got, err := c.q.order(columns, c.pk, pgIdent, " desc nulls last")
+		if err != nil || got != c.want {
+			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
+	if _, err := (rowsQuery{Sort: "nope"}).order(columns, nil, pgIdent, ""); err == nil {
+		t.Error("a column the table does not have was taken")
+	}
+}
+
+func TestRedisRefusal(t *testing.T) {
+	for out, want := range map[string]string{
+		`error:"WRONGTYPE Operation against a key holding the wrong kind of value"`: "WRONGTYPE Operation against a key holding the wrong kind of value",
+		`error:"ERR unknown command 'SETT', with args beginning with: 'a' "`:        "ERR unknown command 'SETT', with args beginning with: 'a' ",
+		"(error) NOAUTH Authentication required.":                                   "NOAUTH Authentication required.",
+		"ERR max number of clients reached":                                         "ERR max number of clients reached",
+		// Answers, not refusals: a value that reads like one is quoted.
+		`"error:\"no\""`:                   "",
+		`"ERR hello"`:                      "",
+		`[1,error:"ERR inner","x"]`:        "",
+		"# Server\r\nredis_version:8.2.13": "",
+		"error: not from the server":       "",
+		"":                                 "",
+	} {
+		if got := redisRefusal(out); got != want {
+			t.Errorf("%q: got %q, want %q", out, got, want)
+		}
+	}
+}
+
+func TestPerSecond(t *testing.T) {
+	for v, want := range map[float64]string{0: "0/s", 0.02: "<0.1/s", 0.5: "0.5/s", 2: "2/s", 9.84: "9.8/s", 12.4: "12/s", 1530: "1530/s"} {
+		if got := perSecond(v); got != want {
+			t.Errorf("%v: got %q, want %q", v, got, want)
+		}
+	}
+}
+
+func TestRedisWords(t *testing.T) {
+	for said, want := range map[string]string{
+		"ERR a key with this name exists":                                                                                  "a key with this name exists",
+		"OOM command not allowed when used memory > 'maxmemory'.":                                                          "command not allowed when used memory > 'maxmemory'.",
+		"(error) LOADING Valkey is loading the dataset in memory":                                                          "Valkey is loading the dataset in memory",
+		"exec /bin/sh: argument list too long":                                                                             "exec /bin/sh: argument list too long",
+		"ERR value is no integer script: " + strings.Repeat("6d", 20) + ", on @user_script:1.":                             "value is no integer",
+		"ERR Error running script (call to f_" + strings.Repeat("6d", 20) + "): @user_script:4: -READONLY You can't write": "You can't write",
+	} {
+		if got := redisWords(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
+func TestRedisEdit(t *testing.T) {
+	many := make([]RedisChange, 501)
+	for i := range many {
+		many[i] = RedisChange{Op: "add", Value: strconv.Itoa(i)}
+	}
+	for _, c := range []struct {
+		kind    string
+		changes []RedisChange
+		ok      bool
+	}{
+		{"hash", []RedisChange{{Op: "set", Name: "plan", Value: "pro"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "3", Was: "x"}, {Op: "add", Value: "y"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "-1", Was: "x"}}, false},
+		{"zset", []RedisChange{{Op: "set", Name: "ada", Value: "-inf"}, {Op: "remove", Name: "ken"}}, true},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "many"}}, false},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "nan"}}, false},
+		{"stream", []RedisChange{{Op: "add", Value: "x"}}, false},
+		{"set", []RedisChange{{Op: "rename", Name: "x"}}, false},
+		{"set", nil, false},
+		{"set", many, false},
+		{"set", many[1:], true},
+	} {
+		if _, err := redisEdit(c.kind, c.changes); (err == nil) != c.ok {
+			t.Errorf("%s %+v: %v", c.kind, c.changes[:min(len(c.changes), 2)], err)
+		}
+	}
+}
+
+func TestRedisWriteScript(t *testing.T) {
+	add := []RedisChange{{Op: "add", Name: "f", Value: "v"}}
+	for _, c := range []struct {
+		w          RedisWrite
+		how, value string
+	}{
+		{RedisWrite{Op: "set", Key: "61", Value: "x"}, "", "x"},
+		{RedisWrite{Op: "create", Key: "61", Value: "x"}, "string 0", "x"},
+		{RedisWrite{Op: "create", Key: "61", TTL: 5000, Type: "hash", Changes: add}, "hash 5000", `[{"name":"f","op":"add","value":"v","was":""}]`},
+		{RedisWrite{Op: "edit", Key: "61", Type: "hash", Changes: add}, "hash", `[{"name":"f","op":"add","value":"v","was":""}]`},
+		{RedisWrite{Op: "expire", Key: "61", TTL: 5000}, "5000", ""},
+	} {
+		if how, value, err := c.w.script(); how != c.how || value != c.value || err != nil {
+			t.Errorf("%+v: got %q %q %v", c.w, how, value, err)
+		}
+	}
+	for _, w := range []RedisWrite{{Op: "set"}, {Op: "set", Key: "user:1"}, {Op: "create", Key: "61", Type: "hash"}, {Op: "create", Key: "61", Type: "stream", Changes: add}, {Op: "rename", Key: "61"}} {
+		if _, _, err := w.script(); err == nil {
+			t.Errorf("%+v was taken", w)
 		}
 	}
 }

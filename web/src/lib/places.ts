@@ -1,8 +1,22 @@
 // The places of the dashboard (docs/design/experience.md, "The places"), and where the addresses of
 // earlier versions lead: links in old notifications, bookmarks and guides keep working.
 
-export const SETTINGS_PANES = ['you', 'notifications', 'backups', 'domains', 'sources', 'people', 'updates', 'tokens', 'agents', 'sign-in', 'activity'] as const
+export const SETTINGS_PANES = ['you', 'notifications', 'backups', 'domains', 'sources', 'people', 'updates', 'agents', 'sign-in', 'activity'] as const
 export type SettingsPane = (typeof SETTINGS_PANES)[number]
+
+/** What a pane is called: in the list, as a page's title, in the browser's tab. */
+export const SETTINGS_NAMES: Record<SettingsPane, string> = {
+  you: 'You',
+  notifications: 'Notifications',
+  backups: 'Backups',
+  domains: 'Domains',
+  sources: 'Sources',
+  people: 'People',
+  updates: 'Updates',
+  agents: 'Agents and Tokens',
+  'sign-in': 'Sign-In',
+  activity: 'Activity Log',
+}
 
 /** The pane an address names, by today's name or by the anchor it had when Settings was one page. */
 export function settingsPane(name: string | undefined): SettingsPane {
@@ -14,6 +28,7 @@ export function settingsPane(name: string | undefined): SettingsPane {
     members: 'people',
     registries: 'sources',
     signin: 'sign-in',
+    tokens: 'agents',
     workspace: 'people',
   }
   if (SETTINGS_PANES.includes(name as SettingsPane)) return name as SettingsPane
@@ -22,6 +37,14 @@ export function settingsPane(name: string | undefined): SettingsPane {
 
 export const PROJECT_PANES = ['general', 'variables', 'environments', 'access', 'webhooks'] as const
 export type ProjectPane = (typeof PROJECT_PANES)[number]
+
+export const PROJECT_PANE_NAMES: Record<ProjectPane, string> = {
+  general: 'General',
+  variables: 'Variables',
+  environments: 'Environments',
+  access: 'Tokens',
+  webhooks: 'Webhooks',
+}
 
 export function projectPane(name: string | undefined): ProjectPane {
   const old: Record<string, ProjectPane> = { previews: 'environments', tokens: 'access', danger: 'general' }
@@ -35,26 +58,29 @@ export interface Place<T extends string> {
   label: string
 }
 
-export const SERVICE_TABS = ['overview', 'code', 'data', 'deployments', 'files', 'backups', 'logs', 'variables', 'settings'] as const
+export const SERVICE_TABS = ['overview', 'code', 'data', 'deployments', 'backups', 'logs', 'variables', 'settings'] as const
 export type ServiceTab = (typeof SERVICE_TABS)[number]
 
 export function serviceTab(name: unknown): ServiceTab | undefined {
-  const old: Record<string, ServiceTab> = { bucket: 'files', database: 'data', metrics: 'overview', terminal: 'overview' }
+  const old: Record<string, ServiceTab> = { bucket: 'overview', database: 'data', files: 'overview', metrics: 'overview', terminal: 'overview' }
   if (typeof name !== 'string') return undefined
   return SERVICE_TABS.includes(name as ServiceTab) ? (name as ServiceTab) : old[name]
 }
 
 const place = (id: ServiceTab, label: string): Place<ServiceTab> => ({ id, label })
 
-/** The places of a service, by what it is: the first one always answers "is it all right?". */
-export function servicePlaces(service: { kind: string; standbyOf?: string | null }, isFunction: boolean): Place<ServiceTab>[] {
+/**
+ * The places of a service, by what it is: the first one always answers "is it all right?". Whoever only
+ * looks (`reads` is false) has none where there is nothing but secrets, or the rows of a database.
+ */
+export function servicePlaces(service: { kind: string; standbyOf?: string | null }, isFunction: boolean, reads = true): Place<ServiceTab>[] {
   const overview = place('overview', 'Overview')
   const settings = place('settings', 'Settings')
-  if (service.kind === 'bucket') return [overview, place('files', 'Files'), settings]
+  if (service.kind === 'bucket') return [overview, settings]
   if (service.kind === 'database') {
     return [
       overview,
-      place('data', 'Data'),
+      ...(reads ? [place('data', 'Data')] : []),
       // A standby's backups are its database's (ADR 0032).
       ...(service.standbyOf ? [] : [place('backups', 'Backups')]),
       place('logs', 'Logs'),
@@ -67,14 +93,15 @@ export function servicePlaces(service: { kind: string; standbyOf?: string | null
     ...(isFunction ? [place('code', 'Code')] : []),
     place('deployments', 'Deployments'),
     place('logs', 'Logs'),
-    place('variables', 'Variables'),
+    ...(reads ? [place('variables', 'Variables')] : []),
     settings,
   ]
 }
 
-/** The places of a volume. A database's is backed up as the database, in its own Backups. */
+/** The places of a volume. A database's is backed up, moved and deleted as the database, in its own places. */
 export function volumePlaces(ofDatabase: boolean): Place<ServiceTab>[] {
-  return [place('overview', 'Usage'), ...(ofDatabase ? [] : [place('backups', 'Backups')]), place('settings', 'Settings')]
+  const usage = place('overview', 'Usage')
+  return ofDatabase ? [usage] : [usage, place('backups', 'Backups'), place('settings', 'Settings')]
 }
 
 /** The place an address asks for, or the first one when this thing has no such place. */

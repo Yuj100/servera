@@ -76,12 +76,13 @@ func TestWords(t *testing.T) {
 		got  Word
 		want string
 	}{
-		{Service("online", "", false), "Online"},
-		{Service("online", "", true), "Online · last deploy failed"},
-		{Service("online", "building", true), "Building"},
-		{Service("down", "", false), "Down"},
-		{Service("none", "queued", false), "Queued"},
-		{Service("unknown", "", false), "Cannot reach"},
+		{Service("online", "", false, false), "Online"},
+		{Service("online", "", true, false), "Online · last deployment failed"},
+		{Service("online", "", true, true), "Online · last deployment was held back"},
+		{Service("online", "building", true, false), "Building"},
+		{Service("down", "", false, false), "Down"},
+		{Service("none", "queued", false, false), "Queued"},
+		{Service("unknown", "", false, false), "Cannot reach"},
 		{Needs("fine", 0), "All fine"},
 		{Needs("needs", 1), "1 needs you"},
 		{Needs("needs", 3), "3 need you"},
@@ -101,5 +102,18 @@ func TestDashboardSaysTheSame(t *testing.T) {
 	}
 	if !bytes.Equal(copied, raw) {
 		t.Error("web/src/lib/words.json differs from internal/words/words.json: run scripts/sync-words.sh")
+	}
+}
+
+// Text is shortened between its letters, however many bytes they take.
+func TestCut(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{{"shop", 4, "shop"}, {"shops", 4, "sho…"}, {"şşşş", 4, "şşşş"}, {"şşşşş", 4, "şşş…"}, {"", 4, ""}} {
+		if got := Cut(c.in, c.n); got != c.want {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.in, c.n, got, c.want)
+		}
 	}
 }

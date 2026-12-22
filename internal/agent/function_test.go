@@ -1,11 +1,17 @@
 package agent
 
 import (
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/servera-build/servera/internal/protocol"
 )
@@ -101,4 +107,68 @@ func TestFetchFunctionFiles(t *testing.T) {
 	if _, err := b.FetchFiles(t.Context(), protocol.FetchFilesRequest{RepoURL: "file://" + repo, RootDir: "../etc"}, logf); err == nil {
 		t.Fatal("a folder outside the repository was fetched")
 	}
+}
+
+// A serverless function is asked through its gateway, which starts an instance when none runs:
+// its first container, paused or stopped while nobody calls, would not answer.
+func TestInvokeThroughTheGateway(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s %s", r.Method, r.URL.RequestURI())
+	}))
+	defer app.Close()
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.Addr().String()
+	_ = free.Close()
+
+	r := &Runtime{}
+	r.gw = newGateway(r, slog.New(slog.DiscardHandler))
+	f := &gwFunc{key: "s/e", gw: r.gw, changed: make(chan struct{}),
+		spec: protocol.Serverless{AppPort: app.Listener.Addr().(*net.TCPAddr).Port, TimeoutSeconds: 5, MaxInstances: 2},
+		insts: []*gwInstance{{name: "srv-hello-1-0", state: instanceStopped, stoppedByGateway: true},
+			{name: "srv-hello-1-1", ip: "127.0.0.1", state: instanceRunning}}}
+	r.gw.fns[f.key] = f
+	if got := r.gw.front("srv-hello-1-0"); got != "" {
+		t.Fatalf("a gateway that does not listen yet takes no requests, got %q", got)
+	}
+	f.listen(addr)
+	defer f.close()
+
+	res, err := r.Invoke(t.Context(), protocol.InvokeRequest{Container: "srv-hello-1-0", Port: 8080, Method: "post", Path: "/orders?id=1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != http.StatusOK || res.Body != "POST /orders?id=1" {
+		t.Fatalf("the function answered %d %q", res.Status, res.Body)
+	}
+	_ = f.srv.Close()
+	_, err = r.Invoke(t.Context(), protocol.InvokeRequest{Container: "srv-hello-1-0", Port: 8080, Path: "/"})
+	if err == nil || strings.Contains(err.Error(), addr) {
+		t.Fatalf("a refusal without the address was expected, got %v", err)
+	}
+}
+
+// A terminal open in an instance keeps it awake: the idler counts requests, and a shell makes none.
+func TestAShellKeepsAnInstanceAwake(t *testing.T) {
+	r := &Runtime{}
+	r.gw = newGateway(r, slog.New(slog.DiscardHandler))
+	long := time.Now().Add(-time.Hour)
+	in := &gwInstance{name: "srv-hello-1-0", state: instanceRunning, lastUsed: long, since: long}
+	f := &gwFunc{key: "s/e", gw: r.gw, changed: make(chan struct{}), spec: protocol.Serverless{PauseAfter: 60, StopAfter: 600}, insts: []*gwInstance{in}}
+	r.gw.fns[f.key] = f
+
+	first, second := r.gw.hold("srv-hello-1-0"), r.gw.hold("srv-hello-1-0")
+	first()
+	in.lastUsed = long
+	f.idleOnce(t.Context())
+	if in.state != instanceRunning || !in.busy() {
+		t.Fatalf("one of two shells is still open, and the instance is %s", in.state)
+	}
+	second()
+	if in.busy() || time.Since(in.lastUsed) > time.Minute {
+		t.Error("the last shell left, and its time does not count from then")
+	}
+	r.gw.hold("srv-web-1-0")() // no function's
 }

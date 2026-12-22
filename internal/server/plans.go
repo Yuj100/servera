@@ -204,7 +204,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	p, env, ws, err := s.planTarget(r, in.ProjectID, in.EnvironmentID, in.WorkspaceID)
 	if err != nil {
-		s.failPlan(w, r, err)
+		s.refusePlan(w, r, err)
 		return
 	}
 	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind == "application/json" {
@@ -216,7 +216,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 
 	id := ids.New()
 	if err := os.MkdirAll(s.planDir(), 0o700); err != nil {
-		s.failPlan(w, r, err)
+		s.refusePlan(w, r, err)
 		return
 	}
 	raw := filepath.Join(s.planDir(), id.String()+".part")
@@ -226,7 +226,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	if in.Repository != "" {
 		repo, err := s.repositoryArchive(r.Context(), ws, in.planRepository)
 		if err != nil {
-			s.failPlan(w, r, err)
+			s.refusePlan(w, r, err)
 			return
 		}
 		defer repo.body.Close()
@@ -234,7 +234,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 		src.Repo, src.Branch, src.Path = repo.repo, repo.branch, strings.Trim(in.Path, "/")
 	}
 	if err := s.receivePlan(raw, body, size); err != nil {
-		s.failPlan(w, r, err)
+		s.refusePlan(w, r, err)
 		return
 	}
 
@@ -247,7 +247,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) {
 	made, err := s.makePlan(r.Context(), id, raw, in.Name, &src)
 	if err != nil {
 		_ = os.Remove(s.planFile(id))
-		s.failPlan(w, r, err)
+		s.refusePlan(w, r, err)
 		return
 	}
 	out := planResponse{ID: id, ExpiresAt: time.Now().Add(planLife), Plan: *made, Databases: []planChoice{}, Address: s.baseDomain() != ""}
@@ -325,7 +325,7 @@ func freeSpace(dir string) (int64, bool) {
 	return int64(st.Bavail) * int64(st.Bsize), true //nolint:unconvert // their types differ between systems
 }
 
-func (s *Server) failPlan(w http.ResponseWriter, r *http.Request, err error) {
+func (s *Server) refusePlan(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case r.Context().Err() != nil: // whoever sent it is gone
 		writeError(w, http.StatusBadRequest, errUnfinished.Error())

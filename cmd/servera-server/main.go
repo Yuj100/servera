@@ -181,12 +181,12 @@ func account(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("New password for %s (signed out everywhere, its API tokens revoked): %s\nChange it after signing in: Settings → Account.\n", args[1], pw)
+		fmt.Printf("New password for %s (signed out everywhere, its API tokens revoked): %s\nChange it after signing in: Settings → You.\n", args[1], pw)
 	case "reset-two-step":
 		if err := server.ResetTwoStep(ctx, st, args[1]); err != nil {
 			return err
 		}
-		fmt.Printf("Two-step sign-in is off for %s, it is signed out everywhere and its API tokens are revoked. Turn it on again from Settings → Account.\n", args[1])
+		fmt.Printf("Two-step sign-in is off for %s, it is signed out everywhere and its API tokens are revoked. Turn it on again from Settings → You.\n", args[1])
 	}
 	return nil
 }

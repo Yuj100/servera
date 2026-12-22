@@ -1,41 +1,53 @@
-// Theme preference: dark (default), light, or follow the operating system.
-import { useEffect, useState } from 'react'
+// The look of the window: light, dark, or as the device has it (public/theme.js sets it before the first
+// paint). One choice for the whole window, wherever it is made.
+import { useSyncExternalStore } from 'react'
 
 export type ThemePreference = 'dark' | 'light' | 'system'
-const STORAGE_KEY = 'servera.theme'
+const KEY = 'servera.theme'
+const listeners = new Set<() => void>()
 
-function readPreference(): ThemePreference {
+function read(): ThemePreference {
   try {
-    const v = localStorage.getItem(STORAGE_KEY)
-    if (v === 'light' || v === 'dark' || v === 'system') return v
+    const v = localStorage.getItem(KEY)
+    if (v === 'light' || v === 'dark') return v
   } catch {
     // storage unavailable
   }
   return 'system'
 }
 
-function apply(pref: ThemePreference) {
-  const resolved =
-    pref === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : pref
-  document.documentElement.dataset.theme = resolved
+let preference: ThemePreference = read()
+
+function apply() {
+  const device = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  document.documentElement.dataset.theme = preference === 'system' ? device : preference
 }
 
-export function useTheme() {
-  const [pref, setPref] = useState<ThemePreference>(readPreference)
-
-  useEffect(() => {
-    apply(pref)
-    try {
-      localStorage.setItem(STORAGE_KEY, pref)
-    } catch {
-      // storage unavailable
-    }
-    if (pref !== 'system') return
-    const mq = matchMedia('(prefers-color-scheme: light)')
-    const onChange = () => apply('system')
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [pref])
-
-  return { preference: pref, setPreference: setPref }
+function changed(next: ThemePreference) {
+  preference = next
+  apply()
+  listeners.forEach((l) => l())
 }
+
+export function setTheme(next: ThemePreference) {
+  try {
+    localStorage.setItem(KEY, next)
+  } catch {
+    // private mode: the choice lasts for this page only
+  }
+  changed(next)
+}
+
+// The device is followed, and another tab's choice, for as long as the window is open: whether or not
+// anything in it shows the choice.
+if (typeof window !== 'undefined') {
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', apply)
+  window.addEventListener('storage', (e) => e.key === KEY && changed(read()))
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+
+export const useTheme = () => ({ preference: useSyncExternalStore(subscribe, () => preference), setPreference: setTheme })

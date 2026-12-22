@@ -148,6 +148,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 		finished: map[string]keptResult{},
 		urls:     urls,
 	}
+	a.access.keepCounts(cfg.DataDir + "/requests.json.gz")
 	tk, err := newTakeoverSvc(a)
 	if err != nil {
 		return nil, fmt.Errorf("takeover: %w", err)
@@ -161,6 +162,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 // Workloads keep running while the control plane is unreachable.
 func (a *Agent) Run(ctx context.Context) error {
 	a.runCtx = ctx
+	defer a.access.saveCounts()
 	go a.serveAsk(ctx)
 	go a.runtime.gw.idle(ctx)
 	if sock := a.edge.AccessSocket; sock != "" {
@@ -238,7 +240,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Boot:            bootID,
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck},
 	}); err != nil {
 		return err
 	}
@@ -493,6 +495,16 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data = a.access.Summary(p)
 		}
+	case protocol.RequestPages:
+		var p protocol.PagesRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data = a.access.Pages(p)
+		}
+	case protocol.RequestCheckPages:
+		var p protocol.CheckPagesRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = a.runtime.CheckPages(ctx, p, a.access)
+		}
 	case protocol.RequestLogs:
 		var p protocol.LogsRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
@@ -658,6 +670,11 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 		var p protocol.DeleteBackupRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			err = a.runtime.DeleteBackup(ctx, a.cfg.DataDir+"/backups", p)
+		}
+	case protocol.RequestReadBackup:
+		var p protocol.ReadBackupRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = readBackup(a.cfg.DataDir+"/backups", p)
 		}
 	case protocol.RequestOffsiteUpload:
 		var p protocol.OffsiteUploadRequest

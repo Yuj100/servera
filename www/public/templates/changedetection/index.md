@@ -5,8 +5,7 @@ Watch web pages for changes and get notified by email, ntfy or a webhook, with a
 - Category: Monitoring
 - License: Apache-2.0
 - Website: https://changedetection.io
-- Template: https://github.com/servera-build/servera/tree/main/templates/changedetection
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/changedetection/compose.yaml
 
 ## What it creates
 
@@ -21,4 +20,4 @@ The generated CHANGEDETECTION_PASSWORD, on the sign-in page. It is read at each 
 
 ## Start it
 
-On a Servera installation: New Project → Template → changedetection.io, or `servera add -t changedetection`.
+`servera add -t changedetection`, or press + on a Servera dashboard and type changedetection.io.

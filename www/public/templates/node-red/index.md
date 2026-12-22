@@ -5,8 +5,7 @@ Low-code automation that wires devices, APIs and online services together as flo
 - Category: Automation
 - License: Apache-2.0
 - Website: https://nodered.org
-- Template: https://github.com/servera-build/servera/tree/main/templates/node-red
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/node-red/compose.yaml
 
 ## What it creates
 
@@ -20,4 +19,4 @@ admin (NODE_RED_ADMIN_USER) with NODE_RED_ADMIN_PASSWORD. Node-RED's editor is o
 
 ## Start it
 
-On a Servera installation: New Project → Template → Node-RED, or `servera add -t node-red`.
+`servera add -t node-red`, or press + on a Servera dashboard and type Node-RED.

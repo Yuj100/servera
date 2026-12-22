@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/servera-build/servera/internal/ids"
+	"github.com/servera-build/servera/internal/words"
 	"github.com/servera-build/servera/scripts"
 )
 
@@ -29,6 +31,7 @@ type cliLogin struct {
 	deviceCode string
 	userCode   string
 	client     string
+	agent      string // the coding agent that ran `servera login`; empty for a person
 	ip         string // where the request came from, shown on the approval page
 	userAgent  string
 	created    time.Time
@@ -78,7 +81,8 @@ func userCode() string {
 }
 
 type cliLoginStartRequest struct {
-	Client string `json:"client,omitempty"`
+	Client string `json:"client,omitempty" description:"The computer it runs on."`
+	Agent  string `json:"agent,omitempty" description:"The coding agent that runs it, such as Claude Code; its token is named after it."`
 }
 
 type cliLoginStartResponse struct {
@@ -96,8 +100,10 @@ func (s *Server) cliLoginStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(), client: truncate(in.Client, 80),
-		ip: s.clientIP(r), userAgent: truncate(r.UserAgent(), 120), created: time.Now()}
+	l := &cliLogin{deviceCode: hex.EncodeToString(randomBytes(32)), userCode: userCode(),
+		client: words.Cut(strings.TrimSuffix(in.Client, ".local"), 80), // a Mac's name on its network, less its ending
+		agent:  words.Cut(strings.TrimSpace(in.Agent), 40),
+		ip:     s.clientIP(r), userAgent: words.Cut(r.UserAgent(), 120), created: time.Now()}
 	s.cli.mu.Lock()
 	s.cli.gc()
 	s.cli.byCode[l.deviceCode] = l
@@ -126,10 +132,10 @@ func (s *Server) cliLoginPoll(w http.ResponseWriter, r *http.Request) {
 	l, ok := s.cli.byCode[code]
 	switch {
 	case !ok || time.Since(l.created) > cliLoginTTL:
-		writeError(w, http.StatusGone, "login expired; run servera login again")
+		writeError(w, http.StatusGone, "the code has run out: run `servera login` again")
 	case l.denied:
 		delete(s.cli.byCode, code)
-		writeError(w, http.StatusForbidden, "login was denied")
+		writeError(w, http.StatusForbidden, "the sign-in was not allowed")
 	case l.token == "":
 		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 	case l.delivered:
@@ -162,7 +168,7 @@ func (s *Server) cliLoginInfo(w http.ResponseWriter, r *http.Request) {
 	defer s.cli.mu.Unlock()
 	l := s.cli.byUserCode(r.URL.Query().Get("code"))
 	if l == nil || time.Since(l.created) > cliLoginTTL {
-		writeError(w, http.StatusNotFound, "this login code is unknown or expired")
+		writeError(w, http.StatusNotFound, "this code is unknown or has run out")
 		return
 	}
 	writeJSON(w, http.StatusOK, cliLoginInfoResponse{
@@ -188,7 +194,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	via, expires := "cli-login", (*time.Time)(nil)
 	if p.Kind != "session" {
 		if p.Scope == nil || !s.store.isDeviceToken(r.Context(), p.Scope.TokenID) {
-			writeError(w, http.StatusForbidden, "approve CLI logins in the dashboard or on a paired phone")
+			writeError(w, http.StatusForbidden, "approve a sign-in in the dashboard or on a paired phone")
 			return
 		}
 		// The new token lasts no longer than the phone's own.
@@ -198,7 +204,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	l := s.cli.byUserCode(in.UserCode)
 	if l == nil || time.Since(l.created) > cliLoginTTL || l.token != "" || l.denied || l.approving {
 		s.cli.mu.Unlock()
-		writeError(w, http.StatusNotFound, "this login code is unknown, expired or already used")
+		writeError(w, http.StatusNotFound, "this code is unknown, has run out or was used already")
 		return
 	}
 	if !in.Approve {
@@ -212,9 +218,9 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 	l.approving = true
 	s.cli.mu.Unlock()
 	tok, hash := newToken(tokenPrefix)
-	name := "CLI"
+	name := cmp.Or(l.agent, "CLI")
 	if l.client != "" {
-		name = "CLI on " + l.client
+		name += " on " + l.client
 	}
 	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, name, hash, tok[:8], nil, nil, s.capProviderToken(r, expires))
 	if err != nil {
@@ -224,7 +230,7 @@ func (s *Server) cliLoginApprove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.Kind, "token.create", "api_token", &id, map[string]string{"name": name, "via": via})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, p.byToken(map[string]string{"name": name, "via": via}))
 	s.cli.mu.Lock()
 	l.token, l.approvedBy = tok, &p.UserID
 	s.cli.mu.Unlock()
@@ -294,7 +300,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request) {
 	uid := principal(r.Context()).UserID
 	cfg := inst.Config
 	d := Deployment{ServiceID: sv.ID, EnvironmentID: env.ID, Trigger: "cli", TriggeredBy: &uid, Config: cfg, NodeID: inst.NodeID,
-		Source: DeploymentSource{Upload: id.String(), UploadSHA256: sum, Message: truncate(r.Header.Get("X-Servera-Message"), 200)}}
+		Source: DeploymentSource{Upload: id.String(), UploadSHA256: sum, Message: words.Cut(r.Header.Get("X-Servera-Message"), 200)}}
 	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
 		s.fail(w, err)
 		return

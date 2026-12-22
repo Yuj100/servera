@@ -52,7 +52,7 @@ type Config struct {
 	// written to DataDir/setup-token while no user exists.
 	SetupToken string
 	// GitHubToken is a static fallback token for private repositories; the GitHub App
-	// (Settings → Git) is preferred.
+	// (Settings → Sources) is preferred.
 	GitHubToken string
 	// GitHubAPIURL replaces GitHub's API address (tests point it at a fake).
 	GitHubAPIURL string
@@ -126,7 +126,7 @@ const shutdownGrace = 2 * time.Second
 type Server struct {
 	takeovers      takeoverState // automatic takeover (ADR 0033)
 	cfg            Config
-	cronRunning    sync.Map                   // "serviceID/envID" of cron services with a run in progress
+	cronRunning    sync.Map                   // "serviceID/envID" of a cron run in progress to the run (*cronJob)
 	logQueue       chan []protocol.ShippedLog // shipped runtime logs on their way to the store
 	log            *slog.Logger
 	store          *Store
@@ -177,10 +177,16 @@ type Server struct {
 	garage   *garageClient
 	updates  updateState
 	// nodeUp is the other servers' agents being upgraded after the control plane (ADR 0022).
-	nodeUp  nodeUpgrade
+	nodeUp nodeUpgrade
+	// autoUp guards the setting of updating by itself: its dialog and the loop both write it (ADR 0104).
+	autoUp  sync.Mutex
 	cfCache cloudflareCache
 	// links are the connections the projects page draws (projectlinks.go).
 	links linkCache
+	// restores are what is being restored now, and how it ended (restoring.go).
+	restores restores
+	// "serviceID/envID" → time.Time: since when a Postgres' WAL archive is whole, where a part is missing
+	wholeSince sync.Map
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }
@@ -247,11 +253,19 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.bootstrapNode(ctx); err != nil {
 		return err
 	}
-	go s.deployer.run(ctx)
-	// A run this control plane started before it stopped has no end to hear any more.
+	if nodes, err := s.store.ListNodes(ctx); err != nil {
+		s.log.Warn("read which servers were gone already", "err", err)
+	} else {
+		s.hub.markGone(nodes)
+	}
+	// A run or a backup this control plane started before it stopped has no end to hear any more.
 	if err := s.store.InterruptCronRuns(ctx); err != nil {
 		s.log.Warn("close interrupted cron runs", "err", err)
 	}
+	if err := s.store.InterruptBackups(ctx); err != nil {
+		s.log.Warn("close interrupted backups", "err", err)
+	}
+	go s.deployer.run(ctx)
 	go s.runScheduler(ctx)
 	go s.runAutoDeploy(ctx)
 	go s.runGitHooks(ctx)
@@ -265,6 +279,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	s.recoverMigrations(ctx)
 	s.recoverMoves(ctx)
+	s.recoverBucketRestores(ctx)
 	started := time.Now()
 	go func() {
 		// The agents reconnect first: the recovery runs commands in the databases.
@@ -282,11 +297,13 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.followUpgradePlan(ctx)
 	go s.runImageChecks(ctx)
 	go s.runAutoImageUpdates(ctx)
+	go s.runAutoUpgrades(ctx)
 	go s.runStandbyWatch(ctx)
 	go s.runTakeovers(ctx)
 	go s.runMonitors(ctx)
 	go s.runMetricsSampler(ctx)
 	go s.runLogWriter(ctx)
+	go s.rereadLogLevels(ctx)
 	go s.runPlatformMonitor(ctx)
 	go s.runNeeds(ctx)
 	go s.runPhoneSweep(ctx)
@@ -295,6 +312,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runImageGCLoop(ctx)
 	go s.runVolumeGCLoop(ctx)
 	go s.runPreviews(ctx)
+	go s.runPageSaver(ctx)
 	go s.runSleep(ctx)
 	go func() {
 		select {

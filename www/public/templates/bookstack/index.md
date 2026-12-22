@@ -1,12 +1,11 @@
 # BookStack on Servera
 
-Documentation organised as shelves, books and pages, on MariaDB.
+Documentation organized as shelves, books and pages, on MariaDB.
 
 - Category: Content
 - License: MIT
 - Website: https://www.bookstackapp.com
-- Template: https://github.com/servera-build/servera/tree/main/templates/bookstack
-- Deployed and checked on a test server every night.
+- Compose file, deployed and checked every night: https://github.com/servera-build/servera/blob/main/templates/bookstack/compose.yaml
 
 ## What it creates
 
@@ -22,4 +21,4 @@ admin@example.com (BOOKSTACK_ADMIN_EMAIL) with BOOKSTACK_ADMIN_PASSWORD. BookSta
 
 ## Start it
 
-On a Servera installation: New Project → Template → BookStack, or `servera add -t bookstack`.
+`servera add -t bookstack`, or press + on a Servera dashboard and type BookStack.

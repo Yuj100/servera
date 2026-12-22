@@ -19,6 +19,7 @@ const readAdd = () => import('@/features/add/AddDialog')
 const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
+const withLayer = (l: Layer) => (opened: Layer[]) => (opened.includes(l) ? opened : [...opened, l])
 
 /**
  * The window (experience.md, "One frame"): one bar, the page under it, and the layers that can be
@@ -39,7 +40,7 @@ export function AppShell() {
   useJoinedNote()
 
   const show = useCallback((l: Layer) => {
-    setOpened((o) => (o.includes(l) ? o : [...o, l]))
+    setOpened(withLayer(l))
     setLayer(l)
   }, [])
   const actions = useMemo<WindowActions>(
@@ -64,9 +65,9 @@ export function AppShell() {
     setOver(projectId)
     setLayer(null)
   }
-  // Add is read ahead once the page is there: it opens at once, and gets the first letter typed.
+  // Add is read and put in place once the page is there: it opens at once, and gets the first letter typed.
   useEffect(() => {
-    const timer = setTimeout(() => void readAdd(), 1500)
+    const timer = setTimeout(() => void readAdd().then(() => setOpened(withLayer('add')), () => {}), 1500)
     return () => clearTimeout(timer)
   }, [])
   // Back from connecting GitHub, Add goes on where it was left.
@@ -111,8 +112,13 @@ export function AppShell() {
       </div>
       <Suspense>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
-        {projectId && opened.includes('add') && <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />}
       </Suspense>
+      {projectId && opened.includes('add') && (
+        // Its own, and new with it: neither Search nor the way to a project waits for it.
+        <Suspense>
+          <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />
+        </Suspense>
+      )}
       <ShortcutsDialog {...bind('shortcuts')} />
       <RecentlyDeletedDialog {...bind('deleted')} />
     </WindowActionsContext.Provider>

@@ -160,6 +160,8 @@ held() {
 
 [ -x "$CLI" ] || fail "build the command line first: make build-cli"
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
+# A person is asked at most sixty times an hour: what runs before this one asked does not count here.
+psql_cp "update approvals set created_at=created_at-interval '1 hour' where created_at > now()-interval '1 hour'" >/dev/null
 
 step "Signing in"
 mkdir -p "$WORK/app" && cd "$WORK/app"

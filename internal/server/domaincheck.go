@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -321,7 +322,11 @@ func httpsThroughProxy(ctx context.Context, host string) error {
 	if err != nil {
 		return err
 	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
 	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests && strings.HasPrefix(string(body), "error code: 1027") {
+		return errors.New("the free Cloudflare account's 100,000 requests for today are used up; it opens again at midnight UTC")
+	}
 	if resp.StatusCode >= 520 && resp.StatusCode <= 530 {
 		return fmt.Errorf("Cloudflare answers %s", resp.Status)
 	}
@@ -348,7 +353,8 @@ func tlsProbe(ctx context.Context, host string) (time.Time, error) {
 // domain for a subdomain, A/AAAA records to the server for the zone apex (a CNAME is not
 // allowed there; providers that flatten CNAMEs may take one anyway).
 func (s *Server) records(d Domain, generated string, ours []netip.Addr) []DNSRecord {
-	if s.private() || d.Kind == "generated" || s.tlsMode(d.Hostname) != "acme" {
+	target := s.freeTarget()
+	if s.private() || d.Kind == "generated" || target == "" && s.tlsMode(d.Hostname) != "acme" {
 		return nil
 	}
 	zone, err := publicsuffix.EffectiveTLDPlusOne(d.Hostname)
@@ -358,6 +364,9 @@ func (s *Server) records(d Domain, generated string, ours []netip.Addr) []DNSRec
 	name := "@"
 	if d.Hostname != zone {
 		name = strings.TrimSuffix(d.Hostname, "."+zone)
+	}
+	if target != "" { // published at the free name: any other name leads to the same project
+		return []DNSRecord{{Type: "CNAME", Name: name, Value: target}}
 	}
 	// A CNAME needs a target the public can resolve; a local install's generated name is not one.
 	if name != "@" && generated != "" && s.tlsMode(generated) == "acme" {
@@ -547,11 +556,18 @@ func (s *Server) checkTunnelDomain(ctx context.Context, host string, through fun
 	case !ok:
 		res.Detail = "Waiting for the Cloudflare tunnel to route it."
 		return res
+	case h.Pending != "":
+		res.State, res.Detail = DNSReady, h.Pending
+		return res
 	case !h.Routed:
 		res.State, res.Detail = DNSError, "Not routed through the Cloudflare tunnel: "+h.Problem+"."
 		return res
 	}
-	res.Found = append(res.Found, "CNAME (proxied) to the Cloudflare tunnel")
+	if target := s.freeTarget(); target != "" {
+		res.Found = append(res.Found, "CNAME to "+target)
+	} else {
+		res.Found = append(res.Found, "CNAME (proxied) to the Cloudflare tunnel")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := through(ctx, host); err != nil {

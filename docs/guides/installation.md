@@ -117,8 +117,8 @@ only. Apps open on that computer at `http://<app>.localhost`, and the dashboard 
 ([your own computer](your-own-computer.md#servera-on-a-mac-without-a-server),
 [ADR 0099](../adr/0099-a-private-installation-on-your-mac.md)). It is for a first server, and is not
 combined with `--join` or `--tunnel`. `--node-name` names the server; without it, it has the
-computer's name. **Publish…** in Settings → Domains opens it to everyone later, at a domain of yours
-([guide](your-own-computer.md#publish-it)).
+computer's name. **Publish…** in Settings → Domains opens it to everyone later, at its free name or
+at a domain of yours ([guide](your-own-computer.md#publish-it)).
 
 The setup token is not printed: it is `SERVERA_SETUP_TOKEN` in `/opt/servera/.env`.
 

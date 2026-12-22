@@ -130,6 +130,9 @@ func run() error {
 		t := time.NewTicker(10 * time.Minute)
 		defer t.Stop()
 		for {
+			if err := svc.EnsureRest(ctx); err != nil {
+				log.Warn("names: the record for all other names", "err", err)
+			}
 			if err := svc.Sweep(ctx); err != nil {
 				log.Warn("names: sweep", "err", err)
 			}

@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,8 +18,8 @@ import (
 )
 
 // Publishing (ADR 0113): a private installation (ADR 0099) opens to the internet through a
-// Cloudflare Tunnel in its owner's account, under a domain of theirs, and can be made private again.
-// The door and the names change in one transaction; the tunnel's reconciler (ADR 0086) does the rest.
+// Cloudflare Tunnel in its owner's account, at its free name or under a domain of theirs, and can be made
+// private again. The door and the names change in one transaction; the tunnel's reconciler (ADR 0086) does the rest.
 
 type publishState struct {
 	Door string `json:"door" enum:"none,address,cloudflare"`
@@ -29,11 +31,27 @@ type publishState struct {
 	// Connected: a Cloudflare token is saved. Zones are the domains it can publish under.
 	Connected bool          `json:"connected"`
 	Zones     []publishZone `json:"zones" nullable:"false"`
+	// Free is the free name it can be published at, without a domain of one's own; absent when the
+	// installation has none, or is published already.
+	Free *publishFree `json:"free,omitempty"`
 	// Addresses are the services' addresses that open with it, or are open.
 	Addresses []publishAddress `json:"addresses" nullable:"false"`
 	// Open: the dashboard answered through Cloudflare. Problem: what is in the way.
 	Open    bool   `json:"open"`
 	Problem string `json:"problem,omitempty"`
+}
+
+type publishFree struct {
+	Name string `json:"name"`
+	// Accounts are the Cloudflare accounts the token can do it in; the first one, unless one is named.
+	Accounts []publishAccount `json:"accounts" nullable:"false"`
+	// Problem: why the token cannot; empty while Cloudflare is not connected.
+	Problem string `json:"problem,omitempty"`
+}
+
+type publishAccount struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type publishZone struct {
@@ -55,8 +73,11 @@ type publishAddress struct {
 }
 
 type publishRequest struct {
-	// Domain is a zone of the Cloudflare token: the services' addresses are made under it.
+	// Domain is where the addresses open: the installation's free name, where they stay what they are,
+	// or a zone of the Cloudflare token, under which they are made.
 	Domain string `json:"domain"`
+	// Account is the Cloudflare account that carries the free name, of those in free.accounts.
+	Account string `json:"account,omitempty"`
 	// Panel is the dashboard's name; servera.<domain> when empty.
 	Panel string `json:"panel,omitempty"`
 }
@@ -87,9 +108,15 @@ func (s *Server) publishStateOf(ctx context.Context) (publishState, error) {
 		return out, err
 	}
 	out.Connected = c != nil
+	if name := s.freeName(); name != "" && name == n.Base && out.CanPublish {
+		out.Free = &publishFree{Name: name, Accounts: []publishAccount{}}
+	}
 	if c != nil && out.CanPublish {
+		if out.Free != nil {
+			out.Free = publishFreeOf(ctx, c, out.Free.Name)
+		}
 		zones, err := s.cloudflareZones(ctx, c)
-		if err != nil {
+		if err != nil && (out.Free == nil || out.Free.Problem != "") { // a token for the free name need not see domains
 			out.Problem = cfTrouble(err)
 		}
 		able := map[string]string{} // by account
@@ -111,15 +138,34 @@ func (s *Server) publishStateOf(ctx context.Context) (publishState, error) {
 	if s.tunnelEnabled() {
 		switch h, ok := s.tunnelHostStatus(n.Panel); {
 		case !ok:
-		case !h.Routed:
+		case !h.Routed && h.Pending == "":
 			out.Problem = h.Problem
 		default:
 			check, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			out.Open = s.askThroughCloudflare(check, n.Panel) == nil
+			out.Open = s.askThroughCloudflare(check, n.Panel) == nil && s.addressesOpen(check, out.Addresses)
 		}
 	}
 	return out, nil
+}
+
+// addressesOpen says whether every address that came with the installation's name answers too: each has a
+// certificate of its own at Cloudflare. One that cannot be opened there says so at its service, and keeps
+// nobody waiting here.
+func (s *Server) addressesOpen(ctx context.Context, addresses []publishAddress) bool {
+	var wg sync.WaitGroup
+	var waiting atomic.Bool
+	for _, a := range addresses {
+		if h, ok := s.tunnelHostStatus(a.Hostname); a.Moves && ok && (h.Routed || h.Pending != "") && !strings.HasPrefix(a.Hostname, "*.") {
+			wg.Go(func() {
+				if s.askThroughCloudflare(ctx, a.Hostname) != nil {
+					waiting.Store(true)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	return !waiting.Load()
 }
 
 func (s *Server) askThroughCloudflare(ctx context.Context, host string) error {
@@ -181,7 +227,21 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// Begun, it is finished: the page may be closed meanwhile.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Minute)
+	defer cancel()
+	r = r.WithContext(ctx)
 	target := cleanPair(domainPairRequest{Panel: in.Panel, Base: in.Domain})
+	if target.Base != "" && target.Base == s.freeName() {
+		if err := s.publishFree(r.Context(), in.Account); err != nil {
+			s.failPublish(w, err)
+			return
+		}
+		n := s.names()
+		s.audit(r, nil, "installation.publish", "installation", nil, domainPair{Panel: n.Panel, Base: n.Base})
+		s.getPublish(w, r)
+		return
+	}
 	if target.Panel == "" && target.Base != "" {
 		target.Panel = "servera." + target.Base
 	}
@@ -220,15 +280,9 @@ func (s *Server) failPublish(w http.ResponseWriter, err error) {
 func (s *Server) publishUnder(ctx context.Context, target domainPair) error {
 	s.publishing.Lock()
 	defer s.publishing.Unlock()
-	if !s.private() {
-		return errPublish{"this installation is published already"}
-	}
-	c, err := s.cloudflare(ctx)
+	c, err := s.publishClient(ctx)
 	if err != nil {
 		return err
-	}
-	if c == nil {
-		return errPublish{"Cloudflare is not connected: add an API token first"}
 	}
 	zones, err := c.zones(ctx) // not the cached ones: a domain may just have been added
 	if err != nil {
@@ -311,6 +365,96 @@ func (s *Server) publishUnder(ctx context.Context, target domainPair) error {
 	}
 	s.doorChanged(ctx, door, next)
 	s.log.Info("published through Cloudflare", "panel", target.Panel, "base", target.Base)
+	return nil
+}
+
+// publishClient is the token publishing goes through, when publishing is possible at all.
+func (s *Server) publishClient(ctx context.Context) (*cfClient, error) {
+	if !s.private() {
+		return nil, errPublish{"this installation is published already"}
+	}
+	if d := s.doorNow.Load(); d != nil && d.Closing {
+		return nil, errPublish{"this installation is still being closed at Cloudflare: try again in a minute"}
+	}
+	c, err := s.cloudflare(ctx)
+	if err == nil && c == nil {
+		err = errPublish{"Cloudflare is not connected: add an API token first"}
+	}
+	return c, err
+}
+
+// publishFree opens the installation at the names it has, through the owner's account at Cloudflare
+// (freedoor.go). All that can be refused is done before anything here changes, and taken away again
+// when one step is.
+func (s *Server) publishFree(ctx context.Context, account string) (err error) {
+	s.publishing.Lock()
+	defer s.publishing.Unlock()
+	c, err := s.publishClient(ctx)
+	if err != nil {
+		return err
+	}
+	n := s.names()
+	fqdn := s.freeName()
+	if fqdn == "" || fqdn != n.Base {
+		return errPublish{"this installation has no free name"}
+	}
+	can := publishFreeOf(ctx, c, fqdn)
+	if can.Problem != "" {
+		return errPublish{can.Problem}
+	}
+	if account == "" {
+		account = can.Accounts[0].ID
+	} else if !slices.ContainsFunc(can.Accounts, func(a publishAccount) bool { return a.ID == account }) {
+		return errPublish{"the Cloudflare token cannot publish in this account"}
+	}
+	comment, err := s.tunnelComment(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			if cerr := s.closeTunnel(context.WithoutCancel(ctx)); cerr != nil {
+				s.log.Warn("publishing failed, and something is left at Cloudflare", "err", cerr)
+			}
+		}
+	}()
+	st, err := s.ensureTunnel(ctx, c, account, comment)
+	if err != nil {
+		return errPublish{err.Error()}
+	}
+	s.lookAgain()
+	if err := s.ensureFreeDoor(ctx, c, &st, comment, fqdn); err != nil {
+		return errPublish{err.Error()}
+	}
+	if err := s.pointFreeName(ctx, st.Free.Subdomain); err != nil {
+		return errPublish{err.Error()}
+	}
+	here := domainPair{Panel: n.Panel, Base: n.Base}
+	door := doorSetting{Kind: doorCloudflare, Free: true, Account: account, Private: &here, Redeploy: true}
+	var next domainsSetting
+	err = s.store.tx(ctx, func(tx pgx.Tx) error {
+		cur, err := lockDomains(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if cur.Move != nil || cur.Previous != nil {
+			return errPublish{errMoveOpen.Error()}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE domains SET `+uncheckedDomain); err != nil {
+			return err
+		}
+		next = cur
+		next.Moved = append(next.Moved, domainMoved{From: here, To: here, At: time.Now().UTC(), How: "publish"})
+		if err := writeDomains(ctx, tx, &next, cur.Version); err != nil {
+			return err
+		}
+		return writeDoor(ctx, tx, door)
+	})
+	if err != nil {
+		return err
+	}
+	s.doorChanged(ctx, door, next)
+	s.log.Info("published at the free name through Cloudflare", "name", fqdn)
 	return nil
 }
 
@@ -461,6 +605,9 @@ func (s *Server) settleDoor(ctx context.Context) error {
 // addressRefRe is a reference to what the installation's names are part of.
 var addressRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*(PUBLIC_DOMAIN|PUBLIC_URL|STATIC_URL|ENDPOINT)[^}]*\}\}`)
 
+// endpointRefRe is one to a bucket's address, which opens at another scheme once it is published.
+var endpointRefRe = regexp.MustCompile(`(?i)\$\{\{[^}]*ENDPOINT[^}]*\}\}`)
+
 // redeployForAddresses deploys again, as they are, the running services that were deployed before the
 // last change of names and hold them: their own address, another service's, or a bucket's.
 func (s *Server) redeployForAddresses(ctx context.Context) error {
@@ -471,10 +618,15 @@ func (s *Server) redeployForAddresses(ctx context.Context) error {
 	if len(names.Moved) == 0 {
 		return nil
 	}
+	last, refs := names.Moved[len(names.Moved)-1], addressRefRe
+	same := last.From.Base == last.To.Base // at the free name every address stays what it is
+	if same {
+		refs = endpointRefRe
+	}
 	rows, err := s.store.db.Query(ctx, `SELECT dep.service_id, dep.environment_id,
 			EXISTS (SELECT 1 FROM domains d WHERE d.service_id=dep.service_id AND d.environment_id=dep.environment_id AND `+underBase(1)+`)
 		FROM deployments dep JOIN services sv ON sv.id=dep.service_id AND sv.deleted_at IS NULL
-		WHERE dep.status='active' AND dep.created_at < $2`, names.Base, names.Moved[len(names.Moved)-1].At)
+		WHERE dep.status='active' AND dep.created_at < $2`, names.Base, last.At)
 	if err != nil {
 		return err
 	}
@@ -499,7 +651,7 @@ func (s *Server) redeployForAddresses(ctx context.Context) error {
 			}
 			refers[x.env] = map[uuid.UUID]bool{}
 			for _, v := range vars {
-				if !addressRefRe.MatchString(v.Value) {
+				if !refs.MatchString(v.Value) {
 					continue
 				}
 				if v.ServiceID == nil {
@@ -509,7 +661,7 @@ func (s *Server) redeployForAddresses(ctx context.Context) error {
 				}
 			}
 		}
-		if !x.named && !refers[x.env][x.service] && !refers[x.env][uuid.Nil] {
+		if (same || !x.named) && !refers[x.env][x.service] && !refers[x.env][uuid.Nil] {
 			continue
 		}
 		if err := s.redeployActive(ctx, x.service, x.env, "redeploy"); err != nil {
@@ -530,14 +682,21 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if c != nil {
-		comment, err := s.tunnelComment(ctx)
-		if err != nil {
+	comment, err := s.tunnelComment(ctx)
+	if err != nil {
+		return err
+	}
+	if st.Free != nil {
+		if err := s.closeFreeDoor(ctx, c, st, comment); err != nil {
 			return err
 		}
-		zones, err := s.cloudflareZones(ctx, c)
-		if err != nil {
-			return err
+	}
+	if c != nil {
+		var zones []cfZone
+		if st.Free == nil { // the free name has no records in a zone of theirs
+			if zones, err = s.cloudflareZones(ctx, c); err != nil {
+				return err
+			}
 		}
 		for _, z := range zones {
 			if z.Account.ID != st.AccountID {
@@ -562,7 +721,7 @@ func (s *Server) closeTunnel(ctx context.Context) error {
 		return err
 	}
 	s.tunnel.mu.Lock()
-	s.tunnel.hosts, s.tunnel.problem, s.tunnel.configured, s.tunnel.token = nil, "", "", ""
+	s.tunnel.hosts, s.tunnel.problem, s.tunnel.configured, s.tunnel.token, s.tunnel.target, s.tunnel.free = nil, "", "", "", "", freeDoorKeeper{}
 	s.tunnel.mu.Unlock()
 	return nil
 }

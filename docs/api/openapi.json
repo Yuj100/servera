@@ -13592,7 +13592,7 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
+        "description": "Publishes a private installation through the connected Cloudflare account: at its free name, where every address stays what it is, or under a domain of that account, where the generated addresses move. Makes the tunnel, and what carries the names to it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
         "operationId": "publish",
         "requestBody": {
           "content": {
@@ -27354,6 +27354,21 @@
         ],
         "type": "object"
       },
+      "PublishAccount": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "PublishAddress": {
         "properties": {
           "environment": {
@@ -27385,8 +27400,32 @@
         ],
         "type": "object"
       },
+      "PublishFree": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/PublishAccount"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "accounts"
+        ],
+        "type": "object"
+      },
       "PublishRequest": {
         "properties": {
+          "account": {
+            "type": "string"
+          },
           "domain": {
             "type": "string"
           },
@@ -27426,6 +27465,9 @@
               "cloudflare"
             ],
             "type": "string"
+          },
+          "free": {
+            "$ref": "#/components/schemas/PublishFree"
           },
           "open": {
             "type": "boolean"

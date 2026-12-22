@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -199,8 +202,23 @@ func TestPublishAndStop(t *testing.T) {
 		t.Errorf("the dashboard has no route: %+v", ds.Routes)
 	}
 	for _, r := range ds.Routes {
-		if r.TLS != "none" || strings.Contains(r.Host, "servera.run") {
+		if r.TLS != "none" || strings.HasSuffix(r.Host, "servera.run") {
 			t.Errorf("route %+v", r)
+		}
+	}
+	// On the computer itself everything goes on: the page Publish was pressed in too.
+	for _, h := range []string{"k7f3q.servera.run.localhost", "servera.localhost"} {
+		if !slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool { return r.Host == h }) {
+			t.Errorf("%s has no route", h)
+		}
+	}
+	if d, err := s.domainServed(ctx, "web-shop.localhost"); err != nil || d.Hostname != "web-shop.example.com" {
+		t.Errorf("web-shop.localhost is served by %q, %v", d.Hostname, err)
+	}
+	for host, want := range map[string]string{"k7f3q.servera.run.localhost:4080": "http://k7f3q.servera.run.localhost:4080", "servera.example.com": "https://servera.example.com",
+		"evil.example": "https://servera.example.com"} {
+		if site := s.passkeySite(&http.Request{Host: host}); site.Origin != want {
+			t.Errorf("passkeys at %s are for %q", host, site.Origin)
 		}
 	}
 	// The name of before is kept, not given back: it is where stopping leads.
@@ -273,5 +291,237 @@ func TestPublishRefusesWithoutAChange(t *testing.T) {
 	}
 	if !s.private() || s.names().Panel != "k7f3q.servera.run" || len(x.f.tunnels) != 0 || x.hosts(t) != "web-shop.k7f3q.servera.run www.example.com" {
 		t.Errorf("something changed: %s %+v %v %s", s.door(), s.names(), x.f.tunnels, x.hosts(t))
+	}
+}
+
+// fakeNames is the names service's side of publishing: where the free name leads.
+type fakeNames struct {
+	mu     sync.Mutex
+	target string
+	down   bool
+}
+
+func (n *fakeNames) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.down || r.Header.Get("X-Api-User") != "k7f3q" || r.Header.Get("X-Api-Key") != "the-key" {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	var in map[string]string
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	switch r.URL.Path {
+	case "/v1/publish":
+		n.target = in["target"]
+	case "/v1/unpublish":
+		n.target = ""
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+	_, _ = w.Write([]byte("{}"))
+}
+
+func (x *publishFixture) names(t *testing.T) *fakeNames {
+	t.Helper()
+	n := &fakeNames{}
+	srv := httptest.NewServer(n)
+	t.Cleanup(srv.Close)
+	x.s.cfg.NamesURL = srv.URL
+	x.s.lookupEdge = func(context.Context) (string, error) { return "172.20.0.5", nil }
+	return n
+}
+
+// Without a domain, the installation opens at the free name it has: every address stays what it is, and
+// everything that carries it stands in the owner's account (ADR 0113).
+func TestPublishAtTheFreeName(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	n := x.names(t)
+	s, f, ctx := x.s, x.f, t.Context()
+	f.zones = nil // an account of somebody who has no domain
+	const name, target = "k7f3q.servera.run", "servera-k7f3q.pages.dev"
+
+	st, err := s.publishStateOf(ctx)
+	if err != nil || st.Free == nil || st.Free.Name != name || st.Free.Problem != "" || len(st.Free.Accounts) != 0 {
+		t.Fatalf("before Cloudflare is connected: %+v %v", st.Free, err)
+	}
+	notPublished(t, s.publishFree(ctx, ""), "not connected")
+	x.connect(t)
+	if st, err = s.publishStateOf(ctx); err != nil || st.Problem != "" || len(st.Free.Accounts) != 1 || st.Free.Accounts[0].Name != "Home" {
+		t.Fatalf("connected: %+v %+v %v", st, st.Free, err)
+	}
+	if err := s.publishFree(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if s.private() || !s.tunnelEnabled() || !s.freeDoor() || s.names().Panel != name || x.hosts(t) != "web-shop."+name+" www.example.com" {
+		t.Fatalf("door %s, names %+v, addresses %s", s.door(), s.names(), x.hosts(t))
+	}
+	if n.target != target {
+		t.Errorf("the name leads to %q", n.target)
+	}
+	if u := s.openURL("web-shop." + name); u != "https://web-shop."+name {
+		t.Errorf("the app is at %s", u)
+	}
+	var service, worker string
+	for at, body := range f.things {
+		switch {
+		case strings.HasPrefix(at, "connectivity/"):
+			service = body
+		case strings.HasPrefix(at, "workers/"):
+			worker = body
+		}
+	}
+	if !strings.Contains(service, `"ipv4":"172.20.0.5"`) || !strings.Contains(service, `"tunnel_id":"tun`) {
+		t.Errorf("the edge behind the tunnel: %s", service)
+	}
+	if !strings.Contains(worker, `"type":"vpc_service"`) || !strings.Contains(worker, "env.EDGE.fetch") {
+		t.Errorf("the Worker: %s", worker)
+	}
+	if p := f.things["pages/projects/servera-k7f3q"]; !strings.Contains(p, `"DOOR"`) || strings.Count(p, `"fail_open":false`) != 2 || f.things["pages/projects/servera-k7f3q/deployments"] == "" {
+		t.Errorf("the Pages project: %s", p)
+	}
+
+	turn := func() {
+		t.Helper()
+		if err := s.reconcileTunnel(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.settleDoor(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn()
+	for _, h := range []string{name, "s3." + name, "web-shop." + name, "www.example.com"} {
+		if f.domains[h] != "initializing" {
+			t.Errorf("%s: %q", h, f.domains[h])
+		}
+	}
+	// On its way is no problem, and says what it waits for.
+	if st, err = s.publishStateOf(ctx); err != nil || st.Problem != "" || st.CanPublish || !st.CanStop || st.Free != nil {
+		t.Errorf("opening: %+v %v", st, err)
+	}
+	if d := s.checkTunnelDomain(ctx, "web-shop."+name, s.through); d.State != DNSReady || !strings.Contains(d.Detail, "certificate") {
+		t.Errorf("an address on its way: %+v", d)
+	}
+	if d := s.checkTunnelDomain(ctx, "www.example.com", s.through); d.State != DNSReady || !strings.Contains(d.Detail, target) {
+		t.Errorf("a domain of their own: %+v", d)
+	}
+	if r := s.records(Domain{Hostname: "www.example.com", Kind: "custom"}, "", nil); len(r) != 1 || r[0] != (DNSRecord{Type: "CNAME", Name: "www", Value: target}) {
+		t.Errorf("the record it needs: %+v", r)
+	}
+	for h := range f.domains {
+		f.domains[h] = "active"
+	}
+	turn()
+	if d := s.checkTunnelDomain(ctx, "web-shop."+name, s.through); d.State != DNSLive {
+		t.Errorf("live: %+v", d)
+	}
+	// It is open once every address is: the dashboard's certificate may be there before an app's.
+	s.through = func(_ context.Context, host string) error {
+		if host == "web-shop."+name {
+			return errors.New("handshake failure")
+		}
+		return nil
+	}
+	if st, err = s.publishStateOf(ctx); err != nil || st.Open {
+		t.Errorf("open before the app answers: %+v %v", st, err)
+	}
+	s.through = func(context.Context, string) error { return nil }
+	if st, err = s.publishStateOf(ctx); err != nil || !st.Open {
+		t.Errorf("not open: %+v %v", st, err)
+	}
+	// No address changed, so nothing is deployed again.
+	if again := x.again(t); again != "" {
+		t.Errorf("deployed again: %s", again)
+	}
+
+	// Nothing is written while nothing changed; an edge at another address is told, and only that.
+	f.log = nil
+	turn()
+	if len(f.log) != 0 {
+		t.Errorf("a quiet turn: %v", f.log)
+	}
+	s.lookupEdge = func(context.Context) (string, error) { return "172.20.0.9", nil }
+	turn()
+	if len(f.log) != 1 || !strings.HasPrefix(f.log[0], "PUT connectivity/") {
+		t.Errorf("the edge moved: %v", f.log)
+	}
+	// An address added since opens too, one removed goes, and what was deleted there is made again.
+	if _, err := x.store.CreateDomain(ctx, x.api.ID, x.env, "api-shop."+name, "generated", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.store.db.Exec(ctx, `DELETE FROM domains WHERE hostname='www.example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	turn()
+	if _, still := f.domains["www.example.com"]; still || f.domains["api-shop."+name] == "" {
+		t.Errorf("the project's domains: %v", f.domains)
+	}
+	delete(f.things, "pages/projects/servera-k7f3q")
+	if err := s.reconcileTunnel(ctx); err == nil {
+		t.Error("a deleted project went unnoticed")
+	}
+	turn()
+	if f.things["pages/projects/servera-k7f3q"] == "" {
+		t.Error("the deleted project was not made again")
+	}
+
+	// Kept over a restart.
+	other := newDomainsServer(t, x.store, name, name)
+	other.cfg.Door = doorNone
+	if !other.loadDoor(ctx) || !other.loadDomains(ctx) || !other.freeDoor() {
+		t.Errorf("after a restart: %s", other.door())
+	}
+
+	// Stop: the name leads nowhere before anything else goes, and nothing is left.
+	n.down = true
+	if err := s.makePrivate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settleDoor(ctx); err == nil || len(f.things) == 0 {
+		t.Errorf("taken away while the name still leads there: %v %v", err, f.things)
+	}
+	notPublished(t, s.publishFree(ctx, ""), "still being closed")
+	n.down = false
+	if err := s.settleDoor(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n.target != "" || len(f.things) != 0 || len(f.domains) != 0 || len(f.tunnels) != 0 {
+		t.Errorf("left: %q %v %v %v", n.target, f.things, f.domains, f.tunnels)
+	}
+	if !s.private() || x.hosts(t) != "web-shop."+name {
+		t.Errorf("stopped: %s %s", s.door(), x.hosts(t))
+	}
+	if err := s.publishFree(ctx, "acc1"); err != nil || n.target != target {
+		t.Errorf("once more: %v %q", err, n.target)
+	}
+}
+
+// What stops it is said, and nothing is left behind here or there.
+func TestPublishAtTheFreeNameRefuses(t *testing.T) {
+	t.Parallel()
+	x := newPublishFixture(t)
+	n := x.names(t)
+	x.connect(t)
+	s, ctx := x.s, t.Context()
+	x.f.lacks = "workers/"
+	notPublished(t, s.publishFree(ctx, ""), "lacks a permission: Workers Scripts")
+	if st, err := s.publishStateOf(ctx); err != nil || !strings.Contains(st.Free.Problem, "Workers Scripts") || st.Zones[0].Problem != "" {
+		t.Errorf("the choice: %+v %v", st.Free, err)
+	}
+	x.f.lacks = ""
+	notPublished(t, s.publishFree(ctx, "acc2"), "this account")
+	n.down = true
+	notPublished(t, s.publishFree(ctx, ""), "503")
+	n.down = false
+	// What was made before the names service failed could not be taken away then; the next try uses it.
+	if !s.private() || s.names().Panel != "k7f3q.servera.run" {
+		t.Errorf("something changed: %s", s.door())
+	}
+	if err := s.publishFree(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(x.f.tunnels) != 1 {
+		t.Errorf("tunnels: %v", x.f.tunnels)
 	}
 }

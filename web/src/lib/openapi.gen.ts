@@ -3690,7 +3690,7 @@ export interface paths {
         /** @description Whether this installation is open to the internet, and what opens with it. A private one (on a computer at home) can be published through a Cloudflare Tunnel in its owner's account. */
         get: operations["getPublish"];
         put?: never;
-        /** @description Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's. */
+        /** @description Publishes a private installation through the connected Cloudflare account: at its free name, where every address stays what it is, or under a domain of that account, where the generated addresses move. Makes the tunnel, and what carries the names to it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's. */
         post: operations["publish"];
         delete?: never;
         options?: never;
@@ -7851,6 +7851,10 @@ export interface components {
         PublicVariables: {
             names: string[];
         };
+        PublishAccount: {
+            id: string;
+            name: string;
+        };
         PublishAddress: {
             environment: string;
             hostname: string;
@@ -7859,7 +7863,13 @@ export interface components {
             protected: boolean;
             service: string;
         };
+        PublishFree: {
+            accounts: components["schemas"]["PublishAccount"][];
+            name: string;
+            problem?: string;
+        };
         PublishRequest: {
+            account?: string;
             domain: string;
             panel?: string;
         };
@@ -7871,6 +7881,7 @@ export interface components {
             connected: boolean;
             /** @enum {string} */
             door: "none" | "address" | "cloudflare";
+            free?: components["schemas"]["PublishFree"];
             open: boolean;
             panel: string;
             problem?: string;

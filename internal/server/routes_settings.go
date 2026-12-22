@@ -67,7 +67,7 @@ var settingsRoutes = []route{
 		Description: "Whether this installation is open to the internet, and what opens with it. A private one (on a computer at home) can be published through a Cloudflare Tunnel in its owner's account.",
 		Response:    publishState{}, Handler: (*Server).getPublish},
 	{Method: http.MethodPost, Path: "/settings/publish", Access: accessInstanceAdmin, NoAsk: personOnly,
-		Description: "Publishes a private installation under a domain of the connected Cloudflare account: makes the tunnel and the DNS records, and moves the generated addresses under it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
+		Description: "Publishes a private installation through the connected Cloudflare account: at its free name, where every address stays what it is, or under a domain of that account, where the generated addresses move. Makes the tunnel, and what carries the names to it. Requires a dashboard session or a paired app. Refused, with nothing changed, when a name has a record that is not Servera's.",
 		Request:     publishRequest{}, Response: publishState{}, Handler: (*Server).publish},
 	{Method: http.MethodPost, Path: "/settings/publish/stop", Access: accessInstanceAdmin, NoAsk: personOnly,
 		Description: "Makes an installation private again that was published from here: its addresses are the ones of before, and the tunnel and its records are removed at Cloudflare. Requires a dashboard session or a paired app.",

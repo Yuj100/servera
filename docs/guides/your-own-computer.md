@@ -47,32 +47,44 @@ What to know:
 
 ### Publish it
 
-**Publish…** opens your apps and the dashboard to everyone, at a domain of yours. It is in **Settings →
+**Publish…** opens your apps and the dashboard to everyone, at the free name your Servera has, such as
+`k7f3q.servera.run`, or at a domain of yours. It is in **Settings →
 Domains** and at an app's addresses (**Settings → Networking**). Visitors come through a tunnel in your
 own Cloudflare account, so it works behind any router and on lines that let nobody in, such as
 Starlink. Nothing passes through servers of the Servera project.
 
-You need a domain whose DNS is at Cloudflare; their free plan is enough.
+You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). A free one is enough, without a
+domain and without a card.
 
-1. Click **Publish…**, then **Create one in Cloudflare**. Cloudflare's form for a token opens. It needs
-   three permissions; add the ones that are missing there: **Zone → Zone → Read**, **Zone → DNS →
-   Edit**, **Account → Cloudflare Tunnel → Edit**. Paste the token and click **Continue**.
-2. Choose the domain. The dialog shows what everything will be called: the dashboard at
-   `servera.example.com`, an app at `web-shop.example.com`. Click **Publish**.
-3. Wait until it says **Published**; a new name takes a few minutes at most.
+1. Click **Publish…**, then **Create one in Cloudflare**. Cloudflare's form for a token opens with
+   everything it needs chosen: click **Continue to summary**, create the token and copy it. Paste it in
+   Servera and click **Continue**.
+2. Look at what opens: the dashboard at `k7f3q.servera.run`, an app at `web-shop.k7f3q.servera.run`. If you
+   have domains at Cloudflare, choose one instead to open at `servera.example.com` and
+   `web-shop.example.com`. Click **Publish**.
+3. Wait until it says **Published**. A new address takes one to three minutes.
+
+An app you add later opens by itself, at its own address.
 
 - Apps that are told their own address, or another's (`SERVERA_PUBLIC_DOMAIN`, a bucket's `ENDPOINT`), are
   deployed again by themselves. An address you typed into a variable is yours to change.
 - An app that is only for your project's team: its address's **⋯ → Only This Project's Team**.
-- A name that already has a record at Cloudflare is left alone, and the dialog names it.
+- A name of your domain that already has a record at Cloudflare is left alone, and the dialog names it.
 - **Stop Publishing…** in Settings → Domains makes it private again: the addresses are the ones of
-  before, and the records and the tunnel at Cloudflare are removed.
+  before, and what Servera made at Cloudflare is removed.
+- At the free name, a free Cloudflare account answers 100,000 requests a day, for all your addresses
+  together, and has room for 100 of them. After that it says so until midnight UTC. Your own domain has
+  neither limit.
+- Published at the free name, an app can have a domain of yours besides: add it to the app and create the
+  CNAME record it shows. The DNS can be anywhere; a domain without anything before it
+  (`example.com`) has to be at Cloudflare, in the same account.
 - The limits of a [tunnel installation](installation.md#a-first-server-with-no-public-address-cloudflare-tunnel)
   hold: HTTP only (no TCP proxies), one server, 100 MB per upload on Cloudflare's free plan.
-- The Mac has to be awake to serve.
+- The Mac has to be awake to serve. While it is not, visitors see "Not connected right now".
 
-Why not `servera.run`: the free names point at a server's public address, which a computer at home
-rarely has ([ADR 0113](../adr/0113-publishing-a-private-installation.md)).
+What Servera makes in your account, all named `servera-…`: a tunnel, and for the free name a Workers VPC
+service, a Worker and a Pages project. How they work together:
+[ADR 0113](../adr/0113-publishing-a-private-installation.md).
 
 ### Your AI agent on this Mac
 

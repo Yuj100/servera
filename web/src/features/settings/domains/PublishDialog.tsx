@@ -17,13 +17,13 @@ import { api, errorMessage } from '@/lib/api'
 import { keys, meQuery, publishQuery, useIsAdmin } from '@/lib/queries'
 import { sentence } from '@/lib/sentence'
 import type { PublishState } from '@/lib/types'
-import { opens, publishStep, publishToken, tokenTrouble } from './publish'
+import { choices, opens, publishStep, publishToken, tokenTrouble } from './publish'
 
 /**
  * Says that nothing here is open to anyone yet, and opens it (ADR 0113): the line above what the
  * addresses can be added to, on a private installation only.
  */
-export function PublishRow() {
+export function PublishRow({ name }: { /** The free name it opens at once it is published. */ name?: string }) {
   const isPrivate = useQuery(meQuery).data?.door === 'none'
   const admin = useIsAdmin()
   const [dialog, setDialog] = useState({ open: false, n: 0 })
@@ -42,6 +42,7 @@ export function PublishRow() {
           }
         >
           On this computer only
+          {name && admin && <span className="mt-0.5 block text-caption text-fg-muted">{name} opens when you publish</span>}
         </EmptyRow>
       )}
       {admin && <PublishDialog key={dialog.n} open={dialog.open} onOpenChange={(open) => setDialog((x) => ({ ...x, open }))} />}
@@ -70,7 +71,7 @@ export function StopPublishingRow() {
         open={asking}
         onOpenChange={setAsking}
         title="Stop Publishing?"
-        description="Your apps and the dashboard open on this computer only again, at the addresses they had. Servera removes their DNS records and the tunnel at Cloudflare."
+        description="Your apps and the dashboard open on this computer only again. What Servera made at Cloudflare is removed."
         confirmLabel="Stop Publishing"
         danger
         loading={stop.isPending}
@@ -80,7 +81,7 @@ export function StopPublishingRow() {
   )
 }
 
-const intro = 'Your apps open to everyone at your own domain. Visitors come through your own Cloudflare account; nothing has to be opened on your router.'
+const intro = 'Your apps open to everyone. Visitors come through your own Cloudflare account: a free one is enough, without a domain, and nothing has to be opened on your router.'
 
 function PublishDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const q = useQuery({ ...publishQuery, enabled: open, refetchInterval: (x) => (x.state.data?.door === 'cloudflare' && !x.state.data.open ? 2000 : false) })
@@ -135,7 +136,7 @@ function Token({ trouble, onCancel, onSaved }: { trouble?: string; onCancel: () 
         wants={!token.trim() && 'Paste the token'}
         hint={
           <>
-            <Ext href={publishToken}>Create one in Cloudflare</Ext> with Zone Read, DNS Edit and Cloudflare Tunnel Edit. The domain has to be at Cloudflare.
+            <Ext href={publishToken}>Create one in Cloudflare</Ext>: what it needs is chosen there.
           </>
         }
       >
@@ -154,10 +155,11 @@ function Token({ trouble, onCancel, onSaved }: { trouble?: string; onCancel: () 
 
 function ChooseDomain({ st, onReplace, onCancel }: { st: PublishState; onReplace: () => void; onCancel: () => void }) {
   const qc = useQueryClient()
-  const usable = st.zones.filter((z) => !z.problem)
-  const [domain, setDomain] = useState(usable[0]?.name)
+  const all = choices(st)
+  const [key, setKey] = useState(all[0]?.key)
+  const chosen = all.find((c) => c.key === key)
   const publish = useMutation({
-    mutationFn: (name: string) => api.publish(name),
+    mutationFn: (to: { name: string; account?: string }) => api.publish(to.name, to.account),
     meta: { silent: true }, // shown in the form
     onSuccess: (next) => {
       qc.setQueryData(keys.publish, next)
@@ -165,17 +167,22 @@ function ChooseDomain({ st, onReplace, onCancel }: { st: PublishState; onReplace
     },
   })
   return (
-    <Form className="flex flex-col gap-5" onSend={() => domain && publish.mutate(domain)}>
-      {st.zones.length > 1 && usable.length > 0 && (
+    <Form className="flex flex-col gap-5" onSend={() => chosen && publish.mutate(chosen)}>
+      {all.length > 1 && (
         <OptionList
-          label="Domain"
-          value={domain}
+          label="Address"
+          value={key}
           onChange={(v) => {
             publish.reset()
-            setDomain(v)
+            setKey(v)
           }}
-          options={usable.map((z) => ({ value: z.name, title: z.name }))}
+          options={all.map((c) => ({ value: c.key, title: c.name, kind: c.kind }))}
         />
+      )}
+      {st.free?.problem && (
+        <p className="text-body text-fg-muted">
+          {st.free.name}: {st.free.problem}
+        </p>
       )}
       {st.zones
         .filter((z) => z.problem)
@@ -184,9 +191,9 @@ function ChooseDomain({ st, onReplace, onCancel }: { st: PublishState; onReplace
             {z.name}: {z.problem}
           </p>
         ))}
-      {domain && (
+      {chosen && (
         <div>
-          <Hosts st={st} domain={domain} />
+          <Hosts st={st} domain={chosen.name} />
           <p className="mt-3 text-caption text-fg-muted">Everyone can open these. The dashboard asks for a sign-in.</p>
         </div>
       )}
@@ -199,7 +206,7 @@ function ChooseDomain({ st, onReplace, onCancel }: { st: PublishState; onReplace
         }
       >
         <DialogCancel onClick={onCancel} />
-        <Button type="submit" variant="primary" disabled={!domain} loading={publish.isPending}>
+        <Button type="submit" variant="primary" disabled={!chosen} loading={publish.isPending}>
           Publish
         </Button>
       </DialogFooter>

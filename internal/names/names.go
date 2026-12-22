@@ -5,7 +5,9 @@
 // the installation called from, never one it names, so nobody can point a name at a server that is
 // not theirs. The installation renews it daily with its key and follows its own address changes; a
 // name not renewed for 30 days is released. An installation that is not public yet holds its name
-// without records (ADR 0099): nothing leads to it until it opens a door. Certificates come through the acme-dns protocol
+// without records (ADR 0099): nothing leads to it until its owner publishes it, and then the name and
+// its wildcard are a CNAME to a Pages project in the owner's Cloudflare account (ADR 0113), never to an
+// address. Certificates come through the acme-dns protocol
 // (POST /update), which sets the name's _acme-challenge TXT record: one wildcard certificate per
 // installation. Names are never handed out twice.
 package names
@@ -43,6 +45,8 @@ const (
 	HoldsPerAddressPerDay = 20
 	HeldNamesPerAddress   = 100
 	ReleaseHeldAfter      = 365 * 24 * time.Hour
+	// A published name has two records again.
+	PublishedNamesPerAddress = 20
 	// A family (IPv4 or IPv6) not renewed for this long, while the other is, is dropped: the
 	// server lost that address.
 	FamilyStaleAfter = 3 * 24 * time.Hour
@@ -56,6 +60,9 @@ var reserved = map[string]bool{"names": true, "admin": true, "abuse": true, "pro
 var (
 	nameRE = regexp.MustCompile(`^[a-z][a-z0-9]{4}$`)
 	txtRE  = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	// targetRE is a Cloudflare Pages project's address. It serves only the names its owner added to it,
+	// so a name pointed at somebody else's project leads to an error page and nowhere else.
+	targetRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.pages\.dev$`)
 )
 
 // Service is the names service. It runs as one instance: changes are serialized in process.
@@ -96,6 +103,12 @@ CREATE TABLE IF NOT EXISTS name_addresses (
 	wild_id   text NOT NULL,
 	PRIMARY KEY (name, family)
 );
+CREATE TABLE IF NOT EXISTS name_targets (
+	name      text PRIMARY KEY REFERENCES names ON DELETE CASCADE,
+	target    text NOT NULL,
+	apex_id   text NOT NULL,
+	wild_id   text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS name_challenges (
 	id          bigserial PRIMARY KEY,
 	name        text NOT NULL REFERENCES names ON DELETE CASCADE,
@@ -104,6 +117,10 @@ CREATE TABLE IF NOT EXISTS name_challenges (
 	created_at  timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS name_challenges_name ON name_challenges (name, created_at);
+CREATE TABLE IF NOT EXISTS zone_records (
+	name       text PRIMARY KEY,
+	record_id  text NOT NULL
+);
 `
 
 // Migrate creates the tables.
@@ -126,6 +143,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/hold", s.hold)
 	mux.HandleFunc("POST /v1/renew", s.renew)
 	mux.HandleFunc("POST /v1/release", s.release)
+	mux.HandleFunc("POST /v1/publish", s.publish)
+	mux.HandleFunc("POST /v1/unpublish", s.unpublish)
 	mux.HandleFunc("POST /update", s.update) // acme-dns
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	return http.MaxBytesHandler(mux, 4096)
@@ -454,6 +473,112 @@ func (s *Service) Renew(ctx context.Context, r *http.Request) (Renewed, error) {
 	return out, nil
 }
 
+// ---- publish ----------------------------------------------------------------------------------
+
+type publishRequest struct {
+	Target string `json:"target"`
+}
+
+func (s *Service) publish(w http.ResponseWriter, r *http.Request) {
+	var in publishRequest
+	name, err := s.authorize(r.Context(), r)
+	if err == nil && json.NewDecoder(r.Body).Decode(&in) != nil {
+		err = fail(http.StatusBadRequest, "the body is {\"target\": …}")
+	}
+	if err == nil {
+		err = s.Publish(r.Context(), name, in.Target)
+	}
+	s.write(w, http.StatusOK, map[string]string{"fqdn": s.fqdn(name), "target": in.Target}, err)
+}
+
+// Publish makes a held name and its wildcard a CNAME to a Pages project. It stays held: its renewals
+// never point it at an address.
+func (s *Service) Publish(ctx context.Context, name, target string) error {
+	if !targetRE.MatchString(target) {
+		return fail(http.StatusBadRequest, "target must be a Cloudflare Pages project, like my-project.pages.dev")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var held bool
+	var others int
+	if err := s.DB.QueryRow(ctx, `SELECT held, (SELECT count(*) FROM name_targets t JOIN names o ON o.name = t.name
+		WHERE o.claimed_from = n.claimed_from AND o.name <> n.name) FROM names n WHERE name = $1`, name).Scan(&held, &others); err != nil {
+		return err
+	}
+	if !held {
+		return fail(http.StatusConflict, "%s points at a server's address already", s.fqdn(name))
+	}
+	var cur, apexID, wildID string
+	err := s.DB.QueryRow(ctx, `SELECT target, apex_id, wild_id FROM name_targets WHERE name = $1`, name).Scan(&cur, &apexID, &wildID)
+	apex, wild := Record{Type: "CNAME", Name: s.fqdn(name), Content: target}, Record{Type: "CNAME", Name: "*." + s.fqdn(name), Content: target}
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if others >= PublishedNamesPerAddress {
+			return fail(http.StatusTooManyRequests, "%d names were published from the same address already", others)
+		}
+		if apexID, err = s.DNS.Create(ctx, apex); err != nil {
+			return err
+		}
+		if wildID, err = s.DNS.Create(ctx, wild); err == nil {
+			_, err = s.DB.Exec(ctx, `INSERT INTO name_targets (name, target, apex_id, wild_id) VALUES ($1, $2, $3, $4)`, name, target, apexID, wildID)
+		}
+		if err != nil { // nothing half made
+			_ = s.DNS.Delete(ctx, apexID)
+			if wildID != "" {
+				_ = s.DNS.Delete(ctx, wildID)
+			}
+			return err
+		}
+	case err != nil:
+		return err
+	case cur == target:
+		return nil
+	default:
+		if err := s.DNS.Update(ctx, apexID, apex); err != nil {
+			return err
+		}
+		if err := s.DNS.Update(ctx, wildID, wild); err != nil {
+			return err
+		}
+		if _, err := s.DB.Exec(ctx, `UPDATE name_targets SET target = $2 WHERE name = $1`, name, target); err != nil {
+			return err
+		}
+	}
+	s.log().Info("names: published", "name", name, "target", target)
+	return nil
+}
+
+func (s *Service) unpublish(w http.ResponseWriter, r *http.Request) {
+	name, err := s.authorize(r.Context(), r)
+	if err == nil {
+		s.mu.Lock()
+		err = s.dropTarget(r.Context(), name)
+		s.mu.Unlock()
+	}
+	s.write(w, http.StatusOK, map[string]string{"fqdn": s.fqdn(name)}, err)
+}
+
+// dropTarget makes a published name lead nowhere again; one that is not published is no error. The
+// caller holds s.mu.
+func (s *Service) dropTarget(ctx context.Context, name string) error {
+	var apexID, wildID string
+	err := s.DB.QueryRow(ctx, `SELECT apex_id, wild_id FROM name_targets WHERE name = $1`, name).Scan(&apexID, &wildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.DNS.Delete(ctx, apexID); err != nil {
+		return err
+	}
+	if err := s.DNS.Delete(ctx, wildID); err != nil {
+		return err
+	}
+	_, err = s.DB.Exec(ctx, `DELETE FROM name_targets WHERE name = $1`, name)
+	return err
+}
+
 // ---- release ----------------------------------------------------------------------------------
 
 func (s *Service) release(w http.ResponseWriter, r *http.Request) {
@@ -478,8 +603,11 @@ func (s *Service) Release(ctx context.Context, name string) error {
 	return err
 }
 
-// dropRecords removes every record of the name: addresses and challenges.
+// dropRecords removes every record of the name: addresses, target and challenges.
 func (s *Service) dropRecords(ctx context.Context, name string) error {
+	if err := s.dropTarget(ctx, name); err != nil {
+		return err
+	}
 	rows, err := s.DB.Query(ctx, `SELECT family, apex_id, wild_id FROM name_addresses WHERE name = $1`, name)
 	if err != nil {
 		return err
@@ -602,8 +730,29 @@ func (s *Service) Challenge(ctx context.Context, name string, in updateRequest) 
 
 // ---- upkeep -----------------------------------------------------------------------------------
 
-// Sweep releases names not renewed for 30 days (held ones for a year), drops an address family the server no longer
-// renews while it renews the other, and removes challenge records Let's Encrypt has checked.
+// EnsureRest gives every name without records of its own the address of the computer that asks. A name
+// that does not exist is remembered as such for half an hour (the zone's SOA), so whoever tried theirs
+// before it was published, or claimed, would not reach it for that long afterwards. This answer is
+// remembered for a minute, and leads nowhere else.
+func (s *Service) EnsureRest(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	name := "*." + s.Zone
+	var id string
+	err := s.DB.QueryRow(ctx, `SELECT record_id FROM zone_records WHERE name = $1`, name).Scan(&id)
+	if err == nil || !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if id, err = s.DNS.Create(ctx, Record{Type: "A", Name: name, Content: "127.0.0.1"}); err != nil {
+		return err
+	}
+	_, err = s.DB.Exec(ctx, `INSERT INTO zone_records (name, record_id) VALUES ($1, $2)`, name, id)
+	return err
+}
+
+// Sweep releases names not renewed for 30 days (held ones for a year; what they are published at is
+// dropped after 30 days, and comes back when the installation does), drops an address family the server
+// no longer renews while it renews the other, and removes challenge records Let's Encrypt has checked.
 func (s *Service) Sweep(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -623,6 +772,19 @@ func (s *Service) Sweep(ctx context.Context) error {
 	rows.Close()
 	for _, n := range expired {
 		if err := s.Release(ctx, n); err != nil {
+			return err
+		}
+	}
+	rows, err = s.DB.Query(ctx, `SELECT t.name FROM name_targets t JOIN names n ON n.name = t.name WHERE n.renewed_at < $1`, now.Add(-ReleaseAfter))
+	if err != nil {
+		return err
+	}
+	idle, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, n := range idle {
+		if err := s.dropTarget(ctx, n); err != nil {
 			return err
 		}
 	}
@@ -696,7 +858,8 @@ type Entry struct {
 // List is every name, newest first.
 func (s *Service) List(ctx context.Context) ([]Entry, error) {
 	rows, err := s.DB.Query(ctx, `SELECT n.name, n.claimed_from, n.claimed_at, n.renewed_at, n.released_at IS NOT NULL, n.suspended_at IS NOT NULL,
-		n.held, n.suspended_note, COALESCE((SELECT string_agg(address, ' ' ORDER BY family) FROM name_addresses a WHERE a.name = n.name), '')
+		n.held, n.suspended_note, COALESCE((SELECT string_agg(address, ' ' ORDER BY family) FROM name_addresses a WHERE a.name = n.name),
+			(SELECT target FROM name_targets t WHERE t.name = n.name), '')
 		FROM names n ORDER BY n.claimed_at DESC`)
 	if err != nil {
 		return nil, err

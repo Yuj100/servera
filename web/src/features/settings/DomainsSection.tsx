@@ -48,7 +48,7 @@ export function DomainsSection() {
   return (
     <>
       <Group>
-        <PublishRow />
+        <PublishRow name={d.free ? d.panel : undefined} />
         {/* A private installation has names too, but they lead nowhere: they are no addresses yet. */}
         {!isPrivate && (
           <>

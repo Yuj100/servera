@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -26,11 +27,17 @@ type fakeCloudflare struct {
 	noTunnels bool
 	busy      int
 	ingress   map[string]string
+	// What publishing at the free name makes (ADR 0113), by path under the account, and the custom
+	// domains of the Pages project with their status. lacks: the permission a token is without.
+	things  map[string]string
+	domains map[string]string
+	lacks   string
+	log     []string
 }
 
 func newFakeCloudflare(records ...cfRecord) (*fakeCloudflare, *httptest.Server) {
 	f := &fakeCloudflare{zones: []cfZone{{ID: "z1", Name: "example.com"}, {ID: "z2", Name: "shop.example.co.uk"}}, records: map[string]cfRecord{},
-		tunnels: map[string]cfTunnel{}, ingress: map[string]string{}}
+		tunnels: map[string]cfTunnel{}, ingress: map[string]string{}, things: map[string]string{}, domains: map[string]string{}}
 	for i := range f.zones {
 		f.zones[i].Account.ID = "acc1"
 	}
@@ -58,6 +65,14 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/") // zones[/z1/dns_records[/id]]
+	if len(parts) == 1 && parts[0] == "accounts" {
+		ok([]cfAccount{{ID: "acc1", Name: "Home"}})
+		return
+	}
+	if parts[0] == "accounts" && len(parts) > 2 && parts[2] != "cfd_tunnel" {
+		f.freeAPI(w, r, strings.Join(parts[2:], "/"), ok)
+		return
+	}
 	if parts[0] == "accounts" {
 		f.tunnelAPI(w, r, parts, ok, fail)
 		return
@@ -315,6 +330,96 @@ func mustRecords(t *testing.T, c *cfClient, name string) []cfRecord {
 		t.Fatal(err)
 	}
 	return rs
+}
+
+// freeAPI is the VPC services, Workers and Pages projects of accounts/acc1. A project with custom
+// domains, or a service a Worker is bound to, is not deleted.
+func (f *fakeCloudflare) freeAPI(w http.ResponseWriter, r *http.Request, path string, ok func(any)) {
+	refuse := func(status, code int, msg string) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "errors": []any{map[string]any{"code": code, "message": msg}}})
+	}
+	if f.lacks != "" && strings.HasPrefix(path, f.lacks) {
+		refuse(http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	raw, _ := io.ReadAll(r.Body)
+	if r.Method != http.MethodGet {
+		f.log = append(f.log, r.Method+" "+path)
+	}
+	var in map[string]any
+	_ = json.Unmarshal(raw, &in)
+	last := path[strings.LastIndex(path, "/")+1:]
+	project := func(name string) cfPagesProject {
+		return cfPagesProject{Name: name, Subdomain: name + ".pages.dev"}
+	}
+	_, there := f.things[strings.TrimSuffix(path, "/settings")]
+	switch collection := path == "connectivity/directory/services" || path == "workers/scripts" || path == "pages/projects"; {
+	case path == "connectivity/directory/services" && r.Method == http.MethodGet:
+		out := []cfService{}
+		for at, body := range f.things {
+			if strings.HasPrefix(at, path) {
+				var v struct {
+					Name string `json:"name"`
+				}
+				_ = json.Unmarshal([]byte(body), &v)
+				out = append(out, cfService{ID: strings.TrimPrefix(at, path+"/"), Name: v.Name})
+			}
+		}
+		ok(out)
+	case path == "connectivity/directory/services":
+		f.next++
+		id := fmt.Sprintf("vpc%d", f.next)
+		f.things[path+"/"+id] = string(raw)
+		ok(cfService{ID: id})
+	case collection && r.Method == http.MethodGet:
+		ok([]any{})
+	case path == "pages/projects":
+		name := fmt.Sprint(in["name"])
+		f.things[path+"/"+name] = string(raw)
+		ok(project(name))
+	case strings.HasPrefix(path, "pages/projects/") && strings.Contains(path, "/domains"):
+		at, _, _ := strings.Cut(path, "/domains")
+		if _, there := f.things[at]; !there {
+			refuse(http.StatusNotFound, 8000007, "Project not found.")
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			out := []map[string]string{}
+			for h, st := range f.domains {
+				out = append(out, map[string]string{"name": h, "status": st})
+			}
+			ok(out)
+		case http.MethodPost:
+			h := fmt.Sprint(in["name"])
+			f.domains[h] = "initializing"
+			ok(map[string]string{"name": h, "status": "initializing"})
+		case http.MethodPatch:
+			ok(nil)
+		case http.MethodDelete:
+			delete(f.domains, last)
+			ok(nil)
+		}
+	case strings.HasSuffix(path, "/deployments"):
+		f.things[path] = string(raw)
+		ok(nil)
+	case r.Method == http.MethodPut:
+		f.things[path] = string(raw)
+		ok(nil)
+	case !there:
+		refuse(http.StatusNotFound, 10007, "Not found.")
+	case r.Method == http.MethodDelete && strings.HasPrefix(path, "pages/") && len(f.domains) > 0:
+		refuse(http.StatusBadRequest, 8000028, "Your project has custom domains.")
+	case r.Method == http.MethodDelete:
+		delete(f.things, path)
+		delete(f.things, path+"/deployments")
+		ok(nil)
+	case strings.HasPrefix(path, "pages/"):
+		ok(project(last))
+	default:
+		ok(nil)
+	}
 }
 
 // tunnelAPI is accounts/acc1/cfd_tunnel[/id[/token|/configurations]].

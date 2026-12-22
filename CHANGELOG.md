@@ -18,9 +18,10 @@ How to write an entry:
 ### Added
 
 - **Publish what runs on your own computer.** A private installation (**Use This Mac** in Servera for Mac)
-  has a **Publish…** button in Settings → Domains and at every app's addresses. Connect Cloudflare, choose
-  a domain of yours, and the dashboard and all apps are open at it, behind any router. Visitors come
-  through your own Cloudflare account, and nothing passes through ours. **Stop Publishing…** puts
+  has a **Publish…** button in Settings → Domains and at every app's addresses. It opens the dashboard and
+  all apps to everyone at the free name you have, such as `k7f3q.servera.run`: no domain, no server and
+  nothing to open on your router, only a free Cloudflare account. A domain of yours at Cloudflare works
+  too. Visitors come through your own account, and nothing passes through ours. **Stop Publishing…** puts
   everything back. ([guide](docs/guides/your-own-computer.md#publish-it))
 - **Immich template.** A photo and video library with backup from your phone, albums, sharing,
   faces, places and smart search, in one step: Immich with its machine learning service on
@@ -37,8 +38,8 @@ How to write an entry:
 
 ### Changed
 
-- **A private installation no longer shows its `servera.run` name.** It leads nowhere from a computer at
-  home, and looked as if it did. You see the address that opens on this computer.
+- **A private installation says what its `servera.run` name is.** It looked like an address that is open
+  already. You see the address that opens on this computer, and which one opens when you publish.
 
 ### Fixed
 

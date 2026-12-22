@@ -31,6 +31,9 @@ type doorSetting struct {
 	// made private again; Renamed, the domains that were renamed with them.
 	Private *domainPair `json:"private,omitempty"`
 	Renamed []uuid.UUID `json:"renamed,omitempty"`
+	// Free: published at the free name, through Account at Cloudflare (freedoor.go).
+	Free    bool   `json:"free,omitempty"`
+	Account string `json:"account,omitempty"`
 	// What is still to follow a door that was opened or closed (settleDoor): the services that hold
 	// the old addresses, and the tunnel left at Cloudflare.
 	Redeploy bool `json:"redeploy,omitempty"`
@@ -88,6 +91,26 @@ func (s *Server) privateNames() *domainPair {
 // private: nothing is published, every address opens on the server itself only.
 func (s *Server) private() bool { return s.door() == doorNone }
 
+// localToo: every address opens on the server itself as well, under .localhost. It goes on when the
+// installation is published from there: a page open on that computer stays, and works without internet.
+func (s *Server) localToo() bool { return s.private() || s.privateNames() != nil }
+
+// localPanels are the dashboard's names on that computer: the present one's, and the one it had
+// before it was published under another domain.
+func (s *Server) localPanels() []string {
+	n, out := s.names(), []string{}
+	if !s.localToo() || n.Panel == "" {
+		return out
+	}
+	out = append(out, n.localHost(n.Panel))
+	if p := s.privateNames(); p != nil && p.Panel != "" {
+		if h := (domainNames{Panel: p.Panel, Base: p.Base}).localHost(p.Panel); h != out[0] {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // errPrivate is why something that needs visitors from outside is refused, what being its subject.
 func errPrivate(what string) string {
 	return "this installation is private, on this computer only: " + what + " once it is published"
@@ -138,11 +161,11 @@ func (n domainNames) hostOfLocal(local string) string {
 	return host
 }
 
-// domainServed is the domain a request's host is served by, under its own name or, while private,
-// its local one.
+// domainServed is the domain a request's host is served by, under its own name or its
+// local one.
 func (s *Server) domainServed(ctx context.Context, host string) (Domain, error) {
 	d, err := s.store.DomainByHost(ctx, host)
-	if errors.Is(err, ErrNotFound) && s.private() {
+	if errors.Is(err, ErrNotFound) && s.localToo() {
 		return s.store.DomainByHost(ctx, s.names().hostOfLocal(host))
 	}
 	return d, err
@@ -170,7 +193,7 @@ func withLocalRoutes(routes []protocol.Route, names domainNames) []protocol.Rout
 // used, which goes on working once it is published; a Host that is not the computer's own is never
 // believed.
 func (s *Server) requestURL(r *http.Request) string {
-	if (s.private() || s.privateNames() != nil) && localRequestHost(r.Host) {
+	if s.localToo() && localRequestHost(r.Host) {
 		return "http://" + r.Host
 	}
 	return s.publicURL()

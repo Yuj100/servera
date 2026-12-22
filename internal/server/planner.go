@@ -721,7 +721,7 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			if names.own(dom.Hostname) || (s.storageEnabled() && names.reserved(dom.Hostname)) {
 				continue // Servera's own hosts never go to a service (the API refuses them too)
 			}
-			if s.private() && strings.HasSuffix(dom.Hostname, ".localhost") {
+			if s.localToo() && strings.HasSuffix(dom.Hostname, ".localhost") {
 				continue // an imported one: those names are the twins of the others (withLocalRoutes)
 			}
 			route := protocol.Route{Host: dom.Hostname, Upstreams: ups, TLS: s.routeTLS(dom.Hostname),
@@ -770,13 +770,18 @@ func (s *Server) desiredStateWithSnapshot(ctx context.Context, nodeID uuid.UUID,
 			}
 		}
 	}
-	if s.private() {
+	if s.localToo() {
 		ds.Routes = withLocalRoutes(ds.Routes, names)
-		if s.storageEnabled() {
-			// No name of the installation resolves anywhere yet: apps reach their buckets at the edge
-			// inside their own networks.
-			ds.EdgeAliases = []string{s.storageHost()}
+		for _, h := range s.localPanels() {
+			if s.cfg.PanelUpstream != "" && s.isControlPlaneNode(ctx, nodeID) && !slices.ContainsFunc(ds.Routes, func(r protocol.Route) bool { return r.Host == h }) {
+				ds.Routes = append(ds.Routes, protocol.Route{Host: h, Upstreams: []string{s.cfg.PanelUpstream}, TLS: "none"})
+			}
 		}
+	}
+	if s.private() && s.storageEnabled() {
+		// No name of the installation resolves anywhere yet: apps reach their buckets at the edge
+		// inside their own networks.
+		ds.EdgeAliases = []string{s.storageHost()}
 	}
 
 	// Mesh.

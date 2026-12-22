@@ -111,12 +111,17 @@ func (c *cfClient) do(ctx context.Context, method, path string, body, out any) e
 		}
 		rd = bytes.NewReader(raw)
 	}
+	return c.send(ctx, method, path, "application/json", rd, out)
+}
+
+// send is one call with a body of any kind.
+func (c *cfClient) send(ctx context.Context, method, path, kind string, rd io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rd)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", kind)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		var ue *url.Error

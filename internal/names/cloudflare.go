@@ -21,9 +21,9 @@ type DNS interface {
 	Delete(ctx context.Context, id string) error
 }
 
-// Record is one DNS record: A or AAAA for a name and its wildcard, TXT for a certificate challenge.
+// Record is one DNS record: A, AAAA or CNAME for a name and its wildcard, TXT for a certificate challenge.
 type Record struct {
-	Type    string // A, AAAA or TXT
+	Type    string // A, AAAA, CNAME or TXT
 	Name    string // fully qualified, without the trailing dot
 	Content string
 }
@@ -75,7 +75,7 @@ type cfRecord struct {
 
 func toCF(rec Record) cfRecord {
 	r := cfRecord{Type: rec.Type, Name: rec.Name, Content: rec.Content, TTL: 60, Comment: "servera-names"}
-	if rec.Type == "A" || rec.Type == "AAAA" {
+	if rec.Type != "TXT" {
 		no := false
 		r.Proxied = &no
 	}

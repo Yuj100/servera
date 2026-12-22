@@ -86,6 +86,9 @@ reason (`vercel.app`, `up.railway.app`, `netlify.app`, `github.io`).
 
 - Cloudflare's free plan allows 200 records in this zone: about a hundred installations. The Pro plan
   (3,500) is the next step, then the delegated zone.
+- `*.servera.run` itself leads to `127.0.0.1`, for a minute at a time (added 2026-12-22): a name that does
+  not exist is remembered as missing for half an hour, by whoever tried it before it was claimed or
+  published. An installation's own records take precedence.
 - The edge image gains a DNS provider module (acme-dns), which also lets custom wildcard domains
   (ADR 0061) get one certificate instead of one per name.
 - Moving an installation to its own domain (Settings) is required before this ships: a free name

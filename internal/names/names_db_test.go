@@ -337,3 +337,107 @@ func TestHeldName(t *testing.T) {
 		t.Errorf("records of one claimed name: %v", z)
 	}
 }
+
+// Every other name leads back to the computer that asks: one that does not exist would be remembered as
+// such for longer than it takes to publish it. Made once, over restarts too.
+func TestEnsureRest(t *testing.T) {
+	s, dns, _ := newTestService(t)
+	dns.fail = true
+	if err := s.EnsureRest(t.Context()); err == nil {
+		t.Error("a record that was not made counts as made")
+	}
+	dns.fail = false
+	for range 2 {
+		if err := s.EnsureRest(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if z := dns.zone(); len(z) != 1 || z[0] != "A *."+s.Zone+" 127.0.0.1" {
+		t.Errorf("zone: %v", z)
+	}
+}
+
+// A held name its owner publishes leads to their Pages project, never to an address, and nowhere once
+// it is private again (ADR 0113).
+func TestPublishedName(t *testing.T) {
+	s, dns, now := newTestService(t)
+	ctx := t.Context()
+	_, c := call(t, s, "/v1/hold", "203.0.113.7", [2]string{}, nil)
+	auth, fqdn := [2]string{c["name"], c["key"]}, c["fqdn"]
+	to := func(target string) map[string]string { return map[string]string{"target": target} }
+	for _, bad := range []string{"", "203.0.113.9", "shop.example.com", "a.b.pages.dev", "pages.dev", "x.pages.dev.example.com", "-x.pages.dev"} {
+		if code, _ := call(t, s, "/v1/publish", "203.0.113.7", auth, to(bad)); code != http.StatusBadRequest {
+			t.Errorf("target %q: %d", bad, code)
+		}
+	}
+	if code, _ := call(t, s, "/v1/publish", "203.0.113.7", [2]string{c["name"], "other"}, to("a.pages.dev")); code != http.StatusUnauthorized {
+		t.Errorf("with another key: %d", code)
+	}
+	is := func(when, target string) {
+		t.Helper()
+		want := ""
+		if target != "" {
+			want = "CNAME *." + fqdn + " " + target + "|CNAME " + fqdn + " " + target
+		}
+		if got := strings.Join(dns.zone(), "|"); got != want {
+			t.Errorf("%s: %s, want %s", when, got, want)
+		}
+	}
+	for _, target := range []string{"servera-one.pages.dev", "servera-one.pages.dev", "servera-two.pages.dev"} {
+		if code, out := call(t, s, "/v1/publish", "203.0.113.7", auth, to(target)); code != http.StatusOK || out["fqdn"] != fqdn {
+			t.Fatalf("publish: %d %v", code, out)
+		}
+		is("published", target)
+	}
+	if code, out := call(t, s, "/v1/renew", "203.0.113.7", auth, nil); code != http.StatusOK || out["address"] != "" {
+		t.Errorf("renew: %d %v", code, out)
+	}
+	is("renewed", "servera-two.pages.dev")
+
+	// A computer that is off for a month: the records go, the name stays its own.
+	*now = now.Add(31 * 24 * time.Hour)
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	is("after a month off", "")
+	if code, _ := call(t, s, "/v1/publish", "203.0.113.7", auth, to("servera-two.pages.dev")); code != http.StatusOK {
+		t.Errorf("back again: %d", code)
+	}
+	is("back again", "servera-two.pages.dev")
+	for range 2 {
+		if code, out := call(t, s, "/v1/unpublish", "203.0.113.7", auth, nil); code != http.StatusOK {
+			t.Errorf("unpublish: %d %v", code, out)
+		}
+		is("private again", "")
+	}
+
+	// A half made one leaves nothing; a suspended one loses its records.
+	dns.fail = true
+	if code, _ := call(t, s, "/v1/publish", "203.0.113.7", auth, to("servera-two.pages.dev")); code != http.StatusInternalServerError {
+		t.Errorf("Cloudflare down: %d", code)
+	}
+	dns.fail = false
+	is("Cloudflare down", "")
+	call(t, s, "/v1/publish", "203.0.113.7", auth, to("servera-two.pages.dev"))
+	if err := s.Suspend(ctx, c["name"], "abuse"); err != nil {
+		t.Fatal(err)
+	}
+	is("suspended", "")
+
+	// A server's own name has an address, and both cannot be.
+	_, c = call(t, s, "/v1/claim", "203.0.113.8", [2]string{}, nil)
+	if code, _ := call(t, s, "/v1/publish", "203.0.113.8", [2]string{c["name"], c["key"]}, to("a.pages.dev")); code != http.StatusConflict {
+		t.Errorf("a claimed name: %d", code)
+	}
+	for i := range PublishedNamesPerAddress + 1 {
+		_, c = call(t, s, "/v1/hold", "203.0.113.9", [2]string{}, nil)
+		*now = now.Add(2 * time.Hour) // under the day's limit of new names
+		want := http.StatusOK
+		if i == PublishedNamesPerAddress {
+			want = http.StatusTooManyRequests
+		}
+		if code, out := call(t, s, "/v1/publish", "203.0.113.9", [2]string{c["name"], c["key"]}, to("a.pages.dev")); code != want {
+			t.Errorf("name %d from one address: %d %v", i, code, out)
+		}
+	}
+}

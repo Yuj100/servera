@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -183,9 +184,21 @@ func (s *Server) kickFreeName() {
 
 var errNameGone = errors.New("the name is no longer held")
 
-// namesCall sends the name and its key to the names service over network (tcp4, tcp6 or tcp):
-// the service points the name at the address the call comes from.
 func (s *Server) namesCall(ctx context.Context, network, path string, out any) error {
+	return s.namesSend(ctx, network, path, nil, out)
+}
+
+// namesSend sends the name and its key to the names service over network (tcp4, tcp6 or tcp):
+// the service points the name at the address the call comes from.
+func (s *Server) namesSend(ctx context.Context, network, path string, in, out any) error {
+	var send io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		send = bytes.NewReader(b)
+	}
 	label, _, _ := strings.Cut(strings.ToLower(s.cfg.FreeName), ".")
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
@@ -194,7 +207,7 @@ func (s *Server) namesCall(ctx context.Context, network, path string, out any) e
 			return dialer.DialContext(ctx, network, addr)
 		},
 	}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(s.cfg.NamesURL, "/")+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(s.cfg.NamesURL, "/")+path, send)
 	if err != nil {
 		return err
 	}
@@ -208,6 +221,9 @@ func (s *Server) namesCall(ctx context.Context, network, path string, out any) e
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode == http.StatusGone {
 		return errNameGone
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("the names service at %s is older than this Servera and cannot do this yet", s.cfg.NamesURL)
 	}
 	if resp.StatusCode != http.StatusOK {
 		var e struct {

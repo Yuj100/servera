@@ -1,6 +1,6 @@
 # 0097. The public door: publishing from a computer at home
 
-- **Status:** Accepted; the door `none` is built ([ADR 0099](0099-a-private-installation-on-your-mac.md)); the Cloudflare path is proven by experiment, not built yet
+- **Status:** Accepted; the door `none` is built ([ADR 0099](0099-a-private-installation-on-your-mac.md)); the Cloudflare path is built ([ADR 0113](0113-publishing-a-private-installation.md), which changes how the names service and the edge trust it); the direct path is not
 - **Date:** 2026-12-21
 - **Refines:** [0085 Servers without a public address](0085-servers-without-a-public-address.md), [0086 An installation with no public server](0086-an-installation-with-no-public-server.md), [0094 A free name for every installation](0094-a-free-name-for-every-installation.md)
 
@@ -61,9 +61,9 @@ another network, through `<name>.servera.run` and `<app>.<name>.servera.run`:
 | Python's `urllib` | 403 from Cloudflare's Browser Integrity Check, which Pages does not turn off |
 | A new address's certificate | Under two minutes, from Google Trust Services, so not out of `servera.run`'s Let's Encrypt limit |
 
-Still to prove before it is built: the same with the Pages project in an account other than the one
-that holds `servera.run` (live examples of this exist elsewhere); the consent with a public OAuth
-client; what a free account's first 48 hours allow.
+On 2026-12-22 the same worked with everything in a new, free account that does not hold `servera.run`:
+a 30 MB upload in 5 s, a new address after 65 and 151 seconds. Still to prove: the consent with a public
+OAuth client (until then the owner makes a token in Cloudflare's own form).
 
 Workers VPC is in beta and free while it is, and Cloudflare is folding Pages into Workers, so both
 sit behind one interface in the code. Cloudflare's terms do not forbid this use in so many words;

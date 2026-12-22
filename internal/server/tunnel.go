@@ -27,12 +27,16 @@ type tunnelState struct {
 	AccountID string `json:"accountId"`
 	TunnelID  string `json:"tunnelId"`
 	Token     string `json:"token"` // the connector's
+	// Free is what else stands in the account when the installation is published at its free name.
+	Free *freeDoorState `json:"free,omitempty"`
 }
 
 // tunnelHost is how one hostname stands with the tunnel.
 type tunnelHost struct {
 	Routed  bool
 	Problem string
+	// Pending says what it waits for: nothing is wrong, it is not there yet.
+	Pending string
 }
 
 // tunnelKeeper is the reconciler's memory between runs.
@@ -42,6 +46,8 @@ type tunnelKeeper struct {
 	problem    string // why the tunnel itself is not up, if it is not
 	configured string // the tunnel id whose configuration was last written
 	token      string // the connector token last sent to the agent
+	target     string // the Pages project the free name leads to (freedoor.go)
+	free       freeDoorKeeper
 	kick       chan struct{}
 }
 
@@ -100,6 +106,9 @@ func (s *Server) runTunnel(ctx context.Context) {
 }
 
 func (s *Server) reconcileTunnel(ctx context.Context) error {
+	if s.freeDoor() {
+		return s.reconcileFree(ctx)
+	}
 	c, err := s.cloudflare(ctx)
 	if err != nil {
 		return err
@@ -136,23 +145,9 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 	target := st.TunnelID + ".cfargotunnel.com"
 
 	// Every hostname served: the dashboard and every domain, each in a zone of the tunnel's account.
-	hosts, err := s.store.DomainHostnames(ctx)
+	hosts, err := s.servedHosts(ctx)
 	if err != nil {
 		return err
-	}
-	// The dashboard's names: current, being proven, and still served after a move (ADR 0095).
-	n := s.names()
-	for _, h := range []string{n.Panel, n.StagedPanel, n.CheckHost, n.PrevPanel} {
-		if h != "" {
-			hosts = append(hosts, h)
-		}
-	}
-	if s.storageEnabled() {
-		for _, b := range []string{n.Base, n.PrevBase} { // the buckets' endpoint, as the edge serves it
-			if b != "" {
-				hosts = append(hosts, "s3."+b)
-			}
-		}
 	}
 	status := map[string]tunnelHost{}
 	byZone := map[string][]string{}
@@ -183,7 +178,35 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 			}
 		}
 	}
+	s.tunnelSettled(ctx, st, status)
+	return nil
+}
 
+// servedHosts are the hostnames the installation answers at.
+func (s *Server) servedHosts(ctx context.Context) ([]string, error) {
+	hosts, err := s.store.DomainHostnames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The dashboard's names: current, being proven, and still served after a move (ADR 0095).
+	n := s.names()
+	for _, h := range []string{n.Panel, n.StagedPanel, n.CheckHost, n.PrevPanel} {
+		if h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	if s.storageEnabled() {
+		for _, b := range []string{n.Base, n.PrevBase} { // the buckets' endpoint, as the edge serves it
+			if b != "" {
+				hosts = append(hosts, "s3."+b)
+			}
+		}
+	}
+	return hosts, nil
+}
+
+// tunnelSettled keeps how each host stands after a turn, and has the connector run with its token.
+func (s *Server) tunnelSettled(ctx context.Context, st tunnelState, status map[string]tunnelHost) {
 	s.tunnel.mu.Lock()
 	var routedNow []string
 	for h, st := range status {
@@ -207,7 +230,6 @@ func (s *Server) reconcileTunnel(ctx context.Context) error {
 			}()
 		}
 	}
-	return nil
 }
 
 // ensureTunnel finds or creates the installation's tunnel and writes its configuration.

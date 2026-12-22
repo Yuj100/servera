@@ -545,7 +545,7 @@ export const api = {
       body: { confirmName } satisfies Schemas['PromoteStandbyRequest'],
     }),
   publishState: () => request<PublishState>('GET', '/settings/publish'),
-  publish: (domain: string) => request<PublishState>('POST', '/settings/publish', { body: { domain } satisfies Schemas['PublishRequest'] }),
+  publish: (domain: string, account?: string) => request<PublishState>('POST', '/settings/publish', { body: { domain, account } satisfies Schemas['PublishRequest'] }),
   unpublish: () => request<PublishState>('POST', '/settings/publish/stop'),
   cloudflare: () => request<CloudflareStatus>('GET', '/settings/cloudflare'),
   domainsSettings: () => request<DomainsState>('GET', '/settings/domains'),

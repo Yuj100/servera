@@ -132,11 +132,19 @@ func (s *Server) putCloudflare(w http.ResponseWriter, r *http.Request) {
 	}
 	c := &cfClient{base: s.cfg.CloudflareAPI, token: in.Token, http: s.outbound}
 	zs, err := c.zones(r.Context())
+	// No domain is needed to publish at the free name, only an account.
+	account := false
+	if len(zs) == 0 && s.freeName() != "" && (s.private() || s.freeDoor()) {
+		as, aerr := c.accounts(r.Context())
+		if account = aerr == nil && len(as) > 0; account {
+			err = nil
+		}
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Cloudflare did not accept the token: "+strings.TrimPrefix(err.Error(), "Cloudflare: "))
 		return
 	}
-	if len(zs) == 0 {
+	if len(zs) == 0 && !account {
 		writeError(w, http.StatusBadRequest, "the token works but cannot see any domain: give it Zone → Zone → Read and Zone → DNS → Edit for your domains")
 		return
 	}

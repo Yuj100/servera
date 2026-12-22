@@ -2270,10 +2270,10 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "invalid hostname")
 		return
 	}
-	// While private every domain has a name of its own under .localhost, the dashboard and the storage
+	// Every domain has a name of its own under .localhost then, the dashboard and the storage
 	// gateway too: one chosen here could take theirs, and with it a session or an upload (ADR 0099).
-	if s.private() && strings.HasSuffix(host, ".localhost") {
-		writeError(w, http.StatusUnprocessableEntity, "names under .localhost are given by Servera while this installation is private")
+	if s.localToo() && strings.HasSuffix(host, ".localhost") {
+		writeError(w, http.StatusUnprocessableEntity, "names under .localhost are given by Servera in this installation")
 		return
 	}
 	if n := s.names(); host == n.Panel || (host != "" && (host == n.PrevPanel || host == n.StagedPanel || host == n.CheckHost)) {

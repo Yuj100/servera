@@ -172,7 +172,7 @@ func (s *Server) edgeCheck(w http.ResponseWriter, r *http.Request) {
 	// Not signed in for this host: to the dashboard, which sends the visitor back. A request that
 	// is not a page (an API call, a POST) is refused instead: a redirect would only confuse it.
 	dashboard := s.publicURL()
-	if s.private() { // the dashboard's local name, at the same edge
+	if local := s.private() || s.localToo() && strings.HasSuffix(host, ".localhost"); local { // the dashboard's local name, at the same edge
 		dashboard = "http://" + s.names().localHost(s.panelDomain()) + port
 	}
 	signin := dashboard + "/api/edge/signin?" + url.Values{"host": {host}, "path": {uri}}.Encode()
@@ -208,10 +208,11 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scheme, port := "https://", ""
-	if s.private() || s.outsideTLS(host) == "none" {
+	local := s.private() || s.localToo() && strings.HasSuffix(host, ".localhost")
+	if local || s.outsideTLS(host) == "none" {
 		scheme = "http://"
 	}
-	if s.private() { // the computer's edge is on a port of its own, which this request came through
+	if local { // the computer's edge is on a port of its own, which this request came through
 		if _, p, err := net.SplitHostPort(r.Host); err == nil {
 			port = ":" + p
 		}

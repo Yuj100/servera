@@ -49,14 +49,15 @@ type passkeySite struct {
 
 // passkeySite is the dashboard's own address, never what a request says it is. Under localhost the
 // installation does not know its port, which the computer around its virtual machine gives and changes,
-// and a private one (ADR 0099) has two names: there the request says which name and port it came to.
+// and one on somebody's computer (ADR 0099) has names of its own there: then the request says which name
+// and port it came to. Those go on once it is published, or who has only a passkey made there is locked out.
 // Another name is not believed. Another port is, and gives nothing away: a browser sends the session
 // cookie of localhost to every port of it as well.
 func (s *Server) passkeySite(r *http.Request) passkeySite {
-	if own := passkeySiteOf(s.publicURL()); !s.private() && (s.cfg.PublicURL != "" || !underLocalhost(own.Host)) {
+	asked := passkeySiteOf("http://" + strings.ToLower(r.Host))
+	if own := passkeySiteOf(s.publicURL()); !s.private() && (s.cfg.PublicURL != "" || !underLocalhost(own.Host)) && !(s.localToo() && underLocalhost(asked.Host)) {
 		return own
 	}
-	asked := passkeySiteOf("http://" + strings.ToLower(r.Host))
 	if !slices.Contains(s.passkeyHosts(), asked.Host) {
 		return passkeySite{}
 	}
@@ -65,10 +66,10 @@ func (s *Server) passkeySite(r *http.Request) passkeySite {
 
 // passkeyHosts are the names whose passkeys work now, for what is asked without a browser there.
 func (s *Server) passkeyHosts() []string {
-	if s.private() {
-		hosts := []string{"localhost"}
-		if n := s.names(); n.Panel != "" {
-			hosts = append(hosts, n.localHost(n.Panel))
+	if s.localToo() {
+		hosts := append([]string{"localhost"}, s.localPanels()...)
+		if site := passkeySiteOf(s.publicURL()); !s.private() && site.Host != "" {
+			hosts = append(hosts, site.Host)
 		}
 		return hosts
 	}

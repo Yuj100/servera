@@ -28,8 +28,11 @@ describe('advice', () => {
       'Make this DNS record in Cloudflare, set to DNS only (grey cloud) until it is live. Servera looks for it by itself.',
     )
   })
+  it('says why a lookup failed without the resolver’s addresses', () => {
+    const detail = 'The DNS lookup failed: lookup www.acme.dev on 1.1.1.1:53: read udp 172.21.0.4:47632->1.1.1.1:53: i/o timeout'
+    expect(advice(domain('www.acme.dev', ['www'], 'error', { detail }))).toBe('The DNS lookup failed: i/o timeout. Servera asks again by itself.')
+  })
   it('leaves the rest to the server, which knows why', () => {
-    expect(advice(domain('www.acme.dev', ['www'], 'error'))).toBe('As the server says it.')
     expect(advice(domain('www.acme.dev', ['www'], 'live'))).toBe('As the server says it.')
     expect(advice(domain('shop.localhost', [], 'missing'))).toBe('As the server says it.')
   })

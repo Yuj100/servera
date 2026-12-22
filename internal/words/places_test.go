@@ -1,6 +1,7 @@
 package words
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -134,5 +135,47 @@ func TestMessagesLeadToPlacesThatExist(t *testing.T) {
 	})
 	if seen < 20 {
 		t.Errorf("only %d messages name a place: does the test still find them?", seen)
+	}
+}
+
+// What nobody is shown (the never list of words.json) is in no message, on no screen and in no guide.
+func TestNothingSaysAWordThatIsNeverShown(t *testing.T) {
+	var all struct {
+		Never map[string]string `json:"never"`
+	}
+	if err := json.Unmarshal([]byte(read(t, "internal/words/words.json")), &all); err != nil {
+		t.Fatal(err)
+	}
+	delete(all.Never, "about")
+	if len(all.Never) < 5 {
+		t.Fatalf("only %d words are never shown", len(all.Never))
+	}
+	// A path of the API, the name of a field or an event are not prose, nor is a guide's code.
+	code := regexp.MustCompile("`[^`]*`|json:\"[^\"]*\"|[a-z.]+\\.cutover[a-z.]*|\\S*/\\S*")
+	shown := regexp.MustCompile("[^\\[]'([^'\\n]+)'|\"([^\"\\n]+)\"|`([^`]+)`|>([^<>{}]+)<")
+	comments := regexp.MustCompile(`(?m)(?s:/\*.*?\*/)|^\s*//.*$`)
+	for word, instead := range all.Never {
+		loose := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(word) + `s?\b`)
+		exact := regexp.MustCompile(`\b` + regexp.QuoteMeta(word) + `s?\b`)
+		wrong := func(at, text string) { t.Errorf("%s: %q: it is %q", at, text, instead) }
+		goTexts(t, func(at, text string) {
+			if loose.MatchString(code.ReplaceAllString(text, "")) {
+				wrong(at, text)
+			}
+		})
+		files(t, "web/src", func(at, src string) {
+			for _, m := range shown.FindAllStringSubmatch(comments.ReplaceAllString(src, ""), -1) {
+				if text := m[1] + m[2] + m[3] + m[4]; exact.MatchString(text) {
+					wrong(at, text)
+				}
+			}
+		}, ".ts", ".tsx")
+		files(t, "docs/guides", func(at, src string) {
+			for _, line := range strings.Split(src, "\n") {
+				if loose.MatchString(code.ReplaceAllString(line, "")) {
+					wrong(at, line)
+				}
+			}
+		}, ".md")
 	}
 }

@@ -185,7 +185,7 @@ test('what is over says how', () => {
   expect(asideOf(deployment({ status: 'removed', statusDetail: 'promoted to be its database' }))).toBe('promoted to be its database')
   expect(asideOf(deployment({ status: 'crashed', statusDetail: 'out of memory', updatedAt: at(0) }), Date.parse(at(600)))).toBe('10 min ago')
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for unit tests' }))).toBe('Unit tests')
-  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for CI' }))).toBe('')
+  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')
 })
 
 test('its settings, and where today differs', () => {

@@ -200,7 +200,7 @@ export function asideOf(d: Deployment, now = Date.now()): string {
 }
 
 /** What it waits for, or how much of the data is there: "Unit tests and lint", "Copying the data to hel1-b: 72 MB of 118 MB". */
-export const waitsFor = (d: Deployment) => capital(d.statusDetail.replace(/^Waiting for (.*)$/, (_, names: string) => (names === 'CI' ? '' : listed(names.split(', ')))))
+export const waitsFor = (d: Deployment) => capital(d.statusDetail.replace(/^Waiting for (.*)$/, (_, names: string) => (/^(CI|Checks)$/.test(names) ? '' : listed(names.split(', ')))))
 
 // ---- how far it is ------------------------------------------------------------------------------
 

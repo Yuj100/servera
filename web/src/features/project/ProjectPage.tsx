@@ -9,12 +9,14 @@ import { stageStyle } from '@/lib/stage'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import type { ServiceTab } from '@/lib/places'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
-import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import { environmentAt, useCanvas, useProject } from '@/lib/queries'
 import { ServicePage } from '../service/ServicePage'
 import { VolumePage } from '../volume/VolumePage'
 import { Approach } from './Approach'
+import { Gone } from './Gone'
 import { MigrationPanel } from './MigrationPanel'
 import { ProjectCanvas } from './ProjectCanvas'
+import { useInstead } from './useInstead'
 import { WaitingChanges } from './WaitingChanges'
 
 export function ProjectPage() {
@@ -30,8 +32,7 @@ export function ProjectPage() {
   const { add } = useWindowActions()
 
   const environments = useMemo(() => project.data?.environments ?? [], [project.data])
-  const env =
-    environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
+  const env = environmentAt(environments, search.env)
   const canvas = useCanvas(projectId, env?.id)
   // It is asked for every few seconds, and asking forgets what went wrong: that stays until it answers.
   const [failed, setFailed] = useState<{ env?: string; error: Error }>()
@@ -41,6 +42,16 @@ export function ProjectPage() {
   const selected = services.find((s) => s.service.id === search.service)
   const volumeOwner = search.volume ? services.find((s) => s.volumes.some((v) => v.id === search.volume)) : undefined
   const volume = volumeOwner?.volumes.find((v) => v.id === search.volume)
+  // Something the address names and the map does not have. It may have been made a moment ago, so only a second answer proves it gone.
+  const wanted = search.volume ?? search.service
+  const missing = wanted && canvas.data && !(search.volume ? volume : selected) ? wanted : undefined
+  const [first, setFirst] = useState<{ missing: string; at: number }>()
+  if (first?.missing !== missing) setFirst(missing ? { missing, at: canvas.dataUpdatedAt } : undefined)
+  const gone = !!missing && first?.missing === missing && canvas.dataUpdatedAt > first.at
+  const { refetch: askAgain } = canvas
+  useEffect(() => {
+    if (missing) void askAgain()
+  }, [missing, askAgain])
 
   const envParam = search.env
   // Coming closer is a step in the browser's history, so Back returns to the map; a change of place is not.
@@ -66,7 +77,7 @@ export function ProjectPage() {
   // Escape steps back: from a service to its map, from the map to all projects.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return
-    if (openKey) back()
+    if (openKey || missing) back()
     else if (document.activeElement === document.body || stage.current?.contains(document.activeElement)) void navigate({ to: '/' })
   })
   useEffect(() => {
@@ -74,23 +85,22 @@ export function ProjectPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (project.isError && !project.data) {
-    return (
-      <PageError className="h-full" title="This project could not open" message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
-    )
-  }
+  const instead = useInstead(projectId, search.env)
+  if (instead) return instead
 
   return (
     <div className="absolute inset-0 overflow-hidden">
       <div ref={stage} className="absolute inset-0" style={stageStyle()} inert={!!openKey}>
-        {env && (
+        {env && !missing && (
           <div className="pointer-events-none absolute top-16 right-3 left-3 z-20 flex flex-col items-stretch sm:right-auto sm:left-4 sm:items-start">
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />
           </div>
         )}
         {problem ? (
           <PageError className="h-full" message={errorMessage(problem)} onRetry={() => canvas.refetch()} />
-        ) : !canvas.data || !env ? (
+        ) : gone ? (
+          <Gone what={search.volume ? 'volume' : 'service'} action="Open the Map" onAction={() => void navigate({ search: { env: envParam }, replace: true })} />
+        ) : !canvas.data || !env || missing ? (
           <MarkLoader label="Loading canvas" />
         ) : (
           <ProjectCanvas
@@ -145,7 +155,7 @@ export function ProjectPage() {
           services={services}
           service={selected}
           edited={!!idle && edited === idle}
-          hidden={!!volume || (!!selected && (!!search.terminal || !!search.deployment))}
+          hidden={!!missing || !!volume || (!!selected && (!!search.terminal || !!search.deployment))}
           onDeployed={selected && (selected.service.kind === 'bucket' ? undefined : () => set({ tab: 'deployments' }))}
         />
       )}

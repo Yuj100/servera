@@ -49,8 +49,9 @@ function NewEnvironmentForm({
   const create = useMutation({
     mutationFn: () => api.createEnvironment(projectId, { name: name.trim(), from: from || undefined }),
     meta: { silent: true },
-    onSuccess: (env) => {
-      void qc.invalidateQueries({ queryKey: keys.project(projectId) })
+    onSuccess: async (env) => {
+      // Its page asks the project whether it is there.
+      await qc.invalidateQueries({ queryKey: keys.project(projectId) })
       onDone()
       onCreated(env.id)
     },

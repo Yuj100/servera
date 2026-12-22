@@ -1608,8 +1608,7 @@ func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) 
 	return err
 }
 
-// DomainsToCheck returns the domains whose check is due: never checked, or not in the last ten
-// minutes, a working one too, so a DNS move or a lapsed certificate is noticed (ADR 0101).
+// DomainsToCheck returns the domains whose check is due: never checked, or ten minutes ago.
 func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	// A new domain that points here waits only for its certificate, which usually comes within a
 	// minute: it is looked at every minute in its first hour, so it shows as live soon after.
@@ -1810,10 +1809,13 @@ func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[u
 	return out, err
 }
 
-// LatestDeployments returns the newest deployment per service in an environment.
+// LatestDeployments returns one deployment per service in an environment: the one that serves, else the
+// one on its way, else the one that ended last.
 func (s *Store) LatestDeployments(ctx context.Context, envID uuid.UUID) ([]Deployment, error) {
+	// That one is not always the newest: a service can be stopped after its newest deployment failed.
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
-		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, created_at DESC`, envID)
+		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, (status = ANY($2)) DESC,
+			coalesce(finished_at, created_at) DESC, created_at DESC`, envID, shownAsDeployingStatuses())
 	if err != nil {
 		return nil, err
 	}

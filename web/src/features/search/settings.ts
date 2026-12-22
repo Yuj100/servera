@@ -217,7 +217,7 @@ export const SERVICE: ServiceSetting[] = [
 
 /** What else the places of a service or volume are called; their names come from lib/places.ts. */
 export const PLACE_WORDS: Record<ServiceTab, string> = {
-  overview: 'metrics status usage cpu memory requests address connection string objects upload download browse',
+  overview: 'metrics status usage cpu memory requests address connection string',
   code: 'files editor function source',
   data: 'tables rows query sql browse keys collections',
   deployments: 'history builds releases rollback roll back previous version',

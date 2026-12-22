@@ -261,9 +261,10 @@ MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$MYSQLDUMP" -h 127.0.0.1 -u root --single-tran
 `
 
 // mysqlStripGTID drops the GTID set older MySQL backups carry (taken with GTIDs on), which a server
-// that has executed those transactions refuses; nothing else in a dump is changed. A set of several
-// servers spans lines (",\n"), so the statement is skipped up to its semicolon.
-const mysqlStripGTID = `awk '/^SET @@GLOBAL.GTID_PURGED=/ { skip = 1 } skip { if (/;$/) skip = 0; next } { print }'`
+// that has executed those transactions refuses, and the line that would keep the restore out of the
+// binary log, where point-in-time recovery has to find it; nothing else in a dump is changed. A set of
+// several servers spans lines (",\n"), so the statement is skipped up to its semicolon.
+const mysqlStripGTID = `awk '/^SET @@SESSION.SQL_LOG_BIN= *0;$/ { next } /^SET @@GLOBAL.GTID_PURGED=/ { skip = 1 } skip { if (/;$/) skip = 0; next } { print }'`
 
 // mysqlTools finds the client tools of the image, MySQL's or MariaDB's (MariaDB 11 and later ship
 // no mysql* names), as $MYSQL, $MYSQLDUMP and $MYSQLADMIN. The agent is told the engine, which the
@@ -614,6 +615,8 @@ counts "$src" "$tgt"; rm -f "$src" "$tgt"
 // then are the target's own databases dropped and the dump loaded. The connection must be
 // encrypted (MySQL always offers TLS; MariaDB does from 11.4). Accounts are not copied: they are
 // listed as warnings (the root password is the service's own variable, which the import keeps).
+// The load stays out of the binary log, which would hold all of the data a second time: the server
+// starts point-in-time recovery anew after it. "loading" tells it that the database is touched.
 // Then the rows of every table are counted on both sides.
 const mysqlImportScript = `set -e -o pipefail
 ` + mysqlTools + `
@@ -623,13 +626,14 @@ src() { local bin=$1; shift; MYSQL_PWD="$SOURCE_PASSWORD" "$bin" "${conn[@]}" "$
 tgt() { local bin=$1; shift; MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$bin" --protocol=TCP -h 127.0.0.1 -u root "$@"; }
 system="'mysql','sys','information_schema','performance_schema'"
 cipher=$(src "$MYSQL" -N -B -e "SHOW SESSION STATUS LIKE 'Ssl_cipher'" | cut -f2)
-if [ -z "$cipher" ]; then echo "the source offers no encrypted connection (MariaDB before 11.4 needs TLS set up); nothing was copied" >&2; exit 1; fi
+if [ -z "$cipher" ]; then echo "the source offers no encrypted connection (MariaDB before 11.4 needs TLS set up)" >&2; exit 1; fi
 list=$(src "$MYSQL" -N -B -r -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ($system) ORDER BY 1")
 if [ -z "$list" ]; then echo "the source has no databases to copy" >&2; exit 1; fi
 mapfile -t dbs <<<"$list"
 dump=$(mktemp); trap 'rm -f "$dump"' EXIT
 src "$MYSQLDUMP" --single-transaction --routines --triggers --events --hex-blob --max-allowed-packet=1G "${gtid[@]}" --databases "${dbs[@]}" | gzip -1 >"$dump"
 drops=$(tgt "$MYSQL" -N -B -r -e "SELECT CONCAT('DROP DATABASE ', CHAR(96), REPLACE(schema_name, CHAR(96), CONCAT(CHAR(96), CHAR(96))), CHAR(96), ';') FROM information_schema.schemata WHERE schema_name NOT IN ($system)")
+echo loading
 { echo "SET SESSION sql_log_bin = 0;"; printf '%s\n' "$drops"; gunzip -c "$dump"; } | tgt "$MYSQL" --max-allowed-packet=1G
 users=$(src "$MYSQL" -N -B -r -e "SELECT GROUP_CONCAT(CONCAT(user, '@', host) ORDER BY user SEPARATOR ', ') FROM mysql.user WHERE user NOT IN ('root', '', 'mysql.sys', 'mysql.session', 'mysql.infoschema', 'mariadb.sys', 'healthcheck')" 2>/dev/null || true)
 if [ -n "$users" ] && [ "$users" != NULL ]; then printf 'warn\tAccounts other than root are not copied: %s. Create them on this database if an app signs in with them.\n' "$users"; fi
@@ -736,7 +740,10 @@ func (r *Runtime) ImportDB(ctx context.Context, req protocol.ImportDBRequest) (*
 			msg = msg[len(msg)-2000:]
 		}
 		if msg == "" {
-			return nil, fmt.Errorf("the import failed (exit %d)", insp.ExitCode)
+			msg = fmt.Sprintf("the import failed (exit %d)", insp.ExitCode)
+		}
+		if req.Engine == "mysql" && !strings.Contains(stdout.String(), "loading\n") {
+			msg = protocol.ImportUntouched + msg
 		}
 		return nil, errors.New(redactURL(msg))
 	}

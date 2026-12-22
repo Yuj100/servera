@@ -93,13 +93,17 @@ export function Lines({
   const was = useRef<string | null>(null)
   /** The next scroll is the list's own, not a person's. */
   const own = useRef(false)
+  /** It is on its way to the newest line, until a person takes over. */
+  const going = useRef(false)
+  const stop = () => void (going.current = false)
 
   const hold = useCallback((row?: HTMLElement | null) => {
     const el = box.current
     if (!el) return
     const r = el.getBoundingClientRect()
     row ??= document.elementFromPoint(r.left + r.width / 2, r.top + 40)?.closest<HTMLElement>('[data-line]')
-    if (row && el.contains(row)) held.current = { key: row.dataset.line!, y: row.getBoundingClientRect().top - r.top }
+    // After a long way what is there may not be drawn yet: nothing is held rather than the place left behind.
+    held.current = row && el.contains(row) ? { key: row.dataset.line!, y: row.getBoundingClientRect().top - r.top } : null
   }, [])
 
   const scrollBy = (el: HTMLElement, y: number) => {
@@ -111,12 +115,18 @@ export function Lines({
   /** After something changed the height of the lines: what was read stays where it was. */
   const keep = useCallback(() => {
     const el = box.current
+    if (!el) return
+    if (follows.current) {
+      // What arrives on the way there cuts a smooth scroll short.
+      if (el.scrollTop < 0) toEnd(el)
+      return
+    }
     const h = held.current
-    if (!el || !h || follows.current) return
+    if (!h) return hold()
     const row = rowOf(el, h.key)
     const moved = row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top - h.y : 0
     if (Math.abs(moved) >= 1) scrollBy(el, moved)
-  }, [])
+  }, [hold])
 
   const look = useCallback(() => {
     const el = box.current
@@ -191,6 +201,7 @@ export function Lines({
   const onScroll = () => {
     const el = box.current!
     if (own.current) own.current = false
+    else if (going.current) going.current = -el.scrollTop > AT_END
     else {
       // A line that is open is being read, even at the end.
       follows.current = -el.scrollTop <= AT_END && (!selected || !resume.current)
@@ -245,8 +256,13 @@ export function Lines({
         aria-activedescendant={first < 0 ? undefined : `line-${lines[first].key}`}
         tabIndex={0}
         onScroll={onScroll}
+        onWheel={stop}
+        onPointerDown={stop}
         onClick={onClick}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => {
+          stop()
+          onKeyDown(e)
+        }}
         style={{ '--cols': template } as CSSProperties}
         className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent_2px,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
       >
@@ -276,6 +292,7 @@ export function Lines({
         away={away}
         onNewest={() => {
           follows.current = true
+          going.current = true
           resume.current = false
           if (onNewer) onNewest?.()
           if (box.current) toEnd(box.current, true)
@@ -289,11 +306,10 @@ let places = 0
 
 const rowOf = (el: HTMLElement, key: string) => el.querySelector<HTMLElement>(`[data-line="${CSS.escape(key)}"]`)
 
-/** To the newest line; of a long way only the last bit is seen. */
-function toEnd(el: HTMLElement, seen = false) {
-  if (!seen || still()) return void (el.scrollTop = 0)
-  if (-el.scrollTop > el.clientHeight) el.scrollTop = -el.clientHeight
-  el.scrollTo({ top: 0, behavior: 'smooth' })
+/** To the newest line: at once, or softly when it is near. */
+function toEnd(el: HTMLElement, softly = false) {
+  if (softly && !still() && -el.scrollTop < el.clientHeight) el.scrollTo({ top: 0, behavior: 'smooth' })
+  else el.scrollTop = 0
 }
 
 function lastInSight(el: HTMLElement): string | undefined {

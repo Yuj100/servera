@@ -95,7 +95,7 @@ name, keeping the others).
   **⋯ → Back Up as It Is…** when you do not need the rest.
 - **The storage has lost the bucket** (a new disk, a new server): its page says **Down**. **Restore**
   creates it again with the same name and a new key, brings its objects back and redeploys the services
-  that use it. Without a backup, **Create It Again** does the same with an empty one.
+  that use it. Without a backup, **Create Again** does the same with an empty one.
 
 After losing a server, restore the control plane first ([disaster recovery](disaster-recovery.md)): its
 buckets then restore from their backups.

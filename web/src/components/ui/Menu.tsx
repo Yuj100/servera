@@ -1,11 +1,26 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import { Check } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useCallback, useRef, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
+import { DOUBLE_CLICK } from '@/lib/motion'
 
 export const MenuRoot = DM.Root
-export const MenuTrigger = DM.Trigger
+
+/** Opens the menu, or closes it. A double click is one press. */
+export function MenuTrigger({ onPointerDown, ...props }: ComponentProps<typeof DM.Trigger>) {
+  const pressed = useRef(-DOUBLE_CLICK)
+  return (
+    <DM.Trigger
+      {...props}
+      onPointerDown={(e) => {
+        onPointerDown?.(e)
+        if (e.timeStamp - pressed.current < DOUBLE_CLICK) e.preventDefault()
+        else pressed.current = e.timeStamp
+      }}
+    />
+  )
+}
 
 /** The button that opened a menu. */
 const buttonOf = (menu: Element | null | undefined) => document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
@@ -26,9 +41,16 @@ export function MenuContent({
   /** Call preventDefault() to keep focus where it is, e.g. when an item opened a dialog. */
   onCloseAutoFocus?: (e: Event) => void
 }) {
+  const opened = useRef(-DOUBLE_CLICK)
+  const came = useCallback((el: Element | null) => {
+    if (el) opened.current = performance.now()
+  }, [])
   return (
     <DM.Portal>
       <DM.Content
+        ref={came}
+        // Where the button is out of reach, the second half of its double click lands beside the menu.
+        onPointerDownOutside={(e) => e.detail.originalEvent.timeStamp - opened.current < DOUBLE_CLICK && e.preventDefault()}
         align={align}
         alignOffset={alignOffset}
         side={side}

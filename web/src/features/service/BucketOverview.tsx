@@ -157,7 +157,7 @@ function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
             )
           : allowed && (
               <Button variant="primary" className="mt-4" loading={create.isPending || create.isSuccess} onClick={() => create.mutate(ctx.node.service.id)}>
-                Create It Again
+                Create Again
               </Button>
             )}
       </section>
@@ -193,7 +193,8 @@ const HIDDEN = '••••••••'
 
 /** One of them, with its copy; a long one stands under its name on a phone. `className` is its width while it is on its way. */
 function Fact({ name, text, shown = text, className, children }: { name: string; text?: string; shown?: string; className: string; children?: ReactNode }) {
-  const long = (shown?.length ?? 0) > 18
+  // The width of a phone's pane, less its edges and the copy, in letters of the two.
+  const long = name.length * 7.5 + (shown?.length ?? 0) * 7.8 > 274
   return (
     <Row
       title={name}

@@ -19,10 +19,11 @@ the storage gateway, which every bucket's traffic goes through.
 ## What the states mean
 
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
-right after it is added and then every 10 minutes, also once it is live. A domain that already points
-here and only waits for its certificate is looked at every minute in its first hour, so it shows as
-live soon after the certificate arrives. **Set Up** beside a domain (**Details**, where nothing is to
-be set up) says what it waits for, and **Check Again** there looks right away.
+right after it is added, then every 10 minutes until it is live, and every 6 hours after that. A
+domain that already points here and only waits for its certificate is looked at every minute in its
+first hour, so it shows as live soon after the certificate arrives. **Set Up** beside a domain
+(**Details**, where nothing is to be set up) says what it waits for, and **Check Again** there looks
+right away.
 
 | State | Meaning | What to do |
 |---|---|---|

@@ -36,6 +36,8 @@ import { usePeople } from './usePeople'
 interface Props {
   ctx: ServiceContext
   deploymentId: string
+  /** Its address was opened with the page under it. */
+  atOnce: boolean
   /** Another deployment takes its place: the one a press here began. */
   onOpen: (id: string) => void
   onClose: () => void
@@ -50,7 +52,7 @@ export function DeploymentPage(props: Props) {
 /** The stream ends with the deployment; what happens to it after (replaced, stopped) is in the list. */
 const newer = (a: Deployment | null, b: Deployment | undefined) => (!a ? b : !b ? a : Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a)
 
-function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRetry: () => void }) {
+function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props & { onRetry: () => void }) {
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
@@ -81,7 +83,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
 
   if (!d) {
     return (
-      <Closer title="" onClose={onClose}>
+      <Closer title="" atOnce={atOnce} onClose={onClose}>
         {alone.error &&
           (isApiError(alone.error) && alone.error.status === 404 ? (
             <PageError title="There is no such deployment" className="h-full" />
@@ -129,7 +131,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           Download Log
         </MenuItem>
         <MenuItem icon={<SlidersHorizontal />} onSelect={() => setSettings(true)}>
-          Its Settings…
+          Settings Used…
         </MenuItem>
       </MenuContent>
     </MenuRoot>
@@ -152,6 +154,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           {menu}
         </>
       }
+      atOnce={atOnce}
       onClose={onClose}
     >
       <div className="flex h-full flex-col">
@@ -214,6 +217,8 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
   // What is waited for, while it waits.
   const waits = d.status === 'waiting' || d.status === 'moving' ? waitsFor(d) : ''
   const says = problem?.title ?? word.label
+  // A change is seen; what it says as the page opens is simply there.
+  const [first] = useState(says)
   return (
     <header className="grid max-h-[50%] shrink-0 grid-cols-[36px_1fr] gap-x-2 overflow-y-auto px-3 pt-2 pb-3 sm:px-4">
       <span className="flex h-9 items-center justify-center">
@@ -222,7 +227,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
           <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className="animate-label-in">
+            <span key={says} role="status" className={cn(says !== first && 'animate-label-in')}>
               {says}
             </span>
             {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
@@ -355,7 +360,7 @@ function SettingsDialog({ open, onOpenChange, then, now }: { open: boolean; onOp
   const rows = settingsOf(then, now)
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Its Settings">
+      <DialogContent title="Settings Used">
         <Group>
           {rows.length === 0 && <Row title="Everything is automatic" />}
           {rows.map((r) => (

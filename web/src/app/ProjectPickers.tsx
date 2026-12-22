@@ -85,7 +85,7 @@ export function ServicePicker({
 }
 
 /** The environment that is in view; another one keeps the place: the map, the logs, a service. */
-export function EnvironmentPicker({ projectId, environments, current }: { projectId: string; environments: Environment[]; current: Environment }) {
+export function EnvironmentPicker({ projectId, environments, current, quiet }: { projectId: string; environments: Environment[]; current: Environment; quiet: boolean }) {
   const [dialog, setDialog] = useState<'new' | 'sync' | null>(null)
   const router = useRouter()
   const location = useRouterState({ select: (s) => s.location })
@@ -108,6 +108,7 @@ export function EnvironmentPicker({ projectId, environments, current }: { projec
         find="Find an environment"
         current={current.id}
         tight
+        quiet={quiet}
         groups={[
           environments.filter((e) => !e.preview).map((e) => ({ id: e.id, name: e.name, href: to(e.id) })),
           environments

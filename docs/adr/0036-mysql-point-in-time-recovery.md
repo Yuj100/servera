@@ -57,3 +57,21 @@ SQL. MariaDB's image ships `mariadb-binlog`.
   for Postgres.
 - `scripts/mysql-pitr-test.sh` restores MySQL and MariaDB to a second between two writes, across a
   log rotation, and checks a target beyond the shipped log is refused.
+
+## Amendment (2026-12-22): the window is what the log holds
+
+The window was worked out from the dumps alone, and two things made it say too much:
+
+- **An import** loads its data with the binary log off, because the log would hold all of it a second
+  time, on the disk that has just taken it. A moment after the import was then replayed on a dump from
+  before it: the replay failed, or the imported data was silently missing. The dumps made before an
+  import, and one being made meanwhile, now no longer count as places to start from, and the next round
+  of shipping makes a new one. Logging the import was the alternative: no moment before it would be
+  lost, but the data would need its size in log twice more (in the database and in the backup
+  directory). The agent says when an import failed before it touched the database (a wrong address, no
+  TLS); the window then stays as it is.
+- **A missing file of the log.** A restore refuses to replay across a gap. The window now starts at the
+  first dump from which on every file is there.
+
+The log files a dump begins in are also kept while it is being made: they were deleted after an hour
+when no finished dump needed them, which a first dump of a large database can outlast.

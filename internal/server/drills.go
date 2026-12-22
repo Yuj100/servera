@@ -106,7 +106,7 @@ func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID
 		d.Status, d.Detail = "failed", derr.Error()
 	} else {
 		d.Status, d.Source, d.Tables, d.Rows, d.DurationMS = "succeeded", res.Source, res.Tables, res.Rows, res.DurationMS
-		d.Detail = fmt.Sprintf("restored %d tables/collections (about %d rows/keys) from the %s copy", res.Tables, res.Rows, res.Source)
+		d.Detail = fmt.Sprintf("restored %d tables/collections (%d rows/keys) from the %s copy", res.Tables, res.Rows, res.Source)
 	}
 	_, err = s.store.db.Exec(context.WithoutCancel(ctx), `UPDATE restore_drills SET status=$2, detail=$3, source=$4, tables=$5, rows_estimate=$6, duration_ms=$7, finished_at=now() WHERE id=$1`,
 		d.ID, d.Status, d.Detail, d.Source, d.Tables, d.Rows, d.DurationMS)

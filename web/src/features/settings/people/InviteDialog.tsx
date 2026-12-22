@@ -31,7 +31,7 @@ export function InviteDialog({
   const [sent, setSent] = useState(link)
   const [seen, setSeen] = useState(false)
   const close = () => {
-    setSeen(true)
+    if (sent) setSeen(true)
     onClose(sent)
   }
   return (

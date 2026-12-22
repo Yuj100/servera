@@ -7,11 +7,11 @@ the control plane ([ADR 0017](../adr/0017-object-storage.md)).
 
 ## Create one
 
-- Dashboard: **Create → Bucket** on the project canvas.
+- Dashboard: **+ → Bucket** in the project.
 - CLI: `servera bucket create Uploads`
 - MCP: `create-bucket`
 
-A bucket is a service on the canvas. **Each environment gets its own bucket and access key**, so
+A bucket is a service on the project's map. **Each environment gets its own bucket and access key**, so
 staging never touches production's files; a new environment gets its buckets when it is created.
 
 ## Use it from a service
@@ -112,5 +112,5 @@ off-site copy is kept as described above.
 ## Limits
 
 - Buckets live on the control-plane server's disk (`/var/lib/servera/storage`), not yet replicated
-  across nodes; the hourly off-site copy is the protection against losing that disk.
+  to others; the hourly off-site copy is the protection against losing that disk.
 - No bucket versioning, lifecycle rules or public website hosting yet.

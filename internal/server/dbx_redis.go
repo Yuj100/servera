@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -96,10 +97,11 @@ const luaWrite = luaHex + `
 local op, k, how, value = ARGV[1], unhex(ARGV[2]), ARGV[3], ARGV[4] or ''
 local function refuse(why) return redis.error_reply('ERR ' .. why) end
 local there = redis.call('TYPE', k)['ok']
+local kind, ttl = how, 0
 if op == 'create' then
   if there ~= 'none' then return refuse('a key with this name exists') end
-  redis.call('SET', k, value)
-  if tonumber(how) > 0 then redis.call('PEXPIRE', k, how) end
+  kind, ttl = string.match(how, '^(%a+) (%d+)$')
+  if kind == 'string' then redis.call('SET', k, value) end
 elseif op == 'delete' then return redis.call('UNLINK', k)
 elseif there == 'none' then return refuse('the key no longer exists')
 elseif op == 'set' then
@@ -107,9 +109,10 @@ elseif op == 'set' then
 elseif op == 'expire' then
   if tonumber(how) <= 0 then return redis.call('PERSIST', k) end
   return redis.call('PEXPIRE', k, how)
-elseif op == 'edit' then
-  local t, changes = how, cjson.decode(value)
-  if there ~= t then return refuse('the key is of another type by now') end
+elseif there ~= kind then return refuse('the key is of another type by now')
+end
+if op == 'edit' or op == 'create' and kind ~= 'string' then
+  local t, changes = kind, cjson.decode(value)
   for _, c in ipairs(changes) do
     if t == 'list' and c.op ~= 'add' and redis.call('LINDEX', k, c.name) ~= c.was then
       return refuse('the list has changed since it was read: reload it')
@@ -135,6 +138,7 @@ elseif op == 'edit' then
   end
   if t == 'list' then redis.call('LREM', k, 0, gone) end
 end
+if tonumber(ttl) > 0 then redis.call('PEXPIRE', k, ttl) end
 return 1
 `
 
@@ -376,7 +380,8 @@ type RedisWrite struct {
 	Key   string `json:"key"` // hex
 	Value string `json:"value,omitempty"`
 	TTL   int64  `json:"ttl,omitempty"`
-	// Type is the collection the changes were made to; they are written together, or none of them.
+	// Type is the collection the changes were made to, or the one to create with them; they are written
+	// together, or none of them.
 	Type    string        `json:"type,omitempty" enum:"hash,list,set,zset"`
 	Changes []RedisChange `json:"changes,omitempty"`
 }
@@ -419,25 +424,36 @@ func redisEdit(kind string, changes []RedisChange) (string, error) {
 	return string(b), err
 }
 
-func (s *Server) redisWrite(ctx context.Context, t *dbTarget, w RedisWrite) error {
+// script gives the change as luaWrite takes it: how, and the value.
+func (w RedisWrite) script() (how, value string, err error) {
 	if _, err := hex.DecodeString(w.Key); err != nil || w.Key == "" {
-		return validationError{errors.New("key must be hex-encoded")}
+		return "", "", validationError{errors.New("key must be hex-encoded")}
 	}
-	how, value := "", w.Value
+	value = w.Value
+	if w.Op == "edit" || w.Op == "create" && w.Type != "" {
+		if value, err = redisEdit(w.Type, w.Changes); err != nil {
+			return "", "", err
+		}
+	}
 	switch w.Op {
 	case "set", "delete":
-	case "create", "expire":
-		how = strconv.FormatInt(w.TTL, 10)
+		return "", value, nil
+	case "create":
+		return fmt.Sprintf("%s %d", cmp.Or(w.Type, "string"), max(w.TTL, 0)), value, nil
+	case "expire":
+		return strconv.FormatInt(w.TTL, 10), "", nil
 	case "edit":
-		changes, err := redisEdit(w.Type, w.Changes)
-		if err != nil {
-			return err
-		}
-		how, value = w.Type, changes
-	default:
-		return validationError{fmt.Errorf("unknown change %q", w.Op)}
+		return w.Type, value, nil
 	}
-	_, err := s.redisEval(ctx, t, luaWrite, value, w.Op, w.Key, how)
+	return "", "", validationError{fmt.Errorf("unknown change %q", w.Op)}
+}
+
+func (s *Server) redisWrite(ctx context.Context, t *dbTarget, w RedisWrite) error {
+	how, value, err := w.script()
+	if err != nil {
+		return err
+	}
+	_, err = s.redisEval(ctx, t, luaWrite, value, w.Op, w.Key, how)
 	return err
 }
 

@@ -1,6 +1,5 @@
-import { Check } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
 import { isApply } from './held'
 
@@ -120,6 +119,12 @@ export function Choices({
   onDone: (v: string | null | undefined) => void
   onClosed: () => void
 }) {
+  const now = useRef<HTMLSpanElement>(null)
+  // The menu takes the focus as it opens; then it stands on the value there is, as a select does.
+  useEffect(() => {
+    const soon = requestAnimationFrame(() => now.current?.closest<HTMLElement>('[role=menuitemradio]')?.focus())
+    return () => cancelAnimationFrame(soon)
+  }, [])
   const options = [...choices.map((c) => ({ value: c as string | null, label: c || 'empty' })), ...(nullable ? [{ value: null, label: 'NULL' }] : [])]
   return (
     <MenuRoot open onOpenChange={(o) => !o && onDone(undefined)}>
@@ -134,12 +139,15 @@ export function Choices({
           onClosed()
         }}
       >
-        {options.map((o) => (
-          <MenuItem key={String(o.value)} onSelect={() => onDone(o.value)}>
-            <span className={cn('flex-1', o.value === null || o.value === '' ? 'text-fg-muted italic' : 'font-mono text-caption')}>{o.label}</span>
-            {o.value === value && <Check className="size-4 text-fg-muted" aria-hidden />}
-          </MenuItem>
-        ))}
+        <MenuChoices value={String(options.findIndex((o) => o.value === value))} onChange={(i) => onDone(options[Number(i)].value)}>
+          {options.map((o, i) => (
+            <MenuChoice key={i} value={String(i)}>
+              <span ref={o.value === value ? now : undefined} className={o.value ? 'font-mono text-caption' : 'text-fg-muted italic'}>
+                {o.label}
+              </span>
+            </MenuChoice>
+          ))}
+        </MenuChoices>
       </MenuContent>
     </MenuRoot>
   )

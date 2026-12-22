@@ -118,7 +118,7 @@ export function Lines({
     if (!el) return
     if (follows.current) {
       // What arrives on the way there cuts a smooth scroll short.
-      if (el.scrollTop < 0) toEnd(el)
+      if (going.current) toEnd(el)
       return
     }
     const h = held.current
@@ -201,7 +201,7 @@ export function Lines({
   const onScroll = () => {
     const el = box.current!
     if (own.current) own.current = false
-    else if (going.current) going.current = -el.scrollTop > AT_END
+    else if (going.current) going.current = el.scrollTop < -1
     else {
       // A line that is open is being read, even at the end.
       follows.current = -el.scrollTop <= AT_END && (!selected || !resume.current)

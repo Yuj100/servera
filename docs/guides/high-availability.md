@@ -7,7 +7,7 @@ same name, address and variables, so apps reconnect on their own. Design:
 
 > Comes with v0.1.0-rc.7. Every server must run it.
 
-It needs a second server ([Several servers](multi-node.md)). With one server, the protection is
+It needs a second server ([Several servers](servers.md)). With one server, the protection is
 backups: see [Backups](backups.md) and [Disaster recovery](disaster-recovery.md).
 
 ## Adding a standby
@@ -20,7 +20,7 @@ The database → Settings → Database → **Standby** → **Add…** (installat
 2. creates `<name>-standby` on the least loaded other server, with the database's exact image and
    settings, copies the database there (`pg_basebackup`) and has it follow the database.
 
-The standby is a service of its own on the canvas: read-only (you can browse and query it), with no
+The standby is a service of its own on the map: read-only (you can browse and query it), with no
 backups or test restores (it is a copy; the database has them). It runs in its environment only.
 
 ## The standby follows the database

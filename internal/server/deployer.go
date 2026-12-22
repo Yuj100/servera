@@ -1162,7 +1162,7 @@ func (s *Server) placeService(ctx context.Context, serviceID, envID uuid.UUID) (
 	} else {
 		var err error
 		if node, err = s.pickNodeWith(ctx, need); err != nil {
-			return uuid.Nil, fmt.Errorf("%w: no schedulable node is online to run this deployment", errNoNodeOnline)
+			return uuid.Nil, fmt.Errorf("%w: no server that takes new services is online to run this deployment", errNoNodeOnline)
 		}
 	}
 	if err := s.store.SetInstanceNode(ctx, serviceID, envID, node); err != nil {

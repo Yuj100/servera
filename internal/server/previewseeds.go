@@ -209,7 +209,7 @@ func (s *Server) placeSeeds(ctx context.Context, envID uuid.UUID, states []SeedS
 }
 
 // unreachableSeed says, in words, why a restore on the server `on` cannot read a seed's backup: its
-// file is on another server and there is no off-site copy to fetch. Nil when it can.
+// file is on another server and no copy of it is kept elsewhere. Nil when it can.
 func (s *Server) unreachableSeed(ctx context.Context, b Backup, on uuid.UUID) error {
 	if s.offsiteRef(ctx, b) != nil {
 		return nil
@@ -217,15 +217,15 @@ func (s *Server) unreachableSeed(ctx context.Context, b Backup, on uuid.UUID) er
 	home, ok := s.seedHome(ctx, b)
 	switch {
 	case !ok:
-		return errors.New("the server that held its backup is gone, and there is no off-site copy")
+		return errors.New("the server that held its backup is gone, and no copy of it is kept elsewhere")
 	case home.ID == on:
 		return nil
 	case !s.hub.Online(home.ID):
-		return fmt.Errorf("its backup is on %s, which is offline, and there is no off-site copy", home.Name)
+		return fmt.Errorf("its backup is on %s, which is offline, and no copy of it is kept elsewhere", home.Name)
 	case !home.takesWork():
-		return fmt.Errorf("its backup is on %s, which takes no new services, and there is no off-site copy", home.Name)
+		return fmt.Errorf("its backup is on %s, which takes no new services, and no copy of it is kept elsewhere", home.Name)
 	default:
-		return fmt.Errorf("its backup is on %s, and the database started on another server; there is no off-site copy", home.Name)
+		return fmt.Errorf("its backup is on %s, and the database started on another server; no copy of it is kept elsewhere", home.Name)
 	}
 }
 

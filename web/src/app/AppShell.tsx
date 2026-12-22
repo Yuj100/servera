@@ -90,6 +90,8 @@ export function AppShell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A code editor has its own use for some of them: it deletes a line with ⇧⌘K.
+      if (e.defaultPrevented) return
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         if (layer === (e.shiftKey ? 'add' : 'search')) setLayer(null)

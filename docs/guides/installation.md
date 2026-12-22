@@ -1,6 +1,6 @@
 # Installing Servera on a server
 
-Servera runs on one Ubuntu server to start with; more nodes can be added later.
+Servera runs on one Ubuntu server to start with; more can be added later.
 
 ![The first deploy: the install command, the owner account, a template, and the app running](../images/first-deploy.gif)
 
@@ -98,7 +98,7 @@ no longer sends expiry warnings, and Servera renews certificates on its own.
 - **A Mac, a Windows PC or another Linux:** in an Ubuntu virtual machine
   ([Servera on your own computer](your-own-computer.md)).
 - **A machine joining an installation from behind a router:** `--join … --no-public-address`
-  ([multi-node guide](multi-node.md#a-machine-behind-a-router)).
+  ([Several servers](servers.md#a-machine-behind-a-router)).
 
 ### A first server with no public address: Cloudflare Tunnel
 

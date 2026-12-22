@@ -47,7 +47,7 @@ export function useWorld({
   go: (step: Step) => void
   /** Goes back to the repositories, once an account was connected. */
   settle: () => void
-  /** Takes note of where one is, and tells later whether one is still there. */
+  /** Takes note of what is asked, and tells later whether the person still waits for it. */
   still: () => () => boolean
   chooseFile: () => void
   done?: () => void
@@ -78,7 +78,7 @@ export function useWorld({
   const compose = useQuery({ ...composeQuery(place?.projectId, file ?? {}), enabled: !!file && (calm || !file.image) })
 
   const [copied, flash] = useFlash(4000)
-  const create = useCreate({ place, workspaceId, done })
+  const create = useCreate({ place, workspaceId, still, done })
   const projectName = project.data?.project.name
 
   const catalogue = [databases, templates, runtimes]
@@ -119,7 +119,9 @@ export function useWorld({
   }
 
   const openCompose = async (given?: ComposeFile) => {
+    const here = still()
     const content = given?.content ?? (given?.url ? (await qc.fetchQuery(composeQuery(place?.projectId, given))).content : undefined)
+    if (!here()) return
     if (content) sessionStorage.setItem(COMPOSE_HANDOFF, content)
     await navigate({ to: '/import/compose', search: { project: place?.projectId } })
     done?.()
@@ -158,7 +160,9 @@ export function useWorld({
     chooseFile,
     openCompose,
     importCompose: async (given) => {
+      const here = still()
       const { content, plan } = await qc.fetchQuery(composeQuery(place?.projectId, given))
+      if (!here()) return
       if (needsALook(plan)) return openCompose({ content })
       const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
       return create.compose(app?.name ?? 'compose', content, answers(plan.variables, {}))

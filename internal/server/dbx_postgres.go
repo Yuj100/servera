@@ -68,25 +68,23 @@ func psqlError(stderr string) string {
 	return strings.Join(keep, "\n")
 }
 
-// sections splits output at "@@name" marker lines.
+var sectionMark = regexp.MustCompile(`^@@[a-z]+$`)
+
+// sections splits output marked with \echo @@name lines. What stands in a section is left as it is:
+// the spaces and empty lines at its end can be a value's own.
 func sections(out string) map[string]string {
 	got := map[string]string{}
 	name := ""
 	var b strings.Builder
-	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "@@") {
-			if name != "" {
-				got[name] = strings.TrimSpace(b.String())
-			}
-			name, b = strings.TrimPrefix(line, "@@"), strings.Builder{}
+	for line := range strings.SplitAfterSeq(out, "\n") {
+		if mark := strings.TrimSuffix(line, "\n"); sectionMark.MatchString(mark) {
+			got[name] = b.String()
+			name, b = mark[2:], strings.Builder{}
 			continue
 		}
 		b.WriteString(line)
-		b.WriteByte('\n')
 	}
-	if name != "" {
-		got[name] = strings.TrimSpace(b.String())
-	}
+	got[name] = b.String()
 	return got
 }
 
@@ -119,7 +117,7 @@ func parseCSV(out string, limit int) (*ResultSet, error) {
 		rs.Status = trimmed
 		return rs, nil
 	}
-	r := csv.NewReader(strings.NewReader(out))
+	r := csv.NewReader(strings.NewReader(quoteEmptyLines(out)))
 	r.FieldsPerRecord = -1
 	r.LazyQuotes = true
 	recs, err := r.ReadAll()
@@ -146,6 +144,24 @@ func parseCSV(out string, limit int) (*ResultSet, error) {
 		rs.Rows = append(rs.Rows, row)
 	}
 	return rs, nil
+}
+
+// quoteEmptyLines writes "" on the empty lines that stand between values. psql prints an empty string
+// as nothing, so in a result of one column such a row is an empty line, which the CSV reader skips.
+func quoteEmptyLines(out string) string {
+	if !strings.Contains(out, "\n\n") {
+		return out
+	}
+	var b strings.Builder
+	quoted := false
+	for line := range strings.SplitAfterSeq(out, "\n") {
+		if line == "\n" && !quoted {
+			b.WriteString(`""`)
+		}
+		b.WriteString(line)
+		quoted = quoted != (strings.Count(line, `"`)%2 == 1)
+	}
+	return b.String()
 }
 
 // ---- tables ---------------------------------------------------------------------------------------

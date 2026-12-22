@@ -146,7 +146,7 @@ func (r *Runtime) RestartDeployment(ctx context.Context, deploymentID string) er
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	timeout := 10
 	for _, c := range res.Items {

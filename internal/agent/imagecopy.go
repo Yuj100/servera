@@ -215,7 +215,7 @@ func ImageSendMain(ctx context.Context, to, token, image string) error {
 	defer docker.Close()
 	insp, err := docker.ImageInspect(ctx, image)
 	if err != nil {
-		return fmt.Errorf("image %s is not on this node: %w", image, err)
+		return fmt.Errorf("image %s is not on this server: %w", image, err)
 	}
 	var conn net.Conn
 	for i := 0; i < 60; i++ { // the receiver may still be starting

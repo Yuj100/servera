@@ -3,7 +3,7 @@
 A web service gets a **generated** domain by itself: when an app's first deployment in an
 environment goes live and it answers HTTP on its port, it gets one, and its deploy log says so. A
 worker, a cron job or a service that answers nothing stays off the internet; a domain you remove is
-not given back. Otherwise **Generate Domain** on its overview, or **Add Address → Generated Domain**
+not given back. Otherwise **Add Address** on its Overview, or **Add Address → Generated Domain**
 in Settings → Networking, adds one, and templates and imports add their own. It is
 `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
 (a project made from one repository), unless another service already has that name; outside
@@ -40,9 +40,8 @@ The state is information only: routing never depends on it. The edge serves a do
 is added, so moving the DNS record is the only switch.
 
 A domain in **No DNS record**, **Points to Railway** (or another host) or **Behind Cloudflare
-proxy** is also listed under **Needs Attention** in the service's Overview, and in
-[the list at the end of the bar](needs.md), with the next step; choosing it opens the service's domain
-settings.
+proxy** is also in [the list of what needs you](needs.md), at the end of the bar, with the button
+that leads to its settings.
 
 ## The record to create
 
@@ -52,8 +51,8 @@ settings.
   because most DNS providers do not allow a CNAME at the apex. Providers with CNAME flattening
   (Cloudflare) also accept the CNAME.
 
-The Set Up panel lists the exact records. On a local installation the generated domain is a
-`*.localhost` name the internet cannot resolve, so the panel asks for an `A` record to the server's
+**Set Up** on the domain lists the exact records. On a local installation the generated domain is a
+`*.localhost` name the internet cannot resolve, so it asks for an `A` record to the server's
 public IP instead.
 
 Servera knows its public addresses from each server's public endpoint and from
@@ -71,9 +70,9 @@ When the domain's DNS is on Cloudflare, Servera can create the record itself
    the token is stored encrypted and never shown again. The same row then lists the domains of your
    services that are on Cloudflare, each leading to its service, with a word where one does not
    arrive here yet, and the domains the token can edit that no service uses.
-2. **Per domain:** its Set Up panel says the domain is on Cloudflare. **Set Up with Cloudflare** shows
-   the change record by record (what is there now, with its proxy state, and what it becomes);
-   **Apply** makes it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
+2. **Per domain:** press **Set Up** on it, then **Set Up with Cloudflare**, which shows the change
+   record by record (what is there now, with its proxy state, and what it becomes); **Apply** makes
+   it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
    New records are DNS only, so the certificate can be issued.
 3. **Move Back…** in the domain's ⋯ menu removes what Servera created and restores the records it
    replaced, exactly. It refuses if the records were edited in Cloudflare since, and says what changed.
@@ -99,7 +98,7 @@ domain, one at a time:
 
 1. **Lower the TTL** of the record (to 60 or 300 seconds) a day ahead, so a move back is quick.
 2. **Start with a domain nobody depends on** (a staging or admin subdomain).
-3. **Change the record** to the one in the Set Up panel, or with **Set Up with Cloudflare** (above),
+3. **Change the record** to the one **Set Up** on the domain gives, or with **Set Up with Cloudflare** (above),
    which also keeps the old record for Move Back. On Cloudflare, set it to **DNS only** (grey
    cloud), so the first certificate request reaches the server directly and Servera can see the record.
 4. **Wait for Live.** Check Again, then open the domain once if it says Waiting for certificate.

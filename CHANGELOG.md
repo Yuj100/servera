@@ -251,6 +251,8 @@ you, and a way back for a week from every delete.
 - **An app that stayed frozen or stopped after a volume's backup or restore,** when Servera on its server was
   stopped or the power went meanwhile. It goes on by itself now, with what its volume held before or with all
   of the backup.
+- **A volume restored a second time, or deployed to, while a restore of it was at work** could end up with a
+  part of the old files and a part of the new. Both wait for the restore now.
 - **A cron run or a pre-deploy command that was still at work when Servera restarted,** or lost its server for
   some minutes, was killed half-way and started again from the beginning. It works to its end now: a run that
   comes due meanwhile is skipped, and a deploy waits for it.

@@ -43,7 +43,7 @@ const labels: Record<string, string> = {
   'source.runtimeVersion': 'Runtime version',
   'source.mode': 'Runs',
   'source.bundle': 'Code',
-  'deploy.scale.minInstances': 'Always running',
+  'deploy.scale.minInstances': 'Scale to zero',
   'deploy.scale.maxInstances': 'At most',
   'deploy.scale.concurrency': 'Requests per instance',
   'deploy.scale.pauseAfterSeconds': 'Pause after',
@@ -103,6 +103,8 @@ export function settingValue(path: string, value: unknown): string | null {
   const choice = choices[path]?.[typeof value === 'string' ? value : '']
   if (choice) return choice
   if (typeof value === 'number' && units[path] === ' MB') return megabytes(value)
+  // Without a number of instances that always run it does not scale at all: that is the switch.
+  if (path === 'deploy.scale.minInstances') return typeof value !== 'number' ? 'off' : value === 0 ? 'on' : `${value} always running`
   if (switches.has(path)) return value === true ? 'on' : 'off'
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'on' : 'off'

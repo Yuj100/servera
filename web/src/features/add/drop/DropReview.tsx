@@ -275,7 +275,7 @@ function Value({
 /** What the folder says about a value; an address in it opens. */
 function Hint({ text }: { text: string }): ReactNode {
   // A comment begins like a sentence; an example value stays as it is written.
-  const said = /^\p{L}+[\s,:]/u.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text
+  const said = /^\p{L}+(?:[\s,]|:\s)/u.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text
   const url = /https:\/\/[^\s)>\]"']+[^\s)>\]"'.,;:]/.exec(said)
   if (!url) return said
   return (

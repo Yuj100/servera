@@ -618,8 +618,8 @@ export const api = {
   backups: (id: UUID, environmentId: UUID) =>
     request<Backup[]>('GET', `/services/${id}/backups`, { query: env(environmentId) }),
   /** Starts a logical backup in the background (202); the backup list shows progress. */
-  createBackup: (id: UUID, environmentId: UUID) =>
-    request<BackupAccepted>('POST', `/services/${id}/backups`, { query: env(environmentId) }),
+  createBackup: (id: UUID, environmentId: UUID, volume?: UUID) =>
+    request<BackupAccepted>('POST', `/services/${id}/backups`, { query: { ...env(environmentId), volume } }),
   /** Starts a Postgres base backup (physical, for point-in-time recovery) in the background. */
   createBaseBackup: (id: UUID, environmentId: UUID) =>
     request<BackupAccepted>('POST', `/services/${id}/base-backups`, { query: env(environmentId) }),

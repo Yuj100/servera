@@ -1,46 +1,70 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
-import { toast } from 'sonner'
-import { Group, Row } from '@/components/Pane'
+import { Dot, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { api } from '@/lib/api'
 import { who } from '@/lib/format'
-import { useCanvas } from '@/lib/queries'
+import { pendingChanges } from '@/lib/pending'
+import { useCanvas, useDeployChanges, useEnvironmentChanges } from '@/lib/queries'
+import { serves } from '@/lib/status'
 import { useCanDeploy } from '@/lib/workspace'
+import { inSentence } from '../backups/words'
 import type { ServiceContext } from '../service/ServicePage'
+import { usersOf } from './restored'
 
 /**
- * On a database restored beside another one: who still uses the other, and the way to have them use
- * this one. Their variables change, and wait for a deployment as any change does.
+ * On a database restored beside another one: that its data is still coming, then who uses the other,
+ * and the way to have them use this one. Their variables change, which a deployment brings to them.
  */
 export function RestoredFrom({ ctx }: { ctx: ServiceContext }) {
+  const { restoringTo } = ctx.node.service
+  if (restoringTo) {
+    return (
+      <Group>
+        <Row lead={<Dot tone="warning" />} title="Its data is still being restored" value={`to ${inSentence(restoringTo)}`} />
+      </Group>
+    )
+  }
+  return serves(ctx.node.state) ? <Users ctx={ctx} /> : null
+}
+
+function Users({ ctx }: { ctx: ServiceContext }) {
   const { projectId, environment, node } = ctx
   const { id, restoredFrom } = node.service
-  const canvas = useCanvas(projectId, environment.id)
+  const { data: canvas } = useCanvas(projectId, environment.id)
   const canDeploy = useCanDeploy(projectId)
   const qc = useQueryClient()
-  const navigate = useNavigate()
-  const { services = [], connections = [] } = canvas.data ?? {}
-  const from = services.find((s) => s.service.id === restoredFrom)?.service
-  const users = services.filter(({ service: s }) => !s.standbyOf && !s.restoredFrom && connections.some((c) => c.from === s.id && c.to === restoredFrom))
-  const names = who(users.map((s) => s.service.name))
-  const one = users.length === 1
+  // Whether they were pointed here is among the changes that wait, by the names of the variables.
+  const mayWait = !!canvas?.services.some((s) => pendingChanges(s).variables && canvas.connections.some((c) => c.from === s.service.id && c.to === id))
+  const changes = useEnvironmentChanges(projectId, environment.id, mayWait)
   const point = useMutation({
     mutationFn: () => api.useInstead(id, environment.id),
-    onSuccess: async () => {
-      // The variables of several services, and the shared ones: all that is shown is read anew.
-      await qc.invalidateQueries()
-      const show = () => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: environment.id } })
-      toast.success(`${names} ${one ? 'uses' : 'use'} this database from the next deployment`, { action: { label: 'Show Changes', onClick: show } })
-    },
+    // The variables of several services, and the shared ones: all that is shown is read anew.
+    onSuccess: () => qc.invalidateQueries(),
   })
-  if (!from || users.length === 0) return null
+  const deploy = useDeployChanges(projectId, environment.id)
+  if (!canvas || !restoredFrom) return null
+  const { other, using, waiting } = usersOf(canvas, id, restoredFrom, mayWait ? changes.data?.services : undefined)
+  const names = (of: typeof using) => `${who(of.map((s) => s.name))} ${of.length === 1 ? 'uses' : 'use'}`
+  if (using.length > 0 && other) {
+    return (
+      <Group>
+        <Row title={`${names(using)} ${other.name}`}>
+          {canDeploy && (
+            <Button size="sm" loading={point.isPending} onClick={() => point.mutate()}>
+              Use This One
+            </Button>
+          )}
+        </Row>
+      </Group>
+    )
+  }
+  if (waiting.length === 0) return null
   return (
     <Group>
-      <Row title={`${names} ${one ? 'uses' : 'use'} ${from.name}`}>
+      <Row lead={<Dot tone="change" />} title={`${names(waiting)} this one from ${waiting.length === 1 ? 'its' : 'their'} next deployment`}>
         {canDeploy && (
-          <Button size="sm" loading={point.isPending} onClick={() => point.mutate()}>
-            Use This One
+          <Button size="sm" loading={deploy.isPending} onClick={() => deploy.mutate({ services: waiting.map((s) => s.id) })}>
+            Deploy
           </Button>
         )}
       </Row>

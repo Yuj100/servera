@@ -2276,7 +2276,7 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 		if v := r.URL.Query().Get("volume"); v != "" {
 			id, err := uuid.Parse(v)
 			if err != nil {
-				s.fail(w, validationError{errors.New("volume is the id of a volume")})
+				s.fail(w, validationError{errors.New("this service has no such volume")})
 				return
 			}
 			only = &id

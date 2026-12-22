@@ -152,13 +152,20 @@ function DeleteDialog({ subject, backup, list, recovery, onClose }: { subject: S
       open={!!backup}
       onOpenChange={(o) => !o && onClose()}
       title={`Delete the Backup from ${inSentence(b.createdAt)}?`}
-      description={b.status === 'failed' ? 'It holds nothing: only its failure is forgotten.' : [b.offsiteStatus === 'uploaded' ? 'It goes from this server and from the storage elsewhere, and cannot be put back.' : 'It cannot be put back.', ...loses(b, list, recovery, subject.name)].join(' ')}
+      description={b.status === 'failed' ? 'It holds nothing: only its failure is forgotten.' : [whence(b, recovery), ...loses(b, list, recovery, subject.name)].join(' ')}
       confirmLabel="Delete"
       danger
       loading={remove.isPending}
       onConfirm={() => remove.mutate(b)}
     />
   )
+}
+
+/** Where it goes from; the storage of a copy may not be set any more. */
+function whence(b: Backup, recovery: RecoveryInfo | undefined): string {
+  if (b.offsiteStatus !== 'uploaded') return 'It cannot be put back.'
+  if (recovery && !recovery.offsite) return 'It goes from this server and cannot be put back. Its copy stays in the storage you removed.'
+  return 'It goes from this server and from the storage elsewhere, and cannot be put back.'
 }
 
 /** What is lost with it, beyond the backup itself. */

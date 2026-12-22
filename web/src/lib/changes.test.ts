@@ -27,6 +27,13 @@ describe('settings in words', () => {
     expect(settingValue('deploy.shmSizeMB', null)).toBeNull()
   })
 
+  it('says scaling to zero as the switch it is', () => {
+    expect(settingLabel('deploy.scale.minInstances')).toBe('Scale to zero')
+    expect(settingValue('deploy.scale.minInstances', null)).toBe('off')
+    expect(settingValue('deploy.scale.minInstances', 0)).toBe('on')
+    expect(settingValue('deploy.scale.minInstances', 2)).toBe('2 always running')
+  })
+
   it('counts each change once', () => {
     expect(changeCount({ fields: [1, 2], settings: ['deploy', 'database'], variables: [1], shared: [] })).toBe(4)
   })

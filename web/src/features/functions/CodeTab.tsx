@@ -23,7 +23,7 @@ import type { ServiceContext } from '../service/ServicePage'
 import type { CodeEditorHandle } from './CodeEditor'
 import { CodePill } from './CodePill'
 import { TheirsDialog } from './TheirsDialog'
-import { baseOf, clashesOf, draftOf, entryOf, pathProblem, realEdits, setBase, setDraft, useBase, useDraft, withEdits } from './draft'
+import { baseOf, clashesOf, draftOf, entryOf, pathProblem, realEdits, setBase, setDraft, useBase, useDraft, withEdits, type Code, type Edits } from './draft'
 import { useFlight } from './flight'
 import { TestPanel } from './TestPanel'
 
@@ -110,15 +110,19 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
     onError: (e) => {
       if (!isApiError(e) || e.status !== 412) toast.error(errorMessage(e))
     },
-    mutationFn: async (written: CodeFile[]) => {
-      if (changed.length > 0) {
-        const saved = await api.putFunctionCode(service.id, envId, { files: written, base: baseOf(key)?.bundle || undefined }).catch((e: unknown) => {
-          // Theirs is newer: it is read, and the pill says so.
-          if (isApiError(e) && e.status === 412) void qc.invalidateQueries({ queryKey: keys.functionCode(service.id, envId) })
-          throw e
-        })
-        setBase(key, saved)
-        qc.setQueryData(keys.functionCode(service.id, envId), saved)
+    mutationFn: async (written: Edits) => {
+      for (let now: Code = code; Object.keys(realEdits(now.files, written)).length > 0; ) {
+        try {
+          const saved = await api.putFunctionCode(service.id, envId, { files: withEdits(now.files, written), base: now.bundle || undefined })
+          setBase(key, saved)
+          qc.setQueryData(keys.functionCode(service.id, envId), saved)
+          break
+        } catch (e) {
+          if (!isApiError(e) || e.status !== 412) throw e
+          // Theirs is newer: these edits go into it, unless both changed a file. Then the pill says so.
+          now = await qc.fetchQuery({ queryKey: keys.functionCode(service.id, envId), queryFn: () => api.functionCode(service.id, envId), staleTime: 0 })
+          if (clashesOf(baseOf(key), now, written).length > 0) throw e
+        }
       }
       await deploy.mutateAsync(service.id)
     },
@@ -126,7 +130,7 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
   const unborn = mayWrite && !deployment && files.length > 0
   const run = () => {
     if (clashes.length > 0) setComparing(true)
-    else if (mayWrite && !save.isPending && (changed.length > 0 || unborn)) save.mutate(files)
+    else if (mayWrite && !save.isPending && (changed.length > 0 || unborn)) save.mutate(edits)
   }
 
   // The keys of an editor work wherever the cursor is, before the browser takes them.

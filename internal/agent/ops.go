@@ -392,6 +392,7 @@ func (r *Runtime) Restore(ctx context.Context, backupDir string, req protocol.Re
 	if err != nil {
 		return err
 	}
+	room.parts = req.Engine != "postgres"
 	var stderr strings.Builder
 	code, err := r.execIn(ctx, req.Container, cmd, room.reader(f), io.Discard, &stderr)
 	if err != nil {

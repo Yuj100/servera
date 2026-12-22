@@ -48,4 +48,14 @@ func TestNoRestoreFillsTheDisk(t *testing.T) {
 			t.Errorf("%s, in words: %v", name, got)
 		}
 	}
+
+	// MySQL and MongoDB restore piece by piece: what is there then is not what was there before.
+	room, err := newDiskRoom(disk(10*gb, gb/2), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room.parts = true
+	if _, err := io.ReadAll(room.reader(strings.NewReader("x"))); err == nil || !strings.Contains(err.Error(), "only a part of the backup") {
+		t.Errorf("without a transaction: %v", err)
+	}
 }

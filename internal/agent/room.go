@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/servera-build/servera/internal/words"
@@ -24,7 +25,8 @@ var roomLook = 2 * time.Second
 type diskRoom struct {
 	free  func() (int64, bool) // false when it cannot be read: then nothing is stopped
 	floor int64
-	said  error // why the restore was stopped
+	parts bool                  // the tool restores without a transaction: what it did until it is stopped stays
+	said  atomic.Pointer[error] // why the restore was stopped
 }
 
 // roomFor refuses a restore that certainly does not fit, need being the least it takes, before anything
@@ -69,22 +71,27 @@ type roomReader struct {
 
 func (r *roomReader) Read(p []byte) (int, error) {
 	d := r.room
-	if d.said == nil && d.floor > 0 && time.Since(r.last) >= roomLook {
+	if d.said.Load() == nil && d.floor > 0 && time.Since(r.last) >= roomLook {
 		if have, ok := d.free(); ok && have < d.floor {
-			d.said = fmt.Errorf("the restore was stopped before it filled the server's disk, which has %s left. Free up space on the server, then restore again", words.Bytes(float64(have)))
+			partly := ""
+			if d.parts {
+				partly = " The database holds only a part of the backup now."
+			}
+			err := fmt.Errorf("the restore was stopped before it filled the server's disk, which has %s left.%s Free up space on the server, then restore again", words.Bytes(float64(have)), partly)
+			d.said.Store(&err)
 		}
 		r.last = time.Now()
 	}
-	if d.said != nil {
-		return 0, d.said
+	if said := d.said.Load(); said != nil {
+		return 0, *said
 	}
 	return r.in.Read(p)
 }
 
 // or is why a restore failed: that there was no room, before what the command made of it.
 func (d *diskRoom) or(err error) error {
-	if d.said != nil {
-		return d.said
+	if said := d.said.Load(); said != nil {
+		return *said
 	}
 	return err
 }

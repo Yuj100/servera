@@ -9,6 +9,8 @@ export function zoneOf(d: Pick<Domain, 'hostname' | 'records'>): string {
 /** What is to be done for a domain, or how it is when nothing is: one or two sentences. */
 export function advice(d: Pick<Domain, 'hostname' | 'records' | 'dns'>): string {
   const { state, detail, dnsHost } = d.dns
+  // The resolver's own words, without the addresses of its sockets.
+  if (detail.startsWith('The DNS lookup failed')) return `${detail.replace(/\.$/, '').replace(/: .*: /, ': ')}. Servera asks again by itself.`
   const many = (d.records?.length ?? 0) > 1
   if (!d.records?.length || !['missing', 'elsewhere', 'unchecked'].includes(state)) return detail
   const inCloudflare = dnsHost === 'Cloudflare'

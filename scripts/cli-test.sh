@@ -352,7 +352,7 @@ for _ in 1 2 3 4 5; do curl -s -o /dev/null "http://$DOMAIN/"; done
 expect "monitor list" "traffic check" "$("$CLI" monitor list -s web)"
 for _ in $(seq 1 12); do curl -s -o /dev/null "http://$DOMAIN/"; sleep 5; received 'monitor.triggered' && break; done
 eventually "monitor triggers and notifies" received 'monitor.triggered'
-expect "monitor state is alerting" "alerting" "$("$CLI" monitor list -s web)"
+expect "monitor state is alerting" "Alerting" "$("$CLI" monitor list -s web)"
 docker rm -f servera-hook-receiver >/dev/null
 
 step "Metrics history"

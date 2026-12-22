@@ -538,35 +538,99 @@ func TestFirstVisitWaitsForOthers(t *testing.T) {
 	}
 }
 
-// The agent restarts while it looks: the next one is asked again, and a broken page is still found.
+// The agent restarts while it looks, and the next one too: the third is asked again, and a broken page is
+// still found.
 func TestFirstVisitAgentRestarts(t *testing.T) {
 	t.Parallel()
 	f := newVisitFixture(t)
-	var first *visitAgent
-	started := make(chan struct{})
-	first = f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
-		close(started)
-		return protocol.CheckPagesResult{}, errNoAnswer
-	})
-	go func() {
-		<-started
-		_ = first.conn.Close("the agent restarts")
-	}()
+	broken := func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		out, _ := same(req)
+		out.Pages[0].After, out.Pages[0].Broken = 0, true
+		return out, nil
+	}
+	cutOff := func(boot string) (asked chan struct{}, a *visitAgent) {
+		asked = make(chan struct{})
+		return asked, f.agent(t, boot, withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+			close(asked)
+			return protocol.CheckPagesResult{}, errNoAnswer
+		})
+	}
+	asked, a := cutOff("1")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		<-started
+		<-asked
+		_ = a.conn.Close("the agent restarts")
 		time.Sleep(300 * time.Millisecond)
-		f.agent(t, "2", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
-			out, _ := same(req)
-			out.Pages[0].After, out.Pages[0].Broken = 0, true
-			return out, nil
-		})
+		asked, a = cutOff("2")
+		<-asked
+		_ = a.conn.Close("the agent restarts")
+		time.Sleep(300 * time.Millisecond)
+		f.agent(t, "3", withPageCheck, nil, broken)
 	}()
 	was, is := f.watch(t)
 	<-done
 	if was.Status != StatusActive || is.Status != StatusFailed || is.StatusDetail != "Not switched: / answers nothing on the new version. Visitors still have the version before." {
 		t.Errorf("before %s, new %s: %s", was.Status, is.Status, is.StatusDetail)
+	}
+	if log := f.log(t); strings.Count(log, "Lost the connection to its server. Waiting for it, then opening the pages\n") != 1 {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+// When nobody can look, however often it is tried, the version goes live in the end; but not while its
+// server is away, however long that takes: it would come back with a version nobody has looked at.
+func TestFirstVisitHasPatience(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	ctx := t.Context()
+	a := f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		return protocol.CheckPagesResult{}, errors.New(protocol.AgentRestarted)
+	})
+	var fresh firstVisit
+	if on := f.s.deployer.visit(ctx, f.new, &fresh); !on || fresh.over {
+		t.Fatalf("one cut-off was the end of it: %v, %+v", on, fresh)
+	}
+
+	_ = a.conn.Close("the server is rebooted")
+	for f.s.hub.Online(f.node.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	worn := firstVisit{lost: visitPatience}
+	for range 2 {
+		if on := f.s.deployer.visit(ctx, f.new, &worn); !on || worn.over {
+			t.Fatalf("not waited for its server: %v, %+v", on, worn)
+		}
+	}
+	if _, is := f.both(t); is.Status != StatusDeploying || is.StatusDetail != "Waiting for its server" || is.Check != nil {
+		t.Errorf("%s (%s), check %+v", is.Status, is.StatusDetail, is.Check)
+	}
+
+	f.agent(t, "2", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+		return protocol.CheckPagesResult{}, errors.New(protocol.AgentRestarted)
+	})
+	if on := f.s.deployer.visit(ctx, f.new, &worn); !on || !worn.over {
+		t.Fatalf("still tried: %v, %+v", on, worn)
+	}
+	if _, is := f.both(t); is.StatusDetail != "" || is.Check == nil || is.Check.Result != checkSkipped || is.Check.Why != "The server did not stay connected." {
+		t.Errorf("%q, check %+v", is.StatusDetail, is.Check)
+	}
+}
+
+// A lost server's services run elsewhere (ADR 0031) also when a new version waits there to be looked at.
+func TestLostServerIsNotWaitedForByRecovery(t *testing.T) {
+	t.Parallel()
+	f := newVisitFixture(t)
+	a := f.agent(t, "1", withPageCheck, nil, same)
+	if !f.s.newerDeploymentPending(t.Context(), f.old) {
+		t.Error("the new version is not seen on its way")
+	}
+	_ = a.conn.Close("the server is lost")
+	for f.s.hub.Online(f.node.ID) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.s.newerDeploymentPending(t.Context(), f.old) {
+		t.Error("the version before stays down for one that waits for the lost server")
 	}
 }
 
@@ -621,6 +685,7 @@ func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
 		held      bool
 	}{
 		"the agent has just started":     {protocol.StateStarting, time.Second, 0, true},
+		"its server was rebooted":        {protocol.StateStarting, 2 * time.Minute, 0, true},
 		"it went away a moment ago":      {protocol.StateHealthy, 0, time.Second, true},
 		"it has been starting for hours": {protocol.StateStarting, time.Hour, 0, false},
 		"its server is gone for hours":   {protocol.StateHealthy, 0, time.Hour, false},

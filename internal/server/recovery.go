@@ -218,13 +218,17 @@ func (s *Server) recoverNode(ctx context.Context, rc *recovery, lost Node) {
 	s.setPlatformAlert(ctx, "node:"+lost.ID.String()+":lost", true, EventNodeOffline, b.String(), &lost)
 }
 
-// newerDeploymentPending reports whether the service has a deployment newer than d on its way.
+// newerDeploymentPending reports whether the service has a deployment newer than d on its way. One whose
+// containers are on servers that are away is not: it waits for them (ADR 0105), and might for ever.
 func (s *Server) newerDeploymentPending(ctx context.Context, d Deployment) bool {
 	deps, err := s.store.ListDeployments(ctx, d.ServiceID, d.EnvironmentID, 5)
 	if err != nil {
 		return false
 	}
 	for _, x := range deps {
+		if x.Status == StatusDeploying && !slices.ContainsFunc(x.Nodes(), s.hub.Online) {
+			continue
+		}
 		if x.CreatedAt.After(d.CreatedAt) && slices.Contains(inProgressStatuses(), x.Status) {
 			return true
 		}

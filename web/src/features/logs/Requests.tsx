@@ -89,7 +89,7 @@ export function Requests({
         ) : requests.isError && !all ? (
           <Failed error={requests.error} onRetry={() => void requests.refetch()} />
         ) : lines.length === 0 && !requests.data?.more ? (
-          <EmptyState className="flex-1 pb-(--foot)" title={q ? 'Nothing matches' : 'No requests yet'} action={q && <Button onClick={() => onSearch('')}>Clear Search</Button>} />
+          <EmptyState className="flex-1 pb-48" title={q ? 'Nothing matches' : 'No requests yet'} action={q && <Button onClick={() => onSearch('')}>Clear Search</Button>} />
         ) : (
           <Lines
             label={`Requests to ${service.name}`}

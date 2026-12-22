@@ -1,10 +1,22 @@
 import * as RP from '@radix-ui/react-popover'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 export const PopoverRoot = RP.Root
-export const PopoverTrigger = RP.Trigger
 export const PopoverAnchor = RP.Anchor
+
+/** Opens it, or closes it. A double click is one press. */
+export function PopoverTrigger({ onClick, ...props }: ComponentProps<typeof RP.Trigger>) {
+  return (
+    <RP.Trigger
+      {...props}
+      onClick={(e) => {
+        onClick?.(e)
+        if (e.detail > 1) e.preventDefault()
+      }}
+    />
+  )
+}
 
 /** A floating panel with something in it: pickers with search, the one list, small feeds. */
 export function PopoverContent({
@@ -13,9 +25,12 @@ export function PopoverContent({
   side = 'bottom',
   className,
   focusPanel = false,
+  label,
   onKeyDown,
 }: {
   children: ReactNode
+  /** What it is, for a screen reader: a panel shows no title. */
+  label?: string
   /** Focus the panel itself on opening, not its first button: for panels that are read before they are used. */
   focusPanel?: boolean
   align?: 'start' | 'center' | 'end'
@@ -26,6 +41,7 @@ export function PopoverContent({
   return (
     <RP.Portal>
       <RP.Content
+        aria-label={label}
         onKeyDown={onKeyDown}
         align={align}
         side={side}

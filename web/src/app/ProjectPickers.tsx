@@ -7,6 +7,7 @@ import { NewEnvironmentDialog } from '@/features/project/EnvironmentSwitcher'
 import { SyncEnvironmentDialog } from '@/features/project/SyncEnvironmentDialog'
 import { projectNote } from '@/features/projects/projectNote'
 import { address, projectAddress } from '@/features/search/lines'
+import { cn } from '@/lib/cn'
 import { byUse } from '@/lib/projectOrder'
 import { openingEnvironment, useProjects } from '@/lib/queries'
 import { serviceWord } from '@/lib/status'
@@ -46,24 +47,30 @@ export function ServicePicker({
   services,
   current,
   volume,
+  environment,
 }: {
   projectId: string
   env: string | undefined
   services: CanvasService[]
   current: CanvasService
   volume?: Volume
+  /** Stands under the name where the path is not shown. */
+  environment?: Environment
 }) {
   const name = volume?.name ?? current.service.name
   const label = (
     <>
       {volume ? <HardDrive className="size-4 shrink-0 text-fg-muted" /> : <ServiceIcon service={current.service} source={current.config.source} size="xs" />}
-      <span className="truncate">{name}</span>
+      <span className="min-w-0 text-left">
+        <span className={cn('block truncate', environment && 'max-lg:leading-tight')}>{name}</span>
+        {environment && <span className="block truncate text-micro leading-tight font-normal text-fg-muted lg:hidden">{environment.preview ? `#${environment.preview.number}` : environment.name}</span>}
+      </span>
     </>
   )
   if (services.length < 2) return <span className={pathName}>{label}</span>
   return (
     <PathMenu
-      label={`${name}. Switch service`}
+      label={`${name}${environment ? ` in ${environment.name}` : ''}. Switch service`}
       find="Find a service"
       current={volume ? undefined : current.service.id}
       groups={[
@@ -85,7 +92,7 @@ export function ServicePicker({
 }
 
 /** The environment that is in view; another one keeps the place: the map, the logs, a service. */
-export function EnvironmentPicker({ projectId, environments, current }: { projectId: string; environments: Environment[]; current: Environment }) {
+export function EnvironmentPicker({ projectId, environments, current, quiet }: { projectId: string; environments: Environment[]; current: Environment; quiet: boolean }) {
   const [dialog, setDialog] = useState<'new' | 'sync' | null>(null)
   const router = useRouter()
   const location = useRouterState({ select: (s) => s.location })
@@ -108,6 +115,7 @@ export function EnvironmentPicker({ projectId, environments, current }: { projec
         find="Find an environment"
         current={current.id}
         tight
+        quiet={quiet}
         groups={[
           environments.filter((e) => !e.preview).map((e) => ({ id: e.id, name: e.name, href: to(e.id) })),
           environments

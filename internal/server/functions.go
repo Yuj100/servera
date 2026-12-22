@@ -399,12 +399,14 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 		return false
 	}
 	var res protocol.PrepareFunctionResult
+	printed := newTailBuffer(cronOutputMax)
 	err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestPrepareFunction, protocol.PrepareFunctionRequest{
 		DeploymentID: dep.ID.String(), Image: dep.Image, Function: d.srv.functionSpec(sv, cfg, src.Bundle),
 	}, func(lines []protocol.LogLine) {
 		out := make([]LogLine, len(lines))
 		for i, l := range lines {
 			out[i] = LogLine{TS: l.TS, Stream: "build", Line: l.Line}
+			printed.WriteLine(l.Line)
 		}
 		_ = d.srv.store.AppendLogs(context.Background(), dep.ID, "build", out)
 	}, &res)
@@ -413,13 +415,23 @@ func (d *deployer) deployFunction(ctx context.Context, dep *Deployment, cfg mode
 			d.logf(dep.ID, "build", "Cancelled")
 			return false
 		}
-		d.fail(*dep, err)
+		d.fail(*dep, prepareFailure(err, printed))
 		return false
 	}
 	if !res.Prepared {
 		d.logf(dep.ID, "build", "These files were prepared on this server already")
 	}
 	return true
+}
+
+// prepareFailure is why a function's files could not be prepared: with the line that tells, when the
+// prepare itself ended badly.
+func prepareFailure(err error, out *tailBuffer) error {
+	why := tellingLine(out.last(40))
+	if why == "" || !strings.Contains(err.Error(), "preparing the function failed") {
+		return err
+	}
+	return fmt.Errorf("%w%s%s", err, lastPrinted, why)
 }
 
 // codeMessage names a new deployment of a function's files, which have no commit to do it, by what they

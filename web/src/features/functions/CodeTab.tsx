@@ -85,14 +85,20 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
     setDraft(key, realEdits(code.files, Object.fromEntries(Object.entries(next).filter((e): e is [string, string | null] => e[1] !== undefined))))
   }
 
+  // What was saved is no edit any more; what was typed in the meantime is, and waits for the next. Only
+  // once the saved files are here: without its edits the old text would show, and the cursor be lost.
+  useEffect(() => {
+    const held = draftOf(key)
+    const real = realEdits(code.files, held)
+    if (Object.keys(real).length < Object.keys(held).length) setDraft(key, real)
+  }, [code.files, key])
+
   const deploy = useDeploy(ctx.projectId, envId)
   const save = useMutation({
     mutationFn: async (written: CodeFile[]) => {
       if (changed.length > 0) {
         const saved = await api.putFunctionCode(service.id, envId, { files: written })
         qc.setQueryData(keys.functionCode(service.id, envId), saved)
-        // What was typed in the meantime is not in it, and waits for the next.
-        setDraft(key, realEdits(saved.files, draftOf(key)))
       }
       await deploy.mutateAsync(service.id)
     },

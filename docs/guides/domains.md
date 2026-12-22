@@ -34,7 +34,7 @@ right away.
 | **Points elsewhere** | DNS points at an address that is not this installation. | Check the record. |
 | **Behind Cloudflare proxy** | The record is proxied (orange cloud): Servera sees Cloudflare's addresses and cannot tell where the requests go, and Cloudflare's HTTPS settings can block the first certificate. | Set the record to DNS only until the domain is live. |
 | **No DNS record** | The name does not resolve. | Create the record. |
-| **Check failed** | The resolvers did not answer. | Check Again later. |
+| **Check failed** | The resolvers did not answer. | Nothing: Servera asks again by itself. **Check Again** asks now. |
 | **Local** | A `*.localhost` address on a local installation. Needs no DNS. | Nothing. |
 
 The state is information only: routing never depends on it. The edge serves a domain as soon as it

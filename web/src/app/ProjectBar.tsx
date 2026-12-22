@@ -2,7 +2,8 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { openPlace, servicePlaces, volumePlaces } from '@/lib/places'
-import { environmentAt, useCanvas, useProject } from '@/lib/queries'
+import { environmentAt, openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import { useCanDeploy } from '@/lib/workspace'
 import type { ProjectSearch } from './router'
 import { Bar, PathStep } from './Bar'
 import { backLink, pathLink, placeLink } from './barStyles'
@@ -28,7 +29,9 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const node = place === 'map' ? services.find((s) => (search.volume ? s.volumes.some((v) => v.id === search.volume) : s.service.id === search.service)) : undefined
   const volume = node?.volumes.find((v) => v.id === search.volume)
   const open = volume?.name ?? node?.service.name
-  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code') : []
+  // Variables hold secrets: whoever only looks is not shown them.
+  const deploys = useCanDeploy(projectId)
+  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code').filter((p) => p.id !== 'variables' || deploys) : []
   const current = node ? openPlace(places, search.tab) : undefined
   usePageTitle(open ?? (place === 'map' ? name : name && PLACES[place]), open || place !== 'map' ? name : undefined)
 
@@ -66,7 +69,7 @@ export function ProjectBar({ projectId }: { projectId: string }) {
             {env && several && (
               <span className={node ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
                 <PathStep />
-                <EnvironmentPicker projectId={projectId} environments={environments} current={env} />
+                <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>
             )}
             {node && (
@@ -74,7 +77,15 @@ export function ProjectBar({ projectId }: { projectId: string }) {
                 <span className="hidden lg:inline">
                   <PathStep />
                 </span>
-                <ServicePicker projectId={projectId} env={search.env} services={services} current={node} volume={volume} />
+                <ServicePicker
+                  projectId={projectId}
+                  env={search.env}
+                  services={services}
+                  current={node}
+                  volume={volume}
+                  // One that is not the usual one is named also where the path has no room.
+                  environment={env?.id === openingEnvironment(environments)?.id ? undefined : env}
+                />
               </>
             )}
           </>

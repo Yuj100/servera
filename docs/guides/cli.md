@@ -1,4 +1,4 @@
-# The command line
+# CLI
 
 `servera` deploys and operates apps and databases on your Servera installation from a terminal.
 Its commands and flags follow the Railway CLI, so `railway up` becomes `servera up`, `railway

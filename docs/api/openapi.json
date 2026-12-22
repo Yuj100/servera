@@ -12132,6 +12132,45 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/smtp/check": {
+      "post": {
+        "description": "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
+        "operationId": "checkSMTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutSMTPRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/setup": {
       "get": {
         "description": "",
@@ -22033,6 +22072,13 @@
             },
             "type": "array"
           },
+          "problemEvents": {
+            "description": "Whatever goes wrong, and that it is over: every event but the routine ones.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "smtp": {
             "$ref": "#/components/schemas/SmtpStatus"
           }
@@ -22040,6 +22086,7 @@
         "required": [
           "channels",
           "events",
+          "problemEvents",
           "platformEvents",
           "smtp",
           "activeAlerts"

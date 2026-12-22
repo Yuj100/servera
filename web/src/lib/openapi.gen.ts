@@ -3399,6 +3399,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/smtp/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match. */
+        post: operations["checkSMTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup": {
         parameters: {
             query?: never;
@@ -6268,6 +6285,8 @@ export interface components {
             channels: components["schemas"]["NotificationChannel"][];
             events: string[];
             platformEvents: string[];
+            /** @description Whatever goes wrong, and that it is over: every event but the routine ones. */
+            problemEvents: string[];
             smtp: components["schemas"]["SmtpStatus"];
         };
         ObservabilityHTTPLogsResponse: {
@@ -16319,6 +16338,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkSMTP: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSMTPRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckChannelResponse"];
+                };
             };
             default: {
                 headers: {

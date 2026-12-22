@@ -83,7 +83,27 @@ func explainChannelError(kind, raw string) *channelProblem {
 	case "email":
 		switch {
 		case has("set up smtp"):
-			return p("The email server is not set up", "Set it up under Email below.")
+			return p("The email server is not set up", "Set it up in Settings → Notifications.")
+		case has("gsmtp") && has("534", "535"):
+			return p("Google refused the sign-in", "It wants an app password, made at https://myaccount.google.com/apppasswords, instead of the account's own.")
+		case has("smtpclientauthentication"):
+			return p("Microsoft 365 does not let this account send", "Turn on Authenticated SMTP for it in the Microsoft 365 admin center.")
+		case has("unencrypted connection"):
+			return p("The password would be sent unencrypted", "Choose STARTTLS or TLS. A local relay without encryption needs no username.")
+		case has("must issue a starttls"):
+			return p("The email server wants an encrypted connection", "Choose STARTTLS.")
+		case has("does not look like a tls handshake"):
+			return p("This port does not start with TLS", "Choose STARTTLS, or use port 465.")
+		case has("x509", "certificate"):
+			return p("The email server's certificate is not trusted", "Use the name its certificate is made out to as the host.")
+		case has("no such host"):
+			return p("The email server's address does not exist", "Check the host.")
+		case has("connection refused"):
+			return p("Nothing answers on this port", "Check the host and the port.")
+		case has("deadline exceeded", "timeout"):
+			return p("The email server did not answer in time", "Check the host and the port. Hosting providers often block 25 and 465, while 587 works.")
+		case low == "eof", has("connection reset"):
+			return p("The email server closed the connection", "Check the port and its security.")
 		case has("535", "534", "530 ", "authentication", "auth "):
 			return p("The email server refused the sign-in", "Check the username and password of the email server.")
 		case has("starttls"):

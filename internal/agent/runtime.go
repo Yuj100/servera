@@ -96,6 +96,9 @@ type healthState struct {
 	detail    string
 	cancel    context.CancelFunc
 	lastCheck time.Time
+	// refused is the deployment of a workload that has no container, since it could not be made or
+	// started: nothing else would carry why (Status).
+	refused string
 
 	// Liveness (ADR 0052): the watcher of a healthy workload, what it checks, and what it found.
 	liveCancel   context.CancelFunc
@@ -194,6 +197,7 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 					errs = append(errs, fmt.Errorf("stop %s: %w", w.Name, err))
 				}
 			}
+			r.dropRefused(func(name string) bool { return name == w.Name })
 			continue
 		}
 		if !ok && r.gw.leavesStopped(w.Name) {
@@ -236,9 +240,10 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 		}
 		if err := r.createWorkload(ctx, w); err != nil {
 			errs = append(errs, fmt.Errorf("create %s: %w", w.Name, err))
-			r.setHealth(w.Name, w.ConfigHash, false, true, err.Error())
+			r.refuse(w, err)
 		}
 	}
+	r.dropRefused(func(name string) bool { _, ok := want[name]; return !ok })
 
 	// Remove workloads that are no longer desired.
 	for name, cur := range existing {
@@ -503,6 +508,19 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		}
 		return nil
 	}
+	// Docker may refuse for a moment (a name or an address about to be free). What it refuses twice is
+	// the deployment's end, so its reason has to be a lasting one.
+	insist := func(ep *network.EndpointSettings) error {
+		err := start(ep)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		time.Sleep(startAgain)
+		if err = start(ep); err != nil {
+			return fmt.Errorf("the container could not start: %s", dockerSaid(err))
+		}
+		return nil
+	}
 	ep := &network.EndpointSettings{Aliases: w.Aliases}
 	if ip, ok := r.keptAddr(w); ok {
 		// A database keeps its address across deployments: clients that cache the name's address
@@ -515,8 +533,22 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		}
 		r.log.Warn("could not keep the workload's address; starting with a new one", "name", w.Name, "address", ip, "err", err)
 	}
-	return start(ep)
+	return insist(ep)
 }
+
+// dockerSaid is what Docker says went wrong, without the parts of Docker it passed through.
+func dockerSaid(err error) string {
+	said := strings.TrimPrefix(err.Error(), "Error response from daemon: ")
+	for _, before := range []string{"unable to start container process: ", "error during container init: "} {
+		if _, after, ok := strings.Cut(said, before); ok {
+			said = after
+		}
+	}
+	return strings.TrimSuffix(said, ": unknown")
+}
+
+// startAgain is how long a container that Docker refused waits for its second try.
+const startAgain = 2 * time.Second
 
 // startStopped starts a workload's container again. One with a volume may have a pinned address
 // (keptAddr), and Docker does not keep it free while the container is stopped: when the server
@@ -829,7 +861,41 @@ func (r *Runtime) setHealth(name, hash string, healthy, failed bool, detail stri
 		h = &healthState{hash: hash, started: time.Now()}
 		r.health[name] = h
 	}
-	h.healthy, h.failed, h.detail = healthy, failed, detail
+	h.healthy, h.failed, h.detail, h.refused = healthy, failed, detail, ""
+}
+
+// refuse keeps why a workload has no container, so that the control plane hears it at once and not when
+// the deployment's time is up. The next reconcile tries again.
+func (r *Runtime) refuse(w protocol.Workload, err error) {
+	r.setHealth(w.Name, w.ConfigHash, false, true, err.Error())
+	r.mu.Lock()
+	r.health[w.Name].refused = w.DeploymentID
+	r.mu.Unlock()
+	r.kickStatus()
+}
+
+// dropRefused forgets the workloads without a container that are not tried any more.
+func (r *Runtime) dropRefused(gone func(name string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name, h := range r.health {
+		if h.refused != "" && gone(name) {
+			delete(r.health, name)
+		}
+	}
+}
+
+// refusedStatuses are the workloads that could not be made or started, but for those in existing.
+func (r *Runtime) refusedStatuses(existing map[string]container.Summary) []protocol.WorkloadStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []protocol.WorkloadStatus
+	for name, h := range r.health {
+		if _, ok := existing[name]; h.refused != "" && !ok {
+			out = append(out, protocol.WorkloadStatus{Name: name, DeploymentID: h.refused, State: protocol.StateFailed, Detail: h.detail})
+		}
+	}
+	return out
 }
 
 func (r *Runtime) dropHealth(name string) {
@@ -1147,7 +1213,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 		}(i, it.name, it.c)
 	}
 	wg.Wait()
-	return out, nil
+	return append(out, r.refusedStatuses(existing)...), nil
 }
 
 // syncRestartPolicy gives a container the restart policy its workload wants, without recreating it.

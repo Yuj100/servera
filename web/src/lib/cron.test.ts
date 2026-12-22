@@ -6,9 +6,26 @@ const now = new Date('2026-12-22T15:07:30Z')
 const next = (expr: string) => nextRun(expr, now)?.toISOString().slice(0, 16)
 
 describe('describeSchedule', () => {
-  it('says a preset in words and leaves an expression as it is', () => {
-    expect(describeSchedule('0 3 * * *')).toBe('daily at 03:00')
-    expect(describeSchedule(' 5 4 * * * ')).toBe('5 4 * * *')
+  it.each([
+    ['* * * * *', 'every minute'],
+    ['*/15 * * * *', 'every 15 minutes'],
+    ['0,30 * * * *', 'every 30 minutes'],
+    ['0 * * * *', 'hourly'],
+    ['5 * * * *', 'hourly at :05'],
+    ['0 */6 * * *', 'every 6 hours'],
+    [' 5 4 * * * ', 'daily at 04:05 UTC'],
+    ['0 3 * * 1', 'Mondays at 03:00 UTC'],
+    ['30 8 * * mon-fri', 'weekdays at 08:30 UTC'],
+    ['0 0 1 * *', 'on day 1 of the month at 00:00 UTC'],
+  ])('says %s as "%s"', (expr, words) => {
+    expect(describeSchedule(expr)).toBe(words)
+  })
+  // Steps that do not fill the hour start over at its end, so "every 7 minutes" would not be true.
+  it.each(['*/7 * * * *', '5,35 * * * *', '30 */6 * * *', '0 9-17 * * *', '0 3 1 1 *', '0 3 1 * 1', '*/5 3 * * *', '0 3 * * 1,3', '* 3 * * *'])('leaves %s as it is', (expr) => {
+    expect(describeSchedule(expr)).toBe(`${expr} UTC`)
+  })
+  it('leaves what only the server reads alone', () => {
+    expect(describeSchedule('@every 90m')).toBe('@every 90m')
   })
 })
 

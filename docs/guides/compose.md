@@ -15,11 +15,10 @@ logs, domain, scaling and backups. Official database images become managed datab
 - **CLI:** `servera compose import docker-compose.yml` (below).
 - **MCP:** the `import-compose` tool, with `dryRun` to see the plan first.
 
-The page has the file on the left and the map of what it becomes on the right; on a phone, **File**
-and **Map** switch between them. Paste the file, choose it, drop it anywhere on the page, or paste
-only a link to it: it is fetched. A GitHub page link
-(`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file. Files are at most
-256 KiB.
+Paste the file, choose it, drop it anywhere on the page, or paste only a link to it: it is fetched.
+A GitHub page link (`https://github.com/owner/repo/blob/main/compose.yaml`) is read as its raw file.
+Files are at most 256 KiB. Once the file can be read, the map of what it becomes stands beside it; on
+a phone, **File** and **Map** switch between them.
 
 ## Before you import
 

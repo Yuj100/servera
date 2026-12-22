@@ -105,7 +105,7 @@ function things(w: World) {
         name: preview ? `#${preview.number} ${preview.title}` : e.name,
         is: 'environment',
         words: e.preview ? 'switch environment pull request pr preview' : 'switch environment',
-        ...place,
+        ...(open ? { where: 'Environments', within: p.name } : place),
         of: [p.name],
         icon: { glyph: e.preview ? 'preview' : 'environment' },
         // In the open project the place stays, as in its own menu of environments.
@@ -416,8 +416,10 @@ export function beginning(w: World, rows: number): { recent: Line[]; here: Line[
   // Little was opened yet: then what is here, and the projects that were worked on last.
   if (!w.volumeId) for (const s of w.projects.find((p) => p.id === w.projectId)?.preview ?? []) add(by.get(`service:${s.id}`))
   for (const p of [...w.projects].sort(byUse)) add(by.get(`project:${p.id}`))
-  // All of what can be done here is done to what is open.
-  return { recent: [...recent.values()], here: here.map((l) => ({ ...l, where: undefined })), ask: service && !service.look ? [service.at] : [] }
+  // What can be done here is done to what is open; only another environment is not that.
+  // The environment one just left is there already, as what was opened last.
+  const led = new Set([...recent.values()].map((l) => l.href))
+  return { recent: [...recent.values()], here: here.filter((l) => !l.href || !led.has(l.href)).map((l) => (l.is === 'environment' ? l : { ...l, where: undefined })), ask: service && !service.look ? [service.at] : [] }
 }
 
 function doingsHere(w: World, lines: Line[], service?: ServiceHost): Line[] {

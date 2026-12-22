@@ -22,6 +22,9 @@ export function imageName(ref: string): string {
   return digest && !/:[^/]*$/.test(short) ? `${short}@${digest.replace(/^sha256:/, '').slice(0, 12)}` : short
 }
 
+/** Where an image comes from: "ghcr.io", or Docker Hub when it names no registry. */
+const registryOf = (ref: string) => /^([^/]*[.:][^/]*|localhost)\//.exec(ref)?.[1].replace(/^(?:index\.)?docker\.io$/, 'Docker Hub') ?? 'Docker Hub'
+
 /** The image a deployment runs, in full, or '' when it was built. */
 export function imageOf(d: Deployment): string {
   return d.source.commit || d.config.source.type !== 'image' ? '' : d.source.image || d.config.source.image || d.image
@@ -95,7 +98,6 @@ export type Fix =
   | { label: string; pane: SettingsPane }
   | { label: string; servers: true }
   | { label: string; latest: true }
-  | { label: string; again: true }
   | { label: string; checks: true }
 
 export interface Problem {
@@ -111,10 +113,10 @@ export interface Problem {
 const settings = (label: string, section: string): Fix => ({ label, tab: 'settings', section })
 const BUILD = settings('Build Settings', 'build')
 const SOURCE = settings('Source Settings', 'source')
-const RUNNING = settings('Change How It Runs', 'deploy')
-const PORT = settings('Change Its Port', 'networking')
+const RUNNING = settings('Deploy Settings', 'deploy')
+const PORT = settings('Change Port', 'networking')
 const CHECK = settings('Change Health Check', 'deploy')
-const MEMORY = settings('Raise Its Memory', 'scale')
+const MEMORY = settings('Raise Memory', 'scale')
 const VARIABLES: Fix = { label: 'Edit Variables', tab: 'variables' }
 const ACCESS: Fix = { label: 'Give Access', pane: 'sources' }
 
@@ -152,20 +154,17 @@ const rules: Rule[] = [
   [/^(.+) is now at (\S+), not the commit (\S+?) this deployment builds/, ([, branch, head]) => ({ title: `${branch} has moved on`, detail: `Its newest commit is ${head}.`, fix: { label: 'Deploy Latest Commit', latest: true } })],
   [/^cannot build \S+: ([\s\S]*)$/, ([, why]) => ({ title: 'The repository cannot be built', detail: sentence(why), fix: ACCESS })],
   [/^pull image: (\S+) is private or does not exist/, ([, ref]) => ({ title: 'The image cannot be pulled', detail: `${ref} is private or does not exist.`, fix: SOURCE })],
-  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Open Sources', pane: 'sources' } })],
-  [/^pull image: there is no image (\S+) \(/, ([, ref]) => ({ title: `There is no ${imageName(ref)}`, fix: SOURCE })],
-  [/^pull image: (.+?) limits how often images can be pulled/, ([, host]) => ({
-    title: `${host} limits how often images can be pulled`,
-    detail: `Try again later, or add your ${host} account in Settings → Sources.`,
-    fix: { label: 'Deploy Again', again: true },
-  })],
+  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (\S+) has no build for this server's processor/, ([, ref]) => ({ title: "The image does not run on this server's processor", detail: `${ref} has no build for it.`, fix: SOURCE })],
-  [/^pull image: ([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
+  [/^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)/, ([, ref]) => ({ title: `There is no ${imageName(ref)}`, fix: SOURCE })],
+  [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
+  [/^pull image: (.+?) limits how often images can be pulled/, ([, host]) => ({ title: `${host} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
+  [/^pull image: (?:pull \S+: )?(?:Error response from daemon: )?([\s\S]*)$/, ([, why]) => ({ title: 'The image cannot be pulled', detail: sentence(why) })],
   [/^pre-deploy command exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The pre-deploy command failed', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? RUNNING })],
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
-  [/^preparing the function failed \(exit code (\d+)\)/, ([, code]) => ({ title: 'The function could not be prepared', detail: exit(code), fix: { label: 'Its Code', tab: 'code' } })],
+  [/^preparing the function failed \(exit code (\d+)\)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'The function could not be prepared', detail: line ? undefined : exit(code), line, fix: { label: 'Edit Code', tab: 'code' } })],
   [/^this server's agent is older than ([^:]+)/, () => ({ title: 'Its server needs an update first', fix: { label: 'Updates', pane: 'updates' } })],
   [/^the previous deployment did not stop within 2 minutes/, () => ({ title: 'The previous deployment did not stop', detail: 'Its volume can only be used by one at a time.' })],
   [/^server offline: ([\s\S]*)$/, ([, why]) => ({ title: 'No server could take it', detail: sentence(why), fix: { label: 'Servers', servers: true } })],
@@ -203,7 +202,7 @@ export function problemOf(d: Deployment): Problem | null {
 /** A function is mended in its code, and an image has no build. */
 function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   if (!p.fix || !('section' in p.fix) || p.fix.section !== 'build' || config.source.type === 'repo') return p
-  return { ...p, fix: config.source.type === 'code' ? { label: 'Its Code', tab: 'code' } : undefined }
+  return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 
 /** The same in one line, for a row: what the app said itself, else what is known. */

@@ -105,9 +105,22 @@ describe('why it failed', () => {
     expect(says('build failed: exit 1', { config: config({ source: { type: 'image', autoDeploy: false } }) })[2]).toBeUndefined()
   })
 
+  test('a function that cannot be prepared', () => {
+    expect(says('preparing the function failed (exit code 1); it last printed: index.ts: Failed to scan imports')).toEqual(['The function could not be prepared', 'index.ts: Failed to scan imports', 'code'])
+    expect(says('preparing the function failed (exit code 1)')).toEqual(['The function could not be prepared', 'Exit code 1.', 'code'])
+  })
+
   test('what cannot be reached', () => {
     expect(says('cannot access https://github.com/acme/api.git: not found, or this installation may not read it')).toEqual(['The repository cannot be read', 'acme/api is private or does not exist.', 'sources'])
     expect(says('pull image: ghcr.io/acme/api:3 is private or does not exist: check the name')).toEqual(['The image cannot be pulled', 'ghcr.io/acme/api:3 is private or does not exist.', 'source'])
+    const daemon = 'Error response from daemon: '
+    expect(says(`pull image: pull acme/api:9: ${daemon}failed to resolve reference "docker.io/acme/api:9": docker.io/acme/api:9: not found`)).toEqual(['There is no acme/api:9', undefined, 'source'])
+    expect(says(`pull image: pull ghcr.io/acme/api:9: ${daemon}manifest unknown`)).toEqual(['There is no acme/api:9', undefined, 'source'])
+    expect(says(`pull image: pull nginx:1: ${daemon}toomanyrequests: You have reached your unauthenticated pull rate limit. https://www.docker.com/increase-rate-limit`)).toEqual(['Docker Hub lets no more be pulled for now', 'Wait a while, or give it an account.', 'sources'])
+    expect(says(`pull image: there is no image acme/api:9 (${daemon}docker.io/acme/api:9: not found)`)).toEqual(['There is no acme/api:9', undefined, 'source'])
+    expect(says('pull image: Docker Hub limits how often images can be pulled: try again later')[0]).toBe('Docker Hub lets no more be pulled for now')
+    expect(says(`pull image: pull ghcr.io/acme/api:3: ${daemon}toomanyrequests: retry-after: 1s`)[0]).toBe('ghcr.io lets no more be pulled for now')
+    expect(says(`pull image: pull nginx:1: ${daemon}Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host`)[1]).toBe('Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io: no such host.')
     expect(says('server offline: node hel1-b is not connected')).toEqual(['No server could take it', 'Node hel1-b is not connected.', 'servers'])
   })
 
@@ -127,11 +140,6 @@ describe('why it failed', () => {
     expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answered at /health', 'Nothing listens on its port.', 'networking'])
     expect(says('deployment failed: not healthy before timeout: port 3000 is not accepting connections')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
     expect(says('deployment did not become healthy in time')[0]).toBe('It was not ready in time')
-  })
-
-  test('an image that cannot be had', () => {
-    expect(says('pull image: there is no image traefik/whoami:v9.99 (Error response from daemon: not found)')).toEqual(['There is no traefik/whoami:v9.99', undefined, 'source'])
-    expect(says('pull image: Docker Hub limits how often images can be pulled: try again later (429)')).toEqual(['Docker Hub limits how often images can be pulled', 'Try again later, or add your Docker Hub account in Settings → Sources.', 'again'])
   })
 
   test('a port that never answered, with what the app printed', () => {

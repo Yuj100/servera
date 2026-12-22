@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Ban, Play, RotateCcw, Square, SquareTerminal, Sunrise, Trash2, Upload } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { DeleteServiceDialog } from '@/components/DeleteServiceDialog'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -37,6 +37,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const deploy = useDeploy(projectId, environmentId)
   const cancel = useCancelDeployment(projectId, environmentId)
   const [ask, setAsk] = useState<'stop' | 'delete' | null>(null)
+  const stopped = useRef('') // the deployment already told to stop: a double click tells it once
   const say = (what: string) => {
     if (!shown) toast.success(what)
   }
@@ -58,7 +59,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
   const bucket = service.kind === 'bucket'
   const going = node.next ?? (d && isInProgress(d.status) ? d : undefined)
   const up = serves(state)
-  const stopped = d?.status === 'removed'
+  const off = d?.status === 'removed'
   const actions: ServiceAction[] = []
   // What the server lets a viewer, or someone who is no project admin, do is all that is offered (routes.go).
   if (!bucket && canDeploy) {
@@ -71,11 +72,11 @@ export function useServiceActions(projectId: string, environmentId: string, node
       if (d) {
         actions.push({
           id: 'redeploy',
-          label: stopped ? 'Start' : 'Redeploy',
-          icon: stopped ? <Play /> : <RotateCcw />,
-          button: stopped ? 'main' : undefined,
+          label: off ? 'Start' : 'Redeploy',
+          icon: off ? <Play /> : <RotateCcw />,
+          button: off ? 'main' : undefined,
           pending: redeploy.isPending,
-          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${stopped ? 'Starting' : 'Redeploying'} ${service.name}`) }),
+          run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${off ? 'Starting' : 'Redeploying'} ${service.name}`) }),
         })
       }
     }
@@ -105,8 +106,9 @@ export function useServiceActions(projectId: string, environmentId: string, node
           confirmLabel="Stop"
           danger
           loading={cancel.isPending}
-          onConfirm={() =>
-            d &&
+          onConfirm={() => {
+            if (!d || stopped.current === d.id) return
+            stopped.current = d.id
             cancel.mutate(
               { id: d.id, serviceId: service.id },
               {
@@ -114,9 +116,10 @@ export function useServiceActions(projectId: string, environmentId: string, node
                   setAsk(null)
                   say(`${service.name} stopped`)
                 },
+                onError: () => (stopped.current = ''),
               },
             )
-          }
+          }}
         />
         <DeleteServiceDialog
           service={service}

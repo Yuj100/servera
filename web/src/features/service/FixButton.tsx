@@ -11,7 +11,7 @@ interface Props {
   ctx: ServiceContext
   d: Deployment
   fix: Fix | undefined
-  actions: Pick<ReturnType<typeof useDeploymentActions>, 'canDeploy' | 'latest' | 'redeploy' | 'pending'>
+  actions: Pick<ReturnType<typeof useDeploymentActions>, 'canDeploy' | 'latest' | 'pending'>
 }
 
 /** The way to what mends a failed deployment: a place, or the one press that does it. */
@@ -29,7 +29,6 @@ export function FixButton({ ctx, d, fix, actions }: Props) {
   if (!actions.canDeploy) return null
   const go = () => {
     if ('latest' in fix) actions.latest()
-    else if ('again' in fix) actions.redeploy(d)
     else if ('servers' in fix) void navigate({ to: '/servers' })
     else if ('pane' in fix) void navigate({ to: '/settings/$pane', params: { pane: fix.pane } })
     else
@@ -40,7 +39,7 @@ export function FixButton({ ctx, d, fix, actions }: Props) {
       })
   }
   return (
-    <Button variant="primary" loading={('latest' in fix && actions.pending.latest) || ('again' in fix && actions.pending.again)} onClick={go}>
+    <Button variant="primary" loading={'latest' in fix && actions.pending.latest} onClick={go}>
       {fix.label}
     </Button>
   )

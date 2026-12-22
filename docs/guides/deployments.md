@@ -12,7 +12,7 @@ several ways, its rows also say by whom.
 Press a row to open it:
 
 - **How it is**: Building, Deploying, Live, or what went wrong. Under it, for a failure, what the app
-  printed last and a button to the setting that mends it, such as **Raise Its Memory** or **Edit
+  printed last and a button to the setting that mends it, such as **Raise Memory** or **Edit
   Variables**.
 - **Its steps** and how long each took: Build (Pull for an image), Pre-Deploy when the service has
   such a command, Start until the containers run, Check until they pass their
@@ -20,7 +20,7 @@ Press a row to open it:
 - **Its log**, from the clone or pull to the last line, with a red bar beside errors. It follows new
   lines and stops while you read further up. `/` searches it; the ⋯ menu downloads it.
 
-**Its Settings…** in the ⋯ menu lists the settings it ran with, and what they are today where that
+**Settings Used…** in the ⋯ menu lists the settings it ran with, and what they are today where that
 differs.
 
 ## Again, or back

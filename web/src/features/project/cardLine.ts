@@ -35,7 +35,7 @@ const meanings: Array<[RegExp, string]> = [
   [/^pull image: the registry refused the saved credentials for ([^\s,:]+).*/, '$1 refused the saved password'],
   [/^pull image: \S+ has no build for .*/, "The image does not run on this server's processor"],
   [/^pull image: there is no image (?:.*\/)?([^\s/]+).*/, 'There is no $1'],
-  [/^pull image: (.+?) limits how often .*/, '$1 limits how often images can be pulled'],
+  [/^pull image: (.+?) limits how often .*/, '$1 lets no more be pulled for now'],
   [/^pull image: .*/, 'The image cannot be pulled'],
   [/^pre-deploy command .*/, 'The pre-deploy command failed'],
   [/^resolve variables: .*/, 'A variable cannot be resolved'],

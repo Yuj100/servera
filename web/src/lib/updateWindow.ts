@@ -28,10 +28,21 @@ export function localHint(w: UpdateWindow): string | null {
   return `${at(w.startHour)}–${at(w.endHour)} your time`
 }
 
+/** The days of the week in as few words as they take: "Weekdays", "Mon–Sat", "Mon, Wed, Fri". */
+function describeDays(days: number[] = []): string {
+  const at = DAYS.flatMap(([d], i) => (days.includes(d) ? i : []))
+  if (at.length === 0 || at.length === 7) return 'Every day'
+  if (at.join('') === '01234') return 'Weekdays'
+  if (at.join('') === '56') return 'Weekends'
+  const name = (i: number) => DAYS[i][2].slice(0, 3)
+  const last = at[at.length - 1]
+  if (at.length > 2 && last - at[0] === at.length - 1) return `${name(at[0])}–${name(last)}`
+  return at.map(name).join(', ')
+}
+
 /** "Every day, 02:00–05:00 UTC", "Mon, Sat, 22:00–04:00 UTC"; without the hours when it is open all day. */
 export function describeWindow(w: UpdateWindow): string {
-  const days = DAYS.filter(([d]) => w.days?.includes(d)).map(([, , name]) => name.slice(0, 3))
-  const when = days.length === 0 ? 'Every day' : days.join(', ')
+  const when = describeDays(w.days)
   return w.startHour === w.endHour ? when : `${when}, ${hh(w.startHour)}–${hh(w.endHour)} UTC`
 }
 

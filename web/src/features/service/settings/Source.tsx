@@ -17,7 +17,7 @@ import { SourceDialogs, type Asked } from './ConnectSource'
 import { Advanced, ChoiceRow, Column, FieldMenu, SettingRow, SwitchRow, TextRow, type Option } from './fields'
 import { FunctionSource } from './FunctionSource'
 import { ImageSource } from './ImageSource'
-import { folderSuggestions } from './pathSuggestions'
+import { cleanRoot, folderSuggestions } from './pathSuggestions'
 import { useRepoTree } from './useRepoTree'
 import { useSave, useSettings, useWaiting } from './useSettings'
 import { WatchPathsRow } from './WatchPaths'
@@ -44,7 +44,7 @@ function NoSource({ ask }: { ask: Ask }) {
   const uploaded = !!(ctx.node.next ?? ctx.node.deployment)?.source.upload
   return (
     <Group>
-      <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />
+      {(uploaded || !canEdit) && <SettingRow id="source" title="Source" value={uploaded ? 'Deployed from a computer' : 'None'} />}
       {canEdit && <Row lead={<GitReposMark className="size-5!" />} title="Use a Repository…" onPress={() => ask({ kind: 'repo' })} />}
       {canEdit && <Row lead={<DockerMark className="size-5!" />} title="Use an Image…" onPress={() => ask({ kind: 'image' })} />}
       {uploaded && <Advanced rows={[rootDirectory(config), build(config)]} />}
@@ -142,6 +142,9 @@ function BranchRow() {
 function RootDirectoryRow() {
   const { config } = useSettings()
   const tree = useRepoTree()
+  const { rootDir } = config.source
+  // The one it has is no choice.
+  const folders = folderSuggestions(tree.folders, rootDir).filter((f) => cleanRoot(f) !== cleanRoot(rootDir))
   return (
     <TextRow
       path="source.rootDir"
@@ -149,7 +152,7 @@ function RootDirectoryRow() {
       placeholder="/"
       check={checkInside}
       mono
-      suggest={{ items: folderSuggestions(tree.folders, config.source.rootDir), label: 'Folders of the repository', mono: true, narrows: true, footer: tree.note, onFocus: tree.read }}
+      suggest={{ items: folders, label: 'Folders of the repository', mono: true, narrows: true, footer: tree.note, onFocus: tree.read }}
     />
   )
 }

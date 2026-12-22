@@ -39,7 +39,8 @@ export function normalize(c: ServiceConfig): ServiceConfig {
       preDeployCommand: str(deploy.preDeployCommand),
       healthcheckPath: str(deploy.healthcheckPath),
       healthcheckCommand: str(deploy.healthcheckCommand),
-      healthcheckTimeout: (checked && deploy.healthcheckTimeout) || undefined,
+      // Without a check of its own a new version is still waited for, until its port answers.
+      healthcheckTimeout: deploy.healthcheckTimeout || undefined,
       liveness: (checked && deploy.liveness) || undefined,
       cronSchedule: str(deploy.cronSchedule),
       restartPolicy: deploy.restartPolicy || undefined,

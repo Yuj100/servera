@@ -13,8 +13,9 @@ in the service's **Settings → Deploy → Health check**.
 - **Neither:** a service with a domain is healthy once its port accepts connections; one without
   traffic (a worker) once it has kept running for a few seconds.
 
-The old deployment keeps serving until the new one is healthy. One that is not healthy within the
-timeout (300 seconds by default) fails, and the old one stays.
+The old deployment keeps serving until the new one is healthy. One that is not healthy within
+**Give up after** (300 seconds by default, with or without a path or a command) fails, and the old
+one stays.
 
 ## Keep checking
 

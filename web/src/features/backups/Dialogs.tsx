@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ActionRow, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
@@ -78,10 +78,10 @@ function Where({ subject, onCancel, onBeside, onInPlace }: { subject: Subject; o
         else onBeside()
       }}
     >
-      <div role="radiogroup" aria-label="Where to" className="flex flex-col gap-2">
+      <Choices label="Where to" className="flex flex-col gap-2">
         <Choice on={!over} onSelect={() => setOver(false)} title="Into a new database" text={`It stands beside this one. ${subject.name} itself is not changed.`} />
         <Choice on={over} onSelect={() => setOver(true)} disabled={!subject.running} title={`Over ${subject.name}`} text={subject.running ? consequence(subject) : 'Only while it runs.'} />
-      </div>
+      </Choices>
       <DialogFooter>
         <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant={over ? 'danger' : 'primary'}>

@@ -182,12 +182,14 @@ decided: the other nodes keep running their services until it is back.
 
 ## Maintenance: emptying a server
 
-**Move Services Away…** in a server's menu: it takes no new services from then on, and every service
+**Move Services…** in a server's menu: it takes no new services from then on, and every service
 without a volume is deployed on the other servers. The ones with a volume are listed, each leading to
 where it is moved; move them one by one (or leave them during a short maintenance). Press **Take New
 Services** when the server is back.
 
 A server can be removed (**Remove…** in its menu) once it runs no services and holds no volumes.
+The question names what goes with it: the backups that are nowhere else, and what can then no longer be put
+back.
 
 ## Testing locally
 

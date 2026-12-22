@@ -15,6 +15,7 @@ import { withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { ClusterNode, DrainResult, NodeContents, NodeSummary, NodeVolume } from '@/lib/types'
 import { JoinDialog } from './AddServerDialog'
+import { lostWith } from './contents'
 import { DetailsDialog } from './DetailsDialog'
 
 /** What can be done with a server, behind ⋯, and the dialogs that ask or show. */
@@ -88,7 +89,7 @@ export function ServerMenu({
               )}
               {canMove && (
                 <MenuItem icon={<Truck />} onSelect={move.show}>
-                  Move Services Away…
+                  Move Services…
                 </MenuItem>
               )}
             </>
@@ -165,7 +166,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title={`Move Services Away From ${n.name}?`}
+      title={`Move Services From ${n.name}?`}
       description={`They are deployed on your other servers, and it takes no new ones. Services with a volume stay: ${n.online ? 'you move those one by one, with their data.' : 'their data is on it.'}`}
       confirmLabel="Move"
       loading={move.isPending}
@@ -194,8 +195,7 @@ function Staying({ names, volumes }: { names: string[]; volumes: NodeVolume[] })
           key={`${v.serviceId}${v.environmentId}`}
           title={
             <>
-              {v.serviceName}
-              <span className="ml-2 font-normal text-fg-muted">{v.projectName}</span>
+              {v.serviceName} <span className="ml-1 font-normal text-fg-muted">{v.projectName}</span>
             </>
           }
           to={{ to: '/projects/$projectId', params: { projectId: v.projectId }, search: { env: v.environmentId, service: v.serviceId ?? undefined, tab: 'settings', section: 'scale' } }}
@@ -312,9 +312,11 @@ function RemoveDialog({
       open={open}
       onOpenChange={(o) => !o && close()}
       title={`Remove ${n.name}?`}
-      description={n.status === 'pending' ? 'Its join command stops working.' : 'It leaves this Servera. To have it back, add it again.'}
+      description={n.status === 'pending' ? 'Its join command stops working.' : `It leaves this Servera. ${(contents && lostWith(contents)) || 'To have it back, add it again.'}`}
       confirmLabel="Remove"
       danger
+      // Not before it is known what goes with it.
+      disabled={n.status !== 'pending' && !contents}
       loading={remove.isPending}
       onConfirm={() => remove.mutate()}
     >

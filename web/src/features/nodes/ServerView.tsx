@@ -23,7 +23,7 @@ import { JoinCommand } from './AddServerDialog'
 import { takers, type Taker } from './contents'
 import { DayLine } from './DayLine'
 import { Meter } from './Meter'
-import { behindRouter, HIGH, meanwhile, MEASURES, publicAddress, share, standing, takesWork, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
+import { behindRouter, inTone, meanwhile, MEASURES, publicAddress, share, standing, takesWork, toneOf, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
 import { ServerMenu } from './ServerMenu'
 import type { useTold } from './servers'
 
@@ -104,7 +104,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
         ) : (
           <>
             <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
-            <Meters node={n} answers={now.answers} chosen={chosen} choose={choose} />
+            <Meters node={n} answers={now.answers} away={away} found={wrong} chosen={chosen} choose={choose} />
             <Takes
               node={n}
               contents={contents.data}
@@ -246,8 +246,25 @@ function useFreeSpace(n: ClusterNode): FreeSpace {
 
 // ---- how full it is ---------------------------------------------------------------------------
 
-/** The three meters; the one that is chosen opens its last day under them. */
-function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answers: boolean; chosen: Measure | null; choose: (m: Measure | null) => void }) {
+/**
+ * The three meters; the one that is chosen opens its last day under them. Of one that is away only
+ * that day is left to see, so the meters are their names.
+ */
+function Meters({
+  node: n,
+  answers,
+  away,
+  found,
+  chosen,
+  choose,
+}: {
+  node: ClusterNode
+  answers: boolean
+  away: boolean
+  found: Trouble[]
+  chosen: Measure | null
+  choose: (m: Measure | null) => void
+}) {
   const now = usage(n)
   // The day that closes stays until it is gone.
   const [last, setLast] = useState<Measure>('cpu')
@@ -259,18 +276,23 @@ function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answe
       <div className="grid grid-cols-3 divide-x divide-border">
         {MEASURES.map((m) => {
           const value = answers ? now[m.id] : undefined
+          const tone = toneOf(m.id, found)
           return (
             <button
               key={m.id}
               type="button"
               aria-pressed={chosen === m.id}
               onClick={() => choose(chosen === m.id ? null : m.id)}
-              className="px-5 pt-4 pb-5 text-left transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-2 max-sm:px-4"
+              className={cn('px-5 text-left transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-2 max-sm:px-4', away ? 'h-[52px]' : 'pt-4 pb-5')}
             >
               <span className={cn('block transition-opacity duration-surface', chosen && chosen !== m.id && 'opacity-50')}>
-                <span className="block text-caption text-fg-muted">{m.label}</span>
-                <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', value != null && value > HIGH && 'text-danger')}>{share(value)}</span>
-                <Meter value={value} className="mt-3 h-1.5" />
+                <span className={cn('block text-fg-muted', away ? 'text-body' : 'text-caption')}>{m.label}</span>
+                {!away && (
+                  <>
+                    <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', tone && inTone[tone])}>{share(value)}</span>
+                    <Meter value={value} tone={tone} className="mt-3 h-1.5" />
+                  </>
+                )}
               </span>
             </button>
           )
@@ -336,7 +358,8 @@ function Takes({
           title={<span title="Images, builds, logs and the system">{t.name}</span>}
           value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
         >
-          {onFree && (
+          {/* The answer takes its place while it stands: on a phone there is no room for both. */}
+          {onFree && space.freed == null && (
             <Button size="sm" loading={space.pending} onClick={onFree}>
               Free Up Space
             </Button>
@@ -381,8 +404,7 @@ function TakerRow({ taker: t }: { taker: Taker }) {
       }
       title={
         <>
-          {t.name}
-          {t.of && <span className="ml-2 font-normal text-fg-muted">{t.of}</span>}
+          {t.name} {t.of && <span className="ml-1 font-normal text-fg-muted">{t.of}</span>}
         </>
       }
       note={t.trouble?.text}

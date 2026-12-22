@@ -1,12 +1,14 @@
 import { useNavigate } from '@tanstack/react-router'
 import { serverRoute } from '@/app/router'
+import { NotYours } from '@/components/NotYours'
 import { Page } from '@/components/Page'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { errorMessage } from '@/lib/api'
 import { useIsAdmin } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { AddServerDialog } from './AddServerDialog'
-import { NotYours, ServerShape } from './NodesPage'
+import { ServerShape } from './NodesPage'
 import { useAddServer, useServers, useTold } from './servers'
 import { ServerView } from './ServerView'
 
@@ -15,12 +17,13 @@ export function NodePage() {
   const { serverId } = serverRoute.useParams()
   const navigate = useNavigate()
   const servers = useServers()
+  const failure = useFailure({ data: servers.list, error: servers.error })
   const isAdmin = useIsAdmin()
   const adding = useAddServer()
   const told = useTold()
-  if (!isAdmin) return <NotYours />
-  if (servers.isPending || !told.ready) return <ServerShape />
-  if (!servers.list) return <PageError className="h-full" message={errorMessage(servers.error)} onRetry={() => void servers.refetch()} />
+  if (!isAdmin) return <NotYours who="administrators" />
+  if (failure) return <PageError className="h-full" message={errorMessage(failure)} onRetry={() => void servers.refetch()} />
+  if (!servers.list || !told.ready) return <ServerShape />
   const node = servers.list.find((n) => n.id === serverId)
   return (
     <>

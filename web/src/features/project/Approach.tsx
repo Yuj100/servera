@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { focusPage } from '@/lib/focus'
 import { DOUBLE_CLICK, still } from '@/lib/motion'
 
@@ -118,8 +119,9 @@ export function Approach({
     Promise.all(animations.map((a) => a.finished)).then(
       () => {
         moving.current = null
+        // The page goes first: without its animations it is whole again, and would be seen once more.
+        if (!openKey) flushSync(gone)
         stop()
-        if (!openKey) gone()
       },
       () => {}, // turned around: whoever did that goes on from there
     )

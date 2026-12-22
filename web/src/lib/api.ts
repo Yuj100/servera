@@ -1,6 +1,7 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import { sentence } from './sentence'
 import type {
   AccountSecurity,
   GitConnection,
@@ -18,6 +19,7 @@ import type {
   ServiceChanges,
   Backup,
   BackupAccepted,
+  BackedUp,
   BackupOverview,
   SFTPHostKey,
   BackupTargetState,
@@ -59,6 +61,7 @@ import type {
   ProjectListItem,
   RailwayProject,
   DBTable,
+  DBVersionInfo,
   DBRowsPage,
   DBFilter,
   DBRowChange,
@@ -67,9 +70,6 @@ import type {
   DBActionResult,
   DBExtension,
   DBRebuild,
-  PGVersionInfo,
-  RedisVersionInfo,
-  MySQLVersionInfo,
   ImageUpdate,
   RedisKeys,
   RedisKeyDetail,
@@ -124,10 +124,10 @@ export function finalBackupFailure(err: unknown): string | null {
   return err.message.replace(/^final backup failed, nothing was deleted: /, '')
 }
 
-/** A human-readable message for any thrown value. */
+/** A human-readable message for any thrown value: a sentence, though the server writes it in lower case. */
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  if (typeof err === 'string') return err
+  if (err instanceof Error) return sentence(err.message)
+  if (typeof err === 'string') return sentence(err)
   return 'Something went wrong'
 }
 
@@ -152,8 +152,8 @@ export function onUnauthorized(fn: () => void) {
   unauthorizedHandler = fn
 }
 
-async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   let body: string | Blob | undefined
   if (opts.blob) {
     // Bytes as they are (a workspace logo), with their own type.
@@ -254,6 +254,9 @@ export const api = {
   drainNode: (id: UUID) => request<DrainResult>('POST', `/nodes/${id}/drain`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
   deleteNode: (id: UUID) => request<void>('DELETE', `/nodes/${id}`),
+  /** Removes at once what goes by itself in time (built images, volumes past their way back), on every server. */
+  imageGC: () => request<Schemas['ImageGCOutcome'][]>('POST', '/system/image-gc'),
+  volumeGC: () => request<Schemas['VolumeGCOutcome'][]>('POST', '/system/volume-gc'),
 
   // the one list of what needs a person (ADR 0101)
   needs: () => request<Schemas['NeedsList']>('GET', '/needs'),
@@ -394,15 +397,16 @@ export const api = {
   logHistogram: (
     projectId: UUID,
     environmentId: UUID,
-    opts: Omit<operations['logHistogram']['parameters']['query'], 'environment' | 'services' | 'from'> & { from: string },
+    opts: Omit<operations['logHistogram']['parameters']['query'], 'environment' | 'services' | 'from'> & { from: string; services?: UUID[] },
   ) =>
     request<LogHistogram>('GET', `/projects/${projectId}/logs/histogram`, {
-      query: { ...env(environmentId), q: opts.q || undefined, from: opts.from, until: opts.until },
+      query: { ...env(environmentId), q: opts.q || undefined, from: opts.from, until: opts.until, steps: opts.steps, services: opts.services?.join(',') || undefined },
     }),
   logAttributes: (projectId: UUID, environmentId: UUID) =>
     request<Schemas['LogAttributesResponse']>('GET', `/projects/${projectId}/logs/attributes`, { query: env(environmentId) }),
-  logContext: (projectId: UUID, environmentId: UUID, id: number) =>
-    request<Schemas['LogContextResponse']>('GET', `/projects/${projectId}/logs/${id}/context`, { query: env(environmentId) }),
+  /** A line with the `n` lines its service wrote before it and after it. */
+  logContext: (projectId: UUID, environmentId: UUID, id: number, n?: number) =>
+    request<Schemas['LogContextResponse']>('GET', `/projects/${projectId}/logs/${id}/context`, { query: { ...env(environmentId), n } }),
   dashboard: (projectId: UUID, environmentId: UUID) =>
     request<Schemas['DashboardResponse']>('GET', `/projects/${projectId}/dashboard`, { query: env(environmentId) }),
   saveDashboard: (projectId: UUID, environmentId: UUID, blocks: DashboardBlock[]) =>
@@ -425,11 +429,13 @@ export const api = {
     request<Schemas['EnvComparison']>('GET', `/projects/${projectId}/environments/compare`, { query: { from, to } }),
   syncEnvironments: (projectId: UUID, body: Schemas['EnvSyncRequest']) =>
     request<Schemas['EnvSyncResponse']>('POST', `/projects/${projectId}/environments/sync`, { body }),
-  changeSets: (projectId: UUID, environmentId: UUID) =>
-    request<Schemas['ChangeSetsResponse']>('GET', `/projects/${projectId}/change-sets`, { query: env(environmentId) }),
+  /** What happened in the environment, newest first; `before` is the at of the last one read. */
+  activity: (projectId: UUID, environmentId: UUID, before?: string) =>
+    request<Schemas['ActivityResponse']>('GET', `/projects/${projectId}/activity`, { query: { ...env(environmentId), before } }),
   /** A cron job's run outside its schedule. */
   runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
-  cronRuns: (id: UUID, environmentId: UUID) => request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: env(environmentId) }),
+  cronRuns: (id: UUID, environmentId: UUID, limit?: number) =>
+    request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: { ...env(environmentId), limit } }),
   /** A Postgres database's connection pooler (ADR 0062): applied at once, no deploy. */
   /** Wakes a preview's app that sleeps (ADR 0066). */
   wakeService: (id: UUID, environmentId: UUID) => request<void>('POST', `/services/${id}/wake`, { query: env(environmentId) }),
@@ -510,9 +516,9 @@ export const api = {
   recheckDomain: (domainId: UUID) => request<Domain>('POST', `/domains/${domainId}/check`),
   httpMetrics: (id: UUID, environmentId: UUID, since: string) =>
     request<HTTPMetrics>('GET', `/services/${id}/http-metrics`, { query: { ...env(environmentId), since } }),
-  httpLogs: (id: UUID, environmentId: UUID, limit = 50) =>
+  httpLogs: (id: UUID, environmentId: UUID, limit = 50, since?: string) =>
     request<Schemas['HTTPLogs']>('GET', `/services/${id}/http-logs`, {
-      query: { ...env(environmentId), limit: String(limit) },
+      query: { ...env(environmentId), limit: String(limit), since },
     }),
   webhooks: (projectId: UUID) =>
     request<Schemas['ListWebhooksResponse']>('GET', `/projects/${projectId}/webhooks`),
@@ -542,9 +548,10 @@ export const api = {
       `/services/${id}/bucket/credentials`,
       { query: env(environmentId) },
     ),
-  mirrorBucket: (id: UUID, environmentId: UUID) =>
+  /** `asIs`: what is missing from the bucket is to leave its backup too. */
+  mirrorBucket: (id: UUID, environmentId: UUID, asIs: boolean) =>
     request<Schemas['MirrorStats']>('POST', `/services/${id}/bucket/mirror`, {
-      query: env(environmentId),
+      query: { ...env(environmentId), asIs: asIs || undefined },
     }),
   restoreBucket: (id: UUID, environmentId: UUID) =>
     request<void>('POST', `/services/${id}/bucket/restore`, { query: env(environmentId) }),
@@ -607,13 +614,18 @@ export const api = {
     request<BackupAccepted>('POST', `/services/${id}/base-backups`, { query: env(environmentId) }),
   recovery: (id: UUID, environmentId: UUID) =>
     request<RecoveryInfo>('GET', `/services/${id}/recovery`, { query: env(environmentId) }),
-  /** Restores a Postgres service to a point in time into a NEW service; the source is untouched. */
-  pointInTimeRestore: (id: UUID, environmentId: UUID, targetTime: string) =>
-    request<Service>('POST', `/services/${id}/pitr`, {
-      query: env(environmentId),
-      body: { targetTime } satisfies Schemas['PitrRequest'],
-    }),
+  /** A new database as this one was at a moment; this one is untouched. */
+  pointInTimeRestore: (id: UUID, environmentId: UUID, input: Schemas['PitrRequest']) =>
+    request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: input }),
   restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
+  /** Deletes the backup here and its copy elsewhere. */
+  deleteBackup: (backupId: UUID) => request<void>('DELETE', `/backups/${backupId}`),
+  /** Where the browser downloads a backup's file, once the first byte was given: what is wrong is said here. */
+  backupFile: async (backupId: UUID) => {
+    const path = `/backups/${backupId}/download`
+    await request<void>('GET', path, { headers: { Range: 'bytes=0-0' } })
+    return buildUrl(path)
+  },
   /** Copies a whole Postgres/MongoDB database from a connection URL (a safety backup is taken first). */
   importData: (id: UUID, environmentId: UUID, sourceUrl: string) =>
     request<Schemas['ImportDBResult']>('POST', `/services/${id}/import-data`, {
@@ -629,6 +641,7 @@ export const api = {
   recoveryKey: () => request<RecoveryKey>('GET', '/settings/recovery-key'),
   markRecoveryKitSaved: () => request<{ kitSavedAt: string }>('POST', '/settings/recovery-key/saved'),
   backupOverview: () => request<BackupOverview>('GET', '/settings/backups/overview'),
+  backupCoverage: () => request<BackedUp[]>('GET', '/settings/backups/coverage'),
   sftpHostKey: (input: { host: string; port: number }) => request<SFTPHostKey>('POST', '/settings/backup-target/host-key', { body: input }),
   controlPlaneBackups: () => request<ControlPlaneBackup[]>('GET', '/settings/control-plane-backups'),
   createControlPlaneBackup: () => request<ControlPlaneBackup>('POST', '/settings/control-plane-backups'),
@@ -641,7 +654,8 @@ export const api = {
     }),
   githubDisconnect: () => request<void>('DELETE', '/github'),
   /** Where to install the app on another account; that installation comes back approved. */
-  githubInstallLink: () => request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install'),
+  githubInstallLink: (returnTo?: 'new' | 'settings') =>
+    request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install', { body: { returnTo } satisfies Schemas['GithubInstallLinkRequest'] }),
   /** Lets workspaces with all accounts use an account that installed the app by itself. */
   githubApprove: (account: string) => request<void>('POST', '/github/approve', { body: { account } }),
   // The GitHub accounts a workspace was given (ADR 0042): its repositories, and a repository's branches.
@@ -682,6 +696,7 @@ export const api = {
         desc: q.desc ? true : undefined,
         filters: q.filters?.length ? JSON.stringify(q.filters) : undefined,
         full: q.full ? true : undefined,
+        count: q.count === false ? 'false' : undefined,
       },
     }),
   dbApplyRows: (id: UUID, environmentId: UUID, table: string, changes: DBRowChange[]) =>
@@ -714,9 +729,8 @@ export const api = {
       query: env(environmentId),
       body: { name, install } satisfies Schemas['DbSetExtensionRequest'],
     }),
-  dbVersion: (id: UUID, environmentId: UUID) => request<PGVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
-  redisVersion: (id: UUID, environmentId: UUID) =>
-    request<RedisVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
+  dbVersion: (id: UUID, environmentId: UUID) =>
+    request<DBVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   dbRebuild: (id: UUID, environmentId: UUID, body: Schemas['DbRebuildRequest']) =>
     request<DBRebuild>('POST', `/services/${id}/database/rebuild`, { query: env(environmentId), body }),
   dbRebuildRollback: (id: UUID, environmentId: UUID) =>
@@ -729,8 +743,6 @@ export const api = {
     request<ImageUpdate[]>('GET', `/projects/${projectId}/image-updates`, { query: env(environmentId) }),
   applyImageUpdate: (id: UUID, environmentId: UUID) =>
     request<Deployment>('POST', `/services/${id}/image-update`, { query: env(environmentId) }),
-  mysqlVersion: (id: UUID, environmentId: UUID) =>
-    request<MySQLVersionInfo>('GET', `/services/${id}/database/version`, { query: env(environmentId) }),
   mysqlUpgrade: (id: UUID, environmentId: UUID, version: string) =>
     request<Schemas['DbUpdateImageResponse']>('POST', `/services/${id}/database/update-image`, {
       query: env(environmentId),
@@ -784,6 +796,4 @@ export const streamUrls = {
   /** What changes in the projects the signed-in person can see (internal/server/livechanges.go). */
   changes: () => buildUrl('/changes'),
   deploymentLogs: (deploymentId: UUID) => buildUrl(`/deployments/${deploymentId}/logs`),
-  runtimeLogs: (serviceId: UUID, environmentId: UUID, tail = 200) =>
-    buildUrl(`/services/${serviceId}/logs`, { environment: environmentId, tail }),
 }

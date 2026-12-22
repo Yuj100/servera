@@ -647,6 +647,7 @@ const (
 	RequestUpgradeStatus = "upgrade_status"
 	RequestOffsiteUpload = "offsite_upload"
 	RequestDeleteBackup  = "delete_backup"
+	RequestReadBackup    = "read_backup"
 	RequestShipWAL       = "ship_wal"
 	RequestPITR          = "pitr_prepare"
 	RequestVolumeReceive = "volume_receive"
@@ -1077,6 +1078,22 @@ type DeleteBackupRequest struct {
 	Location   string          `json:"location"`
 	Offsite    *offsite.Target `json:"offsite,omitempty"`
 	OffsiteKey string          `json:"offsiteKey,omitempty"`
+}
+
+// ReadBackupRequest reads a piece of a backup's local file: a download goes through the control
+// plane, which asks for the next piece only once the person's browser has taken the last.
+type ReadBackupRequest struct {
+	Location string `json:"location"`
+	Offset   int64  `json:"offset"`
+	Length   int    `json:"length"` // at most ReadBackupMax
+}
+
+// ReadBackupMax keeps a piece well under the largest message of an agent's connection.
+const ReadBackupMax = 4 << 20
+
+type ReadBackupResult struct {
+	Size int64  `json:"size"` // of the whole file
+	Data []byte `json:"data"` // empty past its end
 }
 
 // ShipWALRequest copies archived WAL segments of a Postgres container off-site and

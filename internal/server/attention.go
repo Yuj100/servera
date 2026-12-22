@@ -97,7 +97,7 @@ func serviceAttention(in attentionInput) []Attention {
 	}
 	if rb := in.rebuild; rb != nil && rb.Status == "switched" && rb.Step == "" && rb.SwitchedAt != nil && in.now.Sub(*rb.SwitchedAt) > rebuildWait {
 		out = append(out, Attention{Kind: "database", Title: "A rebuild waits to be finished",
-			Detail: fmt.Sprintf("The data from before the rebuild (%s) still takes space on the volume. Finish the rebuild, or Roll Back.", words.Bytes(float64(rb.Doc.SizeBytes))),
+			Detail: fmt.Sprintf("The data from before the rebuild (%s) still takes space on the volume. Finish the rebuild, or put it back.", words.Bytes(float64(rb.Doc.SizeBytes))),
 			Tab:    "settings", Section: "database"})
 	}
 	if in.service.Kind == "database" {
@@ -179,10 +179,10 @@ func databaseImageAttention(in attentionInput) []Attention {
 		a := Attention{Kind: "database", Tab: "settings", Section: "database"}
 		if s.State == "ended" {
 			a.Title = name + " is no longer supported"
-			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings → Version.", s.EOL)
+			a.Detail = fmt.Sprintf("Its support ended on %s: it gets no more security fixes. Upgrade it in Settings → Database.", s.EOL)
 		} else {
 			a.Title = name + "'s support ends soon"
-			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings → Version.", s.EOL)
+			a.Detail = fmt.Sprintf("On %s it stops getting security fixes. Plan the upgrade in Settings → Database.", s.EOL)
 		}
 		out = append(out, a)
 	}

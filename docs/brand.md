@@ -40,7 +40,8 @@ brand/source/rasterize.sh
 ```
 
 `mark.py` writes the SVGs in `brand/`, `web/public/favicon.svg` and `web/src/app/mark.ts` (the paths
-the dashboard draws). `rasterize.sh` renders the PNG icons with headless Chrome.
+the dashboard draws, and the road as points for [the entrance](#the-entrance)). `rasterize.sh`
+renders the PNG icons with headless Chrome.
 
 The installers draw the mark in a terminal as the dashboard's dot field, in Braille cells
 ([ADR 0093](adr/0093-the-installers-open-with-the-mark.md)). After changing the mark, write it into
@@ -77,7 +78,6 @@ The mark has one movement: the road opens. The circle starts whole, and the road
 where you stand to where it goes, along its own line, so the front of the opening stays square to the
 road (1.1 s, ease-in-out). It plays:
 
-- on the sign-in and setup pages, as the page appears;
 - in the dashboard's bar, once after the page loads (not on every page change);
 - as the loader for a whole page or the project canvas: the road opens, rests, and closes again
   behind from the same end, like a road travelled, for as long as the wait lasts (2.4 s a cycle).
@@ -86,3 +86,20 @@ road (1.1 s, ease-in-out). It plays:
 Reduced Motion shows the mark open and still. The animation is a wide stroke along the centre line,
 clipped to the road, whose dash slides off; it is not drawn with an SVG mask, because Chrome does not
 repaint animations inside masks.
+
+## The entrance
+
+Creating the first account, signing in, an invitation, letting a terminal in, and the pages that say
+something is missing or out of reach all stand on the mark's road. The mark is a field of square dots
+there, so large that the window shows only the banks of its road, and one light makes it visible: it
+comes up the road from where you stand as the page opens (1.8 s), then goes slowly to and fro. The
+words stand on the road, and the dots keep away from them.
+
+Whoever comes in is carried by it: the mark steps back until it stands whole in the window, its dots
+turn solid, the page appears around it, and it lands in its place in the bar (0.95 s).
+
+It is one colour on the page's ground like the mark itself, dark on light and light on dark. The
+graphics card draws it, 30 times a second once the light has arrived. It stands still for Reduced
+Motion, without a graphics card, and when nobody has touched the page for two minutes; without WebGL
+the page is there without it. `web/src/components/markRoad.ts` says where the road and the light are,
+`markPicture.ts` draws them, and `web/src/features/auth/door.ts` is the way in.

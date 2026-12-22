@@ -33,7 +33,7 @@ yet. On this Mac an app opens at `http://<app>.localhost:<port>`; **Open** in th
 
 What to know:
 
-- **This Mac has the only copy** of your projects and their data. Set up off-site backups (Settings →
+- **This Mac has the only copy** of your projects and their data. Set up copies elsewhere (Settings →
   Backups) before you keep anything on it that you would miss. The keys that open those backups are
   also in the Mac's keychain, as "Servera on this Mac: recovery keys".
 - It runs while you are logged in and the Mac is awake. A closed laptop sleeps, whatever Keep awake
@@ -61,8 +61,8 @@ servers. Nothing to install or type.
 
 The first setup downloads Ubuntu and takes a few minutes; the section shows each step. The Mac then
 appears in the list of servers, **behind a router**: it takes no traffic from the internet itself,
-and it runs only what you move to it (a service's **Settings → Server**). Its services stay on it,
-and wait for it while it is off.
+and it runs only what you move to it (a service's **Settings → Scale → Server**). Its services stay
+on it, and wait for it while it is off.
 
 - **Stop** shuts its VM down and **Start** brings it back; **Remove** takes it out of the
   installation and deletes the VM. A server that still runs services or holds volumes cannot be
@@ -148,5 +148,5 @@ it, both from the release after v0.1.0-rc.30:
   (System Settings → Energy) or a desktop Mac.
 - **Its disk is your computer's disk.** The VM's disk grows as apps write to it, up to its size;
   `limactl delete servera` gives it all back.
-- **Backups still matter.** Configure off-site backups (Settings → Backups): a laptop is lost or
+- **Backups still matter.** Set up copies elsewhere (Settings → Backups): a laptop is lost or
   replaced more easily than a server.

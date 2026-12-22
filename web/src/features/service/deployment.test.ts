@@ -1,0 +1,195 @@
+import { describe, expect, test } from 'vitest'
+import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
+import { asideOf, imageName, problemOf, reachOf, reasonOf, sameSettings, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
+
+const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
+  source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
+  build: {},
+  deploy: { resources: {} },
+  networking: {},
+  backup: {},
+  ...c,
+})
+
+const at = (s: number) => new Date(Date.UTC(2026, 2, 4, 12) + s * 1000).toISOString()
+
+const deployment = (d: Partial<Deployment> = {}): Deployment => ({
+  id: 'd1',
+  serviceId: 's1',
+  environmentId: 'e1',
+  nodeId: 'n1',
+  status: 'active',
+  statusDetail: '',
+  trigger: 'push',
+  triggeredBy: null,
+  config: config(),
+  source: { repo: 'https://github.com/acme/api', branch: 'main', commit: '3f2c1abdeadbeef', message: 'Fix the total\n\nWith a coupon it was wrong.', authorName: 'Ada Lovelace' },
+  image: 'servera/api:3f2c1ab',
+  createdAt: at(0),
+  updatedAt: at(60),
+  buildStartedAt: at(1),
+  buildFinishedAt: at(40),
+  startedAt: at(41),
+  liveAt: at(50),
+  finishedAt: null,
+  ...d,
+})
+
+const failed = (statusDetail: string, d: Partial<Deployment> = {}) => deployment({ status: 'failed', statusDetail, liveAt: null, ...d })
+const line = (seq: number, s: number, text: string, stream = 'deploy'): DeploymentLogLine => ({ seq, ts: at(s), stream, line: text })
+
+describe('what was deployed', () => {
+  test('the note of its changes, the commit, or the image', () => {
+    expect(titleOf(deployment({ changeMessage: 'More memory' }))).toBe('More memory')
+    expect(titleOf(deployment())).toBe('Fix the total')
+    expect(titleOf(deployment({ source: { commit: '3f2c1abdeadbeef' } }))).toBe('Commit 3f2c1ab')
+    expect(titleOf(deployment({ source: { image: 'ghcr.io/acme/api:2.1' }, config: config({ source: { type: 'image', autoDeploy: false, image: 'ghcr.io/acme/api:2.1' } }) }))).toBe('acme/api:2.1')
+  })
+
+  test('an image without its registry and digest', () => {
+    expect(['postgres:16', 'ghcr.io/acme/api:2.1', 'localhost:5000/api', 'redis@sha256:1699d99cb4b9acc17f74', 'redis:8@sha256:1699d99c'].map(imageName)).toEqual([
+      'postgres:16',
+      'acme/api:2.1',
+      'api',
+      'redis@1699d99cb4b9',
+      'redis:8',
+    ])
+  })
+
+  test('by whom', () => {
+    expect(whoOf(deployment(), undefined)).toBe('Pushed by Ada Lovelace')
+    expect(whoOf(deployment({ trigger: 'rollback', triggeredBy: 'u1' }), 'you')).toBe('Put back by you')
+    expect(whoOf(deployment({ trigger: 'manual', triggeredBy: 'u1' }), undefined)).toBe('Deployed')
+    expect(whoOf(deployment({ trigger: 'config' }), undefined)).toBe('After a settings change')
+  })
+})
+
+describe('why it failed', () => {
+  const says = (detail: string, d?: Partial<Deployment>) => {
+    const p = problemOf(failed(detail, d))!
+    return [p.title, p.line ?? p.detail, p.fix && ('section' in p.fix ? p.fix.section : 'tab' in p.fix ? p.fix.tab : 'pane' in p.fix ? p.fix.pane : Object.keys(p.fix)[1])]
+  }
+
+  test('every way a build fails', () => {
+    expect(says('build failed: process "/bin/sh -c npm run build" did not complete successfully: exit code: 2')).toEqual(['The build failed', '“npm run build” ended with exit code 2.', 'build'])
+    expect(says('build failed: failed to solve: process "/bin/bash -o pipefail -c make" did not complete successfully: exit code: 137')).toEqual(['The build failed', '“make” was killed, usually for lack of memory.', 'build'])
+    expect(says('build failed: failed to solve: dockerfile parse error on line 3')).toEqual(['The build failed', 'Dockerfile parse error on line 3.', 'build'])
+    expect(says('railpack could not determine how to build the app')[0]).toBe('Servera cannot tell how to build this app')
+    expect(says('root directory "apps/api" does not exist in the repository')).toEqual(['There is no folder apps/api in the repository', undefined, 'source'])
+    expect(says('build failed: exit 1', { config: config({ source: { type: 'code', autoDeploy: false } }) })[2]).toBe('code')
+    expect(says('build failed: exit 1', { config: config({ source: { type: 'image', autoDeploy: false } }) })[2]).toBeUndefined()
+  })
+
+  test('what cannot be reached', () => {
+    expect(says('cannot access https://github.com/acme/api.git: not found, or this installation may not read it')).toEqual(['The repository cannot be read', 'acme/api is private or does not exist.', 'sources'])
+    expect(says('pull image: ghcr.io/acme/api:3 is private or does not exist: check the name')).toEqual(['The image cannot be pulled', 'ghcr.io/acme/api:3 is private or does not exist.', 'source'])
+    expect(says('server offline: node hel1-b is not connected')).toEqual(['No server could take it', 'Node hel1-b is not connected.', 'servers'])
+  })
+
+  test('a container that stops says it in its own words, and where it is mended', () => {
+    expect(says('deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set')).toEqual(['It stopped while starting', 'Error: DATABASE_URL is not set', 'variables'])
+    expect(says("deployment failed: container exited with code 1; it last printed: Error: Cannot find module '/app/server.js'")).toEqual(['It stopped while starting', "Error: Cannot find module '/app/server.js'", 'deploy'])
+    expect(says('deployment failed: container exited with code 1; it last printed: TypeError: x is not a function')[2]).toBeUndefined()
+    expect(says('pre-deploy command exited with code 1; it last printed: ERROR: relation "orders" already exists')).toEqual(['The pre-deploy command failed', 'ERROR: relation "orders" already exists', 'deploy'])
+    expect(says('pre-deploy command exited with code 2')).toEqual(['The pre-deploy command failed', 'Exit code 2.', 'deploy'])
+    expect(says('deployment failed: container exited with code 127')).toEqual(['It stopped while starting', 'Exit code 127.', 'deploy'])
+    expect(says('deployment failed: the container crashed 3 times while starting; check the deploy logs')).toEqual(['It keeps stopping while it starts', '3 times in a row.', undefined])
+    expect(says('deployment failed: container was killed: out of memory')).toEqual(['It ran out of memory', undefined, 'scale'])
+  })
+
+  test('a check that never passes', () => {
+    expect(says('deployment failed: not healthy before timeout: health check /health returned 503')).toEqual(['It never passed its health check', '/health answered 503.', 'deploy'])
+    expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answered at /health', 'Nothing listens on its port.', 'networking'])
+    expect(says('deployment failed: not healthy before timeout: port 3000 is not accepting connections')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
+    expect(says('deployment did not become healthy in time')[0]).toBe('It was not ready in time')
+  })
+
+  test('its checks, when nothing was deployed', () => {
+    const skipped = (statusDetail: string) => problemOf(deployment({ status: 'skipped', statusDetail }))
+    expect(skipped('CI failed: unit tests (failure), lint (timed out)')).toMatchObject({ title: 'Its checks failed', detail: 'Unit tests and lint did not pass.' })
+    expect(skipped('CI did not finish within 6 hours')).toMatchObject({ title: 'Its checks did not finish', detail: 'They had 6 hours.' })
+    expect(skipped('a newer commit was pushed')).toBeNull()
+  })
+
+  test('whatever else the server says, and nothing when all is well', () => {
+    expect(says('deployment failed: something new')).toEqual(['The deployment failed', 'Something new.', undefined])
+    expect(says('servera.json: "replicas" must be a number')).toEqual(['servera.json has a mistake', '"replicas" must be a number.', undefined])
+    expect(says('')).toEqual(['The deployment failed', undefined, undefined])
+    expect(problemOf(deployment())).toBeNull()
+    expect(problemOf(deployment({ status: 'crashed', statusDetail: 'exited with code 1' }))).toMatchObject({ title: 'It stopped by itself', detail: 'Exit code 1.' })
+  })
+
+  test('in a row, the app’s own words come first', () => {
+    expect(reasonOf(failed('deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set'))).toBe('Error: DATABASE_URL is not set')
+    expect(reasonOf(failed('deployment failed: not healthy before timeout: health check /health returned 503'))).toBe('It never passed its health check. /health answered 503.')
+    expect(reasonOf(deployment())).toBeNull()
+  })
+})
+
+describe('its steps', () => {
+  const log = [line(1, 1, 'Cloning https://github.com/acme/api', 'build'), line(2, 38, 'Image is ready: 118 MB', 'build'), line(3, 41, 'Starting 1 container'), line(4, 43, 'Checking /health'), line(5, 50, '✔ Deployment is live')]
+  const read = (d: Deployment, lines: DeploymentLogLine[]) => stepsOf(d, lines).map((s) => [s.label, s.state, s.took === undefined ? undefined : s.took / 1000])
+
+  test('once it is live, each with its time', () => {
+    expect(read(deployment(), log)).toEqual([['Build', 'done', 40], ['Start', 'done', 2], ['Check', 'done', 7]])
+  })
+
+  test('while it is under way, with what is still to come', () => {
+    const busy = { liveAt: null, startedAt: null, buildFinishedAt: null }
+    expect(read(deployment({ ...busy, status: 'queued', buildStartedAt: null }), [])).toEqual([['Build', 'later', undefined], ['Start', 'later', undefined], ['Check', 'later', undefined], ['Live', 'later', undefined]])
+    expect(read(deployment({ ...busy, status: 'building' }), log.slice(0, 1))).toEqual([['Build', 'now', undefined], ['Start', 'later', undefined], ['Check', 'later', undefined], ['Live', 'later', undefined]])
+    expect(read(deployment({ status: 'deploying', liveAt: null }), log.slice(0, 4))).toEqual([['Build', 'done', 40], ['Start', 'done', 2], ['Check', 'now', undefined], ['Live', 'later', undefined]])
+  })
+
+  test('where it failed', () => {
+    expect(read(failed('build failed: exit 1', { startedAt: null, buildFinishedAt: null, finishedAt: at(31) }), [log[0], line(2, 31, '✖ build failed')])).toEqual([['Build', 'failed', 30]])
+    expect(read(failed('deployment failed: x', { finishedAt: at(58) }), log.slice(0, 4))).toEqual([['Build', 'done', 40], ['Start', 'done', 2], ['Check', 'failed', 15]])
+  })
+
+  test('the command before it starts has a step of its own', () => {
+    const lines = [log[0], line(2, 38, 'Running pre-deploy command: npm run migrate'), line(3, 45, 'Starting 1 container'), line(4, 46, 'Checking /health')]
+    const d = deployment({ config: config({ deploy: { resources: {}, preDeployCommand: 'npm run migrate' } }), startedAt: at(45) })
+    expect(read(d, lines)).toEqual([['Build', 'done', 37], ['Pre-Deploy', 'done', 7], ['Start', 'done', 1], ['Check', 'done', 4]])
+  })
+
+  test('an image is pulled, a cron job is not started, and without a log the server’s times do', () => {
+    expect(read(deployment({ config: config({ source: { type: 'image', autoDeploy: false } }) }), [])).toEqual([['Pull', 'done', 39], ['Start', 'done', 10]])
+    expect(read(deployment({ config: config({ deploy: { resources: {}, cronSchedule: '0 4 * * *' } }), startedAt: null, liveAt: at(40) }), [])).toEqual([['Build', 'done', 39]])
+  })
+
+  test('the ring stops where it ended', () => {
+    const reach = (d: Deployment, lines: DeploymentLogLine[]) => reachOf(stepsOf(d, lines))
+    const early = reach(failed('x', { startedAt: null, buildFinishedAt: null, buildStartedAt: null }), [])
+    const build = reach(failed('x', { startedAt: null, buildFinishedAt: null }), log.slice(0, 1))
+    const check = reach(failed('x'), log.slice(0, 4))
+    expect(early).toBeLessThan(build)
+    expect(build).toBeLessThan(check)
+    expect(check).toBeLessThan(1)
+  })
+})
+
+test('what is over says how', () => {
+  const stopped = deployment({ status: 'removed', statusDetail: 'stopped by user' })
+  expect([wordOf(stopped).label, wordOf(deployment()).label, wasStopped(stopped), wasLive(stopped)]).toEqual(['Stopped', 'Live', true, true])
+  expect(asideOf(deployment({ status: 'cancelled', statusDetail: 'superseded by a newer deployment' }))).toBe('for a newer one')
+  expect(asideOf(deployment({ status: 'removed', statusDetail: 'moving to hel1-b' }))).toBe('to move to hel1-b')
+  expect(asideOf(deployment({ status: 'removed', statusDetail: 'replaced by a newer deployment', updatedAt: at(50 + 7200) }))).toBe('live for 2 hr')
+  expect(asideOf(deployment({ status: 'removed', statusDetail: 'promoted to be its database' }))).toBe('promoted to be its database')
+  expect(asideOf(deployment({ status: 'crashed', statusDetail: 'out of memory', updatedAt: at(0) }), Date.parse(at(600)))).toBe('10 min ago')
+  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for unit tests' }))).toBe('Unit tests')
+  expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for CI' }))).toBe('')
+})
+
+test('its settings, and where today differs', () => {
+  const then = config({ networking: { port: 8080 }, deploy: { resources: { memoryMB: 1024 }, replicas: 2, startCommand: 'node a.js' } })
+  const now = config({ networking: { port: 3000 }, deploy: { resources: {}, startCommand: 'node a.js', restartPolicy: 'always' }, source: { type: 'repo', autoDeploy: false, branch: 'main' } })
+  expect(settingsOf(then, now)).toEqual([
+    { name: 'Branch', value: 'main' },
+    { name: 'Start command', value: 'node a.js' },
+    { name: 'Port', value: '8080', now: '3000' },
+    { name: 'Replicas', value: '2', now: '1' },
+    { name: 'Memory', value: '1 GB', now: 'not set' },
+    { name: 'Restart', value: 'On failure', now: 'Always' },
+  ])
+  expect([sameSettings(deployment({ config: then }), now), sameSettings(deployment({ config: then }), then)]).toEqual([false, true])
+})

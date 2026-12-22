@@ -1,0 +1,48 @@
+import { expect, test } from 'vitest'
+import { compactJSON, parseJSON, prettyJSON, rewriteJSON, statusWords } from './format'
+
+const LONG = '{"id":12345678901234567890,"price":1.0,"name":"a: {b}, \\"c\\"","tags":[],"in":{"x":[1,2]}}'
+
+test('lays JSON out without touching a value', () => {
+  expect(prettyJSON(LONG)).toBe(`{
+  "id": 12345678901234567890,
+  "price": 1.0,
+  "name": "a: {b}, \\"c\\"",
+  "tags": [],
+  "in": {
+    "x": [
+      1,
+      2
+    ]
+  }
+}`)
+  expect(compactJSON(prettyJSON(LONG)!)).toBe(LONG)
+  expect(prettyJSON('hello')).toBeNull()
+  expect(prettyJSON('{not json}')).toBeNull()
+  expect(prettyJSON('5')).toBeNull()
+})
+
+test('keeps numbers longer than JavaScript holds', () => {
+  expect(parseJSON(LONG)).toMatchObject({ id: 12345678901234567890n, price: 1 })
+  expect(parseJSON('12')).toBeUndefined()
+})
+
+test('writes a value back the way it was', () => {
+  expect(rewriteJSON('{"a":1}', '{\n  "a": 2\n}')).toBe('{"a":2}')
+  expect(rewriteJSON('{\n "a": 1\n}', '{\n  "a": 2\n}')).toBe('{\n  "a": 2\n}')
+  expect(rewriteJSON('{"a":1}', '{oops')).toBe('{oops')
+})
+
+test('says what a statement did', () => {
+  expect(['INSERT 0 3', 'UPDATE 1', 'DELETE 0', '2 rows affected', 'CREATE TABLE', 'DROP MATERIALIZED VIEW', 'VACUUM', 'OK', undefined].map(statusWords)).toEqual([
+    '3 rows added',
+    '1 row changed',
+    '0 rows deleted',
+    '2 rows changed',
+    'Table created',
+    'Materialized view dropped',
+    'Done',
+    'Done',
+    'Done',
+  ])
+})

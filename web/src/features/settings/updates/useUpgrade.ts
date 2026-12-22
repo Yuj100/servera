@@ -7,6 +7,18 @@ import { isRelease, justUpgraded, same, underWay } from '@/lib/upgrade'
 /** The version this dashboard was loaded with; another one answering means Servera was upgraded. */
 let loaded: string | undefined
 
+/** Loads the dashboard of the version that answers; once for each: two that answer in turn would reload it for ever. */
+function loadItsOwn(version: string) {
+  const key = 'servera.reloaded-for'
+  try {
+    if (sessionStorage.getItem(key) === version) return
+    sessionStorage.setItem(key, version)
+  } catch {
+    // Without storage it is loaded as before.
+  }
+  window.location.reload()
+}
+
 /** A check older than this is made again when the page opens. */
 const FRESH = 10 * 60_000
 /** Long enough to be seen when the answer comes at once. */
@@ -33,7 +45,7 @@ export function useUpgrade() {
   if (v) loaded ??= v.current
   const mine = !!v && v.current === loaded
   useEffect(() => {
-    if (v && !mine) window.location.reload()
+    if (v && !mine) loadItsOwn(v.current)
   }, [v, mine])
 
   // Whether there is an upgrade to greet is decided once, when none is under way any more, and

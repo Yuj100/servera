@@ -1,0 +1,95 @@
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
+import { createContext, use, useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
+import { api, errorMessage } from '@/lib/api'
+import { settingValue } from '@/lib/changes'
+import { keys } from '@/lib/queries'
+import type { Canvas, CanvasService, ServiceConfig } from '@/lib/types'
+import { normalize } from '../normalize'
+import type { ServiceContext } from '../ServicePage'
+import { anyWaiting, deployedConfig, isWaiting, putBack, valueAt, type Edit, type SettingPath } from './config'
+
+export interface Settings {
+  ctx: ServiceContext
+  /** The settings as saved, with what is being saved now already in them. */
+  config: ServiceConfig
+  /** Those of the running deployment, or of the one on its way. */
+  deployed: ServiceConfig | undefined
+  /** Whether this person may change settings; who may not sees what they are. */
+  canEdit: boolean
+  /** The row the address names, until it has been shown. */
+  target: string | undefined
+  onShown: () => void
+}
+
+export const SettingsContext = createContext<Settings | null>(null)
+
+/** The settings a pane shows. */
+export function useSettings(): Settings {
+  const settings = use(SettingsContext)
+  if (!settings) throw new Error('a setting outside of SettingsTab')
+  return settings
+}
+
+/** What the service is set to: the canvas knows it, so nothing here waits. */
+export function useShownConfig({ node, environment }: ServiceContext): ServiceConfig {
+  const mutationKey = keys.config(node.service.id, environment.id)
+  const edits = useMutationState({ filters: { mutationKey, status: 'pending' }, select: (m) => m.state.variables as Edit })
+  return useMemo(() => edits.reduce((config, edit) => edit(config), node.config), [edits, node.config])
+}
+
+/** The canvas's copy of a service once its settings are saved: the pill and the card follow at once. */
+function withConfig(node: CanvasService, config: ServiceConfig): CanvasService {
+  const deployed = deployedConfig(node)
+  if (!deployed) return { ...node, config }
+  // A database's extensions can wait too, for reasons only the server knows.
+  const others = node.settingsChanged && JSON.stringify(config.database) !== JSON.stringify(deployed.database)
+  return { ...node, config, settingsChanged: others || anyWaiting(config, deployed) }
+}
+
+/**
+ * Saves one edit. The settings are stored whole, so edits are saved one after another, each on what
+ * the server has then. What failed is said by the field; when its pane is gone already, in a toast.
+ */
+export function useSave() {
+  const { ctx } = useSettings()
+  const qc = useQueryClient()
+  const { id, name } = ctx.node.service
+  const env = ctx.environment.id
+  const here = useRef(false)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+  return useMutation({
+    mutationKey: keys.config(id, env),
+    scope: { id: `settings/${id}/${env}` },
+    meta: { silent: true },
+    mutationFn: async (edit: Edit) => api.putConfig(id, env, putBack(normalize(edit(await api.config(id, env))), deployedConfig(ctx.node))),
+    onSuccess: async (saved) => {
+      const canvas = keys.canvas(ctx.projectId, env)
+      // A poll that left before the save would show the old settings again for a moment.
+      await qc.cancelQueries({ queryKey: canvas })
+      qc.setQueryData<Canvas>(canvas, (c) => c && { ...c, services: c.services.map((n) => (n.service.id === id ? withConfig(n, saved) : n)) })
+      qc.setQueryData(keys.config(id, env), saved)
+      void qc.invalidateQueries({ queryKey: canvas })
+      void qc.invalidateQueries({ queryKey: keys.changes(id, env) })
+      // Nothing was deployed yet, so nothing can differ from it: the pill has to be told.
+      if (!deployedConfig(ctx.node)) ctx.markPending()
+    },
+    onError: (err) => {
+      if (!here.current) toast.error(`${name}: ${errorMessage(err)}`)
+    },
+  })
+}
+
+/** For a setting that is saved and not deployed yet, what the mark beside it says. */
+export function useWaiting(paths: SettingPath[]): string | undefined {
+  const { config, deployed } = useSettings()
+  const waiting = paths.filter((p) => isWaiting(config, deployed, p))
+  if (!deployed || waiting.length === 0) return undefined
+  const runs = waiting.length === 1 && settingValue(waiting[0], valueAt(deployed, waiting[0]))
+  return runs ? `Not deployed yet · now ${runs}` : 'Not deployed yet'
+}

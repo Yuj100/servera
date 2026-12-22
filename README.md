@@ -26,7 +26,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
   deploys, automatic rollback of a database deploy that does not start, cron services, TCP proxies.
 - **Databases that are safe to depend on**: PostgreSQL 16–18 with about 95 extensions (pgvector,
   PostGIS, TimescaleDB, pg_cron…), MySQL and MariaDB LTS releases, Redis on Valkey with JSON, search
-  and Bloom filters (or Redis itself, with time series and vector sets), MongoDB. Daily backups with off-site copies, weekly restore drills,
+  and Bloom filters (or Redis itself, with time series and vector sets), MongoDB. Daily backups with off-site copies, weekly test restores,
   point-in-time recovery for Postgres, verified rebuilds and upgrades, and a check that refuses an
   image that cannot open your data.
 - **Private networking that does not break clients**: every service keeps one stable private name
@@ -34,7 +34,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
   Python, Go and Java ([ADR 0028](docs/adr/0028-stable-service-addresses.md)).
 - **Start in one step**: a repository, a database, a Docker image or a template (n8n, Uptime Kuma,
   Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden, NocoDB, GlitchTip) from one
-  palette, with its database wired by references.
+  field that takes a link, a name or a need, with its database wired by references.
 - **Domains with automatic TLS**, optionally set up through Cloudflare's API.
 - **A preview per pull request**: each open pull request runs its branch in an environment of its
   own, with empty databases and its own domains, linked on the pull request and deleted when it
@@ -51,7 +51,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
 - **Made for AI agents**: a CLI and an MCP server whose tools are named like Railway's, so Claude
   Code, Cursor, Codex and others deploy and operate projects for you. Config as code in `servera.ts`.
 
-![Starting a new project: a repository, a database, a template, a Docker image, a bucket or an import from Railway](docs/images/new-project.png)
+![Starting a project: one field that takes a link, a name or a need, and under it the ways to start, from a Git repository to a prompt for an agent](docs/images/new-project.png)
 
 ## Servera for Mac
 
@@ -72,7 +72,7 @@ finishes or a service fails.
 [Video](docs/images/deploy-template.mp4).</sub>
 
 **[Download Servera for Mac](https://github.com/servera-build/ios/releases/latest/download/Servera.dmg)** (macOS 26 or later, notarized by Apple; it updates itself),
-then pair it from your dashboard under **Account → Apps → Connect an App**
+then pair it from your dashboard: **Settings → You → Connect iPhone or Mac**
 ([guide](docs/guides/phones.md)).
 
 ## Quick start
@@ -112,14 +112,14 @@ http://servera.localhost ([local development](docs/guides/local-development.md))
 
 - Start here: [Installation](docs/guides/installation.md) · [AI agents](docs/guides/agents.md) ·
   [Import from Railway](docs/guides/import-from-railway.md) · [Upgrading](docs/guides/upgrading.md)
-- Deploying: [Starting a project](docs/guides/new-project.md) · [Builds](docs/guides/builds.md) · [Functions](docs/guides/functions.md) · [Images and updates](docs/guides/images.md) · [Variables](docs/guides/variables.md) · [Languages](docs/guides/languages.md) ·
+- Deploying: [Starting a project](docs/guides/new-project.md) · [Builds](docs/guides/builds.md) · [Deployments](docs/guides/deployments.md) · [Functions](docs/guides/functions.md) · [Images and updates](docs/guides/images.md) · [Variables](docs/guides/variables.md) · [Languages](docs/guides/languages.md) ·
   [Domains](docs/guides/domains.md) · [TCP proxies](docs/guides/tcp-proxy.md) ·
   [Config as code](docs/guides/config-as-code.md) · [GitHub](docs/guides/github.md) · [GitLab, Gitea and Forgejo](docs/guides/git-servers.md) · [Pull request previews](docs/guides/previews.md)
 - Data: [Databases](docs/guides/databases.md) · [High availability](docs/guides/high-availability.md) · [Backups and point-in-time recovery](docs/guides/backups.md) ·
   [Disaster recovery](docs/guides/disaster-recovery.md) · [Database passwords](docs/guides/database-passwords.md) ·
   [Buckets](docs/guides/buckets.md) · [Disks and RAID](docs/guides/disks.md)
 - Operating: [Logs](docs/guides/logs.md) · [HTTP logs](docs/guides/http-logs.md) ·
-  [Observability](docs/guides/observability.md) · [Alerts](docs/guides/alerts.md) ·
+  [Health](docs/guides/observability.md) · [Alerts](docs/guides/alerts.md) ·
   [Several servers](docs/guides/multi-node.md)
 - Tools: [CLI](docs/guides/cli.md) · [MCP server](docs/guides/mcp.md) · [API tokens](docs/guides/api-tokens.md) ·
   [Workspaces](docs/guides/workspaces.md) · [iPhone and Mac apps](docs/guides/phones.md)

@@ -178,7 +178,7 @@ func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
 	p := principal(r.Context())
-	s.store.Audit(r.Context(), ws, &p.UserID, p.Kind, action, targetKind, targetID, data)
+	s.store.Audit(r.Context(), ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
 	if projectID == nil || ws != nil {
 		s.publishChange(r.Context(), projectID, ws, targetKind, action, targetID)
 	} else {
@@ -480,18 +480,11 @@ func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
 			MeshUnreachable: s.meshUnreachable(n, nodes, time.Now())}
 		o.Tunnel = o.ControlPlane && s.tunnelEnabled()
 		if len(st.Workloads) > 0 {
-			ids := make([]uuid.UUID, 0, len(st.Workloads))
-			for _, wl := range st.Workloads {
-				if id, err := uuid.Parse(wl.DeploymentID); err == nil {
-					ids = append(ids, id)
-				}
-			}
-			deps, err := s.deploymentServices(ctx, ids)
+			services, _, err := s.servicesOn(ctx, n.ID, st.Workloads)
 			if err != nil {
 				s.fail(w, err)
 				return
 			}
-			services, _ := groupWorkloads(st.Workloads, deps)
 			o.Services = len(services)
 		}
 		out = append(out, o)
@@ -809,6 +802,10 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "name must be 1-60 characters with at least one letter or digit")
 		return
 	}
+	if err := s.environmentNameFree(r.Context(), p.ID, envID, in.Name); err != nil {
+		s.fail(w, err)
+		return
+	}
 	env, err := s.store.RenameEnvironment(r.Context(), envID, in.Name, false)
 	if err != nil {
 		s.fail(w, err)
@@ -816,6 +813,21 @@ func (s *Server) renameEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, &p.ID, "environment.rename", "environment", &env.ID, map[string]string{"name": env.Name})
 	writeJSON(w, http.StatusOK, env)
+}
+
+// environmentNameFree refuses a name that another environment of the project has: the command line and
+// agents find an environment by its name, and would take, or delete, the first one.
+func (s *Server) environmentNameFree(ctx context.Context, projectID, except uuid.UUID, name string) error {
+	envs, err := s.store.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, e := range envs {
+		if e.ID != except && strings.EqualFold(e.Name, name) {
+			return conflictError{fmt.Errorf("there is already an environment called %s", e.Name)}
+		}
+	}
+	return nil
 }
 
 type createEnvironmentRequest struct {
@@ -844,6 +856,10 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, ErrNotFound)
 			return
 		}
+	}
+	if err := s.environmentNameFree(r.Context(), p.ID, uuid.Nil, strings.TrimSpace(in.Name)); err != nil {
+		s.fail(w, err)
+		return
 	}
 	env, err := s.store.CreateEnvironment(r.Context(), p.ID, strings.TrimSpace(in.Name), in.From)
 	if err != nil {
@@ -1024,14 +1040,9 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 						n.Next = &next
 					}
 					n.VariablesChanged = variablesChangedSince(vars, sv.ID, hashes[base.ID], base.CreatedAt)
-					now, then := configSections(inst.Config), configSections(base.Settings)
-					settingsChanged := !slices.Equal(pgPreloads(inst.Config), pgPreloads(base.Settings))
-					for _, k := range settingsSections {
-						settingsChanged = settingsChanged || now[k] != then[k]
-					}
-					n.SettingsChanged = settingsChanged
+					n.SettingsChanged = len(changedSections(sv, inst.Config, base.Settings)) > 0
 					// Only services with something waiting pay for the detailed count.
-					if n.VariablesChanged || settingsChanged {
+					if n.VariablesChanged || n.SettingsChanged {
 						if c, _, err := s.serviceChanges(ctx, sv, envID); err == nil {
 							n.Changes = c.count()
 						}
@@ -1271,11 +1282,11 @@ func (s *Server) getService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sv)
 }
 
-// updateServiceRequest changes what it carries: an empty name or icon keeps the current one.
+// updateServiceRequest changes what it carries: an empty name keeps the current one.
 type updateServiceRequest struct {
 	serviceParams
 	Name    string   `json:"name,omitempty"`
-	Icon    string   `json:"icon,omitempty"`
+	Icon    *string  `json:"icon,omitempty" description:"A logo's or a template's icon. Empty goes back to the logo of what the service runs."`
 	CanvasX *float64 `json:"canvasX,omitempty"`
 	CanvasY *float64 `json:"canvasY,omitempty"`
 }
@@ -2215,27 +2226,15 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
-	id, err := uuidParam(r, "backupID")
+	b, sv, err := s.backupFromURL(r, routeAccess(r))
 	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	b, err := s.store.GetBackup(r.Context(), id)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	sv, err := s.store.GetService(r.Context(), b.ServiceID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.authorizeProject(r, sv.ProjectID, routeAccess(r)); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.restore", "backup", &b.ID, nil)
-	if err := s.restoreBackup(r.Context(), b); err != nil {
+	if err := s.restores.run(r.Context(), b.ServiceID, b.EnvironmentID, "backup", &b.CreatedAt, func(ctx context.Context) error {
+		return s.restoreBackup(ctx, b)
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -2273,10 +2272,13 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, &sv.ProjectID, "database.import", "service", &sv.ID, nil) // the URL holds credentials: not logged
-	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Hour)
-	defer cancel()
-	res, err := s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
-	if err != nil {
+	var res *protocol.ImportDBResult
+	if err := s.restores.run(r.Context(), sv.ID, env.ID, "import", nil, func(ctx context.Context) (err error) {
+		ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
+		defer cancel()
+		res, err = s.copyDatabase(ctx, sv, env.ID, in.SourceURL)
+		return err
+	}); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

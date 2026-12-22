@@ -10,21 +10,21 @@ const labels: Record<string, string> = {
   'source.rootDir': 'Root directory',
   'source.watchPaths': 'Watch paths',
   'source.autoDeploy': 'Deploy on push',
-  'source.waitForCI': 'Wait for CI',
+  'source.waitForCI': 'Wait for checks',
   'source.image': 'Image',
   'build.builder': 'Builder',
   'build.dockerfilePath': 'Dockerfile path',
   'build.buildCommand': 'Build command',
-  'build.staticDir': 'Static directory',
-  'build.spaFallback': 'Single-page app fallback',
+  'build.staticDir': 'Directory to serve',
+  'build.spaFallback': 'Single-page app',
   'deploy.startCommand': 'Start command',
   'deploy.user': 'User',
   'deploy.workingDir': 'Working directory',
   'deploy.shmSizeMB': 'Shared memory',
   'deploy.preDeployCommand': 'Pre-deploy command',
-  'deploy.healthcheckPath': 'Healthcheck path',
-  'deploy.healthcheckTimeout': 'Healthcheck timeout',
-  'deploy.healthcheckCommand': 'Healthcheck command',
+  'deploy.healthcheckPath': 'Health check path',
+  'deploy.healthcheckTimeout': 'Health check timeout',
+  'deploy.healthcheckCommand': 'Health check command',
   'deploy.liveness': 'Keep checking',
   'deploy.restartPolicy': 'Restart policy',
   'deploy.maxRestarts': 'Maximum restarts',
@@ -36,21 +36,53 @@ const labels: Record<string, string> = {
   'deploy.overlapSeconds': 'Overlap',
   'networking.port': 'Port',
   'networking.aliases': 'Private names',
+  'source.runtime': 'Runtime',
+  'source.runtimeVersion': 'Runtime version',
+  'source.mode': 'Runs',
+  'source.bundle': 'Code',
+  'deploy.scale.minInstances': 'Always running',
+  'deploy.scale.maxInstances': 'At most',
+  'deploy.scale.concurrency': 'Requests per instance',
+  'deploy.scale.pauseAfterSeconds': 'Pause after',
+  'deploy.scale.stopAfterSeconds': 'Stop after',
+  'deploy.scale.timeoutSeconds': 'Request timeout',
 }
 
 const units: Record<string, string> = {
   'deploy.shmSizeMB': ' MB',
-  'deploy.healthcheckTimeout': 's',
-  'deploy.drainSeconds': 's',
-  'deploy.overlapSeconds': 's',
+  'deploy.healthcheckTimeout': ' s',
+  'deploy.drainSeconds': ' s',
+  'deploy.overlapSeconds': ' s',
   'deploy.resources.memoryMB': ' MB',
   'deploy.resources.cpus': ' vCPU',
+  'deploy.scale.pauseAfterSeconds': ' s',
+  'deploy.scale.stopAfterSeconds': ' s',
+  'deploy.scale.timeoutSeconds': ' s',
 }
 
 /** A setting's name; one Servera does not know yet reads as its path. */
 export function settingLabel(path: string): string {
   return labels[path] ?? path
 }
+
+// Commands, paths and images: read character by character.
+const code = new Set([
+  'source.rootDir',
+  'source.watchPaths',
+  'source.image',
+  'build.dockerfilePath',
+  'build.buildCommand',
+  'build.staticDir',
+  'deploy.startCommand',
+  'deploy.workingDir',
+  'deploy.preDeployCommand',
+  'deploy.healthcheckPath',
+  'deploy.healthcheckCommand',
+  'deploy.cronSchedule',
+])
+
+/** Whether a setting's value is written as code. */
+export const settingIsCode = (path: string) => code.has(path)
 
 // Switches: the server sends an unset one as null, which for them means off.
 const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFallback', 'deploy.liveness'])
@@ -62,7 +94,7 @@ export function settingValue(path: string, value: unknown): string | null {
   if (typeof value === 'boolean') return value ? 'on' : 'off'
   if (typeof value === 'number') return `${value}${units[path] ?? ''}`
   if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map(String).join(', ')
+  if (Array.isArray(value)) return value.map(String).join(', ') || null
   return JSON.stringify(value)
 }
 

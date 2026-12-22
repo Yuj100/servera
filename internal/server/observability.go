@@ -6,13 +6,13 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -356,7 +356,8 @@ func (s *Server) httpSeries(ctx context.Context, res SeriesResult, svcs []Servic
 		wg.Add(1)
 		go func(i int, sv Service) {
 			defer wg.Done()
-			raw, problems := s.askAllNodes(ctx, protocol.RequestHTTPMetrics, protocol.HTTPMetricsRequest{ServiceID: sv.ID.String(), EnvironmentID: envID.String(), Since: since})
+			// From the start of the first step, so that it is counted whole.
+			raw, problems := s.askAllNodes(ctx, protocol.RequestHTTPMetrics, protocol.HTTPMetricsRequest{ServiceID: sv.ID.String(), EnvironmentID: envID.String(), Since: since.Truncate(step)})
 			var all []protocol.HTTPMetricBucket
 			for _, r := range raw {
 				var bs []protocol.HTTPMetricBucket
@@ -498,22 +499,6 @@ func (s *Server) observabilityUsage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-var (
-	errorLine = regexp.MustCompile(`(?i)\b(error|err|fatal|panic|exception|traceback|crit(ical)?)\b`)
-	// A line that names a calm level of its own (Postgres writes "LOG:" to stderr, many servers
-	// log "INFO" there) is not an error just because of where it was written.
-	calmLevel = regexp.MustCompile(`(?i)(\b(info|debug|notice|trace)\b|\bLOG:|\bwarn(ing)?\b)`)
-)
-
-// isErrorLine says whether a line reads as an error: it says so, or it was written to stderr
-// without naming a calmer level.
-func isErrorLine(stream, line string) bool {
-	if errorLine.MatchString(line) {
-		return true
-	}
-	return stream == "stderr" && !calmLevel.MatchString(line)
-}
-
 // HTTPLogRow is one request with the service that answered it.
 type HTTPLogRow struct {
 	protocol.HTTPLogEntry
@@ -643,7 +628,7 @@ func validateBlocks(blocks []Block) error {
 		if !blockKinds[b.Kind] {
 			return validationError{errors.New("unknown block kind " + strconv.Quote(string(b.Kind)))}
 		}
-		if len(b.Title) > 120 || len(b.Description) > 500 || len(b.Query) > 200 || len(b.Services) > 100 {
+		if utf8.RuneCountInString(b.Title) > 120 || utf8.RuneCountInString(b.Description) > 500 || utf8.RuneCountInString(b.Query) > 200 || len(b.Services) > 100 {
 			return validationError{errors.New("block " + strconv.Quote(b.Title) + " is too long")}
 		}
 		if b.Status != "" {

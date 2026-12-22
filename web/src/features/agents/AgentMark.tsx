@@ -7,33 +7,20 @@ import windsurf from '@/assets/agents/windsurf.svg'
 import { Braces } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
-/** Each agent's mark on its brand's tile, as its app icon shows it (assets/agents/README.md). */
-const MARKS: Record<string, { src: string; tile: string; light?: boolean }> = {
-  claude: { src: claude, tile: '#d97757' },
-  cursor: { src: cursor, tile: '#0b0b0c' },
-  vscode: { src: vscode, tile: '#ffffff', light: true },
-  codex: { src: codex, tile: '#0b0b0c' },
-  gemini: { src: gemini, tile: '#ffffff', light: true },
-  windsurf: { src: windsurf, tile: '#0b100f' },
+/** Each agent's own mark (assets/agents/README.md): a drawing in its colours, or a shape in one. */
+const MARKS: Record<string, { src: string; drawing?: boolean; colour?: string }> = {
+  claude: { src: claude, colour: '#d97757' },
+  cursor: { src: cursor },
+  vscode: { src: vscode, drawing: true },
+  codex: { src: codex },
+  gemini: { src: gemini, drawing: true },
+  windsurf: { src: windsurf },
 }
 
-export function AgentMark({ id, size = 24, className }: { id: string; size?: number; className?: string }) {
+/** An agent's mark, bare like every icon; one without a colour of its own takes the text's. */
+export function AgentMark({ id, className = 'size-5' }: { id: string; className?: string }) {
   const m = MARKS[id]
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'agent-mark inline-flex shrink-0 items-center justify-center rounded-[26%]',
-        !m && 'bg-surface-3 text-fg-muted',
-        className,
-      )}
-      style={{ width: size, height: size, backgroundColor: m?.tile }}
-    >
-      {m ? (
-        <img src={m.src} alt="" className="select-none" style={{ width: size * (m.light ? 0.64 : 0.58), height: size * (m.light ? 0.64 : 0.58) }} draggable={false} />
-      ) : (
-        <Braces style={{ width: size * 0.55, height: size * 0.55 }} />
-      )}
-    </span>
-  )
+  if (!m) return <Braces aria-hidden className={cn('text-fg-muted', className)} />
+  if (m.drawing) return <img src={m.src} alt="" draggable={false} className={cn('select-none', className)} />
+  return <span aria-hidden className={cn('inline-block bg-fg mask-contain mask-center mask-no-repeat', className)} style={{ maskImage: `url("${m.src}")`, backgroundColor: m.colour }} />
 }

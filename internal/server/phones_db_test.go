@@ -233,7 +233,7 @@ func TestPhoneNotifications(t *testing.T) {
 	if rec := call(http.MethodPut, path, devTok, in); rec.Code != http.StatusOK {
 		t.Fatalf("on again: %d %s", rec.Code, rec.Body)
 	}
-	if err := store.RevokeDevice(ctx, owner.ID, deviceID); err != nil {
+	if _, err := store.RevokeDevice(ctx, owner.ID, deviceID); err != nil {
 		t.Fatal(err)
 	}
 	s.forgetPhones(context.Background())

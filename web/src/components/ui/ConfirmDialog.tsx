@@ -1,7 +1,8 @@
 import * as RD from '@radix-ui/react-dialog'
 import { TriangleAlert } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
 import { Input } from './Input'
@@ -42,6 +43,7 @@ export function ConfirmDialog({
   onConfirm: () => void
 }) {
   const [typed, setTyped] = useState('')
+  const before = useRef<HTMLElement | null>(null)
   const ok = !confirmText || typed === confirmText
   function change(o: boolean) {
     if (!o) setTyped('') // Cancel too: a dialog opened again asks for the name again
@@ -57,10 +59,17 @@ export function ConfirmDialog({
             sheetClass,
           )}
           onOpenAutoFocus={(e) => {
+            before.current = document.activeElement as HTMLElement | null
             const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('input')
             e.preventDefault()
             // Without a field, the dialog itself takes focus: no ring on Cancel the moment it opens.
             ;(field ?? (e.currentTarget as HTMLElement | null))?.focus()
+          }}
+          // Radix gives the focus back to a trigger; a question is asked without one.
+          onCloseAutoFocus={(e) => {
+            if (!before.current || before.current === document.body) return
+            e.preventDefault()
+            giveFocusBack(before.current)
           }}
           tabIndex={-1}
         >
@@ -72,15 +81,11 @@ export function ConfirmDialog({
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">
               <div>
-                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.015em] text-fg">
+                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">
                   {warning && <TriangleAlert className="size-[18px] shrink-0 text-danger" aria-hidden />}
                   {title}
                 </RD.Title>
-                {description ? (
-                  <RD.Description className="mt-1.5 text-body leading-relaxed text-fg-muted">{description}</RD.Description>
-                ) : (
-                  <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Confirm'}</RD.Description>
-                )}
+                {description && <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>}
               </div>
               {children}
               {confirmText && (

@@ -1,0 +1,73 @@
+import { Bot, Check } from 'lucide-react'
+import { repoLabel, repoProvider } from '@/lib/github'
+import { relativeTime } from '@/lib/format'
+import { CHOICES, choiceName, type Choice } from '../choices'
+import { find, inShort, isCertain, type Found } from '../find'
+import { ChoiceLogos, ChoiceMark, DatabaseMark, Glyph, ImageMark, RepoMark, TemplateMark } from '../marks'
+import type { Item, View } from '../steps'
+import type { World } from '../world'
+import { composeItems } from './compose'
+
+export function startView(text: string, w: World): View {
+  const ask = 'Paste a link, or say what you need'
+  if (!text.trim()) return { ask, items: CHOICES.map(({ key }) => choiceItem(key, w, true)) }
+  const found = w.ready ? find(text, w.all, w.home) : []
+  if (!w.ready || (w.repos.pending && w.patient && !isCertain(text, found[0]))) return { ask, items: [], waiting: true }
+  return { ask, items: found.slice(0, 30).flatMap((f) => foundItems(f, text, w)) }
+}
+
+function choiceItem(key: Choice, w: World, logos = false): Item {
+  const start: Record<Choice, () => unknown> = {
+    git: () => w.go({ at: 'git', use: { for: 'app' } }),
+    database: () => w.go({ at: 'database' }),
+    template: () => w.go({ at: 'template' }),
+    image: () => w.go({ at: 'image' }),
+    function: () => w.go({ at: 'language' }),
+    cron: () => w.go({ at: 'cron' }),
+    bucket: w.create.bucket,
+    compose: () => w.go({ at: 'compose' }),
+    railway: w.railway,
+    empty: w.create.empty,
+    prompt: () => w.go({ at: 'prompt' }),
+  }
+  return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), end: logos && <ChoiceLogos choice={key} />, act: start[key] }
+}
+
+function foundItems(f: Found, text: string, w: World): Item[] {
+  switch (f.is) {
+    case 'choice':
+      return [choiceItem(f.choice, w)]
+    case 'repo':
+      return [
+        {
+          id: `repo:${f.repo}`,
+          mark: <RepoMark provider={f.known?.provider ?? repoProvider(f.repo)} />,
+          verb: 'Deploy',
+          name: repoLabel(f.repo),
+          hint: [f.rootDir, f.branch].filter(Boolean).join(', ') || undefined,
+          end: f.known && relativeTime(f.known.pushedAt),
+          act: () => w.pick(f, { for: 'app' }),
+          ahead: () => w.peek(f),
+        },
+      ]
+    case 'image':
+      return [{ id: `image:${f.image}`, mark: <ImageMark image={f.image} />, verb: 'Run', name: f.image, act: () => w.create.image(f.image) }]
+    case 'compose':
+      return composeItems(f, w)
+    case 'database':
+      return [{ id: `database:${f.database.key}:${f.version ?? ''}`, mark: <DatabaseMark database={f.database} />, verb: 'Create', name: [f.database.name, f.version].filter(Boolean).join(' '), act: () => w.create.database(f.database, f.version) }]
+    case 'template':
+      return [{ id: `template:${f.template.key}`, mark: <TemplateMark template={f.template} />, verb: 'Deploy', name: f.template.name, hint: inShort(f.template), act: () => w.create.template(f.template) }]
+    case 'function':
+      return [{ id: `function:${f.runtime.key}`, mark: <ChoiceMark choice="function" />, verb: 'Write a', name: `${f.runtime.name} Function`, act: () => w.go({ at: 'starter', runtime: f.runtime }) }]
+    case 'prompt':
+      return [promptItem(text, w)]
+  }
+}
+
+/** The one row that hands the work over; once it was pressed it says what to do with it. */
+export function promptItem(wish: string, w: World): Item {
+  return w.copied
+    ? { id: 'prompt', mark: <Glyph of={Check} className="text-success" />, name: 'Copied', hint: 'Paste it into your agent', act: () => w.copyPrompt(wish) }
+    : { id: 'prompt', mark: <Glyph of={Bot} />, name: 'Copy a Prompt for Your Agent', act: () => w.copyPrompt(wish) }
+}

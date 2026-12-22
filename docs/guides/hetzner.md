@@ -10,7 +10,7 @@ to moving projects in production. Why this server: [ADR 0001](../adr/0001-hostin
   type AX42-1, Ubuntu 26.04 LTS, Falkenstein, Primary IPv4. At the login step choose **Public key**
   and paste your `~/.ssh/id_ed25519.pub`: no password is ever sent by email, and the installer turns
   password login off.
-- **Off-site backups:** a [Storage Box](https://www.hetzner.com/storage/storage-box/) BX11 in
+- **Copies of the backups:** a [Storage Box](https://www.hetzner.com/storage/storage-box/) BX11 in
   **another location** than the server (Helsinki for a server in Falkenstein).
 
 Hetzner shows prices without VAT; Robot adds VAT according to the account's address.
@@ -66,23 +66,24 @@ hourly disk health check ([Disks](disks.md)), and prints the **setup token**.
 
 1. Open `https://servera.example.com`, create the owner with the setup token. The welcome steps
    that follow cover the items below; anything skipped stays on Projects as a checklist.
-2. **Settings → Backups → Add Destination → Hetzner Storage Box** (enable SSH support on the Storage
-   Box in Robot first; a sub-account limited to one folder is best). Compare the host key's
-   fingerprint with Robot's before **Trust and Save** ([backups](backups.md#off-site-storage)).
-3. **Settings → Backups → Download Kit:** store the recovery kit in a password manager, not on the
-   server.
+2. **Settings → Backups → Copies elsewhere → Set Up… → Hetzner Storage Box** (enable SSH support on the
+   Storage Box in Robot first; a sub-account limited to one folder is best). Compare the host key's
+   fingerprint with Robot's before you trust it ([backups](backups.md#copies-elsewhere)).
+3. **Settings → Backups → Recovery kit → Save…:** store the recovery kit in a password manager, not on
+   the server.
 4. **Settings → Domains → Cloudflare:** a token for the zones you serve, so domains are set up from the
    dashboard ([Domains](domains.md#setting-up-with-cloudflare)).
 5. **Settings → Notifications:** add a channel (Telegram, email, Slack…) and send a test. Disk, RAID,
    memory and offline alerts go there.
-6. **Servers:** the node shows "RAID 1 healthy · 2 disks OK" within an hour.
+6. **Servers → Details** (in the server's menu): its RAID says "Healthy" and its disks "2 healthy"
+   within an hour.
 
 ## 6. Move projects
 
 One project at a time, least critical first:
 
-1. **Import from Railway** (with "Copy the database data too"): every environment,
-   service, variable and domain comes along ([guide](import-from-railway.md)).
+1. **Import from Railway**: every environment, service, variable and domain comes along, and the
+   databases with their data ([guide](import-from-railway.md)).
 2. **Check** each service on its generated `*.apps` address. Variables that point at public
    addresses still reach Railway until DNS moves; see the import guide.
 3. **Move the domains**, one at a time ([Domains](domains.md)): **Set Up with Cloudflare** on each,

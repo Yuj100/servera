@@ -21,6 +21,7 @@ type dbRowsRequest struct {
 	Sort    string `query:"sort" json:"-" description:"Column to sort by."`
 	Desc    bool   `query:"desc" json:"-"`
 	Full    bool   `query:"full" json:"-" description:"Return full cell values."`
+	Count   bool   `query:"count" json:"-" description:"false leaves the total out, for the pages after the first."`
 	Filters string `query:"filters" json:"-" description:"JSON array of filters with c (column), op (eq, neq, contains, gt, lt, null or notnull) and optional v (value)."`
 }
 
@@ -90,7 +91,7 @@ type dbWriteKeyRequest struct {
 type dbVersionResponse struct{}
 
 func (dbVersionResponse) JSONSchemaAnyOf() []any {
-	return []any{PGVersionInfo{}, MySQLVersionInfo{}, RedisVersionInfo{}}
+	return []any{PGVersionInfo{}, MySQLVersionInfo{}, RedisVersionInfo{}, MongoVersionInfo{}}
 }
 
 type dbUpdateImageRequest struct {
@@ -191,7 +192,8 @@ func (s *Server) dbRows(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	rq := rowsQuery{Schema: schema, Name: name, Sort: q.Get("sort"), Desc: q.Get("desc") == "true", Full: q.Get("full") == "true"}
+	rq := rowsQuery{Schema: schema, Name: name, Sort: q.Get("sort"), Desc: q.Get("desc") == "true", Full: q.Get("full") == "true",
+		NoCount: q.Get("count") == "false"}
 	rq.Offset, _ = strconv.Atoi(q.Get("offset"))
 	rq.Limit, _ = strconv.Atoi(q.Get("limit"))
 	if f := q.Get("filters"); f != "" {

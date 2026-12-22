@@ -97,7 +97,7 @@ func TestMyLit(t *testing.T) {
 func TestMongoReadOnly(t *testing.T) {
 	for _, ok := range []string{`db.users.find({ name: "insertOne(" })`, `db.users.aggregate([{ $match: { a: 1 } }])`, `db.users.countDocuments()`, `db.getCollectionNames()`, `{ createdAt: { $gt: new Date() } }`,
 		`db.getCollection("a.b").find({ name: /^jo hn/i, n: { $in: [1, 2.5, -3] } }).sort({ _id: -1 }).limit(20)`, `show collections`, "db.users.find({ email: /@example\\.com$/ }).sort({ createdAt: -1 })",
-		`{ _id: ObjectId("65a0f0f0f0f0f0f0f0f0f0f0") }`, `db.users.find() // the newest`, `{ "a.b": 1, 'c': "it's" }`} {
+		`{ _id: ObjectId("65a0f0f0f0f0f0f0f0f0f0f0") }`, `{ n: Long("9007199254740993"), d: Double(4) }`, `db.users.find() // the newest`, `{ "a.b": 1, 'c': "it's" }`} {
 		if kw := mongoReadOnlyRefused(ok); kw != "" {
 			t.Errorf("%q refused: %s", ok, kw)
 		}

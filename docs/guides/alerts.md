@@ -96,18 +96,20 @@ Telegram, Slack and webhook delivery, the disk alert and a node going offline an
 
 Dashboard: project → Settings → **Webhooks**. Each webhook has:
 
-- a **name** (shown in the list instead of the URL) and the **URL**;
-- the **events** it receives, grouped by Deployments, Backups and Monitors, each marked by
-  severity (critical, warning, info). *Problems* picks every critical and warning event,
-  *Everything* all of them; any other choice is custom. New webhooks start on *Problems*;
-- the **environments** it covers: all (the default, which includes environments added later) or a
-  chosen set;
-- custom **headers** sent with every request, e.g. `Authorization` for a receiver behind auth. At
+- an **address**, and a **name** if you like: without one the list says Slack, Discord or the
+  address's host;
+- the **events** it receives. **Problems** are the crashes, failures and monitors; **Everything** has
+  every deployment and recovery too; **Only Some** lets you choose, by group: Deployments, Backups,
+  Databases and Monitors. New webhooks start on Problems;
+- the **environments** it covers: all (the default, which includes environments added later) or only
+  some;
+- **headers** sent with every request, e.g. `Authorization` for a receiver behind auth. At
   most 20; values are stored encrypted and never shown again (leave a value empty when editing to
   keep it). Headers Servera sets itself (`Content-Type`, `User-Agent`, `X-Servera-*`, `Host`, …)
   cannot be overridden.
 
-The editor also sends a test event and lists the latest deliveries. CLI and MCP:
+Its ⋯ menu sends a test, lists what was sent (**Deliveries…**), and changes, pauses or deletes it.
+CLI and MCP:
 
 ```bash
 servera webhook add https://hooks.slack.com/services/…            # all events
@@ -132,10 +134,10 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 | `deployment.recovered` | a crashed deployment is healthy again |
 | `deployment.restored` | a deployment of a service with a volume failed after its previous one stopped, so the previous one is running again |
 | `deployment.removed` | someone stopped a running deployment |
-| `backup.failed` | a database backup failed, or its off-site copy failed |
-| `backup.drill_failed` | a [restore drill](backups.md#restore-drills) could not restore the latest backup |
+| `backup.failed` | a database backup failed, or its copy elsewhere failed |
+| `backup.drill_failed` | a [test restore](backups.md#test-restores) could not restore the latest backup |
 | `monitor.triggered` / `monitor.resolved` | a monitor changed state |
-| `test` | `servera webhook test` / *Send a test event* |
+| `test` | `servera webhook test` / **Send a Test** |
 
 ### Formats
 
@@ -172,8 +174,8 @@ ok = hmac.compare_digest(expected, request.headers["X-Servera-Signature"]) and a
 
 Deliveries are asynchronous and never slow down deployments. A failed delivery (network error or
 non-2xx answer) is retried after 10 seconds and after one minute. The last 100 deliveries per
-webhook are kept (`GET /api/v1/webhooks/{id}/deliveries`), and the webhook list shows the latest
-result. Redirects are not followed. Webhook URLs (which for Slack and Discord are secrets
+webhook are kept (`GET /api/v1/webhooks/{id}/deliveries`), and the list says under a webhook why its
+last one failed. Redirects are not followed. Webhook URLs (which for Slack and Discord are secrets
 themselves) and signing secrets are stored encrypted; only `scheme://host/…` is ever displayed.
 Creating, changing and deleting webhooks needs the project admin role; every change is audited.
 
@@ -198,7 +200,8 @@ else: a compose file's URL and container registries never reach a private addres
 
 ## Monitors
 
-Dashboard: service → Settings → **Monitors**. CLI and MCP:
+Dashboard: service → Settings → **Alerts** → **Add Alert**; the ⋯ menu of an alert edits, pauses and
+deletes it. CLI and MCP:
 
 ```bash
 servera monitor add memory_percent --threshold 90 --for 10      # 10 minutes above 90%
@@ -216,7 +219,7 @@ MCP tools: `list-monitors`, `create-monitor`, `update-monitor`, `delete-monitor`
 |---|---|
 | `cpu_percent` | CPU in % of one core, summed over replicas |
 | `memory_mb` | memory in MB, summed over replicas |
-| `memory_percent` | memory in % of the limit (of the node's memory without a limit) |
+| `memory_percent` | memory in % of the limit (of the server's memory without a limit) |
 | `restarts` | container restarts within the window |
 | `http_error_rate` | % of responses that were 5xx within the window ([HTTP logs](http-logs.md)) |
 | `http_p95_ms` | 95th percentile response time within the window |
@@ -229,5 +232,9 @@ after two healthy checks in a row, which avoids flapping. When the service is no
 have no data and resolve. Monitor state survives control-plane restarts; the breach counters
 restart from zero.
 
-Monitors notify through the project's webhooks: add at least one webhook subscribed to
-`monitor.triggered`.
+A monitor without a name is called after what it watches for: "Memory above 90%".
+
+Monitors reach whatever hears of the project's events: a
+[notification channel](#notification-channels-and-platform-alerts), a [webhook](#webhooks) subscribed
+to `monitor.triggered`, and [phones](phones.md) that take alerts. While none of them does, Settings →
+Alerts says so.

@@ -655,12 +655,18 @@ func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) {
 // githubInstallLink is where the administrator installs the app on another account: the trip
 // carries a state, so the installation it makes comes back approved.
 func (s *Server) githubInstallLink(w http.ResponseWriter, r *http.Request) {
+	var in githubInstallLinkRequest
+	_ = json.NewDecoder(r.Body).Decode(&in)
 	a, err := s.github.app(r.Context())
 	if err != nil || a == nil {
 		s.fail(w, validationError{errors.New("no GitHub App is connected")})
 		return
 	}
-	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow("settings")})
+	writeJSON(w, http.StatusOK, githubInstallLinkResponse{URL: "https://github.com/apps/" + a.Slug + "/installations/new?state=" + s.github.newFlow(in.ReturnTo)})
+}
+
+type githubInstallLinkRequest struct {
+	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to: new (the page that adds a project) or settings."`
 }
 
 type githubInstallLinkResponse struct {

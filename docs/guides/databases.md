@@ -1,16 +1,17 @@
 # Databases: versions, extensions, browsing
 
-Every database's Settings → Version shows the release it runs and **how long that release is
-supported**: the date its security fixes end, from the [version catalog](../adr/0029-pinned-images-and-version-catalog.md).
-Six months before that date, and after it, the database is listed as needing attention, with the way
-to upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
+Settings → Database → **Version** shows the release a database runs and, when you point at it, **how
+long that release is supported**: the date its security fixes end, from the
+[version catalog](../adr/0029-pinned-images-and-version-catalog.md). Six months before that date, and
+after it, the row says so in amber and the database is listed as needing attention, with the way to
+upgrade. Newer images of the release it runs (patch releases) are found and offered as an update:
 see [images](images.md).
 
 ## PostgreSQL versions and image
 
 A new PostgreSQL database runs Servera's PostgreSQL image ([ADR 0027](../adr/0027-database-images.md)):
 the official Debian-based image, unchanged, with the extensions people need from PostgreSQL's own
-package repository. **Add → PostgreSQL** creates 18; search for "postgres 17" or "postgres 16" to
+package repository. **+ → Database → PostgreSQL** creates 18; type "postgres 17" or "postgres 16" to
 choose an earlier major (config as code: `postgres({ version: "17" })`).
 
 A new database sorts text with PostgreSQL's builtin `C.UTF-8` collation (17 and 18; glibc's `C.UTF-8`
@@ -20,15 +21,16 @@ never need rebuilding after an update. To sort by a language, use an ICU collati
 keeps Railway's collation (`en_US.UTF-8`), so the imported app sorts as before.
 
 A database keeps the image it was deployed with. When a newer Servera ships a newer build of the
-same major, Settings → Database → **Version** offers **Update**: a change to deploy, with the same
-data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
+same major, Settings → Database shows it as **Newer image**, with **Update**: a change to deploy, with
+the same data. Databases created before Servera shipped its own image keep running `postgres:18-alpine` until
 they are rebuilt.
 
 ### Custom images
 
 A database can run any image built on the official PostgreSQL image, keeping its entrypoint,
 variables and data directory: Citus, ParadeDB, PGroonga, `timescale/timescaledb-ha`, or a team's
-own build. Set it in Settings → Source → Image, or rebuild onto it (below).
+own build. Set it in Settings → Database, with **Use Another Image…** in the menu of its Image, and
+deploy (project admins).
 
 Before a deployment stops the database for a new image, Servera runs the image once, without a
 network and with the volume read-only, and refuses it when it cannot open the data. The database
@@ -49,9 +51,10 @@ extension. A node running an older agent skips the check and says so in the buil
 
 ## Rebuilds: another image, major or sorting
 
-Settings → Database → **Version** shows what the database runs (version, image, sorting, size and
-the free space on its volume) and **Rebuild…** moves it to Servera's image, to a newer major (16 to
-18, for example) or to another sorting, with the same mechanism:
+Settings → Database → **Version** has **Upgrade…** while there is a newer major, and **Rebuild…** when
+there is none. Both move the database with the same mechanism: to a newer major (16 to 18, for
+example), to Servera's image, to an image of your own, or to another sorting. The dialog then ticks
+off its steps; closed, the row goes on saying which one it is at.
 
 1. **Writes pause.** New transactions are read-only; sessions in the middle of a write are ended (their
    transaction rolls back), so nothing commits after the copy starts. Reads keep working.
@@ -62,14 +65,15 @@ the free space on its volume) and **Rebuild…** moves it to Servera's image, to
    is removed and the database is writable again, as it was.
 4. **The database restarts on the new data** (a few seconds), and a base backup of the new cluster is
    taken right away, so point-in-time recovery covers it from the start.
-5. **The previous data stays** until you **Finish**: **Roll Back** restarts the database on it, as it
-   was at the switch (what was written since is lost). Finish removes it and frees the space; a
-   rebuild left unfinished for a week is listed as needing attention.
+5. **The old data stays** until you **Finish…**: **Put Back…** restarts the database on it, as it was
+   at the switch (what was written since is lost). Finish removes it and frees the space; a rebuild
+   left unfinished for a week is listed as needing attention.
 
-The volume needs about the size of the data free (the Rebuild dialog says how much, and refuses when
-there is not enough). A major can only go up: a dump loads into the same or a newer PostgreSQL.
+The volume needs about the size of the data free; when there is not enough, the dialog says how much
+it needs. A database with a standby is rebuilt without it: remove the standby first and add it again
+after. A major can only go up: a dump loads into the same or a newer PostgreSQL.
 
-**Onto a custom image.** Choose **Custom image** and give its reference (API: `{"image":
+**Onto a custom image.** Choose **Another image** and give its reference (API: `{"image":
 "citusdata/citus:14.2.0-pg17"}`). Servera pulls it and reads its major, which decides the version,
 and refuses it before anything is copied when it is not a PostgreSQL image keeping the official
 contract, is an older major or an older release of the same major (a dump can carry what only the
@@ -87,7 +91,7 @@ plan it for a quiet hour.
 
 ## Extensions
 
-Settings → Database → **Extensions** lists what is installed, then every extension the image
+Settings → Database → **Extensions** opens a list: what is installed, then every extension the image
 ships, by category (AI & search, Geography, Time series & analytics, Graph, Jobs & partitions,
 Monitoring & tuning, Security, Foreign data, Languages & development, Data types), searchable.
 Among them: pgvector, PostGIS (raster, topology, SFCGAL), pgRouting, H3, TimescaleDB (the Apache
@@ -102,9 +106,10 @@ restored or recreated database gets them back.
 - Most are created at once when you install them.
 - Those marked **Loads at start** (pg_cron, TimescaleDB, pgaudit, pg_stat_statements, pg_qualstats,
   pg_stat_kcache, pg_wait_sampling, set_user) need PostgreSQL to load their library when it starts.
-  Installing one is a change to deploy ("Extensions loaded at start" in the changes bar); deploy it,
-  and Servera adds the library to the start command and creates the extension once the deployment is
-  live. pg_cron runs its jobs in the service's database; TimescaleDB's telemetry is off.
+  Installing one is a change to deploy ("Extensions loaded at start" in
+  [Review](changes.md#review)); deploy it, and Servera adds the library to the start command and
+  creates the extension once the deployment is live. pg_cron runs its jobs in the service's database;
+  TimescaleDB's telemetry is off.
 - **Remove** drops the extension and takes it off the list; a library loaded at start leaves with
   the next deploy. PostgreSQL refuses to drop one a table still uses.
 
@@ -115,13 +120,13 @@ them: see [Custom images](#custom-images) above.
 
 PostgreSQL allows 100 connections by default, each a process of its own. Apps that open many (a pool
 per replica, serverless functions, many workers) run out long before the database is busy.
-Settings → Database → **Connection Pooling** puts PgBouncer in front of the database:
+Settings → Database → **Connection pooling** is a switch that puts PgBouncer in front of the database:
 
 - It applies at once, with no deploy, and the database keeps running. Turning it off removes
   PgBouncer the same way.
-- Apps opt in by using `DATABASE_POOL_URL` (`${{Postgres.DATABASE_POOL_URL}}`): the same user,
-  password and database as `DATABASE_URL`, on port 6432 of the database's private name. Every role
-  of the database can sign in through it with its own password.
+- Apps opt in by using `DATABASE_POOL_URL` (`${{Postgres.DATABASE_POOL_URL}}`, to copy under the
+  switch): the same user, password and database as `DATABASE_URL`, on port 6432 of the database's
+  private name. Every role of the database can sign in through it with its own password.
 - **Pool size** is how many PostgreSQL connections each user and database pair may use (20 by
   default); thousands of clients share them.
 - PgBouncer runs in transaction mode: a connection is the client's only for a transaction. Prepared
@@ -129,12 +134,6 @@ Settings → Database → **Connection Pooling** puts PgBouncer in front of the 
   not: keep `DATABASE_URL` for them, and for migrations.
 
 See [ADR 0062](../adr/0062-connection-pooling.md).
-
-
-Every database service (Postgres, MySQL, MariaDB, MongoDB, Redis and Valkey) has a **Database** tab
-next to Overview. It works inside the
-database's own container ([ADR 0026](../adr/0026-database-browser.md)): no port is opened and
-nothing is installed on your computer. The sheet widens while the tab is open, so the data has room.
 
 ## Redis: Valkey or Redis itself
 
@@ -153,15 +152,15 @@ the source of changes made to Redis itself when it is offered over a network; Se
 unchanged. 8.2 is Redis's long-term series (supported until 2030) and the default; 8.12 is the
 newest.
 
-- Dashboard: **Redis (Valkey)** or **Redis** in the Database palette (search a version: `8.12`).
+- Dashboard: **+ → Database**, then **Redis (Valkey)** or **Redis** (type a version: `redis 8.12`).
 - CLI: `servera add -d redis` adds Valkey, `servera add -d redis-official` adds Redis.
 - Config as code: `redis()` is Valkey; `redis({ engine: "redis", version: "8.2" })` is Redis.
 - A Compose file's `redis` or `redis/redis-stack` image becomes Redis, and a `valkey` image
   Valkey ([Compose import](compose.md)). A Railway project's Redis is imported as Redis of the same
   series, so its data copies across.
 
-Settings → Database → **Version** shows the server, its image and the modules it loads. **Update**
-moves a database to the newest image of its own family: an older Valkey to Valkey's bundle, a
+Settings → Database shows the server's **Version** and the **Modules** it loads. **Update…** moves a
+database to the newest image of its own family: an older Valkey to Valkey's bundle, a
 Redis older than 8.2 to Redis 8.2. It is a change to deploy, with the same data. A database does not
 move between families on its own: Redis cannot read the data Valkey 8 and later write.
 
@@ -179,7 +178,7 @@ image's entrypoint on its next deploy, without a change to its settings.
 
 ## MySQL and MariaDB versions
 
-**Add → MySQL** creates MySQL 9.7 LTS and **Add → MariaDB** MariaDB 12.3 LTS; search for "mysql 8.4",
+**+ → Database → MySQL** creates MySQL 9.7 LTS and **MariaDB** MariaDB 12.3 LTS; type "mysql 8.4",
 "mariadb 11.8", "mariadb 11.4" or "mariadb 10.11" for an earlier LTS release (config as code:
 `mysql({ version: "8.4" })`, `mariadb({ version: "11.8" })`). Only LTS releases are offered: MySQL's
 innovation releases cannot go back to an LTS. Both use the same variables (`MYSQL_ROOT_PASSWORD`,
@@ -207,46 +206,58 @@ database left running:
 
 ## Browse, query and check
 
-### Data
+Every database (Postgres, MySQL, MariaDB, MongoDB, Redis and Valkey) has a **Data** tab next to
+Overview, over the whole window: **Browse**, **Query** and **Health**. It works inside the database's
+own container ([ADR 0026](../adr/0026-database-browser.md)): no port is opened and nothing is
+installed on your computer. What is open is in the page's address, so it can be linked to.
 
-**Postgres.** The tables (and views) are on the left, grouped by schema, with an estimate of their
-rows. The chosen table shows 50 rows a page with each column's name and type, the primary key
-marked, NULL told apart from an empty value, and numbers aligned to the right. **Filter** adds
-conditions (contains, is, is not, greater or less than, is NULL); clicking a column header sorts.
+### Browse
 
-A row opens on the right with every value in full and JSON indented. In a table with a primary key,
-**Edit** turns the values into fields, **Delete Row** marks it, and **+ Row** opens a new one. Changes
-are *staged*: the grid shows them in blue ("2 changes to apply") until **Apply**, which saves them in
-one transaction. Each change must still find its row by primary key, or nothing is saved and the
-grid says which change no longer matches. Tables without a primary key are read-only here.
+**Postgres, MySQL and MariaDB.** The tables and views are on the left, by schema when there are
+several, with a field to find one when there are many. The rows of the open one are on the right and
+are read as you scroll: each column's type beside its name, NULL told apart from an empty text,
+numbers at the end of their column. How many rows there are is counted when that takes under three
+seconds, and otherwise estimated ("about").
 
-**MySQL and MariaDB.** The same grid, with the tables of every database but the server's own
-(`mysql`, `sys`, the schemas), the app's database first. Row counts on the left are InnoDB's
-estimates; the page counts exactly when that takes under three seconds. Binary values (`BLOB`,
-`VARBINARY`) read as hex (`0x00FF`), `BIT` as a number and spatial values as text; these, and
-generated columns, are not edited here. An `auto_increment` key can be left empty in a new row.
-Each change must find its row, or nothing is saved: an update that changes nothing still counts
-as its row, and a change that no longer finds one rolls the whole batch back.
+- **A column's name** opens its menu: its whole type, **Sort Ascending** or **Descending**, and a
+  filter (contains, is, is not, more or less than, is NULL). The filters stand above the rows, each to
+  change or to remove. Drag the end of a name to set the column's width; press it twice to fit it.
+- **The right mouse button** on a value copies it, filters by it, sets it to NULL, or opens the row of
+  another table it refers to; on selected rows (Shift) it copies or deletes them. Copied rows paste
+  into a sheet.
+- **A row** opens whole from the button at its start, or with Space: every value in full, JSON as a
+  tree, a picture as one, other bytes in words, with the rows before and after a press away.
+- **To change a value**, press it twice, or Enter on it, or type over it; an enum offers its values.
+  **Add Row** begins a new one, and a row's menu duplicates or deletes it. In the open row values are
+  changed where they stand.
 
-**MongoDB.** The collections of every database but `admin`, `config` and `local`, grouped by
-database, with their document counts. The chosen collection shows 20 documents a page as cards, in
-the shell's notation (`ObjectId("…")`, `ISODate("…")`, `NumberDecimal("…")`), each a tree: objects
-and arrays open and close (the first two levels start open, a longer one closed with how many it
-holds), short lists of plain values stay on one line, a long text shows its start until **Show all**,
-and values are coloured by kind; a card opens or closes every level at once and copies its `_id` (an
-ObjectId's hex). Query results read the same way, and Query runs on the database being browsed. **Filter** takes a
-filter the way the shell does (`{ status: "paid", total: { $gt: 10 } }`) and **Sort** a sort
-(`{ _id: -1 }` for the newest first). **+ Document** inserts one,
-and each card has **Edit** and **Delete**. Editing is Extended JSON (`{"$oid": "…"}`,
-`{"$date": "…"}`), the form MongoDB reads back exactly; a document keeps its `_id`. A document
-larger than 256 KB shows its `_id` and opens in full on request. Views are read-only.
+Changes wait in the browser, in blue, over as many tables as you like, until **Apply** (⌘S) saves
+them, each table's in one transaction. ⌘Z takes back the last one, **Discard** all of them. Every
+change must still find its row by primary key, or nothing of that table is saved and it says which
+change no longer matches. To a table without a primary key rows can only be added.
 
-**Redis.** Keys are found with `SCAN` and a pattern (`user:*`, `?` one character, `[^a]` any but
-`a`), never with `KEYS`, which would block a busy server. Each key shows its type, a preview, when it
-expires and its size; **Load More** continues the scan. A key opens with its value shown by type:
-JSON indented, a hash or a sorted set as a table, a list with its indexes, a stream's latest entries,
-an image as an image. Binary values say what they are ("PNG image · 14 KB") instead of showing
-bytes. A string can be edited, any key can get an expiry or lose it, and **+ Key** creates one.
+In MySQL and MariaDB the tables of every database are there but the server's own (`mysql`, `sys`, the
+schemas), the app's database first. Binary values (`BLOB`, `VARBINARY`) read as hex (`0x00FF`), `BIT`
+as a number and spatial values as text; these, and generated columns, are not edited here. An
+`auto_increment` key can be left empty in a new row.
+
+**MongoDB.** The collections of every database but `admin`, `config` and `local`, by database. The
+documents of the open one read as trees or, with the button beside **Add Document**, as a table with
+a column for every field they have. Values are in the shell's notation (`ObjectId("…")`,
+`ISODate("…")`, `NumberDecimal("…")`). The filter takes what the shell takes
+(`{ status: "paid", total: { $gt: 10 } }`), and so does the sort (`{ _id: -1 }` for the newest first);
+in the table a column's name writes both for you.
+
+A document's menu opens, edits, copies, duplicates and deletes it. It is edited in the same notation;
+Extended JSON (`{"$oid": "…"}`) is read too, and a document keeps its `_id`. One larger than 256 KB
+shows its `_id` and opens in full on request. Views are read-only.
+
+**Redis.** Type a part of a key's name, or a pattern (`user:*`, `?` one character, `[^a]` any but
+`a`). Keys are found with `SCAN`, never with `KEYS`, which would block a busy server, and more of them
+are read as you scroll. Each shows its type and how long it has left. A key opens by its type: JSON as
+a tree, a hash or a sorted set as a table, a list with its indexes, a stream's latest entries, a
+picture as one. Binary values say what they are ("PNG image · 14 KB") instead of showing bytes. A text
+can be edited; **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates one.
 
 ### Query
 
@@ -254,27 +265,30 @@ SQL for Postgres, MySQL and MariaDB (several statements run in one transaction; 
 is shown, or how many rows it changed), one mongosh expression for MongoDB, run on the database
 chosen beside it (`db.orders.find({ status: "paid" }).sort({ at: -1 })`, an `aggregate`, a
 `countDocuments`; a cursor is read up to 200 documents), and a command for Redis
-(`HGETALL session:9`, `SCAN 0 MATCH user:* COUNT 100`). ⌘↵ runs it. A statement PostgreSQL runs
-only outside a transaction (`CREATE DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own
-when it is the only one. MySQL's `DELIMITER` is the client's command and does not run here.
+(`HGETALL session:9`, `SCAN 0 MATCH user:* COUNT 100`). ⌘↵ runs it, or only the part you selected. The
+editor offers the names of tables, columns, collections and commands, and what the database refuses
+is said at its place in the text. A statement PostgreSQL runs only outside a transaction (`CREATE
+DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
+`DELIMITER` is the client's command and does not run here.
 
 Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a change in a read-only
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
 Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one
-click. Writing needs a project admin and is recorded in the audit log (without the query). A query
-stops after 30 seconds; a result larger than the browser takes is shortened and says so. The last 20
-queries are kept in this browser under **History**.
+click. Writing needs a project admin and is in the Activity Log (without the query). A query
+stops after 30 seconds; a result larger than the browser takes is shortened and says so. Rows can be
+downloaded as CSV. The last 50 queries are kept in this browser under **History**.
 
 ### Health
 
-Findings first, in words, each with its fix where there is one:
+A database that is well says **Healthy**. Otherwise what needs attention comes first, in words, each
+with the button that mends it or the place to do so:
 
 - Postgres: transaction ID age, queries running for more than 30 seconds (**Cancel Query**),
   connections idle in a transaction, connections near the limit, tables that need a vacuum
-  (**Vacuum**), how many reads come from memory, indexes that are never used, and whether query
-  statistics are on (**Turn On**).
+  (**Vacuum**), few reads from memory, deadlocks, indexes that are never used (each with **Drop…**, and
+  its statement to copy), and whether query statistics are on (**Turn On**).
 - MySQL and MariaDB: queries running for more than 30 seconds (**Cancel Query**), connections near
   the limit, many reads missing the buffer pool, and tables without a primary key.
 - MongoDB: operations running for more than 30 seconds (**Cancel Query**), connections near the
@@ -283,12 +297,10 @@ Findings first, in words, each with its fix where there is one:
   refused connections, evicted keys, the share of key reads that find the key, fragmentation, and
   slow log entries.
 
-Then the numbers: version and uptime, size, connections, transactions; for Postgres the slowest
-queries (from `pg_stat_statements`), every table with its rows, data and index size, dead rows and
-last vacuum, and the unused indexes with a copyable `DROP INDEX CONCURRENTLY`; for MySQL, MariaDB and
-MongoDB the queries a second, the slow queries or the cache, and the largest tables or collections;
-for Redis memory,
-keys, clients, persistence, the most called commands and each database.
+Then the numbers. Some open: for Postgres the slowest queries (from `pg_stat_statements`) and every
+table with its rows, data and index size, dead rows and last vacuum, which its menu can start; for
+MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. A
+number's name says what it means when you point at it.
 
 `pg_stat_statements` is loaded at start in Postgres databases created from now on. For an older one,
 **Turn On** stages the change to its start command (blue, like any change); deploy it, then **Turn
@@ -296,9 +308,12 @@ On** again creates the extension.
 
 ### Settings → Database
 
-**Credentials** (user, password shown on request, database; each copyable), **Password** (reset it in
-the database and every service that uses it, see [database passwords](database-passwords.md)), and
-for Postgres **Extensions** (above).
+**Connection** has what a client asks for, each to copy: the URL and the reference another service
+uses, the host, port, user, password (shown on request) and database, for the private network, for the
+pool when it is on, and for the internet once the database is [public](tcp-proxy.md). **Password** is
+reset in the database and every service that uses it (see [database passwords](database-passwords.md)).
+Below them are its version and what keeps it up to date, and for Postgres its extensions and its
+[standby](high-availability.md).
 
 ### API
 
@@ -307,7 +322,7 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | Request | What |
 |---|---|
 | `GET tables` | tables and views (Postgres, MySQL, MariaDB), collections (MongoDB, `schema` is the database) |
-| `GET rows?table=schema.name&offset&limit&sort&desc&filters&full` | a page of rows, `filters` a JSON list of `{c, op, v}` |
+| `GET rows?table=schema.name&offset&limit&sort&desc&filters&full&count` | a page of rows, `filters` a JSON list of `{c, op, v}`; `count=false` leaves the total out |
 | `POST rows {table, changes}` | apply staged changes (`update`/`delete` by `key`, `insert`) |
 | `POST query {query, write, database?}` | SQL (Postgres, MySQL, MariaDB), a mongosh expression on `database` (MongoDB), a command (Redis) |
 | `GET health` | findings and statistics |
@@ -318,8 +333,8 @@ All under `/api/v1/services/{id}/database/…?environment={env}`:
 | `GET document?table&id=<_id as Extended JSON>` | MongoDB: one document in full |
 | `POST documents {table, op, id?, document?}` | MongoDB: `insert`, `replace` (by `id`), `delete` (by `id`) |
 | `GET keys?pattern&cursor&limit`, `GET key?key=<hex>`, `POST key {op, key, value?, ttl?}` | Redis keys |
-| `GET version` | what a Postgres runs, its rebuild targets and the latest rebuild |
+| `GET version` | what a database runs and how long that is supported; for a Postgres also its rebuild targets and the latest rebuild |
 | `POST rebuild {version, collation}` | start a rebuild (`collation`: `codepoint` or `keep`) |
-| `POST rebuild/rollback`, `POST rebuild/finish` | Roll Back or finish a switched rebuild |
+| `POST rebuild/rollback`, `POST rebuild/finish` | put the old data back, or finish a switched rebuild |
 | `POST update-image` | stage the newer Servera image of the same major (applied by a deploy) |
 

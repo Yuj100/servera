@@ -64,6 +64,10 @@ func (s *Server) fetchCompose(ctx context.Context, raw string) (string, error) {
 	}
 	resp, err := s.gitHTTP.Do(req)
 	if err != nil {
+		// Without the link, which the person has in front of them.
+		if ue := (*url.Error)(nil); errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return "", validationError{fmt.Errorf("could not fetch the file: %v", err)}
 	}
 	defer resp.Body.Close()

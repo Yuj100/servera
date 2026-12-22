@@ -51,7 +51,7 @@ export function CopyField({
         readOnly
         value={shown ? value : '•'.repeat(Math.min(value.length, 32))}
         onFocus={(e) => shown && e.currentTarget.select()}
-        className="min-w-0 flex-1 bg-transparent font-mono text-body text-fg outline-none"
+        className="min-w-0 flex-1 bg-transparent font-mono text-body text-ellipsis text-fg outline-none"
       />
       {secret && (
         <button

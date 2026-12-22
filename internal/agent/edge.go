@@ -266,12 +266,12 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		if r.Unavailable {
 			// Every server running it is offline: say so at once (Retry-After for clients that
 			// honour it), rather than trying replicas that cannot answer.
-			route := obj{"match": []obj{{"host": []string{r.Host}}}, "terminal": true, "handle": append(handlers, obj{
+			route := obj{"match": []obj{{"host": []string{r.Host}}}, "terminal": true, "handle": append(handlers, pageOr(awayPage, obj{
 				"handler":     "static_response",
 				"status_code": 503,
 				"headers":     obj{"Retry-After": []string{"30"}, "Content-Type": []string{"text/plain; charset=utf-8"}, "Cache-Control": []string{"no-store"}},
 				"body":        "The server running this service is offline. It answers again when the server is back.\n",
-			})}
+			}))}
 			switch r.TLS {
 			case "acme":
 				acmeHosts = append(acmeHosts, r.Host)
@@ -367,15 +367,16 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		}
 		httpRoutes = append([]obj{toHTTPS}, httpRoutes...)
 	}
-	notFound := obj{"handle": []obj{{
+	notFound := obj{"handle": []obj{pageOr(emptyPage, obj{
 		"handler":     "static_response",
 		"status_code": 404,
 		"body":        "No service is deployed at this address.\n",
-	}}}
+	})}}
 	servers := obj{
 		"http": e.withEdgeTimeouts(obj{
 			"listen":          []string{":80"},
 			"routes":          append(httpRoutes, notFound),
+			"errors":          errorPages(),
 			"automatic_https": obj{"disable_redirects": len(httpsRoutes) == 0},
 			"logs":            obj{},
 		}),
@@ -384,6 +385,7 @@ func (e *Edge) renderWith(routes []protocol.Route, opts renderOpts, certs ...Cer
 		servers["https"] = e.withEdgeTimeouts(obj{
 			"listen": []string{":443"},
 			"routes": append(httpsRoutes, notFound),
+			"errors": errorPages(),
 			"logs":   obj{},
 		})
 	}

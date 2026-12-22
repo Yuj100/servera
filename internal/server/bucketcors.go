@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/cors"
@@ -42,15 +43,39 @@ func bucketCORS() *cors.Config {
 	}})
 }
 
+// ownBucketClient is an S3 client with the bucket's own key.
+func (s *Server) ownBucketClient(b BucketInstance) (*minio.Client, error) {
+	return minio.New(s.cfg.StorageS3Addr, &minio.Options{
+		Creds: credentials.NewStaticV4(b.AccessKeyID, b.Secret, ""), Region: storageRegion,
+		BucketLookup: minio.BucketLookupPath,
+	})
+}
+
+// browsersMayUse is whether browsers on any site may use the bucket: what its config says, or no
+// while it has no rule at all. nil when it has a rule Servera did not set, or it cannot be asked.
+func (s *Server) browsersMayUse(ctx context.Context, b BucketInstance, cfg model.ServiceConfig) *bool {
+	if cfg.Bucket != nil {
+		on := cfg.Bucket.CORS
+		return &on
+	}
+	mc, err := s.ownBucketClient(b)
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if rule, err := mc.GetBucketCors(ctx, b.BucketName); err != nil || rule != nil {
+		return nil
+	}
+	return new(bool)
+}
+
 // applyBucketCORS sets or removes a bucket's CORS rule as its config says, with the bucket's own key.
 func (s *Server) applyBucketCORS(ctx context.Context, b BucketInstance, cfg model.ServiceConfig) error {
 	if cfg.Bucket == nil {
 		return nil
 	}
-	mc, err := minio.New(s.cfg.StorageS3Addr, &minio.Options{
-		Creds: credentials.NewStaticV4(b.AccessKeyID, b.Secret, ""), Region: storageRegion,
-		BucketLookup: minio.BucketLookupPath,
-	})
+	mc, err := s.ownBucketClient(b)
 	if err != nil {
 		return err
 	}

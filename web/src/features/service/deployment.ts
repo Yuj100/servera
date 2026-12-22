@@ -334,7 +334,8 @@ export function waitsFor(d: Deployment): string {
   if (port) return `Port ${port} does not answer`
   const check = /^health check (\S+?):? (returned \d+|.*)/.exec(said)
   if (check) return check[2].startsWith('returned ') ? `${check[1]} answers ${check[2].slice(9)}` : `${check[1]} does not answer`
-  return capital(said)
+  // Its steps say so already, and when it is checked that is over.
+  return said === 'starting containers' ? '' : capital(said)
 }
 
 // ---- how far it is ------------------------------------------------------------------------------

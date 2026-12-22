@@ -337,6 +337,8 @@ test('what is over says how', () => {
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up returned 503' }))).toBe('/up answers 503')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused' }))).toBe('Port 3000 does not answer')
   expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'health check /up: connection refused' }))).toBe('/up does not answer')
+  // It stays while the new version is checked.
+  expect(waitsFor(deployment({ status: 'deploying', statusDetail: 'starting containers' }))).toBe('')
   const image = config({ source: { type: 'image', autoDeploy: false } })
   expect((['building', 'queued'] as const).map((status) => wordOf(deployment({ status, config: image, source: {} })).label)).toEqual(['Deploying', 'Queued'])
   expect(waitsFor(deployment({ status: 'waiting', statusDetail: 'Waiting for Checks' }))).toBe('')

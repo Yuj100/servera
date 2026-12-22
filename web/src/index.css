@@ -592,6 +592,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
+  text-wrap: balance;
 }
 .map[data-distance='near'] :is(.map-name, .map-line) {
   overflow-wrap: anywhere;

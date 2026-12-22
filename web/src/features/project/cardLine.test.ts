@@ -82,7 +82,17 @@ describe('a reason', () => {
     ['deployment did not become healthy in time', 'It was not ready in time'],
     ['exited with code 137', 'It stopped by itself'],
     ['not responding: port 3000 is not accepting connections', 'It stopped answering its health check'],
-    ['the function has no files yet', 'The function has no files yet'],
+    ['the function has no files yet: write them in its Code tab, or push them with servera functions push', 'The function has no code yet'],
+    ['railpack: exit status 1', 'The build could not be planned'],
+    ['root directory "apps/web" does not exist in the repository', 'There is no folder apps/web in the repository'],
+    ['the directory to serve, "dist", does not exist in the source', 'There is no folder dist to serve'],
+    ['cannot access https://github.com/acme/api: the repository is private or does not exist. Give Servera read access', 'The repository cannot be read'],
+    ['branch, tag or commit "release" not found in https://github.com/acme/api', 'There is no branch, tag or commit release'],
+    ['main is now at 1a2b3c4, not the commit 9f8e7d6 this deployment builds; deploy again from the dashboard', 'main has moved on'],
+    ['pull image: the registry refused the saved credentials for ghcr.io, or they cannot read it: check them', 'ghcr.io refused the saved password'],
+    ["pull image: acme/api:1 has no build for this server's processor (arm64): run it on another", "The image does not run on this server's processor"],
+    ['deployment failed: not healthy before timeout: health check /health: connection refused', 'Nothing answered at /health'],
+    ['the disk is full. Free some of it', 'The disk is full'],
   ])('says %j as a person would', (statusDetail, says) => {
     expect(reasonOf({ statusDetail })).toBe(says)
   })

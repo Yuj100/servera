@@ -3575,7 +3575,7 @@ export interface paths {
         };
         get: operations["getUpgrade"];
         put?: never;
-        /** @description Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startUpgrade"];
         delete?: never;
         options?: never;
@@ -3609,7 +3609,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startNodeUpgrades"];
         delete?: never;
         options?: never;

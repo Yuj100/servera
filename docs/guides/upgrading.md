@@ -62,7 +62,9 @@ rollback included.
   A server that cannot reach the registry for a moment (a laptop just woken or on another network)
   keeps trying for about a minute and a half before it gives up. One that is asleep or offline is
   passed over and listed as running an older version; **Upgrade Servers** takes it on once it is back.
-- A deploy running at the time starts over: the question before the upgrade says so.
+- A deploy running at the time starts over: the question before the upgrade says so. A backup, a
+  restore, a rebuild or a move would be broken off instead, so the upgrade does not start while one
+  runs, and says which it is.
 
 The button needs a release that publishes `images.txt` (from v0.1.0-rc.5 on) and an agent that can
 start the upgrader. Where it cannot, the page says why and shows the command instead of the button: an
@@ -76,7 +78,8 @@ choose the days and hours, in UTC, and confirm with your password. It is off unt
 - In those hours Servera installs the newest release **of the series it runs**: 0.4.3 on 0.4.2. A new
   series (0.5.0) always waits for you.
 - It is the same upgrade as the button's: a backup first, back by itself when the new version does not
-  start, then the other servers one at a time. It waits while a deploy runs.
+  start, then the other servers one at a time. It waits while a deploy, a backup, a restore, a rebuild or a
+  move runs.
 - A release whose **Upgrade notes** ask something of you is left to you, and the row says so.
 - Each release is tried once. One that failed is in the list of what needs you in the morning, and in
   Settings → Updates with the reason; the next release of the series gets its own try.

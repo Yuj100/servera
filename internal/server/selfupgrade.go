@@ -227,6 +227,9 @@ func (s *Server) startUpgrade(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "an upgrade is already running")
 		return
 	}
+	if s.waitsForWork(w, r) {
+		return
+	}
 	server, agent, err := s.releaseImages(r.Context(), latest)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -524,6 +527,9 @@ func (s *Server) startNodeUpgrades(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(todo) == 0 {
 		writeError(w, http.StatusConflict, "every server runs "+s.cfg.Version)
+		return
+	}
+	if s.waitsForWork(w, r) {
 		return
 	}
 	s.nodeUp.mu.Lock()

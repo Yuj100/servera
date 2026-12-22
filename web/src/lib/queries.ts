@@ -2,7 +2,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, isApiError } from './api'
 import { withViewTransition } from './motion'
-import type { APIToken, Backup, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
+import type { APIToken, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
 
 // An `all…` or `project…` key is a prefix: invalidating it reaches every key that starts with it.
 export const keys = {
@@ -74,6 +74,8 @@ export const keys = {
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
   changes: (id: UUID, envId: UUID) => ['service', id, envId, 'changes'] as const,
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
+  /** As many of them as the server lists at once, for the times a database can go back to. */
+  pastDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'past'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,
@@ -232,46 +234,28 @@ export const useTCPProxies = (id: UUID, envId: UUID) =>
 export const useVolumes = (id: UUID, envId: UUID) =>
   useQuery({ queryKey: keys.volumes(id, envId), queryFn: () => api.volumes(id, envId) })
 
-export interface BackupWatch {
-  /** When the backup was requested (ms since epoch). */
-  since: number
-  kind: string
-}
-
-/** The backup requested at `watch.since`, once it is listed with a final status. */
-export function finishedBackup(list: Backup[] | undefined, watch: BackupWatch | null): Backup | undefined {
-  if (!watch || !list) return undefined
-  return list.find(
-    (b) =>
-      b.kind === watch.kind &&
-      new Date(b.createdAt).getTime() >= watch.since - 5000 &&
-      (b.status === 'succeeded' || b.status === 'failed'),
-  )
-}
-
 /**
- * Backups of a database. Polls while a backup runs, while an off-site upload is pending,
- * and while a just-requested backup (`watch`) has not finished yet.
+ * Backups of a database or a volume, newest first. Read again while one runs, while a copy is on its
+ * way elsewhere, and while one that was asked for is not listed yet (`expecting`).
  */
-export const useBackups = (id: UUID, envId: UUID, watch: BackupWatch | null = null) =>
+export const useBackups = (id: UUID, envId: UUID, expecting = false) =>
   useQuery({
     queryKey: keys.backups(id, envId),
     queryFn: () => api.backups(id, envId),
     refetchInterval: (q) => {
       const list = q.state.data ?? []
-      if (watch && !finishedBackup(list, watch)) return 2000
-      if (list.some((b) => b.status === 'running' || b.status === 'pending')) return 2000
-      if (list.some((b) => b.offsiteStatus === 'pending')) return 5000
-      return false
+      if (expecting || list.some((b) => b.status === 'running' || b.status === 'pending')) return 2000
+      return list.some((b) => b.offsiteStatus === 'pending') ? 5000 : false
     },
   })
 
+/** How far back it can go, and the restore that runs now: that one is watched closely. */
 export const useRecovery = (id: UUID, envId: UUID, enabled = true) =>
   useQuery({
     queryKey: keys.recovery(id, envId),
     queryFn: () => api.recovery(id, envId),
     enabled,
-    refetchInterval: 15_000,
+    refetchInterval: (q) => (q.state.data?.restore && !q.state.data.restore.finishedAt ? 2000 : 15_000),
   })
 
 export const useBackupTarget = () =>
@@ -468,21 +452,7 @@ export function useCreateBackup(serviceId: UUID, envId: UUID) {
   })
 }
 
-/**
- * Restores a backup in place, after a safety backup, which a failure leaves in the list too.
- * `onRestored` is said here and not in `mutate`: a restore takes long, and its end is told even
- * when its screen has been left.
- */
-export function useRestoreBackup(serviceId: UUID, envId: UUID, onRestored: () => void) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (b: Backup) => api.restoreBackup(b.id),
-    onSuccess: onRestored,
-    onSettled: () => void qc.invalidateQueries({ queryKey: keys.backups(serviceId, envId) }),
-  })
-}
-
-/** What the database's Health offers to do. `onDone` is told even when its screen has been left, as above. */
+/** What the database's Health offers to do. `onDone` is said here and not in `mutate`: it is told even when its screen has been left. */
 export function useDatabaseAction(serviceId: UUID, envId: UUID, onDone: (r: DBActionResult) => void) {
   const qc = useQueryClient()
   return useMutation({

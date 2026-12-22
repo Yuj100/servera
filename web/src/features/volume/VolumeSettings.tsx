@@ -1,0 +1,148 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { ActionRow, Group, Groups, Row } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Field, Select } from '@/components/ui/Input'
+import { api } from '@/lib/api'
+import { sayDeleted, useWayBack } from '@/lib/deleted'
+import { keys, useNodes } from '@/lib/queries'
+import { moveProgress } from '@/lib/status'
+import type { CanvasService, ClusterNode, NodeSummary, Volume } from '@/lib/types'
+import { useIsProjectAdmin } from '@/lib/workspace'
+
+/** Where a volume is mounted and on which server it stands; moving it, and deleting it. */
+export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOpenService }: { projectId: string; envId: string; node: CanvasService; volume: Volume; onDeleted: () => void; onOpenService: () => void }) {
+  const { service, deployment } = node
+  const admin = useIsProjectAdmin(projectId)
+  const nodes = useNodes(10_000)
+  const [open, setOpen] = useState<'move' | 'delete' | null>(null)
+  const list = nodes.data ?? []
+  const here = list.find((n) => n.id === volume.nodeId)
+  const others = list.filter((n) => n.id !== volume.nodeId && n.online && n.schedulable)
+  // A move copies the data (ADR 0090): its deployment is on the new server already, and says each step.
+  const moving = deployment?.status === 'moving' ? deployment : null
+  const copied = moveProgress(moving?.statusDetail)
+  const running = deployment?.status === 'active' || !!moving
+  return (
+    <Groups>
+      <Group>
+        <Row title="Mounted at" value={<span className="font-mono">{volume.mountPath}</span>} />
+        <Row title="Service" value={service.name} onPress={onOpenService} />
+        <Row
+          title="Server"
+          note={moving?.statusDetail}
+          value={
+            moving ? (
+              <span className="text-warning">
+                Moving to {list.find((n) => n.id === moving.nodeId)?.name ?? 'another server'}
+                {copied !== null ? `, ${Math.round(copied * 100)}%` : '…'}
+              </span>
+            ) : (
+              (here?.name ?? (nodes.isPending ? '' : 'None yet'))
+            )
+          }
+        >
+          {admin && !moving && others.length > 0 && (
+            <Button size="sm" onClick={() => setOpen('move')}>
+              Move…
+            </Button>
+          )}
+        </Row>
+      </Group>
+      {/* A database keeps its data on it: the two are deleted together, in its own Settings. */}
+      {admin && service.kind !== 'database' && (
+        <Group>
+          {running ? (
+            <Row title={<span className="text-fg-muted">Delete Volume…</span>} value={`Stop ${service.name} first`} />
+          ) : (
+            <ActionRow danger icon={<Trash2 />} onPress={() => setOpen('delete')}>
+              Delete Volume…
+            </ActionRow>
+          )}
+        </Group>
+      )}
+      <MoveDialog open={open === 'move'} onClose={() => setOpen(null)} projectId={projectId} envId={envId} node={node} from={here?.name} to={others} />
+      <DeleteDialog open={open === 'delete'} onClose={() => setOpen(null)} envId={envId} node={node} volume={volume} onDeleted={onDeleted} />
+    </Groups>
+  )
+}
+
+function DeleteDialog({ open, onClose, envId, node: { service }, volume, onDeleted }: { open: boolean; onClose: () => void; envId: string; node: CanvasService; volume: Volume; onDeleted: () => void }) {
+  const qc = useQueryClient()
+  const back = useWayBack(volume.name)
+  const remove = useMutation({
+    mutationFn: () => api.deleteVolume(service.id, envId, volume.id),
+    onSuccess: () => {
+      onClose()
+      sayDeleted(qc, volume)
+      void qc.invalidateQueries({ queryKey: keys.volumes(service.id, envId) })
+      void qc.invalidateQueries({ queryKey: keys.allCanvases })
+      onDeleted()
+    },
+  })
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={`Delete ${volume.name}?`}
+      description={`${service.name} starts without what it stored at ${volume.mountPath}. ${back.says}`}
+      confirmLabel="Delete"
+      confirmText={back.confirmText}
+      danger
+      loading={remove.isPending}
+      onConfirm={() => remove.mutate()}
+    />
+  )
+}
+
+function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, to }: { open: boolean; onClose: () => void; projectId: string; envId: string; node: CanvasService; from?: string; to: Array<NodeSummary | ClusterNode> }) {
+  const qc = useQueryClient()
+  const [id, setId] = useState('')
+  const target = to.find((n) => n.id === id) ?? to[0]
+  const move = useMutation({
+    mutationFn: (nodeId: string) => api.moveService(service.id, envId, nodeId),
+    onSuccess: (r) => {
+      onClose()
+      if (!r.deploymentId) toast.success(`${service.name} is on ${r.node}`)
+      void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })
+      void qc.invalidateQueries({ queryKey: keys.serviceScoped(service.id, envId) })
+      void qc.invalidateQueries({ queryKey: keys.nodes })
+    },
+  })
+  return (
+    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title={`Move ${service.name}`}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (target) move.mutate(target.id)
+          }}
+        >
+          <Field label="To" htmlFor="move-to">
+            <Select id="move-to" value={target?.id} onChange={(e) => setId(e.target.value)}>
+              {to.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.public ? n.name : `${n.name} (behind a router)`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p className="mt-4 text-body leading-relaxed text-fg-muted">
+            {service.name} stops while its {service.kind === 'database' ? 'data is backed up, copied and checked' : 'volume is copied and checked'}, then starts on {target?.name}. The old copy stays on {from ?? 'its server'}.
+            {target && !target.public && ` While ${target.name} is off, ${service.name} is down.`}
+          </p>
+          <DialogFooter>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={move.isPending} disabled={!target}>
+              Move
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </DialogRoot>
+  )
+}

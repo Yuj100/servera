@@ -12,7 +12,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Input, Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { changesPill } from '@/features/project/changesPill'
+import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { dnsState } from '@/lib/domainState'
@@ -237,6 +237,8 @@ function Review({
       void qc.invalidateQueries({ queryKey: keys.projects })
       void navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
     },
+    // The pill says a failure itself.
+    meta: { silent: true },
   })
 
   const { services, databases, domains } = plan.data ? whatComes(plan.data, left) : { services: [], databases: [], domains: [] }
@@ -269,15 +271,7 @@ function Review({
       foot={
         plan.data &&
         plan.data.environments.some((e) => e.services.length > 0) && (
-          <div className={cn(changesPill, 'w-max gap-3')}>
-            <span className="flex min-w-0 gap-3 text-fg-muted">
-              Project
-              <span className="min-w-0 truncate font-medium text-fg">{plan.data.projectName}</span>
-            </span>
-            <Button variant="primary" size="sm" loading={run.isPending} disabled={coming.length === 0} onClick={() => run.mutate(true)}>
-              {coming.length > 0 ? `Import ${pluralize(coming.length, 'Service')}` : 'Import'}
-            </Button>
-          </div>
+          <ImportPill project={<ProjectName>{plan.data.projectName}</ProjectName>} count={coming.length} run={run} onImport={() => run.mutate(true)} />
         )
       }
     >

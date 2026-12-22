@@ -13,7 +13,7 @@ export const placeLink = (current: boolean) => ({
 
 const crumb = 'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-lead transition-colors hover:bg-surface-2'
 /** A name in the path that leads back to it. */
-export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-md:hidden')
+export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-lg:hidden')
 /** The name of what is open; pressing it shows what else is here. */
 export const pathMenu = cn(crumb, 'font-semibold data-[state=open]:bg-surface-2')
 /** The same without anything to press: nothing else is here. */

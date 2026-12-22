@@ -277,7 +277,7 @@ function Usage({ ctx }: { ctx: ServiceContext }) {
   const hp = http.data?.points ?? []
   const { memoryMB: limitMB, cpus } = config.deploy.resources
   return (
-    <section aria-label="Usage over the last day" className={cn('grid gap-3', hasHTTP ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+    <section aria-label="Usage over the last day" className={cn('grid grid-cols-2 gap-3', hasHTTP && 'max-sm:*:first:col-span-2 sm:grid-cols-3')}>
       {hasHTTP && (
         <Tile>
           <Trend label="Requests" value={count(http.data?.summary.requests ?? 0)} times={hp.map((p) => p.ts)} values={hp.map((p) => p.requests)} format={(v) => count(Math.round(v))} />

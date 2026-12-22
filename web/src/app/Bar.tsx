@@ -24,7 +24,7 @@ export function Bar({
 }: {
   /** The names after the mark, the last of them a menu. */
   path?: ReactNode
-  /** On a phone, the way back to what this is in, in the mark's place. */
+  /** Where there is no room for the whole path, the way back to what this is in, in the mark's place. */
   back?: ReactNode
   places: ReactNode
   /** What the places are of: "Storefront". */
@@ -44,7 +44,7 @@ export function Bar({
             <Link
               to="/"
               aria-label="All projects"
-              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', !!back && 'max-md:hidden')}
+              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', !!back && 'max-lg:hidden')}
             >
               <Logo withText={false} />
             </Link>

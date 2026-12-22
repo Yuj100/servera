@@ -1,21 +1,16 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, ListFilter, Plus, Star } from 'lucide-react'
+import { Plus, Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Page } from '@/components/Page'
-import { Group } from '@/components/Pane'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { IconButton } from '@/components/ui/IconButton'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { ProjectMap } from '@/features/project/ProjectMap'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useToggleFavorite } from '@/lib/favorites'
-import { relativeTime } from '@/lib/format'
-import { useMediaQuery } from '@/lib/mediaQuery'
 import { useProjects } from '@/lib/queries'
 import { lastStage, stageStyle } from '@/lib/stage'
 import type { ProjectListItem } from '@/lib/types'
@@ -23,29 +18,14 @@ import { useWorkspace } from '@/lib/workspace'
 import { ImportRailwayDialog } from './ImportRailwayDialog'
 import { projectNote, type ProjectNote } from './projectNote'
 
-type Sort = 'activity' | 'name' | 'created'
-type View = 'grid' | 'list'
-const SORTS: Record<Sort, string> = { activity: 'Recent Activity', name: 'Name', created: 'Date Created' }
-
-/** From this many projects on, their order and form can be chosen. */
-const MANY = 9
-
-function usePref<T extends string>(key: string, initial: T): [T, (v: T) => void] {
-  const [v, setV] = useState<T>(() => (localStorage.getItem(key) as T | null) ?? initial)
-  return [v, (next: T) => (localStorage.setItem(key, next), setV(next))]
-}
-
 /** The latest thing that happened in a project: its newest deployment, else its last edit. */
 function lastActivity(p: ProjectListItem): number {
   const at = (p.preview ?? []).reduce((m, s) => Math.max(m, s.at ? new Date(s.at).getTime() : 0), 0)
   return Math.max(at, new Date(p.updatedAt).getTime())
 }
 
-const ORDER: Record<Sort, (a: ProjectListItem, b: ProjectListItem) => number> = {
-  activity: (a, b) => lastActivity(b) - lastActivity(a),
-  name: (a, b) => a.name.localeCompare(b.name),
-  created: (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-}
+/** Favorites first, then what was worked on last. */
+const byUse = (a: ProjectListItem, b: ProjectListItem) => Number(b.favorite) - Number(a.favorite) || lastActivity(b) - lastActivity(a)
 
 /** Projects (experience.md, "Projects"): each as its map, seen from afar, and its name. */
 export function ProjectsPage() {
@@ -53,8 +33,6 @@ export function ProjectsPage() {
   const navigate = useNavigate()
   // Links from guides and older versions open the import with #import.
   const [importOpen, setImportOpen] = useState(() => window.location.hash === '#import')
-  const [sort, setSort] = usePref<Sort>('servera.projects.sort', 'activity')
-  const [view, setView] = usePref<View>('servera.projects.view', 'grid')
   const { current } = useWorkspace()
 
   useEffect(() => {
@@ -62,64 +40,27 @@ export function ProjectsPage() {
   }, [])
 
   // The current workspace's projects (ADR 0042); Search and the state cover every workspace.
-  const all = useMemo(() => (projects.data ?? []).filter((p) => !current || p.workspaceId === current.id), [projects.data, current])
-  const list = useMemo(
-    () => [...all].sort((a, b) => Number(b.favorite) - Number(a.favorite) || ORDER[all.length < MANY ? 'activity' : sort](a, b)),
-    [all, sort],
-  )
-  const phone = useMediaQuery('(max-width: 767px)')
-  const asList = view === 'list' && all.length >= MANY && !phone
+  const list = useMemo(() => (projects.data ?? []).filter((p) => !current || p.workspaceId === current.id).sort(byUse), [projects.data, current])
 
   return (
-    <Page width="wide" className="relative">
+    <Page width="wide">
       <h1 className="sr-only">Projects</h1>
-      {all.length >= MANY && (
-        <MenuRoot>
-          <MenuTrigger asChild>
-            <IconButton label="Sort and View" size="sm" className="absolute top-1 right-3 sm:right-7">
-              <ListFilter className="size-[18px]" />
-            </IconButton>
-          </MenuTrigger>
-          <MenuContent>
-            {(Object.keys(SORTS) as Sort[]).map((s) => (
-              <MenuItem key={s} icon={<Check className={cn(sort !== s && 'opacity-0')} />} onSelect={() => setSort(s)}>
-                {SORTS[s]}
-              </MenuItem>
-            ))}
-            {!phone && (
-              <>
-                <MenuSeparator />
-                <MenuItem icon={<Check className={cn(!asList && 'opacity-0')} />} onSelect={() => setView(asList ? 'grid' : 'list')}>
-                  Show as List
-                </MenuItem>
-              </>
-            )}
-          </MenuContent>
-        </MenuRoot>
-      )}
-
       {projects.isPending ? (
-        <div className={grid} role="status" aria-label="Loading projects">
+        <div className={grid(6)} role="status" aria-label="Loading projects">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-[212px] rounded-card" />
+            <Skeleton key={i} className="aspect-[1.7] rounded-card" />
           ))}
         </div>
       ) : projects.isError ? (
         <ErrorState message={errorMessage(projects.error)} onRetry={() => void projects.refetch()} />
-      ) : all.length === 0 ? (
+      ) : list.length === 0 ? (
         <First
           onNew={() => void navigate({ to: '/new' })}
           // A new workspace of someone with projects elsewhere is not their first app.
           workspace={(projects.data ?? []).length > 0 ? current?.name : undefined}
         />
-      ) : asList ? (
-        <Group>
-          {list.map((p) => (
-            <ProjectRow key={p.id} project={p} />
-          ))}
-        </Group>
       ) : (
-        <ul className={grid}>
+        <ul className={grid(list.length)}>
           {list.map((p) => (
             // Each card keeps its name when the order changes, so it glides to its new place.
             <li key={p.id} style={{ viewTransitionName: `project-${p.id}` }} className="project-row">
@@ -134,7 +75,17 @@ export function ProjectsPage() {
   )
 }
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-x-5 gap-y-8'
+/** One or two stand in the middle; many stand closer, so that they are still seen at once. */
+const grid = (n: number) =>
+  cn(
+    'grid gap-x-3 gap-y-5 sm:gap-x-5 sm:gap-y-8',
+    n < 3
+      ? 'justify-center grid-cols-[repeat(auto-fit,minmax(min(300px,100%),360px))]'
+      : n > MANY
+        ? 'many grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]'
+        : 'grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]',
+  )
+const MANY = 12
 
 // ---- pieces -----------------------------------------------------------------------------------
 
@@ -151,7 +102,7 @@ function ProjectCard({ project: p }: { project: ProjectListItem }) {
       <div
         data-stage={p.id}
         style={stageStyle(lastStage() === p.id)}
-        className="pane pointer-events-none relative z-[2] h-[212px] overflow-hidden transition-[box-shadow] duration-surface group-hover:shadow-[inset_0_0_0_1.5px_var(--border-strong)]"
+        className="pane pointer-events-none relative z-[2] aspect-[1.7] overflow-hidden transition-[box-shadow] duration-surface group-hover:shadow-[inset_0_0_0_1.5px_var(--border-strong)]"
       >
         <ProjectMap projectId={p.id} services={p.preview ?? []} connections={p.connections} />
       </div>
@@ -165,11 +116,11 @@ function ProjectCard({ project: p }: { project: ProjectListItem }) {
   )
 }
 
-/** The dot that says how a project is, and before it what is wrong or under way, in words. */
+/** The dot that says how a project is, and before it, where there is room, what is wrong or under way. */
 function Note({ note, className }: { note: ProjectNote; className?: string }) {
   return (
     <span className={cn('flex shrink-0 items-center gap-2 text-caption', className)}>
-      {note.text && <span className={note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted'}>{note.text}</span>}
+      {note.text && <span className={cn('max-sm:hidden', note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted')}>{note.text}</span>}
       <span
         role={note.text ? undefined : 'img'}
         aria-label={note.text ? undefined : note.label}
@@ -198,21 +149,6 @@ function StarButton({ project: p }: { project: ProjectListItem }) {
     >
       <Star className={cn('size-3.5', p.favorite && 'fill-current')} />
     </button>
-  )
-}
-
-/** The same as one line, for someone with more projects than cards read well. */
-function ProjectRow({ project: p }: { project: ProjectListItem }) {
-  const note = projectNote(p)
-  return (
-    <div style={{ viewTransitionName: `project-${p.id}` }} className="project-row group relative flex min-h-[52px] items-center gap-3 px-5 transition-colors hover:bg-surface-2/70">
-      <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} aria-label={[p.name, note.text ?? note.label].join(', ')} className="absolute inset-0 focus-visible:-outline-offset-2" />
-      {p.logo && <ProjectLogo logo={p.logo} />}
-      <span className="min-w-0 truncate text-body font-medium">{p.name}</span>
-      <StarButton project={p} />
-      <Note note={note} className="ml-auto" />
-      <span className="w-24 shrink-0 text-right text-caption text-fg-subtle tabular-nums">{relativeTime(new Date(lastActivity(p)).toISOString())}</span>
-    </div>
   )
 }
 

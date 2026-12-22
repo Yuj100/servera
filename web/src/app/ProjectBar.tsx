@@ -41,7 +41,7 @@ export function ProjectBar({ projectId }: { projectId: string }) {
       projectId={projectId}
       back={
         node && (
-          <Link to="/projects/$projectId" {...to} aria-label={`Back to ${name}`} className="flex size-9 shrink-0 items-center justify-center rounded-full md:hidden">
+          <Link to="/projects/$projectId" {...to} aria-label={`Back to ${name}`} className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 lg:hidden">
             <ChevronLeft className="size-5" />
           </Link>
         )
@@ -58,14 +58,14 @@ export function ProjectBar({ projectId }: { projectId: string }) {
             )}
             {/* One environment needs no name: it is the project. */}
             {env && several && (
-              <span className={node ? 'hidden min-w-0 items-center md:flex' : 'flex min-w-0 items-center'}>
+              <span className={node ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
                 <PathStep />
                 <EnvironmentPicker projectId={projectId} environments={environments} current={env} />
               </span>
             )}
             {node && (
               <>
-                <span className="hidden md:inline">
+                <span className="hidden lg:inline">
                   <PathStep />
                 </span>
                 <ServicePicker projectId={projectId} env={search.env} services={services} current={node} volume={volume} />

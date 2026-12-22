@@ -159,10 +159,10 @@ is faint. A card too small for a name shows the service's mark alone. Pointing a
 and its state; pressing it goes straight to that service. A project's own picture shows beside its
 name; without one there is none, since the same mark on every card says nothing.
 
-Starred projects stand first, then the ones that changed last. From nine projects one quiet control
-at the top right holds the rest: the order (Recent Activity, Name, Date Created) and **Show as
-List**, both remembered. There is no filter field: Search is one key away. **Recently Deleted** is a
-quiet line at the foot, only while something is in it.
+Starred projects stand first, then the ones that changed last. One or two stand in the middle of the
+page; from thirteen on the cards are smaller, so that all are still seen at once, and a phone shows two
+a row. There is nothing to sort or filter: Search is one key away. **Recently Deleted** is a quiet line
+at the foot, only while something is in it.
 
 ### Add
 
@@ -374,7 +374,7 @@ Browse is a list on the left (tables by schema, or a key pattern for Redis) and 
 column names with their types, values in mono, NULL as a small italic word, numbers right-aligned. A
 row or key opens in a sheet inside the tab, reading first; **Edit** turns values into fields. Edits
 follow the change colour: the grid shows staged values in blue under a blue "N changes to apply" bar
-with **Discard** and **Apply**, as the canvas does for undeployed changes. Query is read-only until
+with **Discard** and **Apply**, as the map does for changes that wait for a deploy. Query is read-only until
 **Allow Writes**, which outlines the editor in blue. Health leads with findings in words (amber to
 act, red when something failed, a green check when all is well), each with its button, and the
 numbers come after. Binary values are described, never dumped. ([guide](../guides/databases.md))
@@ -382,7 +382,7 @@ numbers come after. Binary values are described, never dumped. ([guide](../guide
 Settings → Database lists a Postgres's **Extensions**: the installed ones first, then the rest under
 category chips and a search. One that loads at start says so in small grey text; until it is
 deployed it reads "Waiting for a deploy" in the change blue, and the service shows the change on the
-canvas and in the changes bar ("Extensions loaded at start"), like any other setting. Versions are
+map and among its changes ("Extensions loaded at start"), like any other setting. Versions are
 not a setting: **Add** offers the newest PostgreSQL, and typing a version ("postgres 16") shows the
 earlier majors, each saying what it is for.
 

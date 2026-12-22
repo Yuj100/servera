@@ -13,9 +13,8 @@ type Preview = NonNullable<ProjectListItem['preview']>[number]
 
 /** Below this width a card shows its mark alone; a name would not be readable. */
 const NAMED = 64
-/** Room kept around the map, and the largest a card gets, so a single service does not fill it. */
-const PAD_X = 22
-const PAD_Y = 24
+/** Room kept around the map, less on a small one, and the largest a card gets, so a single service does not fill it. */
+const pad = (side: number) => Math.min(24, side * 0.12)
 const MAX_SCALE = 0.4
 
 /**
@@ -43,7 +42,7 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
     const top = Math.min(...boxes.map((b) => b.y))
     const width = Math.max(...boxes.map((b) => b.x + b.w)) - left
     const height = Math.max(...boxes.map((b) => b.y + b.h)) - top
-    const scale = Math.min((size.w - PAD_X * 2) / width, (size.h - PAD_Y * 2) / height, MAX_SCALE)
+    const scale = Math.min((size.w - pad(size.w) * 2) / width, (size.h - pad(size.h) * 2) / height, MAX_SCALE)
     const dx = (size.w - width * scale) / 2
     const dy = (size.h - height * scale) / 2
     const nodes = boxes.map((b) => ({
@@ -96,7 +95,7 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
   const named = box.w >= NAMED
   // The part above the volume, where the canvas has the name; type and mark shrink with the card.
   const face = s.volume ? Math.round((box.h * CARD) / WITH_VOLUME) : box.h
-  const icon = Math.min(named ? Math.min(16, Math.max(12, box.w * 0.15)) : 20, box.w - 4, face - 8)
+  const icon = Math.min(named ? Math.min(16, Math.max(12, box.w * 0.15)) : 20, box.w * 0.6, face * 0.68)
   const type = Math.min(11, Math.max(9.5, box.w * 0.125))
   return (
     <Tooltip content={`${s.name} · ${state}`}>

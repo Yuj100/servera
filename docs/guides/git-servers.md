@@ -6,7 +6,8 @@ server's repositories work like GitHub's: listed in the repository picker, priva
 push deployed, and each deployment's result shown beside the commit.
 Why it works this way: [ADR 0044](../adr/0044-gitlab-gitea-forgejo.md).
 
-A public repository from any host builds without a connection: paste its address.
+A public repository from any host builds without a connection: paste its address. On gitlab.com and
+Codeberg Servera reads its branches and folders too, as on GitHub.
 
 ## Connect a server
 

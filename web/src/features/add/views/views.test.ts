@@ -149,9 +149,24 @@ describe('a Git repository', () => {
   it('says when nobody here can read it, and goes on', () => {
     const at: At<'unread'> = { at: 'unread', repo: { is: 'repo', repo: 'acme/secret' }, use: { for: 'app' } }
     expect(unreadView('', at, world()).note?.text).toBe('acme/secret is private, or it does not exist')
-    expect(rows(unreadView('', at, world()))).toEqual(['Connect GitHub…', 'Deploy It Anyway'])
+    expect(rows(unreadView('', at, world()))).toEqual(['Connect GitHub', 'Connect a GitHub Organization…', 'Deploy It Anyway'])
     expect(rows(unreadView('', at, world({ admin: false })))).toEqual(['Deploy It Anyway'])
+    expect(unreadView('', at, world({ admin: false })).note?.text).toMatch(/administrator/)
+    expect(unreadView('', at, world({ github: { pending: true } }))).toMatchObject({ waiting: true, items: [] })
     expect(rows(unreadView('github.com/acme/open', at, world()))).toEqual(['Deploy acme/open'])
+  })
+  it('connects the server of a link, and calls only what it could have read private', () => {
+    const w = world()
+    const on = (repo: string) => unreadView('', { at: 'unread', repo: { is: 'repo', repo }, use: { for: 'app' } }, w)
+    expect(on('https://gitlab.com/acme/secret').note?.text).toBe('gitlab.com/acme/secret is private, or it does not exist')
+    expect(rows(on('https://gitlab.com/acme/secret'))).toEqual(['Connect GitLab…', 'Deploy It Anyway'])
+    expect(rows(on('https://codeberg.org/acme/secret'))).toEqual(['Connect Codeberg…', 'Deploy It Anyway'])
+    void press(on('https://gitlab.com/acme/secret'), 'GitLab…')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'token', kind: 'gitlab', address: 'https://gitlab.com' })
+    expect(on('https://git.acme.dev/team/app').note?.text).toBe('Nobody has connected git.acme.dev: only a public repository can be deployed from it')
+    expect(rows(on('https://git.acme.dev/team/app'))).toEqual(['Connect GitLab on git.acme.dev…', 'Connect Gitea or Forgejo on git.acme.dev…', 'Deploy It Anyway'])
+    expect(rows(on('http://gitea.lan:3000/team/app'))).toEqual(['Connect Gitea or Forgejo on gitea.lan:3000…', 'Deploy It Anyway'])
+    expect(rows(on('https://bitbucket.org/acme/app'))).toEqual(['Deploy It Anyway'])
   })
 })
 

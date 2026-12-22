@@ -62,7 +62,7 @@ whether you import the file or create one of the templates that need one
   keep whatever CORS rule you set on them.
 - The app gets the bucket's own key, not MinIO's root credentials: it cannot create other buckets.
   An app that does at run time fails with *Access Denied*; keep its MinIO a container by turning
-  **Servera bucket** off in the import preview.
+  **Servera Bucket** off on its card in the import.
 - A variable that names MinIO's host without a URL (`MINIO_ENDPOINT=minio:9000`) is listed in the
   preview: set it to the host of `ENDPOINT`, and the app's SSL setting to match its scheme.
 - Path-style addressing stays the app's own setting, which these files usually set already

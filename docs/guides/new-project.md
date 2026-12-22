@@ -8,6 +8,7 @@ installation and an empty project begin with it.
 | Choice | What it asks |
 | --- | --- |
 | **Git Repository** | Which one: the repositories of your connected accounts, newest push first, or a link to any public one. If a repository holds several apps, which of them, or all of them at once. It deploys the default branch and again on every push. With no account connected, the ways to connect [GitHub](github.md), [GitLab, Gitea and Forgejo](git-servers.md) are offered here. |
+| **Folder** | Which one, on this computer. Servera works out what it is, and asks only for the values nobody else knows. Dropping it anywhere on the page is the same ([guide](drop-a-folder.md)). |
 | **Database** | Which one: PostgreSQL, Redis (Valkey), Redis, MySQL, MariaDB or MongoDB, in the newest supported version. |
 | **Template** | Which app: it comes with the database it needs, wired together and given a domain (below). |
 | **Container Image** | Its name (`nginx:1.27`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
@@ -43,7 +44,7 @@ The arrow keys move through the list, and Escape goes one step back; on `/new` s
 Back. Whoever closes the list or goes to another page while something is being created stays where they
 are; a message says when it is there, with **Open**.
 
-On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a project from it
+A folder, a `.zip` or a Compose file dropped anywhere on the window needs no list at all
 ([guide](drop-a-folder.md)).
 
 ## Templates

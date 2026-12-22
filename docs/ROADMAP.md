@@ -141,6 +141,10 @@ in `servera-build/ios`.
   pairing from **Connect an App** by link; the dashboard's screens and visual language on native
   Mac structure (1.1, 2026-12-18), Mac shortcuts, live updates and updates through Sparkle, with
   the gaps left in `servera-build/ios` `docs/mac-parity.md`
+- ✅ A folder dropped on the dashboard goes online: planned on the server, asked only for what nobody
+  else knows, and made whole or not at all; `servera up` and `deploy-directory` use the same planner
+  ([ADR 0106](adr/0106-one-planner-for-every-folder.md), [guide](guides/drop-a-folder.md)). Next: the
+  Mac app asks the server too
 - 🚧 Dropping a folder or a zip on the Mac app deploys it: a new project or into one, read and
   planned on the Mac and confirmed before anything is created
   ([ADR 0083](adr/0083-deploy-a-dropped-folder-from-the-mac.md), [guide](guides/drop-a-folder.md))

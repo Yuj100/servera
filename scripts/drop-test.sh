@@ -56,7 +56,7 @@ arrive() { # folder: waits until everything of it runs
   local n st=""
   n=$(json 'len(d["deployments"])' <"$WORK/$1.made")
   for _ in $(seq 1 600); do
-    st=$(for id in $(json '" ".join(x["id"] for x in d["deployments"])' <"$WORK/$1.made"); do api GET "/deployments/$id" | json 'd["status"]+" "+(d.get("statusDetail") or "")'; done)
+    st=$(for id in $(json '" ".join(x["id"] for x in d["deployments"])' <"$WORK/$1.made"); do api GET "/deployments/$id" | json 'd["deployment"]["status"]+" "+(d["deployment"].get("statusDetail") or "")'; done)
     grep -Eq '^(failed|crashed|canceled|held)' <<<"$st" && fail "$1: $st"
     [ "$(grep -c '^active' <<<"$st")" = "$n" ] && return 0
     sleep 3

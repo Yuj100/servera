@@ -113,7 +113,9 @@ Without a linked service, a project with exactly one app service uses that one.
 | …a subdirectory, without waiting | `servera up ./api -d` |
 | …in CI (build logs, then exit; non-zero on failure) | `servera up --ci -m "build $GIT_SHA"` |
 | …machine-readable (NDJSON logs + final JSON result) | `servera up --json` |
-| …into a brand-new project and service | `servera up --new --name shop` |
+| …a directory that is not linked yet: everything it needs | `servera up` ([guide](drop-a-folder.md)) |
+| …into a brand-new project, whatever it is linked to | `servera up --new --name shop` |
+| …with a value it asks for, or without one | `servera up --variable KEY=VALUE --without OTHER` |
 | Deploy the configured repository/image | `servera redeploy --from-source` |
 | Deploy one commit | `servera redeploy --commit 3f2a9c1` |
 | Re-run the latest deployment with current settings | `servera redeploy -y` |

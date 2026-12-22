@@ -11,11 +11,12 @@
 #   4. RUN --mount=type=cache storage is per service: a second service does not see the
 #      first one's cache
 #   5. a repository URL with embedded credentials is refused
+#   6. an archive that leads out of itself, swells or is not one is refused as a dropped folder
 # Runtime:
-#   6. app containers run with a process limit and without NET_RAW
-#   7. apps cannot use the agent's on-demand TLS endpoint; link-local (metadata) traffic is dropped
+#   7. app containers run with a process limit and without NET_RAW
+#   8. apps cannot use the agent's on-demand TLS endpoint; link-local (metadata) traffic is dropped
 # API:
-#   8. setup is closed, the recovery key needs a dashboard session, restricted tokens cannot see
+#   9. setup is closed, the recovery key needs a dashboard session, restricted tokens cannot see
 #      nodes
 #
 # Usage: make build-cli && scripts/security-test.sh
@@ -124,6 +125,13 @@ CODE=$(curl -sS -o "$WORK/cred.json" -w '%{http_code}' -b "$JAR" -X POST "$URL/a
   -H "Content-Type: application/json" -H "Origin: $URL" \
   -d '{"name":"cred","source":{"type":"repo","repo":"https://user:secret@github.com/acme/app.git"}}')
 if [ "$CODE" -ge 400 ] && grep -qF "credentials" "$WORK/cred.json"; then ok "refused ($CODE)"; else cat "$WORK/cred.json"; fail "repository URL with credentials accepted ($CODE)"; fi
+
+step "Folders nobody should send"
+mkdir "$WORK/hostile"
+while IFS='|' read -r name text; do
+  CODE=$(curl -sS -o "$WORK/plan.json" -w '%{http_code}' -H "Authorization: Bearer $SERVERA_TOKEN" -H 'Content-Type: application/gzip' --data-binary "@$WORK/hostile/$name" "$URL/api/v1/plans?name=x")
+  if [ "$CODE" = 422 ] && grep -qF -- "$text" "$WORK/plan.json"; then ok "$name refused"; else cat "$WORK/plan.json"; fail "$name: $CODE"; fi
+done < <(python3 "$ROOT/scripts/lib/folder.py" hostile "$WORK/hostile")
 
 step "Runtime hardening"
 CTR=$(docker ps --format '{{.Names}}' | grep '^srv-a-' | head -1)

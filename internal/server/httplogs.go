@@ -1,10 +1,13 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,32 +25,43 @@ import (
 // and merge the answers. Nodes keep the data in memory (see agent.AccessLog).
 
 // askAllNodes sends the same request to every online node in parallel; nodes that fail or
-// time out are skipped and reported.
+// time out are skipped and reported, by name.
 func (s *Server) askAllNodes(ctx context.Context, kind string, payload any) (map[uuid.UUID]json.RawMessage, []string) {
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	asked, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	out := map[uuid.UUID]json.RawMessage{}
-	var problems []string
+	failed := map[uuid.UUID]string{}
 	for _, id := range s.hub.OnlineNodes() {
 		wg.Add(1)
 		go func(id uuid.UUID) {
 			defer wg.Done()
-			res, err := s.hub.Request(ctx, id, kind, payload, nil)
+			res, err := s.hub.Request(asked, id, kind, payload, nil)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
+			case errors.Is(err, context.DeadlineExceeded):
+				failed[id] = "did not answer in time"
 			case err != nil:
-				problems = append(problems, fmt.Sprintf("server %s: %v", id, err))
+				failed[id] = err.Error()
 			case !res.OK:
-				problems = append(problems, fmt.Sprintf("server %s: %s", id, res.Error))
+				failed[id] = res.Error
 			default:
 				out[id] = res.Data
 			}
 		}(id)
 	}
 	wg.Wait()
+	if len(failed) == 0 {
+		return out, nil
+	}
+	names := s.nodeNames(ctx)
+	problems := make([]string, 0, len(failed))
+	for id, why := range failed {
+		problems = append(problems, cmp.Or(names[id], id.String())+": "+why)
+	}
+	slices.Sort(problems)
 	return out, problems
 }
 

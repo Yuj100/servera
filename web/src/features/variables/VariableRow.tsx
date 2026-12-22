@@ -16,6 +16,7 @@ import { Line, nameField, NameText, Note, valueButton, valueText } from './Line'
 import { asName, leads, refusal, spoken, type Problem, type VariableList } from './model'
 import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
+import { useGone } from './useGone'
 import { Value } from './Value'
 import { ValueField } from './ValueField'
 
@@ -299,6 +300,7 @@ function EditValue({
     if (v.sealed ? value === '' : value === v.value) onClose(by)
     else onSave(value, by)
   }
+  useGone(() => finish('leave'))
   const under = cell.error ? <span className="text-danger">{cell.error}</span> : leadsTo(v, list, problem)
   return (
     <>
@@ -377,6 +379,7 @@ function RenameField({
     over.current = true
     onSave(name)
   }
+  useGone(() => finish('leave'))
   return (
     <input
       ref={field}

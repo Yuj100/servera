@@ -142,7 +142,7 @@ export function short(n: number): string {
   return Math.abs(n) < 999_500_000 ? `${trim(n / 1_000_000)}M` : `${trim(n / 1_000_000_000)}B`
 }
 
-/** A number with as many decimals as its neighbours on an axis have: "0.50" under "0.75". */
+/** A number with as many decimals as its neighbours on an axis have: "1.0" over "0.5". */
 export const fixed = (v: number, decimals: number): string => v.toFixed(decimals)
 
 /** A coordinate in an SVG path: a tenth of a pixel is as fine as anyone sees. */

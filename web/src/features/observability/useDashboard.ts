@@ -23,21 +23,26 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     mutationKey: key,
     // One after the other, so that the last one made is the one that stays.
     scope: { id: key.join(' ') },
-    mutationFn: ({ blocks }: { blocks: DashboardBlock[]; before: Saved | undefined }) => api.saveDashboard(projectId, envId, blocks),
-    onError: (_e, { before }) => qc.setQueryData(key, before),
+    mutationFn: ({ blocks }: { blocks: DashboardBlock[]; before: Saved | undefined; undo?: string }) => api.saveDashboard(projectId, envId, blocks),
+    onError: (_e, { before, undo }) => {
+      qc.setQueryData(key, before)
+      // It is undone already.
+      if (undo) toast.dismiss(undo)
+    },
     onSettled: () => (qc.isMutating({ mutationKey: key }) === 1 ? qc.invalidateQueries({ queryKey: key }) : undefined),
   })
 
   const read = () => qc.getQueryData<Saved>(key)
-  const put = (blocks: DashboardBlock[]) => {
+  /** `undo`: the message that offers to take it back. */
+  const put = (blocks: DashboardBlock[], undo?: string) => {
     const before = read()
     void qc.cancelQueries({ queryKey: key })
     qc.setQueryData<Saved>(key, { blocks })
-    save.mutate({ blocks, before })
+    save.mutate({ blocks, before, undo })
   }
   const shown = (blocks: DashboardBlock[]) => (drawsItself(blocks) ? standard(domains) : blocks)
   /** Changes what stands there now, which is what it draws by itself until something was arranged. */
-  const change = (next: (now: DashboardBlock[]) => DashboardBlock[]) => put(next(shown(read()?.blocks ?? [])))
+  const change = (next: (now: DashboardBlock[]) => DashboardBlock[], undo?: string) => put(next(shown(read()?.blocks ?? [])), undo)
 
   const data = saved.data
   return {
@@ -54,9 +59,11 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     remove: (block: DashboardBlock) => {
       const before = read()?.blocks ?? []
       const at = shown(before).findIndex((b) => b.id === block.id)
-      change((now) => now.filter((b) => b.id !== block.id))
+      const undo = `undo-${block.id}`
+      change((now) => now.filter((b) => b.id !== block.id), undo)
       const after = ids(read()?.blocks ?? [])
       toast(`${titleOf(block)} removed`, {
+        id: undo,
         duration: OFFERED,
         action: {
           label: 'Undo',
@@ -67,8 +74,8 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     },
     reset: () => {
       const before = read()?.blocks ?? []
-      put([])
-      toast('Default charts are back', { duration: OFFERED, action: { label: 'Undo', onClick: () => put(before) } })
+      put([], 'undo-default')
+      toast('Default charts are back', { id: 'undo-default', duration: OFFERED, action: { label: 'Undo', onClick: () => put(before) } })
     },
   }
 }

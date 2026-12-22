@@ -40,7 +40,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
         <MenuItem icon={<Pencil />} onSelect={() => setEdited(b)}>
           Edit…
         </MenuItem>
-        <Width wide={!!b.wide} onChange={(wide) => change((now) => now.map((x) => (x.id === b.id ? { ...x, wide } : x)))} />
+        <Width block={b} onChange={(wide) => change((now) => now.map((x) => (x.id === b.id ? { ...x, wide } : x)))} />
         <MenuItem icon={<ArrowUp />} disabled={i === 0} onSelect={() => change((now) => moved(now, b.id, i - 1))}>
           Move Up
         </MenuItem>
@@ -57,7 +57,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
 
   return (
     <>
-      <div ref={grid} className={cn('relative grid gap-3 lg:grid-cols-2', held && 'cursor-grabbing select-none')}>
+      <div ref={grid} className={cn('relative grid gap-3 md:grid-cols-2', held && 'cursor-grabbing select-none')}>
         {order.map((id, i) => {
           const b = blocks.find((x) => x.id === id)
           return (
@@ -69,7 +69,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
                 onPointerDown={editing ? (e) => (e.pointerType === 'mouse' || (e.target as Element).closest('header')) && hold(e, id) : undefined}
                 className={cn(
                   'pane flex min-w-0 flex-col',
-                  b.wide && 'lg:col-span-2',
+                  b.wide ? 'md:col-span-2' : hasLines(b) && 'md:max-lg:col-span-2',
                   editing && 'cursor-grab select-none active:cursor-grabbing',
                   id === fresh && 'animate-fade-in',
                   id === held && 'z-10 shadow-float',
@@ -94,13 +94,16 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
   )
 }
 
-/** Whether a block has a row to itself: nothing to choose where they all have. */
-function Width({ wide, onChange }: { wide: boolean; onChange: (wide: boolean) => void }) {
-  const [two] = useState(() => window.matchMedia('(min-width: 64rem)').matches)
+/** Lines need the whole width of a tablet. */
+const hasLines = (b: DashboardBlock) => b.kind === 'logs' || b.kind === 'http_logs'
+
+/** Whether a block has a row to itself: nothing to choose where it has one anyway. */
+function Width({ block, onChange }: { block: DashboardBlock; onChange: (wide: boolean) => void }) {
+  const [two] = useState(() => window.matchMedia(`(min-width: ${hasLines(block) ? 64 : 48}rem)`).matches)
   return (
     two && (
-      <MenuItem icon={<Columns2 />} onSelect={() => onChange(!wide)}>
-        {wide ? 'Half Width' : 'Full Width'}
+      <MenuItem icon={<Columns2 />} onSelect={() => onChange(!block.wide)}>
+        {block.wide ? 'Half Width' : 'Full Width'}
       </MenuItem>
     )
   )

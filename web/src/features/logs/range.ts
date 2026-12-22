@@ -81,9 +81,10 @@ export function atMinute(day: Date, minutes: number): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes)
 }
 
+const DAY = 86_400_000
 const STEPS = [
   1000, 5000, 10_000, 15_000, 30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000,
-  3_600_000, 2 * 3_600_000, 3 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 86_400_000, 2 * 86_400_000, 7 * 86_400_000,
+  3_600_000, 2 * 3_600_000, 3 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, DAY, 2 * DAY, 4 * DAY, 7 * DAY,
 ]
 
 /**
@@ -91,29 +92,32 @@ const STEPS = [
  * reader's own clock, and at midnight once they are days apart.
  */
 export function roundTimes(from: number, until: number, most: number): { at: number[]; step: number } {
-  const step = STEPS.find((s) => (until - from) / s <= most) ?? STEPS[STEPS.length - 1]
-  const at: number[] = []
-  if (step >= 86_400_000) {
-    const d = new Date(from)
-    d.setHours(0, 0, 0, 0)
-    for (; d.getTime() <= until; d.setDate(d.getDate() + step / 86_400_000)) if (d.getTime() >= from) at.push(d.getTime())
-    return { at, step }
+  for (const step of STEPS) {
+    if ((until - from) / step > most + 1) continue
+    const at = timesOf(from, until, step)
+    if (at.length <= most) return { at, step }
   }
-  // Counted from the reader's midnight, so six hours apart means 00, 06, 12 and 18 wherever they are.
+  return { at: timesOf(from, until, 7 * DAY), step: 7 * DAY }
+}
+
+function timesOf(from: number, until: number, step: number): number[] {
+  const at: number[] = []
   const d = new Date(from)
   d.setHours(0, 0, 0, 0)
+  // Counted from the reader's midnight, so six hours apart means 00, 06, 12 and 18 wherever they are.
   while (d.getTime() <= until) {
     const next = new Date(d)
-    next.setDate(next.getDate() + 1)
-    for (let t = d.getTime(); t < next.getTime() && t <= until; t += step) if (t >= from) at.push(t)
+    next.setDate(next.getDate() + Math.max(1, step / DAY))
+    // Midnight itself, not a day after the last one: when the clocks change, a day has 23 or 25 hours.
+    for (let t = d.getTime(); t < next.getTime() && t <= until; t += step < DAY ? step : Infinity) if (t >= from) at.push(t)
     d.setTime(next.getTime())
   }
-  return { at, step }
+  return at
 }
 
 /** What a round time is called on an axis: the clock, or the day where one begins. */
 export function roundName(t: number, step: number): string {
   const iso = new Date(t).toISOString()
-  if (step >= 86_400_000 || (step >= 3_600_000 && midnight(iso))) return shortDate(iso)
+  if (step >= DAY || (step >= 3_600_000 && midnight(iso))) return shortDate(iso)
   return clockTime(iso, { seconds: step < 60_000 })
 }

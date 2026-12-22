@@ -423,6 +423,7 @@ type Backup struct {
 	OffsiteDetail string     `json:"offsiteDetail"`
 	OffsiteAt     *time.Time `json:"offsiteAt"`
 	NodeID        *uuid.UUID `json:"nodeId"` // where the local file is
+	VolumeID      *uuid.UUID `json:"volumeId,omitempty" description:"The volume it is of, for one of kind volume."`
 	// A base backup's cluster: the image, data directory and WAL prefix it belongs to (empty on
 	// backups taken before rebuilds existed: the database's current ones).
 	PGImage   string `json:"-"`
@@ -1585,8 +1586,7 @@ func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
 }
 
-// ServiceVolumes lists a service's volumes, always in the same order: the first is the one that is
-// backed up and restored.
+// ServiceVolumes lists a service's volumes, always in the same order.
 func (s *Store) ServiceVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL ORDER BY created_at, name, id`, serviceID, envID)
 	if err != nil {
@@ -2160,11 +2160,11 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 }
 
 // ExpiredBackups returns successful backups older than their service's retention. A service's newest
-// successful backup of each kind is never one of them, however old: when its backups have been
+// successful backup of each kind, and of each of its volumes, is never one of them, however old: when its backups have been
 // failing for longer than its retention, it is the one that is left.
 func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 	rows, err := s.db.Query(ctx, `SELECT b.id,b.service_id,b.environment_id,b.kind,b.trigger,b.status,b.status_detail,b.location,b.size_bytes,b.sha256,b.created_at,b.finished_at,
-		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix
+		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix,b.volume_id
 		FROM backups b JOIN service_instances si ON si.service_id=b.service_id AND si.environment_id=b.environment_id
 		WHERE b.status IN ('succeeded','failed') AND b.trigger='schedule'
 		-- A backup chosen to start previews' databases stays while it is chosen (ADR 0087).
@@ -2176,13 +2176,13 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 			-- newest of each day (UTC).
 			OR (b.status = 'succeeded' AND b.created_at < now() - interval '48 hours' AND EXISTS (
 				SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-					AND n.kind = b.kind AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
+					AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
 					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))
 		-- Point-in-time recovery starts from the newest base backup before its window, which can be
 		-- longer than the retention (ADR 0047).
 		AND (b.status <> 'succeeded' OR EXISTS (
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at
+				AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.status = 'succeeded' AND n.created_at > b.created_at
 				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
 					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
 	if err != nil {
@@ -2475,14 +2475,20 @@ func (s *Store) NodeSeen(ctx context.Context, id uuid.UUID, status, version, add
 // ---- backups --------------------------------------------------------------------------
 
 const backupCols = `id,service_id,environment_id,kind,trigger,status,status_detail,location,size_bytes,sha256,created_at,finished_at,
-	offsite_key,offsite_status,offsite_detail,offsite_at,node_id,pg_image,pg_data,wal_prefix`
+	offsite_key,offsite_status,offsite_detail,offsite_at,node_id,pg_image,pg_data,wal_prefix,volume_id`
 
 func scanBackup(r pgx.Row) (Backup, error) {
 	var b Backup
 	err := r.Scan(&b.ID, &b.ServiceID, &b.EnvironmentID, &b.Kind, &b.Trigger, &b.Status, &b.StatusDetail, &b.Location, &b.SizeBytes, &b.SHA256, &b.CreatedAt, &b.FinishedAt,
-		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix)
+		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix, &b.VolumeID)
 	b.StatusDetail = backupFailure(b.StatusDetail) // one recorded before it was put into words
 	return b, mapErr(err)
+}
+
+// CreateVolumeBackup is CreateBackup for a volume of an app.
+func (s *Store) CreateVolumeBackup(ctx context.Context, v Volume, serviceID, envID uuid.UUID, trigger string) (Backup, error) {
+	return scanBackup(s.db.QueryRow(ctx, `INSERT INTO backups (id,service_id,environment_id,kind,trigger,volume_id) VALUES ($1,$2,$3,'volume',$4,$5) RETURNING `+backupCols,
+		ids.New(), serviceID, envID, trigger, v.ID))
 }
 
 func (s *Store) CreateBackup(ctx context.Context, serviceID, envID uuid.UUID, kind, trigger string) (Backup, error) {
@@ -2623,8 +2629,10 @@ func (s *Store) GetBackup(ctx context.Context, id uuid.UUID) (Backup, error) {
 	return scanBackup(s.db.QueryRow(ctx, `SELECT `+backupCols+` FROM backups WHERE id=$1`, id))
 }
 
+// ListBackups lists the newest hundred of a database, or of each volume of an app, newest first.
 func (s *Store) ListBackups(ctx context.Context, serviceID, envID uuid.UUID) ([]Backup, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2 ORDER BY created_at DESC LIMIT 100`, serviceID, envID)
+	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM (SELECT *, row_number() OVER (PARTITION BY volume_id ORDER BY created_at DESC) AS nth
+		FROM backups WHERE service_id=$1 AND environment_id=$2) b WHERE nth <= 100 ORDER BY created_at DESC`, serviceID, envID)
 	if err != nil {
 		return nil, err
 	}

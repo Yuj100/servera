@@ -33,6 +33,7 @@ func TestBackupCoverage(t *testing.T) {
 		}
 		return v
 	}
+	var of *Volume // whose the next backup is
 	backup := func(sv Service, env uuid.UUID, kind, status, detail, elsewhere string, hoursAgo int) time.Time {
 		t.Helper()
 		b, err := f.store.CreateBackup(ctx, sv.ID, env, kind, "schedule")
@@ -44,6 +45,9 @@ func TestBackupCoverage(t *testing.T) {
 		}
 		at := time.Now().Add(-time.Duration(hoursAgo) * time.Hour).Truncate(time.Second)
 		f.exec(t, `UPDATE backups SET created_at=$2, offsite_status=$3 WHERE id=$1`, b.ID, at, elsewhere)
+		if of != nil {
+			f.exec(t, `UPDATE backups SET volume_id=$2 WHERE id=$1`, b.ID, of.ID)
+		}
 		return at
 	}
 
@@ -55,12 +59,15 @@ func TestBackupCoverage(t *testing.T) {
 	standby := service("Standby", "database", "postgres", &f.service.ID)
 	volume(standby, f.env.ID, "standby-data", true)
 
-	// An app with two volumes: only the first is backed up. It stands still.
+	// An app with two volumes, each with its own. It stands still.
 	api := service("api", "app", "", nil)
 	first, second := volume(api, f.env.ID, "api-volume", true), volume(api, f.env.ID, "api-volume-2", true)
 	f.exec(t, `UPDATE volumes SET used_bytes=5 WHERE id=$1`, first.ID)
 	f.exec(t, `UPDATE service_instances SET config = config || '{"backup":{"schedule":"17 3 * * *"}}' WHERE service_id=$1`, api.ID)
+	of = &first
 	apiAt := backup(api, f.env.ID, "volume", "succeeded", "", "none", 9)
+	of = &second
+	backup(api, f.env.ID, "volume", "failed", "a file could not be read", "none", 8)
 
 	// Never deployed, deleted, and a preview's: none of them holds anything worth keeping.
 	volume(service("new", "app", "", nil), f.env.ID, "new-volume", false)
@@ -91,7 +98,7 @@ func TestBackupCoverage(t *testing.T) {
 	want := []backedUp{
 		at(backedUp{Kind: "database", ServiceID: f.service.ID, Name: f.service.Name, Schedule: "0 3 * * *", Running: true, LastAt: &good, Elsewhere: true, Error: "the disk is full"}),
 		at(backedUp{Kind: "volume", ServiceID: api.ID, VolumeID: &first.ID, Name: "api-volume", Schedule: "17 3 * * *", LastAt: &apiAt}),
-		at(backedUp{Kind: "volume", ServiceID: api.ID, VolumeID: &second.ID, Name: "api-volume-2"}),
+		at(backedUp{Kind: "volume", ServiceID: api.ID, VolumeID: &second.ID, Name: "api-volume-2", Schedule: "17 3 * * *", Error: "a file could not be read"}),
 		at(backedUp{Kind: "bucket", ServiceID: bucket.ID, Name: "uploads", Running: true, LastAt: &copied, Elsewhere: true, Error: "no route to host"}),
 	}
 	key := func(b backedUp) string { return b.Kind + " " + b.Name }

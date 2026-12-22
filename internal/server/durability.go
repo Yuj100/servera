@@ -117,8 +117,8 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	}
 	engine := engineOf(sv.Template)
 	if engine == "" {
-		// An app: its volume is what is backed up (ADR 0035).
-		return s.runVolumeBackup(ctx, sv, envID, trigger)
+		// An app: its volumes are what is backed up (ADR 0035).
+		return s.runVolumeBackups(ctx, sv, envID, nil, trigger)
 	}
 	if kind == "base" {
 		if engine != "postgres" {
@@ -209,7 +209,7 @@ func (s *Server) scheduledBackup(ctx context.Context, si ServiceInstance) {
 	}
 	// Base backups serve point-in-time recovery only (ADR 0047).
 	if sv, err := s.store.GetService(ctx, si.ServiceID); err == nil && engineOf(sv.Template) == "postgres" && pitrOn(sv, si.Config) {
-		// (An app's scheduled backup above was its volume: runBackupKind sends it there.)
+		// (An app's scheduled backup above was its volumes: runBackupKind sends it there.)
 		if _, err := s.runBackupKind(ctx, si.ServiceID, si.EnvironmentID, "base", "schedule"); err != nil {
 			s.log.Warn("scheduled base backup failed", "service", si.ServiceID, "err", err)
 		}

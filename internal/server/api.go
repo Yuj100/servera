@@ -2239,6 +2239,9 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bs, err := s.store.ListBackups(r.Context(), sv.ID, env.ID)
+	if err == nil {
+		err = s.store.withVolumes(r.Context(), sv.ID, env.ID, bs)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2255,17 +2258,35 @@ type pendingResponse struct {
 	Status string `json:"status" enum:"pending"`
 }
 
+type createBackupParams struct {
+	serviceWaitParams
+	Volume *uuid.UUID `query:"volume" json:"-" description:"Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup."`
+}
+
 func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 	sv, env, err := s.serviceCtx(r, routeAccess(r), true)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	run := func(ctx context.Context) (Backup, error) { return s.runBackup(ctx, sv.ID, env.ID, "manual") }
 	if engineOf(sv.Template) == "" {
-		// An app's volume is backed up (ADR 0035).
-		if _, err := s.serviceVolume(r.Context(), sv.ID, env.ID); err != nil {
+		// An app's volumes are backed up (ADR 0035).
+		var only *uuid.UUID
+		if v := r.URL.Query().Get("volume"); v != "" {
+			id, err := uuid.Parse(v)
+			if err != nil {
+				s.fail(w, validationError{errors.New("volume is the id of a volume")})
+				return
+			}
+			only = &id
+		}
+		if _, err := s.volumesToBackUp(r.Context(), sv.ID, env.ID, only); err != nil {
 			writeError(w, http.StatusConflict, err.Error())
 			return
+		}
+		run = func(ctx context.Context) (Backup, error) {
+			return s.runVolumeBackups(ctx, sv, env.ID, only, "manual")
 		}
 	} else if _, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err != nil {
 		writeError(w, http.StatusConflict, "the database is not running")
@@ -2275,14 +2296,14 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("wait") != "true" {
 		// Large databases take minutes: run in the background, the backup list shows progress.
 		go func() {
-			if _, err := s.runBackup(context.Background(), sv.ID, env.ID, "manual"); err != nil {
+			if _, err := run(context.Background()); err != nil {
 				s.log.Warn("manual backup failed", "service", sv.ID, "err", err)
 			}
 		}()
 		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
 		return
 	}
-	b, err := s.runBackup(r.Context(), sv.ID, env.ID, "manual")
+	b, err := run(r.Context())
 	if err != nil && b.ID == uuid.Nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

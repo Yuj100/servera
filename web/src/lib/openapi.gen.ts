@@ -200,7 +200,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline. */
+        /** @description Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline. */
         delete: operations["deleteBackup"];
         options?: never;
         head?: never;
@@ -2142,7 +2142,7 @@ export interface paths {
         };
         get: operations["listBackups"];
         put?: never;
-        /** @description Starts a background backup, or returns the completed backup with wait=true. */
+        /** @description Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed. */
         post: operations["createBackup"];
         delete?: never;
         options?: never;
@@ -4290,6 +4290,11 @@ export interface components {
             status: "pending" | "running" | "succeeded" | "failed";
             statusDetail: string;
             trigger: string;
+            /**
+             * Format: uuid
+             * @description The volume it is of, for one of kind volume.
+             */
+            volumeId?: string;
         };
         BackupConfig: {
             drillIntervalDays?: number;
@@ -7117,7 +7122,7 @@ export interface components {
             pitrDays?: number;
             /** @description Postgres: whether point-in-time recovery is enabled in the settings. */
             pitrSetting?: boolean;
-            /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
+            /** @description The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it. */
             restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
             /**
@@ -7543,6 +7548,11 @@ export interface components {
              * @description The database it was made from by a restore to a moment.
              */
             restoredFrom?: string;
+            /**
+             * Format: date-time
+             * @description The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it.
+             */
+            restoringTo?: string;
             slug: string;
             /** Format: uuid */
             standbyOf?: string;
@@ -13365,6 +13375,8 @@ export interface operations {
                 environment: string;
                 /** @description Set to true to wait for the result instead of starting background work. */
                 wait?: boolean;
+                /** @description Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup. */
+                volume?: null | string;
             };
             header?: never;
             path: {

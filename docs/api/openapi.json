@@ -442,7 +442,7 @@
     },
     "/backups/{backupID}": {
       "delete": {
-        "description": "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+        "description": "Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline.",
         "operationId": "deleteBackup",
         "parameters": [
           {
@@ -7147,7 +7147,7 @@
         "x-servera-access": "viewer"
       },
       "post": {
-        "description": "Starts a background backup, or returns the completed backup with wait=true.",
+        "description": "Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed.",
         "operationId": "createBackup",
         "parameters": [
           {
@@ -7166,6 +7166,19 @@
             "schema": {
               "description": "Set to true to wait for the result instead of starting background work.",
               "type": "boolean"
+            }
+          },
+          {
+            "name": "volume",
+            "in": "query",
+            "description": "Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup.",
+            "schema": {
+              "description": "Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
             }
           },
           {
@@ -14981,6 +14994,11 @@
             "type": "string"
           },
           "trigger": {
+            "type": "string"
+          },
+          "volumeId": {
+            "description": "The volume it is of, for one of kind volume.",
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -24881,7 +24899,7 @@
           },
           "restore": {
             "$ref": "#/components/schemas/RestoreState",
-            "description": "The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."
+            "description": "The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it."
           },
           "walShipping": {
             "anyOf": [
@@ -26338,6 +26356,11 @@
           "restoredFrom": {
             "description": "The database it was made from by a restore to a moment.",
             "format": "uuid",
+            "type": "string"
+          },
+          "restoringTo": {
+            "description": "The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it.",
+            "format": "date-time",
             "type": "string"
           },
           "slug": {

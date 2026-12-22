@@ -106,7 +106,8 @@ export function ServicePage({
 
   return (
     <section aria-label={service.name} className="relative h-full">
-      <div className="h-full">{page()}</div>
+      {/* What floats over the page, such as its pill, stays under what comes up over it. */}
+      <div className="isolate h-full">{page()}</div>
       {shell && <TerminalTab ctx={ctx} atOnce={atOnce} onClose={() => onTerminalChange(false)} />}
       {deploymentId && !isBucket && (
         <DeploymentPage key={deploymentId} ctx={ctx} deploymentId={deploymentId} atOnce={atOnce} onOpen={onDeploymentChange} onClose={() => onDeploymentChange(undefined)} />

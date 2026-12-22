@@ -39,3 +39,15 @@ test('the page appears only when the whole mark stands in the window', () => {
     }
   }
 })
+
+test('the mark comes to its place from below, not across the name beside it', () => {
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [2200, 1300]]) {
+    const from = roadView(width, height)
+    for (let t = 0.5; t <= 1; t += 0.005) {
+      const { view } = stepBack(t, from, LOGO, width, height)
+      const r = MARK_RADIUS * view.unit
+      const besideTheName = Math.abs(view.y - LOGO.y) < r + 10
+      if (besideTheName) expect(view.x + r).toBeLessThan(LOGO.x + 20)
+    }
+  }
+})

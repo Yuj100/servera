@@ -107,15 +107,17 @@ function glide(t: number, start: number, stop: number) {
  */
 export function stepBack(t: number, from: View, to: View, width: number, height: number) {
   const back = glide(t, 0.35, 0.25)
-  const away = glide(Math.max(0, (t - 0.25) / 0.75), 0.45, 0.55)
+  const up = glide(Math.max(0, (t - 0.25) / 0.75), 0.45, 0.55)
+  // Sideways ahead of up: it comes to its place from below, not across the name beside it.
+  const aside = 1 - (1 - up) ** 2
   const unit = from.unit * (to.unit / from.unit) ** back
   // It shrinks towards a point, which goes from the middle of the window to the place in the bar.
   const near = (unit - to.unit) / (from.unit - to.unit)
   const middle = { x: width / 2, y: height / 2 }
   return {
     view: {
-      x: mix(middle.x, to.x, away) + (from.x - middle.x) * near,
-      y: mix(middle.y, to.y, away) + (from.y - middle.y) * near,
+      x: mix(middle.x, to.x, aside) + (from.x - middle.x) * near,
+      y: mix(middle.y, to.y, up) + (from.y - middle.y) * near,
       unit,
     },
     solid: smooth(0.06, 0.4, back),

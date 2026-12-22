@@ -75,7 +75,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
 
 function List({ list, projectId, onLeave }: { list: NeedsList; projectId?: string; onLeave: () => void }) {
   const qc = useQueryClient()
-  // What was put aside is not answered with the next one at once: that waits for another day.
+  // What was put aside is not answered with the next one: that waits until the list is opened again.
   const [aside, setAside] = useState(false)
   const snooze = useMutation({
     mutationFn: (id: string) => api.snoozeNeed(id),

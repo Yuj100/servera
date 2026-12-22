@@ -19,12 +19,12 @@ const says = (action: string, targetName?: string, data: unknown = {}, over: Par
 describe('auditSentence', () => {
   it('says what was done to what', () => {
     expect(says('deployment.create', 'api')).toBe('deployed api')
-    expect(says('service.create', 'api')).toBe('created service api')
+    expect(says('service.create', 'api')).toBe('created the service api')
     expect(says('service.config.update', 'api', { config: {} })).toBe('changed the settings of api')
-    expect(says('service.restore', 'api')).toBe('put back service api')
+    expect(says('service.restore', 'api')).toBe('put back the service api')
     expect(says('changes.deploy', 'production', { services: 3 })).toBe('deployed the changes of 3 services in production')
     expect(says('tcp_proxy.create', undefined, { applicationPort: 5432, publicPort: 15432 })).toBe('opened port 15432 to the internet')
-    expect(says('service.delete', 'api', { name: 'api', with: 'db' })).toBe('deleted service api with db')
+    expect(says('service.delete', 'api', { name: 'api', with: 'db' })).toBe('deleted the service api with db')
   })
 
   it('names the provider that people sign in with; entries from before it was kept say less', () => {
@@ -64,7 +64,7 @@ describe('auditSentence', () => {
   })
 
   it('still says something for an action it does not know', () => {
-    expect(says('widget.create', 'w1')).toBe('created widget w1')
+    expect(says('widget.create', 'w1')).toBe('created the widget w1')
     expect(says('widget.paint_over', 'w1')).toBe('did widget paint over on w1')
   })
 })
@@ -95,7 +95,10 @@ describe('auditDetails', () => {
       ['Second step', 'A code from their app'],
     ])
     expect(of('workspace.invite', { email: 'sam@example.com', role: 'viewer' }).facts).toEqual([])
-    expect(of('token.create', { name: 'CI', role: 'member', projects: [id], expiresInDays: 90 }).facts).toContainEqual(['Expires', 'After 90 days'])
+    expect(auditDetails(entry('token.create', { targetKind: 'api_token', targetName: 'CI', data: { name: 'CI', role: 'member', projects: [id], expiresInDays: 90 } })).facts).toEqual([
+      ['Access', 'Deploy'],
+      ['Expires', 'After 90 days'],
+    ])
   })
 
   it('shows what is no line as it is stored', () => {

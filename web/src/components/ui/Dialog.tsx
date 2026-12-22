@@ -67,7 +67,7 @@ export function DialogContent({
           <div className="min-w-0">
             <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>
             {description ? (
-              <RD.Description className="mt-1.5 text-body leading-relaxed text-fg-muted">{description}</RD.Description>
+              <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>
             ) : (
               <RD.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</RD.Description>
             )}

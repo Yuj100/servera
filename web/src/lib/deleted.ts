@@ -16,7 +16,9 @@ export function useWayBack(name: string | undefined): { says: string; confirmTex
   const hours = list.data?.keepHours
   if (hours === 0) return { says: 'It cannot be put back.', confirmText: name }
   if (hours === undefined) return { says: 'You can put it back later.' }
-  return { says: `You can put it back until ${shortDate(new Date(list.dataUpdatedAt + hours * 3_600_000).toISOString())}.` }
+  // The day stays on one line.
+  const until = shortDate(new Date(list.dataUpdatedAt + hours * 3_600_000).toISOString()).replace(' ', '\u00a0')
+  return { says: `You can put it back until ${until}.` }
 }
 
 /** Ids this page deleted or put back itself: it has said so already. */

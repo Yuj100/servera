@@ -80,10 +80,9 @@ AGENT_IP=$(sysip servera-agent)
 step "Service A: symlinks out of the source, a foreign frontend, network probes, a cache write"
 mkdir -p "$WORK/a"
 cd "$WORK/a"
-# The links are in its second version: of a new directory they do not even reach the server's disk
-# (ADR 0106), and the builder must hold on its own.
-printf 'FROM busybox:1.37\nCMD ["httpd", "-f", "-p", "8080"]\n' >Dockerfile
-"$CLI" up --new --name "bst-a-$NONCE" --ci --yes >"$WORK/a.log" 2>&1 || { tail -40 "$WORK/a.log"; fail "service A deploy"; }
+# To a service that is there already: links of a directory that is planned do not even reach the
+# server's disk (ADR 0106), and the builder must hold on its own.
+{ "$CLI" init --name "bst-a-$NONCE" && "$CLI" add --service a && "$CLI" link --service a; } >"$WORK/a.log" 2>&1 || { cat "$WORK/a.log"; fail "service A is not made"; }
 ln -s /var/lib/servera/build-canary secret.txt
 ln -s /var/lib/servera node-data
 echo "<h1>a</h1>" >index.html

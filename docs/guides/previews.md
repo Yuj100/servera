@@ -53,7 +53,7 @@ collaborators must not reach, copy from a staging environment instead, or keep p
 ## What a preview is
 
 An environment named `pr-<number>` (the dashboard shows the pull request's title and number, with
-a link to it in the top bar), copied from the base environment:
+a link to it in the menu of its name), copied from the base environment:
 
 - the services built from the pull request's repository follow its branch, and each push to it
   deploys, as with any branch;

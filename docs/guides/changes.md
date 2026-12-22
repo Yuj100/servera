@@ -38,7 +38,7 @@ they never ran.
 
 ## Sync from another environment
 
-To bring what you tried in staging to production, open production, then the environment picker →
+To bring what you tried in staging to production, open production, then its name in the bar →
 **Sync production From…**, and choose staging. Every difference is listed by service: settings with
 production's value and staging's, variables by name (added, new value, removed), and shared
 variables.

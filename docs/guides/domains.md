@@ -38,8 +38,9 @@ The state is information only: routing never depends on it. The edge serves a do
 is added, so moving the DNS record is the only switch.
 
 A domain in **No DNS record**, **Points to Railway** (or another host) or **Behind Cloudflare
-proxy** is also listed under **Needs Attention** (the amber triangle on the service card, in its
-Overview and in the top bar), with the next step; choosing it opens the service's domain settings.
+proxy** is also listed under **Needs Attention** in the service's Overview, and in
+[the list at the end of the bar](needs.md), with the next step; choosing it opens the service's domain
+settings.
 
 ## The record to create
 

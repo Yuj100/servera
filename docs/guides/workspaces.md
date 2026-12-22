@@ -8,14 +8,17 @@ work on it together, one per team or client ([ADR 0042](../adr/0042-workspaces.m
 
 ## Switching, making, renaming
 
-The workspace's name in the bar is a menu:
+While you are alone in your only workspace, nothing names it. Once there is a second workspace, another
+person or an invitation, its name stands in the bar and is a menu:
 
-- the workspaces you are in, each with its number of projects; pick one to switch to it;
-- **New Workspace** (the installation's administrator) makes one, which you own, and switches to
-  it; tick the GitHub accounts its members may deploy from;
-- **Workspace Settings** opens Settings → the workspace's own group: **General** (its logo, its name,
-  and deleting it, for an empty workspace you own; your last workspace stays) for owners and admins,
-  and **Members** for everyone in it.
+- **Join …**, when someone invited you to theirs;
+- the workspaces you are in; pick one to switch to it. Inside a project they are in the menu of your
+  account;
+- **People** opens Settings → People: who is in it, its name and its logo;
+- **New Workspace…** (the installation's administrator) makes one, which you own, and switches to it;
+  tick the GitHub accounts its members may deploy from. It is also in Search (⌘K).
+
+An empty workspace you own can be deleted in Settings → People; your last one stays.
 
 A workspace can have a **logo**, shown next to its name in the bar and the menu; without one, the
 name stands alone. Any image the browser can open works: it is cropped to its centre and kept as a

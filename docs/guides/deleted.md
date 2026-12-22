@@ -36,8 +36,8 @@ Whoever may delete a thing may put it back: the owner of the workspace for a pro
 the rest. When something is deleted with an API token, or by someone else, every open dashboard says
 so and offers to put it back.
 
-**Delete for Good** in the list removes the data at once. Only a person signed in to the dashboard
-can do that; an API token, and so an agent, cannot.
+**Delete for Good**, in the menu at the end of a row, removes the data at once. Only a person signed in
+to the dashboard can do that; an API token, and so an agent, cannot.
 
 ## How long
 

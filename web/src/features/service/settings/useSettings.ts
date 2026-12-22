@@ -42,8 +42,8 @@ export function useShownConfig({ node, environment }: ServiceContext): ServiceCo
 function withConfig(node: CanvasService, config: ServiceConfig): CanvasService {
   const deployed = deployedConfig(node)
   if (!deployed) return { ...node, config }
-  // A database's extensions can wait too, for reasons only the server knows.
-  const others = node.settingsChanged && JSON.stringify(config.database) !== JSON.stringify(deployed.database)
+  // A database's extensions can wait too, for reasons only the server knows, and so can a new volume.
+  const others = node.settingsChanged && (JSON.stringify(config.database) !== JSON.stringify(deployed.database) || node.volumes.some((v) => !v.nodeId))
   return { ...node, config, settingsChanged: others || anyWaiting(config, deployed) }
 }
 

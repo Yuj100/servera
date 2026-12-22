@@ -4,6 +4,7 @@
  */
 
 const labels: Record<string, string> = {
+  volume: 'Volume',
   'source.type': 'Source',
   'source.repo': 'Repository',
   'source.branch': 'Branch',

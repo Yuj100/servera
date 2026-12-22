@@ -25,7 +25,7 @@ import (
 
 // SettingChange is one setting that differs from the running deployment's.
 type SettingChange struct {
-	Path string          `json:"path" description:"The setting, as in the service's configuration: deploy.replicas, build.builder."`
+	Path string          `json:"path" description:"The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path."`
 	From json.RawMessage `json:"from" description:"Its value in the running deployment; null when it was not set."`
 	To   json.RawMessage `json:"to" description:"Its saved value; null when it is no longer set."`
 	By   string          `json:"by,omitempty" description:"Who changed it last, when the audit log says."`
@@ -195,7 +195,8 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 	rows, err := s.store.db.Query(ctx, `SELECT a.action, a.data, a.created_at, coalesce(nullif(u.name, ''), u.email, '')
 		FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
 		WHERE ((a.target_kind = 'service' AND a.target_id = $1 AND a.action IN ('variables.update', 'service.config.update'))
-			OR (a.target_kind = 'environment' AND a.target_id = $2 AND a.action = 'shared_variables.update'))
+			OR (a.target_kind = 'environment' AND a.target_id = $2 AND a.action = 'shared_variables.update')
+			OR (a.action = 'volume.create' AND a.target_id IN (SELECT id FROM volumes WHERE service_id = $1 AND environment_id = $2)))
 			AND a.created_at > $3
 		ORDER BY a.created_at`, sv.ID, envID, since)
 	if err != nil {
@@ -223,6 +224,8 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 		}
 		who := changeAuthor{name, at}
 		switch action {
+		case "volume.create":
+			settings[volumePath] = who
 		case "shared_variables.update":
 			for _, k := range append(d.Set, d.Remove...) {
 				shared[k] = who

@@ -67,6 +67,9 @@ How to write an entry:
 - **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
   change: nothing said that it waited for a deploy, and Discard left it.
 - A service that moves to another server says so from the first step, not only once its data is copied.
+- **A volume added to a running service** waits for a deploy like any other change, and can be discarded
+  like one. Nothing said that it was not mounted yet, and one with a wrong path could only be removed by
+  stopping the service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

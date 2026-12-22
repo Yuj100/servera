@@ -30,7 +30,8 @@ one that could not be made never holds a deployment back, and the deployment's l
   unsubscribing, deleting or confirming, or that carry a long random part, are left out too, in
   English. The query (`?…`) is dropped.
 - As a visitor would, but not signed in: no cookies, the site's own host name, and the user agent
-  `Servera-Check`. Its requests do not pass the proxy, so they are in none of your numbers.
+  `Servera-Check`. Its requests do not pass the proxy, so they are not among your requests. What the app
+  prints meanwhile is in its log like anything else, and an error counts among its errors.
 
 Which pages are opened is counted from the [HTTP logs](http-logs.md) and kept as path and count,
 without anybody's address. Behind another proxy that Servera does not know, all visitors seem to have

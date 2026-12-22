@@ -313,7 +313,7 @@ if wanted busy; then
   opened
   api POST "/deployments/$DEP/cancel" >/dev/null
   sleep 8
-  expect "cancelled while the pages were opened: cancelled it is" "$(field "$DEP" 'd["status"], "check" in d')" "('cancelled', False)"
+  expect "cancelled while the pages were opened: cancelled it is" "$(field "$DEP" 'd["status"], "check" in d')" "cancelled False"
   unharmed
 fi
 

@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import { Copy, Ellipsis, Globe, KeyRound, LockKeyhole, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -240,7 +240,7 @@ function RowMenu({
 function MeantPublic({ now, onChange }: { now: boolean; onChange: (on: boolean) => void }) {
   const [then] = useState(now)
   return then || now ? (
-    <MenuCheckItem checked={now} onChange={onChange}>
+    <MenuCheckItem icon={<Globe />} checked={now} onChange={onChange}>
       Meant to Be Public
     </MenuCheckItem>
   ) : null

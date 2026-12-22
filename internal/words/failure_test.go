@@ -46,6 +46,7 @@ func TestWhy(t *testing.T) {
 		"failed to write JSON message: failed to marshal JSON: failed to write msg: broken pipe":           "The connection to its server broke off.",
 		"Error response from daemon: failed to set up container networking: network servera-env not found": "Failed to set up container networking: network servera-env not found.",
 		"mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4. The database stays":     "mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4.",
+		"Not switched: /checkout answers 500 on the new version. Visitors still have the version before.":  "Held back. /checkout answers 500 on the new version.",
 		"": "",
 	} {
 		if got := Why(raw).String(); got != want {

@@ -266,6 +266,9 @@ type Deployment struct {
 	// ChangeSetID and ChangeMessage: the reviewed changes it deployed, and their note (ADR 0056).
 	ChangeSetID   *uuid.UUID `json:"changeSetId,omitempty"`
 	ChangeMessage string     `json:"changeMessage,omitempty"`
+	// Check is what the first visit saw before it went live (ADR 0105); nil when there was nothing to
+	// compare it with.
+	Check *DeploymentCheck `json:"check,omitempty" description:"The pages people open, compared with the version before, before this one went live. Absent when there was nothing to compare."`
 	// Changes is filled where deployments are listed or read one by one.
 	Changes *DeploymentChanges `json:"changes,omitempty" description:"What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."`
 }
@@ -311,8 +314,8 @@ type DeploymentSource struct {
 	// Upload is a source archive sent with `servera up`.
 	Upload       string `json:"upload,omitempty"`
 	UploadSHA256 string `json:"uploadSha256,omitempty"`
-	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031):
-	// nothing is built when the image can be copied to the node.
+	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031; one
+	// deployed anyway, ADR 0105): nothing is built when the image can be copied to the node.
 	ReuseOf string `json:"reuseOf,omitempty"`
 	// A function's (ADR 0067): its runtime and version, and its files' hash.
 	Runtime        string `json:"runtime,omitempty"`
@@ -1745,16 +1748,21 @@ func (s *Store) GetDomain(ctx context.Context, id uuid.UUID) (Domain, error) {
 
 const deploymentCols = `id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,
 	created_at,updated_at,build_started_at,build_finished_at,started_at,finished_at,live_at,COALESCE(settings_config,config),
-	COALESCE(replica_nodes,'{}'),change_set_id,change_message`
+	COALESCE(replica_nodes,'{}'),change_set_id,change_message,page_check`
 
 func scanDeployment(r pgx.Row) (Deployment, error) {
 	var d Deployment
-	var cfg, src, settings []byte
+	var cfg, src, settings, check []byte
 	err := r.Scan(&d.ID, &d.ServiceID, &d.EnvironmentID, &d.NodeID, &d.Status, &d.StatusDetail, &d.Trigger, &d.TriggeredBy,
 		&cfg, &src, &d.Image, &d.CreatedAt, &d.UpdatedAt, &d.BuildStartedAt, &d.BuildFinishedAt, &d.StartedAt, &d.FinishedAt, &d.LiveAt, &settings,
-		&d.ReplicaNodes, &d.ChangeSetID, &d.ChangeMessage)
+		&d.ReplicaNodes, &d.ChangeSetID, &d.ChangeMessage, &check)
 	if err != nil {
 		return d, mapErr(err)
+	}
+	if check != nil {
+		if err := json.Unmarshal(check, &d.Check); err != nil {
+			return d, err
+		}
 	}
 	if err := json.Unmarshal(cfg, &d.Config); err != nil {
 		return d, err
@@ -1775,10 +1783,14 @@ func (s *Store) CreateDeployment(ctx context.Context, d *Deployment) error {
 	if d.Status == StatusWaiting || d.Status == StatusMoving {
 		status = string(d.Status)
 	}
-	if err := s.db.QueryRow(ctx, `INSERT INTO deployments (id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,change_set_id,change_message)
-		VALUES ($1,$2,$3,$4,$10,$11,$5,$6,$7,$8,$9,$12,$13) RETURNING created_at,updated_at,status`,
+	var check []byte // set from the start on one deployed without the check (ADR 0105)
+	if d.Check != nil {
+		check, _ = json.Marshal(d.Check)
+	}
+	if err := s.db.QueryRow(ctx, `INSERT INTO deployments (id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,change_set_id,change_message,page_check)
+		VALUES ($1,$2,$3,$4,$10,$11,$5,$6,$7,$8,$9,$12,$13,$14) RETURNING created_at,updated_at,status`,
 		d.ID, d.ServiceID, d.EnvironmentID, d.NodeID, d.Trigger, d.TriggeredBy, cfg, src, d.Image, status, d.StatusDetail,
-		d.ChangeSetID, d.ChangeMessage).Scan(&d.CreatedAt, &d.UpdatedAt, &d.Status); err != nil {
+		d.ChangeSetID, d.ChangeMessage, check).Scan(&d.CreatedAt, &d.UpdatedAt, &d.Status); err != nil {
 		return err
 	}
 	// A deployment wakes a service that sleeps (ADR 0066): it has to run to go live.
@@ -1825,6 +1837,13 @@ func (s *Store) RestorableDeployment(ctx context.Context, failed Deployment) (De
 		WHERE service_id=$1 AND environment_id=$2 AND id<>$3 AND created_at < $4 AND live_at IS NOT NULL
 		  AND status='removed' AND status_detail='replaced by a newer deployment'
 		ORDER BY live_at DESC LIMIT 1`, failed.ServiceID, failed.EnvironmentID, failed.ID, failed.CreatedAt))
+}
+
+// NewerDeployment reports whether a deployment that came after d is live or on its way.
+func (s *Store) NewerDeployment(ctx context.Context, d Deployment) (newer bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments WHERE service_id=$1 AND environment_id=$2 AND id<>$3 AND created_at > $4
+		AND status `+sqlIn(inUseStatuses())+`)`, d.ServiceID, d.EnvironmentID, d.ID, d.CreatedAt).Scan(&newer)
+	return newer, err
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id uuid.UUID) (Deployment, error) {
@@ -1903,6 +1922,28 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, id uuid.UUID, status De
 		finished_at = CASE WHEN $2 = ANY($4) THEN now() ELSE finished_at END
 		WHERE id=$1`, id, status, detail, endedStatuses())
 	return err
+}
+
+// SetDeploymentCheck saves what the first visit of a deployment saw (ADR 0105).
+func (s *Store) SetDeploymentCheck(ctx context.Context, id uuid.UUID, c DeploymentCheck) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2, updated_at=now() WHERE id=$1`, id, raw)
+	return err
+}
+
+// HoldDeployment ends a deployment that was about to go live, with what the first visit saw. It is
+// false when the deployment had come to another end already.
+func (s *Store) HoldDeployment(ctx context.Context, id uuid.UUID, detail string, c DeploymentCheck) (bool, error) {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return false, err
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status='failed', status_detail=$2, page_check=$3, finished_at=now(), updated_at=now()
+		WHERE id=$1 AND status='deploying'`, id, detail, raw)
+	return tag.RowsAffected() == 1, err
 }
 
 // FailDeployment marks a deployment failed, unless it was cancelled or replaced. It reports whether

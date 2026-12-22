@@ -638,9 +638,9 @@ func (s CanvasService) word() words.Word {
 				doing = d
 			}
 		}
-		return words.Service(is, doing, false)
+		return words.Service(is, doing, false, false)
 	}
-	return words.Service(s.State.Is, s.State.Doing, s.State.LastFailed)
+	return words.Service(s.State.Is, s.State.Doing, s.State.LastFailed, s.State.LastHeld)
 }
 
 // elsewhere counts the rows of other projects: in a linked directory they are named, not listed.

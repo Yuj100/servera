@@ -13,6 +13,8 @@ export interface VariableList {
   /** Names whose value nobody may read: the sealed ones, and those that lead to one (ADR 0051). */
   unreadable: string[]
   provided: string[]
+  /** Names somebody said are meant to be public: no deployment is held back for them (ADR 0105). */
+  public?: string[]
   /** What the server could not follow, in its words. None: it was not asked (shared variables). */
   warnings?: string[]
   /** What waits for a deploy, by name. */

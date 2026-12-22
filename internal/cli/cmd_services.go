@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"time"
@@ -387,7 +389,11 @@ func deploymentCmd() *cobra.Command {
 			} else if d.Source.Upload != "" {
 				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
-			rows = append(rows, []string{d.ID, stateWord(d.Status), words.Trigger(d.Trigger), src, ago(d.CreatedAt)})
+			status := stateWord(d.Status)
+			if heldBack(d) {
+				status = inColor(words.Word{Label: "Held back", Tone: "warning"})
+			}
+			rows = append(rows, []string{d.ID, status, words.Trigger(d.Trigger), src, ago(d.CreatedAt)})
 		}
 		listed(rows, "No deployments. Make one with: servera up")
 		return nil
@@ -403,52 +409,106 @@ func deploymentCmd() *cobra.Command {
 
 func redeployCmd() *cobra.Command {
 	var t targetFlags
-	var yes, asJSON, fromSource bool
+	var yes, asJSON, fromSource, detach, anyway bool
 	var commit string
-	c := &cobra.Command{Use: "redeploy", Short: "Redeploy the latest deployment (or the configured source with --from-source)", RunE: func(cmd *cobra.Command, _ []string) error {
-		ctx := cmd.Context()
-		tg, err := resolve(ctx, t, true)
-		if err != nil {
-			return err
-		}
-		if err := confirm("Redeploy "+tg.service.Service.Name+"?", yes || !isTTY(stdin())); err != nil {
-			return err
-		}
-		var d Deployment
-		switch {
-		case fromSource:
-			err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
-		case commit != "":
-			err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), map[string]string{"commit": commit}, &d)
-		default:
-			deps, lerr := listDeployments(ctx, tg, 1)
-			if lerr != nil {
-				return lerr
+	c := &cobra.Command{Use: "redeploy", Short: "Redeploy the latest deployment (or the configured source with --from-source)",
+		Long: "Deploys the latest deployment's commit or image again and waits until it is live. The exit code is 1\n" +
+			"when it does not go live. When it was held back because a page is broken on the new version,\n" +
+			"the page and what the app printed are shown; --anyway then deploys that same version all the same.",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+			defer stop()
+			tg, err := resolve(ctx, t, true)
+			if err != nil {
+				return err
 			}
-			if len(deps) == 0 {
-				return errors.New("the service has no deployment yet: use `servera up` or `servera redeploy --from-source`")
+			question := "Redeploy " + tg.service.Service.Name + "?"
+			if anyway {
+				question = "Deploy the version of " + tg.service.Service.Name + " that was held back?"
 			}
-			err = tg.client.Do(ctx, http.MethodPost, "/deployments/"+deps[0].ID+"/redeploy", nil, &d)
-		}
-		if err != nil {
-			return err
-		}
-		if asJSON {
-			return printJSON(d)
-		}
-		if forPeople() {
-			ui()
-			show(tui.Done("Redeploying "+tg.service.Service.Name, "") + "\n" + tui.Note("Follow it:", "servera logs -b "+d.ID))
-			return nil
-		}
-		fmt.Printf("Redeploying %s (%s)\n", tg.service.Service.Name, d.ID)
-		return nil
-	}}
+			if err := confirm(question, yes || !isTTY(stdin())); err != nil {
+				return err
+			}
+			var d Deployment
+			switch {
+			case fromSource:
+				err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d)
+			case commit != "":
+				err = tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), map[string]string{"commit": commit}, &d)
+			default:
+				d, err = redeployOf(ctx, tg, anyway)
+			}
+			if err != nil {
+				return err
+			}
+			if detach && asJSON {
+				return printJSON(d)
+			}
+			people := !asJSON && forPeople()
+			if detach && people {
+				ui()
+				show(tui.Done("Redeploying "+tg.service.Service.Name, "") + "\n" + tui.Note("Follow it:", "servera logs -b "+d.ID))
+				return nil
+			}
+			if people && moving() {
+				p := newProcess("Redeploying "+tg.project.Name+" / "+tg.service.Service.Name, []string{tg.env.Name, hostOf(tg.client.URL)}, "Building", "Starting")
+				defer p.stop()
+				final, err := p.follow(ctx, tg, d.ID, 0)
+				if final == nil {
+					return err
+				}
+				url := ""
+				if len(tg.service.Domains) > 0 {
+					url = tg.client.address(tg.service.Domains[0])
+				}
+				p.done("  " + tui.Done(tg.service.Service.Name+" is live", url))
+				return nil
+			}
+			if !asJSON {
+				fmt.Printf("Redeploying %s (%s)\n", tg.service.Service.Name, d.ID)
+			}
+			if detach {
+				return nil
+			}
+			said := ""
+			var line func(LogLine)
+			if !asJSON {
+				line = func(l LogLine) { said = l.Line; printLog(l, false) }
+			}
+			final, err := followToEnd(ctx, tg.client, d.ID, line, nil)
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				if err := printJSON(final); err != nil {
+					return err
+				}
+			}
+			if final.Status == "active" {
+				if !asJSON {
+					fmt.Fprintln(os.Stderr, green("✔ Deployed"))
+				}
+				return nil
+			}
+			if !asJSON {
+				if why := "✖ " + firstNonEmpty(final.StatusDetail, "The deployment ended "+final.Status+"."); said != why {
+					fmt.Fprintln(os.Stderr, red(why))
+				}
+				if heldBack(*final) {
+					fmt.Fprintln(os.Stderr, "Deploy it all the same: "+anywayCommand)
+				}
+			}
+			return &exitError{code: 1}
+		}}
 	addTargetFlags(c, &t, true)
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	c.Flags().BoolVar(&fromSource, "from-source", false, "Deploy the latest commit or image of the configured source")
 	c.Flags().StringVar(&commit, "commit", "", "Deploy a specific commit")
+	c.Flags().BoolVar(&anyway, "anyway", false, "Deploy the version that was held back, without opening its pages first")
+	c.Flags().BoolVarP(&detach, "detach", "d", false, "Return once the deployment is queued")
+	c.Flags().BoolVar(&detach, "no-wait", false, "Alias of --detach")
+	c.MarkFlagsMutuallyExclusive("anyway", "from-source", "commit")
 	return c
 }
 

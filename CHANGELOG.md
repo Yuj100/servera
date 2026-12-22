@@ -15,7 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
-A new dashboard, one list of everything that needs you, and a way back for a week from every delete.
+A new dashboard, a check of every new version before it goes live, one list of everything that needs
+you, and a way back for a week from every delete.
 
 ### Upgrade notes
 
@@ -23,7 +24,7 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   `SERVERA_KEEP_DELETED` in `/opt/servera/.env` before you update: `24h` keeps a day, `0s` nothing.
   ([guide](docs/guides/deleted.md#how-long))
 - **Only a project admin can lower what backups keep, or change what a database runs.** A script or
-  an agent that did it with a member's token needs an admin's, with Full access.
+  an agent that did it with a member's token needs one that an admin makes, with **Full**.
 - **A token made in the dashboard starts with Deploy.** Until now it could do everything you can: that is
   **Same as yours**. The tokens you have stay as they are.
 - **A new notification channel is told only of problems.** The deployments that go well come with
@@ -35,6 +36,11 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   service's card into its page, and Back or Escape takes you out again. What is well is quiet, a row
   keeps the rest in its menu, and Search (⌘K) finds every setting. The Mac and the iPhone app have the
   same pages in the same words, and a first visit loads a third of what it did.
+- **The first visitor of every deploy is Servera.** Before a new version goes live, Servera opens the
+  pages your visitors open, on it and on the version that is running, and compares. When one that worked
+  is broken, or shows a secret, visitors keep the version they had, and you read which page it is and
+  what the app printed. **Deploy Anyway** is there when you know better.
+  ([guide](docs/guides/first-visitor.md))
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports, so deleting no longer asks you to type a name. **Put Back** is in
   the message after a delete, and later under **Recently Deleted** on the Projects page, in
@@ -46,8 +52,9 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
 - **Projects you recognise by their shape.** A project's card is a small picture of its map. On the map,
   a light travels around a service that builds, with the time beside it, and a card shows the requests
   of the last hour as a pale shape.
-- **One + starts everything.** It opens with ⇧⌘K too, and takes a repository's link, an image's name, a `docker run` line,
-  a Compose file or a word such as "wordpress". ([guide](docs/guides/new-project.md))
+- **One + starts everything.** It takes a repository's link, an image's name, a `docker run` line, a
+  Compose file or a word such as "wordpress", and opens with ⇧⌘K too.
+  ([guide](docs/guides/new-project.md))
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, and nothing is reachable from outside until you publish. Servera for Mac runs your
   projects on the Mac itself with it.
@@ -65,7 +72,8 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   service says so when nobody would hear its alerts. `servera alert` is the new name of
   `servera monitor`, which still works. ([guide](docs/guides/alerts.md))
 - **A database can run another image.** Your own build with other extensions, for example: it is in the
-  menu of its image, in the database's Settings under Advanced. ([guide](docs/guides/databases.md#custom-images))
+  menu of its image, in the database's Settings under Advanced.
+  ([guide](docs/guides/databases.md#custom-images))
 - **Who to sign in as after deploying a template.** The service's Overview has the first user, the page and
   the password to copy. ([guide](docs/guides/template-sign-in.md))
 - **A terminal you can use on a phone.** A row above the keyboard has Escape, Tab, Control and the arrows.
@@ -84,11 +92,11 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   "Online · last deployment failed", and one you stopped says Stopped, not Down. A crashed preview no
   longer makes its project look broken, and a project with a stopped service says "2 of 6 online".
 - **A deployment is called by what it changed.** Where the code is the same it says "Port 9999" or
-  "GREETING added". A failure is red only until something newer is live, and one that is queued says what it waits for.
-  ([guide](docs/guides/deployments.md))
+  "GREETING added". A failure is red only until something newer is live, and one that is queued says
+  what it waits for. ([guide](docs/guides/deployments.md))
 - **Logs are the lines and little else.** They are as wide as the window, and the same in a project and
-  in a service. They follow by themselves and stay where you read. A line opens beside them with what came before
-  and after it, and **Download…** takes the whole search. ([guide](docs/guides/logs.md))
+  in a service. They follow by themselves and stay where you read. A line opens beside them with what
+  came before and after it, and **Download…** takes the whole search. ([guide](docs/guides/logs.md))
 - **Observability is now Health, and draws itself.** Requests, response time, CPU and memory have a line
   per service, with what fails above them and who changed what below. What you arranged there is kept.
   ([guide](docs/guides/observability.md))
@@ -101,8 +109,10 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   invitation that could not be mailed says so. ([guide](docs/guides/workspaces.md))
 - **The pages you come in by ask for less.** They say what is wrong at the field it is about, and show
   the password while you type it. If you lost it, the page has the command that opens the account again.
-- **An email server and a webhook are tried before they are saved.** An answer such
-  as "Google refused the sign-in" says what to do.
+- **An email server and a webhook are tried before they are saved.** An answer such as "Google refused
+  the sign-in" says what to do.
+- **`servera redeploy` waits until the deployment is live.** It exits with 1 when it is not, and
+  `--detach` returns at once. The agent tools that deploy wait too, for up to 50 seconds.
 - **The command line, the messages and the guides speak as the dashboard does.** A deployment is Live, not
   `active`, a server is no node, and a failure says "It was not running on its server" instead of what
   Docker answered. Old command names still work, and `--json` is unchanged.
@@ -134,11 +144,11 @@ A new dashboard, one list of everything that needs you, and a way back for a wee
   not done hours later.
 - **Zeros that were not measured.** Figures nobody knows are a dash, charts leave a gap, and requests are
   no longer counted from 0 again when a server's agent restarts.
-- **Environments with one name, or that could not be deleted.** A name that is taken is refused, and an
+- **Environments with the same name, or that could not be deleted.** A name that is taken is refused, and an
   environment whose database cannot be backed up asks once more and goes.
-- **Images of deleted services stayed on the server for good.** They go with the service now, and removing
+- **Images of deleted services that stayed on the server for good.** They go with the service now, and removing
   a server says which backups go with it.
-- **An update check that failed read as up to date.** It says that it failed.
+- **An update check that failed, but read as up to date.** It says that it failed.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

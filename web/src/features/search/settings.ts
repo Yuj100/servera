@@ -199,6 +199,7 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.startCommand', 'run cmd entrypoint', (k) => started(k) || database(k)),
   set('deploy.preDeployCommand', 'migrate migrations release before deploy', started),
   s('deploy', 'Health check', 'healthcheck ready liveness probe zero downtime timeout path', (k) => app(k) && !k.cron, 'deploy.healthcheckPath'),
+  set('deploy.pageCheck', 'first visitor smoke test held back broken page leaked secret key', (k) => started(k) && !k.cron),
   set('deploy.cronSchedule', 'cron job periodic timer every hour', app),
   set('deploy.restartPolicy', 'crash always on failure retries', (k) => (app(k) || database(k)) && lasting(k)),
   set('deploy.workingDir', 'workdir cwd', started),

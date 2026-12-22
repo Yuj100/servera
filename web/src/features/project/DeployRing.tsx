@@ -31,7 +31,7 @@ const plain = rays(7)
 /**
  * A deploy on its card (experience.md, "Ship"): an amber light travels around the edge at one speed.
  * When it is live, green runs on from the light's head once around until the ring is closed; when it
- * fails the light comes to rest where it is, in red.
+ * fails the light comes to rest where it is, in red; held back, it stays amber.
  */
 export function DeployRing({ phase }: { phase: Moment['phase'] }) {
   const { many } = useContext(MapContext)
@@ -65,7 +65,7 @@ export function DeployRing({ phase }: { phase: Moment['phase'] }) {
         { duration: 720, easing: 'cubic-bezier(0.45, 0.14, 0.2, 1)' },
       )
       play(ring.current, [{ opacity: 0 }], { duration: 700, delay: 1800, easing: 'ease-in-out' })
-    } else if (phase === 'failed') {
+    } else if (phase === 'failed' || phase === 'held') {
       const rest = 360
       play(g, [{ strokeDashoffset: at }, { strokeDashoffset: at + rest / LAP / 2 }], { duration: rest, easing: 'cubic-bezier(0.33, 0.66, 0.66, 1)' })
       play(ring.current, [{ opacity: 0 }], { duration: 600, delay: 4200, easing: 'ease-in-out' })

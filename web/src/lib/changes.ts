@@ -37,6 +37,7 @@ const labels: Record<string, string> = {
   'deploy.resources.memoryMB': 'Memory limit',
   'deploy.drainSeconds': 'Draining',
   'deploy.overlapSeconds': 'Overlap',
+  'deploy.pageCheck': 'Check pages before going live',
   'networking.port': 'Port',
   'networking.aliases': 'Private names',
   'source.runtime': 'Runtime',
@@ -100,6 +101,7 @@ const choices: Record<string, Record<string, string>> = {
 
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
+  if (path === 'deploy.pageCheck') return value === false ? 'off' : 'on' // on when it is not set (ADR 0105)
   const choice = choices[path]?.[typeof value === 'string' ? value : '']
   if (choice) return choice
   if (typeof value === 'number' && units[path] === ' MB') return megabytes(value)

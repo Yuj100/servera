@@ -945,7 +945,7 @@
     },
     "/deployments/{deploymentID}/redeploy": {
       "post": {
-        "description": "",
+        "description": "Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way.",
         "operationId": "redeploy",
         "parameters": [
           {
@@ -954,6 +954,15 @@
             "description": "Restore the old deployment's settings too, instead of applying the current ones.",
             "schema": {
               "description": "Restore the old deployment's settings too, instead of applying the current ones.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "unchecked",
+            "in": "query",
+            "description": "Deploy anyway: this deployment's own image and settings, without opening its pages first.",
+            "schema": {
+              "description": "Deploy anyway: this deployment's own image and settings, without opening its pages first.",
               "type": "boolean"
             }
           },
@@ -10434,6 +10443,56 @@
         "x-servera-access": "member"
       }
     },
+    "/services/{serviceID}/public-variables": {
+      "post": {
+        "description": "Says that a variable is meant to be public, in every environment: the check of new versions no longer holds a deployment back because everybody can read it.",
+        "operationId": "setPublicVariable",
+        "parameters": [
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicVariableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVariables"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
     "/services/{serviceID}/recovery": {
       "get": {
         "description": "",
@@ -15873,6 +15932,73 @@
         },
         "type": "object"
       },
+      "CheckedLeak": {
+        "properties": {
+          "before": {
+            "description": "The version before shows the same value too: it held nothing back.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The variable that holds it, or .git when the source code can be read. The value is never sent or saved.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where it can be read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "CheckedPage": {
+        "properties": {
+          "after": {
+            "description": "What the new version answered: an HTTP status, 0 for no answer.",
+            "type": "integer"
+          },
+          "before": {
+            "description": "What the version before answered: an HTTP status, 0 for no answer.",
+            "type": "integer"
+          },
+          "broken": {
+            "description": "The version before answers it and the new one does not, however often it was opened.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Set when the page is not at the service's busiest address.",
+            "type": "string"
+          },
+          "lines": {
+            "description": "What the new version printed while a broken page was opened. The values of its secrets are replaced by their names.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ms": {
+            "description": "How long the new version took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "What differs, or why it could not be compared, in one sentence.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "before",
+          "after",
+          "ms"
+        ],
+        "type": "object"
+      },
       "Checklist": {
         "properties": {
           "dismissed": {
@@ -18130,6 +18256,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "pageCheck": {
+            "description": "Whether Servera opens the service's most visited pages on a new version before it goes live. On unless it is false. Saving settings without it leaves it as it is.",
+            "type": "boolean"
+          },
           "preDeployCommand": {
             "type": "string"
           },
@@ -18227,6 +18357,10 @@
           "changes": {
             "$ref": "#/components/schemas/DeploymentChanges",
             "description": "What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."
+          },
+          "check": {
+            "$ref": "#/components/schemas/DeploymentCheck",
+            "description": "The pages people open, compared with the version before, before this one went live. Absent when there was nothing to compare."
           },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
@@ -18354,6 +18488,47 @@
         "required": [
           "code",
           "settings"
+        ],
+        "type": "object"
+      },
+      "DeploymentCheck": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "leaks": {
+            "description": "Secrets that everybody could read.",
+            "items": {
+              "$ref": "#/components/schemas/CheckedLeak"
+            },
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedPage"
+            },
+            "type": "array"
+          },
+          "result": {
+            "description": "held: something is broken, and the deployment was not switched. broken: the same in a pull request's preview, which goes live all the same. skipped: it could not be checked, or was deployed without the check.",
+            "enum": [
+              "passed",
+              "held",
+              "broken",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it was skipped, in one sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "pages",
+          "at"
         ],
         "type": "object"
       },
@@ -24301,6 +24476,37 @@
         ],
         "type": "object"
       },
+      "PublicVariableRequest": {
+        "properties": {
+          "name": {
+            "description": "The variable, as the check named it.",
+            "type": "string"
+          },
+          "public": {
+            "default": true,
+            "description": "False takes it back.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicVariables": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "PutBackupTargetRequest": {
         "properties": {
           "prefix": {
@@ -26624,6 +26830,10 @@
           "lastFailed": {
             "description": "The newest deployment failed; the one before it still serves.",
             "type": "boolean"
+          },
+          "lastHeld": {
+            "description": "Set beside lastFailed when the newest deployment was held back, because a page or a secret would have been broken for visitors.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -26666,6 +26876,13 @@
             },
             "type": "array"
           },
+          "public": {
+            "description": "Names somebody said are meant to be public (public-variables).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "resolved": {
             "additionalProperties": {
               "type": "string"
@@ -26698,7 +26915,8 @@
           "resolved",
           "sealed",
           "warnings",
-          "provided"
+          "provided",
+          "public"
         ],
         "type": "object"
       },

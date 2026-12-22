@@ -185,8 +185,8 @@ function Failure({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => v
   const problem: Problem = (d && problemOf(oom ? { ...d, status: 'crashed', statusDetail: 'out of memory' } : d)) ?? { title: 'It stopped by itself' }
   return (
     <section role="alert" className="pane px-5 py-5">
-      {!down && <h2 className="mb-1 text-body font-semibold">The last deployment failed</h2>}
-      <p className="text-lead leading-relaxed break-words">{problem.detail ? `${problem.title}. ${problem.detail}` : problem.title}</p>
+      {!down && <h2 className="mb-1 text-body font-semibold">The last deployment {problem.held ? 'was held back' : 'failed'}</h2>}
+      <p className="text-lead leading-relaxed break-words">{problem.held ? problem.detail : problem.detail ? `${problem.title}. ${problem.detail}` : problem.title}</p>
       {problem.line && <p className="mt-1.5 font-mono text-caption leading-relaxed break-words">{problem.line}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {d && <FixButton ctx={ctx} d={d} fix={problem.fix} actions={actions} />}

@@ -39,6 +39,11 @@ describe('the line of a card', () => {
     expect(cardLine(service({ ...all, attention: [], state: { is: 'online' } }))).toEqual({ text: '2 changes', tone: 'change' })
   })
 
+  it('says what held a deploy back, in amber: nothing is down', () => {
+    const failed = deployment({ id: 'new', status: 'failed', statusDetail: 'Not switched: /checkout answers 500 on the new version, and 2 other pages are broken too. Visitors still have the version before.' })
+    expect(cardLine(service({ domains, failed, state: { is: 'online', lastFailed: true, lastHeld: true } }))).toEqual({ text: 'Held back: /checkout answers 500, and 2 other pages are broken too', tone: 'warning' })
+  })
+
   it('leaves out what is only worth doing, and what cannot be known', () => {
     const idea = [{ kind: 'database', title: 'A newer image is available', idea: true }] as unknown as CanvasService['attention']
     expect(cardLine(service({ attention: idea }))).toBeNull()
@@ -123,6 +128,7 @@ describe('what a deploy came to', () => {
     expect(outcomeOf(service({ deployment: deployment({ id: 'new' }) }), 'new')).toBe('live')
     expect(outcomeOf(service({ deployment: deployment({ id: 'new', status: 'crashed' }) }), 'new')).toBe('failed')
     expect(outcomeOf(service({ failed: deployment({ id: 'new', status: 'failed' }) }), 'new')).toBe('failed')
+    expect(outcomeOf(service({ failed: deployment({ id: 'new', status: 'failed', statusDetail: 'Not switched: / answers 500 on the new version. Visitors still have the version before.' }) }), 'new')).toBe('held')
     expect(outcomeOf(service(), 'new')).toBeNull()
     expect(outcomeOf(service({ deployment: deployment({ id: 'new', status: 'removed' }) }), 'new')).toBeNull()
   })

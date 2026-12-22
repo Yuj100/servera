@@ -282,6 +282,9 @@ type Deployment struct {
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
 	} `json:"source"`
+	// Check is what its first visit saw (ADR 0105); nil from an older Servera, and where there was
+	// nothing to compare.
+	Check *DeploymentCheck `json:"check,omitempty"`
 }
 
 type Domain struct {
@@ -337,6 +340,7 @@ type CanvasService struct {
 		Is         string `json:"is"`
 		Doing      string `json:"doing"`
 		LastFailed bool   `json:"lastFailed"`
+		LastHeld   bool   `json:"lastHeld"` // beside lastFailed: held back, not failed (ADR 0105)
 	} `json:"state"`
 	Domains  []Domain `json:"domains"`
 	CPU      float64  `json:"cpuPercent"`

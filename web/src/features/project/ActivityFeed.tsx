@@ -87,7 +87,7 @@ function Line({ h, now, at }: { h: Happening; now: number; at: (service: UUID, d
             {when}
           </span>
         </span>
-        {h.problem && <span className="mt-0.5 line-clamp-2 text-caption break-words text-danger sm:col-span-2">{h.problem}</span>}
+        {h.problem && <span className={cn('mt-0.5 line-clamp-2 text-caption break-words sm:col-span-2', h.held ? 'text-warning' : 'text-danger')}>{h.problem}</span>}
       </span>
       <span className={cn('w-28 shrink-0 text-right tabular-nums max-sm:hidden', tone)}>{when}</span>
     </>

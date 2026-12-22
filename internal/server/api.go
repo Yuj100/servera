@@ -1477,6 +1477,11 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// An app from before the check of new versions does not send its switch (ADR 0105): that does not
+	// turn it on again.
+	if cfg.Deploy.PageCheck == nil && !cur.Config.Deploy.ChecksPages() {
+		cfg.Deploy.PageCheck = cur.Config.Deploy.PageCheck
+	}
 	if err := s.mayConfigure(r, sv, cur.Config, cfg); err != nil {
 		s.fail(w, err)
 		return
@@ -1541,6 +1546,7 @@ type serviceVariables struct {
 	Sealed   []string `json:"sealed" nullable:"false" description:"Names whose resolved value is not returned: sealed variables, and variables that reference one."`
 	Warnings []string `json:"warnings" nullable:"false"`
 	Provided []string `json:"provided" nullable:"false" description:"Names of the variables Servera provides."`
+	Public   []string `json:"public" nullable:"false" description:"Names somebody said are meant to be public (public-variables)."`
 }
 
 func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
@@ -1587,7 +1593,12 @@ func (s *Server) getVariables(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(provided)
-	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided})
+	public, err := s.store.PublicVariables(r.Context(), sv.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, serviceVariables{Variables: withoutSealedValues(vars), Resolved: resolved, Sealed: sealed, Warnings: warnings, Provided: provided, Public: public})
 }
 
 type patchVariablesRequest struct {
@@ -1909,7 +1920,8 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 
 type redeployRequest struct {
 	deploymentParams
-	Rollback bool `query:"rollback" json:"-" description:"Restore the old deployment's settings too, instead of applying the current ones."`
+	Rollback  bool `query:"rollback" json:"-" description:"Restore the old deployment's settings too, instead of applying the current ones."`
+	Unchecked bool `query:"unchecked" json:"-" description:"Deploy anyway: this deployment's own image and settings, without opening its pages first."`
 }
 
 // redeploy deploys the exact same commit/image and config again (also used for rollback).
@@ -1925,6 +1937,9 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("rollback") == "true" {
 		// A rollback restores the old deployment exactly, configuration included.
 		d.Trigger = "rollback"
+		if old.LiveAt != nil {
+			d.Check = withoutVisit(old, putBackWhy)
+		}
 	} else if inst, err := s.store.GetInstance(r.Context(), old.ServiceID, old.EnvironmentID); err == nil {
 		// A redeploy keeps the code of the old deployment but applies the current settings
 		// (replicas, start command, healthcheck…); variables are always resolved fresh.
@@ -1932,12 +1947,37 @@ func (s *Server) redeploy(w http.ResponseWriter, r *http.Request) {
 		cfg.Source = old.Config.Source
 		d.Config, d.NodeID = cfg, inst.NodeID
 	}
+	audit := map[string]any{"from": old.ID.String()}
+	unchecked := r.URL.Query().Get("unchecked") == "true"
+	if unchecked {
+		// Deploy Anyway (ADR 0105): what was held back goes live as it was, its image and its settings.
+		if d.Trigger != "rollback" {
+			newer, err := s.store.NewerDeployment(r.Context(), old)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if newer {
+				writeError(w, http.StatusConflict, "a newer deployment of this service is live or on its way: roll back to this one instead")
+				return
+			}
+		}
+		d.Config, d.Source = old.Config, sameImageSource(old)
+		d.Check = withoutVisit(old, uncheckedWhy)
+		audit["unchecked"] = true
+	}
 	if err := s.store.CreateDeployment(r.Context(), &d); err != nil {
 		s.fail(w, err)
 		return
 	}
+	if unchecked {
+		if err := s.store.SetDeploymentSettings(r.Context(), d.ID, old.Settings); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	s.deployer.kick()
-	s.audit(r, &sv.ProjectID, "deployment."+d.Trigger, "deployment", &d.ID, map[string]string{"from": old.ID.String()})
+	s.audit(r, &sv.ProjectID, "deployment."+d.Trigger, "deployment", &d.ID, audit)
 	writeJSON(w, http.StatusCreated, d)
 }
 

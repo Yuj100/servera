@@ -114,6 +114,7 @@ Without a linked service, a project with exactly one app service uses that one.
 | Deploy the configured repository/image | `servera redeploy --from-source` |
 | Deploy one commit | `servera redeploy --commit 3f2a9c1` |
 | Re-run the latest deployment with current settings | `servera redeploy -y` |
+| Deploy the version that was [held back](first-visitor.md) all the same | `servera redeploy --anyway` |
 | Restart containers without rebuilding | `servera restart -y` |
 | Stop the service (volumes are kept) | `servera down -y` |
 | Scale | `servera scale 3` |
@@ -126,7 +127,8 @@ honouring `.gitignore`). Outside a Git repository it walks the directory and ski
 there is one, otherwise Railpack (see [ADR 0006](../adr/0006-builds.md)); set the builder
 explicitly in the service settings to override that. In a terminal, `servera up` shows its steps
 (packed, uploaded, built, started) with the build's last lines under them, and all of them when the
-build fails; once the deployment is live it keeps streaming the service's logs. Ctrl-C stops
+build fails; once the deployment is live it keeps streaming the service's logs. `servera redeploy` waits
+for the end too, and exits with 1 when the deployment did not go live; `-d` returns at once. Ctrl-C stops
 watching, not the service.
 
 To move a service, and its data, to another server: `servera service move --server

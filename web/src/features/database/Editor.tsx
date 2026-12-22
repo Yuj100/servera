@@ -35,6 +35,7 @@ export default function Editor({
   label,
   language,
   start,
+  caret = start.length,
   hint,
   mark,
   fill,
@@ -50,6 +51,8 @@ export default function Editor({
   label: string
   language: Language
   start: string
+  /** Where typing begins: at its end, unless said. */
+  caret?: number
   hint?: string
   mark?: Mark
   /** As tall as the place it is in, not as its text. */
@@ -86,7 +89,7 @@ export default function Editor({
       parent: host.current,
       state: kept.current ?? EditorState.create({
         doc: start,
-        selection: { anchor: start.length },
+        selection: { anchor: Math.min(caret, start.length) },
         extensions: [
           Prec.highest(
             keymap.of([

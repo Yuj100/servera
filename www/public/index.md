@@ -14,7 +14,7 @@ An open-source alternative to Railway: your apps and databases on your own serve
 - **Delete the database.** What you delete is kept for seven days, with its data. Put Back, and every row is there.
 - **Let an agent loose.** It has to ask you. Deleting a database waits for a person’s yes, on a phone or a screen.
 - **Pull the plug.** The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. No confirmed write was lost. Beta: you turn it on.
-- **You forgot the WHERE. Go back one second.** Postgres, MySQL and MariaDB: [any second of the past seven days](https://docs.servera.build/guides/backups#point-in-time-recovery-postgres), beside the live database.
+- **You forgot the WHERE. Go back one second.** Postgres, MySQL and MariaDB: [any second of the past seven days](https://docs.servera.build/guides/backups#point-in-time-recovery-postgres), in a new database.
 
 Deploy from Git, an image, a Compose file or one of [79 templates](https://servera.build/templates/). Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). A whole project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its data.
 

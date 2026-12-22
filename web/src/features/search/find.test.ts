@@ -306,6 +306,11 @@ describe('doings', () => {
     expect(ready('redeploy', { ...map, doings })).toBe('Redeploy · api: false')
     expect(ready('redeploy web', { ...map, doings })).toBe('Redeploy · web: true')
     expect(ready('redeploy web', { ...home, projects: [shop, project('docs', [{ name: 'web' }])], doings: some('storefront/web') })).toBe('Redeploy · web · storefront: false')
+    const many = ['a', 'b', 'c', 'd', 'e'].map((n) => project(n, [{ name: 'web' }]))
+    expect(ready('redeploy web', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    expect(ready('redeploy', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    // The only one here that can be.
+    expect(ready('redeploy', { ...map, projects: [project('storefront', [{ name: 'web' }, { name: 'api' }]), ...many], doings: { ...some('storefront/web'), 'storefront/api': [] } })).toBe('Redeploy · web: true')
     // The one here is meant, though another project has one too; from outside either may be.
     expect(ready('redeploy api', { ...map, doings })).toBe('Redeploy · api: true')
     expect(ready('redeploy api', { ...home, doings })).toBe('Redeploy · api · storefront: false')

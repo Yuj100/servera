@@ -246,7 +246,8 @@ const closes = (l: Line | undefined) => !l || 'label' in l || 'gap' in l
 
 function said(h: Happening): string {
   if (h.kind === 'deploy') return h.failed ? `${h.service} failed to deploy` : `${h.service} deployed`
-  return { restore: 'Restored', import: 'Data imported', backup: 'Backup' }[h.kind]
+  // Known from the backup made before it, not how it ended.
+  return { restore: 'Restore started', import: 'Import started', backup: 'Backup' }[h.kind]
 }
 
 const Loading = () => (

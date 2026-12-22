@@ -56,7 +56,7 @@ export function ProjectPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && openKey && !isTypingTarget(e.target) && !overlayOpen()) back()
+      if (e.key === 'Escape' && openKey && !isTypingTarget(e.target) && !overlayOpen()) back()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

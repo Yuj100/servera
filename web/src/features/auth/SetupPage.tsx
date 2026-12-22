@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePageTitle } from '@/app/usePageTitle'
 import { Button } from '@/components/ui/Button'
 import { api, isApiError } from '@/lib/api'
+import { still } from '@/lib/motion'
 import { setupQuery } from '@/lib/queries'
 import { AuthLayout } from './AuthLayout'
 import { useDoor } from './door'
@@ -81,7 +82,7 @@ export function SetupPage() {
 }
 
 const WELCOMED = 'servera.welcomed'
-const firstTime = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !sessionStorage.getItem(WELCOMED)
+const firstTime = () => !still() && !sessionStorage.getItem(WELCOMED)
 
 /** Once in an installation's life: its name, alone, while the light comes up the road. Any key goes on. */
 function Welcome({ onEnd }: { onEnd: () => void }) {

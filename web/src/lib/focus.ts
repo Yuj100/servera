@@ -1,5 +1,6 @@
-/** Whether the last thing pressed was a key. */
 let byKey = false
+/** Whether the last thing pressed was a key. Only then does the focus show where it went. */
+export const pressedKey = () => byKey
 /** The pane around whatever had the focus. */
 const paneOf = new WeakMap<EventTarget, HTMLElement>()
 if (typeof window !== 'undefined') {

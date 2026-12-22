@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { still } from '@/lib/motion'
 
 const field = 'input:not([type=hidden]):not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled])'
 
@@ -27,7 +28,7 @@ export function DialogStep({ step, children }: { step: string; children: ReactNo
     if (!dialog) return
     for (const a of dialog.getAnimations()) if (a.id === 'step') a.cancel()
     const [from, to] = [height.current, dialog.offsetHeight]
-    if (from && from !== to && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (from && from !== to && !still()) {
       dialog.animate([{ height: `${from}px` }, { height: `${to}px` }], { id: 'step', duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
     }
     ;(ref.current?.querySelector<HTMLElement>(field) ?? dialog).focus({ preventScroll: true })

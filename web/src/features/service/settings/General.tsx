@@ -33,14 +33,14 @@ export function General({ onDeleted }: { onDeleted: () => void }) {
           check={(name) => (name ? undefined : 'It needs a name.')}
           onSave={(name) => rename.mutateAsync({ id: service.id, name })}
         />
-        {/* A database and a bucket are known by theirs. */}
+        {/* A database is known by its engine's. */}
         {service.kind === 'app' && <IconRow />}
       </Group>
       {admin && (
         <Group>
           <Anchor id="delete">
             <ActionRow danger onPress={() => setDeleting(true)}>
-              {service.kind === 'bucket' ? 'Delete Bucket…' : 'Delete Service…'}
+              Delete Service…
             </ActionRow>
           </Anchor>
         </Group>

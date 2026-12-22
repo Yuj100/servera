@@ -79,7 +79,6 @@ function DeleteDialog({ open, onClose, envId, node: { service }, volume, onDelet
     onSuccess: () => {
       onClose()
       sayDeleted(qc, volume)
-      void qc.invalidateQueries({ queryKey: keys.volumes(service.id, envId) })
       void qc.invalidateQueries({ queryKey: keys.allCanvases })
       onDeleted()
     },

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { saving } from '@/lib/saving'
 import type { VariablesPatch } from '@/lib/types'
 import { editOf, onTop, touched, type Edit, type VariableList } from './model'
 
@@ -12,7 +13,7 @@ interface Flying extends Edit {
 export function oneAtATime() {
   const last = new Map<string, Promise<unknown>>()
   return <T>(names: string[], send: () => Promise<T>): Promise<T> => {
-    const mine = Promise.all(names.map((n) => last.get(n))).then(send)
+    const mine = saving(Promise.all(names.map((n) => last.get(n))).then(send))
     const over = mine.catch(() => {})
     for (const n of names) last.set(n, over)
     return mine
@@ -74,23 +75,4 @@ export function useMarked(ms: number): [ReadonlySet<string>, (names: string[]) =
   return [names, mark]
 }
 
-/** How many rows a list had the last time it was shown, so that waiting for it has the same height. */
-export function useRowsLastTime(id: string, now: number | undefined): number {
-  const key = `servera.rows.${id}`
-  const [before] = useState(() => {
-    try {
-      return Number(sessionStorage.getItem(key)) || 4
-    } catch {
-      return 4
-    }
-  })
-  useEffect(() => {
-    if (now === undefined) return
-    try {
-      sessionStorage.setItem(key, String(now))
-    } catch {
-      // private mode: the next wait shows four rows
-    }
-  }, [key, now])
-  return before
-}
+export { useRowsLastTime } from '@/lib/rowsLastTime'

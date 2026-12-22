@@ -34,9 +34,13 @@ export async function copyText(text: string, what: string, { next, action }: { n
   return true
 }
 
-/** Copies `value`, and `copied` says so for a moment after. */
-export function useCopy(value: string) {
+/** Copies `value`, and `copied` says so for a moment after. `then` is what waits for it to be copied. */
+export function useCopy(value: string, then?: () => void) {
   const [copied, flash] = useFlash()
-  const copy = () => void write(value).then(flash, () => toast.error('Could not copy'))
+  const done = () => {
+    flash()
+    then?.()
+  }
+  const copy = () => void write(value).then(done, () => toast.error('Could not copy'))
   return { copied, copy }
 }

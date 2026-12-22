@@ -7165,6 +7165,11 @@ export interface components {
             /** @description The restore that runs now, or how the last one ended. Forgotten when the control plane restarts. */
             restore?: components["schemas"]["RestoreState"];
             walShipping?: null | components["schemas"]["WALStatus"];
+            /**
+             * Format: date-time
+             * @description Postgres: a part of the log from before this moment is missing, so recovery starts after it.
+             */
+            wholeSince?: string;
         };
         RecoveryKey: {
             identity: string;

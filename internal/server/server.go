@@ -185,6 +185,8 @@ type Server struct {
 	links linkCache
 	// restores are what is being restored now, and how it ended (restoring.go).
 	restores restores
+	// "serviceID/envID" → time.Time: since when a Postgres' WAL archive is whole, where a part is missing
+	wholeSince sync.Map
 	// tunnel keeps the Cloudflare Tunnel of an installation with no public server (ADR 0086); nil otherwise.
 	tunnel *tunnelKeeper
 }

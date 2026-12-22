@@ -104,6 +104,18 @@ func TestBaseBackupsOfUse(t *testing.T) {
 	if b, err := s.baseFor(ctx, svc, env, time.Now().Add(-23*time.Hour)); err != nil || b.ID != newest.ID {
 		t.Fatalf("a moment after it: %v, %v", b.ID, err)
 	}
+	if at := s.pitrEarliest(ctx, svc, env, 7); at == nil {
+		t.Fatal("it reaches back to the newest base backup")
+	}
+	// A part of the archive after it is lost: from there no moment up to now can be reached.
+	s.wholeSince.Store(svc.String()+"/"+env.String(), time.Now().Add(-2*time.Hour))
+	if _, err := s.baseFor(ctx, svc, env, time.Now()); !errors.Is(err, errNoBase) || s.pitrEarliest(ctx, svc, env, 7) != nil {
+		t.Fatalf("before a gap: %v", err)
+	}
+	s.wholeSince.Store(svc.String()+"/"+env.String(), time.Now().Add(-48*time.Hour))
+	if b, err := s.baseFor(ctx, svc, env, time.Now()); err != nil || b.ID != newest.ID {
+		t.Fatalf("after a gap: %v, %v", b.ID, err)
+	}
 	// Archiving is off now: nothing can be recovered.
 	exec(`UPDATE deployments SET config='{"deploy":{}}' WHERE id=$1`, f.deployment.ID)
 	same("while the archive is off", bases(true))

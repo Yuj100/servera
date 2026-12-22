@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { nextFreePosition, NODE_WIDTH } from '@/features/project/canvasLayout'
+import { freePlaces } from '@/features/project/canvasLayout'
 import { api, errorMessage } from '@/lib/api'
 import type { ServiceTab } from '@/lib/places'
 import { canvasQuery, keys, projectQuery } from '@/lib/queries'
@@ -42,8 +42,9 @@ export function useCreate({ place, workspaceId, done }: { place?: Place; workspa
       // The map has the new service before it is shown, so its page opens at once.
       await Promise.allSettled([qc.fetchQuery({ ...canvasQuery(projectId, environmentId), staleTime: 0 }), qc.ensureQueryData(projectQuery(projectId))])
       const service = services.length === 1 ? services[0] : undefined
-      await navigate({ to: '/projects/$projectId', params: { projectId }, search: { env, service: service?.id, ...(service && at) } })
+      // Before the page: an open dialog would keep the focus from it.
       done?.()
+      await navigate({ to: '/projects/$projectId', params: { projectId }, search: { env, service: service?.id, ...(service && at) } })
     }
 
     const put = async (projectName: string, fill: (at: Place) => Promise<Made>) => {
@@ -63,13 +64,13 @@ export function useCreate({ place, workspaceId, done }: { place?: Place; workspa
     const add = async ({ projectId, environmentId }: Place, things: New[]): Promise<Service[]> => {
       const there = place ? ((await qc.ensureQueryData(canvasQuery(projectId, environmentId))).services ?? []) : []
       const names = there.map((s) => s.service.name)
-      const free = nextFreePosition(there)
+      const places = freePlaces(there, things.length)
       const made: Service[] = []
       for (const [i, { schedule, ...input }] of things.entries()) {
         const name = freeName(input.name, names)
         names.push(name)
         try {
-          const service = await api.createService(projectId, { ...input, name, canvasX: free.x + i * (NODE_WIDTH + 60), canvasY: free.y })
+          const service = await api.createService(projectId, { ...input, name, canvasX: places[i].x, canvasY: places[i].y })
           if (schedule) {
             const config = await api.config(service.id, environmentId)
             await api.putConfig(service.id, environmentId, { ...config, deploy: { ...config.deploy, cronSchedule: schedule } })

@@ -70,6 +70,11 @@ describe('from when the data can be brought back', () => {
     expect(says({ list: [backup(5)], recovery: { ...waiting, archiving: false } }).facts).not.toContain(starting)
     expect(says({ recovery: waiting }).facts).not.toContain(starting)
   })
+  it('says why it reaches back less far than it is set to', () => {
+    const gap = { ...pitr, archiving: true, wholeSince: '2026-12-12T13:00:00.000Z' }
+    expect(says({ list: [backup(5)], recovery: gap, drills: [drill(48, 'succeeded')] })).toMatchObject({ tone: 'success', facts: ['Before that, a part of the log is missing', 'Test restore passed 2 days ago'] })
+    expect(says({ list: [backup(5)], recovery: { ...gap, earliest: null } }).facts[0]).toBe('Point-in-time recovery starts again: a part of the log is missing')
+  })
 })
 
 describe('trouble', () => {

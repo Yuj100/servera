@@ -93,7 +93,7 @@ A project                Services · Logs · Health · Settings
   an app                 Overview · Deployments · Logs · Variables · Settings
   a function             Overview · Code · Deployments · Logs · Variables · Settings
   a database             Overview · Data · Backups · Logs · Settings
-  a bucket               Overview · Files · Settings
+  a bucket               Overview · Settings
   a volume               Usage · Backups · Settings
 ```
 

@@ -115,7 +115,9 @@ Without a linked service, a project with exactly one app service uses that one.
 | …a subdirectory, without waiting | `servera up ./api -d` |
 | …in CI (build logs, then exit; non-zero on failure) | `servera up --ci -m "build $GIT_SHA"` |
 | …machine-readable (NDJSON logs + final JSON result) | `servera up --json` |
-| …into a brand-new project and service | `servera up --new --name shop` |
+| …a directory that is not linked yet: everything it needs | `servera up` ([guide](drop-a-folder.md)) |
+| …into a brand-new project, whatever it is linked to | `servera up --new --name shop` |
+| …with a value it asks for, or without one | `servera up --variable KEY=VALUE --without OTHER` |
 | Deploy the configured repository/image | `servera redeploy --from-source` |
 | Deploy one commit | `servera redeploy --commit 3f2a9c1` |
 | Re-run the latest deployment with current settings | `servera redeploy -y` |
@@ -135,6 +137,10 @@ explicitly in the service settings to override that. In a terminal, `servera up`
 build fails; once the deployment is live it keeps streaming the service's logs. `servera redeploy` waits
 for the end too, and exits with 1 when the deployment did not go live; `-d` returns at once. Ctrl-C stops
 watching, not the service.
+
+A directory that Servera [made everything for](drop-a-folder.md#from-a-terminal-or-an-agent) is planned
+again with every `servera up`: files with secrets stay here, tracked or not, and what is new in it is asked
+for. The link of the directory you name counts before that of the one you are in.
 
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,

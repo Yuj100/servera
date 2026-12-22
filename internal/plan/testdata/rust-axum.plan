@@ -1,0 +1,9 @@
+app: rust-axum (Rust with Postgres)
+
+app rust-axum: Rust, railpack in .
+  port: 3000
+
+database Postgres for rust-axum
+MAPBOX_TOKEN: asked
+DATABASE_URL: database Postgres {DATABASE_URL}
+note: main.rs listens on localhost, where only the app itself can reach it. Listen on 0.0.0.0.

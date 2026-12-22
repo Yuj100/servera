@@ -1,0 +1,3 @@
+app: my-shop (Node.js)
+
+app my-shop: Node.js, railpack in my-shop

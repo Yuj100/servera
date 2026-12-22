@@ -1,0 +1,13 @@
+app: postgres-mysql-orm (Node.js with Postgres)
+
+app postgres-mysql-orm: Node.js, railpack in .
+  before: npx knex migrate:latest
+
+database Postgres for postgres-mysql-orm
+MEILI_URL: asked "http://localhost:7700"
+ADMIN_PASSWORD: asked
+PAYMENT_WEBHOOK_SECRET: asked "whsec_xxx"
+DB_CLIENT: folder pg
+DB_CONNECTION_STRING: database Postgres {DATABASE_URL}
+DB_SSL: production false
+API_SECRET: secret hex:32

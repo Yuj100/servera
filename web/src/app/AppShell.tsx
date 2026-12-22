@@ -8,6 +8,7 @@ import { useAway } from '@/lib/answers'
 import { isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
+import { chooseFolder, type Dropped } from '@/lib/dropped'
 import { useJoinedNote } from '@/lib/joinedNote'
 import { useLiveChanges } from '@/lib/liveChanges'
 import { isTypingTarget } from '@/lib/platform'
@@ -27,6 +28,7 @@ const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m
 const readAdd = () => import('@/features/add/AddDialog')
 const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 
+const DropFolder = lazy(() => import('@/features/add/drop/DropFolder').then((m) => ({ default: m.DropFolder })))
 // What was called is on its way: on a slow line its code is read first.
 const coming = <MarkLoader className="pointer-events-none fixed inset-0 z-50 animate-appear" />
 
@@ -71,6 +73,13 @@ export function AppShell() {
     setOpened(withLayer(l))
     setLayer(l)
   }, [])
+  // A folder that was dropped, or chosen in Add, which makes room for it.
+  const [folder, setFolder] = useState<Dropped>()
+  const take = useCallback((what: Dropped) => {
+    closeMenu()
+    setLayer(null)
+    setFolder(what)
+  }, [])
   const actions = useMemo<WindowActions>(
     () => ({
       search: () => show('search'),
@@ -82,10 +91,11 @@ export function AppShell() {
         else if (projectId) show('add')
         else void navigate(servers ? { to: '.', hash: 'add' } : { to: '/new' })
       },
+      folder: () => chooseFolder(take),
       shortcuts: () => show('shortcuts'),
       recentlyDeleted: () => show('deleted'),
     }),
-    [show, navigate, projectId, servers],
+    [show, take, navigate, projectId, servers],
   )
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
   // What was open over a project does not wait for the next one.
@@ -150,7 +160,7 @@ export function AppShell() {
         <main ref={main} id="main" tabIndex={-1} className={cn('absolute inset-x-0 bottom-0 outline-none', map ? 'top-0' : 'top-14')}>
           <Outlet />
         </main>
-        <WindowDrop projectId={projectId} />
+        <WindowDrop projectId={projectId} onDrop={take} />
       </div>
       <Suspense fallback={layer === 'search' && coming}>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
@@ -159,6 +169,11 @@ export function AppShell() {
         // Its own, and new with it: neither Search nor the way to a project waits for it.
         <Suspense fallback={layer === 'add' && coming}>
           <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />
+        </Suspense>
+      )}
+      {folder && (
+        <Suspense fallback={coming}>
+          <DropFolder given={folder} projectId={projectId} environmentId={environmentId} />
         </Suspense>
       )}
       <ShortcutsDialog {...bind('shortcuts')} />

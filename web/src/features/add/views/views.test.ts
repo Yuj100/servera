@@ -40,6 +40,7 @@ function world(more: Partial<World> = {}): World {
     pick: vi.fn(),
     begin: vi.fn(),
     peek: nothing,
+    folder: nothing,
     chooseFile: nothing,
     importCompose: vi.fn(),
     openCompose: vi.fn(),
@@ -63,7 +64,7 @@ const press = (v: View, name: string) => v.items.find((i) => i.name === name)!.a
 
 describe('what is typed', () => {
   it('begins with the ways to start', () => {
-    expect(rows(startView('', world()))).toHaveLength(11)
+    expect(rows(startView('', world()))).toHaveLength(12)
     expect(rows(startView('', world())).at(-2)).toBe('Empty Project')
     expect(rows(startView('', world({ home: false }))).at(-2)).toBe('Empty Service')
   })

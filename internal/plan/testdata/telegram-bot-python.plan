@@ -1,0 +1,6 @@
+app: telegram-bot-python (Python)
+
+app telegram-bot-python: Python, railpack in .
+  no address
+
+BOT_TOKEN: asked

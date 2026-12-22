@@ -1,0 +1,4 @@
+production:
+  primary:
+    adapter: sqlite3
+    database: storage/production.sqlite3

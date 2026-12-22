@@ -1,0 +1,13 @@
+{
+  "name": "tickets",
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build"
+  },
+  "dependencies": {
+    "@angular/core": "21.0.3"
+  },
+  "devDependencies": {
+    "@angular/cli": "21.0.2"
+  }
+}

@@ -1,0 +1,5 @@
+static: one-page (Website)
+
+app one-page: Website, static in .
+  pages in: .
+  front page: resume.html

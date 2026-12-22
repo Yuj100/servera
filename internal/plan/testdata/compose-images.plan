@@ -1,0 +1,9 @@
+compose: compose-images (Image with MySQL)
+
+app blog: Image, ghost:6 in .
+  port: 2368
+  volume: /var/lib/ghost/content
+
+database MySQL for blog
+BLOG_URL: address blog {url}
+DB_PASSWORD: secret hex:16

@@ -1,0 +1,6 @@
+fastapi==0.123.9
+uvicorn==0.38.0
+pydantic-settings==2.12.0
+sqlalchemy==2.0.44
+asyncpg==0.31.0
+greenlet==3.3.0

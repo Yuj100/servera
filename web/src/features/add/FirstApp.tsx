@@ -12,7 +12,7 @@ export function FirstApp({ workspace }: { workspace?: string }) {
     <div className={cn('mx-auto max-w-[640px] animate-rise', !mayAdd && 'pt-[24vh]')}>
       <h2 className="mb-8 text-center text-display leading-tight font-semibold tracking-[-0.025em] text-balance max-sm:text-heading">{workspace ? `Nothing in ${workspace} yet` : mayAdd ? 'Put your first app online' : 'No projects yet'}</h2>
       {mayAdd && (
-        <Suspense fallback={<div className="pane h-[556px] rounded-dialog" />}>
+        <Suspense fallback={<div className="pane h-[600px] rounded-dialog" />}>
           <Add page className="pane rounded-dialog" />
         </Suspense>
       )}

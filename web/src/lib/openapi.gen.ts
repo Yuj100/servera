@@ -1496,6 +1496,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project or a service, or when the same person dropped the folder before, update says which services a new version would go to. */
+        post: operations["createPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{planID}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Make everything the plan names (project, services, databases, variables) and deploy it, or make nothing. While a value that only a person knows is missing the answer is 422 with the code missing and the list of what is missing. Applying a plan again answers what the first time made. */
+        post: operations["applyPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -4353,9 +4387,60 @@ export interface components {
             code?: string;
             error: string;
         };
+        AppliedPlan: {
+            deployments: components["schemas"]["Deployment"][];
+            environment: components["schemas"]["Environment"];
+            project: components["schemas"]["Project"];
+            /** @description What was made or got a new version: apps in the plan's order, then databases. */
+            services: components["schemas"]["Service"][];
+            /** @description Whether services that were there got a new version. */
+            updated: boolean;
+        };
         ApplyDomainCloudflareRequest: {
             /** @description The hash returned by the Cloudflare plan. */
             hash: string;
+        };
+        ApplyPlanRequest: {
+            /** @description Values by variable. An answer is used whatever the plan would have filled in; a database whose variables are all answered is not made. */
+            answers?: {
+                [key: string]: string;
+            };
+            /** @description By kind: the service id of a database of the project to use instead of a new one. */
+            databases?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uuid
+             * @description The environment it is deployed in; production when it is left out.
+             */
+            environmentId?: string;
+            /** @description What the deployments of the folder say about themselves. */
+            message?: string;
+            /**
+             * Format: uuid
+             * @description The server everything runs on; Servera picks one when it is left out.
+             */
+            nodeId?: string;
+            /** @description The new project's name; the folder's when it is left out. */
+            project?: string;
+            /**
+             * Format: uuid
+             * @description The project to add to. Without it a new one is made.
+             */
+            projectId?: string;
+            /** @description Start commands by app, for an app with askStart. */
+            start?: {
+                [key: string]: string;
+            };
+            /** @description Deploy a new version of the services in the plan's update, where they are. Their settings and values stay; what is new is added. */
+            update?: boolean;
+            /** @description Variables that stay empty on purpose, by name. */
+            without?: string[];
+            /**
+             * Format: uuid
+             * @description The new project's workspace. Defaults to the person's first.
+             */
+            workspaceId?: string;
         };
         Approval: {
             /** @description What the caller says it is, or its token's name. */
@@ -5156,6 +5241,14 @@ export interface components {
             name: string;
             noPublicAddress?: boolean;
         };
+        CreatePlanRequest: {
+            /** @description The repository's default branch when it is left out. */
+            branch?: string;
+            /** @description Only this folder of the repository. */
+            path?: string;
+            /** @description Instead of an archive: a GitHub owner/name, or a repository's https URL. */
+            repository?: string;
+        };
         CreateProjectRequest: {
             description?: string;
             name: string;
@@ -5625,6 +5718,8 @@ export interface components {
             bundle?: string;
             commit?: string;
             digest?: string;
+            /** @description The folder it is a version of, when Servera worked out how to run it. */
+            folder?: components["schemas"]["FolderSource"];
             image?: string;
             message?: string;
             /** @description The older deployment this one puts back. */
@@ -5915,6 +6010,19 @@ export interface components {
             /** @enum {string} */
             place?: "indexes" | "slow-log" | "scale" | "storage" | "database";
             title: string;
+        };
+        FolderSource: {
+            /**
+             * Format: uuid
+             * @description Who sent it.
+             */
+            by: string;
+            /** @description The hash of its Compose file. */
+            compose?: string;
+            name: string;
+            stack?: string;
+            /** @description The variables it goes without on purpose: they are not asked for again. */
+            without?: string[];
         };
         FormDataSamlACSRequest: {
             RelayState: string;
@@ -7158,6 +7266,143 @@ export interface components {
             name?: string;
             /** Format: date-time */
             targetTime: string;
+        };
+        Plan: {
+            apps: components["schemas"]["PlanApp"][];
+            /** Format: int64 */
+            bytes: number;
+            /** @description The Compose file the plan follows. */
+            compose?: string;
+            databases: components["schemas"]["PlanDatabase"][];
+            files: number;
+            /**
+             * @description unclear: nothing in it says how to run it; problem says what is wrong.
+             * @enum {string}
+             */
+            kind: "app" | "apps" | "static" | "compose" | "unclear";
+            /** @description What stayed behind, and why. */
+            left: components["schemas"]["PlanLeft"][];
+            name: string;
+            /** @description What will not work, or be lost, unless the person does something. */
+            notes: string[];
+            /** @description For unclear: what is wrong and what to do. */
+            problem?: string;
+            /** @description What it becomes, in a few words: Next.js with Postgres. */
+            summary: string;
+            variables: components["schemas"]["PlanVariable"][];
+        };
+        PlanApp: {
+            /** @description It answers requests: it gets an address. A worker or a bot does not. */
+            answers: boolean;
+            /** @description Nothing in it says how it starts: a start command is asked for. */
+            askStart?: boolean;
+            buildCommand?: string;
+            /**
+             * @description Empty for an image of a Compose file.
+             * @enum {string}
+             */
+            builder?: "railpack" | "dockerfile" | "static" | "";
+            /** @description Where it is in the folder; empty is the folder itself. */
+            dir: string;
+            dockerfile?: string;
+            /** @description Variables that make it build or start right. */
+            env?: {
+                [key: string]: string;
+            };
+            /** @description The image, for a service of a Compose file that is not built. */
+            image?: string;
+            name: string;
+            /** @description The only page of a website, when it is not called index.html: it is served as the front page. */
+            page?: string;
+            /** @description The port it listens on when it does not read PORT. */
+            port?: number;
+            preDeployCommand?: string;
+            /** @description The directory it is built in: the folder itself for an app of a workspace. */
+            rootDir?: string;
+            /** @description What it is written with: Next.js, Django, Dockerfile. */
+            stack: string;
+            startCommand?: string;
+            staticDir?: string;
+            /** @description Where it keeps files that must stay. */
+            volume?: string;
+        };
+        PlanChoice: {
+            kind: string;
+            name: string;
+            /** Format: uuid */
+            serviceId: string;
+        };
+        PlanDatabase: {
+            apps: string[];
+            /** @description The folder's .env already names one on another server. */
+            elsewhere?: boolean;
+            /**
+             * @description The template it is made from.
+             * @enum {string}
+             */
+            kind: "postgres" | "mysql" | "mariadb" | "valkey" | "mongo";
+            name: string;
+            version?: string;
+        };
+        PlanLeft: {
+            /** @description How many files, for a folder. */
+            files?: number;
+            path: string;
+            /** @enum {string} */
+            why: "secret" | "installed" | "built" | "history" | "ignored" | "link" | "name";
+        };
+        PlanResponse: {
+            /** @description Whether an app is reachable from outside once it answers. False on an installation without a domain. */
+            address: boolean;
+            /** @description Databases the project already has, of the kinds the plan needs. */
+            databases: components["schemas"]["PlanChoice"][];
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            plan: components["schemas"]["Plan"];
+            /** @description The project already has these apps from an earlier folder: with update set, apply deploys a new version of them. */
+            update?: components["schemas"]["PlanUpdate"];
+        };
+        PlanUpdate: {
+            /** @description The address of what the new version replaces. */
+            address?: string;
+            /** @description The variables that are new since, and only a person knows. The others keep the values they have. */
+            ask: string[];
+            environment: string;
+            /** Format: uuid */
+            environmentId: string;
+            project: string;
+            /** Format: uuid */
+            projectId: string;
+            /** @description The service of each app that is already there, by the app's name in the plan. */
+            services: {
+                [key: string]: string;
+            };
+        };
+        PlanVariable: {
+            /** @description The apps that read it, by their names in the plan. */
+            apps: string[];
+            /** @description The file that names it. */
+            file?: string;
+            /**
+             * @description Where its value comes from: person is the only one that is asked for.
+             * @enum {string}
+             */
+            from: "person" | "database" | "address" | "secret" | "folder" | "production";
+            /** @description What the folder says about it. */
+            hint?: string;
+            name: string;
+            /** @description For database and address: which database or app. For a secret: the database on another server that was written with it. */
+            of?: string;
+            /** @description The app starts without it: it is not asked for, and may be answered. */
+            optional?: boolean;
+            /** @description The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. A secret that names a database is what that one was written with: send it only when that database is kept. */
+            own?: boolean;
+            /** @description Its name says that it is not to be shown. */
+            secret?: boolean;
+            /** @description The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes. */
+            value?: string;
         };
         PlatformAlert: {
             key: string;
@@ -11901,6 +12146,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenAPISpec"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createPlan: {
+        parameters: {
+            query?: {
+                /** @description The folder's name. */
+                name?: string;
+                /** @description The project it is meant for; without one, a new project. */
+                project?: null | string;
+                /** @description An environment of the project; production when it is left out. */
+                environment?: null | string;
+                /** @description A service the folder is a new version of. What else is in the folder is left alone. */
+                service?: null | string;
+                /** @description For a new project. Defaults to the person's first workspace. */
+                workspace?: null | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+                "application/json": components["schemas"]["CreatePlanRequest"];
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResponse"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedPlan"];
                 };
             };
             default: {

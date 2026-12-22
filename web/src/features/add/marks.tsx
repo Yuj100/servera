@@ -1,4 +1,4 @@
-import { Archive, Bot, Braces, Clock, Container, Database, FileCode2, GitBranch, LayoutGrid, SquareDashed, type LucideIcon } from 'lucide-react'
+import { Archive, Bot, Braces, Clock, Container, Database, FileCode2, Folder, GitBranch, LayoutGrid, SquareDashed, type LucideIcon } from 'lucide-react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { SourceLogo } from '@/components/SourceLogo'
 import { RailwayMark } from '@/components/SourceMarks'
@@ -10,6 +10,7 @@ import type { Choice } from './choices'
 
 const GLYPHS: Record<Exclude<Choice, 'railway'>, LucideIcon> = {
   git: GitBranch,
+  folder: Folder,
   database: Database,
   template: LayoutGrid,
   image: Container,

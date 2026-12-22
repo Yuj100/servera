@@ -1,0 +1,5 @@
+app: dockerfile (Dockerfile)
+
+app dockerfile: Dockerfile, dockerfile in .
+  Dockerfile: Dockerfile
+  port: 9000

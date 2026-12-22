@@ -1,0 +1,6 @@
+app: django-start (Django)
+
+app django-start: Django, railpack in .
+  start: python manage.py migrate --noinput && gunicorn --bind 0.0.0.0:${PORT:-8000} mysite.wsgi:application
+note: settings.py lets nobody in: ALLOWED_HOSTS is empty. Add the address of the app, or ['*'].
+note: settings.py keeps the data in a file beside the app: every deployment starts with an empty one. Read the database from DATABASE_URL.

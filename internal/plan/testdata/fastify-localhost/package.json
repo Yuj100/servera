@@ -1,0 +1,12 @@
+{
+  "name": "rates",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "fastify": "5.6.2",
+    "ioredis": "5.8.2",
+    "tsx": "4.21.0"
+  }
+}

@@ -1,0 +1,4 @@
+app: remix-classic (Remix)
+
+app remix-classic: Remix, railpack in .
+  start: npx remix-serve ./build/server/index.js

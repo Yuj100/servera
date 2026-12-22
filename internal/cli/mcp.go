@@ -134,7 +134,8 @@ func NewMCPServer() *mcp.Server {
 			"If it is refused, stop: do not look for another way to the same end. " +
 			"When the person wants something to run on a particular machine (their Mac, a home server, one that costs nothing), " +
 			"pass its name as `server` to create-service, deploy-template or deploy-directory (list-nodes shows the servers): " +
-			"it then runs there from the start, never on another server first.",
+			"it then runs there from the start, never on another server first. " +
+			"To put a directory online that is not linked yet, call deploy-directory with new: it makes the apps, databases, secrets and addresses it needs.",
 	})
 
 	// ---- account & projects ----
@@ -500,50 +501,7 @@ func NewMCPServer() *mcp.Server {
 		return waitDeployment(ctx, tg.client, d.ID, toolWait)
 	})
 
-	type deployDirIn struct {
-		serviceIn
-		Path    string `json:"path,omitempty" jsonschema:"Directory to upload (default: the working directory). Git-ignored files are skipped."`
-		Message string `json:"message,omitempty"`
-		Wait    bool   `json:"wait,omitempty" jsonschema:"Wait for the end of a long build too, up to 20 minutes"`
-		Server  string `json:"server,omitempty" jsonschema:"For a service never deployed yet: the server to run it on, by name or ID (list-nodes); a running service moves with move-service"`
-	}
-	tool(s, "deploy-directory", "Upload a local directory and deploy it (like `servera up`). "+heldToolNote, func(ctx context.Context, in deployDirIn) (any, error) {
-		tg, err := resolve(ctx, in.flags(), true)
-		if err != nil {
-			return nil, err
-		}
-		if in.Server != "" {
-			id, err := resolveServer(ctx, tg.client, in.Server)
-			if err != nil {
-				return nil, err
-			}
-			if d := tg.service.Deployment; d != nil {
-				if d.NodeID != id {
-					return nil, fmt.Errorf("%s has run already: move it to %s with move-service, then deploy", tg.service.Service.Name, in.Server)
-				}
-			} else if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/move"+tg.envQ(),
-				map[string]string{"nodeId": id}, nil); err != nil { // never deployed: it only takes the server
-				return nil, err
-			}
-		}
-		dir := in.Path
-		if dir == "" {
-			dir = "."
-		}
-		archive, _, err := packDirectory(dir, true)
-		if err != nil {
-			return nil, err
-		}
-		d, err := uploadArchive(ctx, tg, archive, in.Message)
-		if err != nil {
-			return nil, err
-		}
-		limit := toolWait
-		if in.Wait {
-			limit = waitLimit
-		}
-		return waitDeployment(ctx, tg.client, d.ID, limit)
-	})
+	tool(s, "deploy-directory", deployDirAbout, deployDirectory)
 
 	type listDepsIn struct {
 		serviceIn

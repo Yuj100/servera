@@ -1,0 +1,30 @@
+app: laravel (Laravel with MySQL)
+
+app laravel: Laravel, railpack in .
+
+database MySQL for laravel
+MAIL_HOST: optional "127.0.0.1"
+MAIL_USERNAME: optional
+MAIL_PASSWORD: optional
+MAIL_FROM_ADDRESS: optional "hello@example.com"
+AWS_ACCESS_KEY_ID: optional
+AWS_SECRET_ACCESS_KEY: optional
+AWS_BUCKET: optional
+APP_NAME: folder Laravel
+APP_ENV: production production
+APP_KEY: secret base64::32
+APP_DEBUG: production false
+APP_URL: address laravel {url}
+LOG_CHANNEL: folder stack
+DB_CONNECTION: folder mysql
+DB_HOST: database MySQL {MYSQLHOST}
+DB_PORT: database MySQL {MYSQLPORT}
+DB_DATABASE: database MySQL {MYSQLDATABASE}
+DB_USERNAME: database MySQL {MYSQLUSER}
+DB_PASSWORD: database MySQL {MYSQLPASSWORD}
+SESSION_DRIVER: folder database
+MAIL_MAILER: folder log
+MAIL_PORT: folder 2525
+MAIL_FROM_NAME: folder Laravel
+AWS_DEFAULT_REGION: folder us-east-1
+VITE_APP_NAME: folder Laravel

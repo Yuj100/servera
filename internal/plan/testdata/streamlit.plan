@@ -1,0 +1,6 @@
+app: streamlit (Streamlit)
+
+app streamlit: Streamlit, railpack in .
+  start: streamlit run dashboard.py --server.port ${PORT:-8501} --server.address 0.0.0.0 --server.headless true
+
+OPENAI_API_KEY: asked

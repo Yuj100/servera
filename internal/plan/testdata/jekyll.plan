@@ -1,0 +1,2 @@
+unclear: jekyll
+  This is the source of a website that another program makes. Build it, and drop the folder with its index.html (often public or _site).

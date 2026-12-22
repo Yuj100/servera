@@ -1,0 +1,13 @@
+app: nextjs-prisma (Next.js with Postgres)
+
+app nextjs-prisma: Next.js, railpack in .
+  build: npx prisma generate && npm run build
+  before: npx prisma migrate deploy
+
+database Postgres for nextjs-prisma
+STRIPE_SECRET_KEY: asked "from the Stripe dashboard"
+SENTRY_DSN: optional
+DATABASE_URL: database Postgres {DATABASE_URL}
+NEXT_PUBLIC_APP_URL: address nextjs-prisma {url}
+SESSION_SECRET: secret base64:32
+SHOP_NAME: folder Corner shop

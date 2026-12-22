@@ -1,0 +1,4 @@
+app: docusaurus (Docusaurus)
+
+app docusaurus: Docusaurus, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: build

@@ -23,6 +23,7 @@ export function startView(text: string, w: World): View {
 function choiceItem(key: Choice, w: World): Item {
   const start: Record<Choice, () => unknown> = {
     git: () => w.go({ at: 'git', use: { for: 'app' } }),
+    folder: w.folder,
     database: () => w.go({ at: 'database' }),
     template: () => w.go({ at: 'template' }),
     image: () => w.go({ at: 'image' }),

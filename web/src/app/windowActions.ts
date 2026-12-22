@@ -6,10 +6,12 @@ export interface WindowActions {
   search: () => void
   /** Add (⇧⌘K): into the open project, or a new project. */
   add: () => void
+  /** Asks for a folder of this computer, and puts it online where one stands. */
+  folder: () => void
   shortcuts: () => void
   recentlyDeleted: () => void
 }
 
 const nothing = () => {}
-export const WindowActionsContext = createContext<WindowActions>({ search: nothing, add: nothing, shortcuts: nothing, recentlyDeleted: nothing })
+export const WindowActionsContext = createContext<WindowActions>({ search: nothing, add: nothing, folder: nothing, shortcuts: nothing, recentlyDeleted: nothing })
 export const useWindowActions = () => useContext(WindowActionsContext)

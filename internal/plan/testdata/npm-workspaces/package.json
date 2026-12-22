@@ -1,0 +1,11 @@
+{
+  "name": "desk",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces"
+  }
+}

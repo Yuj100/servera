@@ -1,0 +1,7 @@
+app: nuxt (Nuxt)
+
+app nuxt: Nuxt, railpack in .
+
+NUXT_PLANT_KEY: asked "https://plants.example/account"
+NUXT_SESSION_PASSWORD: secret hex:32
+NUXT_PUBLIC_SITE_URL: address nuxt {url}

@@ -1,0 +1,4 @@
+app: gatsby (Gatsby)
+
+app gatsby: Gatsby, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: public

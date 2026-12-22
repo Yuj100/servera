@@ -1,0 +1,9 @@
+apps: dockerfiles-two (api and site)
+
+app api: Dockerfile, dockerfile in api
+  Dockerfile: Dockerfile
+  port: 8000
+
+app site: Dockerfile, dockerfile in site
+  Dockerfile: Dockerfile
+  port: 80

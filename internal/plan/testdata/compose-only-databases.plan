@@ -1,0 +1,9 @@
+app: compose-only-databases (Node.js with Postgres)
+
+app compose-only-databases: Node.js, railpack in .
+
+database Postgres for compose-only-databases
+DB_HOST: database Postgres {PGHOST}
+DB_USER: database Postgres {PGUSER}
+DB_PASSWORD: database Postgres {PGPASSWORD}
+DB_NAME: database Postgres {PGDATABASE}

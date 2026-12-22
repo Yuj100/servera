@@ -4,6 +4,7 @@
  */
 export const CHOICES = [
   { key: 'git', name: 'Git Repository', words: 'github gitlab gitea forgejo codeberg repo source code push branch app website static dockerfile nextjs next js react vue svelte astro remix nuxt express django flask fastapi rails laravel spring java rust' },
+  { key: 'folder', name: 'Folder', words: 'directory upload zip archive drop drag local computer files website static html project' },
   { key: 'database', name: 'Database', words: 'db data store' },
   { key: 'template', name: 'Template', words: 'apps catalogue ready made one click self hosted stack' },
   { key: 'image', name: 'Container Image', words: 'docker registry hub ghcr' },

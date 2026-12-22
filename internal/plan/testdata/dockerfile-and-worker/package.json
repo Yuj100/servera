@@ -1,0 +1,7 @@
+{
+  "name": "mailer",
+  "private": true,
+  "dependencies": {
+    "bullmq": "5.65.0"
+  }
+}

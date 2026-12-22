@@ -1,0 +1,12 @@
+{
+  "name": "chat",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"vite\" \"npm run dev --prefix server\"",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "7.2.6",
+    "concurrently": "9.2.1"
+  }
+}

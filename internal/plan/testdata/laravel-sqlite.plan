@@ -1,0 +1,9 @@
+app: laravel-sqlite (Laravel)
+
+app laravel-sqlite: Laravel, railpack in .
+  volume: /data
+
+APP_KEY: secret base64::32
+APP_URL: address laravel-sqlite {url}
+DB_CONNECTION: folder sqlite
+DB_DATABASE: folder /data/database.sqlite

@@ -150,6 +150,7 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 			if d.ServiceID == sv.ID {
 				if _, ok := m["SERVERA_PUBLIC_DOMAIN"]; !ok {
 					m["SERVERA_PUBLIC_DOMAIN"] = d.Hostname
+					m["SERVERA_PUBLIC_URL"] = s.openURL(d.Hostname)
 				}
 			}
 		}

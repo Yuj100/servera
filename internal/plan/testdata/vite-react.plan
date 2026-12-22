@@ -1,0 +1,4 @@
+app: vite-react (Vite)
+
+app vite-react: Vite, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: dist

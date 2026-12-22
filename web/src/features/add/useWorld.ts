@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
+import { useWindowActions } from '@/app/windowActions'
 import { COMPOSE_HANDOFF } from '@/features/compose/composeText'
 import { answers } from '@/features/compose/values'
 import { api, errorMessage, isApiError } from '@/lib/api'
@@ -54,6 +55,7 @@ export function useWorld({
 }): World {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const { folder } = useWindowActions()
   const project = useProject(place?.projectId ?? '')
   const { current, workspaces } = useWorkspace()
   const workspace = place ? workspaces.find((w) => w.id === project.data?.project.workspaceId) : current
@@ -157,6 +159,7 @@ export function useWorld({
     pick,
     peek: (repo) => void qc.prefetchQuery(tree(repo)),
     begin,
+    folder,
     chooseFile,
     openCompose,
     importCompose: async (given) => {

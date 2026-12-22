@@ -54,6 +54,8 @@ export interface World {
   peek: (repo: FoundRepo) => void
   /** What is done with a repository once it is known which app of it is meant. */
   begin: (code: Code, use: Use) => unknown
+  /** Asks for a folder of this computer. */
+  folder: () => void
   chooseFile: () => void
   importCompose: (file: ComposeFile) => Promise<unknown>
   /** The Compose file on a page of its own, where every setting can be changed first. */

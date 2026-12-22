@@ -1,0 +1,10 @@
+services:
+  web:
+    build: ./web
+    ports: ["8080:8080"]
+    environment:
+      REDIS_URL: redis://cache:6379
+      GREETING: ${GREETING:-Hello}
+    depends_on: [cache]
+  cache:
+    image: redis:8-alpine

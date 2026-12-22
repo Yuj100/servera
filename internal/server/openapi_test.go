@@ -20,6 +20,7 @@ import (
 	"github.com/swaggest/openapi-go/openapi31"
 
 	"github.com/servera-build/servera/internal/compose"
+	"github.com/servera-build/servera/internal/plan"
 )
 
 // openAPIFile is the committed document: TestOpenAPI fails when it differs from declaredRoutes,
@@ -135,6 +136,10 @@ func openAPIDocument() ([]byte, error) {
 			// Compose has its own Service, Variable and Volume types.
 			if t.PkgPath() == reflect.TypeOf(compose.Plan{}).PkgPath() {
 				return "Compose" + t.Name()
+			}
+			// So does the planner: App, Database, Left, Variable, and Plan itself.
+			if t.PkgPath() == reflect.TypeOf(plan.Plan{}).PkgPath() && t.Name() != "Plan" {
+				return "Plan" + t.Name()
 			}
 			first, size := utf8.DecodeRuneInString(t.Name())
 			return string(unicode.ToUpper(first)) + t.Name()[size:]

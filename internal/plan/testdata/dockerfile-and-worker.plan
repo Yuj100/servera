@@ -1,0 +1,13 @@
+apps: dockerfile-and-worker (web and worker with Redis)
+
+app web: Dockerfile, dockerfile in .
+  Dockerfile: Dockerfile
+  port: 3000
+
+app worker: Dockerfile, dockerfile in .
+  Dockerfile: Dockerfile.worker
+  no address
+
+database Redis for web, worker
+MAIL_FROM: optional for web, worker
+REDIS_URL: database Redis {REDIS_URL} for web, worker

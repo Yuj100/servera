@@ -1,0 +1,6 @@
+app: vue-cli (Vue)
+
+app vue-cli: Vue, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: dist
+
+VUE_APP_API: asked "http://localhost:9090/v1"

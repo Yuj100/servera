@@ -1,0 +1,8 @@
+app: prisma-sqlite (Express)
+
+app prisma-sqlite: Express, railpack in .
+  build: npx prisma generate
+  start: npx prisma db push && npm run start
+  volume: /data
+
+DATABASE_URL: folder file:/data/dev.db

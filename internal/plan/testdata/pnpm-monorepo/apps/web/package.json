@@ -1,0 +1,12 @@
+{
+  "name": "@studio/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@studio/words": "workspace:*"
+  }
+}

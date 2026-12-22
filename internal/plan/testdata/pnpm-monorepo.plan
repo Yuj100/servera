@@ -1,0 +1,15 @@
+apps: pnpm-monorepo (api (Node.js) and web (Node.js))
+
+app api: Node.js, railpack in apps/api
+  built in: .
+  build: pnpm --filter @studio/words run build
+  start: cd apps/api && pnpm run start
+
+app web: Node.js, railpack in apps/web
+  built in: .
+  build: pnpm --filter @studio/words run build
+  start: cd apps/web && pnpm run start
+
+POSTMARK_TOKEN: asked for api, web
+API_SECRET: secret hex:32 for api
+API_URL: address api {private} for web

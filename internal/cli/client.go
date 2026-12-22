@@ -103,6 +103,18 @@ func (c *Config) LinkFor(dir string) (Link, string, bool) {
 	}
 }
 
+// linkOf is the link of the directory a command is about, else that of the one it is called in.
+func (c *Config) linkOf(dir string) (Link, bool) {
+	if dir != "" {
+		if l, _, ok := c.LinkFor(dir); ok {
+			return l, true
+		}
+	}
+	wd, _ := os.Getwd()
+	l, _, ok := c.LinkFor(wd)
+	return l, ok
+}
+
 // ---- API client ---------------------------------------------------------------------------
 
 type Client struct {
@@ -342,6 +354,7 @@ type Service struct {
 
 type Deployment struct {
 	ID           string `json:"id"`
+	ServiceID    string `json:"serviceId"`
 	Status       string `json:"status"`
 	StatusDetail string `json:"statusDetail"`
 	Trigger      string `json:"trigger"`
@@ -355,6 +368,10 @@ type Deployment struct {
 		Message string `json:"message"`
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
+		// Folder is there when Servera planned the folder it is a version of (ADR 0106).
+		Folder *struct {
+			Name string `json:"name"`
+		} `json:"folder"`
 	} `json:"source"`
 	Config *struct {
 		Source struct {
@@ -429,6 +446,12 @@ type CanvasService struct {
 		State    string `json:"state"`
 		Restarts int    `json:"restarts"`
 	} `json:"replicas"`
+}
+
+// ofFolder reports whether the service runs a folder that Servera planned (ADR 0106): its next
+// version is planned too, by the same rules.
+func (s *CanvasService) ofFolder() bool {
+	return s.Service.Kind == "app" && s.Config.Source.Type == "" && s.Deployment != nil && s.Deployment.Source.Folder != nil
 }
 
 type LogLine struct {

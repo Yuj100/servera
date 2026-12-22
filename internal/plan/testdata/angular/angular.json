@@ -1,0 +1,11 @@
+{
+  "projects": {
+    "tickets": {
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+apps: vite-with-server (web (Vite) and server (Socket.IO))
+
+app web: Vite, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: dist
+
+app server: Socket.IO, railpack in server

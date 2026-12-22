@@ -1,0 +1,4 @@
+static: html-folder (Website)
+
+app html-folder: Website, static in .
+  pages in: public

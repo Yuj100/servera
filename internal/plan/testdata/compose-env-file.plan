@@ -1,0 +1,9 @@
+compose: compose-env-file (Dockerfile with Postgres)
+
+app web: Dockerfile, dockerfile in .
+  Dockerfile: Dockerfile
+  port: 3000
+
+database Postgres for web
+MAILGUN_API_KEY: asked (has one in .env)
+DATABASE_URL: database Postgres {DATABASE_URL}

@@ -1,0 +1,8 @@
+compose: compose (Dockerfile with Redis)
+
+app web: Dockerfile, dockerfile in web
+  Dockerfile: Dockerfile
+  port: 8080
+
+database Redis for web
+GREETING: folder Hello

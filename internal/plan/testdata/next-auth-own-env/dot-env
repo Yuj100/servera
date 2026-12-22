@@ -1,0 +1,6 @@
+DATABASE_URL=postgres://club:a-password@ep-cool-name.eu-central-1.aws.neon.tech/club?sslmode=require
+AUTH_GITHUB_ID=Iv1.0123456789
+AUTH_GITHUB_SECRET=0123456789abcdef
+FEATURE_CHAT=
+PAGE_SIZE=25
+AUTH_SECRET=0123456789abcdef0123

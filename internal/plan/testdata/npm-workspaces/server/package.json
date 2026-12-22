@@ -1,0 +1,12 @@
+{
+  "name": "server",
+  "private": true,
+  "scripts": {
+    "dev": "node index.js",
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "5.1.0",
+    "cors": "2.8.5"
+  }
+}

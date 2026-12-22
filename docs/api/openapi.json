@@ -4055,6 +4055,170 @@
         "x-servera-access": "public"
       }
     },
+    "/plans": {
+      "post": {
+        "description": "Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; of a .env only the names of its variables are used. With a project or a service, or when the same person dropped the folder before, update says which services a new version would go to.",
+        "operationId": "createPlan",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "The folder's name.",
+            "schema": {
+              "description": "The folder's name.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project it is meant for; without one, a new project.",
+            "schema": {
+              "description": "The project it is meant for; without one, a new project.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "description": "An environment of the project; production when it is left out.",
+            "schema": {
+              "description": "An environment of the project; production when it is left out.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "description": "A service the folder is a new version of. What else is in the folder is left alone.",
+            "schema": {
+              "description": "A service the folder is a new version of. What else is in the folder is left alone.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "description": "For a new project. Defaults to the person's first workspace.",
+            "schema": {
+              "description": "For a new project. Defaults to the person's first workspace.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanRequest"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
+    "/plans/{planID}/apply": {
+      "post": {
+        "description": "Make everything the plan names (project, services, databases, variables) and deploy it, or make nothing. While a value that only a person knows is missing the answer is 422 with the code missing and the list of what is missing. Applying a plan again answers what the first time made.",
+        "operationId": "applyPlan",
+        "parameters": [
+          {
+            "name": "planID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedPlan"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member"
+      }
+    },
     "/projects": {
       "get": {
         "description": "",
@@ -15689,6 +15853,41 @@
         ],
         "type": "object"
       },
+      "AppliedPlan": {
+        "properties": {
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/Deployment"
+            },
+            "type": "array"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Environment"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "services": {
+            "description": "What was made or got a new version: apps in the plan's order, then databases.",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "description": "Whether services that were there got a new version.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project",
+          "environment",
+          "services",
+          "deployments",
+          "updated"
+        ],
+        "type": "object"
+      },
       "ApplyDomainCloudflareRequest": {
         "properties": {
           "hash": {
@@ -15699,6 +15898,71 @@
         "required": [
           "hash"
         ],
+        "type": "object"
+      },
+      "ApplyPlanRequest": {
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values by variable. An answer is used whatever the plan would have filled in; a database whose variables are all answered is not made.",
+            "type": "object"
+          },
+          "databases": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "By kind: the service id of a database of the project to use instead of a new one.",
+            "type": "object"
+          },
+          "environmentId": {
+            "description": "The environment it is deployed in; production when it is left out.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "message": {
+            "description": "What the deployments of the folder say about themselves.",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "The server everything runs on; Servera picks one when it is left out.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "project": {
+            "description": "The new project's name; the folder's when it is left out.",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "The project to add to. Without it a new one is made.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "start": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Start commands by app, for an app with askStart.",
+            "type": "object"
+          },
+          "update": {
+            "description": "Deploy a new version of the services in the plan's update, where they are. Their settings and values stay; what is new is added.",
+            "type": "boolean"
+          },
+          "without": {
+            "description": "Variables that stay empty on purpose, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspaceId": {
+            "description": "The new project's workspace. Defaults to the person's first.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Approval": {
@@ -18226,6 +18490,23 @@
         ],
         "type": "object"
       },
+      "CreatePlanRequest": {
+        "properties": {
+          "branch": {
+            "description": "The repository's default branch when it is left out.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Only this folder of the repository.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "Instead of an archive: a GitHub owner/name, or a repository's https URL.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "properties": {
           "description": {
@@ -19797,6 +20078,10 @@
           "digest": {
             "type": "string"
           },
+          "folder": {
+            "$ref": "#/components/schemas/FolderSource",
+            "description": "The folder it is a version of, when Servera worked out how to run it."
+          },
           "image": {
             "type": "string"
           },
@@ -20886,6 +21171,37 @@
         "required": [
           "level",
           "title"
+        ],
+        "type": "object"
+      },
+      "FolderSource": {
+        "properties": {
+          "by": {
+            "description": "Who sent it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "compose": {
+            "description": "The hash of its Compose file.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          },
+          "without": {
+            "description": "The variables it goes without on purpose: they are not asked for again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "by"
         ],
         "type": "object"
       },
@@ -25269,6 +25585,399 @@
         },
         "required": [
           "targetTime"
+        ],
+        "type": "object"
+      },
+      "Plan": {
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanApp"
+            },
+            "type": "array"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "compose": {
+            "description": "The Compose file the plan follows.",
+            "type": "string"
+          },
+          "databases": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDatabase"
+            },
+            "type": "array"
+          },
+          "files": {
+            "type": "integer"
+          },
+          "kind": {
+            "description": "unclear: nothing in it says how to run it; problem says what is wrong.",
+            "enum": [
+              "app",
+              "apps",
+              "static",
+              "compose",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "left": {
+            "description": "What stayed behind, and why.",
+            "items": {
+              "$ref": "#/components/schemas/PlanLeft"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "What will not work, or be lost, unless the person does something.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "description": "For unclear: what is wrong and what to do.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "What it becomes, in a few words: Next.js with Postgres.",
+            "type": "string"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/PlanVariable"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "summary",
+          "apps",
+          "databases",
+          "variables",
+          "notes",
+          "left",
+          "files",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "PlanApp": {
+        "properties": {
+          "answers": {
+            "description": "It answers requests: it gets an address. A worker or a bot does not.",
+            "type": "boolean"
+          },
+          "askStart": {
+            "description": "Nothing in it says how it starts: a start command is asked for.",
+            "type": "boolean"
+          },
+          "buildCommand": {
+            "type": "string"
+          },
+          "builder": {
+            "description": "Empty for an image of a Compose file.",
+            "enum": [
+              "railpack",
+              "dockerfile",
+              "static",
+              ""
+            ],
+            "type": "string"
+          },
+          "dir": {
+            "description": "Where it is in the folder; empty is the folder itself.",
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Variables that make it build or start right.",
+            "type": "object"
+          },
+          "image": {
+            "description": "The image, for a service of a Compose file that is not built.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "description": "The only page of a website, when it is not called index.html: it is served as the front page.",
+            "type": "string"
+          },
+          "port": {
+            "description": "The port it listens on when it does not read PORT.",
+            "type": "integer"
+          },
+          "preDeployCommand": {
+            "type": "string"
+          },
+          "rootDir": {
+            "description": "The directory it is built in: the folder itself for an app of a workspace.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "What it is written with: Next.js, Django, Dockerfile.",
+            "type": "string"
+          },
+          "startCommand": {
+            "type": "string"
+          },
+          "staticDir": {
+            "type": "string"
+          },
+          "volume": {
+            "description": "Where it keeps files that must stay.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dir",
+          "stack",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "PlanChoice": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "serviceId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PlanDatabase": {
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "elsewhere": {
+            "description": "The folder's .env already names one on another server.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "The template it is made from.",
+            "enum": [
+              "postgres",
+              "mysql",
+              "mariadb",
+              "valkey",
+              "mongo"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "apps"
+        ],
+        "type": "object"
+      },
+      "PlanLeft": {
+        "properties": {
+          "files": {
+            "description": "How many files, for a folder.",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "why": {
+            "enum": [
+              "secret",
+              "installed",
+              "built",
+              "history",
+              "ignored",
+              "link",
+              "name"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "why"
+        ],
+        "type": "object"
+      },
+      "PlanResponse": {
+        "properties": {
+          "address": {
+            "description": "Whether an app is reachable from outside once it answers. False on an installation without a domain.",
+            "type": "boolean"
+          },
+          "databases": {
+            "description": "Databases the project already has, of the kinds the plan needs.",
+            "items": {
+              "$ref": "#/components/schemas/PlanChoice"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "update": {
+            "$ref": "#/components/schemas/PlanUpdate",
+            "description": "The project already has these apps from an earlier folder: with update set, apply deploys a new version of them."
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt",
+          "plan",
+          "databases",
+          "address"
+        ],
+        "type": "object"
+      },
+      "PlanUpdate": {
+        "properties": {
+          "address": {
+            "description": "The address of what the new version replaces.",
+            "type": "string"
+          },
+          "ask": {
+            "description": "The variables that are new since, and only a person knows. The others keep the values they have.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "services": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "description": "The service of each app that is already there, by the app's name in the plan.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "projectId",
+          "project",
+          "environmentId",
+          "environment",
+          "services",
+          "ask"
+        ],
+        "type": "object"
+      },
+      "PlanVariable": {
+        "properties": {
+          "apps": {
+            "description": "The apps that read it, by their names in the plan.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "description": "The file that names it.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Where its value comes from: person is the only one that is asked for.",
+            "enum": [
+              "person",
+              "database",
+              "address",
+              "secret",
+              "folder",
+              "production"
+            ],
+            "type": "string"
+          },
+          "hint": {
+            "description": "What the folder says about it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "of": {
+            "description": "For database and address: which database or app. For a secret: the database on another server that was written with it.",
+            "type": "string"
+          },
+          "optional": {
+            "description": "The app starts without it: it is not asked for, and may be answered.",
+            "type": "boolean"
+          },
+          "own": {
+            "description": "The folder's .env has a value for it, which stayed on the person's computer: send it with the answers. A secret that names a database is what that one was written with: send it only when that database is kept.",
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "Its name says that it is not to be shown.",
+            "type": "boolean"
+          },
+          "value": {
+            "description": "The value (folder, production), or how it is made: {DATABASE_URL} is the database's own variable, {url} and {host} are the app's address, {private} its address inside the project, base64:32 is 32 random bytes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "apps",
+          "from"
         ],
         "type": "object"
       },

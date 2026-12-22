@@ -1,0 +1,8 @@
+app: fastify-localhost (Fastify with Redis)
+
+app fastify-localhost: Fastify, railpack in .
+  port: 3000
+
+database Redis for fastify-localhost
+REDIS_URL: database Redis {REDIS_URL}/2
+note: server.ts listens on localhost, where only the app itself can reach it. Listen on 0.0.0.0.

@@ -1,0 +1,13 @@
+apps: npm-workspaces (client (Vite) and server (Express))
+
+app client: Vite, railpack in client
+  built in: .
+  build: npm run build --workspace=client
+  with RAILPACK_SPA_OUTPUT_DIR: client/dist
+
+app server: Express, railpack in server
+  built in: .
+  start: cd server && npm run start
+
+VITE_API_URL: address server {url} for client
+CLIENT_URL: address client {url} for server

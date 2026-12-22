@@ -253,7 +253,7 @@ function Surface({ place, page = false, dialog = false, trip, onDone, onLeave, c
           />
         </span>
       </label>
-      <div className="h-[492px] max-h-(--room)">
+      <div className="h-[536px] max-h-(--room)">
         <div key={`${trail.length}-${frame.step.at}`} className={cn('flex h-full flex-col', way === 'in' && 'animate-closer', way === 'out' && 'animate-farther')}>
           {view.note && (
             <p role={view.note.bad ? 'alert' : 'status'} className={cn('shrink-0 pt-0.5 pr-5 pb-2.5 pl-[54px] text-body leading-relaxed', view.note.bad ? 'text-danger' : 'text-fg-muted')}>

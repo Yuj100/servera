@@ -1,0 +1,4 @@
+static: html-lone (Website)
+
+app html-lone: Website, static in .
+  pages in: .

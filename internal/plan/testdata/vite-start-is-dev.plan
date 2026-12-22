@@ -1,0 +1,4 @@
+app: vite-start-is-dev (Vite)
+
+app vite-start-is-dev: Vite, railpack in .
+  with RAILPACK_SPA_OUTPUT_DIR: build

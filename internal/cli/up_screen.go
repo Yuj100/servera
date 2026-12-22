@@ -89,6 +89,24 @@ func (p *process) at(i int, detail string) {
 	p.live.Refresh()
 }
 
+// state sets step i to how its deployment is, for steps that go on at the same time.
+func (p *process) state(i int, status string) {
+	p.mu.Lock()
+	s := &p.steps[i]
+	switch status {
+	case "active", "completed":
+		s.State, s.Detail = "done", ""
+	case "failed", "crashed", "cancelled", "removed":
+		s.State, s.Detail = "failed", ""
+	case "building", "deploying":
+		s.State, s.Detail = "now", status
+	default:
+		s.Detail = status
+	}
+	p.mu.Unlock()
+	p.live.Refresh()
+}
+
 // label renames step i (Building → Built) once it is done.
 func (p *process) label(i int, l string) {
 	p.mu.Lock()

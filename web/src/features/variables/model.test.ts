@@ -1,28 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ReferenceScope, References, Variable, VariableChange } from '@/lib/types'
-import {
-  asName,
-  asText,
-  counts,
-  editOf,
-  found,
-  fromText,
-  hushed,
-  inverse,
-  leftOut,
-  news,
-  onTop,
-  patched,
-  problems,
-  refusal,
-  renamed,
-  rowsOf,
-  said,
-  spoken,
-  toCopy,
-  veiled,
-  type VariableList,
-} from './model'
+import { asName, asText, counts, editOf, found, fromText, hushed, inverse, leftOut, news, onTop, patched, problems, refusal, renamed, rowsOf, said, sharedIn, spoken, toCopy, veiled, type VariableList } from './model'
 
 const variable = (key: string, value: string, sealed = false): Variable => ({ id: key, serviceId: null, environmentId: 'e', key, value, sealed, updatedAt: '' })
 
@@ -306,4 +284,11 @@ describe('a name and a value the server would refuse', () => {
     expect(refusal('A', 'x'.repeat(65537))).toMatch(/64 KB/)
     expect(refusal('A', 'ş'.repeat(40000))).toMatch(/64 KB/)
   })
+})
+
+test('what a service receives from its project', () => {
+  const variables = [variable('LOG_LEVEL', 'debug')]
+  const resolved = { LOG_LEVEL: 'debug', REGION: 'eu', API_URL: 'https://api', PORT: '8080' }
+  // One of its own wins over a shared one of the same name, and a sealed one is named without its value.
+  expect(sharedIn({ variables, resolved, sealed: ['STRIPE_KEY'], provided: ['PORT'] })).toEqual(['API_URL', 'REGION', 'STRIPE_KEY'])
 })

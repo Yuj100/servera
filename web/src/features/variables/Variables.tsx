@@ -297,7 +297,8 @@ export function Variables({
   const looking = find.trim() !== ''
   const listed = looking ? rows.filter((r) => found(r, find)) : rows
   const provided = list?.provided ?? []
-  const nothing = looking && listed.length === 0 && !provided.some((n) => named(n, find))
+  const shared = list?.shared?.filter((n) => !names.has(n)) ?? []
+  const nothing = looking && listed.length === 0 && ![...shared, ...provided].some((n) => named(n, find))
   const startAdding = () => setDraft({ name: nothing ? asName(find.trim()).toUpperCase() : '', value: '' })
   const listMenu = list && (
     <div ref={pageMenu} className="flex">
@@ -383,7 +384,7 @@ export function Variables({
               <span ref={adder}>Add Variable</span>
             </ActionRow>
           )}
-          {provided.length > 0 && <Provided names={provided} values={list.resolved} find={find.trim()} shown={shown} />}
+          <Provided shared={shared} names={provided} values={list.resolved} sealed={list.unreadable} find={find.trim()} shown={shown} />
         </Group>
       )}
 

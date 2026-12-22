@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Globe } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow } from '@/components/Pane'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -6,27 +6,40 @@ import { cn } from '@/lib/cn'
 import { isFact } from '@/lib/references'
 import { Line, NameText, valueButton, valueText } from './Line'
 import { named } from './model'
-import { Dots, Plain, Word } from './Value'
+import { Dots, Plain, Sealed, Word } from './Value'
 
-/** The variables Servera provides a service: one folded row, since nobody has to do anything with them. */
-export function Provided({ names, values, find, shown }: { names: string[]; values: Record<string, string>; find: string; shown: boolean }) {
+interface Props {
+  /** Those of the project, which are changed in its settings. */
+  shared: string[]
+  /** Those of Servera. */
+  names: string[]
+  values: Record<string, string>
+  /** Names whose value nobody may read. */
+  sealed: string[]
+  find: string
+  shown: boolean
+}
+
+/** What a service receives beside its own variables: one folded row, since nobody has to do anything with them here. */
+export function Provided({ shared, names, values, sealed, find, shown }: Props) {
   const [open, setOpen] = useState(false)
   // Looked for by name, the ones that match show without a press.
-  const listed = find ? names.filter((n) => named(n, find)) : names
-  if (listed.length === 0) return null
+  const match = (all: string[]) => (find ? all.filter((n) => named(n, find)) : all)
+  const [ours, theirs] = [match(shared), match(names)]
+  if (ours.length + theirs.length === 0) return null
   const unfolded = open || !!find
   return (
     <>
       <ActionRow icon={<ChevronRight aria-hidden className={cn('transition-[rotate]', unfolded && 'rotate-90')} />} onPress={() => setOpen(!unfolded)}>
         <span>
           <span className="sr-only">{unfolded ? 'Hide the ' : 'Show the '}</span>
-          {listed.length} from Servera
+          {[ours.length > 0 && `${ours.length} shared`, theirs.length > 0 && `${theirs.length} from Servera`].filter(Boolean).join(', ')}
         </span>
       </ActionRow>
       {unfolded && (
         <div role="list" className="divide-y divide-border animate-fade-in">
-          {listed.map((name) => (
-            <ProvidedRow key={name} name={name} value={values[name] ?? ''} shown={shown} />
+          {[...ours, ...theirs].map((name, i) => (
+            <ProvidedRow key={name} name={name} value={values[name] ?? ''} shown={shown} shared={i < ours.length} sealed={sealed.includes(name)} />
           ))}
         </div>
       )}
@@ -35,13 +48,22 @@ export function Provided({ names, values, find, shown }: { names: string[]; valu
 }
 
 /** Its name and value. A name or an address stands in the open; what lets someone in is behind dots. */
-function ProvidedRow({ name, value, shown }: { name: string; value: string; shown: boolean }) {
+function ProvidedRow({ name, value, shown, shared, sealed }: { name: string; value: string; shown: boolean; shared: boolean; sealed: boolean }) {
   const [seen, setSeen] = useState(false)
-  const secret = !isFact(name) && !shown && value !== ''
-  const written = value === '' ? <Word>Empty</Word> : <Plain followed>{value}</Plain>
+  const secret = (shared || !isFact(name)) && !shown && value !== ''
+  const written = sealed ? <Sealed /> : value === '' ? <Word>Empty</Word> : <Plain followed>{value}</Plain>
   return (
     <Line
-      name={<NameText quiet>{name}</NameText>}
+      name={
+        <span className="flex items-start gap-2">
+          <NameText quiet>{name}</NameText>
+          {shared && (
+            <span title="Shared by the project" className="flex h-9 items-center">
+              <Globe role="img" aria-label="Shared by the project" className="size-4 shrink-0 text-fg-muted" />
+            </span>
+          )}
+        </span>
+      }
       onPress={secret ? () => setSeen(!seen) : undefined}
       value={
         secret ? (

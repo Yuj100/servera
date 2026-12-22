@@ -12,10 +12,11 @@ import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { wholeReference } from '@/lib/references'
 import type { References, Variable, VariableChange } from '@/lib/types'
-import { Line, nameField, NameText, Note, valueButton, valueText } from './Line'
+import { Line, nameField, NameText, Note, OnHover, valueButton, valueText } from './Line'
 import { asName, leads, refusal, spoken, type Problem, type VariableList } from './model'
 import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
+import { useGone } from './useGone'
 import { Value } from './Value'
 import { ValueField } from './ValueField'
 
@@ -127,9 +128,9 @@ export function VariableRow({
       end={
         <>
           {copy !== '' && !cell && (
-            <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden">
+            <OnHover>
               <CopyButton value={copy} label="Copy Value" />
-            </span>
+            </OnHover>
           )}
           {busy ? <Spinner className="mr-1 size-3.5 animate-appear text-fg-subtle" label="Saving" /> : saved ? <Done>Saved</Done> : change && !cell ? <ChangeWord change={change} /> : null}
           <RowMenu v={v} copy={copy} onOpen={onOpen} onSeal={onSeal} onPutBack={onPutBack} asks={asks} onDelete={onDelete} />
@@ -299,6 +300,7 @@ function EditValue({
     if (v.sealed ? value === '' : value === v.value) onClose(by)
     else onSave(value, by)
   }
+  useGone(() => finish('leave'))
   const under = cell.error ? <span className="text-danger">{cell.error}</span> : leadsTo(v, list, problem)
   return (
     <>
@@ -377,6 +379,7 @@ function RenameField({
     over.current = true
     onSave(name)
   }
+  useGone(() => finish('leave'))
   return (
     <input
       ref={field}

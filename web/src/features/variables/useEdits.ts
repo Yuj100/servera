@@ -9,6 +9,19 @@ interface Flying {
   taken: boolean
 }
 
+/** Lets what is sent for a name wait for what was sent for it before, whatever became of that. */
+export function oneAtATime() {
+  const last = new Map<string, Promise<unknown>>()
+  return <T>(names: string[], send: () => Promise<T>): Promise<T> => {
+    const mine = Promise.all(names.map((n) => last.get(n))).then(send)
+    const over = mine.catch(() => {})
+    for (const n of names) last.set(n, over)
+    return mine
+  }
+}
+
+const touched = (p: VariablesPatch) => [...Object.keys(p.set ?? {}), ...(p.remove ?? []), ...(p.seal ?? [])]
+
 /**
  * Edits that show at once. The list is what the server last said with the edits on top that it has not
  * answered yet, so a slow answer never brings an old value back, and a refused edit is simply gone.
@@ -19,13 +32,15 @@ export function useEdits(
 ) {
   const [flying, setFlying] = useState<Flying[]>([])
   const last = useRef(0)
+  // Two edits of one variable could reach the server the wrong way round.
+  const [inTurn] = useState(oneAtATime)
   const edit = useCallback(
     async (patch: VariablesPatch) => {
       const id = ++last.current
       setFlying((f) => [...f, { id, patch, taken: false }])
       const land = () => setFlying((f) => f.filter((x) => x.id !== id))
       try {
-        await send(patch)
+        await inTurn(touched(patch), () => send(patch))
       } catch (e) {
         land()
         throw e
@@ -33,11 +48,11 @@ export function useEdits(
       setFlying((f) => f.map((x) => (x.id === id ? { ...x, taken: true } : x)))
       void settled().finally(land)
     },
-    [send, settled],
+    [send, settled, inTurn],
   )
   const now = useMemo(() => list && flying.reduce((l, f) => patched(l, f.patch, deployed), list), [list, flying, deployed])
   const busy = useMemo(() => new Set(flying.filter((f) => !f.taken).flatMap((f) => [...Object.keys(f.patch.set ?? {}), ...(f.patch.seal ?? [])])), [flying])
-  return { list: now, edit, busy }
+  return { list: now, edit, busy, inTurn }
 }
 
 const none: ReadonlySet<string> = new Set()

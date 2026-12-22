@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { isValidKey, pastedEnv, type ParsedEnv } from '@/lib/dotenv'
 import type { References } from '@/lib/types'
 import { Line, nameField, Note } from './Line'
 import { asName, refusal } from './model'
 import { hold } from './rowElement'
+import { useGone } from './useGone'
 import { usePressed } from './usePressed'
 import { ValueField } from './ValueField'
 
@@ -17,7 +18,7 @@ export interface Draft {
 
 /**
  * The new row of a list. A name, Tab or Enter, a value, Enter; then the next one. Text of a .env file
- * may be pasted into the name, and "NAME=" goes on in the value.
+ * may be pasted here as anywhere, and "NAME=" goes on in the value.
  */
 export function AddRow({
   draft,
@@ -76,19 +77,35 @@ export function AddRow({
     setAsked(false)
     nameRef.current?.focus()
   }
+  const over = useRef(false)
+  const close = (by?: 'escape') => {
+    over.current = true
+    onClose(by)
+  }
   const pressed = usePressed()
   const onLeave = (to: Element | null) => {
-    if (row.current?.contains(to)) return
-    if (!name && !value) onClose()
+    if (over.current || row.current?.contains(to)) return
+    if (!name && !value) close()
     // Left with a name and a value it is done, as any field that is left.
     else if (name && value && !why) {
       onAdd(name, value)
-      onClose()
+      close()
     } else setAsked(true)
+  }
+  useGone(() => onLeave(null))
+  const onEnv = (e: ClipboardEvent) => {
+    const env = pastedEnv(e.clipboardData.getData('text'))
+    const found = Object.entries(env?.values ?? {})
+    // One line, or anything once there is a name, is the value it was pasted into.
+    if (!env || (e.target === valueRef.current && (name || found.length === 1))) return
+    e.preventDefault()
+    if (found.length > 1 || name) return onPaste(env)
+    change({ name: found[0][0], value: found[0][1] })
+    valueRef.current?.focus()
   }
 
   return (
-    <div ref={row} role="group" aria-label="New variable">
+    <div ref={row} role="group" aria-label="New variable" onPaste={onEnv}>
       <Line
         role="presentation"
         tight={false}
@@ -104,16 +121,6 @@ export function AddRow({
             autoCapitalize="off"
             enterKeyHint="next"
             onChange={(e) => typed(e.target.value)}
-            onPaste={(e) => {
-              const env = pastedEnv(e.clipboardData.getData('text'))
-              if (!env) return
-              const found = Object.entries(env.values)
-              e.preventDefault()
-              if (found.length === 1 && !name) {
-                change({ name: found[0][0], value: found[0][1] })
-                valueRef.current?.focus()
-              } else onPaste(env)
-            }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               if (e.key === 'Enter') {
@@ -123,7 +130,7 @@ export function AddRow({
               }
               if (e.key === 'Escape') {
                 e.stopPropagation()
-                onClose('escape')
+                close('escape')
               }
             }}
             onBlur={(e) => {
@@ -146,7 +153,7 @@ export function AddRow({
             label="Value"
             placeholder="Value, or $ for a reference"
             onEnter={add}
-            onEscape={() => onClose('escape')}
+            onEscape={() => close('escape')}
             onLeave={onLeave}
             className="-ml-3 max-sm:mt-2 max-sm:-mr-3"
           />

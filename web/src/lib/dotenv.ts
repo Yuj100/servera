@@ -94,7 +94,8 @@ export function toDotenv(vars: Record<string, string>): string {
  * that a key, a snippet of code or a sentence is never taken for it.
  */
 export function pastedEnv(text: string): ParsedEnv | null {
-  if (!text.includes('=')) return null
+  // A key in base64 ends in equal signs of its own: read as NAME= it would stand there as a name.
+  if (!text.includes('=') || /^\s*[\w+/-]+={1,2}\s*$/.test(text)) return null
   const env = parseDotenv(text)
   const found = Object.keys(env.values).length
   return found > 0 && env.errors.length < found ? env : null

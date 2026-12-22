@@ -131,7 +131,7 @@ describe('what to offer', () => {
     expect(referenceCandidates(refs, 'api', 'LOG_LEVEL').map((c) => c.path)).toContain('shared.LOG_LEVEL')
   })
 
-  const first = (query: string, name = '', except?: string) => rankCandidates(query, referenceCandidates(refs, 'api', except), name)[0]?.candidate.path
+  const first = (query: string, name = '', except?: string) => rankCandidates(query, referenceCandidates(refs, 'api', except), name)[0]?.path
 
   test('starts with what suits the variable’s name', () => {
     expect(first('', 'DATABASE_URL', 'DATABASE_URL')).toBe('Postgres.DATABASE_URL')
@@ -141,7 +141,7 @@ describe('what to offer', () => {
   })
 
   test('goes on with what others are most often led to, Servera’s own facts last', () => {
-    const offered = rankCandidates('', referenceCandidates(refs, 'api'), 'SOMETHING_ELSE').map((m) => m.candidate.path)
+    const offered = rankCandidates('', referenceCandidates(refs, 'api'), 'SOMETHING_ELSE').map((c) => c.path)
     expect(offered).toEqual([
       'Postgres.DATABASE_URL',
       'api-example-com.SERVERA_PRIVATE_DOMAIN',
@@ -160,7 +160,7 @@ describe('what to offer', () => {
   test('offers a bucket’s keys as what it is reached by, first where a name ends in one', () => {
     const uploads = { ...service('files', 'uploads', 'uploads', [], ['ACCESS_KEY_ID', 'BUCKET', 'ENDPOINT', 'REGION', 'SECRET_ACCESS_KEY', 'SERVERA_BUCKET_NAME', 'SERVERA_PRIVATE_DOMAIN']), kind: 'bucket' }
     const all = referenceCandidates({ shared: ['REGION'], services: [...refs.services, uploads] }, 'api')
-    const offered = (name: string) => rankCandidates('', all, name).map((m) => m.candidate.path)
+    const offered = (name: string) => rankCandidates('', all, name).map((c) => c.path)
     expect(offered('SOMETHING_ELSE').slice(0, 7)).toEqual([
       'Postgres.DATABASE_URL',
       'api-example-com.SERVERA_PRIVATE_DOMAIN',

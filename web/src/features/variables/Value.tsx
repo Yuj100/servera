@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn'
 import { missing, scopeService, splitReferences, type Reference } from '@/lib/references'
 import type { References, Variable } from '@/lib/types'
 import { Name } from './Line'
-import { hushed, type VariableList } from './model'
+import { hushed, veiled, type VariableList } from './model'
 import { ReferenceMark } from './ReferenceMark'
 
 /**
@@ -22,23 +22,27 @@ export function Value({ v, list, refs, selfId, shown }: { v: Variable; list: Var
   if (shown && resolved !== undefined && !broken) {
     // What it is now; the mark still says that it comes from elsewhere.
     return (
-      <Plain>
-        {parts.length === 1 && <Mark r={parts[0].ref!} refs={refs} selfId={selfId} />}
-        {resolved || 'Empty'}
-      </Plain>
+      <span className="flex gap-1.5">
+        {parts.length === 1 && <Mark r={parts[0].ref!} refs={refs} selfId={selfId} className="mt-px" />}
+        {resolved === '' ? <Word>Empty</Word> : <Plain>{resolved}</Plain>}
+      </span>
     )
   }
+  const texts = parts.map((p) => (p.ref ? '' : shown ? p.text : veiled(p.text)))
   const value = (
     <span className="break-words">
-      {parts.map((p, i) =>
-        p.ref ? (
-          <Path key={i} r={p.ref} refs={refs} selfId={selfId} />
+      {parts.map((p, i) => {
+        const next = parts[i + 1]
+        // A step before a mark and before dots. It ends what stands before them, so a new line begins at the edge.
+        const step = next && (next.ref ? marked(next.ref, refs, selfId) : texts[i + 1].startsWith('•')) && 'mr-1'
+        return p.ref ? (
+          <Path key={i} r={p.ref} refs={refs} selfId={selfId} className={step} />
         ) : (
-          <span key={i} className={cn('text-fg-subtle', !shown && (i === 0 ? 'mr-1.5' : 'mx-1.5'))}>
-            {shown ? p.text : '•••'}
+          <span key={i} className={cn('text-fg-subtle', step)}>
+            {texts[i]}
           </span>
-        ),
-      )}
+        )
+      })}
     </span>
   )
   if (list.unreadable.includes(v.key)) return <Tooltip content="Sealed">{value}</Tooltip>
@@ -47,28 +51,32 @@ export function Value({ v, list, refs, selfId, shown }: { v: Variable; list: Var
 }
 
 /** A reference: whose variable, and which. The part that is not there is amber. */
-function Path({ r, refs, selfId }: { r: Reference; refs: References | undefined; selfId?: string }) {
+function Path({ r, refs, selfId, className }: { r: Reference; refs: References | undefined; selfId?: string; className?: string | false }) {
   const gone = refs && missing(refs, selfId, r)
   return (
     <>
       <span className="whitespace-nowrap">
-        <Mark r={r} refs={refs} selfId={selfId} />
+        <Mark r={r} refs={refs} selfId={selfId} className="mr-1.5 inline-flex -translate-y-px align-middle" />
         {r.scope && <span className={gone === 'service' ? 'text-warning' : 'text-fg-muted'}>{r.scope}.</span>}
       </span>
       {r.scope && <wbr />}
-      <span className={gone ? 'text-warning' : 'text-fg'}>
+      <span className={cn(gone ? 'text-warning' : 'text-fg', className)}>
         <Name>{r.key}</Name>
       </span>
     </>
   )
 }
 
-function Mark({ r, refs, selfId }: { r: Reference; refs: References | undefined; selfId?: string }) {
-  if (!refs) return null
-  const shared = r.scope.toLowerCase() === 'shared'
-  const service = shared ? undefined : r.scope ? scopeService(refs, r.scope) : refs.services.find((s) => s.id === selfId)
-  if (!service && !shared) return null
-  return <ReferenceMark service={service} className="mr-1.5 inline-flex -translate-y-px align-middle" />
+/** What a reference has a mark of: a service, or the project's shared variables. */
+function marked(r: Reference, refs: References | undefined, selfId?: string) {
+  if (!refs) return undefined
+  if (r.scope.toLowerCase() === 'shared') return 'shared'
+  return r.scope ? scopeService(refs, r.scope) : refs.services.find((s) => s.id === selfId)
+}
+
+function Mark({ r, refs, selfId, className }: { r: Reference; refs: References | undefined; selfId?: string; className: string }) {
+  const of = marked(r, refs, selfId)
+  return of && <ReferenceMark service={of === 'shared' ? undefined : of} className={className} />
 }
 
 export function Dots() {

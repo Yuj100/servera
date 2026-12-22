@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Eye, EyeOff, Plus, Search, TextCursorInput, X } from 'lucide-react'
+import { Copy, Ellipsis, Eye, EyeOff, FileText, Plus, Search, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group } from '@/components/Pane'
@@ -24,7 +24,7 @@ import { useEdits, useMarked, useRowsLastTime } from './useEdits'
 import { useReferences, type VariableScope } from './useReferences'
 import { DeletedRow, VariableRow, type Cell } from './VariableRow'
 
-/** With more than this a list has a field to find one in. */
+/** With more than this a list has a search field. */
 const MANY = 12
 
 /** Asked before what nobody can take back. */
@@ -66,7 +66,7 @@ export function Variables({
   /** Gives one back what the running deployment has. None where the server cannot. */
   putBack?: (key: string) => Promise<unknown>
 }) {
-  const { list, edit, busy } = useEdits(answer, { deployed, send, settled })
+  const { list, edit, busy, inTurn } = useEdits(answer, { deployed, send, settled })
   const { refs, settled: known } = useReferences(scope, list?.variables)
   const selfId = scope.serviceId
 
@@ -82,7 +82,7 @@ export function Variables({
   const [before, setBefore] = useState<Record<string, string>>({})
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
-  const findField = useRef<HTMLInputElement>(null)
+  const searchField = useRef<HTMLInputElement>(null)
   const adder = useRef<HTMLDivElement>(null)
   const pageMenu = useRef<HTMLDivElement>(null)
 
@@ -93,6 +93,15 @@ export function Variables({
   const further = useMemo(() => (answer && refs ? problems(answer, refs, selfId).rest : []), [answer, refs, selfId])
   const ready = !!list && known
   const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length + 1 + Number(list.provided.length > 0) : undefined)
+
+  /** Whether something is being written; undefined once the page is gone. */
+  const writing = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    writing.current = !!cell || !!draft?.name || !!draft?.value
+    return () => void (writing.current = undefined)
+  }, [cell, draft])
+  /** Another row may have been opened by the time this one is done. */
+  const close = (key: string) => setCell((c) => (c?.key === key ? null : c))
 
   // ---- what can be done -------------------------------------------------------------------------
 
@@ -133,33 +142,42 @@ export function Variables({
       yes: () => commit({ set }, env.errors),
     })
   }
+  /** A refusal is said where it was written, with what was typed; or beside it, once someone writes elsewhere or has left. */
+  const notSaved = (name: string, e: unknown, there: (error: string) => void, again: () => void) => {
+    if (writing.current === false) return there(errorMessage(e))
+    toast.error(`${name} was not saved`, { duration: 10_000, description: errorMessage(e), action: { label: 'Try Again', onClick: again } })
+  }
   const add = (name: string, value: string) => {
     if (!named(name, find)) setFind('')
     setDraft({ name: '', value: '' })
-    markFresh([name])
-    edit({ set: { [name]: value } }).catch((e: unknown) => {
-      // What was typed comes back, unless the next one is being typed there already.
-      setDraft((d) => (d && (d.name || d.value) ? d : { name, value, error: errorMessage(e) }))
-    })
-    // In a long list it may land where nobody is looking. By then it is drawn.
-    setTimeout(() => inView(name) || toast(`${name} added`), 100)
+    const send = () => {
+      markFresh([name])
+      edit({ set: { [name]: value } }).then(
+        // In a long list it may have landed where nobody is looking.
+        () => void (inView(name) || toast(`${name} added`)),
+        (e: unknown) => notSaved(name, e, (error) => setDraft({ name, value, error }), send),
+      )
+    }
+    send()
   }
   const save = (key: string, value: string) => {
     const old = list!.variables.find((v) => v.key === key)
-    setCell(null)
+    close(key)
     edit({ set: { [key]: value } }).then(
       () => {
         markSaved([key])
         if (!putBack && old && !old.sealed) setBefore((b) => (key in b ? b : { ...b, [key]: old.value }))
       },
-      (e: unknown) => setCell({ key, what: 'value', draft: value, error: errorMessage(e) }),
+      (e: unknown) => notSaved(key, e, (error) => setCell({ key, what: 'value', draft: value, error }), () => save(key, value)),
     )
   }
   const rename = (from: string, to: string) => {
-    setCell(null)
+    close(from)
     markFresh([to])
     follow(() => rowOf(to))
-    edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) => setCell({ key: from, what: 'name', draft: to, error: errorMessage(e) }))
+    edit(renamed(list!, from, to, refs, selfId)).catch((e: unknown) =>
+      notSaved(from, e, (error) => setCell({ key: from, what: 'name', draft: to, error }), () => rename(from, to)),
+    )
   }
   const drop = async (key: string) => {
     const back = inverse(list!, { remove: [key] })
@@ -192,7 +210,7 @@ export function Variables({
       return edit({ set: { [key]: value } }).then(() => markSaved([key]), refused)
     }
     setReturning((r) => new Set(r).add(key))
-    await putBack(key).catch(() => {})
+    await inTurn([key], () => putBack(key)).catch(() => {})
     setReturning((r) => new Set([...r].filter((k) => k !== key)))
     follow(() => rowOf(key))
   }
@@ -214,9 +232,9 @@ export function Variables({
     paste(env)
   })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !findField.current) return
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !searchField.current) return
     e.preventDefault()
-    findField.current.focus()
+    searchField.current.focus()
   })
   useEffect(() => {
     window.addEventListener('paste', onPaste)
@@ -250,7 +268,7 @@ export function Variables({
   return (
     <>
       <div className="mb-4 flex h-9 items-center justify-end gap-2">
-        {ready && (rows.length > MANY || find) && <FindField ref={findField} value={find} onChange={setFind} />}
+        {ready && (rows.length > MANY || find) && <SearchField ref={searchField} value={find} onChange={setFind} />}
         <div ref={pageMenu} className="flex">
           <PageMenu disabled={!ready} empty={names.size === 0} shown={shown} onText={() => setText({ from: list!, text: asText(list!) })} onCopy={() => void copyAll(list!)} onShow={() => setShown((s) => !s)} />
         </div>
@@ -277,7 +295,7 @@ export function Variables({
                     busy={busy.has(key)}
                     saved={saved.has(key)}
                     onOpen={(c) => setCell({ key, ...c })}
-                    onClose={() => setCell((c) => (c?.key === key ? null : c))}
+                    onClose={() => close(key)}
                     onSave={(value) => save(key, value)}
                     onRename={(to) => rename(key, to)}
                     onSeal={() => seal(key)}
@@ -377,7 +395,7 @@ async function copyAll(list: VariableList) {
   await copyText(text, pluralize(count, 'variable'), left > 0 ? { next: `${left} sealed ${left === 1 ? 'one is' : 'ones are'} left out` } : {})
 }
 
-function FindField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement | null>; value: string; onChange: (value: string) => void }) {
+function SearchField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement | null>; value: string; onChange: (value: string) => void }) {
   return (
     <div className="relative min-w-0 flex-1">
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-subtle" />
@@ -392,8 +410,8 @@ function FindField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement |
           if (value) onChange('')
           else e.currentTarget.blur()
         }}
-        aria-label="Find a variable"
-        placeholder="Find a variable"
+        aria-label="Search variables"
+        placeholder="Search"
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"
@@ -426,7 +444,7 @@ function PageMenu({ disabled, empty, shown, onText, onCopy, onShow }: { disabled
         </IconButton>
       </MenuTrigger>
       <MenuContent onCloseAutoFocus={onCloseAutoFocus}>
-        <MenuItem icon={<TextCursorInput />} onSelect={() => then(onText)}>
+        <MenuItem icon={<FileText />} onSelect={() => then(onText)}>
           Edit as Text
         </MenuItem>
         <MenuItem icon={<Copy />} disabled={empty} onSelect={onCopy}>

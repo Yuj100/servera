@@ -520,7 +520,7 @@ def path_of(services: list[dict], at: dict, edges: set) -> str:
     """The lines of the wide map: one trunk between the columns, and straight down inside one."""
     d = tips = ""
     m, right, r = WIDE + BETWEEN / 2, WIDE + BETWEEN, 14
-    across = [(s, t) for s, t in edges if at[s][0] != at[t][0]]
+    across = [(s, t) for s, t in sorted(edges) if at[s][0] != at[t][0]]
     if across:
         ends = {k: at[k][1] + CARD / 2 for edge in across for k in edge}
         heads = {t for _, t in across}
@@ -540,7 +540,7 @@ def path_of(services: list[dict], at: dict, edges: set) -> str:
                 d += f"M{x:g} {y:g}H{m:g}"
         if low != high:
             d += f"M{m:g} {low + turn.get(low, 0):g}V{high - turn.get(high, 0):g}"
-    for s, t in edges:
+    for s, t in sorted(edges):
         (x, a), (z, b) = at[s], at[t]
         if x != z:
             continue

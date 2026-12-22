@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { checkEmail, checkNewEmail, checkNewPassword, isAway, sentence, terminalCode, troubleOf } from './words'
+import { checkEmail, checkNewEmail, checkNewPassword, isAway, fullSentence, terminalCode, troubleOf } from './words'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -46,9 +46,9 @@ test('without a network it is the device that is named, except where Servera run
 })
 
 test('messages become sentences', () => {
-  expect(sentence('too many attempts')).toBe('Too many attempts.')
-  expect(sentence('Try again?')).toBe('Try again?')
-  expect(sentence(' ')).toBe('Something went wrong.')
+  expect(fullSentence('too many attempts')).toBe('Too many attempts.')
+  expect(fullSentence('Try again?')).toBe('Try again?')
+  expect(fullSentence(' ')).toBe('Something went wrong.')
 })
 
 test('a new account needs what the server asks for, signing in only an address', () => {

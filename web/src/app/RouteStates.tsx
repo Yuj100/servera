@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { goThrough } from '@/features/auth/door'
-import { isAway, isOffline, OFFLINE, sentence } from '@/features/auth/words'
+import { isAway, isOffline, OFFLINE, fullSentence } from '@/features/auth/words'
 import { api, errorMessage, isApiError } from '@/lib/api'
 
 export function NotFound() {
@@ -39,7 +39,7 @@ export function RouteError({ error }: ErrorComponentProps) {
   if (isPartMissing(error) && !broken) return <Away unsure onBack={async () => (inVain ? setBroken(true) : window.location.reload())} />
   if (isApiError(error)) {
     return (
-      <AuthLayout title="Cannot Open This Page" line={sentence(errorMessage(error))}>
+      <AuthLayout title="Cannot Open This Page" line={fullSentence(errorMessage(error))}>
         <Button variant="primary" size="lg" className="w-full" onClick={() => void goThrough(() => router.invalidate())}>
           Try Again
         </Button>

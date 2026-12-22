@@ -15,7 +15,7 @@ export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].in
 export const isOffline = () => navigator.onLine === false && !/(^|\.)localhost$|^127\.|^\[::1\]$/.test(location.hostname)
 
 /** "too many attempts" as a sentence: "Too many attempts." */
-export function sentence(text: string) {
+export function fullSentence(text: string) {
   const t = text.trim()
   if (!t) return 'Something went wrong.'
   return t[0].toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? '' : '.')
@@ -29,8 +29,8 @@ const patience = (message: string) => (message.includes('15 minutes') ? 'Too man
 export function troubleOf(err: unknown): Trouble {
   if (isAway(err)) return { text: isOffline() ? OFFLINE : AWAY }
   const text = errorMessage(err)
-  if (!isApiError(err)) return { text: sentence(text) }
-  const says = (part: string) => text.includes(part)
+  if (!isApiError(err)) return { text: fullSentence(text) }
+  const says = (part: string) => text.toLowerCase().includes(part)
   if (err.status === 429) return { text: patience(text) }
   if (says('email or password')) return { field: 'password', text: 'The email or the password is not right.' }
   if (says('disabled')) return { field: 'email', text: 'This account is disabled. Ask your administrator.' }
@@ -40,7 +40,7 @@ export function troubleOf(err: unknown): Trouble {
   if (says('unknown')) return { field: 'code', text: 'This code is not right, or it has expired.' }
   if (says('enter your name')) return { field: 'name', text: 'Enter your name.' }
   if (says('password')) return { field: 'password', text: `Use at least ${MIN_PASSWORD} characters.` }
-  return { text: sentence(text) }
+  return { text: fullSentence(text) }
 }
 
 const address = (pattern: RegExp) => (v: string) => (pattern.test(v.trim()) ? undefined : v.trim() ? 'This is not an email address.' : 'Enter your email.')

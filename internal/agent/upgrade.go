@@ -40,7 +40,7 @@ func (r *Runtime) installDir(ctx context.Context) (string, error) {
 			return dir, nil
 		}
 	}
-	return "", errors.New("this node's agent was not started by Servera's installer (no compose project directory): upgrade it with upgrade.sh")
+	return "", errors.New("this node's agent was not started by Servera's installer (no compose project directory): update it with upgrade.sh")
 }
 
 // StartUpgrade starts the upgrader, unless one is running.
@@ -54,7 +54,7 @@ func (r *Runtime) StartUpgrade(ctx context.Context, req protocol.StartUpgradeReq
 	}
 	if insp, err := r.docker.ContainerInspect(ctx, upgraderName, client.ContainerInspectOptions{}); err == nil {
 		if insp.Container.State != nil && insp.Container.State.Running {
-			return errors.New("an upgrade is already running")
+			return errors.New("an update is already running")
 		}
 		// The previous upgrader's container: its result is in the status file.
 		_, _ = r.docker.ContainerRemove(ctx, upgraderName, client.ContainerRemoveOptions{Force: true})

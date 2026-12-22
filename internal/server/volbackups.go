@@ -88,7 +88,7 @@ func (s *Server) runVolumeBackup(ctx context.Context, sv Service, envID uuid.UUI
 	if err := s.hub.RequestOK(ctx, *v.NodeID, protocol.RequestVolumeBackup, req, nil, &res); err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "unknown request kind") {
-			msg = "this server's agent is older than volume backups: upgrade Servera on it (Settings → Updates → Upgrade Servers)"
+			msg = "this server's agent is older than volume backups: update Servera on it (Settings → Updates → Update Servers)"
 		}
 		_ = s.store.FinishBackup(context.Background(), b.ID, "failed", msg, "", "", 0)
 		b.Status, b.StatusDetail = "failed", msg

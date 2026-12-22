@@ -55,7 +55,7 @@ func (s *Server) dbExec(ctx context.Context, t *dbTarget, cmd []string, env map[
 	}, nil, res)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			return nil, conflictError{errors.New("this server's agent is older than the database browser: upgrade Servera on it")}
+			return nil, conflictError{errors.New("this server's agent is older than the database browser: update Servera on it")}
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, conflictError{fmt.Errorf("the database did not answer within %s", timeout)}

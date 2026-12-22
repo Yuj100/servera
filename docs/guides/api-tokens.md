@@ -14,10 +14,14 @@ servera token revoke 01a2b3c4 -y
 Use a token with `SERVERA_URL` and `SERVERA_TOKEN`, or `servera login <url> --token <token>`.
 The value is shown once; Servera stores only its SHA-256 hash.
 
-In the dashboard, **Create Token** asks for a name, the access, an expiry (90 days unless you choose
-otherwise) and the projects. **Agents and Tokens** lists your tokens by when each was last used. One
-that ends within a week says so; those that have ended are behind **Show … Expired**. The ⋯ menu of
-each says what it may do and where, since when and until when, and has **Revoke…**.
+In the dashboard, **Create Token** asks for a name, the access, an expiry and the projects. It starts
+with Deploy, 90 days and all projects; **Same as yours** makes a token that can do everything you can,
+which one that creates projects needs. The token is shown once, also as commands for a terminal and as
+an agent's settings.
+
+**Agents and Tokens** lists your tokens by when each was last used. One that ends within a week says
+so; those that have ended are behind **Show … Expired**. The ⋯ menu of each says what it may do and
+where, since when and until when, and has **Revoke…**.
 
 An [agent](agents.md) and a computer where someone ran `servera login` are in the same list. Each
 sign-in makes a token of its own; the ones from one computer are one row, and its **Sign Out…** ends
@@ -59,9 +63,9 @@ A token limited to projects can still deploy any GitHub repository the installat
 GitHub App or `SERVERA_GITHUB_TOKEN`), which an agent needs to add services. Give the installation
 access only to the repositories you deploy.
 
-A member can open a shell in a database's container, so the database browser's read-only mode and
-its admin-only writes guard against mistakes, not against a member: give an agent `viewer` when it
-must not touch data.
+A member can open a shell in an app's container, and an app knows the password of its database: that
+only admins write in the database browser guards against mistakes, not against a member. Give an agent
+`viewer` when it must not touch data.
 
 No API token, restricted or not, can read the backup recovery key or change where backups go:
 those need a signed-in session in the dashboard.

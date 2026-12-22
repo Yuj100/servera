@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Press } from 'react'
+import { still } from '@/lib/motion'
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
 /** How far a press moves before it is a drag, in pixels. */
@@ -12,8 +13,6 @@ interface Spot {
   x: number
   y: number
 }
-
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** How far a glide still is from where it ends. */
 function onTheWay(el: HTMLElement): Spot {

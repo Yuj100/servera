@@ -24,10 +24,13 @@ export function keyPattern(typed: string): string {
   return /[*?[\]\\]/.test(text) ? text : `*${text}*`
 }
 
-const names = new Intl.Collator(undefined, { numeric: true })
+const names = new Intl.Collator()
 
-/** user:2 before user:10. */
-export const byName = (a: RedisKey, b: RedisKey) => names.compare(a.key.text ?? a.hex, b.key.text ?? b.hex)
+/** By their names, user:2 before user:10. The digits in an id like 0c6ad stand among its letters and count as such. */
+export function inOrder(keys: RedisKey[]): RedisKey[] {
+  const read = new Map(keys.map((k) => [k, (k.key.text ?? k.hex).replace(/(?<![a-z\d])\d+(?![a-z\d])/gi, (n) => n.padStart(20, '0'))]))
+  return [...keys].sort((a, b) => names.compare(read.get(a)!, read.get(b)!))
+}
 
 /** How long a key has left, in its largest unit; nothing when it stays. */
 export function timeLeft(ms: number): string | undefined {

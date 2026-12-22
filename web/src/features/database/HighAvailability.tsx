@@ -121,6 +121,7 @@ function NoStandby({ ctx, s, admin }: { ctx: ServiceContext; s: StandbyStatus; a
   if (!admin) return <Row title="Standby" value="None" />
   // The one thing it takes: another server.
   if (!s.canAdd && s.reason?.includes('second server')) return <Row title="Standby" value="Needs a second server" to={{ to: '/servers' }} />
+  if (!s.canAdd && s.reason?.includes('must be running')) return <Row title="Standby" value="Needs a running database" />
   return (
     <>
       <Row title="Standby" value={s.canAdd ? undefined : 'None'} note={!s.canAdd && s.reason ? `${sentence(s.reason)}.` : undefined}>
@@ -295,17 +296,6 @@ function LeftBehind({ name, node, docker }: StandbyStatus['previous'][number]) {
           <CodeBlock title="Terminal" code={`docker volume rm ${docker}`} wrap />
         </DialogContent>
       </DialogRoot>
-    </>
-  )
-}
-
-export function HighAvailabilitySetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <>
-      <PrimaryLost ctx={ctx} />
-      <Group>
-        <AvailabilityRows ctx={ctx} />
-      </Group>
     </>
   )
 }

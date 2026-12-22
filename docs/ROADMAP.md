@@ -97,7 +97,7 @@ lists what is done (✅) and what remains.
   NocoDB and GlitchTip with the databases they need, wired by references
   ([ADR 0030](adr/0030-stacks.md)); ✅ each a Compose file in `templates/`, tested on every change
   ([ADR 0040](adr/0040-templates-as-compose-files.md)); ✅ from the CLI (`servera add -t`) and the
-  MCP tools; ✅ a larger catalog (71 apps, AI apps among them: Dify, Langflow, LiteLLM, LocalAI…);
+  MCP tools; ✅ a larger catalog (79 apps, AI apps among them: Dify, Langflow, LiteLLM, LocalAI…);
   ○ save a project as a template
 - ✅ Pull request previews: an environment per open pull request of the same repository, empty
   databases with new passwords, its own domains, deleted on close; webhook and polling, a limit,
@@ -235,7 +235,7 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
   push and commit statuses ([guide](guides/git-servers.md), [ADR 0044](adr/0044-gitlab-gitea-forgejo.md))
 - ✅ Merge request previews and Wait for CI on GitLab, Gitea and Forgejo
   ([ADR 0045](adr/0045-previews-and-ci-on-every-git-host.md))
-- ✅ 25 or more templates: 71 today, 40 of them from contributors, and more open for them
+- ✅ 25 or more templates: 79 today, 40 of them from contributors, and more open for them
   ([templates/README.md](../templates/README.md))
 - ✅ Sign-in through an identity provider (OIDC) and GitHub for teams ([guide](guides/sign-in.md),
   [ADR 0065](adr/0065-sign-in-with-an-identity-provider.md)); ✅ SAML, SCIM, group mapping

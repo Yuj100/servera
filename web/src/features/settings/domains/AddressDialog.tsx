@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { noIdentity } from '@/lib/identity'
 import { keys } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
 import type { DomainsState } from '@/lib/types'
 import { Identity } from '../Identity'
 import { asName, movesByItself, namesUnder, newNames, sharedDomain, standing, type NewName } from './move'
@@ -42,11 +43,11 @@ export function AddressDialog({ d, field, open, onOpenChange }: { d: DomainsStat
   const zone = sharedDomain(names.map((n) => n.name))
   const many = names.reduce((n, x) => n + x.records.length, 0)
   const head: { title: string; description?: ReactNode } = {
-    names: { title: d.free ? 'Use your own domain' : 'Change the addresses', description: 'Nothing changes until the new names answer here.' },
+    names: { title: d.free ? 'Use Your Own Domain' : 'Change Addresses', description: 'Nothing changes until the new names answer here.' },
     records: d.tunnel
-      ? { title: 'Setting up the new names', description: 'Servera makes their DNS records through the Cloudflare Tunnel.' }
+      ? { title: 'Setting Up the New Names', description: 'Servera makes their DNS records through the Cloudflare Tunnel.' }
       : {
-          title: many === 1 ? 'Make this DNS record' : 'Make these DNS records',
+          title: many === 1 ? 'Make This DNS Record' : 'Make These DNS Records',
           description: `${zone ? `Where ${zone} is managed. ` : ''}Servera looks for ${many === 1 ? 'it' : 'them'} and ${byItself ? 'moves there' : 'goes on'} by itself.`,
         },
     move: { title: `Move to ${d.move && d.move.panel !== d.panel ? d.move.panel : `*.${d.move?.base}`}?` },
@@ -87,7 +88,10 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
     enabled: changes && same,
   })
   const check = changes && same ? checked.data : undefined
-  const problem = (of: 'panel' | 'base') => sentence(check?.problems?.find((p) => p.field === of)?.message)
+  const problem = (of: 'panel' | 'base') => {
+    const found = check?.problems?.find((p) => p.field === of)
+    return found && sentence(found.message)
+  }
   const stage = useMutation({
     mutationFn: () => api.stageDomainMove(target.panel, target.base),
     meta: { silent: true }, // shown in the form
@@ -128,7 +132,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
             <p aria-live="polite" className="absolute top-px right-0 text-caption text-fg-muted">
               {takes}
             </p>
-            <Field label="New Services" htmlFor="domain-base" error={problem('base')}>
+            <Field label="New services" htmlFor="domain-base" error={problem('base')}>
               <div className="relative">
                 <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-body text-fg-subtle">
                   *.
@@ -165,7 +169,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
           <div className="flex flex-col gap-2 text-body">
             {[
               ['Dashboard', target.panel || example.panel],
-              ['New Services', `*.${target.base || example.base}`, takes],
+              ['New services', `*.${target.base || example.base}`, takes],
             ].map(([label, name, note], i) => (
               <p key={i} aria-live={i === 1 ? 'polite' : undefined} className="flex items-baseline gap-4">
                 <span className="w-24 shrink-0 text-fg-muted">{label}</span>
@@ -239,7 +243,10 @@ function Name({ n, className }: { n: NewName; className: string }) {
   const s = standing(n.check)
   const state = (
     <span key={s.says} role="status" className="flex shrink-0 items-center gap-2 text-body text-fg-muted animate-label-in">
-      {s.is === 'ok' ? <DrawnCheck className="size-4 text-success" /> : <Dot tone="warning" className={s.is === 'waiting' ? 'animate-pulse-dot' : undefined} />}
+      {/* One width for both, so that the words line up. */}
+      <span className="flex w-4 justify-center">
+        {s.is === 'ok' ? <DrawnCheck className="size-4 text-success" /> : <Dot tone="warning" className={s.is === 'waiting' ? 'animate-pulse-dot' : undefined} />}
+      </span>
       {s.says}
     </span>
   )
@@ -290,7 +297,7 @@ function CancelMove({ onCancelled }: { onCancelled: () => void }) {
   })
   return (
     <Button variant="ghost" className={aside} loading={cancel.isPending} onClick={() => cancel.mutate()}>
-      Cancel the Move
+      Cancel Move
     </Button>
   )
 }
@@ -323,7 +330,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
         commit.mutate()
       }}
     >
-      {m.error && <ErrorState message={sentence(m.error)!} />}
+      {m.error && <ErrorState message={sentence(m.error)} />}
       <Steps>
         {[
           panelMoves && `The dashboard moves there, and you sign in once at the new address.${servers > 1 ? ' Your other servers follow by themselves.' : ''}`,
@@ -356,9 +363,4 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
       </DialogFooter>
     </form>
   )
-}
-
-/** A server's words as a sentence. */
-function sentence(text: string | undefined): string | undefined {
-  return text && text.charAt(0).toUpperCase() + text.slice(1)
 }

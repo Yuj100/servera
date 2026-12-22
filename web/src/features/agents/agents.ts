@@ -1,20 +1,19 @@
-/** An agent that `servera mcp install` configures, and where it keeps its MCP servers. */
+/** An agent that `servera mcp install` configures. */
 export interface Agent {
   id: string
   name: string
   /** How a name says that it is this one: "Claude Code on alex-macbook", "claude-reviewer". */
   match: RegExp
   install: string
-  where: string
 }
 
 export const AGENTS: Agent[] = [
-  { id: 'claude', name: 'Claude Code', match: /\bclaude\b/i, install: 'servera mcp install', where: 'Adds it for your user; --project adds it to this repository' },
-  { id: 'cursor', name: 'Cursor', match: /\bcursor\b/i, install: 'servera mcp install --agent cursor', where: 'Writes ~/.cursor/mcp.json; --project writes .cursor/mcp.json' },
-  { id: 'vscode', name: 'VS Code', match: /\b(vs ?code|copilot)\b/i, install: 'servera mcp install --agent vscode --project', where: 'Writes .vscode/mcp.json in this repository' },
-  { id: 'codex', name: 'Codex', match: /\bcodex\b/i, install: 'servera mcp install --agent codex', where: 'Writes ~/.codex/config.toml; --project writes .codex/config.toml' },
-  { id: 'gemini', name: 'Gemini CLI', match: /\bgemini\b/i, install: 'servera mcp install --agent gemini', where: 'Writes ~/.gemini/settings.json; --project writes .gemini/settings.json' },
-  { id: 'windsurf', name: 'Windsurf', match: /\bwindsurf\b/i, install: 'servera mcp install --agent windsurf', where: 'Writes ~/.codeium/windsurf/mcp_config.json' },
+  { id: 'claude', name: 'Claude Code', match: /\bclaude\b/i, install: 'servera mcp install' },
+  { id: 'cursor', name: 'Cursor', match: /\bcursor\b/i, install: 'servera mcp install --agent cursor' },
+  { id: 'vscode', name: 'VS Code', match: /\b(vs ?code|copilot)\b/i, install: 'servera mcp install --agent vscode --project' },
+  { id: 'codex', name: 'Codex', match: /\bcodex\b/i, install: 'servera mcp install --agent codex' },
+  { id: 'gemini', name: 'Gemini CLI', match: /\bgemini\b/i, install: 'servera mcp install --agent gemini' },
+  { id: 'windsurf', name: 'Windsurf', match: /\bwindsurf\b/i, install: 'servera mcp install --agent windsurf' },
 ]
 
 /** The agent a token is named after, if it is. */

@@ -1,5 +1,6 @@
 import type { Release, UpgradeInfo, UpgradeNode, UpgradePlan, VersionInfo } from './types'
 import { duration, plainError, relativeTime } from './format'
+import { sentence } from './sentence'
 import { describeWindow, nextWindow } from './updateWindow'
 
 /** Versions are said without the "v" of their tag: "0.2.0". */
@@ -109,7 +110,7 @@ export function reasonOf(detail: string): string {
   if (/cannot run the upgrader/i.test(detail)) return 'Its agent is too old to upgrade itself.'
   if (/did not come back/i.test(detail)) return 'It did not come back within 15 minutes.'
   const text = plainError(detail, 240).trim()
-  return text ? `${text[0].toUpperCase()}${text.slice(1)}${/[.!?…]$/.test(text) ? '' : '.'}` : ''
+  return text && `${sentence(text)}${/[.!?…]$/.test(text) ? '' : '.'}`
 }
 
 /** Why a server stayed behind, when it was tried. */
@@ -129,6 +130,16 @@ export function justUpgraded(v: VersionInfo, u: UpgradeInfo, now = Date.now()): 
   if (u.plan && same(u.plan.version, v.current)) return u.plan.phase === 'done' && recent(u.plan.finishedAt)
   // Upgraded another way: from a terminal, or by an earlier dashboard.
   return recent(v.upgradedAt) && u.status?.state === 'succeeded' && same(u.status.version, v.current)
+}
+
+/** How often a tab may load the dashboard of another version, and in what time. */
+const RELOADS = 3
+const WITHIN = 10 * 60_000
+
+/** The times this tab did so, this one among them, or null when it is too often: two versions that answer in turn would reload it for ever. */
+export function reloads(stored: string | null, now = Date.now()): number[] | null {
+  const lately = (stored ?? '').split(',').map(Number).filter((t) => t > now - WITHIN)
+  return lately.length < RELOADS ? [...lately, now] : null
 }
 
 /** The last upgrade in a sentence or two: from where to where, when, and how it ended. */
@@ -164,9 +175,10 @@ export function autoRow(v: VersionInfo, u: UpgradeInfo, now = new Date()): AutoR
     const [day, ...hours] = nextWindow(auto.window, now).split(' ')
     return day === 'now' ? { value: `${plain(auto.next)}, in a few minutes` } : { value: `${plain(auto.next)}, ${day}`, hours: ` ${hours.join(' ')}` }
   }
-  if (auto.asks) return { ...row, note: `${plain(auto.asks)} waits for you. Something has to be done or known first.`, tone: 'warning' }
-  // One that failed is the head's to say while it is the newest there is.
-  if (plan?.auto && plan.phase === 'failed' && !same(plan.version, v.current) && !same(plan.version, v.latest?.version)) {
+  // One that failed is the head's to say, for as long as it says it.
+  if (standing(v, u, now.getTime()).is === 'failed') return row
+  if (auto.asks) return { ...row, note: `${plain(auto.asks)} waits for you: read “Before you upgrade” first.`, tone: 'warning' }
+  if (plan?.auto && plan.phase === 'failed' && !same(plan.version, v.current)) {
     return { ...row, note: `${plain(plan.version)} failed ${relativeTime(plan.finishedAt ?? plan.startedAt, now.getTime())}.`, tone: 'danger' }
   }
   return row

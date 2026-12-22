@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Group, Row } from '@/components/Pane'
+import { Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { Choice } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -154,7 +154,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
         open={asking === 'back'}
         onOpenChange={() => setAsking(undefined)}
         title={upgrades(rb) ? `Put ${service.name} back on ${rb.doc.fromVersion}?` : `Put the old data of ${service.name} back?`}
-        description={`It restarts on its data as it was ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
+        description={`It restarts on the data from before the ${upgrades(rb) ? 'upgrade' : 'rebuild'}, ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
         confirmLabel="Put Back"
         danger
         loading={answer.isPending}
@@ -285,13 +285,5 @@ function RedisVersion({ ctx, info }: { ctx: ServiceContext; info: RedisVersionIn
         onConfirm={() => update.mutate()}
       />
     </>
-  )
-}
-
-export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Group>
-      <VersionRows ctx={ctx} />
-    </Group>
   )
 }

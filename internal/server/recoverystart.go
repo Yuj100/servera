@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"regexp"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,10 +60,20 @@ func windowStart(bases []Backup, days int, now time.Time) *time.Time {
 	return earliest
 }
 
-// pitrEarliest is the earliest moment point-in-time recovery reaches; nil when there is none.
-func (s *Server) pitrEarliest(ctx context.Context, serviceID, envID uuid.UUID, days int) *time.Time {
+// basesUpToNow are the base backups from which any moment up to now can be reached, oldest first: not
+// those followed by a gap in the archive.
+func (s *Server) basesUpToNow(ctx context.Context, serviceID, envID uuid.UUID) ([]Backup, error) {
 	target, _ := s.backupTarget(ctx)
 	bases, err := s.store.baseBackups(ctx, serviceID, envID, target != nil)
+	if since, ok := s.wholeSince.Load(serviceID.String() + "/" + envID.String()); ok {
+		bases = slices.DeleteFunc(bases, func(b Backup) bool { return b.CreatedAt.Before(since.(time.Time)) })
+	}
+	return bases, err
+}
+
+// pitrEarliest is the earliest moment point-in-time recovery reaches; nil when there is none.
+func (s *Server) pitrEarliest(ctx context.Context, serviceID, envID uuid.UUID, days int) *time.Time {
+	bases, err := s.basesUpToNow(ctx, serviceID, envID)
 	if err != nil {
 		s.log.Error("point-in-time recovery: read base backups", "service", serviceID, "err", err)
 		return nil
@@ -73,8 +86,7 @@ var errNoBase = errors.New("no backup to start from was made before that moment:
 // baseFor is the base backup a recovery to target starts from: the newest that ended before it, of
 // the cluster the database ran on then (a rebuilt or rolled-back database has had several).
 func (s *Server) baseFor(ctx context.Context, serviceID, envID uuid.UUID, target time.Time) (Backup, error) {
-	elsewhere, _ := s.backupTarget(ctx)
-	bases, err := s.store.baseBackups(ctx, serviceID, envID, elsewhere != nil)
+	bases, err := s.basesUpToNow(ctx, serviceID, envID)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -98,21 +110,33 @@ const (
 var startingRecovery sync.Mutex
 
 // startRecovery takes the base backup of a Postgres that archives its WAL but has none to recover
-// from: a new one, one whose point-in-time recovery was just turned on, one that moved. Otherwise
-// it could go back to no moment before its first night. With scheduled backups off, which bring the
-// daily base backup, that comes from here too: the archive is pruned up to it.
+// from: a new one, one whose point-in-time recovery was just turned on, one that moved, one whose
+// archive lost a part. Otherwise it could go back to no moment before its first night. With scheduled
+// backups off, which bring the daily base backup, that comes from here too: the archive is pruned up to it.
 func (s *Server) startRecovery(ctx context.Context, d Deployment, scheduled bool) {
-	target, _ := s.backupTarget(ctx)
-	bases, err := s.store.baseBackups(ctx, d.ServiceID, d.EnvironmentID, target != nil)
+	bases, err := s.basesUpToNow(ctx, d.ServiceID, d.EnvironmentID)
 	if err != nil || len(bases) > 0 && (scheduled || time.Since(bases[len(bases)-1].ended()) < dailyBase) {
 		return
 	}
-	s.firstBackup(ctx, d.ServiceID, d.EnvironmentID, d.LiveAt, "base")
+	s.firstBackup(ctx, d.ServiceID, d.EnvironmentID, d.LiveAt, "base", func() bool { return !s.replaying(ctx, d) })
+}
+
+var notYetOpen = regexp.MustCompile(`starting up|not (yet )?accepting connections`)
+
+// replaying: a Postgres that was just restored is still on its way to its moment. A base backup would
+// fail then, and stand as its last one for hours.
+func (s *Server) replaying(ctx context.Context, d Deployment) bool {
+	sv, err := s.store.GetService(ctx, d.ServiceID)
+	if err != nil {
+		return false
+	}
+	out, _, err := s.pgRun(ctx, &dbTarget{sv: sv, dep: d, engine: "postgres"}, "\\pset tuples_only on\nSELECT pg_is_in_recovery();\n", 10*time.Second)
+	return err != nil && notYetOpen.MatchString(err.Error()) || strings.TrimSpace(out) == "t"
 }
 
 // firstBackup makes a backup now for a database that point-in-time recovery cannot start without,
-// once it has run for a moment; one that failed is not tried again at once.
-func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, liveAt *time.Time, kind string) {
+// once it has run for a moment and is ready; one that failed is not tried again at once.
+func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, liveAt *time.Time, kind string, ready func() bool) {
 	if liveAt == nil || time.Since(*liveAt) < firstBaseAfter {
 		return
 	}
@@ -126,6 +150,9 @@ func (s *Server) firstBackup(ctx context.Context, serviceID, envID uuid.UUID, li
 	}
 	go func() {
 		defer startingRecovery.Unlock()
+		if !ready() {
+			return
+		}
 		if _, err := s.runBackupKind(ctx, serviceID, envID, kind, "schedule"); err != nil {
 			s.log.Warn("the first backup for point-in-time recovery failed", "service", serviceID, "err", err)
 		}

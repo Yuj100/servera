@@ -12,9 +12,8 @@ import { api } from '@/lib/api'
 import { githubQuery } from '@/lib/queries'
 import type { SignInProvider } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
-import { useKept, useProgress } from '../useKept'
 import { ProviderMark } from './ProviderMark'
-import { fieldsOf, PRESETS, presetOf, requestOf, sharedTenant, type JoinRole, type Preset, type ProviderFields } from './providers'
+import { complete, fieldsOf, PRESETS, presetOf, requestOf, sharedTenant, type JoinRole, type Preset, type ProviderFields } from './providers'
 
 const GUIDE = 'https://github.com/servera-build/servera/blob/main/docs/guides/sign-in.md'
 
@@ -25,36 +24,31 @@ export interface Addresses {
   samlAcsUrl: string
 }
 
-/** What the open standards are called once they are picked. */
-const SHORT: Partial<Record<Preset, string>> = { oidc: 'OpenID Connect', saml: 'SAML' }
-
 /** Adding a provider: which one, then what to do there and what to bring back. Or one that exists, as it is saved. */
 export function ProviderDialog({
-  show,
+  open,
+  provider,
   addresses,
   hasGitHub,
   onSaved,
   onClose,
 }: {
-  show: 'new' | SignInProvider | undefined
+  open: boolean
+  provider?: SignInProvider
   addresses: Addresses
   /** GitHub signs in through the one GitHub App of the installation, so it is added once. */
   hasGitHub: boolean
   onSaved: (p: SignInProvider) => void
   onClose: () => void
 }) {
-  const shown = useKept(show)
-  const provider = typeof shown === 'object' ? shown : undefined
-  const [picked, setPicked] = useProgress<Preset>(show !== undefined)
+  const [picked, setPicked] = useState<Preset>()
   const preset = provider ? presetOf(provider) : picked
-  const label = PRESETS.find((p) => p.id === preset)?.label
   return (
-    <DialogRoot open={show !== undefined} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="lg" title={provider ? provider.name : preset ? `Set Up ${SHORT[preset] ?? label}` : 'Add Provider'}>
+    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent size="lg" title={provider ? provider.name : preset ? `Set Up ${PRESETS.find((p) => p.id === preset)?.label}` : 'Add Provider'}>
         <DialogStep step={preset ?? 'which'}>
           {preset ? (
             <ProviderForm
-              key={provider?.id ?? preset}
               preset={preset}
               provider={provider}
               addresses={addresses}
@@ -112,7 +106,6 @@ function ProviderForm({
   onSaved: (p: SignInProvider) => void
 }) {
   const [f, setF] = useState(() => fieldsOf(preset, provider))
-  const set = (patch: Partial<ProviderFields>) => setF((x) => ({ ...x, ...patch }))
   const [shared, setShared] = useState(false)
   const tenant = useRef<HTMLInputElement>(null)
   const walk = useRef<HTMLFormElement>(null)
@@ -127,8 +120,14 @@ function ProviderForm({
     meta: { silent: true },
     onSuccess: onSaved,
   })
+  const set = (patch: Partial<ProviderFields>) => {
+    setF((x) => ({ ...x, ...patch }))
+    if (save.isError) save.reset()
+  }
+  const ready = complete(preset, f, provider)
   const go = (e: FormEvent) => {
     e.preventDefault()
+    if (!ready) return
     if (preset === 'microsoft' && sharedTenant(f.tenant)) {
       setShared(true)
       tenant.current?.focus()
@@ -139,12 +138,12 @@ function ProviderForm({
 
   const secret = (
     <Field label="Client secret" htmlFor="sso-secret" hint={provider?.hasSecret && 'Empty keeps the one it has'}>
-      <Input id="sso-secret" type="password" autoComplete="off" required={!provider} value={f.secret} onChange={(e) => set({ secret: e.target.value })} />
+      <Input id="sso-secret" type="password" autoComplete="off" value={f.secret} onChange={(e) => set({ secret: e.target.value })} />
     </Field>
   )
   const clientId = (
     <Field label="Client ID" htmlFor="sso-client">
-      <Input id="sso-client" required autoComplete="off" spellCheck={false} value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} />
+      <Input id="sso-client" autoComplete="off" spellCheck={false} value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} />
     </Field>
   )
   // Beside each other where they are pasted; a stored one is long, and is there to be read.
@@ -168,7 +167,6 @@ function ProviderForm({
           <Input
             ref={tenant}
             id="sso-tenant"
-            required
             autoComplete="off"
             spellCheck={false}
             placeholder="00000000-0000-0000-0000-000000000000"
@@ -186,7 +184,7 @@ function ProviderForm({
     okta: (
       <>
         <Field label="Okta domain" htmlFor="sso-okta">
-          <Input id="sso-okta" required autoComplete="off" spellCheck={false} placeholder="example.okta.com" value={f.okta} onChange={(e) => set({ okta: e.target.value })} />
+          <Input id="sso-okta" autoComplete="off" spellCheck={false} placeholder="example.okta.com" value={f.okta} onChange={(e) => set({ okta: e.target.value })} />
         </Field>
         {client}
       </>
@@ -195,10 +193,10 @@ function ProviderForm({
       <>
         <Two>
           <Field label="Keycloak address" htmlFor="sso-keycloak">
-            <Input id="sso-keycloak" required autoComplete="off" spellCheck={false} placeholder="auth.example.com" value={f.keycloak} onChange={(e) => set({ keycloak: e.target.value })} />
+            <Input id="sso-keycloak" autoComplete="off" spellCheck={false} placeholder="auth.example.com" value={f.keycloak} onChange={(e) => set({ keycloak: e.target.value })} />
           </Field>
           <Field label="Realm" htmlFor="sso-realm">
-            <Input id="sso-realm" required autoComplete="off" spellCheck={false} placeholder="master" value={f.realm} onChange={(e) => set({ realm: e.target.value })} />
+            <Input id="sso-realm" autoComplete="off" spellCheck={false} placeholder="master" value={f.realm} onChange={(e) => set({ realm: e.target.value })} />
           </Field>
         </Two>
         {client}
@@ -208,7 +206,7 @@ function ProviderForm({
     oidc: (
       <>
         <Field label="Issuer" htmlFor="sso-issuer" hint="What stands before /.well-known/openid-configuration">
-          <Input id="sso-issuer" required autoComplete="off" spellCheck={false} placeholder="https://auth.example.com" value={f.issuer} onChange={(e) => set({ issuer: e.target.value })} />
+          <Input id="sso-issuer" autoComplete="off" spellCheck={false} placeholder="https://auth.example.com" value={f.issuer} onChange={(e) => set({ issuer: e.target.value })} />
         </Field>
         {client}
       </>
@@ -223,7 +221,6 @@ function ProviderForm({
             <Textarea
               id="sso-metadata"
               rows={4}
-              required={!provider?.hasSamlMetadata}
               spellCheck={false}
               placeholder="<EntityDescriptor …>"
               className="font-mono"
@@ -231,7 +228,7 @@ function ProviderForm({
               onChange={(e) => set({ metadata: e.target.value })}
             />
           ) : (
-            <Input id="sso-metadata" type="url" required autoComplete="off" spellCheck={false} placeholder="https://idp.example.com/metadata" value={f.metadataUrl} onChange={(e) => set({ metadataUrl: e.target.value })} />
+            <Input id="sso-metadata" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://idp.example.com/metadata" value={f.metadataUrl} onChange={(e) => set({ metadataUrl: e.target.value })} />
           )}
         </Field>
       </div>
@@ -239,7 +236,7 @@ function ProviderForm({
   }
   const name = (
     <Field label="Name" htmlFor="sso-name" hint={`The sign-in page says “Continue with ${f.name.trim() || '…'}”`}>
-      <Input id="sso-name" required maxLength={40} autoComplete="off" placeholder="Company account" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+      <Input id="sso-name" maxLength={40} autoComplete="off" placeholder="Company account" value={f.name} onChange={(e) => set({ name: e.target.value })} />
     </Field>
   )
   const who = <Who preset={preset} fields={f} set={set} />
@@ -252,10 +249,8 @@ function ProviderForm({
         {who}
         {error}
         <DialogFooter>
-          <Button onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
             Save
           </Button>
         </DialogFooter>
@@ -271,10 +266,8 @@ function ProviderForm({
         <span className="mr-auto text-body text-fg-muted">
           <Ext href={GUIDE}>Guide</Ext>
         </span>
-        <Button onClick={onBack}>
-          Back
-        </Button>
-        <Button type="submit" variant="primary" loading={save.isPending}>
+        <Button onClick={onBack}>Back</Button>
+        <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
           Add Provider
         </Button>
       </DialogFooter>

@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay'
 import * as RD from '@radix-ui/react-dialog'
 import { FocusBefore } from './FocusBefore'
 import { X } from 'lucide-react'
@@ -33,7 +34,7 @@ export function DialogContent({
   const before = useRef<HTMLElement | null>(null)
   return (
     <RD.Portal>
-      <RD.Overlay className={overlayClass} />
+      <DialogOverlay className={overlayClass} />
       <RD.Content
         onOpenAutoFocus={(e) => {
           before.current = document.activeElement as HTMLElement | null

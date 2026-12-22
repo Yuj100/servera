@@ -1,5 +1,5 @@
 import { Link2, Settings2 } from 'lucide-react'
-import { GIT_PROVIDER_NAMES, repoLabel, repoProvider, repoSource } from '@/lib/github'
+import { repoLabel, repoProvider, repoSource } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
 import type { GitHubRepo } from '@/lib/types'
 import { findRepos, knownRepo, type FoundRepo } from '../find'
@@ -7,6 +7,7 @@ import { Glyph, RepoMark } from '../marks'
 import type { GitServer, Item, Step, Use, View } from '../steps'
 import { understand } from '../understand'
 import type { World } from '../world'
+import { nothing } from './catalogue'
 
 type At<T extends Step['at']> = Extract<Step, { at: T }>
 
@@ -18,18 +19,19 @@ export function gitView(text: string, { use }: At<'git'>, w: World): View {
   if (pending) return { ask, items: [], waiting: true }
   if (error) return { ask, items: [{ id: 'again', name: 'Try Again', act: w.readRepos }], note: { text: error, bad: true } }
 
-  const ways = text.trim() ? [] : connectItems(w)
+  const ways = connectItems(w)
   const trip = w.trip ? { text: w.trip, bad: true } : undefined
-  if (!repos.length) {
-    if (text.trim()) return { ask, items: [], note: { text: 'This is no link to a repository' } }
+  if (!repos.length && !text.trim()) {
     if (w.github.pending) return { ask, items: [], waiting: true }
     return { ask, items: ways, note: ways.length ? trip : { text: 'No Git account is connected yet. An administrator connects one in Settings.' } }
   }
   const found = findRepos(repos, text)
+  // What is not here may be in an account that is not connected yet.
+  const another = { id: 'connect', mark: <Glyph of={Link2} />, name: repos.length ? 'Connect Another Account…' : 'Connect an Account…', act: () => w.go({ at: 'connect' }) }
   return {
     ask,
-    items: [...found.map((r) => repoItem(r, use, w)), ...(ways.length ? [{ id: 'connect', mark: <Glyph of={Link2} />, name: 'Connect Another Account…', act: () => w.go({ at: 'connect' }) }] : [])],
-    note: found.length ? trip : { text: `None of your repositories is called “${text.trim()}”` },
+    items: [...found.map((r) => repoItem(r, use, w)), ...(ways.length && (!text.trim() || !found.length) ? [another] : [])],
+    note: found.length ? trip : { text: repos.length ? `None of your repositories is called “${text.trim()}”` : 'This is not a link to a repository' },
   }
 }
 
@@ -57,7 +59,7 @@ export function repoLinks(text: string, use: Use, w: World): Item[] {
       mark: <RepoMark provider={repoProvider(m.repo)} />,
       verb: use.for === 'app' ? 'Deploy' : undefined,
       name: repoLabel(m.repo),
-      hint: [m.rootDir, m.branch].filter(Boolean).join(', ') || undefined,
+      about: [m.rootDir, m.branch].filter(Boolean).join(', ') || undefined,
       act: () => w.pick({ ...m, known: knownRepo(known, m.repo) }, use),
       ahead: () => w.peek({ ...m, known: knownRepo(known, m.repo) }),
     }))
@@ -69,7 +71,7 @@ export function appsView(text: string, { repo, apps, use }: At<'apps'>, w: World
   const shown = apps.filter((a) => (a || label).toLowerCase().includes(typed.toLowerCase()))
   const one = (rootDir: string): Item => ({ id: `app:${rootDir}`, name: rootDir || 'The Whole Repository', act: () => w.begin({ ...code(repo), rootDir: rootDir || undefined }, use) })
   return {
-    ask: `Which app of ${label}?`,
+    ask: `Which app of ${label.split('/').at(-1)}?`,
     items: [
       ...(!typed && use.for === 'app' ? [{ id: 'all', name: `All ${apps.length} Apps`, act: () => w.create.apps(code(repo), apps) }] : []),
       ...shown.map(one),
@@ -93,32 +95,56 @@ export function folderView(text: string, { repo, folders, runtime }: At<'folder'
 
 export const code = ({ repo, branch, rootDir }: FoundRepo) => ({ repo, branch, rootDir })
 
-/** A repository nobody here can read: it is another account's, or it is not there. */
+/** Servers whose public repositories are read without an account (publicServers in gitconn.go), as GitHub's are. */
+const OPEN: Record<string, string> = { 'https://gitlab.com': 'GitLab', 'https://codeberg.org': 'Codeberg' }
+
+/** A repository that Servera could not read: it is private or not there, or nobody has connected its server. */
 export function unreadView(text: string, { repo, use }: At<'unread'>, w: World): View {
   if (text.trim()) return gitView(text, { at: 'git', use }, w)
-  const provider = repoProvider(repo.repo)
+  const ask = 'Paste another link'
+  // None for GitHub, whose repositories are written owner/name.
+  const server = /^https?:\/\/[^/]+/i.exec(repo.repo)?.[0].toLowerCase()
+  if (!server && w.github.pending) return { ask, items: [], waiting: true }
+  const read = !server || server in OPEN || w.repos.data?.some((r) => repoSource(r).startsWith(`${server}/`))
+  const label = repoLabel(repo.repo)
+  const why = read ? `${label} is private, or it does not exist` : `Nobody has connected ${label.split('/')[0]}: only a public repository can be deployed from it`
+  const ways = server ? kindsOf(server).map((kind) => serverItem(kind, w, server)) : githubItems(w)
   return {
-    ask: 'Paste another link',
-    note: { text: `${repoLabel(repo.repo)} is private, or it does not exist` },
-    items: [
-      ...(w.admin ? [{ id: 'connect', mark: <RepoMark provider={provider} />, name: provider === 'git' ? 'Connect Its Account…' : `Connect ${GIT_PROVIDER_NAMES[provider]}…`, act: () => w.go({ at: 'connect' }) }] : []),
-      { id: 'anyway', mark: <Glyph of={Link2} />, name: 'Deploy It Anyway', act: () => w.begin(code(repo), use) },
-    ],
+    ask,
+    note: { text: w.admin ? why : `${why}. An administrator connects accounts in Settings.` },
+    items: [...(w.admin ? ways : []), { id: 'anyway', mark: <Glyph of={Link2} />, name: 'Deploy It Anyway', act: () => w.begin(code(repo), use) }],
   }
 }
 
 // ---- connecting an account -----------------------------------------------------------------------
 
-export const connectView = (w: World): View => ({ ask: 'Which account?', items: w.github.pending ? [] : connectItems(w), waiting: w.github.pending })
+export function connectView(text: string, w: World): View {
+  const ask = 'Which account?'
+  if (w.github.pending) return { ask, items: [], waiting: true }
+  const items = connectItems(w).filter((i) => i.name.toLowerCase().includes(text.trim().toLowerCase()))
+  return { ask, items, note: items.length ? undefined : nothing(text) }
+}
 
 /** The ways to a repository that is not public, for who may connect them: accounts are the installation's. */
 export function connectItems(w: World): Item[] {
   if (!w.admin) return []
-  return [
-    ...githubItems(w),
-    { id: 'gitlab', mark: <RepoMark provider="gitlab" />, verb: 'Connect', name: 'GitLab…', act: () => w.go({ at: 'server', kind: 'gitlab' }) },
-    { id: 'gitea', mark: <RepoMark provider="gitea" />, verb: 'Connect', name: 'Gitea or Forgejo…', act: () => w.go({ at: 'server', kind: 'gitea' }) },
-  ]
+  return [...githubItems(w), serverItem('gitlab', w), serverItem('gitea', w)]
+}
+
+/** A server that is connected with a token: which one is asked, unless a link has said it. */
+const serverItem = (kind: GitServer, w: World, address?: string): Item => ({
+  id: kind,
+  mark: <RepoMark provider={kind} />,
+  verb: 'Connect',
+  name: `${address ? (OPEN[address] ?? `${SERVERS[kind].name} on ${hostOf(address)}`) : SERVERS[kind].name}…`,
+  act: () => w.go(address ? { at: 'token', kind, address } : { at: 'server', kind }),
+})
+
+/** What may answer at an address: its name says it, or it can be either. */
+function kindsOf(address: string): GitServer[] {
+  const provider = repoProvider(`${address}/a/b`)
+  if (provider !== 'git') return [provider === 'gitlab' ? 'gitlab' : 'gitea']
+  return /\b(bitbucket\.org|dev\.azure\.com|sr\.ht)$/i.test(address) ? [] : ['gitlab', 'gitea']
 }
 
 function githubItems({ github: { data: github }, workspace, workspaceId, connectGitHub, installGitHub, openSources, go }: World): Item[] {
@@ -136,7 +162,7 @@ function githubItems({ github: { data: github }, workspace, workspaceId, connect
   // GitHub installs a private app only on the account that owns it.
   return github.app.public
     ? [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', act: installGitHub }]
-    : [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', hint: 'Make the app public on GitHub first', href: github.app.advancedUrl }]
+    : [{ id: 'install', mark, verb: 'Connect', name: 'Another GitHub Account', about: 'Make the app public on GitHub first', href: github.app.advancedUrl }]
 }
 
 export function organizationView(text: string, w: World): View {
@@ -145,24 +171,25 @@ export function organizationView(text: string, w: World): View {
   return {
     ask: 'The organization’s name on GitHub',
     items: fits ? [{ id: 'connect', mark: <RepoMark provider="github" />, verb: 'Connect', name, act: () => w.connectGitHub(name) }] : [],
-    note: name && !fits ? { text: 'This is no name GitHub gives' } : undefined,
+    note: name && !fits ? { text: 'A name on GitHub has only letters, digits and dashes' } : undefined,
   }
 }
 
-const SERVERS: Record<GitServer, { host: string; provider: 'gitlab' | 'forgejo'; ask: string }> = {
-  gitlab: { host: 'gitlab.com', provider: 'gitlab', ask: 'The address of your GitLab' },
-  gitea: { host: 'codeberg.org', provider: 'forgejo', ask: 'The address of your Gitea or Forgejo' },
+const SERVERS: Record<GitServer, { name: string; host: string; provider: 'gitlab' | 'forgejo' }> = {
+  gitlab: { name: 'GitLab', host: 'gitlab.com', provider: 'gitlab' },
+  gitea: { name: 'Gitea or Forgejo', host: 'codeberg.org', provider: 'forgejo' },
 }
+const hostOf = (address: string) => address.replace(/^https?:\/\//, '')
 
 export function serverView(text: string, { kind }: At<'server'>, w: World): View {
-  const { host, ask, provider } = SERVERS[kind]
+  const { name, host, provider } = SERVERS[kind]
   const typed = text.trim().replace(/\/+$/, '')
   const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed || host}`
   const fits = /^https?:\/\/[\w.-]+(?::\d+)?(?:\/[\w./-]*)?$/i.test(address) && (address.includes('.') || address.includes('localhost'))
   return {
-    ask,
+    ask: `The address of your ${name}`,
     items: fits ? [{ id: address, mark: <RepoMark provider={typed ? repoProvider(`${address}/a/b`) : provider} />, name: address.replace(/^https:\/\//, ''), act: () => w.go({ at: 'token', kind, address }) }] : [],
-    note: fits ? undefined : { text: 'This is no address' },
+    note: fits ? undefined : { text: 'This is not an address' },
   }
 }
 
@@ -173,15 +200,15 @@ const TOKENS: Record<GitServer, { page: (address: string) => string; rights?: st
 }
 
 export function tokenView(text: string, { kind, address }: At<'token'>, w: World): View {
-  const host = address.replace(/^https?:\/\//, '')
+  const host = hostOf(address)
   const { page, rights } = TOKENS[kind]
   const mark = <RepoMark provider={kind === 'gitlab' ? 'gitlab' : repoProvider(`${address}/a/b`)} />
   return {
-    ask: `An access token of ${host}`,
+    ask: `Paste a token from ${host}`,
     secret: true,
     note: address.startsWith('http:') ? { text: 'Without HTTPS the token travels unprotected: only for a server on your own network' } : undefined,
     items: text.trim()
       ? [{ id: 'connect', mark, verb: 'Connect', name: host, act: () => w.connectServer(kind, address, text.trim()) }]
-      : [{ id: 'token', mark, name: `Make One on ${host}`, hint: rights, href: page(address) }],
+      : [{ id: 'token', mark, name: `Make One on ${host}`, about: rights, href: page(address) }],
   }
 }

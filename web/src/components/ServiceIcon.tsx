@@ -1,9 +1,12 @@
 import { Archive, Box, Braces, Database } from 'lucide-react'
+import adminer from '@/assets/logos/adminer.svg'
 import docker from '@/assets/logos/docker.svg'
 import mariadb from '@/assets/logos/mariadb.svg'
 import mongodb from '@/assets/logos/mongodb.svg'
 import mysql from '@/assets/logos/mysql.svg'
+import nginx from '@/assets/logos/nginx.svg'
 import postgresql from '@/assets/logos/postgresql.svg'
+import rabbitmq from '@/assets/logos/rabbitmq.svg'
 import redis from '@/assets/logos/redis.svg'
 import { GitHubMark, GitProviderMark } from './GitProviderMark'
 import { StackMark } from './StackMark'
@@ -14,7 +17,7 @@ import { engineInfo } from '@/lib/serviceKind'
 import type { Service, SourceConfig } from '@/lib/types'
 
 /**
- * Technology logos in their own colours (Devicon, MIT; assets/logos), so a service is recognised
+ * Technology logos in their own colours (assets/logos), so a service is recognised
  * at a glance (experience.md, "Visual language": the one place colour is not state). Logos drawn
  * in dark ink are lifted on the dark appearance, where they would otherwise disappear.
  */
@@ -26,6 +29,9 @@ const logos: Record<string, Logo> = {
   mysql: { src: mysql, dark: 'lift' },
   mariadb: { src: mariadb, dark: 'lift' },
   mongo: { src: mongodb },
+  nginx: { src: nginx },
+  rabbitmq: { src: rabbitmq },
+  adminer: { src: adminer, dark: 'lift' },
 }
 
 /** A logo for an image name: postgres:18, bitnami/redis, … (an app running a known image). */

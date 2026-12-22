@@ -3,13 +3,11 @@ import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { auditActor, auditDetails, auditSentence } from '@/lib/auditLog'
 import { absoluteTime } from '@/lib/format'
 import type { AuditEntry } from '@/lib/types'
-import { useKept } from '../useKept'
 
 /** One entry in full: what its line has no room for. */
-export function EntryDialog({ entry, onClose }: { entry?: AuditEntry; onClose: () => void }) {
-  const e = useKept(entry)
+export function EntryDialog({ open, entry: e, onClose }: { open: boolean; entry?: AuditEntry; onClose: () => void }) {
   return (
-    <DialogRoot open={entry !== undefined} onOpenChange={(o) => !o && onClose()}>
+    <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       {e && (
         <DialogContent title={`${auditActor(e)} ${auditSentence(e)}`}>
           <Facts entry={e} />

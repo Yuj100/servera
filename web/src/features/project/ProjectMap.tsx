@@ -11,8 +11,8 @@ import { anchors, stepPath, type Box } from './connectionPath'
 
 type Preview = NonNullable<ProjectListItem['preview']>[number]
 
-/** Below this width a card shows its mark alone; a name would not be readable. */
-const NAMED = 64
+/** The largest and the smallest a name is written. */
+const TYPE = [11, 9.5]
 /** Room kept around the map, less on a small one, and the largest a card gets, so a single service does not fill it. */
 const pad = (side: number) => Math.min(24, side * 0.12)
 const MAX_SCALE = 0.4
@@ -87,16 +87,26 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
   )
 }
 
+let ink: CanvasRenderingContext2D | null | undefined
+/** How wide a name is, in a card's type. */
+function nameWidth(name: string, size: number) {
+  ink ??= document.createElement('canvas').getContext('2d')
+  if (!ink) return name.length * size * 0.56
+  ink.font = `500 ${size}px ${getComputedStyle(document.body).fontFamily}`
+  return ink.measureText(name).width
+}
+
 function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Box }) {
   const failed = s.status === 'failed' || s.status === 'crashed'
   const busy = isInProgress(s.status)
   const off = !s.status || s.status === 'removed'
   const state = !s.status ? 'Not deployed' : s.status === 'removed' ? 'Stopped' : deploymentStatusInfo(s.status).label
-  const named = box.w >= NAMED
   // The part above the volume, where the canvas has the name; type and mark shrink with the card.
   const face = s.volume ? Math.round((box.h * CARD) / WITH_VOLUME) : box.h
-  const icon = Math.min(named ? Math.min(16, Math.max(12, box.w * 0.15)) : 20, box.w * 0.6, face * 0.68)
-  const type = Math.min(11, Math.max(9.5, box.w * 0.125))
+  const beside = Math.min(16, Math.max(12, box.w * 0.15), face * 0.68)
+  // A name is there whole or not at all: "postg…" says less than the mark alone.
+  const type = TYPE.find((t) => box.w >= beside + t / 2 + Math.ceil(nameWidth(s.name, t)) + 10)
+  const icon = type ? beside : Math.min(20, box.w * 0.6, face * 0.68)
   return (
     <Tooltip content={`${s.name} · ${state}`}>
       <Link
@@ -111,7 +121,7 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
         )}
         style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: Math.max(5, Math.min(9, box.h * 0.24)) }}
       >
-        <span className="flex items-center justify-center px-[5px]" style={{ height: face - 2, gap: type / 2 }}>
+        <span className="flex items-center justify-center" style={{ height: face - 2, gap: type && type / 2 }}>
           <span className={cn('inline-flex shrink-0', off && 'opacity-50 saturate-0')} style={{ width: icon, height: icon }}>
             <ServiceIcon
               service={{ kind: s.kind, template: s.template, icon: s.icon }}
@@ -120,8 +130,8 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
               className="!size-full [&_img]:!size-full [&_span]:!size-full [&_svg]:!size-full"
             />
           </span>
-          {named && (
-            <span className={cn('min-w-0 truncate leading-tight font-medium', off ? 'text-fg-subtle' : failed ? 'text-danger' : 'text-fg')} style={{ fontSize: type }}>
+          {type && (
+            <span className={cn('leading-tight font-medium whitespace-nowrap', off ? 'text-fg-subtle' : failed ? 'text-danger' : 'text-fg')} style={{ fontSize: type }}>
               {s.name}
             </span>
           )}

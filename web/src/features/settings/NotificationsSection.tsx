@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
@@ -28,7 +27,7 @@ const key = keys.notifications
 export function NotificationsSection() {
   const qc = useQueryClient()
   const data = useQuery({ queryKey: key, queryFn: api.notifications, refetchInterval: 60_000 })
-  const refresh = () => void qc.invalidateQueries({ queryKey: key })
+  const refresh = () => qc.invalidateQueries({ queryKey: key })
   // The dialog: closed, adding (null) or changing a channel. Each opening mounts a fresh one.
   const [dialog, setDialog] = useState<{ open: boolean; channel: NotificationChannel | null; n: number }>({ open: false, channel: null, n: 0 })
   const openDialog = (channel: NotificationChannel | null) => setDialog((x) => ({ open: true, channel, n: x.n + 1 }))
@@ -41,12 +40,12 @@ export function NotificationsSection() {
     onSuccess: (_r, id) => {
       setDeleting(null)
       withViewTransition(() => qc.setQueryData<NotificationSettings>(key, (d) => (d ? { ...d, channels: d.channels.filter((c) => c.id !== id) } : d)))
-      refresh()
+      void refresh()
     },
   })
 
-  if (data.isPending) return <SkeletonRows rows={3} />
-  if (data.isError) return <ErrorState message={errorMessage(data.error)} onRetry={() => void data.refetch()} />
+  if (data.isPending) return <SkeletonRows rows={3} mark />
+  if (data.isError) return <PageError message={errorMessage(data.error)} onRetry={() => void data.refetch()} />
   const d = data.data
 
   const add = () => openDialog(null)
@@ -58,7 +57,7 @@ export function NotificationsSection() {
       // Its row stands there the moment the dialog goes, and not only once the list is fetched again.
       qc.setQueryData<NotificationSettings>(key, (d) => (d ? { ...d, channels: d.channels.some((x) => x.id === c.id) ? d.channels.map((x) => (x.id === c.id ? c : x)) : [...d.channels, c] } : d))
       markFresh(c.id)
-      refresh()
+      void refresh()
     },
   }
   return (
@@ -85,9 +84,9 @@ export function NotificationsSection() {
       </Group>
       <Group>
         {d.smtp.configured ? (
-          <AddressRow title="Email Server" address={d.smtp.host ?? ''} onPress={() => setSmtpOpen(true)} />
+          <AddressRow title="Email server" address={d.smtp.host ?? ''} onPress={() => setSmtpOpen(true)} />
         ) : (
-          <Row title="Email Server" value="Not set up" onPress={() => setSmtpOpen(true)} />
+          <Row title="Email server" value="Not set up" onPress={() => setSmtpOpen(true)} />
         )}
       </Group>
 
@@ -119,7 +118,7 @@ function ChannelRow({
   c: NotificationChannel
   d: NotificationSettings
   fresh: boolean
-  onChanged: () => void
+  onChanged: () => Promise<void>
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -131,10 +130,10 @@ function ChannelRow({
   const [sent, flashSent] = useFlash(2400)
   const test = useMutation({
     mutationFn: () => api.testNotificationChannel(c.id),
+    // It is on its way until the row says how it went.
     onSuccess: (r) => {
-      if (r.error) toast.error(`${c.name}: ${r.problem?.summary ?? plainError(r.error)}`, { description: r.problem?.fix })
-      else flashSent()
-      onChanged()
+      if (!r.error) flashSent()
+      return onChanged()
     },
   })
   const told = { problems: undefined, all: 'Everything', servers: 'Servers only', some: pluralize(c.events.length, 'event') }[scope]
@@ -154,7 +153,15 @@ function ChannelRow({
       <Row
         lead={<ChannelMark kind={c.kind} className={cn('size-5', !c.enabled && 'opacity-50')} />}
         title={<NameLine name={c.name} value={now} />}
-        note={c.enabled && c.lastError ? problemLine(c) : undefined}
+        note={
+          c.enabled &&
+          c.lastError && (
+            // Said again after a test, also when it is what stood there before.
+            <span key={test.isSuccess ? test.submittedAt : 0} className="block animate-fade-in">
+              {problemLine(c)}
+            </span>
+          )
+        }
         tone="danger"
         menuLabel={`More for ${c.name}`}
         menu={

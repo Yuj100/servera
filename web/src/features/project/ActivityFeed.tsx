@@ -162,4 +162,4 @@ function Changes({ of: c, to }: { of: NonNullable<Happening['changes']>[number];
   )
 }
 
-const SAYS = { added: 'Added', edited: 'Changed', removed: 'Removed' }
+const SAYS = { added: 'Added', edited: 'Changed', removed: 'Deleted' }

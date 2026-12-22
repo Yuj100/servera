@@ -31,7 +31,8 @@ export function Disclosure({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn('group flex min-h-[52px] w-full items-center gap-4 py-3 text-left text-body focus-visible:-outline-offset-2', inset, inset && 'transition-colors hover:bg-surface-2/70')}
+        // 52 px like any row, with the hairline that is over all but the first.
+        className={cn('group flex min-h-[51px] [:first-child>&]:min-h-[52px] w-full items-center gap-4 py-3 text-left text-body focus-visible:-outline-offset-2', inset, inset && 'transition-colors hover:bg-surface-2/70')}
       >
         {lead && <span className="flex w-4 shrink-0 justify-center">{lead}</span>}
         <span className="min-w-0 flex-1 font-medium text-pretty break-words">{title}</span>

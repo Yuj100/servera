@@ -13,7 +13,7 @@ import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { repoFolder } from '@/lib/deploymentSource'
 import { useKept } from '@/lib/kept'
-import { isMac, isTypingTarget, overlayOpen } from '@/lib/platform'
+import { isMac, isTypingTarget, overlayOpen, stayInField } from '@/lib/platform'
 import { keys, useDeploy, useVariables } from '@/lib/queries'
 import type { CodeFile, FunctionCode } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
@@ -163,7 +163,7 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
                   <Ellipsis className="size-[18px]" />
                 </IconButton>
               </MenuTrigger>
-              <MenuContent align="end">
+              <MenuContent align="end" onCloseAutoFocus={stayInField}>
                 {mayWrite && (
                   <MenuItem icon={<FilePlus2 />} onSelect={() => setNaming('new')}>
                     Add File…

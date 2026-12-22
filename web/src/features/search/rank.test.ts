@@ -41,6 +41,19 @@ test('a part of something is not found by the name of that thing alone', () => {
   expect(names('storefront logs', [logs])).toEqual(['Logs'])
 })
 
+test('what belongs to the thing typed in full comes first, however near the others are', () => {
+  const logs = (...of: string[]) => ({ name: 'Logs', where: of[0], within: of[1], of, part: true })
+  const first = (query: string, ...items: Named[]) => rank(query, items)[0].of?.join(' in ')
+  expect(first('api logs', { ...logs('api-gateway', 'shop'), near: 80 }, logs('api', 'docs'))).toBe('api in docs')
+  expect(first('shop logs', logs('api', 'shop'), logs('shop'))).toBe('shop')
+  // The name alone means the thing, whatever else has those words.
+  expect(names('shop api', [{ name: 'Open api-shop.example.com', where: 'api', of: ['api', 'shop'], near: 80, part: true }, { name: 'api', where: 'shop', of: ['shop'], near: 78 }])).toEqual(['api', 'Open api-shop.example.com'])
+})
+
+test('another word for it counts like its name when it can be seen in there', () => {
+  expect(names('deploy', ['Pre-deploy command', { name: 'Redeploy', words: 'deploy restart' }, 'Deployments'])).toEqual(['Deployments', 'Redeploy', 'Pre-deploy command'])
+})
+
 test('a part of what is neither open nor named comes after what fits by itself', () => {
   const memory = { name: 'Memory', where: 'api', part: true, far: true }
   expect(names('memory', [memory, 'memory-game', 'shared-memory'])).toEqual(['memory-game', 'shared-memory', 'Memory'])

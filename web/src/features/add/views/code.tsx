@@ -1,13 +1,15 @@
 import { ArrowRight, Clock, Globe, GitBranch, Webhook } from 'lucide-react'
+import { LanguageMark } from '@/components/LanguageMark'
 import type { FunctionRuntime } from '@/lib/types'
 import { findRepos } from '../find'
 import { ChoiceMark, Glyph, ImageMark } from '../marks'
 import { localTime, PRESETS, readSchedule } from '../schedule'
 import type { Item, Step, View } from '../steps'
-import { understand } from '../understand'
+import { isImage, readImage } from '../understand'
 import type { World } from '../world'
-import { listed } from './catalogue'
+import { listed, nothing } from './catalogue'
 import { repoItem, repoLinks } from './git'
+import { promptItem } from './start'
 
 type At<T extends Step['at']> = Extract<Step, { at: T }>
 
@@ -22,6 +24,7 @@ export function languageView(text: string, { schedule }: At<'language'>, w: Worl
     ...listed(
       w.all.runtimes.filter(fits).map((runtime) => ({
         id: runtime.key,
+        mark: <LanguageMark runtime={runtime.key} />,
         name: runtime.name,
         hint: TYPESCRIPT.includes(runtime.key) ? 'TypeScript' : undefined,
         end: runtime.version.replace(/-\d+$/, ''),
@@ -40,31 +43,41 @@ export function starterView(text: string, { runtime }: At<'starter'>, w: World):
     { id: 'cron', mark: <Glyph of={Clock} />, name: 'Cron Job…', act: () => w.go({ at: 'when', job: { is: 'function', runtime } }) },
     { id: 'repo', mark: <Glyph of={GitBranch} />, name: 'From a Repository…', act: () => w.go({ at: 'git', use: { for: 'function', runtime } }) },
   ]
-  return { ask: 'What should it do?', items: items.filter((i) => i.name.toLowerCase().includes(text.trim().toLowerCase())) }
+  const found = items.filter((i) => i.name.toLowerCase().includes(text.trim().toLowerCase()))
+  // Anything else it should do is work for an agent.
+  return { ask: 'What should it do?', items: found.length ? found : [promptItem(`a ${runtime.name} function: ${text.trim()}`, w)] }
 }
 
 export function cronView(text: string, w: World): View {
   const ask = 'What should run?'
   const use = { for: 'cron' } as const
-  const images = understand(text).filter((m) => m.is === 'image')
   const { data: repos = [], pending } = w.repos
-  return {
-    ask,
-    waiting: pending,
-    items: [
-      ...(text.trim() ? [] : [{ id: 'function', mark: <ChoiceMark choice="function" />, name: 'A New Function…', act: () => w.go({ at: 'language', schedule: true }) }]),
-      ...repoLinks(text, use, w),
-      ...images.map(({ image }) => ({ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'when', job: { is: 'image', image } }) })),
-      ...findRepos(repos, text).map((r) => repoItem(r, use, w)),
-      ...(text.trim() || pending || repos.length ? [] : [{ id: 'git', mark: <ChoiceMark choice="git" />, name: 'A Git Repository…', act: () => w.go({ at: 'git', use }) }]),
-    ],
+  if (!text.trim()) {
+    return {
+      ask,
+      waiting: pending,
+      items: [
+        { id: 'function', mark: <ChoiceMark choice="function" />, name: 'A New Function…', act: () => w.go({ at: 'language', schedule: true }) },
+        ...findRepos(repos, '').map((r) => repoItem(r, use, w)),
+        ...(pending || repos.length ? [] : [{ id: 'git', mark: <ChoiceMark choice="git" />, name: 'A Git Repository…', act: () => w.go({ at: 'git', use }) }]),
+      ],
+    }
   }
+  const found = findRepos(repos, text)
+  // One word is a repository before it is an image.
+  const image = readImage(text)
+  const items = [
+    ...repoLinks(text, use, w),
+    ...(image && (isImage(image) || !(found.length || pending)) ? [{ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.go({ at: 'when', job: { is: 'image', image } }) }] : []),
+    ...found.map((r) => repoItem(r, use, w)),
+  ]
+  return { ask, items, waiting: pending, note: items.length || pending ? undefined : nothing(text) }
 }
 
 /** Schedules are UTC, as the server runs them; the hour on the person's own clock stands beside. */
 export function whenView(text: string, { job }: At<'when'>, w: World): View {
-  const read = readSchedule(text)
-  const schedules = text.trim() ? (read ? [read] : []) : PRESETS
+  const read = readSchedule(text.trim() ? text : w.begun)
+  const schedules = [...(read ? [read] : []), ...(text.trim() ? [] : PRESETS.filter((s) => s.cron !== read?.cron))]
   return {
     ask: 'When? For example, weekdays at 8',
     note: schedules.length ? undefined : { text: 'Say it as “every 10 minutes”, “mondays at 9” or in cron’s own five fields' },

@@ -527,8 +527,9 @@ star is filled in the text's colour.
 - **What floats is opaque** (`surface`): dialogs, popovers with content, the cards on the map. Glass is
   for what lies over moving things: menus, the pills at the foot of the window.
 - **Icons stand bare**: no tile, no tinted circle.
-- **Corners**: 8 (chip), 12 (field, a row's highlight), 16 (menu), 20 (card, pane), 28 (dialog).
-  Buttons, tabs, search and everything as high as a button are round.
+- **Corners**: 5 (the box of a tick, which more would make a circle), 8 (chip), 12 (field, a row's
+  highlight), 16 (menu), 20 (card, pane), 28 (dialog). Buttons, tabs, search and everything as high as
+  a button are round.
 - **Shadows**: `card` (on the map), `raised` (a control on its ground), `float` (menus, pills, toasts),
   `sheet` (dialogs, and a card while it grows). Nothing else has one.
 
@@ -588,6 +589,8 @@ wait.
   into a drawn check and what happened ("Saved", "Backed Up"), then returns.
 - **New rows mark their place** once (1.8 s); **removed rows leave in place** (160 ms) and the rest
   close up.
+- **A double click is one press.** What opens, or slides into the place of what was pressed, does not
+  take the second half.
 - **Results stay on their object**: a channel's test shows on its row ("Delivered in 120 ms" or the
   error).
 - **Toasts** are for what happens away from where you are, and for Put Back. Bottom right, on the

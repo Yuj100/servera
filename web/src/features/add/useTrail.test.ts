@@ -13,7 +13,7 @@ it('goes on with the repositories that were being looked for, once an account is
   expect(ways[2]).toEqual({ step: git, text: '' })
 })
 
-it('goes to them also from a link that could not be read', () => {
+it('goes back to the link that could not be read, which it can be now', () => {
   const repo = { repo: 'acme/secret' } as never
-  expect(atRepositories(trail(start, { at: 'unread', repo, use: { for: 'app' } }, connect)).map((f) => f.step)).toEqual([start, { at: 'git', use: { for: 'app' } }])
+  expect(atRepositories(trail(start, { at: 'unread', repo, use: { for: 'app' } }, connect))).toEqual(trail(start))
 })

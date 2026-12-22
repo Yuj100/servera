@@ -73,6 +73,16 @@ func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req pro
 		opts.Env = terminalEnv(own)
 		opts.ConsoleSize = client.ConsoleSize{Height: max(req.Rows, 1), Width: max(req.Cols, 1)}
 	}
+	if req.LeaveNothing {
+		opts.Env = append(opts.Env, sessionMark(id)...)
+		defer func() {
+			go func() {
+				if err := a.runtime.endSession(context.WithoutCancel(ctx), req.Container, id); err != nil {
+					a.log.Warn("ending what a session started", "container", req.Container, "err", err)
+				}
+			}()
+		}()
+	}
 	ex, err := a.docker.ExecCreate(ctx, req.Container, opts)
 	if err != nil {
 		return nil, err
@@ -128,6 +138,36 @@ func (a *Agent) execTTY(ctx context.Context, conn *wire.Conn, id string, req pro
 		return nil, err
 	}
 	return &protocol.ExecResult{ExitCode: insp.ExitCode}, nil
+}
+
+// sessionMark is what every process of a session inherits, and the name its PostgreSQL clients give
+// their connections: by these it is found again, also what runs in the background.
+func sessionMark(id string) []string {
+	return []string{"SERVERA_SESSION=" + id, "PGAPPNAME=servera " + id}
+}
+
+// endSessionScript kills what carries a session's mark, twice, for what was started while it looked.
+// PostgreSQL would finish a statement whose client is gone, so it is told to stop too.
+const endSessionScript = `for i in 1 2; do
+  for p in /proc/[0-9]*; do
+    tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qx "SERVERA_SESSION=$0" && kill -9 "${p#/proc/}" 2>/dev/null
+  done
+done
+if [ -n "$POSTGRES_USER" ] && command -v psql >/dev/null 2>&1; then
+  PGCONNECT_TIMEOUT=5 PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d postgres -Atqc "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name='servera $0'" >/dev/null
+fi`
+
+// endSession ends whatever a session started in a container. It runs with all rights there: a process
+// that changed its user hides its environment from everyone else.
+func (r *Runtime) endSession(ctx context.Context, container, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var said strings.Builder
+	code, err := r.execWith(ctx, container, client.ExecCreateOptions{User: "0", Privileged: true, Cmd: []string{"sh", "-c", endSessionScript, id}}, nil, &said, &said)
+	if err == nil && code != 0 {
+		err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(said.String()))
+	}
+	return err
 }
 
 type writerFunc func([]byte) (int, error)

@@ -45,6 +45,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   const admin = useIsProjectAdmin(ctx.projectId)
+  const member = useCanDeploy(ctx.projectId)
   const putBack = usePutBack()
   return (
     <Page>
@@ -55,6 +56,8 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
           <Group>
             {attention!.map((a) => {
               const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
+              // A viewer has no variables to be taken to.
+              if (a.tab === 'variables' && !member) return <Row key={a.kind + a.title} {...needs} />
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>

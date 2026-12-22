@@ -8,6 +8,8 @@ import type { Role } from '@/lib/types'
 export interface Entry {
   name: string
   words: string
+  /** What it is as good as called. */
+  is?: string
 }
 
 // ---- the installation -----------------------------------------------------------------------------
@@ -35,7 +37,7 @@ export function mayOpen(pane: SettingsPane, { admin, role }: Rights): boolean {
   }
 }
 
-const e = (name: string, words: string): Entry => ({ name, words })
+const e = (name: string, words: string, is?: string): Entry => ({ name, words, is })
 
 /** A pane of Settings: the pane itself, then what is set in it. */
 export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = {
@@ -73,7 +75,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('Registries', 'docker hub ghcr container registry private images credentials'),
   ],
   people: [
-    e('People', 'team users workspace'),
+    e('People', 'users workspace', 'team'),
     e('Members', 'team users roles owner admin viewer remove leave'),
     e('Invitations', 'invite people add member'),
     e('Workspace name and picture', 'rename workspace logo icon'),
@@ -86,7 +88,7 @@ export const INSTALLATION: Partial<Record<SettingsPane, [Entry, ...Entry[]]>> = 
     e('SCIM', 'provisioning directory sync groups'),
   ],
   activity: [e('Activity Log', 'audit log history')],
-  updates: [e('Updates', 'upgrade version release notes changelog'), e('Update automatically', 'auto update automatic upgrades window')],
+  updates: [e('Updates', 'upgrade version release notes changelog about'), e('Update automatically', 'auto update automatic upgrades window')],
 }
 
 // ---- a project ------------------------------------------------------------------------------------
@@ -95,16 +97,16 @@ export const PROJECT_PLACES = {
   map: e('Services', 'map canvas'),
   logs: e('Logs', 'output errors stdout'),
   health: e('Health', 'metrics observability monitoring usage cpu memory requests traffic latency errors'),
-  settings: e('Settings', 'preferences configuration'),
+  settings: e('Settings', 'project preferences configuration'),
 }
 
 /** What is set in a project's panes. The first one of a pane is the pane itself, but for General. */
 export const PROJECT: Record<ProjectPane, Entry[]> = {
   general: [
-    e('Project name', 'rename project'),
+    e('Project name', 'rename project', 'name'),
     e('Project picture', 'logo icon image'),
     e('Move to workspace', 'transfer project'),
-    e('Delete project', 'remove project danger'),
+    e('Delete project', 'remove project danger', 'delete'),
   ],
   variables: [e('Shared Variables', 'env environment variables secrets config')],
   environments: [
@@ -178,10 +180,10 @@ export const SERVICE: ServiceSetting[] = [
   s('source', 'Runs', 'on request schedule worker mode', from('code'), 'source.mode'),
   s('source', 'Update automatically', 'auto update newest image maintenance window patch', from('image'), 'source.autoUpdate'),
   s('database', 'Update automatically', 'auto update newest image maintenance window patch', database, 'source.autoUpdate'),
-  s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy', app),
-  set('networking.port', 'listen http target port', app),
-  s('networking', 'TCP proxy', 'public port external connect from outside', app),
-  s('networking', 'Public access', 'tcp proxy public port external connect from outside internet tls', database, 'public'),
+  s('networking', 'Domains', 'public network custom domain address url hostname https tls ssl certificate dns protect team only rate limit cloudflare proxy expose publish', app),
+  set('networking.port', 'listen http target port expose', app),
+  s('networking', 'TCP proxy', 'public port external connect from outside expose', app),
+  s('networking', 'Public access', 'tcp proxy public port external connect from outside internet tls expose publish', database, 'public'),
   s('networking', 'Private address', 'private network internal hostname private dns', running, 'private'),
   set('deploy.startCommand', 'run cmd entrypoint', (k) => started(k) || database(k)),
   set('deploy.preDeployCommand', 'migrate migrations release before deploy', started),
@@ -223,7 +225,7 @@ export const PLACE_WORDS: Record<ServiceTab, string> = {
   backups: 'restore point in time recovery pitr snapshot dump',
   logs: 'output errors stdout stderr tail',
   variables: 'env environment variables secrets config',
-  settings: 'configuration options',
+  settings: 'service configuration options',
 }
 
 /** The first place of these shows other things than that of an app. */

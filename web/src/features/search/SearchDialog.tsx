@@ -89,21 +89,23 @@ function Panel({ field, projectId, environmentId, choose }: { field: RefObject<H
   const tell = useCallback((id: string, actions: ServiceAction[]) => setDoings((d) => ({ ...d, [id]: actions })), [])
   const { world, loading, failed } = useWorld(projectId, environmentId, doings)
 
-  const { lines, ask, gap } = useMemo(() => {
+  const { lines, ready, ask, gap } = useMemo(() => {
     const again: Line[] = failed ? [{ id: 'again', name: 'Projects could not be loaded', where: 'Try Again', icon: { glyph: 'again' }, does: { do: 'again' } }] : []
     if (query.trim()) {
       const found = find(query, world)
-      return { lines: [...found.lines, ...again], ask: found.ask, gap: undefined }
+      return { ...found, lines: [...found.lines, ...again], gap: undefined }
     }
     // Without the projects it would be a list that moves once they are there.
-    if (loading) return { lines: [], ask: [], gap: undefined }
+    if (loading) return { lines: [], ready: true, ask: [], gap: undefined }
     const { recent, here, ask } = beginning(world, ROWS - again.length)
-    return { lines: [...again, ...recent, ...here], ask, gap: recent.length > 0 ? here[0]?.id : undefined }
+    // Nothing was typed and nothing opened before: then nothing is done either.
+    return { lines: [...again, ...recent, ...here], ready: again.length + recent.length > 0 || !here[0]?.does, ask, gap: recent.length > 0 ? here[0]?.id : undefined }
   }, [query, world, loading, failed])
 
   const { chosen, list, onKeyDown, point, reset } = useChoices(
     lines.map((l) => l.id),
     (id, newTab) => choose(lines.find((l) => l.id === id)!, newTab),
+    { ready },
   )
   const waiting = loading || ask.some((a) => !(a.serviceId in doings))
   // What is chosen is read ahead, like a link under the pointer, so that it is there on Enter.

@@ -123,6 +123,10 @@ func TestLiveActivity(t *testing.T) {
 	if got := deploymentActivityState(image).Phase; got != "deploying" {
 		t.Errorf("an image that is fetched is said to be %s", got)
 	}
+	held := Deployment{Status: StatusFailed, Check: &DeploymentCheck{Result: "held"}}
+	if got := deploymentActivityState(held).Phase; got != "held" {
+		t.Errorf("a deployment that was held back is said to be %s", got)
+	}
 	if err := store.SetDeploymentStatus(ctx, dep.ID, StatusActive, ""); err != nil {
 		t.Fatal(err)
 	}

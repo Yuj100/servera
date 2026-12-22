@@ -149,6 +149,9 @@ func deploymentActivityState(dep Deployment) activityState {
 	if phase == StatusBuilding && dep.Config.Source.Type == model.SourceImage && dep.Source.Upload == "" {
 		phase = StatusDeploying // it is fetched, not built
 	}
+	if phase == StatusFailed && dep.Check != nil && dep.Check.Result == "held" {
+		phase = "held" // it did not fail by itself (ADR 0105); an app that does not know the word shows it as it is
+	}
 	switch {
 	case slices.Contains(endedStatuses(), dep.Status) && dep.FinishedAt != nil:
 		since = *dep.FinishedAt

@@ -910,7 +910,7 @@ func (s *Server) scimServiceProviderConfig(w http.ResponseWriter, r *http.Reques
 		"sort":           map[string]bool{"supported": false},
 		"etag":           map[string]bool{"supported": false},
 		"authenticationSchemes": []map[string]any{{"type": "oauthbearertoken", "name": "Bearer token",
-			"description": "The SCIM token made for this provider in Settings → Sign-in.", "primary": true}},
+			"description": "The SCIM token made for this provider in Settings → People → Sign-In.", "primary": true}},
 	})
 }
 

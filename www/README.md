@@ -22,7 +22,7 @@ App Store links to.
 - `src/templates.css` and `src/templates.js`: the list of templates and a template's page;
 - `src/privacy.html` and `src/support.html`: what these two pages say; when the policy changes, change
   the date in `build.py` too;
-- each template's `compose.yaml` (its description, licence, website, services and secrets) and the
+- each template's `compose.yaml` (its description, license, website, services and secrets) and the
   table in `docs/guides/template-sign-in.md`, for the template pages; a template is listed
   there before its page says how to sign in;
 - the mark in `web/src/app/mark.ts`, and the release from `CHANGELOG.md`.
@@ -55,13 +55,14 @@ picture of its map with one plug out and is made by hand.
 Three scenes, each one moved by the reader's hand and none by scrolling:
 
 1. **Go ahead. Break it.** A map of a small company: a shop, its Postgres and a standby, on three
-   servers that hang by their cables. The reader breaks it, by the ways in the pill or by pulling a
-   plug, and the map answers as Servera does. While something is broken, what depends on it says so.
+   servers that hang by their cables. Servera itself runs on helsinki, the one with the mark: without
+   it the apps go on, and nothing is moved. The reader breaks it, by the ways in the pill or by pulling
+   a plug, and the map answers as Servera does. While something is broken, what depends on it says so.
 2. **You forgot the WHERE. Go back one second.** The clock and the seconds of that shop's database,
    around the one that emptied its orders. The strip is dragged, thrown, tapped or moved with the
    arrow keys, and the button in the headline goes back a second at a time.
-3. **Now plug in yours.** The same parts and a server that is not plugged in yet: plugging it in
-   copies the line that installs Servera.
+3. **Now plug in yours.** The same parts and a server that is not plugged in yet: copying the
+   line that installs Servera plugs it in.
 
 - **Every answer is true.** What the headline and the cards say comes from the guides:
   [deleted things](../docs/guides/deleted.md), [backups](../docs/guides/backups.md),
@@ -71,12 +72,14 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
   `home.js`, and the same answer in `home.html`, where it stands in words for a reader without the
   script and for `index.md`.
 - **A way is one line** in the `{{WAYS}}` block of `home.html`: its key, its name, its name on a
-  phone and its answer in words. Take the line out and that way is gone from the pill, from the page
-  without the script, from `index.md` and from what has to be tried before the pill opens; `home.js`
-  needs no change. Do this when what a way shows is not in a release yet.
+  phone, its answer in words and the guide that proves it. Words in `[brackets]` lead to that guide
+  once it is in `docs/guides`; until then they are only words, and the build says that the site is not
+  ready. Take the line out and that way is gone from the pill, from the page without the script, from
+  `index.md` and from what has to be tried before the pill opens; `home.js` needs no change.
 - **The number that runs was measured:** 37 seconds is the median of the 72-hour test in
-  [high availability](../docs/guides/high-availability.md). Other waits are said in words ("A few
-  minutes."), because an installation can set them.
+  [high availability](../docs/guides/high-availability.md#measured). It is
+  counted from zero, about fourteen seconds in one. Other waits are said in words ("A few minutes."),
+  because an installation can set them.
 - **Sizes are in `home.css` only.** The map is drawn in units of its own; `.stage` has the place of
   every part, once for each shape of the window (wide, upright, a phone, a tall phone, a low window). `home.js`
   reads these numbers to move the parts, and `build.py` reads them to draw the cables into the HTML,
@@ -87,8 +90,24 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
   ends the one before and makes everything well again first. If nobody touches the page, the first
   plug slips twice and falls after 18 seconds, so that a reader who only looks sees an answer too.
   What the cards say is worked out in one place (`tell`) from what runs, never set by a play.
+- **The dashboard is shown once,** by the Backups page of a sample project: `public/product-*.webp`, for a
+  wide window (1120 × 752) and a phone (390 × 640), light and dark, at twice that size. They are made by hand;
+  take them again when that page changes, and say in `build.py` what they show.
 - With reduced motion nothing flies or swings, there are no visitors, and the words still change.
   Everything works by keyboard, and what happens is told to a screen reader in one sentence.
+
+## Before it goes out
+
+A push to `main` that touches `www/` puts the site out, so what it says has to be released first:
+
+1. The first visitor (`docs/guides/first-visitor.md`) and an agent that has to ask
+   (`docs/guides/ask-first.md`) are merged. `build.py` warns until both guides are here.
+2. A release of Servera and of the Mac app has them, and Put Back, `--private` and Use This Mac.
+3. `python3 www/build.py` ran after that release, so that the footer names it.
+
+What is not ready by then goes: take its line out of `{{WAYS}}` and out of the project's `README.md`.
+
+## Where it runs
 
 It runs as a Servera service on the project's own installation (nginx, `Dockerfile`, root directory
 `www`), with the custom domain `servera.build`. It deploys on its own when a push to `main` changes

@@ -39,6 +39,10 @@ How to write an entry:
   or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
   opens the app by itself as soon as it answers.
   ([guide](docs/guides/domains.md#when-the-app-does-not-answer))
+- **Servera can update itself.** Settings → Updates → **Update automatically** gives it days and hours.
+  In them it installs the fixes of the version you run (0.4.3 on 0.4.2, never 0.5), with a backup
+  first, and the other servers after it. Whatever asks something of you waits for you.
+  ([guide](docs/guides/upgrading.md#let-servera-update-itself))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
 
@@ -52,6 +56,10 @@ How to write an entry:
 - Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
+- A new notification channel is told what goes wrong and when it works again, not every deployment that
+  goes well. **Everything** adds those. ([guide](docs/guides/alerts.md))
+- The email server is tried before it is saved, and an answer such as "Google refused the sign-in" says
+  what to do.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
 

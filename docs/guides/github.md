@@ -6,28 +6,30 @@ Forgejo connect with an access token instead: [their guide](git-servers.md).
 
 ## Set up (one click)
 
-1. Settings → Git providers → **Create GitHub App**, for your personal account or an organization.
-   Tick **Other accounts can install it** to use it on more than one organization or person.
+1. Settings → Sources → **Add Source** → **GitHub**. Name an organization, or leave the field empty
+   for your personal account. Tick **Other accounts can install it too** to use the app on more than
+   one organization or person.
 2. GitHub shows the app Servera prepared. Confirm with **Create GitHub App for <account>**.
    GitHub may ask you to re-authenticate first (sudo mode).
 3. GitHub sends the app's credentials back to Servera, which stores them encrypted, and opens the
    install page. Choose **All repositories** or select repositories, then **Install**.
-4. You land back on Settings → Git providers showing the connected app and its installations.
+4. You land back on Settings → Sources, where the account is a line of the list. Its ⋯ menu leads to
+   its repositories on GitHub and to the app's settings, and disconnects GitHub.
 
-Install the app on more accounts or organizations with **Install on Another Account**. GitHub
-installs a private app only on the account that owns it: for an app made private (the default, and
-every app made before v0.1.0-rc.17), **Allow Other Accounts** opens its settings on GitHub, where
+**Add Source** → **Another GitHub Account** installs the app on more accounts or organizations.
+GitHub installs a private app only on the account that owns it: for an app made private (the
+default, and every app made before v0.1.0-rc.17), the dialog opens its settings on GitHub, where
 **Make public** lets other accounts install it on their own repositories only; it gives them
 nothing of yours.
 
 Anyone can then install it, so an account that installs it by itself is not used by workspaces
-with every account until you **Approve** it in Settings → Git providers. Installations made with
-Install on Another Account, the app's own account and the accounts it was installed on before are
-approved. A workspace given an account by name may use it either way.
+with every account until you **Approve** it in Settings → Sources. Accounts added from Servera, the
+app's own account and the accounts it was installed on before are approved. A workspace given an
+account by name may use it either way.
 
-With more than one workspace, Settings → Git providers → **Workspaces** says which accounts each workspace
-may use: its members list, build and preview only those accounts' private repositories. The token in
-`SERVERA_GITHUB_TOKEN` is one more account there. See [Workspaces](workspaces.md#github).
+With more than one workspace, **Workspaces…** in an account's ⋯ menu says which workspaces may use
+it: their members list, build and preview only those accounts' private repositories. The token in
+`SERVERA_GITHUB_TOKEN` is one more line of the list. See [Workspaces](workspaces.md#github).
 
 ## What the app can do
 
@@ -48,10 +50,10 @@ settings → Permissions & events → Checks: Read-only, and subscribe to the **
 **Status** events), then accept the new permission on the installation. Until then a service that
 waits for CI skips its pushes with a message saying the checks cannot be read.
 
-Apps created before v0.1.0-rc.17 have **Checks: read** and no **Deployments**: Settings → Git
-offers **Update Permissions**, which opens the app's permissions on GitHub. Set Checks and
-Deployments to Read and write and save; GitHub then asks each account the app is installed on to
-accept (the installation's settings, or the e-mail GitHub sends). Until then deployments show as
+Apps created before v0.1.0-rc.17 have **Checks: read** and no **Deployments**: Settings → Sources
+says so under each account and offers **Allow on GitHub**, which opens the app's permissions there.
+Set Checks and Deployments to Read and write and save; GitHub then asks each account the app is
+installed on to accept (the installation's settings, or the email GitHub sends). Until then deployments show as
 commit statuses, as before.
 
 Servera requests a short-lived installation token (one hour) per account when it needs one; tokens
@@ -136,8 +138,8 @@ GitHub checks before it deploys (GitLab, Gitea and Forgejo: [their guide](git-se
 ## Moving from a local to a public installation
 
 An app created by a local installation has no webhook and points to a local URL. After installing
-Servera on a server, disconnect nothing locally; simply create a new app from the server's Settings →
-GitHub. Delete old apps on GitHub under Settings → Developer settings → GitHub Apps when no longer
+Servera on a server, disconnect nothing locally; simply add GitHub in the server's Settings →
+Sources, which makes a new app. Delete old apps on GitHub under Settings → Developer settings → GitHub Apps when no longer
 needed.
 
 ## Fallback without the app

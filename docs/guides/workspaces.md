@@ -74,9 +74,9 @@ stays with the workspace it happened in.
 ## GitHub
 
 The GitHub App, `SERVERA_GITHUB_TOKEN` and the GitLab, Gitea and Forgejo servers connected in
-Settings → Git providers ([guide](git-servers.md)) are the installation's. Each workspace uses the accounts
-and servers the administrator gave it, in Settings → Git providers → **Workspaces** (one click per account and
-workspace) or when creating it: its members list, build, preview and auto-deploy the private
+Settings → Sources ([guide](git-servers.md)) are the installation's. Each workspace uses the accounts
+and servers the administrator gave it, with **Workspaces…** in the account's ⋯ menu there or when
+creating the workspace: its members list, build, preview and auto-deploy the private
 repositories of those accounts, and no others. Public repositories work in every workspace.
 
 ## What stays shared

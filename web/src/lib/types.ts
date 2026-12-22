@@ -158,6 +158,8 @@ export type NotificationChannel = Schemas['NotificationChannel']
 export type ChannelProblem = Schemas['ChannelProblem']
 
 export type TelegramChat = Schemas['TelegramChat']
+/** Who a bot is and which chats it can write to. */
+export type TelegramLookup = Schemas['TelegramLookup']
 
 export type NotificationSettings = Schemas['NotificationSettings']
 
@@ -370,6 +372,12 @@ export type Release = Schemas['Release']
 export type UpgradeStatus = Schemas['UpgradeStatus']
 
 export type UpgradeInfo = Schemas['UpgradeInfo']
+
+/** An upgrade from the click until every server runs the new version (ADR 0070). */
+export type UpgradePlan = Schemas['UpgradePlan']
+
+/** A server and the version its agent runs. */
+export type UpgradeNode = Schemas['UpgradeNode']
 
 /** GET /system/version: the running version and, for instance admins, the newest release. */
 export type VersionInfo = Schemas['VersionInfo']

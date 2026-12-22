@@ -683,11 +683,24 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 		return &snap.rows[len(snap.rows)-1]
 	}
 	if v := s.versionInfo(); v.UpdateAvailable && v.Latest != nil {
-		id := "update:" + v.Latest.Version
-		if v.MustUpdate {
-			add(id, needWaiting, "Servera needs an update", "Version "+strings.TrimPrefix(v.Latest.Version, "v")+" fixes a security issue, or this one is far behind.", "Update", "updates", false).Since = v.Latest.PublishedAt
-		} else {
-			add(id, needIdea, "Servera "+strings.TrimPrefix(v.Latest.Version, "v")+" is out", "", "See What's New", "updates", true).Since = v.Latest.PublishedAt
+		id, version := "update:"+v.Latest.Version, strings.TrimPrefix(v.Latest.Version, "v")
+		var plan UpgradePlan
+		auto := s.autoUpgradeInfo(ctx)
+		switch {
+		case s.store.GetSetting(ctx, upgradePlanKey, &plan) == nil && plan.Phase == planFailed && canonicalVersion(plan.Version) == canonicalVersion(v.Latest.Version):
+			n := add("upgrade-failed:"+plan.Version, needWaiting, "The upgrade to "+version+" failed", "Servera still runs "+strings.TrimPrefix(v.Current, "v")+".", "See Why", "updates", !v.MustUpdate)
+			if n.Since = plan.StartedAt; plan.FinishedAt != nil {
+				n.Since = *plan.FinishedAt
+			}
+		case auto != nil && auto.Next == v.Latest.Version: // it takes it by itself (ADR 0104)
+		case v.MustUpdate:
+			detail := "Version " + version + " fixes a security issue."
+			if !slices.ContainsFunc(v.Behind, func(r Release) bool { return securityHeading.MatchString(r.Notes) }) {
+				detail = words.Plural(len(v.Behind), "version", "versions") + " came out since " + strings.TrimPrefix(v.Current, "v") + "."
+			}
+			add(id, needWaiting, "Servera needs an update", detail, "Update", "updates", false).Since = v.Latest.PublishedAt
+		default:
+			add(id, needIdea, "Servera "+version+" is out", "", "See What's New", "updates", true).Since = v.Latest.PublishedAt
 		}
 	}
 

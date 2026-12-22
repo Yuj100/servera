@@ -92,7 +92,7 @@ import type {
   GitHubManifest,
   GitHubRepo,
   GitHubStatus,
-  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
+  BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
 
 type Schemas = components['schemas']
@@ -468,6 +468,8 @@ export const api = {
     request<void>('POST', '/system/upgrade', { body: { version, password, code } satisfies Schemas['StartUpgradeRequest'] }),
   upgradeNodes: (password: string, code: string) =>
     request<void>('POST', '/system/upgrade/nodes', { body: { password, code } satisfies Schemas['StartNodeUpgradesRequest'] }),
+  setAutoUpgrade: (window?: UpdateWindow, password?: string, code?: string) =>
+    request<void>('PUT', '/system/upgrade/auto', { body: { window, password, code } satisfies Schemas['AutoUpgradeRequest'] }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
     request<StandbyStatus>('POST', `/services/${id}/standby`, {
@@ -580,6 +582,8 @@ export const api = {
   telegramLookup: (input: Schemas['TelegramLookupRequest']) =>
     request<Schemas['TelegramLookup']>('POST', '/settings/notifications/telegram', { body: input }),
   putSMTP: (input: Schemas['PutSMTPRequest']) => request<void>('PUT', '/settings/smtp', { body: input }),
+  /** Sends a test to your own address with an email server not saved yet. */
+  checkSMTP: (input: Schemas['PutSMTPRequest']) => request<Schemas['CheckChannelResponse']>('POST', '/settings/smtp/check', { body: input }),
   tcpProxies: (id: UUID, environmentId: UUID) =>
     request<TCPProxy[]>('GET', `/services/${id}/tcp-proxies`, { query: env(environmentId) }),
   createTCPProxy: (id: UUID, environmentId: UUID, applicationPort?: number) =>

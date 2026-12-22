@@ -12247,6 +12247,45 @@
         "x-servera-access": "instance-admin"
       }
     },
+    "/settings/smtp/check": {
+      "post": {
+        "description": "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
+        "operationId": "checkSMTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutSMTPRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckChannelResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
     "/setup": {
       "get": {
         "description": "",
@@ -12567,6 +12606,38 @@
           },
           "202": {
             "description": "Accepted"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      }
+    },
+    "/system/upgrade/auto": {
+      "put": {
+        "description": "Sets when Servera may update itself to patch releases of the series it runs, or turns that off. Requires a dashboard session or a paired app's token, and with a window the administrator's password.",
+        "operationId": "putAutoUpgrade",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoUpgradeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "x-servera-access": "instance-admin"
@@ -14359,6 +14430,42 @@
         "required": [
           "entries"
         ],
+        "type": "object"
+      },
+      "AutoUpgradeInfo": {
+        "properties": {
+          "asks": {
+            "description": "The release it leaves to a person: its notes say that something has to be done or known first.",
+            "type": "string"
+          },
+          "next": {
+            "description": "The release it takes in its next window.",
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/UpdateWindow"
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "type": "object"
+      },
+      "AutoUpgradeRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required with a window while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "description": "Required with a window.",
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/UpdateWindow",
+            "description": "When Servera may update itself, in UTC. Leave it out to turn this off."
+          }
+        },
         "type": "object"
       },
       "BackedUp": {
@@ -22170,6 +22277,13 @@
             },
             "type": "array"
           },
+          "problemEvents": {
+            "description": "Whatever goes wrong, and that it is over: every event but the routine ones.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "smtp": {
             "$ref": "#/components/schemas/SmtpStatus"
           }
@@ -22177,6 +22291,7 @@
         "required": [
           "channels",
           "events",
+          "problemEvents",
           "platformEvents",
           "smtp",
           "activeAlerts"
@@ -27153,6 +27268,9 @@
       },
       "UpgradeInfo": {
         "properties": {
+          "auto": {
+            "$ref": "#/components/schemas/AutoUpgradeInfo"
+          },
           "available": {
             "type": "boolean"
           },
@@ -27229,6 +27347,9 @@
       },
       "UpgradePlan": {
         "properties": {
+          "auto": {
+            "type": "boolean"
+          },
           "detail": {
             "type": "string"
           },

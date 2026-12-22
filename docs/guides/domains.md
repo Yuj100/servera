@@ -62,12 +62,12 @@ Servera knows its public addresses from each server's public endpoint and from
 When the domain's DNS is on Cloudflare, Servera can create the record itself
 ([ADR 0023](../adr/0023-cloudflare-dns.md)):
 
-1. **Connect once:** Settings → Cloudflare. In Cloudflare, My Profile → API Tokens → Create Token →
-   Create Custom Token, with the permissions **Zone → Zone → Read** and **Zone → DNS → Edit**, and
-   Zone Resources limited to the domains you serve from Servera. Paste it; the token is stored
-   encrypted and never shown again. Settings → Cloudflare then lists each domain the token can edit
-   with the custom domains of your services in it: which service answers on each, whether its DNS
-   is live, set up by Servera, or still points elsewhere. A row opens its service.
+1. **Connect once:** Settings → Domains → Cloudflare. **Create one in Cloudflare** opens Cloudflare's
+   form for an API token named Servera; it needs the permissions **Zone → Zone → Read** and
+   **Zone → DNS → Edit**, with Zone Resources limited to the domains you serve from Servera. Paste it;
+   the token is stored encrypted and never shown again. The same row then lists the domains of your
+   services that are on Cloudflare, each leading to its service, with a word where one does not
+   arrive here yet, and the domains the token can edit that no service uses.
 2. **Per domain:** its Set Up panel says the domain is on Cloudflare. **Set Up with Cloudflare** shows
    the change record by record (what is there now, with its proxy state, and what it becomes);
    **Apply Change** makes it. Records of other types on the same name (TXT, MX, CAA…) are left alone.

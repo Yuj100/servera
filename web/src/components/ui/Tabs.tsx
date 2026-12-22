@@ -1,5 +1,6 @@
 import * as RT from '@radix-ui/react-tabs'
 import type { ReactNode } from 'react'
+import { chooseByArrow, tabStop } from '@/lib/arrows'
 import { cn } from '@/lib/cn'
 import { useMarker } from './useMarker'
 
@@ -51,8 +52,9 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   const row = useMarker<HTMLDivElement>()
+  const values = options.map((o) => o.value)
   return (
-    <div ref={row} role="radiogroup" aria-label={label} className={cn(segmentRow, className)}>
+    <div ref={row} role="radiogroup" aria-label={label} onKeyDown={chooseByArrow} className={cn(segmentRow, className)}>
       <Thumb />
       {options.map((o) => (
         <button
@@ -60,6 +62,7 @@ export function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          tabIndex={tabStop(values, value, o.value)}
           aria-label={o.name}
           title={o.name}
           onClick={() => onChange(o.value)}

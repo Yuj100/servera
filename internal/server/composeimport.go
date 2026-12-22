@@ -199,7 +199,7 @@ func (s *Server) readImages(ctx context.Context, plan *compose.Plan) {
 			cfg, err := s.registry.Config(withRegistryCredential(ctx, cred), sv.Image)
 			if imageMissing(err) || err != nil && strings.Contains(err.Error(), "refused the credentials") {
 				why := "its registry does not have it, or it is private: the deployment fails until it can be pulled. Check the name " +
-					"and tag; for a private image, add the registry's credentials under Settings → Registries"
+					"and tag; for a private image, add the registry's credentials under Settings → Sources"
 				if cred != nil {
 					why = "the registry did not hand it over with the credentials saved for " + cred.Registry +
 						": check the name and tag, and that those credentials can read it"

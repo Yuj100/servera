@@ -92,4 +92,7 @@ var settingsRoutes = []route{
 	{Method: http.MethodPut, Path: "/settings/smtp", Access: accessInstanceAdmin,
 		Description: "An empty password keeps the stored password when the host and username match.",
 		Request:     putSMTPRequest{}, Status: http.StatusNoContent, Handler: (*Server).putSMTP},
+	{Method: http.MethodPost, Path: "/settings/smtp/check", Access: accessInstanceAdmin,
+		Description: "Sends a test email to your own address with settings that are not saved, and reports a failure in the response's error field. An empty password is the stored one when the host and username match.",
+		Request:     putSMTPRequest{}, Response: checkChannelResponse{}, Handler: (*Server).checkSMTP},
 }

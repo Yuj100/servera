@@ -493,7 +493,7 @@ func mapRailwayService(name string, rs rwService) ImportServicePlan {
 		}
 		if c := d.RegistryCredentials; c != nil && c.Username != "" && sp.Config.Source.Type == model.SourceImage {
 			sp.Warnings = append(sp.Warnings, fmt.Sprintf("pulls its image from a private registry as %s: Railway does not give out "+
-				"the password, so add the registry's credentials under Settings → Registries before the first deploy", c.Username))
+				"the password, so add the registry's credentials under Settings → Sources before the first deploy", c.Username))
 		}
 		if sp.Config.Source.Type == model.SourceCode {
 			// The start command was the code; a function has no build.

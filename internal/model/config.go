@@ -134,6 +134,21 @@ type UpdateWindow struct {
 	EndHour   int   `json:"endHour" minimum:"0" maximum:"23"`
 }
 
+// Validate says what is wrong with a window that is none.
+func (w UpdateWindow) Validate() error {
+	if w.StartHour < 0 || w.StartHour > 23 || w.EndHour < 0 || w.EndHour > 23 {
+		return errors.New("hours are 0 to 23, in UTC")
+	}
+	seen := map[int]bool{}
+	for _, d := range w.Days {
+		if d < 0 || d > 6 || seen[d] {
+			return errors.New("each day once, 0 (Sunday) to 6 (Saturday)")
+		}
+		seen[d] = true
+	}
+	return nil
+}
+
 // Contains says whether t falls inside the window. Past midnight, the day is the one it began on.
 func (w UpdateWindow) Contains(t time.Time) bool {
 	t = t.UTC()
@@ -500,16 +515,8 @@ func (c ServiceConfig) Validate() error {
 		errs = append(errs, errors.New("deploy.healthcheckCommand must be one line of at most 1000 characters"))
 	}
 	if w := c.Source.AutoUpdate; w != nil {
-		if w.StartHour < 0 || w.StartHour > 23 || w.EndHour < 0 || w.EndHour > 23 {
-			errs = append(errs, errors.New("source.autoUpdate: hours are 0 to 23, in UTC"))
-		}
-		seen := map[int]bool{}
-		for _, d := range w.Days {
-			if d < 0 || d > 6 || seen[d] {
-				errs = append(errs, errors.New("source.autoUpdate.days: each day once, 0 (Sunday) to 6 (Saturday)"))
-				break
-			}
-			seen[d] = true
+		if err := w.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("source.autoUpdate: %w", err))
 		}
 	}
 	if c.Deploy.Liveness && c.Deploy.HealthcheckPath == "" && c.Deploy.HealthcheckCommand == "" {
@@ -558,7 +565,7 @@ func NormalizeRepoURL(repo string) (string, error) {
 			return "", fmt.Errorf("source.repo %q is not a valid URL", repo)
 		}
 		if u.User != nil {
-			return "", fmt.Errorf("source.repo must not contain credentials: connect its Git server in Settings → Git instead")
+			return "", fmt.Errorf("source.repo must not contain credentials: connect its Git server in Settings → Sources instead")
 		}
 		if u.Scheme == "http" && !PrivateGitHost(u.Hostname()) {
 			return "", fmt.Errorf("source.repo %q: plain http:// is only for a Git server on a private network; use https://", repo)

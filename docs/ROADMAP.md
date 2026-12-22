@@ -241,7 +241,7 @@ loses data. The release candidates move toward it on four tracks; 1.0 ships when
   [ADR 0065](adr/0065-sign-in-with-an-identity-provider.md)); ✅ SAML, SCIM, group mapping
   ([ADR 0073](adr/0073-groups-scim-and-saml.md))
 - ✅ GitHub organizations: the one-click app can be made for other accounts, an existing one made
-  public from Settings → Git, and an account that installs it by itself waits for approval
+  public from Settings → Sources, and an account that installs it by itself waits for approval
   ([guide](guides/github.md#set-up-one-click), [ADR 0042](adr/0042-workspaces.md))
 - ✅ Functions: code as a service's source, in Bun, Node, Python, Deno, Go and PHP, scaling to zero
   and out with requests ([ADR 0067](adr/0067-functions.md)): ✅ phase 1, functions
@@ -466,8 +466,10 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
   ([ADR 0071](adr/0071-control-plane-postgres-major-upgrades.md))
 - ✅ One-click upgrades from the dashboard ([ADR 0022](adr/0022-one-click-upgrades.md)): upgrader
   container started by the agent, progress that survives the restart, owner password and the
-  release's own images by digest, worker nodes upgraded one at a time; ○ later, optional automatic
-  patch upgrades in a maintenance window
+  release's own images by digest, the other servers upgraded one at a time
+- ✅ Servera updates itself, when asked to: within the series it runs, in a window, and never past a
+  release that asks for a person ([guide](guides/upgrading.md#let-servera-update-itself),
+  [ADR 0104](adr/0104-servera-updates-itself-in-a-window.md))
 - Operator documentation
 
 **Exit:** a clean Ubuntu VM goes from zero to a working Servera in one command; upgrade and DR drills pass.

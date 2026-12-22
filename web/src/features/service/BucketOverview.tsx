@@ -1,16 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CloudUpload, Eye, EyeOff, History, Trash2 } from 'lucide-react'
+import { CloudUpload, History, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
 import { Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { CopyButton } from '@/components/ui/CopyButton'
-import { CodeBlock, CodeTabs } from '@/components/ui/CopyField'
-import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { PageError } from '@/components/ui/EmptyState'
-import { IconButton } from '@/components/ui/IconButton'
 import { MenuItem } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
@@ -23,11 +19,14 @@ import type { BucketInfo } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { serviceWords } from '@/lib/words'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { ActionsMenu } from './ActionsMenu'
 import { backupWords, wouldLose } from './bucketBackup'
+import { BucketConnect } from './BucketConnect'
+import { useServiceActions } from './serviceActions'
 import type { ServiceContext } from './ServicePage'
 import { notCreated, useBucket } from './useBucket'
 
-/** What a bucket shows first: how much is in it, how to reach it, and its backup. */
+/** What a bucket shows first: how much is in it, with the way to use it, and its backup. */
 export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
   const bucket = useBucket(ctx)
   const failure = useFailure(bucket)
@@ -43,7 +42,6 @@ export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
     <Page>
       <Groups>
         {failure ? <Missing ctx={ctx} /> : <Head ctx={ctx} b={b} />}
-        {!failure && !b?.gone && <Facts ctx={ctx} b={b} />}
         {!failure && !b?.gone && <BackupRow ctx={ctx} b={b} />}
       </Groups>
     </Page>
@@ -53,10 +51,9 @@ export function BucketOverview({ ctx }: { ctx: ServiceContext }) {
 // ---- how it is --------------------------------------------------------------------------------
 
 function Head({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
-  const [connecting, setConnecting] = useState(false)
   if (!b) {
     return (
-      <State tone="neutral">
+      <State ctx={ctx} tone="neutral">
         <Skeleton className="h-6 w-28 animate-appear" />
       </State>
     )
@@ -66,30 +63,20 @@ function Head({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
   // With nothing in it, this is the first thing to do; unless what was in it should come back.
   const first = b.objects === 0 && !b.backup?.mirroredObjects
   return (
-    <>
-      <State
-        tone={word.tone}
-        aside={b.objects === undefined ? 'The storage does not answer' : b.objects > 0 && pluralize(b.objects, 'object')}
-        action={
-          b.secretAccessKey && (
-            <Button variant={first ? 'primary' : 'secondary'} onClick={() => setConnecting(true)}>
-              Connect
-            </Button>
-          )
-        }
-      >
-        {b.objects === undefined ? word.label : <span title={`Created ${absoluteTime(b.createdAt)}`}>{b.objects > 0 ? bytes(b.sizeBytes) : 'Empty'}</span>}
-      </State>
-      <DialogRoot open={connecting} onOpenChange={setConnecting}>
-        <DialogContent size="lg" title={`Connect to ${ctx.node.service.name}`}>
-          <Lines service={ctx.node.service.name} b={b} />
-        </DialogContent>
-      </DialogRoot>
-    </>
+    <State
+      ctx={ctx}
+      tone={word.tone}
+      aside={b.objects === undefined ? 'The storage does not answer' : b.objects > 0 && pluralize(b.objects, 'object')}
+      action={<BucketConnect name={ctx.node.service.name} b={b} first={first} />}
+    >
+      {b.objects === undefined ? word.label : <span title={`Created ${absoluteTime(b.createdAt)}`}>{b.objects > 0 ? bytes(b.sizeBytes) : 'Empty'}</span>}
+    </State>
   )
 }
 
-function State({ tone, busy, children, aside, action }: { tone: Tone; busy?: boolean; children: ReactNode; aside?: ReactNode; action?: ReactNode }) {
+/** How it is, in large words, and at the end what there is to do with it. */
+function State({ ctx, tone, busy, children, aside, action }: { ctx: ServiceContext; tone: Tone; busy?: boolean; children: ReactNode; aside?: ReactNode; action?: ReactNode }) {
+  const { actions, dialogs } = useServiceActions(ctx.projectId, ctx.environment.id, ctx.node)
   return (
     <header className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
@@ -99,7 +86,11 @@ function State({ tone, busy, children, aside, action }: { tone: Tone; busy?: boo
           {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
-      {action}
+      <div className="flex shrink-0 items-center gap-2">
+        {action}
+        <ActionsMenu actions={actions} />
+      </div>
+      {dialogs}
     </header>
   )
 }
@@ -111,13 +102,14 @@ function Missing({ ctx }: { ctx: ServiceContext }) {
   const busy = create.isPending || create.isSuccess || !!ctx.node.state?.doing
   if (busy) {
     return (
-      <State tone="warning" busy>
+      <State ctx={ctx} tone="warning" busy>
         Creating
       </State>
     )
   }
   return (
     <State
+      ctx={ctx}
       tone="neutral"
       action={
         allowed && (
@@ -142,7 +134,7 @@ function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
   const kept = mirroredObjects > 0
   return (
     <>
-      <State tone={serviceWords.down.tone}>{serviceWords.down.label}</State>
+      <State ctx={ctx} tone={serviceWords.down.tone}>{serviceWords.down.label}</State>
       <section role="alert" className="pane px-5 py-5">
         <p className="text-lead leading-relaxed">
           {kept
@@ -162,88 +154,6 @@ function Lost({ ctx, b }: { ctx: ServiceContext; b: BucketInfo }) {
             )}
       </section>
     </>
-  )
-}
-
-// ---- how to reach it --------------------------------------------------------------------------
-
-/** What any S3 client asks for. The keys are for those who may deploy here. */
-function Facts({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
-  const allowed = useCanDeploy(ctx.projectId)
-  const [shown, setShown] = useState(false)
-  const secret = b?.secretAccessKey
-  return (
-    <Group>
-      <Fact name="Endpoint" text={b?.endpoint} className="w-56" />
-      <Fact name="Bucket" text={b?.bucket} className="w-36" />
-      <Fact name="Region" text={b?.region} className="w-14" />
-      {(b ? b.accessKeyId : allowed) && <Fact name="Access key ID" text={b?.accessKeyId} className="w-48" />}
-      {(b ? secret : allowed) && (
-        <Fact name="Secret access key" text={secret} shown={shown ? secret : HIDDEN} className="w-16">
-          <IconButton size="sm" label={shown ? 'Hide' : 'Show'} aria-pressed={shown} onClick={() => setShown(!shown)}>
-            {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </IconButton>
-        </Fact>
-      )}
-    </Group>
-  )
-}
-
-const HIDDEN = '••••••••'
-
-/** One of them, with its copy; a long one stands under its name on a phone. `className` is its width while it is on its way. */
-function Fact({ name, text, shown = text, className, children }: { name: string; text?: string; shown?: string; className: string; children?: ReactNode }) {
-  const long = (shown?.length ?? 0) > 18
-  return (
-    <Row
-      title={name}
-      className={cn('py-1.5!', long && 'max-sm:gap-y-0.5! max-sm:pt-3! max-sm:[&>span:last-child]:w-full')}
-    >
-      {text ? (
-        <span className="flex w-full min-w-0 items-center justify-between gap-1 text-fg-muted sm:max-w-md">
-          <span className="min-w-0 font-mono text-caption text-balance break-all sm:text-right">{shown}</span>
-          <span className="-mr-2 flex shrink-0">
-            {children}
-            <CopyButton value={text} label={`Copy ${name}`} />
-          </span>
-        </span>
-      ) : (
-        <Skeleton className={cn('h-3 animate-appear', className)} />
-      )}
-    </Row>
-  )
-}
-
-/** The same as lines to paste: into the variables of a service here, or into a file anywhere else. */
-function Lines({ service, b }: { service: string; b: BucketInfo }) {
-  const [way, setWay] = useState<'variables' | 'file'>('variables')
-  const values: Array<[name: string, value: string, shown?: string]> =
-    way === 'variables'
-      ? ['ENDPOINT', 'REGION', 'BUCKET', 'ACCESS_KEY_ID', 'SECRET_ACCESS_KEY'].map((v) => [v, `\${{${service}.${v}}}`])
-      : [
-          ['ENDPOINT', b.endpoint],
-          ['REGION', b.region],
-          ['BUCKET', b.bucket],
-          ['ACCESS_KEY_ID', b.accessKeyId ?? ''],
-          ['SECRET_ACCESS_KEY', b.secretAccessKey ?? '', HIDDEN],
-        ]
-  const lines = (say: (v: (typeof values)[number]) => string) => [...values.map((v) => `S3_${v[0]}=${say(v)}`), 'S3_FORCE_PATH_STYLE=true'].join('\n')
-  return (
-    <CodeBlock
-      title={way === 'variables' ? 'variables' : 'file'}
-      tabs={
-        <CodeTabs
-          tabs={[
-            ['variables', 'Service Variables'],
-            ['file', '.env File'],
-          ]}
-          value={way}
-          onChange={setWay}
-        />
-      }
-      code={lines(([, value, shown]) => shown ?? value)}
-      copyValue={lines(([, value]) => value)}
-    />
   )
 }
 

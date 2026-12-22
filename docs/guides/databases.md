@@ -69,9 +69,9 @@ off its steps; closed, the row goes on saying which one it is at.
    at the switch (what was written since is lost). Finish removes it and frees the space; a rebuild
    left unfinished for a week is listed as needing attention.
 
-The volume needs about the size of the data free; when there is not enough, the dialog says how much
-it needs. A database with a standby is rebuilt without it: remove the standby first and add it again
-after. A major can only go up: a dump loads into the same or a newer PostgreSQL.
+The volume needs about the size of the data free. A database with a standby is rebuilt without it:
+remove the standby first and add it again after. When one of the two is in the way, the dialog says only
+that, with the way there. A major can only go up: a dump loads into the same or a newer PostgreSQL.
 
 **Onto a custom image.** Choose **Another image** and give its reference (API: `{"image":
 "citusdata/citus:14.2.0-pg17"}`). Servera pulls it and reads its major, which decides the version,
@@ -306,21 +306,26 @@ with the button that mends it or the place to do so:
 
 Then the numbers. Some open: for Postgres the slowest queries (from `pg_stat_statements`) and every
 table with its rows, data and index size, dead rows and last vacuum, which its menu can start; for
-MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. A
-number's name says what it means when you point at it.
+MySQL, MariaDB and MongoDB the largest tables or collections; for Redis the most called commands. What
+a finding speaks of once it matters (connections, reads from disk, the hit rate) has no number of its
+own. A number's name says what it means when you point at it.
 
 `pg_stat_statements` is loaded at start in Postgres databases created from now on. For an older one,
 **Turn On** stages the change to its start command (blue, like any change); deploy it, then **Turn
 On** again creates the extension.
 
+### Connect
+
+The database's **Overview** has its connection string to copy, the public one once the database is
+[public](tcp-proxy.md). **Connect** beside its state has everything a client asks for, each to copy: the
+URL and the reference another service uses, the host, port, user, password (shown on request) and
+database, for the private network, for the pool when it is on, and for the internet.
+
 ### Settings → Database
 
-**Connection** has what a client asks for, each to copy: the URL and the reference another service
-uses, the host, port, user, password (shown on request) and database, for the private network, for the
-pool when it is on, and for the internet once the database is [public](tcp-proxy.md). **Password** is
-reset in the database and every service that uses it (see [database passwords](database-passwords.md)).
-Below them are its version and what keeps it up to date, and for Postgres its extensions and its
-[standby](high-availability.md).
+**Password** is reset in the database and every service that uses it (see
+[database passwords](database-passwords.md)). Below it are its version and what keeps it up to date, and
+for Postgres its extensions and its [standby](high-availability.md).
 
 ### API
 

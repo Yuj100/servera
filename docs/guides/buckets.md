@@ -17,7 +17,8 @@ staging never touches production's files; a new environment gets its buckets whe
 ## Use it from a service
 
 Reference the bucket's variables from the service that uses it (Railway's names). **Connect** on the
-bucket's page has these lines to paste, and the same with their values for a `.env` file elsewhere:
+bucket's page has each of them to copy, and under **References** what stands for it in a variable.
+**Copy All** copies them as lines to paste into a service's variables, or into a `.env` file elsewhere:
 
 ```bash
 S3_BUCKET=${{Uploads.BUCKET}}
@@ -71,8 +72,8 @@ whether you import the file or create one of the templates that need one
 
 ## Credentials
 
-The bucket's **Overview** shows how much is in it and how to reach it: endpoint, name, region and keys,
-each to copy. `servera bucket credentials` prints them as a `.env` block. **Settings → Keys → Reset…**
+**Connect** on the bucket's **Overview** has what a client asks for, each to copy: endpoint, name, region
+and keys. `servera bucket credentials` prints them as a `.env` block. **Settings → Keys → Reset…**
 (`--reset`) issues a new key, revokes the old one immediately and redeploys the services that reference
 the bucket.
 

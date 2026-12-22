@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { Group, Groups } from '@/components/Pane'
 import type { ServiceContext } from '../service/ServicePage'
-import { ConnectionRow, PoolingRows } from './ConnectionRows'
 import { ExtensionsRow } from './ExtensionsRow'
 import { AvailabilityRows, PrimaryLost } from './HighAvailability'
+import { PoolingRows } from './PoolingRows'
 import { VersionRows } from './VersionRows'
 
 /**
@@ -17,7 +17,6 @@ export function DatabaseSection({ ctx, password, upkeep }: { ctx: ServiceContext
     return (
       <Group>
         <AvailabilityRows ctx={ctx} />
-        <ConnectionRow ctx={ctx} />
       </Group>
     )
   }
@@ -26,7 +25,6 @@ export function DatabaseSection({ ctx, password, upkeep }: { ctx: ServiceContext
     <Groups>
       {postgres && <PrimaryLost ctx={ctx} />}
       <Group>
-        <ConnectionRow ctx={ctx} />
         {password}
         {postgres && <PoolingRows ctx={ctx} />}
       </Group>

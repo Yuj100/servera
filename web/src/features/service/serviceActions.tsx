@@ -82,7 +82,7 @@ export function useServiceActions(projectId: string, environmentId: string, node
     }
     if (d?.status === 'active') actions.push({ id: 'stop', label: 'Stop…', icon: <Square />, run: () => setAsk('stop') })
   }
-  actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
+  if (admin) actions.push({ id: 'delete', label: bucket ? 'Delete Bucket…' : 'Delete Service…', icon: <Trash2 />, danger: true, run: () => setAsk('delete') })
 
   return {
     actions,

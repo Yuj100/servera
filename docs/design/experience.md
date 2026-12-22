@@ -209,11 +209,12 @@ whom. A deploy is the one thing that comes alive on it.
 **Overview** answers two questions, and when something is wrong a third before them:
 
 1. **How is it?** The state in large words with how long it has held ("Online · 48 min"), and beside
-   it **Open** (where it has an address) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
+   it **Open** (where it has an address), **Connect** (a database or a bucket: everything a client asks
+   for, a line each with Copy) and a menu (⋯: Redeploy, Restart, Stop, Terminal).
 2. **What happened?** Only when it is down or its last deploy failed: the reason in words a person can
    act on, the lines of the log that show it, and the button to the very thing that mends it.
-3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string and
-   **Connect**). The private address shows only where there is no public one.
+3. **How do I reach it?** Its addresses, a row each with Copy (a database: its connection string,
+   without the password). The private address shows only where there is no public one.
 4. **How much does it use?** Requests (where it has a domain), CPU and memory: each a word, its figure
    now, and its line of the last day in the text's colour. The range is changed in Health.
 
@@ -384,21 +385,17 @@ follow the change colour: the grid shows staged values in blue under a blue "N c
 with **Discard** and **Apply**, as the map does for changes that wait for a deploy. Query is read-only until
 **Allow Writes**, which outlines the editor in blue. Health leads with findings in words (amber to
 act, red when something failed, a green check when all is well), each with its button, and the
-numbers come after. Binary values are described, never dumped. ([guide](../guides/databases.md))
+numbers come after, only those no finding speaks of. Binary values are described, never dumped.
+([guide](../guides/databases.md))
 
-Settings → Database lists a Postgres's **Extensions**: the installed ones first, then the rest under
-category chips and a search. One that loads at start says so in small grey text; until it is
-deployed it reads "Waiting for a deploy" in the change blue, and the service shows the change on the
-map and among its changes ("Extensions loaded at start"), like any other setting. Versions are
-not a setting: **Add** offers the newest PostgreSQL, and typing a version ("postgres 16") shows the
-earlier majors, each saying what it is for.
-
-**Version** sits above Extensions: four quiet lines (version, image, sorting, size with the free
-space) and **Rebuild…** beside the title. The dialog has the same shape as the switch: choice cards
-(version, then sorting, only when there is a choice), a numbered "What happens" list and the space
-it needs. While it runs, the four steps tick by in place; once switched, a blue card (the change
-colour: it is not settled until finished) says what was verified, with **Put Back** and **Finish**.
-A failed rebuild is one red line that ends with "The database runs as before."
+Settings lists a Postgres's **Extensions** in a dialog: the installed ones first, then the rest by
+category, with a search. One that loads at start says so in small grey text, and a version stands
+there only where the image has a newer one; until it is deployed it reads "Waiting for a deploy" in
+the change blue, like any other setting. **Version** has **Upgrade…** or **Rebuild…**. The dialog asks for the
+version and the sorting, only when there is a choice, and lists what happens; while it runs, the same
+steps tick by in place. What it cannot begin with (a standby, too little space) is all it says, with
+the way there. Until it is finished a row has **Put Back…** and **Finish…**. A failed rebuild is one red
+line that ends with "The database runs as before."
 
 ### Moving from Railway
 

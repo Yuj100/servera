@@ -715,9 +715,12 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	res := protocol.Result{OK: err == nil}
 	if err != nil {
 		res.Error = err.Error()
-		// It is being stopped, and what that broke off says nothing about the work itself.
+		// It is being stopped, or its connection is over, and what that broke off says nothing about the
+		// work itself. When it was the control plane that called it off, nobody waits for an answer.
 		if a.runCtx != nil && a.runCtx.Err() != nil {
 			res.Error = protocol.AgentRestarted
+		} else if ctx.Err() != nil && !protocol.Durable(req.Kind) {
+			res.Error = protocol.AgentGone
 		}
 	}
 	if data != nil {

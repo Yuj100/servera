@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Environment, Webhook, WebhookEventInfo } from '@/lib/types'
-import { addressProblem, eventLabel, headersInput, receiverOf, sends, titleOf, whichOf } from './webhooks'
+import { eventLabel, gets, headersInput, receiverOf, titleOf, urlProblem, whichOf } from './webhooks'
 
 const catalog = [
   { type: 'deployment.crashed', label: 'Crashed', severity: 'critical' },
@@ -30,10 +30,10 @@ it('is called by its name, or by who receives it', () => {
   expect(titleOf(hook({}))).toBe('ops.example.com')
 })
 
-it('says what is wrong with an address as its field does', () => {
-  expect(addressProblem('url must be an http(s) URL')).toBe('The address must be an http(s) URL')
-  expect(addressProblem('url destination is on a private or local network (10.0.0.5)')).toBe('The address is on a private or local network (10.0.0.5)')
-  expect(addressProblem('at most 20 webhooks per project')).toBeUndefined()
+it('says what is wrong with a URL as its field does', () => {
+  expect(urlProblem('url must start with http:// or https://')).toBe('The URL must start with http:// or https://')
+  expect(urlProblem('url destination is on a private or local network (10.0.0.5)')).toBe('The URL is on a private or local network (10.0.0.5)')
+  expect(urlProblem('at most 20 custom headers')).toBeUndefined()
 })
 
 it('calls an event by its word', () => {
@@ -49,9 +49,11 @@ describe('which events', () => {
     expect(whichOf(['deployment.crashed'], catalog)).toBe('some')
     expect(whichOf(['deployment.crashed', 'monitor.resolved'], catalog)).toBe('some')
   })
-  it('says them in a word, or by name when they are few', () => {
-    expect(sends(hook({}), catalog, environments)).toEqual(['Everything'])
-    expect(sends(hook({ events: ['monitor.resolved', 'deployment.crashed'], environmentIds: ['s'] }), catalog, environments)).toEqual(['Crashed, Resolved', 'staging'])
+  it('says them where they are not the usual ones, by name when they are few', () => {
+    expect(gets(hook({ events: ['deployment.failed', 'deployment.crashed'] }), catalog, environments)).toBe('')
+    expect(gets(hook({}), catalog, environments)).toBe('Everything')
+    expect(gets(hook({ events: ['monitor.resolved', 'deployment.crashed'], environmentIds: ['s'] }), catalog, environments)).toBe('Crashed, Resolved · staging')
+    expect(gets(hook({ events: all.slice(1), environmentIds: ['s'] }), catalog, environments)).toBe('3 events · staging')
   })
 })
 

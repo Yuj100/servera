@@ -379,7 +379,7 @@ func webhookFormat(raw string) string {
 func validateWebhookURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return errors.New("url must be an http(s) URL")
+		return errors.New("url must start with http:// or https://")
 	}
 	if u.User != nil {
 		return errors.New("put credentials in the path or a header-free URL, not user:password@")

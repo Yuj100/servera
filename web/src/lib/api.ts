@@ -527,6 +527,8 @@ export const api = {
     request<Schemas['ListWebhooksResponse']>('GET', `/projects/${projectId}/webhooks`),
   createWebhook: (projectId: UUID, input: Schemas['CreateWebhookRequest']) =>
     request<Schemas['CreateWebhookResponse']>('POST', `/projects/${projectId}/webhooks`, { body: input }),
+  checkWebhook: (projectId: UUID, input: Schemas['CheckWebhookRequest']) =>
+    request<Schemas['CheckChannelResponse']>('POST', `/projects/${projectId}/webhooks/check`, { body: input }),
   updateWebhook: (id: UUID, input: WebhookInput) => request<Webhook>('PATCH', `/webhooks/${id}`, { body: input }),
   webhookDeliveries: (id: UUID) => request<WebhookDelivery[]>('GET', `/webhooks/${id}/deliveries`),
   renameEnvironment: (projectId: UUID, envId: UUID, name: string) =>

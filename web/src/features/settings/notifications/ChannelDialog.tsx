@@ -235,7 +235,7 @@ export function EditChannel({ channel, open, onOpenChange, settings, onSaved }: 
   }
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit Channel">
+      <DialogContent title={`Edit ${channel.name}`}>
         {channel.kind === 'telegram' ? <TelegramForm {...form} /> : channel.kind === 'email' ? <EmailForm {...form} /> : <UrlForm {...form} kind={channel.kind} />}
       </DialogContent>
     </DialogRoot>

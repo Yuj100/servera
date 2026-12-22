@@ -55,12 +55,14 @@ src/
   app/          router, query client, app shell (top bar), shortcuts dialog
   components/   shared UI: ui/ primitives (Button, Dialog, Tabs, ...), ServiceIcon
   features/
+    add/        starting anything: one field and its list, as a page, in a dialog and on
+                an empty map
     agents/     connecting an AI agent or a CLI (MCP)
     auth/       setup (first run), login, CLI login, invitations
     compose/    import from a Docker Compose file
     database/   a database service's Database tab: data, query, health
     logs/       the environment's logs page
-    new/        starting a project
+    new/        the page that starts a project: Add
     nodes/      nodes page
     observability/  the environment's dashboard of charts and logs
     project/    project page: canvas, environment switcher, command palette, settings
@@ -143,7 +145,8 @@ dimensions and stay as they are. Tailwind's own `text-xs` (12 px with a 16 px li
 
 ## Keyboard shortcuts
 
-- `⌘K` / `Ctrl+K`: command palette (create a service, jump to a service)
+- `⌘K` / `Ctrl+K`: Search
+- `⇧⌘K` / `Ctrl+Shift+K`: Add, to the open project or as a new one
 - `Esc`: close the service panel
 - `1`–`6`: switch tabs in the service panel
 - `?`: show all shortcuts

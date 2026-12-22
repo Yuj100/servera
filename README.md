@@ -34,7 +34,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
   Python, Go and Java ([ADR 0028](docs/adr/0028-stable-service-addresses.md)).
 - **Start in one step**: a repository, a database, a Docker image or a template (n8n, Uptime Kuma,
   Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden, NocoDB, GlitchTip) from one
-  palette, with its database wired by references.
+  field that takes a link, a name or a need, with its database wired by references.
 - **Domains with automatic TLS**, optionally set up through Cloudflare's API.
 - **A preview per pull request**: each open pull request runs its branch in an environment of its
   own, with empty databases and its own domains, linked on the pull request and deleted when it
@@ -51,7 +51,7 @@ automatic TLS, variables, logs, a clean dashboard) and drops the per-minute mete
 - **Made for AI agents**: a CLI and an MCP server whose tools are named like Railway's, so Claude
   Code, Cursor, Codex and others deploy and operate projects for you. Config as code in `servera.ts`.
 
-![Starting a new project: a repository, a database, a template, a Docker image, a bucket or an import from Railway](docs/images/new-project.png)
+![Starting a project: one field that takes a link, a name or a need, and under it the ways to start, from a Git repository to a prompt for an agent](docs/images/new-project.png)
 
 ## Servera for Mac
 

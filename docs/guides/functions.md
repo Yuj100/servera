@@ -8,9 +8,9 @@ variables, the private network, logs, metrics, cron, rollbacks, change sets, env
 
 ## Making one
 
-- **Dashboard:** on a project's canvas, **Add → A Function**. Pick the runtime and what it starts
-  as (an HTTP API, a webhook receiver or a cron job); it is created from that starter, deployed,
-  given a domain when it answers HTTP, and opens on its **Code** tab.
+- **Dashboard:** **+ → Function**. Pick the language and what it starts as (an HTTP API, a webhook
+  receiver or a cron job); it is created from that starter, deployed, given a domain when it answers
+  HTTP, and opens on its **Code** tab.
 - **CLI:** `servera functions new hello --runtime bun` creates it, writes its files to `./hello`
   and deploys it.
 - **MCP:** `create-function`, with files or a starter.
@@ -52,11 +52,11 @@ def handler(request):
 
 ## From a repository
 
-A function's files can be a folder of a Git repository instead: **Add → A Function → Files: From a
-repository**, with the repository and the folder (`functions/hello`). Each deployment fetches the
-folder at its commit, and a push to the branch deploys it again, as a repository's service does,
-with its check on GitHub. Hidden files (`.env` included) and installed packages are left out. Its
-Code tab shows the files read-only, with the commit; change them in the repository.
+A function's files can be a folder of a Git repository instead: **+ → Function**, the language, then
+**From a Repository**, with the repository and the folder (`functions/hello`). Each deployment
+fetches the folder at its commit, and a push to the branch deploys it again, as a repository's
+service does, with its check on GitHub. Hidden files (`.env` included) and installed packages are
+left out. Its Code tab shows the files read-only, with the commit; change them in the repository.
 
 ## How it runs
 

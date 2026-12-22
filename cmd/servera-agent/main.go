@@ -116,6 +116,10 @@ func subcommand(ctx context.Context, log *slog.Logger, name string, args []strin
 		dir := fs.String("dir", "/data", "volume directory")
 		_ = fs.Parse(args)
 		return agent.VolumeExtractMain(*dir, os.Stdin)
+	case "volume-settle":
+		dir := fs.String("dir", "/data", "volume directory")
+		_ = fs.Parse(args)
+		return agent.VolumeSettleMain(*dir)
 	case "volume-send":
 		to := fs.String("to", "", "receiver address")
 		token := fs.String("token", "", "one-time transfer token")

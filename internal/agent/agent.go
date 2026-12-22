@@ -356,6 +356,10 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
 	for {
+		// Before the first pass too: nothing may start on a volume whose restore was cut half-way.
+		if err := a.runtime.resumeVolumeWork(ctx, ""); err != nil {
+			a.log.Error("resume volume work", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

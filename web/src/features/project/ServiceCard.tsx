@@ -25,11 +25,12 @@ const tones: Record<CardLine['tone'], string> = {
   quiet: 'text-fg-muted',
 }
 
-/** What does not fit on the card is said when the pointer rests on it. */
+/** What does not fit on the card, and from afar what it does not say at all, is said when the pointer rests on it. */
 function sayWhole(e: PointerEvent<HTMLElement>) {
-  for (const el of e.currentTarget.querySelectorAll<HTMLElement>('[data-cut]')) {
-    el.title = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1 ? (el.textContent ?? '') : ''
-  }
+  const words = [...e.currentTarget.querySelectorAll<HTMLElement>('.map-name, .is-open .map-line')]
+  const gone = words.filter((el) => !el.parentElement?.clientHeight)
+  e.currentTarget.title = gone.map((el) => el.textContent).join(' · ')
+  for (const el of words) el.title = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1 ? (el.textContent ?? '') : ''
 }
 
 /**
@@ -49,7 +50,7 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
   const off = !word.busy && (!item.state || item.state.is === 'none' || item.state.is === 'stopped')
   const volume = volumes[0]
   return (
-    <div className="map-card group/card" data-trouble={trouble} style={{ width: NODE_WIDTH }}>
+    <div className="map-card group/card" style={{ width: NODE_WIDTH }}>
       {/* Connections are drawn between the cards' sides (ConnectionEdge); React Flow only needs a
           handle of each kind to accept them. */}
       <Handle type="target" position={Position.Top} isConnectable={false} className="!pointer-events-none !opacity-0" />
@@ -59,6 +60,8 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
         draggable={false}
         data-approach={`service:${service.id}`}
         data-card={service.id}
+        data-trouble={trouble}
+        data-waits={line?.tone === 'change' || undefined}
         aria-label={[service.name, word.label, line && line.text !== word.label && line.text].filter(Boolean).join(', ')}
         onPointerEnter={sayWhole}
         onClick={(e: MouseEvent) => {
@@ -70,13 +73,13 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
       >
         <ServiceIcon service={service} source={config.source} className="map-logo" />
         <span className="map-words">
-          <span data-cut className={cn('map-name', trouble && 'is-short')}>
+          <span className={cn('map-name', trouble && 'is-short')}>
             {service.name}
           </span>
           <span className={cn('map-fold', line && 'is-open')}>
             <span className="min-h-0 overflow-hidden">
               {shown && (
-                <span data-cut key={shown.text} className={cn('map-line animate-label-in', trouble && 'is-long', tones[shown.tone])}>
+                <span key={shown.text} className={cn('map-line animate-label-in', trouble && 'is-long', tones[shown.tone])}>
                   {shown.text}
                   {shown.since && <Clock since={shown.since} />}
                 </span>

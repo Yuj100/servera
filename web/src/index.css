@@ -210,6 +210,7 @@
   --text-heading: 28px;
   --text-display: 40px;
   --text-hero: 56px;
+  --radius-tick: 5px;
   --radius-xs: 8px;
   --radius-control: 12px;
   --radius-card: 20px;
@@ -392,19 +393,29 @@
      address bar comes and goes, and a folding phone changes size while it is open, so the layout
      follows the dynamic viewport and never scrolls sideways (ADR 0049). */
   /* What the end of a page clears: air, and on a phone the places that float there, and the pill of
-     what waits for a deploy over them (changesPill.ts). Toasts come down as far as these allow. */
+     what waits for a deploy over them (changesPill.ts). A log stands on its last line: its --tail is
+     little until something floats there. Toasts come down as far as these allow. */
   :root {
     --foot: 96px;
+    --tail: 28px;
     --toasts: 24px;
+  }
+  :root:has(.changes-pill) {
+    --tail: var(--foot);
   }
   @media (max-width: 64rem) {
     :root:has(.changes-pill) {
       --toasts: 80px;
     }
   }
+  /* Beside a Compose file it stands in the middle of the map, not of the window: under the toasts. */
+  :root:has(#plan .changes-pill) {
+    --toasts: 80px;
+  }
   @media (max-width: 47.99rem) {
     :root {
       --foot: calc(88px + env(safe-area-inset-bottom));
+      --tail: var(--foot);
       --toasts: calc(72px + env(safe-area-inset-bottom));
     }
     :root:has(.changes-pill) {
@@ -560,7 +571,7 @@
   flex: 1;
 }
 /* Only two lines of words need to keep that far from the dot: a single one has room for an address. */
-.map[data-distance='near'] .map-card:not([data-trouble]) .map-words {
+.map[data-distance='near'] .map-face:not([data-trouble]) .map-words {
   margin-right: -10px;
 }
 .map-name,
@@ -594,7 +605,8 @@
   white-space: normal;
   text-wrap: balance;
 }
-.map[data-distance='near'] :is(.map-name, .map-line) {
+.map[data-distance='near'] .map-line,
+.map:is([data-distance='near'], [data-distance='middle'], [data-distance='far']) .map-name {
   overflow-wrap: anywhere;
 }
 .map[data-distance='far'] .map-name {
@@ -611,6 +623,10 @@
 .map-fold.is-open {
   grid-template-rows: 1fr;
   opacity: 1;
+}
+/* A map that opens from afar is there as it is, instead of folding its cards together first. */
+.map[data-arriving] :is(.map-face, .map-fold) {
+  transition: none;
 }
 .map-state {
   --size: min(2.4, max(1, 0.8 / var(--zoom)));
@@ -653,8 +669,8 @@
 .map .react-flow__background {
   opacity: clamp(0, 2.5 * var(--zoom) - 1, 1);
 }
-/* Further away only the names are left, and dots where something is the matter; then the names alone,
-   11 px on the screen, and from afar the logos. */
+/* Further away only the names are left, blue where changes wait, and dots where something is the matter;
+   then the names alone, 11 px on the screen, and from afar the logos. */
 .map:is([data-distance='far'], [data-distance='further'], [data-distance='names'], [data-distance='away']) {
   & .map-fold {
     grid-template-rows: 0fr;
@@ -665,10 +681,16 @@
   & .map-pulse {
     display: none;
   }
-  & .map-card[data-trouble='danger'] .map-face {
+  & .map-face[data-waits] .map-name {
+    color: var(--change);
+  }
+  & .map-state {
+    pointer-events: none;
+  }
+  & .map-face[data-trouble='danger'] {
     --rim: var(--failed);
   }
-  & .map-card[data-trouble='warning'] .map-face {
+  & .map-face[data-trouble='warning'] {
     --rim: var(--work);
   }
 }

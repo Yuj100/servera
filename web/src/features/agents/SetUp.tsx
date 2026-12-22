@@ -2,7 +2,7 @@ import { Copy } from 'lucide-react'
 import { useState } from 'react'
 import { Group, Row } from '@/components/Pane'
 import { DoneButton, DrawnCheck } from '@/components/ui/DoneButton'
-import { useFlash } from '@/lib/motion'
+import { useCopy } from '@/lib/clipboard'
 import { AgentMark } from './AgentMark'
 import { AGENTS, setUpPrompt } from './agents'
 import { ByHandDialog } from './ByHandDialog'
@@ -12,13 +12,8 @@ import { ByHandDialog } from './ByHandDialog'
  * deploy. Then it waits with them, and says when the agent has arrived.
  */
 export function SetUp({ waiting, arrived, onCopied }: { waiting: boolean; arrived?: string; onCopied: () => void }) {
-  const [copied, flash] = useFlash()
+  const { copied, copy } = useCopy(setUpPrompt(window.location.origin), onCopied)
   const [byHand, setByHand] = useState(false)
-  const copy = () =>
-    void navigator.clipboard.writeText(setUpPrompt(window.location.origin)).then(() => {
-      flash()
-      onCopied()
-    })
   const says = arrived ? `${arrived} is signed in` : waiting ? 'Now paste it into your agent' : 'Set up any agent in one paste'
   return (
     <Group>

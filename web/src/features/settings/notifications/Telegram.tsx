@@ -89,6 +89,8 @@ export function Chats({ label, lookup, choice, current }: { /** Shown over the l
             spellCheck={false}
             autoComplete="off"
             autoCapitalize="none"
+            // The words that asked for it are gone: what is typed goes here.
+            autoFocus={typed === ''}
             value={typed ?? current?.id ?? ''}
             onChange={(e) => type(e.target.value)}
           />

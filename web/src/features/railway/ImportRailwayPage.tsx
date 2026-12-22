@@ -25,7 +25,7 @@ import { useWorkspace } from '@/lib/workspace'
 import { TokenField } from './TokenField'
 import { chosen, names, nothingLeftOut, toggled, whatComes, type Coming, type LeftOut } from './whatComes'
 
-/** Lists longer than this get what a long list needs: a search, a way to take none of it. */
+/** Lists longer than this get what a long list needs: a search, a way to start from nothing. */
 const LONG = 10
 
 /**
@@ -74,9 +74,9 @@ export function ImportRailwayPage() {
 
   const back = () => router.history.back()
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return
-    if (at !== 'token') back()
-    else if (!token) void navigate({ to: '/new' })
+    if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
+    if (at === 'token') return void (!token && navigate({ to: '/new' }))
+    if (!isTypingTarget(e.target)) back()
   })
   useEffect(() => {
     window.addEventListener('keydown', onKey)
@@ -142,7 +142,7 @@ function Question({
   return (
     <div className="relative h-full">
       <div className="h-full overflow-y-auto overscroll-contain">
-        <div className={cn('mx-auto w-full max-w-[600px] px-5 pt-8 sm:px-8 sm:pt-[9vh]', foot ? 'pb-[calc(var(--foot)+44px)]' : 'pb-(--foot)')}>
+        <div className="mx-auto w-full max-w-[600px] px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]">
           <header className="relative flex min-h-9 items-center justify-center px-10">
             {onBack && (
               <IconButton label="Back" tooltip={false} onClick={onBack} className="absolute left-0 -ml-2">
@@ -235,7 +235,8 @@ function Review({
       const added = remarks(res.plan).filter((r) => !known.has(r))
       if (added.length > 0) toast.warning(added.join('\n'), { duration: 20_000, className: 'whitespace-pre-line' })
       void qc.invalidateQueries({ queryKey: keys.projects })
-      void navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
+      // Under way until the project is there, so that nothing is pressed again.
+      return navigate({ to: '/projects/$projectId', params: { projectId: res.project.id }, search: { env: res.environment.id }, replace: true })
     },
     // The pill says a failure itself.
     meta: { silent: true },
@@ -347,7 +348,7 @@ function ServiceRow({ of: s, onChange }: { of: Coming; onChange: () => void }) {
       lead={<ServiceIcon service={{ kind: s.plan.kind, template: s.plan.template ?? '', icon: s.plan.template ?? '' }} source={s.plan.config.source} size="sm" />}
       title={s.name}
       note={s.remarks.length > 0 && s.remarks.map((r) => <span key={r} className="block">{r}</span>)}
-      value={missed ? `${names(s.usedBy)} ${s.usedBy.length > 1 ? 'use' : 'uses'} it` : [s.only.join(', '), s.plan.becomes].filter(Boolean).join(' · ')}
+      value={missed ? `${names(s.usedBy)} ${s.usedBy.length > 1 ? 'use' : 'uses'} it` : [s.only.length > 0 && `Only in ${names(s.only)}`, s.plan.becomes].filter(Boolean).join(' · ')}
       tone={missed ? 'warning' : undefined}
     />
   )
@@ -365,7 +366,7 @@ function AllOrNone({ list, onLeave }: { list: Coming[]; onLeave: Dispatch<SetSta
     })
   return (
     <Button variant="ghost" size="sm" onClick={press}>
-      {none ? 'All' : 'None'}
+      {none ? 'Select All' : 'Deselect All'}
     </Button>
   )
 }

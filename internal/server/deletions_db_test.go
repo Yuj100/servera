@@ -237,6 +237,24 @@ func TestDeletedWithoutItsServerDoesNotStart(t *testing.T) {
 	}
 }
 
+// A volume that no deployment has mounted yet never had a server: it comes back with its service.
+func TestDeletedBeforeItsFirstMount(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	f.exec(t, `UPDATE volumes SET node_id=NULL, used_bytes=0`)
+	if err := f.store.SoftDeleteService(t.Context(), f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	back, err := f.store.Restore(t.Context(), f.service.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vols, err := f.store.ServiceVolumes(t.Context(), f.service.ID, f.env.ID)
+	if err != nil || len(vols) != 1 || len(back.Live) != 1 || len(back.Notes) != 0 {
+		t.Errorf("volumes %+v, restored %+v, %v", vols, back, err)
+	}
+}
+
 // A service deleted after its environment, or before it, comes back whole whichever is put back
 // first, and nothing of it comes back while either is still deleted.
 func TestDeletedTwice(t *testing.T) {

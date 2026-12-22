@@ -92,6 +92,7 @@ import type {
   GitHubStatus,
   BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
+import { saved } from './saving'
 
 type Schemas = components['schemas']
 
@@ -421,9 +422,11 @@ export const api = {
   /** Every service of the environment with changes waiting, in detail (ADR 0056). */
   environmentChanges: (projectId: UUID, environmentId: UUID) =>
     request<Schemas['EnvironmentChanges']>('GET', `/projects/${projectId}/changes`, { query: env(environmentId) }),
-  /** Deploys changes together, as one change set with its note. */
-  deployChanges: (projectId: UUID, environmentId: UUID, body: Omit<Schemas['DeployChangesRequest'], 'environment'>) =>
-    request<Schemas['DeployChangesResponse']>('POST', `/projects/${projectId}/changes/deploy`, { query: env(environmentId), body }),
+  /** Deploys changes together, as one change set with its note. What was typed a moment ago is one of them. */
+  deployChanges: async (projectId: UUID, environmentId: UUID, body: Omit<Schemas['DeployChangesRequest'], 'environment'>) => {
+    await saved()
+    return request<Schemas['DeployChangesResponse']>('POST', `/projects/${projectId}/changes/deploy`, { query: env(environmentId), body })
+  },
   /** What differs between two environments, to copy from one into the other (ADR 0057). */
   compareEnvironments: (projectId: UUID, from: UUID, to: UUID) =>
     request<Schemas['EnvComparison']>('GET', `/projects/${projectId}/environments/compare`, { query: { from, to } }),
@@ -598,8 +601,6 @@ export const api = {
     }),
   updateTCPProxy: (proxyId: UUID, body: Schemas['UpdateTCPProxyRequest']) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
-  volumes: (id: UUID, environmentId: UUID) =>
-    request<Volume[]>('GET', `/services/${id}/volumes`, { query: env(environmentId) }),
   createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
     request<Volume>('POST', `/services/${id}/volumes`, {
       query: env(environmentId),

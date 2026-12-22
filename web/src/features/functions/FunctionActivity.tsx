@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { absoluteTime, latency, relativeTime, sentence } from '@/lib/format'
+import { absoluteTime, capital, latency, relativeTime } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
 import { keep } from '@/lib/kept'
 import { stripAnsi } from '@/lib/logStreams'
@@ -41,7 +41,7 @@ export function FunctionRequests({ ctx }: { ctx: ServiceContext }) {
   const why = activity.lastError
   return (
     <Group>
-      {why && <Row lead={<Dot tone="danger" />} title="Its last start failed" note={ownWords(why) ?? sentence(why)} tone="danger" onPress={() => open('logs')} />}
+      {why && <Row lead={<Dot tone="danger" />} title="Its last start failed" note={ownWords(why) ?? capital(why)} tone="danger" onPress={() => open('logs')} />}
       {shown.map((r) => (
         <RequestRow key={r.key} ctx={ctx} request={r} now={now} />
       ))}

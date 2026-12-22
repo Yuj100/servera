@@ -6,10 +6,11 @@ import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 /** What stands above lines: what is shown, the search, and at the end the span and everything else. */
 export function Toolbar({ lead, search, children }: { lead?: ReactNode; search: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 pt-6 sm:px-8">
+    <div className="relative flex shrink-0 flex-wrap items-center gap-2 px-5 pt-6 sm:px-8">
       {lead && <div className="flex max-sm:basis-full">{lead}</div>}
-      <div className="min-w-0 flex-1">
-        <div className="max-w-[560px]">{search}</div>
+      {/* On a phone the search has all of the row while someone writes, and never less than it can be read in. */}
+      <div className="h-9 min-w-36 flex-1">
+        <div className="max-w-[560px] max-sm:focus-within:absolute max-sm:focus-within:inset-x-5 max-sm:focus-within:z-20">{search}</div>
       </div>
       {children}
     </div>

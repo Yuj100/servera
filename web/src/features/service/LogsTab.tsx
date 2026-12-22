@@ -9,8 +9,6 @@ import type { ServiceContext } from './ServicePage'
 /** What `target` in an address asks for: all requests, or those of one class of answers. */
 const asked = (target: string | undefined) => (target === 'http' ? '' : target && /^[1-5]xx$/.test(target) ? target : undefined)
 
-const none: string[] = []
-
 /** What a service says, and, when it has a domain, what it is asked (experience.md, "A service"). */
 export function LogsTab({ ctx }: { ctx: ServiceContext }) {
   const { service, domains, replicas } = ctx.node
@@ -44,5 +42,5 @@ export function LogsTab({ ctx }: { ctx: ServiceContext }) {
       />
     )
   }
-  return <LogStream {...shared} services={none} replicas={(replicas?.length ?? 0) > 1} place={search} go={go} name={`${service.name}-logs`} />
+  return <LogStream {...shared} replicas={(replicas?.length ?? 0) > 1} place={search} go={go} name={`${service.name}-logs`} />
 }

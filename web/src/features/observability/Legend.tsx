@@ -5,7 +5,7 @@ import { COLORS } from './chart'
 import type { Clock } from './clock'
 import { Key } from './TimeChart'
 
-const item = 'flex h-8 min-w-0 items-center gap-2 rounded-full px-3 text-caption font-medium transition-colors'
+const item = 'flex h-8 min-w-0 items-center gap-2 rounded-full px-3 text-caption max-sm:gap-1.5 max-sm:px-2 font-medium transition-colors'
 
 /**
  * The services in the page's charts, once for all of them. Pointing at one lights its lines and the
@@ -30,7 +30,7 @@ export function Legend({
   const shown = many ? services.filter((s) => slotOf(s.id) < COLORS || chosen.includes(s.id)) : services
   const light = (id: string | null) => clock.point({ line: id })
   return (
-    <ul aria-label="Services" className="-ml-2 flex min-w-0 flex-wrap items-center gap-0.5">
+    <ul aria-label="Services" className="-ml-2 flex min-w-0 flex-wrap items-center gap-0.5 max-sm:-ml-1">
       {shown.map((s) => {
         const on = chosen.includes(s.id)
         return (

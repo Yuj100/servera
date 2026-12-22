@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Groups } from '@/components/Pane'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { Group, Groups } from '@/components/Pane'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { Unread } from '@/features/settings/Unread'
+import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
+import { useFailure } from '@/lib/useFailure'
 import { KeyList } from './KeyList'
 import { arrivedSince, nameOf } from './keys'
 import { SetUp } from './SetUp'
@@ -24,6 +26,8 @@ export function AgentsPage() {
     queryFn: api.tokens,
     refetchInterval: (q) => (before && !arrivedSince(q.state.data ?? [], before) ? 2500 : false),
   })
+  const failure = useFailure(tokens)
+  const lastTime = useRowsLastTime('keys', undefined, 3)
   const arrived = before && arrivedSince(tokens.data ?? [], before)
 
   const patience = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -37,12 +41,14 @@ export function AgentsPage() {
   return (
     <Groups>
       <SetUp waiting={before !== undefined && !arrived} arrived={arrived && nameOf(arrived)} onCopied={wait} />
-      {tokens.isPending ? (
-        <SkeletonRows rows={3} mark />
-      ) : tokens.isError ? (
-        <ErrorState message={errorMessage(tokens.error)} onRetry={() => void tokens.refetch()} />
-      ) : (
+      {failure ? (
+        <Group>
+          <Unread title="Agents and tokens" error={failure} busy={tokens.isFetching} onRetry={tokens.refetch} />
+        </Group>
+      ) : tokens.data ? (
         <KeyList tokens={tokens.data} arrived={arrived?.id} />
+      ) : (
+        <SkeletonRows rows={lastTime} mark />
       )}
     </Groups>
   )

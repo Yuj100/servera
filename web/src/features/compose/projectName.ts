@@ -1,4 +1,5 @@
 import type { ComposePlan } from '@/lib/types'
+import { Lines } from './lines'
 
 /** Folders that say where a file is kept, not what it is. */
 const PLACES = /^(main|master|develop|trunk|head|blob|raw|refs|heads|tree|docker|compose|deploy|deployment|examples?|self-?host(ed|ing)?|hosting|install|infra|config|src|public|static|files|download)$/i
@@ -8,7 +9,7 @@ const ANY = /^(app|application|web|website|www|site|server|service|main|frontend
 
 /**
  * What a new project is called when nobody says: the file's own name for itself, else the folder it
- * was fetched from, else its first app, by its image when it is only called "web".
+ * was fetched from, else the first app that visitors reach, by its image when it is only called "web".
  */
 export function projectName(content: string, link: string | undefined, plan: ComposePlan): string {
   const own = /^name:\s*["']?([^"'#\s$][^"'#\n$]*?)["']?\s*(?:#.*)?$/m.exec(content)?.[1]
@@ -19,7 +20,12 @@ export function projectName(content: string, link: string | undefined, plan: Com
     const found = folders.slice(folders.length > 1 ? 1 : 0).findLast((f) => f && !PLACES.test(f) && !/^v?\d/.test(f))
     if (found) return found
   }
-  const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
+  const file = new Lines(content)
+  const line = Object.fromEntries(plan.services.map((s) => [s.name, file.lineOf(`services.${s.name}`) ?? 0]))
+  // The plan is in the order of the alphabet, the file in the order somebody thought of.
+  const services = plan.services.toSorted((a, b) => line[a.name] - line[b.name])
+  const apps = services.filter((s) => !s.managed && !s.database)
+  const app = apps.find((s) => s.public === 'domain') ?? apps[0] ?? services[0]
   if (!app) return 'compose'
   const image = app.image?.split('/').at(-1)?.split(/[:@]/)[0]
   return app.title || (image && !app.build && ANY.test(app.name) ? image : app.name)

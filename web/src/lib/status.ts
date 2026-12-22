@@ -53,13 +53,6 @@ export function moveProgress(detail: string | undefined | null): number | null {
   return total > 0 ? Math.min(1, done / total) : null
 }
 
-export const toneText: Record<Tone, string> = {
-  success: 'text-success',
-  warning: 'text-warning',
-  danger: 'text-danger',
-  neutral: 'text-fg-muted',
-}
-
 export const toneBg: Record<Tone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',

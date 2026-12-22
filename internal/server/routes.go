@@ -151,7 +151,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/volumes", Access: accessMember,
 		Request: createVolumeRequest{}, Response: Volume{}, Status: http.StatusCreated, Handler: (*Server).createVolume},
 	{Method: http.MethodDelete, Path: "/services/{serviceID}/volumes/{volumeID}", Access: accessAdmin,
-		Description: "Stops exposing the volume to the service. 409 while the service is running.",
+		Description: "Stops exposing the volume to the service. 409 while the service runs with it.",
 		Request:     deleteVolumeRequest{}, Status: http.StatusNoContent, Handler: (*Server).deleteVolume},
 
 	// Backups and data import.

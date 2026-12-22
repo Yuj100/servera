@@ -8,7 +8,7 @@ export function CheckboxMark({ checked, mixed }: { checked: boolean; mixed?: boo
     <span
       aria-hidden
       className={cn(
-        'flex size-[18px] shrink-0 items-center justify-center rounded-xs transition-colors',
+        'flex size-[18px] shrink-0 items-center justify-center rounded-tick transition-colors',
         on ? 'bg-accent text-accent-fg' : 'shadow-[inset_0_0_0_1.5px_var(--border-strong)]',
       )}
     >

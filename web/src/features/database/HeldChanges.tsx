@@ -2,13 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Spinner } from '@/components/ui/Spinner'
-import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
 import { changesPill } from '../project/changesPill'
-import { allEdits, countEdits, MOST, toChanges, type Edits } from './edits'
+import { allEdits, countEdits, MOST, type Edits, type TableEdits } from './edits'
 import { isApply, type HeldEdits } from './held'
 import { Refused } from './Refused'
 
@@ -16,7 +15,24 @@ import { Refused } from './Refused'
  * The changes that wait, where the map says the same of its own (experience.md, "Changes"): how many,
  * and to apply or drop them. Each table's are one transaction: all of them, or none.
  */
-export function HeldChanges({ serviceId, envId, held, raised }: { serviceId: string; envId: string; held: HeldEdits; /** The service has a bar of its own there. */ raised: boolean }) {
+export function HeldChanges({
+  serviceId,
+  envId,
+  held,
+  what,
+  write,
+  raised,
+}: {
+  serviceId: string
+  envId: string
+  held: HeldEdits
+  /** What the changes are in. */
+  what: 'table' | 'key'
+  /** Writes the changes to one of them, all or none, and says how many they were. */
+  write: (id: string, t: TableEdits) => Promise<number>
+  /** The service has a bar of its own there. */
+  raised: boolean
+}) {
   const qc = useQueryClient()
   const { edits, now, applied, discard, undo } = held
   const n = allEdits(edits)
@@ -28,15 +44,16 @@ export function HeldChanges({ serviceId, envId, held, raised }: { serviceId: str
     mutationFn: async () => {
       let done = 0
       for (const [table, t] of Object.entries(now())) {
-        if (countEdits(t) > MOST) throw new Error(`Apply at most ${MOST} changes to a table at once: ${table.replace(/^public\./, '')} has ${countEdits(t)}.`)
-        done += (await api.dbApplyRows(serviceId, envId, table, toChanges(t))).applied
-        applied(table)
+        if (countEdits(t) > MOST) throw new Error(`Apply at most ${MOST} changes to a ${what} at once${what === 'table' ? `: ${table.replace(/^public\./, '')} has ${countEdits(t)}` : ''}.`)
+        done += await write(table, t)
+        // Until the new values are here these stay: the old ones would show in between.
+        await qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
+        applied(table, t)
       }
       return done
     },
     onSuccess: (done) => toast.success(done === 1 ? '1 change applied' : `${pluralize(done, 'change')} applied`),
     onError: (error) => setRefused({ edits: now(), error }),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) }),
   })
   const { mutate, isPending } = apply
 
@@ -66,7 +83,7 @@ export function HeldChanges({ serviceId, envId, held, raised }: { serviceId: str
       )}
       <span className="font-semibold whitespace-nowrap">
         {pluralize(n, 'change')}
-        {tables.length > 1 && <span className="font-normal text-fg-muted"> in {tables.length} tables</span>}
+        {tables.length > 1 && <span className="font-normal text-fg-muted"> in {tables.length} {what}s</span>}
       </span>
       <span className="ml-3 flex shrink-0 items-center gap-1">
         <button

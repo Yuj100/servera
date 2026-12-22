@@ -42,8 +42,10 @@ export function Approach({
     if (from === openKey) return
     const key = (openKey ?? from)!
     const card = cardOf(key)
+    const at = document.activeElement
     if (!openKey) card?.focus({ preventScroll: true })
-    else if (!from || document.activeElement === document.body) page.current?.focus({ preventScroll: true })
+    // Also from a dialog that leaves, as Add's.
+    else if (!from || at === document.body || at?.closest('[role=dialog]')) page.current?.focus({ preventScroll: true })
     if (openKey && !from) came.current = performance.now()
     const gone = () => setHeld({ key: undefined, node: null })
     const parts = box.current && ground.current && page.current && stage.current && { box: box.current, ground: ground.current, page: page.current, stage: stage.current }

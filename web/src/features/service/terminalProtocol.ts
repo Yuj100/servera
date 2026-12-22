@@ -1,5 +1,5 @@
 // The exec WebSocket's protocol (internal/server/exec.go), shared by the terminal and its tests.
-import { sentence } from '@/lib/format'
+import { capital } from '@/lib/format'
 
 export type TerminalMode = 'shell' | 'db'
 
@@ -60,7 +60,7 @@ export type End =
 export function endLine(end: End, name: string, now: { running: boolean; replaced: boolean }): string {
   if (end.by === 'no shell') return 'This image has no shell'
   if (!now.running) return `${name} is not running any more`
-  if (end.by === 'error') return sentence(end.message)
+  if (end.by === 'error') return capital(end.message)
   if (now.replaced) return 'A newer deployment took its place'
   if (end.by === 'loss') return 'The connection was lost'
   return end.code === 0 ? 'The session ended' : `The session ended with exit code ${end.code}`

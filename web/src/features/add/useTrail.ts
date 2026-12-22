@@ -21,8 +21,10 @@ declare module '@tanstack/react-router' {
 const START: Frame = { step: { at: 'start' }, text: '' }
 const REPOSITORIES: Frame = { step: { at: 'git', use: { for: 'app' } }, text: '' }
 
-/** Back at the repositories, once an account was connected on the way. */
+/** Back at the repositories, once an account was connected on the way: at the link that could not be read, or the list. */
 export function atRepositories(trail: Frame[]): Frame[] {
+  const unread = trail.findIndex((f) => f.step.at === 'unread')
+  if (unread > 0) return trail.slice(0, unread)
   const git = trail.findIndex((f) => f.step.at === 'git')
   return git < 0 ? [START, REPOSITORIES] : [...trail.slice(0, git), { step: trail[git].step, text: '' }]
 }

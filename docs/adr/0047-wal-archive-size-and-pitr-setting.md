@@ -125,3 +125,8 @@ server held everything.
   a standby made from one leaves those settings out.
 - **What is missing everywhere** is said: the restore ends at the last transaction before the gap and
   reports its time, and a new base backup starts after it.
+- **The window is checked.** The "earliest" of point 4 was worked out from the base backups alone. On every
+  shipping round the agent now looks for segments that are missing after the oldest base backup, counts
+  what off-site storage holds of them (listed at most once an hour while something is missing), and
+  reports since when the archive is whole. Base backups from before that are not used: "earliest" moves
+  to the first one after the gap, and one is made if there is none.

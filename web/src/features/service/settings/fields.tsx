@@ -129,7 +129,9 @@ export function AddressRow({ address, ...row }: { id: string; title: string; hin
         <span className="min-w-0 font-mono text-caption">
           <Host>{address}</Host>
         </span>
-        <CopyButton value={address} label={`Copy ${address}`} />
+        <span className="-mr-2">
+          <CopyButton value={address} label={`Copy ${address}`} />
+        </span>
       </span>
     </SettingRow>
   )

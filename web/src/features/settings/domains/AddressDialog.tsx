@@ -139,7 +139,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
                 </span>
                 <Input
                   id="domain-base"
-                  className="pl-6"
+                  className="pl-[22.5px]"
                   value={own.base}
                   placeholder={example.base}
                   spellCheck={false}
@@ -215,7 +215,7 @@ function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) 
   const table = names.some((n) => n.records.length > 0)
   return (
     <div className="flex flex-col">
-      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_9.75rem]')}>
+      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_10.25rem]')}>
         {table && (
           // The words of the form they go into.
           <li aria-hidden className={cn(line, 'pb-2 text-caption text-fg-subtle max-sm:hidden')}>
@@ -243,8 +243,8 @@ function Name({ n, className }: { n: NewName; className: string }) {
   const s = standing(n.check)
   const state = (
     <span key={s.says} role="status" className="flex shrink-0 items-center gap-2 text-body text-fg-muted animate-label-in">
-      {/* One width for both, so that the words line up. */}
-      <span className="flex w-4 justify-center">
+      {/* One width for both, so that the words line up in their column. */}
+      <span className="flex justify-center sm:w-4">
         {s.is === 'ok' ? <DrawnCheck className="size-4 text-success" /> : <Dot tone="warning" className={s.is === 'waiting' ? 'animate-pulse-dot' : undefined} />}
       </span>
       {s.says}

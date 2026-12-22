@@ -81,6 +81,15 @@ export function ProjectCanvas({
       })
   }, [connections, touched, services])
 
+  // Cards are drawn once they are measured, and the map is fitted in the same moment. What that changes on
+  // them was never seen, so it does not fold away before the eyes (data-arriving in index.css).
+  const [arrived, setArrived] = useState(false)
+  const drawn = nodes.some((n) => n.measured)
+  useEffect(() => {
+    if (!drawn) return
+    const seen = setTimeout(() => setArrived(true), 100)
+    return () => clearTimeout(seen)
+  }, [drawn])
   // For the styles (index.css, "The map"). React has no part in it, so zooming draws no card again, and
   // near by, where everything has its own size, it changes nothing at all.
   const tellDistance = useCallback((zoom: number) => {
@@ -182,7 +191,10 @@ export function ProjectCanvas({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // For who may only look a card is a link, with the browser's own menu.
+  const hasMenu = (id?: string) => !id || mayChange
   const ask = (at: Point, id?: string) => {
+    if (!hasMenu(id)) return
     setAsked((was) => ({ id, ...at, finger, n: (was?.n ?? 0) + 1 }))
     setMenuOpen(true)
   }
@@ -191,6 +203,7 @@ export function ProjectCanvas({
     return { x: card?.left ?? 0, y: card?.bottom ?? 0 }
   }
   const askWith = (e: MouseEvent | ReactMouseEvent, id?: string) => {
+    if (!hasMenu(id)) return
     e.preventDefault()
     if (finger) return // some browsers say this too while a finger is held
     // The menu key has no place of its own: the card has.
@@ -251,6 +264,7 @@ export function ProjectCanvas({
             ref={map}
             className="map group/map h-full w-full"
             data-distance="near"
+            data-arriving={!arrived || undefined}
             role="group"
             aria-label="Services"
             onPointerDownCapture={(e) => {

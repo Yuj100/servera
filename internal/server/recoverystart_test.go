@@ -91,9 +91,13 @@ func TestBaseBackupsOfUse(t *testing.T) {
 	same("nothing kept elsewhere", bases(false), oldest, newest)
 	same("with copies elsewhere", bases(true), oldest, copied, newest)
 
-	// It ran without an archive until two days ago: what was taken before has no log to replay.
+	// It ran without an archive until two days ago: what was taken before has no log to replay. The end
+	// of such a deployment is noted an hour early.
 	exec(`INSERT INTO deployments (id,service_id,environment_id,node_id,status,trigger,config,source,created_at,live_at,finished_at)
-		SELECT gen_random_uuid(),service_id,environment_id,node_id,'removed','manual','{"deploy":{}}',source,now() - interval '8 days',now() - interval '8 days',now() - interval '2 days' FROM deployments WHERE id=$1`, f.deployment.ID)
+		SELECT gen_random_uuid(),service_id,environment_id,node_id,'removed','manual','{"deploy":{}}',source,now() - interval '8 days',now() - interval '8 days',now() - interval '49 hours' FROM deployments WHERE id=$1`, f.deployment.ID)
+	exec(`UPDATE deployments SET live_at=now() - interval '48 hours' WHERE id=$1`, f.deployment.ID)
+	before := take(2, here, "none")
+	exec(`UPDATE backups SET created_at=now() - interval '2 days 30 minutes', finished_at=now() - interval '2 days 20 minutes' WHERE id=$1`, before.ID)
 	same("after the archive was off", bases(true), newest)
 	_ = left
 
@@ -103,6 +107,18 @@ func TestBaseBackupsOfUse(t *testing.T) {
 	}
 	if b, err := s.baseFor(ctx, svc, env, time.Now().Add(-23*time.Hour)); err != nil || b.ID != newest.ID {
 		t.Fatalf("a moment after it: %v, %v", b.ID, err)
+	}
+	if at := s.pitrEarliest(ctx, svc, env, 7); at == nil {
+		t.Fatal("it reaches back to the newest base backup")
+	}
+	// A part of the archive after it is lost: from there no moment up to now can be reached.
+	s.wholeSince.Store(svc.String()+"/"+env.String(), time.Now().Add(-2*time.Hour))
+	if _, err := s.baseFor(ctx, svc, env, time.Now()); !errors.Is(err, errNoBase) || s.pitrEarliest(ctx, svc, env, 7) != nil {
+		t.Fatalf("before a gap: %v", err)
+	}
+	s.wholeSince.Store(svc.String()+"/"+env.String(), time.Now().Add(-48*time.Hour))
+	if b, err := s.baseFor(ctx, svc, env, time.Now()); err != nil || b.ID != newest.ID {
+		t.Fatalf("after a gap: %v, %v", b.ID, err)
 	}
 	// Archiving is off now: nothing can be recovered.
 	exec(`UPDATE deployments SET config='{"deploy":{}}' WHERE id=$1`, f.deployment.ID)

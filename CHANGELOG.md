@@ -117,8 +117,9 @@ How to write an entry:
   change: nothing said that it waited for a deploy, and Discard left it.
 - A service that moves to another server says so from the first step, not only once its data is copied.
 - **A volume added to a running service** waits for a deploy like any other change, and can be discarded
-  like one. Nothing said that it was not mounted yet, and one with a wrong path could only be removed by
-  stopping the service.
+  or deleted while the service runs. Nothing said that it was not mounted yet, and one with a wrong path
+  could only be removed by stopping the service.
+- A volume that no deploy had mounted yet did not come back with its deleted service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Healthy lines in red.** Whatever a program wrote to its error output counted as an error, and many

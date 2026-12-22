@@ -5,7 +5,7 @@ import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Me
 import { PopoverAnchor, PopoverContent, PopoverRoot } from '@/components/ui/Popover'
 import { cn } from '@/lib/cn'
 import { absoluteDate, clockTime, monthYear, shortDate } from '@/lib/format'
-import { atMinute, backMs, isBack, PRESETS, readClock, type Span, spanName } from './range'
+import { atMinute, backMs, isBack, offered, readClock, type Span, spanName } from './range'
 
 /**
  * What the lines cover, in words, and the way to change it: one of the usual spans back from now, or
@@ -38,7 +38,7 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
               </button>
             </MenuTrigger>
             <MenuContent onCloseAutoFocus={(e) => custom && e.preventDefault()}>
-              {PRESETS.map((p) => (
+              {offered(span).map((p) => (
                 <MenuItem key={p.from} onSelect={() => onChange({ from: p.from })}>
                   <span className="flex-1">{p.name}</span>
                   {p.from === span.from && <Check aria-label="Current" className="size-4" />}

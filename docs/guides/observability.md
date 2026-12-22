@@ -39,6 +39,9 @@ back.
 | Logs | the newest lines, all or only errors, or those a [search](logs.md#search) finds | [the log store](logs.md) |
 | Latest requests | the newest requests, all or only 2xx, 4xx or 5xx | edge access logs |
 
+What is counted (requests, data sent and received) is counted over each step of its chart, which
+says so beside its name: per minute for the last hour, per hour for 7 days.
+
 Requests are counted by the servers' proxies in memory: 24 hours of them, and none from before a
 server's agent restarted. A server that cannot be asked is named above the charts, since its
 requests are missing from them.

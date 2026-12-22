@@ -48,7 +48,7 @@ export function FileEditor({
           <div
             ref={mark}
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 h-(--line) scroll-my-24 bg-danger-soft"
+            className="pointer-events-none absolute inset-x-0 h-(--line) scroll-my-24 bg-danger-soft max-md:scroll-mb-(--foot)"
             style={{ top: `calc(1rem + ${problemLine - 1} * var(--line))` }}
           />
         )}

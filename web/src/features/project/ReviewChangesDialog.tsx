@@ -191,7 +191,7 @@ function Body({
       <ConfirmDialog
         open={discarding}
         onOpenChange={setDiscarding}
-        title={`Discard ${pluralize(undo.count, 'change')}?`}
+        title={`Discard ${pluralize(undo.count, 'Change')}?`}
         description={whatDiscardDoes(undo, review)}
         confirmLabel="Discard"
         danger

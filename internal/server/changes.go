@@ -265,6 +265,9 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			autoUpdate := cfg.Source.AutoUpdate // applies without a deploy (ADR 0053), so not a change
 			cfg.Source, cfg.Build, cfg.Deploy, cfg.Networking = base.Source, base.Build, base.Deploy, base.Networking
 			cfg.Source.AutoUpdate = autoUpdate
+			if slices.Contains(changes.Settings, changeBackup) {
+				cfg.Backup.PITR = base.Backup.PITR
+			}
 			discarded["settings"] = changes.Settings
 		}
 		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
@@ -338,6 +341,16 @@ const volumePath = "volume"
 // waits says whether a volume was added after a deployment and is on no server yet.
 func (v Volume) waits(deployed time.Time) bool {
 	return v.NodeID == nil && v.CreatedAt.After(deployed)
+}
+
+// volumeWaits says whether a volume was added since the last deployment, so that nothing runs with it.
+func (s *Server) volumeWaits(ctx context.Context, id, serviceID, envID uuid.UUID) (bool, error) {
+	dep, err := s.pendingDeployment(ctx, serviceID, envID)
+	if err != nil || dep == nil {
+		return false, err
+	}
+	volumes, err := s.store.ServiceVolumes(ctx, serviceID, envID)
+	return slices.ContainsFunc(volumes, func(v Volume) bool { return v.ID == id && v.waits(dep.CreatedAt) }), err
 }
 
 // countAddedVolumes marks a service whose new volume waits for a deploy, as a changed setting does.

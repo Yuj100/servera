@@ -570,7 +570,7 @@ const Line = memo(function Line({
               </button>
             )}
             {editing?.col === i && edit ? (
-              <CellEditor value={value ?? null} text={editing.text} end={c.end} flip={editing.flip} choices={edit.choices(i)} nullable={edit.nullable(i)} finish={finish} onClosed={focus} />
+              <CellEditor value={value ?? null} blank={value === null ? 'NULL' : value === undefined ? row?.blank?.[i] : undefined} text={editing.text} end={c.end} flip={editing.flip} choices={edit.choices(i)} nullable={edit.nullable(i)} finish={finish} onClosed={focus} />
             ) : row ? (
               <Value value={value} kind={c.kind} cut={row.cut?.has(i)} blank={row.blank?.[i]} />
             ) : (

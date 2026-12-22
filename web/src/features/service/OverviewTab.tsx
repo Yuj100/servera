@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ArrowUpRight, Ellipsis } from 'lucide-react'
+import { ArrowRight, Ellipsis } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
@@ -8,6 +8,7 @@ import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { IconButton } from '@/components/ui/IconButton'
+import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Trend } from '@/components/ui/Trend'
 import { api } from '@/lib/api'
@@ -78,7 +79,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
   const aside = word.busy
     ? ''
     : schedule && serves(state)
-      ? `${describeSchedule(schedule)} (UTC)`
+      ? describeSchedule(schedule)
       : state?.is === 'none' && !config.source.type
         ? 'Connect a repository or an image in Settings'
         : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
@@ -87,11 +88,13 @@ function Head({ ctx }: { ctx: ServiceContext }) {
           : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
-        <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
+      <div className="flex min-w-0 flex-1 gap-3.5">
+        <span aria-hidden className="flex h-9 items-center">
+          <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
+        </span>
+        <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
           {word.label}
-          {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
+          {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -100,7 +103,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
             to="/projects/$projectId"
             params={{ projectId: ctx.projectId }}
             search={(prev) => ({ ...prev, service: service.id, deployment: next.id })}
-            className={openButton}
+            className="inline-flex h-9 items-center rounded-full bg-surface-2 px-4 text-body font-medium transition-[background-color,scale] hover:bg-surface-3 active:scale-[0.98]"
           >
             View Build
           </Link>
@@ -110,11 +113,11 @@ function Head({ ctx }: { ctx: ServiceContext }) {
             {lead.label}
           </Button>
         )}
+        {/* A phone has no room for both; the address below opens too. */}
         {domain && serves(state) && (
-          <a href={domainHref(domain)} target="_blank" rel="noreferrer noopener" className={openButton}>
-            Open
-            <ArrowUpRight className="size-4 text-fg-muted" />
-          </a>
+          <span className={cn('contents', next && 'max-sm:hidden')}>
+            <LinkButton href={domainHref(domain)}>Open</LinkButton>
+          </span>
         )}
         <MenuRoot>
           <MenuTrigger asChild>
@@ -138,8 +141,6 @@ function Head({ ctx }: { ctx: ServiceContext }) {
     </header>
   )
 }
-
-const openButton = 'inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-body font-medium transition-[background-color,scale] hover:bg-surface-3 active:scale-[0.98]'
 
 // ---- what happened ----------------------------------------------------------------------------
 

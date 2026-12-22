@@ -18,6 +18,7 @@ import { follow, rowOf, show } from './rowElement'
 import { useAfterMenu } from './useAfterMenu'
 import { useGone } from './useGone'
 import { usePressed } from './usePressed'
+import { useUnsaved } from './useUnsaved'
 import { Value } from './Value'
 import { ValueField } from './ValueField'
 
@@ -103,9 +104,9 @@ export function VariableRow({
             from={v.key}
             cell={cell}
             names={names}
-            onSave={(name, by) => {
+            onSave={(name, stays) => {
               onRename(name)
-              if (by === 'enter') follow(() => rowOf(name))
+              if (stays) follow(() => rowOf(name))
             }}
             onEscape={back}
             onClose={onClose}
@@ -333,6 +334,7 @@ function EditValue({
     else onSave(value, by)
   }
   useGone(() => finish('leave'))
+  useUnsaved(text !== v.value)
   const under = cell.error ? <span className="text-danger">{cell.error}</span> : leadsTo(v, list, problem)
   return (
     <>
@@ -392,7 +394,8 @@ function RenameField({
   from: string
   cell: Cell
   names: Set<string>
-  onSave: (name: string, by: 'enter' | 'leave') => void
+  /** `stays`: the focus goes on in the row. */
+  onSave: (name: string, stays: boolean) => void
   onEscape: () => void
   onClose: () => void
   onRefused: (why: string, draft: string) => void
@@ -400,11 +403,14 @@ function RenameField({
   const [name, setName] = useState(cell.draft ?? from)
   const field = useRef<HTMLInputElement>(null)
   const over = useRef(false)
+  const opened = useRef(false)
   useLayoutEffect(() => {
+    if (opened.current && cell.error) return
+    opened.current = true
     field.current?.focus({ preventScroll: true })
     field.current?.select()
-  }, [])
-  const finish = (by: 'enter' | 'leave') => {
+  }, [cell])
+  const finish = (by: 'enter' | 'leave', stays = by === 'enter') => {
     if (over.current) return
     if (name === from || (by === 'leave' && name === '')) {
       over.current = true
@@ -413,9 +419,10 @@ function RenameField({
     const why = refusal(name, '') ?? (names.has(name) ? `${name} exists already` : null)
     if (why) return onRefused(why, name)
     over.current = true
-    onSave(name, by)
+    onSave(name, stays)
   }
   useGone(() => finish('leave'))
+  useUnsaved(name !== from)
   const pressed = usePressed()
   return (
     <input
@@ -437,7 +444,11 @@ function RenameField({
           onEscape()
         }
       }}
-      onBlur={(e) => document.activeElement !== e.currentTarget && pressed.after(() => field.current && finish('leave'))}
+      onBlur={(e) => {
+        if (document.activeElement === e.currentTarget) return
+        const stays = !!rowOf(from)?.contains(e.relatedTarget ?? pressed.what())
+        pressed.after(() => field.current && finish('leave', stays))
+      }}
       className={nameField}
     />
   )

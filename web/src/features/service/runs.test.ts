@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { CronRun } from '@/lib/types'
-import { nextLook, printed, runWords } from './runs'
+import { fellApart, nextLook, printed, runWords } from './runs'
 
 const run = (r: Partial<CronRun>): CronRun => ({
   id: 'r',
@@ -41,4 +41,13 @@ test('when to look again', () => {
   expect(nextLook({ runs: [run({})], nextRunAt: '2026-12-21T03:00:00Z' }, now)).toBe(11_500)
   expect(nextLook({ runs: [run({})], nextRunAt: '2026-12-21T02:59:00Z' }, now)).toBe(1500)
   expect(nextLook({ runs: [run({})], nextRunAt: '2026-12-21T09:00:00Z' }, now)).toBe(30_000)
+})
+
+test('when the older ones have to be read again', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => run({ id }))
+  expect(fellApart([c, b], [b, a])).toBe(false)
+  expect(fellApart([c], [b, a])).toBe(true)
+  // The one that ran when they were read has ended, too long ago to be among the newest.
+  expect(fellApart([c, b], [{ ...a, status: 'running' }, b])).toBe(true)
+  expect(fellApart([{ ...a, status: 'running' }, c], [{ ...a, status: 'running' }, b])).toBe(false)
 })

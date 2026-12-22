@@ -1,20 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Pencil, Plus, RefreshCw, Trash2, UserPlus, UserX, Users } from 'lucide-react'
-import { useState } from 'react'
 import { ActionRow, EmptyRow, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
 import { api, errorMessage } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
+import { useDialog } from '@/lib/dialog'
 import { pluralize } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, meQuery } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { SignInProvider } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useWorkspace } from '@/lib/workspace'
 import { MenuFacts } from './MenuFacts'
 import { roleLabel } from './people/people'
@@ -24,7 +26,6 @@ import { ProviderMark } from './signin/ProviderMark'
 import { presetOf, whereOf } from './signin/providers'
 import { ScimDialogs } from './signin/ScimDialogs'
 import { useScim } from './signin/useScim'
-import { useKept } from './useKept'
 import { Whole } from './Whole'
 
 type Settings = Awaited<ReturnType<typeof api.signInSettings>>
@@ -39,10 +40,11 @@ export function SignInSection() {
   // A provider sends people back to a public address, which a private installation (ADR 0099) has not.
   const isPrivate = useQuery(meQuery).data?.door === 'none'
   const settings = useQuery({ queryKey: keys.signInSettings, queryFn: api.signInSettings })
-  const [editing, setEditing] = useState<'new' | SignInProvider>()
-  const [grouping, setGrouping] = useState<SignInProvider>()
-  const [removing, setRemoving] = useState<SignInProvider>()
-  const asked = useKept(removing)
+  const failure = useFailure(settings)
+  /** A provider that exists, or a new one. */
+  const editing = useDialog<SignInProvider | undefined>()
+  const grouping = useDialog<SignInProvider>()
+  const removing = useDialog<SignInProvider>()
   const [fresh, markFresh] = useFresh(2400)
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.signInSettings })
@@ -53,17 +55,18 @@ export function SignInSection() {
   const remove = useMutation({
     mutationFn: (p: SignInProvider) => api.deleteSignInProvider(p.id),
     onSuccess: (_r, p) => {
-      setRemoving(undefined)
+      removing.close()
       withViewTransition(() => qc.setQueryData<Settings>(keys.signInSettings, (d) => d && { ...d, providers: d.providers.filter((x) => x.id !== p.id) }))
       refresh()
     },
   })
 
-  if (settings.isPending) return <SkeletonRows rows={2} mark />
-  if (settings.isError) return <ErrorState message={errorMessage(settings.error)} onRetry={() => void settings.refetch()} />
   const s = settings.data
+  const lastTime = useRowsLastTime('sign-in', s && s.providers.length + 1, 2)
+  if (failure) return <PageError message={errorMessage(failure)} onRetry={settings.refetch} />
+  if (!s) return <SkeletonRows rows={lastTime} mark />
   const onlyProviders = policy.isPending ? policy.variables : s.policy.providersOnly
-  const add = () => setEditing('new')
+  const add = () => editing.show(undefined)
   return (
     <Groups>
       <Group>
@@ -73,32 +76,32 @@ export function SignInSection() {
               lead={<ProviderMark preset={presetOf(p)} className="size-5" />}
               title={<Whole>{p.name}</Whole>}
               value={domains(p)}
-              onPress={() => setEditing(p)}
+              onPress={() => editing.show(p)}
               menuLabel={`More for ${p.name}`}
               menu={
                 <>
                   <MenuFacts>
                     {[
                       whereOf(p),
-                      p.joinWorkspaceId && `New people join ${workspaces.find((w) => w.id === p.joinWorkspaceId)?.name ?? 'a workspace'} as ${roleLabel(p.joinRole).toLowerCase()}`,
+                      p.joinWorkspaceId && `New people join ${workspaces.find((w) => w.id === p.joinWorkspaceId)?.name ?? 'a workspace'} as ${roleLabel(p.joinRole).toLowerCase()}s`,
                       p.groupMappings.length > 0 && `${pluralize(p.groupMappings.length, 'group gives', 'groups give')} workspaces${p.requireGroup ? ', nobody else signs in' : ''}`,
                       p.scim && 'Adds people through SCIM',
                     ]}
                   </MenuFacts>
-                  <MenuItem icon={<Pencil />} onSelect={() => setEditing(p)}>
+                  <MenuItem icon={<Pencil />} onSelect={() => editing.show(p)}>
                     Edit…
                   </MenuItem>
                   {p.kind !== 'github' && (
                     <>
-                      <MenuItem icon={<Users />} onSelect={() => setGrouping(p)}>
+                      <MenuItem icon={<Users />} onSelect={() => grouping.show(p)}>
                         Groups…
                       </MenuItem>
                       {p.scim ? (
                         <>
-                          <MenuItem icon={<RefreshCw />} onSelect={() => scim.ask({ provider: p, ask: 'token' })}>
+                          <MenuItem icon={<RefreshCw />} onSelect={() => scim.asking.show({ provider: p, ask: 'token' })}>
                             New SCIM Token…
                           </MenuItem>
-                          <MenuItem icon={<UserX />} onSelect={() => scim.ask({ provider: p, ask: 'off' })}>
+                          <MenuItem icon={<UserX />} onSelect={() => scim.asking.show({ provider: p, ask: 'off' })}>
                             Turn Off SCIM…
                           </MenuItem>
                         </>
@@ -124,7 +127,7 @@ export function SignInSection() {
                     </MenuItem>
                   )}
                   <MenuSeparator />
-                  <MenuItem danger icon={<Trash2 />} onSelect={() => setRemoving(p)}>
+                  <MenuItem danger icon={<Trash2 />} onSelect={() => removing.show(p)}>
                     Remove…
                   </MenuItem>
                 </>
@@ -167,21 +170,23 @@ export function SignInSection() {
       )}
 
       <ProviderDialog
-        show={editing}
+        key={`provider-${editing.key}`}
+        open={editing.open}
+        provider={editing.item}
         addresses={s}
         hasGitHub={s.providers.some((p) => p.kind === 'github')}
-        onClose={() => setEditing(undefined)}
+        onClose={editing.close}
         onSaved={(p) => {
           refresh()
-          if (editing === 'new') markFresh(p.id)
+          if (!editing.item) markFresh(p.id)
         }}
       />
-      <GroupsDialog provider={grouping} onSaved={refresh} onClose={() => setGrouping(undefined)} />
+      <GroupsDialog key={`groups-${grouping.key}`} open={grouping.open} provider={grouping.item} onSaved={refresh} onClose={grouping.close} />
       <ScimDialogs {...scim} />
       <ConfirmDialog
-        open={removing !== undefined}
-        onOpenChange={(o) => !o && setRemoving(undefined)}
-        title={`Remove ${asked?.name}?`}
+        open={removing.open}
+        onOpenChange={(o) => !o && removing.close()}
+        title={`Remove ${removing.item?.name}?`}
         description={
           s.providers.length === 1 && s.policy.providersOnly
             ? 'Everyone signs in with a password again. Their accounts stay.'
@@ -190,7 +195,7 @@ export function SignInSection() {
         confirmLabel="Remove"
         danger
         loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
+        onConfirm={() => removing.item && remove.mutate(removing.item)}
       />
     </Groups>
   )

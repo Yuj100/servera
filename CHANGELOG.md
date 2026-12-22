@@ -70,6 +70,7 @@ How to write an entry:
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
+- A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -97,6 +98,13 @@ How to write an entry:
   and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
   about, and show the password while you type it if you want, so nothing asks for it twice. If you
   lost the password or the recovery codes, the page has the command that opens the account again.
+- **Agents, terminals and tokens are one list**, under Settings → You → Agents and Tokens, with when each
+  was last used. **Copy Prompt** sets up any agent in one paste, and the page says when it has signed
+  in. A new token starts with Deploy instead of everything you can do yourself; **Same as yours** is
+  still there. ([guide](docs/guides/agents.md))
+- **People and their invitations are one list** in Settings → People, with how they sign in and the Activity
+  Log under it. The log can be narrowed to one person. ([guide](docs/guides/workspaces.md))
+- **Where you are signed in** has the browsers and the apps together, this one first.
 
 ### Fixed
 
@@ -110,8 +118,9 @@ How to write an entry:
   change: nothing said that it waited for a deploy, and Discard left it.
 - A service that moves to another server says so from the first step, not only once its data is copied.
 - **A volume added to a running service** waits for a deploy like any other change, and can be discarded
-  like one. Nothing said that it was not mounted yet, and one with a wrong path could only be removed by
-  stopping the service.
+  or deleted while the service runs. Nothing said that it was not mounted yet, and one with a wrong path
+  could only be removed by stopping the service.
+- A volume that no deploy had mounted yet did not come back with its deleted service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Healthy lines in red.** Whatever a program wrote to its error output counted as an error, and many

@@ -38,7 +38,8 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
-            if (before.current instanceof HTMLElement) giveFocusBack(before.current)
+            // The page of what was made has it already.
+            if (document.activeElement === document.body && before.current instanceof HTMLElement) giveFocusBack(before.current)
           }}
           // One step back first; the dialog closes from its first step.
           onEscapeKeyDown={(e) => add.current?.back() && e.preventDefault()}
@@ -51,11 +52,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
               autoFocus={false}
               place={place}
               trip={trip}
-              onDone={() => {
-                // It opens what it made, and the focus is there.
-                before.current = null
-                change(false)
-              }}
+              onDone={() => change(false)}
             />
           )}
         </RD.Content>

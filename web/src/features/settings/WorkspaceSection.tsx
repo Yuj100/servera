@@ -1,13 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { NewWorkspaceDialog } from '@/app/NewWorkspaceDialog'
 import { Group, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { pluralize } from '@/lib/format'
@@ -23,6 +21,10 @@ import { NamePictureDialog } from './NamePictureDialog'
 export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   const qc = useQueryClient()
   const isAdmin = useIsAdmin()
+  const { workspaces } = useWorkspace()
+  const projects = (useProjects().data ?? []).filter((p) => p.workspaceId === workspace.id).length
+  // What the server would refuse is said before anybody asks.
+  const kept = workspaces.length === 1 ? 'It is your only one' : projects > 0 ? `It has ${pluralize(projects, 'project')}` : undefined
   const manages = workspace.role === 'owner' || workspace.role === 'admin'
   const [open, setOpen] = useState<'workspace' | 'delete' | 'new'>()
   const close = () => setOpen(undefined)
@@ -40,13 +42,18 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   // Workspaces run on the installation's servers: its administrator makes them. Owners delete theirs.
   const more = (isAdmin || workspace.role === 'owner') && (
     <>
+      {manages && (
+        <MenuItem icon={<Pencil />} onSelect={() => setOpen('workspace')}>
+          Name and Picture…
+        </MenuItem>
+      )}
       {isAdmin && (
         <MenuItem icon={<Plus />} onSelect={() => setOpen('new')}>
           New Workspace…
         </MenuItem>
       )}
       {workspace.role === 'owner' && (
-        <MenuItem danger icon={<Trash2 />} onSelect={() => setOpen('delete')}>
+        <MenuItem danger icon={<Trash2 />} disabled={!!kept} hint={kept} onSelect={() => setOpen('delete')}>
           Delete Workspace…
         </MenuItem>
       )}
@@ -61,7 +68,7 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
       <NamePictureDialog
         open={open === 'workspace'}
         onOpenChange={(o) => !o && close()}
-        title="Workspace"
+        title="Name and Picture"
         name={workspace.name}
         picture={workspace.logo}
         maxLength={60}
@@ -73,13 +80,11 @@ export function WorkspaceSection({ workspace }: { workspace: Workspace }) {
   )
 }
 
-/** Deleting the workspace once nothing is in it, or what stands in the way. */
+/** The question before an empty workspace goes, for everybody in it. */
 function DeleteWorkspace({ open, onOpenChange, workspace }: { open: boolean; onOpenChange: (open: boolean) => void; workspace: Workspace }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { workspaces } = useWorkspace()
-  const projects = useProjects()
-  const inIt = (projects.data ?? []).filter((p) => p.workspaceId === workspace.id).length
   const next = workspaces.find((w) => w.id !== workspace.id)
   const remove = useMutation({
     mutationFn: () => api.deleteWorkspace(workspace.id),
@@ -91,30 +96,17 @@ function DeleteWorkspace({ open, onOpenChange, workspace }: { open: boolean; onO
       void navigate({ to: '/' })
     },
   })
-  if (next && projects.isSuccess && inIt === 0)
-    return (
-      <ConfirmDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title={`Delete ${workspace.name}?`}
-        description="Everyone in it loses it. It cannot be put back."
-        confirmLabel="Delete"
-        confirmText={workspace.name}
-        danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
-      />
-    )
-  const inTheWay = [!next && 'It is your only workspace. Make another one first.', inIt > 0 && `It has ${pluralize(inIt, 'project', 'projects')}. Move or delete ${inIt === 1 ? 'it' : 'them'} first.`]
   return (
-    <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={`${workspace.name} Cannot Be Deleted Yet`} description={inTheWay.filter(Boolean).join(' ')} hideClose>
-        <DialogFooter>
-          <Button variant="primary" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </DialogRoot>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete ${workspace.name}?`}
+      description="Everyone in it loses it. It cannot be put back."
+      confirmLabel="Delete"
+      confirmText={workspace.name}
+      danger
+      loading={remove.isPending}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }

@@ -188,6 +188,36 @@ func TestParseApp(t *testing.T) {
 	}
 }
 
+// What a file takes from its server is not a volume: Docker cannot mount one over a file, and an
+// empty one would hide what the service has there.
+func TestParseHostPaths(t *testing.T) {
+	p, err := Parse(context.Background(), []byte(`
+services:
+  git:
+    image: gitea/gitea:1.24
+    volumes:
+      - ./gitea:/data
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/passwd:/etc/passwd:ro
+      - /sys:/sys:ro
+      - /:/rootfs:ro
+      - /srv/media:/media
+`), nil, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := service(t, p, "git")
+	if len(git.Volumes) != 2 || git.Volumes[0].Path != "/data" || git.Volumes[1].Path != "/media" {
+		t.Errorf("volumes: %v", git.Volumes)
+	}
+	for _, what := range []string{"/etc/timezone", "/etc/localtime", "file /etc/passwd", "host directory /sys", "host directory /", "host directory /srv/media"} {
+		if !slices.ContainsFunc(git.NotCarried, func(n Note) bool { return n.What == what }) {
+			t.Errorf("%s is not mentioned: %v", what, git.NotCarried)
+		}
+	}
+}
+
 func TestParseRedisPassword(t *testing.T) {
 	p, err := Parse(context.Background(), []byte(`
 services:

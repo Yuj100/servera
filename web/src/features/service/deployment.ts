@@ -1,4 +1,4 @@
-import { cores, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
+import { capital, cores, duration, megabytes, relativeTime, shortSha } from '@/lib/format'
 import type { ServiceTab, SettingsPane } from '@/lib/places'
 import { deploymentStatusInfo, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
@@ -9,8 +9,6 @@ import { serviceWords, type Word } from '@/lib/words'
  * What a deployment says about itself (experience.md, "Ship" and "Fix"): what was deployed and by whom,
  * how far it is, why it failed and where that is mended. The list and the page say it with these words.
  */
-
-const upper = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 // ---- what and who -------------------------------------------------------------------------------
 
@@ -64,7 +62,7 @@ export function whoOf(d: Deployment, person: string | undefined): string {
   const name = d.trigger === 'push' ? d.source.authorName : person
   const verb = did[d.trigger]
   if (name && verb) return `${verb} by ${name}`
-  return verb && !ofItself.has(d.trigger) ? verb : upper(triggerName(d.trigger))
+  return verb && !ofItself.has(d.trigger) ? verb : capital(triggerName(d.trigger))
 }
 
 // ---- why it failed ------------------------------------------------------------------------------
@@ -91,7 +89,7 @@ const settings = (label: string, section: string): Fix => ({ label, tab: 'settin
 const BUILD = settings('Build Settings', 'build')
 const SOURCE = settings('Source Settings', 'source')
 const DEPLOY = settings('Deploy Settings', 'deploy')
-const MEMORY = settings('Raise Its Memory', 'scale')
+const MEMORY = settings('Raise Memory', 'scale')
 const VARIABLES: Fix = { label: 'Edit Variables', tab: 'variables' }
 const ACCESS: Fix = { label: 'Give Access', pane: 'sources' }
 
@@ -109,7 +107,7 @@ const exit = (code: string) => `Exit code ${code}.`
 const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 /** The server's own words as a sentence. */
 const sentence = (s: string) => {
-  const t = upper(s.trim())
+  const t = capital(s.trim())
   return !t || /[.!?…]$/.test(t) ? t : `${t}.`
 }
 
@@ -136,7 +134,7 @@ const rules: Rule[] = [
   [/^resolve variables: ([\s\S]*)$/, ([, why]) => ({ title: 'A variable cannot be resolved', detail: sentence(why), fix: VARIABLES })],
   [/^the service has no source/, () => ({ title: 'There is nothing to deploy yet', detail: 'Connect a repository or an image.', fix: SOURCE })],
   [/^the function has no files yet/, () => ({ title: 'The function has no code yet', fix: { label: 'Write It', tab: 'code' } })],
-  [/^preparing the function failed \(exit code (\d+)\)/, ([, code]) => ({ title: 'The function could not be prepared', detail: exit(code), fix: { label: 'Its Code', tab: 'code' } })],
+  [/^preparing the function failed \(exit code (\d+)\)/, ([, code]) => ({ title: 'The function could not be prepared', detail: exit(code), fix: { label: 'Edit Code', tab: 'code' } })],
   [/^this server's agent is older than ([^:]+)/, () => ({ title: 'Its server needs an update first', fix: { label: 'Updates', pane: 'updates' } })],
   [/^the previous deployment did not stop within 2 minutes/, () => ({ title: 'The previous deployment did not stop', detail: 'Its volume can only be used by one at a time.' })],
   [/^server offline: ([\s\S]*)$/, ([, why]) => ({ title: 'No server could take it', detail: sentence(why), fix: { label: 'Servers', servers: true } })],
@@ -144,14 +142,14 @@ const rules: Rule[] = [
   [/^deployment failed: container exited with code (\d+)(?:; it last printed: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It stopped while starting', detail: line ? undefined : exit(code), line, fix: fixOfLine(line) ?? (code === '127' ? DEPLOY : undefined) })],
   [/^deployment failed: the container crashed (\d+) times while starting(?:; (?:it last printed: ([\s\S]+)|check the deploy logs))?/, ([, n, line]) => ({ title: 'It keeps stopping while it starts', detail: line ? undefined : `${n} times in a row.`, line, fix: fixOfLine(line) })],
   [/^deployment failed: not healthy before timeout: health check (\S+) returned (\d+)/, ([, path, code]) => ({ title: 'It never passed its health check', detail: `${path} answered ${code}.`, fix: settings('Change Health Check', 'deploy') })],
-  [/^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*)$/, ([, path, why]) => ({ title: `Nothing answered at ${path}`, detail: /refused/.test(why) ? 'Nothing listens on its port.' : /timeout|deadline/i.test(why) ? 'It took too long.' : sentence(why), fix: /refused/.test(why) ? settings('Change Its Port', 'networking') : settings('Change Health Check', 'deploy') })],
-  [/^deployment failed: not healthy before timeout: port (\d+) is not accepting/, ([, port]) => ({ title: `Nothing answers on port ${port}`, fix: settings('Change Its Port', 'networking') })],
+  [/^deployment failed: not healthy before timeout: health check (\S+?):? ([\s\S]*)$/, ([, path, why]) => ({ title: `Nothing answered at ${path}`, detail: /refused/.test(why) ? 'Nothing listens on its port.' : /timeout|deadline/i.test(why) ? 'It took too long.' : sentence(why), fix: /refused/.test(why) ? settings('Change Port', 'networking') : settings('Change Health Check', 'deploy') })],
+  [/^deployment failed: not healthy before timeout: port (\d+) is not accepting/, ([, port]) => ({ title: `Nothing answers on port ${port}`, fix: settings('Change Port', 'networking') })],
   [/^deployment failed: not healthy before timeout: health command exited with code (\d+)(?:: ([\s\S]+))?/, ([, code, line]) => ({ title: 'It never passed its health check', detail: line ? undefined : exit(code), line, fix: settings('Change Health Check', 'deploy') })],
   [/^deployment failed: not healthy before timeout: ([\s\S]*)$/, ([, why]) => ({ title: 'It was not ready in time', detail: sentence(why), fix: settings('Change Health Check', 'deploy') })],
   [/^deployment did not become healthy in time/, () => ({ title: 'It was not ready in time', fix: settings('Change Health Check', 'deploy') })],
   [/^exited with code (\d+)/, ([, code]) => ({ title: 'It stopped by itself', detail: exit(code) })],
   [/^not responding to its health check/, () => ({ title: 'It stopped answering its health check' })],
-  [/^CI failed(?:: ([\s\S]+))?$/, ([, checks]) => ({ title: 'Its checks failed', detail: checks && `${upper(listed(checks.replace(/ \([\w ]+\)/g, '').split(', ')))} did not pass.`, fix: { label: 'View Checks', checks: true } })],
+  [/^CI failed(?:: ([\s\S]+))?$/, ([, checks]) => ({ title: 'Its checks failed', detail: checks && `${capital(listed(checks.replace(/ \([\w ]+\)/g, '').split(', ')))} did not pass.`, fix: { label: 'View Checks', checks: true } })],
   [/^CI did not finish within (.+)$/, ([, time]) => ({ title: 'Its checks did not finish', detail: `They had ${time}.`, fix: { label: 'View Checks', checks: true } })],
   [/^Servera cannot read this commit's checks:? ?([\s\S]*)$/, ([, why]) => ({ title: 'Its checks cannot be read', detail: sentence(why), fix: ACCESS })],
 ]
@@ -174,7 +172,7 @@ export function problemOf(d: Deployment): Problem | null {
 /** A function is mended in its code, and an image has no build. */
 function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   if (!p.fix || !('section' in p.fix) || p.fix.section !== 'build' || config.source.type === 'repo') return p
-  return { ...p, fix: config.source.type === 'code' ? { label: 'Its Code', tab: 'code' } : undefined }
+  return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 
 /** The same in one line, for a row: what the app said itself, else what is known. */
@@ -202,7 +200,7 @@ export function asideOf(d: Deployment, now = Date.now()): string {
 }
 
 /** What it waits for, or how much of the data is there: "Unit tests and lint", "Copying the data to hel1-b: 72 MB of 118 MB". */
-export const waitsFor = (d: Deployment) => upper(d.statusDetail.replace(/^Waiting for (.*)$/, (_, names: string) => (names === 'CI' ? '' : listed(names.split(', ')))))
+export const waitsFor = (d: Deployment) => capital(d.statusDetail.replace(/^Waiting for (.*)$/, (_, names: string) => (names === 'CI' ? '' : listed(names.split(', ')))))
 
 // ---- how far it is ------------------------------------------------------------------------------
 
@@ -308,7 +306,7 @@ export function settingsOf(then: ServiceConfig, now: ServiceConfig): Setting[] {
     const other = today[name]
     if (value === other) return value ? [{ name, value }] : []
     const unset = alone[name] ?? 'not set'
-    return [{ name, value: value || upper(unset), now: other || unset }]
+    return [{ name, value: value || capital(unset), now: other || unset }]
   })
 }
 

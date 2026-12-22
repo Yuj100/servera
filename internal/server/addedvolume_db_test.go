@@ -12,6 +12,7 @@ import (
 
 // A volume added to a running service is mounted by its next deploy, so it waits like a setting: it is
 // counted, listed with who added it, taken back alone, and stops waiting once a deploy is on its way.
+// Nothing runs with it until then, so it can be deleted without stopping the service.
 func TestAddedVolumeWaits(t *testing.T) {
 	t.Parallel()
 	store := newTestStore(t)
@@ -127,9 +128,16 @@ func TestAddedVolumeWaits(t *testing.T) {
 	}
 	call(http.MethodPost, service+"/changes/discard", map[string]any{"paths": []string{"volume"}}, http.StatusUnprocessableEntity, nil)
 
+	// Deleted on its own page it stops waiting; put back, it waits again.
+	added := add()
+	call(http.MethodDelete, service+"/volumes/"+added.ID.String(), nil, http.StatusNoContent, nil)
+	waits("deleted", 1)
+	if _, err := store.Restore(ctx, added.ID); err != nil {
+		t.Fatal(err)
+	}
+	waits("put back", 2)
+
 	// Discarding everything takes it back too.
-	add()
-	waits("added again", 2)
 	call(http.MethodPost, service+"/changes/discard", nil, http.StatusOK, nil)
 	waits("all taken back", 0)
 	var left []Volume
@@ -146,6 +154,7 @@ func TestAddedVolumeWaits(t *testing.T) {
 		t.Errorf("the deployed set says %+v", s)
 	}
 	waits("on its way", 0)
+	call(http.MethodDelete, service+"/volumes/"+v.ID.String(), nil, http.StatusConflict, nil)
 	if err := store.SetDeploymentStatus(ctx, res.Deployments[0].ID, StatusFailed, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +163,7 @@ func TestAddedVolumeWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	waits("on a server", 0)
+	call(http.MethodDelete, service+"/volumes/"+v.ID.String(), nil, http.StatusConflict, nil)
 	call(http.MethodPost, service+"/changes/discard", nil, http.StatusOK, nil)
 	if call(http.MethodGet, service+"/volumes", nil, http.StatusOK, &left); len(left) != 1 {
 		t.Errorf("the volume is gone: %+v", left)

@@ -94,7 +94,7 @@ A switch runs on the server (closing the browser does not stop it), and the pane
 step. If anything fails before the domains are live (a copy, a DNS change, a certificate that does not
 come within 10 minutes), Servera puts everything back: the replaced records, the Railway apps
 running. A proxy that Cloudflare does not turn back on is only said: the domain works without it.
-Each step is in the audit log.
+Each step is in the Activity Log.
 
 **Move Back…** after a switch restores the records Servera replaced and starts the Railway apps again.
 What was written on Servera since stays here; it is not copied back to Railway.
@@ -178,8 +178,9 @@ as `root` with the password the import carried over:
 2. The whole dump (`mysqldump --single-transaction`, a consistent snapshot of InnoDB tables) is written
    to a file in the target container first. MySQL cannot drop and create databases inside a
    transaction, so this is what keeps a source that fails half-way from touching the target.
-3. Only then are the target's own databases dropped and the dump loaded (without writing the target's
-   binary log).
+3. Only then are the target's own databases dropped and the dump loaded, without writing the target's
+   binary log: [point-in-time recovery](backups.md#point-in-time-recovery-mysql-and-mariadb) starts
+   anew from a backup made right after it.
 4. Accounts other than `root` are **not** copied, as their password formats differ between releases
    and between MySQL and MariaDB: the log lists them, so you can create them again. An app that signs
    in as `root` (Railway's `MYSQL_URL`) needs nothing.
@@ -203,13 +204,13 @@ is the project's main one. As on Railway, each environment keeps its own:
   environment's services (`${{Postgres-dev.DATABASE_URL}}`);
 - **data**: each database is copied from its own Railway environment when you choose to copy data.
 
-The canvas is laid out from the connections: a service sits below the services that use it, so the
-apps people reach come first, the services they call below them, and the databases at the bottom.
-Two services that reference each other do not push the picture down; a level wider than six cards
-wraps, and apps connected to nothing stand in a column beside it. Railway's API does not expose its
-own card positions, but its connection lines come from the same variable references. Drag the cards
-wherever you like afterwards; **Arrange** (a right-click on the map) lays any project out this way
-again, and **Put Back** in its message takes the cards to where they were.
+The canvas is laid out from the connections: a service sits below the services that use it, one that
+nobody uses (a worker) right above what it uses, and the databases at the bottom. Two services that
+reference each other do not push the picture down; a level wider than six cards wraps, and apps
+connected to nothing stand in a column beside it. Railway's API does not expose its own card
+positions, but its connection lines come from the same variable references. Drag the cards wherever
+you like afterwards; **Arrange** (a right-click on the map) lays any project out this way again, and
+**Put Back** in its message takes the cards to where they were.
 
 A generated domain outside the main environment gets the environment's name:
 `<service>-<project>-<environment>.<base domain>`.

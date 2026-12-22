@@ -291,6 +291,9 @@ func (r *Runtime) ShipWAL(ctx context.Context, req protocol.ShipWALRequest) (*pr
 			res.Pruned += n
 		}
 	}
+	if req.WindowDays > 0 {
+		res.WholeSince = wholeSince(ctx, sh, dir, req)
+	}
 	if out, err := sh(`du -sk "$1" | cut -f1`, dir); err == nil {
 		if kb, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64); err == nil {
 			res.ArchiveBytes = kb * 1024
@@ -473,8 +476,8 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 			logf("system", away.Error())
 		} else {
 			logf("system", fmt.Sprintf("Fetched %d WAL files from off-site storage", n))
-			look()
 		}
+		look() // after a failure too: the files that arrived before it are replayed like any other
 	}
 	if len(run) == 0 {
 		if away != nil {

@@ -85,6 +85,27 @@ export function setNew(t: TableEdits, id: number, column: string, value: string 
 
 export const dropNew = (t: TableEdits, id: number): TableEdits => ({ ...t, added: t.added.filter((r) => r.id !== id) })
 
+/** Takes rows out, the new ones at once; asked for ones that are all taken out already, keeps them after all. */
+export function remove(t: TableEdits, added: number[], stored: Array<Record<string, string>>, out = !stored.every((k) => t.rows[rowId(k)]?.removed)): TableEdits {
+  return stored.reduce((x, k) => setRemoved(x, k, out), added.reduce(dropNew, t))
+}
+
+/** What is left once `done` is in the database: only what was changed while it was being written. */
+export function without(t: TableEdits, done: TableEdits): TableEdits {
+  const written = new Set(done.added.map((r) => r.id))
+  let rows: TableEdits['rows'] = {}
+  for (const [id, row] of Object.entries(t.rows)) {
+    const last = done.rows[id]
+    if (!last) rows = { ...rows, [id]: row }
+    else if (!last.removed) {
+      const values = Object.fromEntries(Object.entries(row.values).filter(([c, v]) => !(c in last.values) || last.values[c] !== v))
+      const was = Object.fromEntries(Object.keys(values).map((c) => [c, c in last.values ? last.values[c] : row.was[c]]))
+      rows = put(rows, id, { ...row, values, was })
+    }
+  }
+  return { added: t.added.filter((r) => !written.has(r.id)), rows }
+}
+
 /** How many rows are changed, added or removed. */
 export const countEdits = (t: TableEdits | undefined) => (t ? t.added.length + Object.keys(t.rows).length : 0)
 

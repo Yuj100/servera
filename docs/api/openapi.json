@@ -11038,7 +11038,7 @@
     },
     "/services/{serviceID}/volumes/{volumeID}": {
       "delete": {
-        "description": "Stops exposing the volume to the service. 409 while the service is running.",
+        "description": "Stops exposing the volume to the service. 409 while the service runs with it.",
         "operationId": "deleteVolume",
         "parameters": [
           {
@@ -17640,6 +17640,12 @@
       },
       "DbWriteKeyRequest": {
         "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/RedisChange"
+            },
+            "type": "array"
+          },
           "key": {
             "type": "string"
           },
@@ -17648,13 +17654,23 @@
               "set",
               "create",
               "delete",
-              "expire"
+              "expire",
+              "edit"
             ],
             "type": "string"
           },
           "ttl": {
             "format": "int64",
             "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "hash",
+              "list",
+              "set",
+              "zset"
+            ],
+            "type": "string"
           },
           "value": {
             "type": "string"
@@ -24570,6 +24586,11 @@
                 "$ref": "#/components/schemas/WALStatus"
               }
             ]
+          },
+          "wholeSince": {
+            "description": "Postgres: a part of the log from before this moment is missing, so recovery starts after it.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -24602,6 +24623,31 @@
         },
         "required": [
           "kitSavedAt"
+        ],
+        "type": "object"
+      },
+      "RedisChange": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "set",
+              "add",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "was": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
         ],
         "type": "object"
       },

@@ -14,7 +14,7 @@ import { serves } from '@/lib/status'
 import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { nextLook, printed, runWords } from './runs'
+import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
 
 /** How many the page shows by itself. */
@@ -39,8 +39,9 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
   const failure = useFailure(newest)
   const data = newest.data
   const now = useNow(data?.runs.some((r) => r.status === 'running') ? 1000 : 10_000)
-  // A job of every minute leaves a gap between the two after a while.
-  const apart = !!data && !!older.data && !older.isFetching && !data.runs.some((r) => older.data.runs.some((o) => o.id === r.id))
+  // Once for each look at the newest, and not again after a failure.
+  const stale = !older.isFetching && !older.isError && older.dataUpdatedAt < newest.dataUpdatedAt
+  const apart = stale && !!data && !!older.data && fellApart(data.runs, older.data.runs)
   const { refetch } = older
   useEffect(() => {
     if (apart) void refetch()
@@ -103,7 +104,9 @@ const plain = 'pr-12!'
 
 /** `mine`: this person started it, so one that begins while they look is open. */
 function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh: boolean; mine: boolean }) {
-  const [open, setOpen] = useState(fresh && mine)
+  // One that never started has nothing to show.
+  const folds = r.status !== 'skipped'
+  const [open, setOpen] = useState(folds && fresh && mine)
   const { title, note } = runWords(r)
   const running = r.status === 'running'
   const failed = r.status === 'failed'
@@ -123,14 +126,14 @@ function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh
             </time>
           )
         }
-        {...(r.status === 'skipped' ? { className: plain } : { open, onPress: () => setOpen((o) => !o) })}
+        {...(folds ? { open, onPress: () => setOpen((o) => !o) } : { className: plain })}
       />
-      {open && <Printed run={r} />}
+      {open && <Printed run={r} mine={mine} />}
     </div>
   )
 }
 
-function Printed({ run: r }: { run: CronRun }) {
+function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
   const navigate = useNavigate()
   const box = useRef<HTMLPreElement>(null)
   const [follow, setFollow] = useState(true)
@@ -138,7 +141,7 @@ function Printed({ run: r }: { run: CronRun }) {
   useLayoutEffect(() => {
     if (follow && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [text, follow])
-  const facts = [r.trigger === 'manual' && `Run by ${r.triggeredByName || 'hand'}`, r.exitCode ? `Exit code ${r.exitCode}` : '', absoluteTime(r.startedAt)].filter(Boolean).join(' · ')
+  const facts = [r.trigger === 'manual' && `Run by ${mine ? 'you' : r.triggeredByName || 'hand'}`, r.exitCode ? `Exit code ${r.exitCode}` : '', absoluteTime(r.startedAt)].filter(Boolean).join(' · ')
   return (
     <div className="animate-fade-in pr-3 pb-4 pl-11 max-sm:pl-5">
       <div className="flex min-h-8 items-center gap-1 text-caption text-fg-muted">

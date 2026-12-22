@@ -1,5 +1,5 @@
 import { Link2, Settings2 } from 'lucide-react'
-import { GIT_PROVIDER_NAMES, repoLabel, repoProvider, repoSource } from '@/lib/github'
+import { repoLabel, repoProvider, repoSource } from '@/lib/github'
 import { relativeTime } from '@/lib/format'
 import type { GitHubRepo } from '@/lib/types'
 import { findRepos, knownRepo, type FoundRepo } from '../find'
@@ -95,17 +95,24 @@ export function folderView(text: string, { repo, folders, runtime }: At<'folder'
 
 export const code = ({ repo, branch, rootDir }: FoundRepo) => ({ repo, branch, rootDir })
 
-/** A repository nobody here can read: it is another account's, or it is not there. */
+/** Servers whose public repositories are read without an account (publicServers in gitconn.go), as GitHub's are. */
+const OPEN: Record<string, string> = { 'https://gitlab.com': 'GitLab', 'https://codeberg.org': 'Codeberg' }
+
+/** A repository that Servera could not read: it is private or not there, or nobody has connected its server. */
 export function unreadView(text: string, { repo, use }: At<'unread'>, w: World): View {
   if (text.trim()) return gitView(text, { at: 'git', use }, w)
-  const provider = repoProvider(repo.repo)
+  const ask = 'Paste another link'
+  // None for GitHub, whose repositories are written owner/name.
+  const server = /^https?:\/\/[^/]+/i.exec(repo.repo)?.[0].toLowerCase()
+  if (!server && w.github.pending) return { ask, items: [], waiting: true }
+  const read = !server || server in OPEN || w.repos.data?.some((r) => repoSource(r).startsWith(`${server}/`))
+  const label = repoLabel(repo.repo)
+  const why = read ? `${label} is private, or it does not exist` : `Nobody has connected ${label.split('/')[0]}: only a public repository can be deployed from it`
+  const ways = server ? kindsOf(server).map((kind) => serverItem(kind, w, server)) : githubItems(w)
   return {
-    ask: 'Paste another link',
-    note: { text: `${repoLabel(repo.repo)} is private, or it does not exist` },
-    items: [
-      ...(w.admin ? [{ id: 'connect', mark: <RepoMark provider={provider} />, name: provider === 'git' ? 'Connect Its Account…' : `Connect ${GIT_PROVIDER_NAMES[provider]}…`, act: () => w.go({ at: 'connect' }) }] : []),
-      { id: 'anyway', mark: <Glyph of={Link2} />, name: 'Deploy It Anyway', act: () => w.begin(code(repo), use) },
-    ],
+    ask,
+    note: { text: w.admin ? why : `${why}. An administrator connects accounts in Settings.` },
+    items: [...(w.admin ? ways : []), { id: 'anyway', mark: <Glyph of={Link2} />, name: 'Deploy It Anyway', act: () => w.begin(code(repo), use) }],
   }
 }
 
@@ -121,11 +128,23 @@ export function connectView(text: string, w: World): View {
 /** The ways to a repository that is not public, for who may connect them: accounts are the installation's. */
 export function connectItems(w: World): Item[] {
   if (!w.admin) return []
-  return [
-    ...githubItems(w),
-    { id: 'gitlab', mark: <RepoMark provider="gitlab" />, verb: 'Connect', name: 'GitLab…', act: () => w.go({ at: 'server', kind: 'gitlab' }) },
-    { id: 'gitea', mark: <RepoMark provider="gitea" />, verb: 'Connect', name: 'Gitea or Forgejo…', act: () => w.go({ at: 'server', kind: 'gitea' }) },
-  ]
+  return [...githubItems(w), serverItem('gitlab', w), serverItem('gitea', w)]
+}
+
+/** A server that is connected with a token: which one is asked, unless a link has said it. */
+const serverItem = (kind: GitServer, w: World, address?: string): Item => ({
+  id: kind,
+  mark: <RepoMark provider={kind} />,
+  verb: 'Connect',
+  name: `${address ? (OPEN[address] ?? `${SERVERS[kind].name} on ${hostOf(address)}`) : SERVERS[kind].name}…`,
+  act: () => w.go(address ? { at: 'token', kind, address } : { at: 'server', kind }),
+})
+
+/** What may answer at an address: its name says it, or it can be either. */
+function kindsOf(address: string): GitServer[] {
+  const provider = repoProvider(`${address}/a/b`)
+  if (provider !== 'git') return [provider === 'gitlab' ? 'gitlab' : 'gitea']
+  return /\b(bitbucket\.org|dev\.azure\.com|sr\.ht)$/i.test(address) ? [] : ['gitlab', 'gitea']
 }
 
 function githubItems({ github: { data: github }, workspace, workspaceId, connectGitHub, installGitHub, openSources, go }: World): Item[] {
@@ -156,18 +175,19 @@ export function organizationView(text: string, w: World): View {
   }
 }
 
-const SERVERS: Record<GitServer, { host: string; provider: 'gitlab' | 'forgejo'; ask: string }> = {
-  gitlab: { host: 'gitlab.com', provider: 'gitlab', ask: 'The address of your GitLab' },
-  gitea: { host: 'codeberg.org', provider: 'forgejo', ask: 'The address of your Gitea or Forgejo' },
+const SERVERS: Record<GitServer, { name: string; host: string; provider: 'gitlab' | 'forgejo' }> = {
+  gitlab: { name: 'GitLab', host: 'gitlab.com', provider: 'gitlab' },
+  gitea: { name: 'Gitea or Forgejo', host: 'codeberg.org', provider: 'forgejo' },
 }
+const hostOf = (address: string) => address.replace(/^https?:\/\//, '')
 
 export function serverView(text: string, { kind }: At<'server'>, w: World): View {
-  const { host, ask, provider } = SERVERS[kind]
+  const { name, host, provider } = SERVERS[kind]
   const typed = text.trim().replace(/\/+$/, '')
   const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed || host}`
   const fits = /^https?:\/\/[\w.-]+(?::\d+)?(?:\/[\w./-]*)?$/i.test(address) && (address.includes('.') || address.includes('localhost'))
   return {
-    ask,
+    ask: `The address of your ${name}`,
     items: fits ? [{ id: address, mark: <RepoMark provider={typed ? repoProvider(`${address}/a/b`) : provider} />, name: address.replace(/^https:\/\//, ''), act: () => w.go({ at: 'token', kind, address }) }] : [],
     note: fits ? undefined : { text: 'This is not an address' },
   }
@@ -180,7 +200,7 @@ const TOKENS: Record<GitServer, { page: (address: string) => string; rights?: st
 }
 
 export function tokenView(text: string, { kind, address }: At<'token'>, w: World): View {
-  const host = address.replace(/^https?:\/\//, '')
+  const host = hostOf(address)
   const { page, rights } = TOKENS[kind]
   const mark = <RepoMark provider={kind === 'gitlab' ? 'gitlab' : repoProvider(`${address}/a/b`)} />
   return {

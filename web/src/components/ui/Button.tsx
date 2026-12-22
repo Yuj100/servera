@@ -31,15 +31,19 @@ const sizes: Record<Size, string> = {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, onClick, type = 'button', ...rest },
   ref,
 ) {
+  // What takes time is done once: a quick answer would leave it open for the second half of a double
+  // click, and a form would be sent twice before it is known to be on its way.
+  const once = type === 'submit' || loading !== undefined
   return (
     <button
       ref={ref}
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      onClick={once ? (e) => (e.detail > 1 ? e.preventDefault() : onClick?.(e)) : onClick}
       className={cn(
         'inline-flex shrink-0 select-none items-center justify-center rounded-full font-medium whitespace-nowrap transition-[background-color,color,scale] duration-press',
         // A main button that cannot be pressed goes quiet: black at half strength would be the heaviest

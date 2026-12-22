@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import type { References, VariablesPatch } from '@/lib/types'
 import { counts, fromText, type VariableList } from './model'
+import { useUnsaved } from './useUnsaved'
 import { ValueField } from './ValueField'
 
 export interface TextDraft {
@@ -37,6 +38,7 @@ export function TextDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const { patch, errors } = useMemo(() => fromText(from, text), [from, text])
+  useUnsaved(text !== before)
   const n = counts(from, patch)
   const todo = [n.added && `${n.added} to add`, n.updated && `${n.updated} to change`, n.deleted && `${n.deleted} to delete`].filter(Boolean).join(', ')
   const wrong = errors.length > 0 && `Line ${errors[0].line}: ${errors[0].why}${errors.length > 1 ? `, and ${pluralize(errors.length - 1, 'more line')}` : ''}`

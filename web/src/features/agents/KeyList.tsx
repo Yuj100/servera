@@ -1,21 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, KeyRound, LogOut, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
+import { KeyRound, LogOut, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
+import { TokenDialog } from '@/features/project/settings/TokenDialog'
 import { MenuFacts } from '@/features/settings/MenuFacts'
-import { useKept } from '@/features/settings/useKept'
 import { Whole } from '@/features/settings/Whole'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { useDialog } from '@/lib/dialog'
 import { absoluteTime, relativeTime } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, useProjects } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { APIToken } from '@/lib/types'
 import { AgentMark } from './AgentMark'
-import { CreateTokenDialog } from './CreateTokenDialog'
 import { factsOf, keysOf, type Key } from './keys'
 
 const FIRST = 8
@@ -28,9 +29,9 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
   // How near each end is, measured once rather than on every render.
   const [now] = useState(() => Date.now())
   const [all, setAll] = useState(false)
-  const [creating, setCreating] = useState(false)
-  const [ending, setEnding] = useState<Key>()
-  const asked = useKept(ending)
+  const creating = useDialog()
+  const ending = useDialog<Key>()
+  const asked = ending.item
   const [made, markMade] = useFresh(2400)
 
   const end = useMutation({
@@ -38,7 +39,7 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
       for (const t of k.tokens) await api.deleteToken(t.id)
     },
     onSuccess: (_r, k) => {
-      setEnding(undefined)
+      ending.close()
       withViewTransition(() => qc.setQueryData<APIToken[]>(keys.tokens, (list) => list?.filter((t) => !k.tokens.some((x) => x.id === t.id))))
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.tokens }),
@@ -49,13 +50,15 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
   const first = live.length <= FIRST + 1 ? live : live.slice(0, FIRST)
   const shown = all ? rows : first
   const hidden = rows.length - shown.length
+  // The page waits with as many the next time.
+  useRowsLastTime('keys', shown.length + Number(hidden > 0) + 1)
   const isNew = (k: Key) => k.tokens.some((t) => t.id === arrived || t.id === made)
   return (
     <Group>
       {rows.length === 0 ? (
         <EmptyRow
           action={
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" onClick={() => creating.show()}>
               Create Token
             </Button>
           }
@@ -75,7 +78,11 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                   k.state === 'expired' ? (
                     <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
                   ) : k.lastUsed ? (
-                    <span title={`Last used ${absoluteTime(k.lastUsed)}`}>{relativeTime(k.lastUsed)}</span>
+                    <span title={absoluteTime(k.lastUsed)}>
+                      {/* On a phone the room is for the names. */}
+                      <span className="max-sm:sr-only">Used </span>
+                      {relativeTime(k.lastUsed)}
+                    </span>
                   ) : (
                     'Not used yet'
                   )
@@ -89,11 +96,11 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                         Remove
                       </MenuItem>
                     ) : k.signIn ? (
-                      <MenuItem icon={<LogOut />} onSelect={() => setEnding(k)}>
+                      <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
                         Sign Out…
                       </MenuItem>
                     ) : (
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => setEnding(k)}>
+                      <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
                         Revoke…
                       </MenuItem>
                     )}
@@ -103,14 +110,7 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
             </div>
           ))}
           {hidden > 0 && (
-            <ActionRow
-              icon={
-                <Lead>
-                  <ChevronDown />
-                </Lead>
-              }
-              onPress={() => setAll(true)}
-            >
+            <ActionRow icon={<span className="w-6" />} onPress={() => setAll(true)}>
               {first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}
             </ActionRow>
           )}
@@ -120,22 +120,22 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
                 <Plus />
               </Lead>
             }
-            onPress={() => setCreating(true)}
+            onPress={() => creating.show()}
           >
             Create Token
           </ActionRow>
         </>
       )}
-      <CreateTokenDialog open={creating} onOpenChange={setCreating} onMade={markMade} />
+      <TokenDialog key={creating.key} open={creating.open} onClose={creating.close} onMade={markMade} />
       <ConfirmDialog
-        open={ending !== undefined}
-        onOpenChange={(o) => !o && setEnding(undefined)}
+        open={ending.open}
+        onOpenChange={(o) => !o && ending.close()}
         title={asked?.signIn ? `Sign Out ${asked.name}?` : `Revoke ${asked?.name}?`}
         description={asked?.signIn ? 'It loses access until it signs in again.' : 'Whatever uses it loses access at once.'}
         confirmLabel={asked?.signIn ? 'Sign Out' : 'Revoke'}
         danger={!asked?.signIn}
         loading={end.isPending}
-        onConfirm={() => ending && end.mutate(ending)}
+        onConfirm={() => asked && end.mutate(asked)}
       />
     </Group>
   )

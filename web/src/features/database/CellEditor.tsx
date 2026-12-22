@@ -13,6 +13,7 @@ export type Finish = (value: string | null | undefined, then?: 'next' | 'previou
  */
 export function CellEditor({
   value,
+  blank,
   text,
   end,
   flip,
@@ -22,6 +23,8 @@ export function CellEditor({
   onClosed,
 }: {
   value: string | null
+  /** What stands there when nothing is typed: "NULL", "required". */
+  blank?: string
   /** What was typed over the cell, in place of its value. */
   text?: string
   end?: boolean
@@ -75,7 +78,7 @@ export function CellEditor({
       rows={1}
       spellCheck={false}
       autoComplete="off"
-      placeholder={value === null && text === undefined ? 'NULL' : undefined}
+      placeholder={text === undefined ? blank : undefined}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => end_(draft === (value ?? '') ? undefined : draft, 'left')}

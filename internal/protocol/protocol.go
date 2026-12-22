@@ -805,6 +805,9 @@ type ExecCaptureResult struct {
 	Truncated bool   `json:"truncated"` // stdout was longer than MaxBytes
 }
 
+// ImportUntouched begins the error of a MySQL import that failed before it changed the database.
+const ImportUntouched = "nothing was changed: "
+
 // ImportDBResult is what an import verified: the rows of each table (documents of each
 // collection, keys of a Redis database) on the source and on the copy, -1 where a side could not
 // be counted. Older agents answer without it.
@@ -1123,6 +1126,9 @@ type ShipWALResult struct {
 	// round; OffsitePruneError why that stopped early (ADR 0047, off-site amendment).
 	OffsitePruned     int    `json:"offsitePruned,omitempty"`
 	OffsitePruneError string `json:"offsitePruneError,omitempty"`
+	// WholeSince is set when a part of the WAL after the oldest base backup is missing: no base backup
+	// from before this moment leads up to now.
+	WholeSince *time.Time `json:"wholeSince,omitempty"`
 }
 
 // PITRRequest prepares a new, empty Postgres volume so that the database starts by

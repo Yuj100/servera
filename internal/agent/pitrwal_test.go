@@ -72,7 +72,7 @@ func gz(t *testing.T, text string) []byte {
 	return b.Bytes()
 }
 
-// WAL arrives whole or not at all, and a file that cannot be read counts as missing.
+// A WAL file arrives whole or not at all, and one that cannot be read counts as missing.
 func TestTakeWAL(t *testing.T) {
 	const one, two, three = "000000010000000000000001.gz", "000000010000000000000002.gz", "000000010000000000000003"
 	var b bytes.Buffer
@@ -95,11 +95,11 @@ func TestTakeWAL(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := shell(t, b.Bytes()[:1100], "", takeWALScript, dir); err == nil {
-		t.Error("half a stream was taken")
+	if _, err := shell(t, b.Bytes()[:1541], "", takeWALScript, dir); err == nil {
+		t.Error("half a file was taken")
 	}
 	if got := listed(t, dir); len(got) != 0 {
-		t.Errorf("half a stream left %v", got)
+		t.Errorf("half a file left %v", got)
 	}
 	if _, err := shell(t, b.Bytes(), "", takeWALScript, dir); err != nil {
 		t.Fatal(err)

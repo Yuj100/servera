@@ -1,26 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, ChevronDown, Copy, Link2, LogOut, Mail, Plus, UserMinus, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Copy, Link2, LogOut, Mail, Plus, UserMinus, X } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group, Initials, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
+import { MenuChoice, MenuChoices, MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
-import { relativeTime } from '@/lib/format'
+import { useDialog } from '@/lib/dialog'
+import { relativeTime, shortDate } from '@/lib/format'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { keys, meQuery } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { Invite, Member, Role, Workspace } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
 import { MenuFacts } from './MenuFacts'
 import { InviteDialog, type Sent } from './people/InviteDialog'
 import { inOrder, mayManage, roleLabel, rolesFor, sharedNames } from './people/people'
-import { useKept } from './useKept'
+import { Unread } from './Unread'
 import { Whole } from './Whole'
 
 type People = Awaited<ReturnType<typeof api.members>>
@@ -32,14 +34,18 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { workspaces } = useWorkspace()
-  const myId = useQuery(meQuery).data?.user.id
+  const me = useQuery(meQuery).data
+  const myId = me?.user.id
+  // An invitation's link would open on this computer only (ADR 0099).
+  const isPrivate = me?.door === 'none'
   const key = keys.workspaceMembers(workspace.id)
   const people = useQuery({ queryKey: key, queryFn: () => api.members(workspace.id) })
+  const failure = useFailure(people)
   const reload = () => qc.invalidateQueries({ queryKey: key })
   const [all, setAll] = useState(false)
-  const [inviting, setInviting] = useState<'form' | Sent>()
-  const [removing, setRemoving] = useState<Member>()
-  const asked = useKept(removing)
+  /** The new link of an invitation there is, or nothing: whom to invite. */
+  const inviting = useDialog<Sent | undefined>()
+  const removing = useDialog<Member>()
   const [fresh, markFresh] = useFresh(2400)
 
   const change = (next: (d: People) => People) => qc.setQueryData<People>(key, (d) => d && next(d))
@@ -52,7 +58,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
   const remove = useMutation({
     mutationFn: (userId: string) => api.removeMember(workspace.id, userId),
     onSuccess: async (_r, userId) => {
-      setRemoving(undefined)
+      removing.close()
       if (userId !== myId) {
         withViewTransition(() => change((d) => ({ ...d, members: d.members.filter((m) => m.userId !== userId) })))
         return reload()
@@ -71,24 +77,27 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
     onSettled: reload,
   })
   // Inviting the same address again replaces its link.
-  const inviteAgain = useMutation({ mutationFn: (i: Invite) => api.createInvite(workspace.id, i.email, i.role), onSuccess: setInviting, onSettled: reload })
-  const invited = (sent: Sent) => {
-    // Emailed: nothing is left to do. Otherwise the dialog goes on with the link.
-    setInviting(sent.emailed ? undefined : sent)
-    void reload()
-    markFresh(sent.invite.id)
-  }
+  const inviteAgain = useMutation({ mutationFn: (i: Invite) => api.createInvite(workspace.id, i.email, i.role), onSuccess: inviting.show, onSettled: reload })
 
-  if (people.isPending) return <SkeletonRows rows={3} mark />
-  if (people.isError) return <ErrorState message={errorMessage(people.error)} onRetry={() => void people.refetch()} />
   const manages = workspace.role === 'owner' || workspace.role === 'admin'
-  const members = inOrder(people.data.members, myId)
-  const invites = manages ? (people.data.invites ?? []) : []
-  const same = sharedNames(members)
+  const members = useMemo(() => inOrder(people.data?.members ?? [], myId), [people.data, myId])
+  const invites = manages ? (people.data?.invites ?? []) : []
   const shown = all || members.length <= FIRST + 1 ? members : members.slice(0, FIRST)
+  const rows = shown.length + invites.length + Number(shown.length < members.length) + Number(manages)
+  const lastTime = useRowsLastTime(`people.${workspace.id}`, people.data && rows, 3)
+  if (failure)
+    return (
+      <Group>
+        <Unread title="People" error={failure} busy={people.isFetching} onRetry={people.refetch} />
+      </Group>
+    )
+  if (!people.data) return <SkeletonRows rows={lastTime} mark />
+
+  const same = sharedNames(members)
   const onlyOwner = members.filter((m) => m.role === 'owner').length === 1
+  const asked = removing.item
   const leaving = asked?.userId === myId
-  const invite = () => setInviting('form')
+  const invite = () => inviting.show(undefined)
   return (
     <Group>
       {shown.map((m) => {
@@ -114,14 +123,15 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
                   </MenuFacts>
                   {managed && (
                     <>
-                      {rolesFor(workspace.role)
-                        .toReversed()
-                        .map((r) => (
-                          <MenuItem key={r.role} onSelect={() => r.role !== m.role && setRole.mutate({ userId: m.userId, role: r.role })}>
-                            <span className="flex-1">{r.label}</span>
-                            {r.role === m.role && <Check className="size-4 shrink-0 text-fg-muted" aria-label="Current role" />}
-                          </MenuItem>
-                        ))}
+                      <MenuChoices value={m.role} onChange={(role) => role !== m.role && setRole.mutate({ userId: m.userId, role })}>
+                        {rolesFor(workspace.role)
+                          .toReversed()
+                          .map((r) => (
+                            <MenuChoice key={r.role} value={r.role}>
+                              {r.label}
+                            </MenuChoice>
+                          ))}
+                      </MenuChoices>
                       <MenuSeparator />
                     </>
                   )}
@@ -134,13 +144,13 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
                       icon={<LogOut />}
                       disabled={m.role === 'owner' && onlyOwner}
                       hint={m.role === 'owner' && onlyOwner ? 'You are its only owner' : undefined}
-                      onSelect={() => setRemoving(m)}
+                      onSelect={() => removing.show(m)}
                     >
                       Leave Workspace…
                     </MenuItem>
                   ) : (
                     managed && (
-                      <MenuItem danger icon={<UserMinus />} onSelect={() => setRemoving(m)}>
+                      <MenuItem danger icon={<UserMinus />} onSelect={() => removing.show(m)}>
                         Remove…
                       </MenuItem>
                     )
@@ -152,14 +162,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
         )
       })}
       {shown.length < members.length && (
-        <ActionRow
-          icon={
-            <Lead>
-              <ChevronDown />
-            </Lead>
-          }
-          onPress={() => setAll(true)}
-        >
+        <ActionRow icon={<span className="w-8" />} onPress={() => setAll(true)}>
           Show {members.length - shown.length} More
         </ActionRow>
       )}
@@ -172,14 +175,12 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
               </Lead>
             }
             title={<Whole>{i.email}</Whole>}
-            value={<span className="max-sm:sr-only">Invited</span>}
+            value={inviteAgain.isPending && inviteAgain.variables.id === i.id ? 'Inviting again…' : <span className="max-sm:sr-only">Invited</span>}
             menuLabel={`More for ${i.email}`}
             menu={
               <>
-                <MenuFacts>
-                  {[`As ${roleLabel(i.role).toLowerCase()}${i.invitedBy ? `, by ${i.invitedBy}` : ''}`, `Invited ${relativeTime(i.createdAt)}`, `Ends ${relativeTime(i.expiresAt)}`]}
-                </MenuFacts>
-                <MenuItem icon={<Link2 />} onSelect={() => inviteAgain.mutate(i)}>
+                <MenuFacts>{[roleLabel(i.role), `Invited ${relativeTime(i.createdAt)}${i.invitedBy ? ` by ${i.invitedBy}` : ''}`, `Works until ${shortDate(i.expiresAt)}`]}</MenuFacts>
+                <MenuItem icon={<Link2 />} disabled={isPrivate} onSelect={() => inviteAgain.mutate(i)}>
                   New Link
                 </MenuItem>
                 <MenuItem danger icon={<X />} onSelect={() => revoke.mutate(i.id)}>
@@ -191,7 +192,9 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
         </div>
       ))}
       {manages &&
-        (members.length === 1 && invites.length === 0 ? (
+        (isPrivate ? (
+          <EmptyRow>People can be invited once this installation is published</EmptyRow>
+        ) : members.length === 1 && invites.length === 0 ? (
           <EmptyRow
             action={
               <Button variant="primary" size="sm" onClick={invite}>
@@ -214,16 +217,26 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
           </ActionRow>
         ))}
 
-      <InviteDialog show={inviting} workspace={workspace} onSent={invited} onClose={() => setInviting(undefined)} />
+      <InviteDialog
+        key={inviting.key}
+        open={inviting.open}
+        link={inviting.item}
+        workspace={workspace}
+        onClose={(made) => {
+          inviting.close()
+          // Its row is marked now that nothing lies over it.
+          if (made) markFresh(made.invite.id)
+        }}
+      />
       <ConfirmDialog
-        open={removing !== undefined}
-        onOpenChange={(o) => !o && setRemoving(undefined)}
+        open={removing.open}
+        onOpenChange={(o) => !o && removing.close()}
         title={leaving ? `Leave ${workspace.name}?` : `Remove ${asked?.name || asked?.email}?`}
         description={leaving ? 'Its projects leave your list. An owner or an admin can invite you back.' : `They lose access to ${workspace.name} at once. Their account stays, and they can be invited again.`}
         confirmLabel={leaving ? 'Leave' : 'Remove'}
         danger
         loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.userId)}
+        onConfirm={() => asked && remove.mutate(asked.userId)}
       />
     </Group>
   )

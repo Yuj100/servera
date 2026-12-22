@@ -164,7 +164,7 @@ export default function TerminalView({
     }
     ws.onclose = () => {
       if (live.current) end({ by: 'loss' })
-      else void whyRefused(url).then((message) => end({ by: 'error', message }))
+      else void whyRefused(url).then(end)
     }
     const typing = term.onData((d) => {
       used = true

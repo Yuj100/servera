@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import type { ComposePlan } from '@/lib/types'
+import type { ComposePlan, ComposeService } from '@/lib/types'
 import { projectName } from './projectName'
 
-const service = (name: string, database?: string) => ({ name, slug: name, image: name, managed: !!database, database, public: '' as const, variables: {} })
+const service = (name: string, database?: string): ComposeService => ({ name, slug: name, image: name, managed: !!database, database, public: '', variables: {} })
 const plan = (...services: ReturnType<typeof service>[]): ComposePlan => ({ services, variables: [] })
 
 it('takes the name the file gives itself', () => {
@@ -25,4 +25,10 @@ it('else the first app, not its database', () => {
   expect(projectName('services:', undefined, plan(service('db', 'postgres'), service('ghost')))).toBe('ghost')
   expect(projectName('services:', undefined, plan(service('db', 'postgres')))).toBe('db')
   expect(projectName('services:', undefined, plan({ ...service('app'), image: 'docker.io/library/ghost:5' }))).toBe('ghost')
+})
+
+it('takes the app the file names first, or the one visitors reach', () => {
+  const file = 'services:\n  shop:\n    image: acme/shop\n  mail:\n    image: axllent/mailpit\n'
+  expect(projectName(file, undefined, plan(service('mail'), service('shop')))).toBe('shop')
+  expect(projectName(file, undefined, plan({ ...service('mail'), public: 'domain' }, service('shop')))).toBe('mail')
 })

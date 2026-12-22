@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { absoluteTime, relativeTime, stopwatch } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { keys, useDeployments } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
@@ -51,12 +52,13 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
   }, [rows])
   const person = usePeople(ctx.projectId, rows)
   const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: 'smooth' }))
+  const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
   if (failure) return <PageError message={errorMessage(failure)} onRetry={() => void list.refetch()} className="h-full" />
   if (!list.data) {
     return (
       <Page>
-        <SkeletonRows rows={5} />
+        <SkeletonRows rows={lastTime} />
       </Page>
     )
   }

@@ -1,9 +1,9 @@
-import { Check, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Segmented } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { useNodes } from '@/lib/queries'
@@ -25,7 +25,7 @@ const CLIENTS: Record<string, string> = { postgres: 'psql', mysql: 'mysql', mari
  * A shell in the service's running container, on the exec WebSocket `servera ssh` uses: only the terminal,
  * as large as the window. A database opens with its own client, as `servera connect` does.
  */
-export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: () => void }) {
+export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atOnce: boolean; onClose: () => void }) {
   const { service, state: is, deployment, replicas } = ctx.node
   const allowed = useCanDeploy(ctx.projectId)
   const client = service.kind === 'database' ? (CLIENTS[service.template] ?? 'Client') : undefined
@@ -48,10 +48,12 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
     setEnd(null)
     start(to)
   }
-  const again = () => running && state === 'over' && start()
+  // Another try would be answered the same.
+  const final = end?.why.by === 'no shell' || end?.why.by === 'refused'
+  const again = () => running && state === 'over' && !final && start()
 
   const line = end && endLine(end.why, service.name, { running: !!running, replaced: !!running && running.id !== session.of })
-  const reconnect = running && end?.why.by !== 'no shell' && (
+  const reconnect = running && !final && (
     <Button size={end?.blank ? 'md' : 'sm'} variant="primary" loading={state === 'connecting'} onClick={again}>
       Reconnect
     </Button>
@@ -60,6 +62,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
   return (
     <Closer
       title="Terminal"
+      atOnce={atOnce}
       onClose={onClose}
       aside={
         allowed &&
@@ -147,16 +150,13 @@ function Replicas({ ctx, value, onChange, onClosed }: { ctx: ServiceContext; val
           onClosed()
         }}
       >
-        {replicas.map((r) => (
-          <MenuItem
-            key={r.name}
-            icon={r.index === value ? <Check aria-label="Open" /> : <span className="block size-4" />}
-            hint={spread ? (r.node ?? undefined) : undefined}
-            onSelect={() => r.index !== value && onChange(r.index)}
-          >
-            Replica {r.index + 1}
-          </MenuItem>
-        ))}
+        <MenuChoices value={String(value)} onChange={(v) => Number(v) !== value && onChange(Number(v))}>
+          {replicas.map((r) => (
+            <MenuChoice key={r.name} value={String(r.index)} hint={spread ? (r.node ?? undefined) : undefined}>
+              Replica {r.index + 1}
+            </MenuChoice>
+          ))}
+        </MenuChoices>
       </MenuContent>
     </MenuRoot>
   )

@@ -9,7 +9,7 @@ import { SkeletonRows } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import { bytesOf, describeBinary } from './binary'
 import { Choices } from './CellEditor'
-import { shortType } from './columns'
+import { shortType, type Kind } from './columns'
 import { Value } from './DataGrid'
 import { compactJSON, parseJSON, prettyJSON, rewriteJSON } from './format'
 import type { GridColumn, GridRow } from './grid'
@@ -138,6 +138,9 @@ function Field({
   const read = useRef<HTMLDivElement>(null)
   const narrow = useNarrow()
   const binary = value && column.kind === 'binary' ? describeBinary(value, cut) : null
+  const tree = useMemo(() => (value && !binary ? parseJSON(value) : undefined), [value, binary])
+  // A column of text may hold JSON as well, and is then read and changed as that.
+  const json = column.kind === 'json' || tree !== undefined
   const choices = edit?.choices(index)
   // Bytes are not typed by hand; they can only be taken away.
   const typed = edit && !binary
@@ -146,7 +149,7 @@ function Field({
     if (v !== undefined) edit?.set(index, v)
   }
   const keep = (text: string) => {
-    if (column.kind === 'json' && value && compactJSON(value) === compactJSON(text)) return finish(undefined)
+    if (json && value && compactJSON(value) === compactJSON(text)) return finish(undefined)
     finish(text === '' && column.kind !== 'text' && edit?.nullable(index) ? null : rewriteJSON(value ?? '', text))
   }
   return (
@@ -161,11 +164,11 @@ function Field({
       </dt>
       <dd className="relative flex min-w-0 flex-1 items-start gap-1">
         {editing && !choices ? (
-          <FieldEditor label={column.name} value={value ?? ''} json={column.kind === 'json'} onDone={(t) => (t === undefined ? finish(undefined) : keep(t))} />
+          <FieldEditor label={column.name} value={value ?? ''} json={json} onDone={(t) => (t === undefined ? finish(undefined) : keep(t))} />
         ) : (
           <div
             ref={read}
-            role={typed && column.kind !== 'json' ? 'button' : 'group'}
+            role={typed && !json ? 'button' : 'group'}
             aria-describedby={name}
             tabIndex={0}
             onClick={(e) => {
@@ -184,7 +187,7 @@ function Field({
               gone && 'text-change line-through',
             )}
           >
-            <Content value={value} column={column} binary={binary} blank={blank} plain={changed || gone} />
+            <Content value={value} kind={column.kind} binary={binary} tree={changed || gone ? undefined : tree} blank={blank} />
             {cut && <span className="text-fg-subtle"> …</span>}
             {editing && choices && <Choices value={value ?? null} choices={choices} nullable={!!edit?.nullable(index)} onDone={finish} onClosed={() => read.current?.focus()} />}
           </div>
@@ -223,12 +226,10 @@ function Field({
 }
 
 /** A value whole: JSON as a tree, a picture as one, other bytes in words. */
-function Content({ value, column, binary, blank, plain }: { value: string | null | undefined; column: GridColumn; binary: ReturnType<typeof describeBinary>; blank?: string; plain: boolean }) {
-  const json = useMemo(() => (value && !plain ? parseJSON(value) : undefined), [value, plain])
-  if (binary) return binary.image && value ? <Picture value={value} mime={binary.image} text={binary.text} /> : <Value value={value} kind="binary" />
-  if (json !== undefined && value) return <JsonTree value={json} expand={value.length < 1500 ? 'all' : 'auto'} />
-  if (!value) return <Value value={value} kind={column.kind} blank={blank} />
-  return value
+function Content({ value, kind, binary, tree, blank }: { value: string | null | undefined; kind: Kind; binary: ReturnType<typeof describeBinary>; tree: unknown; blank?: string }) {
+  if (!value) return <Value value={value} kind={kind} blank={blank} />
+  if (binary) return binary.image ? <Picture value={value} mime={binary.image} text={binary.text} /> : <Value value={value} kind="binary" />
+  return tree === undefined ? value : <JsonTree value={tree} expand={value.length < 1500 ? 'all' : 'auto'} />
 }
 
 function Picture({ value, mime, text }: { value: string; mime: string; text: string }) {

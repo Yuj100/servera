@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { FormError } from '@/components/ui/FormError'
@@ -9,6 +9,9 @@ import { api, errorMessage } from '@/lib/api'
 import { meQuery } from '@/lib/queries'
 
 const SHORTEST = 12
+
+/** The field that a refusal is about, in the server's words. */
+const fieldOf = (why: string) => (/new password/.test(why) ? 'next' : /current password/.test(why) ? 'current' : 'all')
 
 /** A new password for the one that is known now; every other browser is signed out. */
 export function PasswordDialog({ open, onOpenChange, onChanged }: { open: boolean; onOpenChange: (open: boolean) => void; onChanged: () => void }) {
@@ -32,14 +35,21 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [shown, setShown] = useState(false)
+  const now = useRef<HTMLInputElement>(null)
   const change = useMutation({
     mutationFn: () => api.changePassword({ current, new: next }),
     // The form shows a failure itself.
     meta: { silent: true },
     onSuccess: onChanged,
+    // To be typed again, over what stands there.
+    onError: (e) => {
+      if (fieldOf(errorMessage(e)) !== 'current') return
+      now.current?.focus()
+      now.current?.select()
+    },
   })
   const why = change.error ? errorMessage(change.error) : ''
-  const about = !why ? undefined : /current password/.test(why) && !/new password/.test(why) ? 'current' : /new password/.test(why) ? 'next' : 'all'
+  const about = change.error && fieldOf(why)
   return (
     <form
       className="flex flex-col gap-5"
@@ -52,6 +62,7 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
       <input type="text" name="username" autoComplete="username" value={me.data?.user.email ?? ''} readOnly hidden />
       <Field label="Current password" htmlFor="password-now" error={about === 'current' && why}>
         <Input
+          ref={now}
           id="password-now"
           type="password"
           autoComplete="current-password"
@@ -91,9 +102,7 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
       </Field>
       <FormError error={about === 'all' && change.error} />
       <DialogFooter>
-        <Button onClick={onClose}>
-          Cancel
-        </Button>
+        <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || next.length < SHORTEST}>
           Change
         </Button>

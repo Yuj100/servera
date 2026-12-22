@@ -36,6 +36,8 @@ import { usePeople } from './usePeople'
 interface Props {
   ctx: ServiceContext
   deploymentId: string
+  /** Its address was opened with the page under it. */
+  atOnce: boolean
   /** Another deployment takes its place: the one a press here began. */
   onOpen: (id: string) => void
   onClose: () => void
@@ -50,7 +52,7 @@ export function DeploymentPage(props: Props) {
 /** The stream ends with the deployment; what happens to it after (replaced, stopped) is in the list. */
 const newer = (a: Deployment | null, b: Deployment | undefined) => (!a ? b : !b ? a : Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? b : a)
 
-function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRetry: () => void }) {
+function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props & { onRetry: () => void }) {
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
@@ -81,7 +83,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
 
   if (!d) {
     return (
-      <Closer title="" onClose={onClose}>
+      <Closer title="" atOnce={atOnce} onClose={onClose}>
         {alone.error &&
           (isApiError(alone.error) && alone.error.status === 404 ? (
             <PageError title="There is no such deployment" className="h-full" />
@@ -129,7 +131,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           Download Log
         </MenuItem>
         <MenuItem icon={<SlidersHorizontal />} onSelect={() => setSettings(true)}>
-          Its Settings…
+          Settings Used…
         </MenuItem>
       </MenuContent>
     </MenuRoot>
@@ -152,6 +154,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
           {menu}
         </>
       }
+      atOnce={atOnce}
       onClose={onClose}
     >
       <div className="flex h-full flex-col">
@@ -355,7 +358,7 @@ function SettingsDialog({ open, onOpenChange, then, now }: { open: boolean; onOp
   const rows = settingsOf(then, now)
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Its Settings">
+      <DialogContent title="Settings Used">
         <Group>
           {rows.length === 0 && <Row title="Everything is automatic" />}
           {rows.map((r) => (

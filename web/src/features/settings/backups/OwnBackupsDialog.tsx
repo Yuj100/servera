@@ -7,7 +7,7 @@ import { absoluteTime, bytes } from '@/lib/format'
 import type { ControlPlaneBackup } from '@/lib/types'
 import { moment } from '../../backups/words'
 import { isGood } from './own'
-import { storageProblem } from './problems'
+import { storageFault } from './problems'
 
 const FIRST = 5
 
@@ -53,7 +53,7 @@ export function OwnBackupsDialog({
                   note={noteOf(b, elsewhere)}
                   tone={b.error ? 'danger' : undefined}
                   value={!good ? <span className="text-danger">Failed</span> : b.offsite === 'failed' ? <span className="text-danger">Not copied</span> : bytes(b.sizeBytes)}
-                  className={cn(fresh === b.location && 'animate-row-fresh')}
+                  className={cn(fresh === b.location && !b.error && 'animate-row-fresh')}
                 />
               )
             })}
@@ -72,6 +72,6 @@ export function OwnBackupsDialog({
 
 /** Why it failed, or did not reach the storage elsewhere, or was never copied there. */
 function noteOf(b: ControlPlaneBackup, elsewhere: boolean): string | undefined {
-  if (b.offsite === 'failed') return storageProblem(b.error ?? '')?.summary ?? b.error
+  if (b.offsite === 'failed') return storageFault(b.error ?? '')
   return b.error || (elsewhere && b.offsite === 'none' ? 'On this server only' : undefined)
 }

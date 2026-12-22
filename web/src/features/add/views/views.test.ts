@@ -149,9 +149,24 @@ describe('a Git repository', () => {
   it('says when nobody here can read it, and goes on', () => {
     const at: At<'unread'> = { at: 'unread', repo: { is: 'repo', repo: 'acme/secret' }, use: { for: 'app' } }
     expect(unreadView('', at, world()).note?.text).toBe('acme/secret is private, or it does not exist')
-    expect(rows(unreadView('', at, world()))).toEqual(['Connect GitHub…', 'Deploy It Anyway'])
+    expect(rows(unreadView('', at, world()))).toEqual(['Connect GitHub', 'Connect a GitHub Organization…', 'Deploy It Anyway'])
     expect(rows(unreadView('', at, world({ admin: false })))).toEqual(['Deploy It Anyway'])
+    expect(unreadView('', at, world({ admin: false })).note?.text).toMatch(/administrator/)
+    expect(unreadView('', at, world({ github: { pending: true } }))).toMatchObject({ waiting: true, items: [] })
     expect(rows(unreadView('github.com/acme/open', at, world()))).toEqual(['Deploy acme/open'])
+  })
+  it('connects the server of a link, and calls only what it could have read private', () => {
+    const w = world()
+    const on = (repo: string) => unreadView('', { at: 'unread', repo: { is: 'repo', repo }, use: { for: 'app' } }, w)
+    expect(on('https://gitlab.com/acme/secret').note?.text).toBe('gitlab.com/acme/secret is private, or it does not exist')
+    expect(rows(on('https://gitlab.com/acme/secret'))).toEqual(['Connect GitLab…', 'Deploy It Anyway'])
+    expect(rows(on('https://codeberg.org/acme/secret'))).toEqual(['Connect Codeberg…', 'Deploy It Anyway'])
+    void press(on('https://gitlab.com/acme/secret'), 'GitLab…')
+    expect(w.go).toHaveBeenLastCalledWith({ at: 'token', kind: 'gitlab', address: 'https://gitlab.com' })
+    expect(on('https://git.acme.dev/team/app').note?.text).toBe('Nobody has connected git.acme.dev: only a public repository can be deployed from it')
+    expect(rows(on('https://git.acme.dev/team/app'))).toEqual(['Connect GitLab on git.acme.dev…', 'Connect Gitea or Forgejo on git.acme.dev…', 'Deploy It Anyway'])
+    expect(rows(on('http://gitea.lan:3000/team/app'))).toEqual(['Connect Gitea or Forgejo on gitea.lan:3000…', 'Deploy It Anyway'])
+    expect(rows(on('https://bitbucket.org/acme/app'))).toEqual(['Deploy It Anyway'])
   })
 })
 
@@ -245,10 +260,12 @@ describe('functions and cron jobs', () => {
 
 describe('a Compose file', () => {
   const text = 'services:\n  web:\n    image: nginx\n'
-  const plan = (required: boolean) => ({ data: { content: text, plan: { services: [{ name: 'web' }, { name: 'db' }], variables: [{ name: 'KEY', required }] } as unknown as ComposePlan } as ComposePreview, pending: false })
+  const plan = (required: boolean, name = 'API_KEY') => ({ data: { content: text, plan: { services: [{ name: 'web' }, { name: 'db' }], variables: [{ name, required, secret: true }] } as unknown as ComposePlan } as ComposePreview, pending: false })
   it('is imported at once, or first asked for what it lacks', () => {
     expect(rows(composeView(text, world({ compose: plan(false) })))).toEqual(['Import 2 Services', 'Look It Over First…'])
     expect(rows(composeView(text, world({ compose: plan(true) })))).toEqual(['Import 2 Services…'])
+    // A password only its services share is made, not asked for.
+    expect(rows(composeView(text, world({ compose: plan(true, 'DB_PASSWORD') })))).toEqual(['Import 2 Services', 'Look It Over First…'])
     expect(rows(composeView('', world()))).toEqual(['Choose a File…', 'Write One…'])
     expect(composeView('hello', world()).note?.text).toMatch(/neither a Compose file/)
   })
@@ -260,7 +277,7 @@ describe('a Compose file', () => {
     for (const what of ['build: .', 'image acme/web', 'env_file', 'privileged', 'network_mode: host', 'file ./nginx.conf']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./conf', 'a host’s directories are not given to services; /etc/app gets a volume instead')))).toEqual(['Import 1 Service…'])
     expect(rows(composeView(text, leaving('host directory ./data', 'a host’s directories are not given to services; /data gets a volume instead')))).toEqual(['Import 1 Service', 'Look It Over First…'])
-    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
+    for (const what of ['container_name', 'healthcheck', 'routing labels', 'network_mode: bridge', 'PGDATA']) expect(rows(composeView(text, leaving(what)))).toEqual(['Import 1 Service', 'Look It Over First…'])
   })
   it('is made of a docker run command, wherever an image is asked for', () => {
     const command = 'docker run -d -p 80:80 -e KEY nginx:1.27'

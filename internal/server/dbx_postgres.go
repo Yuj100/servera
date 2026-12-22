@@ -243,7 +243,8 @@ type rowFilter struct {
 func (q rowsQuery) table() string { return pgIdent(q.Schema) + "." + pgIdent(q.Name) }
 
 const columnsSQL = `select coalesce(json_agg(json_build_object('name', a.attname, 'type', format_type(a.atttypid, a.atttypmod),
-    'nullable', not a.attnotnull, 'default', pg_get_expr(d.adbin, d.adrelid),
+    'nullable', not a.attnotnull,
+    'default', case when a.attidentity = 'd' then 'identity' else pg_get_expr(d.adbin, d.adrelid) end,
     'pk', coalesce(a.attnum = any(i.indkey), false), 'generated', a.attgenerated <> '' or a.attidentity = 'a') order by a.attnum), '[]')
   from pg_attribute a
   left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum

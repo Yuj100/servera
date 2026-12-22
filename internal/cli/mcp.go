@@ -462,7 +462,6 @@ func NewMCPServer() *mcp.Server {
 	type deployIn struct {
 		serviceIn
 		Commit string `json:"commit,omitempty" jsonschema:"Deploy this commit SHA instead of the branch head (repository sources)"`
-		NoWait bool   `json:"noWait,omitempty" jsonschema:"Return once it is queued instead of waiting until it is live"`
 	}
 	tool(s, "create-deployment", "Deploy the service from its source (latest commit of the branch, a specific commit, or its image) and wait until it is live. "+heldToolNote, func(ctx context.Context, in deployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
@@ -474,8 +473,8 @@ func NewMCPServer() *mcp.Server {
 			body = map[string]string{"commit": in.Commit}
 		}
 		var d Deployment
-		if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), body, &d); err != nil || in.NoWait {
-			return d, err
+		if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), body, &d); err != nil {
+			return nil, err
 		}
 		return waitDeployment(ctx, tg.client, d.ID, toolWait)
 	})
@@ -484,8 +483,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Path    string `json:"path,omitempty" jsonschema:"Directory to upload (default: the working directory). Git-ignored files are skipped."`
 		Message string `json:"message,omitempty"`
-		Wait    bool   `json:"wait,omitempty" jsonschema:"Wait for the end of a long build too, up to 20 minutes instead of 3"`
-		NoWait  bool   `json:"noWait,omitempty" jsonschema:"Return once it is queued instead of waiting until it is live"`
+		Wait    bool   `json:"wait,omitempty" jsonschema:"Wait for the end of a long build too, up to 20 minutes"`
 		Server  string `json:"server,omitempty" jsonschema:"For a service never deployed yet: the server to run it on, by name or ID (list-nodes); a running service moves with move-service"`
 	}
 	tool(s, "deploy-directory", "Upload a local directory and deploy it (like `servera up`). "+heldToolNote, func(ctx context.Context, in deployDirIn) (any, error) {
@@ -511,16 +509,13 @@ func NewMCPServer() *mcp.Server {
 		if dir == "" {
 			dir = "."
 		}
-		archive, files, err := packDirectory(dir, true)
+		archive, _, err := packDirectory(dir, true)
 		if err != nil {
 			return nil, err
 		}
 		d, err := uploadArchive(ctx, tg, archive, in.Message)
 		if err != nil {
 			return nil, err
-		}
-		if in.NoWait {
-			return map[string]any{"deployment": d, "files": files, "bytes": len(archive)}, nil
 		}
 		limit := toolWait
 		if in.Wait {
@@ -548,7 +543,6 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		FromSource bool `json:"fromSource,omitempty" jsonschema:"Pull the latest source and rebuild instead of re-running the current image"`
 		Anyway     bool `json:"anyway,omitempty" jsonschema:"Deploy the version that was held back, without opening its pages first. Only when the person agrees: visitors then get the broken page"`
-		NoWait     bool `json:"noWait,omitempty" jsonschema:"Return once it is queued instead of waiting until it is live"`
 	}
 	tool(s, "redeploy", "Redeploy the latest deployment of a service (same image), or rebuild from source, and wait until it is live. "+heldToolNote, func(ctx context.Context, in redeployIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
@@ -561,8 +555,8 @@ func NewMCPServer() *mcp.Server {
 		} else {
 			d, err = redeployOf(ctx, tg, in.Anyway)
 		}
-		if err != nil || in.NoWait {
-			return d, err
+		if err != nil {
+			return nil, err
 		}
 		return waitDeployment(ctx, tg.client, d.ID, toolWait)
 	})
@@ -593,7 +587,7 @@ func NewMCPServer() *mcp.Server {
 
 	type getDepIn struct {
 		DeploymentID string `json:"deploymentId"`
-		Wait         bool   `json:"wait,omitempty" jsonschema:"If it is still on its way, wait up to 3 minutes for its end"`
+		Wait         bool   `json:"wait,omitempty" jsonschema:"If it is still on its way, wait up to 50 seconds for its end"`
 	}
 	tool(s, "get-deployment-diagnosis", "Why a deployment failed or is unhealthy: its status, detail, the pages that were opened before it went live (check) and the last build/deploy log lines.", func(ctx context.Context, in getDepIn) (any, error) {
 		cl, err := apiClient()
@@ -1497,10 +1491,10 @@ func deploymentLogLines(ctx context.Context, cl *Client, depID string) ([]LogLin
 const heldToolNote = "When a page that worked is broken on the new version, or a secret can be read in one, the version before stays live and this fails with the page, both answers and what the app printed."
 
 // waitLimit bounds how long a tool waits for a deployment, so an agent always gets an answer; toolWait is
-// how long it waits unasked, which most clients sit through.
+// how long it waits unasked: clients give a tool up after a minute that heard nothing from it.
 var (
 	waitLimit = 20 * time.Minute
-	toolWait  = 3 * time.Minute
+	toolWait  = 50 * time.Second
 )
 
 // awaitDeployment polls a deployment until it has ended, or for limit: over is then false.

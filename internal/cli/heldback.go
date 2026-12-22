@@ -8,6 +8,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // What the first visit of a deployment saw (ADR 0105), for whoever deployed it: the pages that are
@@ -41,6 +44,15 @@ type CheckedLeak struct {
 
 // heldBack reports whether a deployment was not switched because of what its first visit saw.
 func heldBack(d Deployment) bool { return d.Check != nil && d.Check.Result == "held" }
+
+// heldStatus is the state of such a deployment in a list.
+func heldStatus() string {
+	if forPeople() {
+		ui()
+		return tui.Word(words.Word{Label: "Held back", Tone: "warning"})
+	}
+	return yell("held back")
+}
 
 const anywayCommand = "servera redeploy --anyway"
 

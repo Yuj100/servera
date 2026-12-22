@@ -95,7 +95,8 @@ func upCmd() *cobra.Command {
 				return nil
 			}
 			info("Deployment %s queued\n", d.ID)
-			final, err := followBuild(ctx, tg.client, d.ID, asJSON)
+			said := ""
+			final, err := followToEnd(ctx, tg.client, d.ID, func(l LogLine) { said = l.Line; printLog(l, asJSON) }, nil)
 			if err != nil {
 				return err
 			}
@@ -109,10 +110,10 @@ func upCmd() *cobra.Command {
 				fmt.Println(string(raw))
 			}
 			if final.Status != "active" {
-				if final.StatusDetail != "" {
-					info("%s\n", red("✖ "+final.StatusDetail))
+				if why := "✖ " + final.StatusDetail; final.StatusDetail != "" && said != why {
+					info("%s\n", red(why))
 				}
-				if heldBack(*final) { // the pages and what the app printed are the log's last lines
+				if heldBack(*final) {
 					info("Deploy it all the same: %s\n", anywayCommand)
 				}
 				return &exitError{code: 1}

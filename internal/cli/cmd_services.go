@@ -389,7 +389,11 @@ func deploymentCmd() *cobra.Command {
 			} else if d.Source.Upload != "" {
 				src = "upload " + truncate(d.Source.Message, 40)
 			}
-			rows = append(rows, []string{d.ID, statusColor(d.Status), d.Trigger, src, ago(d.CreatedAt)})
+			status := statusColor(d.Status)
+			if heldBack(d) {
+				status = heldStatus()
+			}
+			rows = append(rows, []string{d.ID, status, d.Trigger, src, ago(d.CreatedAt)})
 		}
 		table(rows)
 		return nil
@@ -466,9 +470,10 @@ func redeployCmd() *cobra.Command {
 			if detach {
 				return nil
 			}
+			said := ""
 			var line func(LogLine)
 			if !asJSON {
-				line = func(l LogLine) { printLog(l, false) }
+				line = func(l LogLine) { said = l.Line; printLog(l, false) }
 			}
 			final, err := followToEnd(ctx, tg.client, d.ID, line, nil)
 			if err != nil {
@@ -486,7 +491,9 @@ func redeployCmd() *cobra.Command {
 				return nil
 			}
 			if !asJSON {
-				fmt.Fprintln(os.Stderr, red("✖ "+firstNonEmpty(final.StatusDetail, "The deployment ended "+final.Status+".")))
+				if why := "✖ " + firstNonEmpty(final.StatusDetail, "The deployment ended "+final.Status+"."); said != why {
+					fmt.Fprintln(os.Stderr, red(why))
+				}
 				if heldBack(*final) {
 					fmt.Fprintln(os.Stderr, "Deploy it all the same: "+anywayCommand)
 				}

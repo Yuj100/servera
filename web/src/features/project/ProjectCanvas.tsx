@@ -407,6 +407,7 @@ function useArrange(projectId: string, environmentId: string, map: React.RefObje
     onSuccess: async ({ before }) => {
       await show()
       toast('Arranged', {
+        duration: 10_000,
         action: {
           label: 'Put Back',
           onClick: () => void Promise.all(Object.entries(before).map(([id, p]) => api.updateService(id, { canvasX: p.x, canvasY: p.y }))).then(show),

@@ -8,16 +8,6 @@ import type { ServiceContext } from './ServicePage'
 
 /** A service's variables, a place of its own. */
 export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
-  return (
-    <Page>
-      <h1 className="sr-only">Variables</h1>
-      <ServiceVariables ctx={ctx} />
-    </Page>
-  )
-}
-
-/** The list alone, for a page that holds more than it. */
-export function ServiceVariables({ ctx }: { ctx: ServiceContext }) {
   const { projectId, environment, node, markPending } = ctx
   const serviceId = node.service.id
   const q = useVariables(serviceId, environment.id)
@@ -63,16 +53,19 @@ export function ServiceVariables({ ctx }: { ctx: ServiceContext }) {
   )
 
   return (
-    <Variables
-      key={`${serviceId}.${environment.id}`}
-      scope={{ projectId, environmentId: environment.id, serviceId }}
-      list={list}
-      error={q.error}
-      onRetry={() => void q.refetch()}
-      deployed={deployed}
-      send={send}
-      settled={settled}
-      putBack={changes.data?.variablesRestorable ? putBack : undefined}
-    />
+    <Page>
+      <h1 className="sr-only">Variables</h1>
+      <Variables
+        key={`${serviceId}.${environment.id}`}
+        scope={{ projectId, environmentId: environment.id, serviceId }}
+        list={list}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        deployed={deployed}
+        send={send}
+        settled={settled}
+        putBack={changes.data?.variablesRestorable ? putBack : undefined}
+      />
+    </Page>
   )
 }

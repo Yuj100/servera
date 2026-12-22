@@ -100,7 +100,7 @@ export function ValueField({
       }
       if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
         e.preventDefault()
-        return take(matches[current].candidate)
+        return take(matches[current])
       }
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -203,7 +203,7 @@ export function ValueField({
           className="z-50 max-h-[min(282px,var(--radix-popover-content-available-height))] max-w-[calc(100vw-1rem)] min-w-[max(var(--radix-popover-trigger-width),min(320px,calc(100vw-1rem)))] origin-(--radix-popover-content-transform-origin) overflow-y-auto overscroll-contain rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150 data-[state=open]:animate-menu-in"
         >
           <ul role="listbox" id={list} aria-label="Variables to lead to">
-            {matches.map(({ candidate: c }, i) => (
+            {matches.map((c, i) => (
               <Option key={c.path} id={`${list}-${i}`} active={i === current} onHover={() => setActive(i)} onTake={() => take(c)}>
                 <ReferenceMark service={refs?.services.find((s) => s.id === (c.kind === 'service' ? c.serviceId : c.kind === 'shared' ? '' : selfId))} />
                 <span className="min-w-0 truncate font-mono text-caption">

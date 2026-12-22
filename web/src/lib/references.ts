@@ -152,13 +152,6 @@ export function insertReference(text: string, start: number, end: number, path: 
   return { text: text.slice(0, start) + ref + text.slice(end), caret: start + ref.length }
 }
 
-export interface Match {
-  candidate: Candidate
-  score: number
-  /** Indices in candidate.path the query matched, to show why it is there. */
-  hits: number[]
-}
-
 const boundary = (s: string, i: number) => i === 0 || s[i - 1] === '.' || s[i - 1] === '_' || (/[a-z]/.test(s[i - 1]) && /[A-Z]/.test(s[i]))
 
 /**
@@ -166,12 +159,12 @@ const boundary = (s: string, i: number) => i === 0 || s[i - 1] === '.' || s[i - 
  * at the start of a word (after ".", "_" or a case change) and runs of consecutive characters score
  * higher, so "pgs" ranks Postgres.* first and "dburl" finds DATABASE_URL. null when it does not match.
  */
-export function fuzzyMatch(query: string, path: string): { score: number; hits: number[] } | null {
-  if (!query) return { score: 0, hits: [] }
+function fuzzyMatch(query: string, path: string): number | null {
+  if (!query) return 0
   const q = query.toLowerCase()
   const p = path.toLowerCase()
   // Best of a greedy pass from every place the first character occurs.
-  let best: { score: number; hits: number[] } | null = null
+  let best: number | null = null
   for (let from = p.indexOf(q[0]); from >= 0; from = p.indexOf(q[0], from + 1)) {
     const hits: number[] = []
     let i = from
@@ -202,7 +195,7 @@ export function fuzzyMatch(query: string, path: string): { score: number; hits: 
     score -= hits[0] * 0.5 // earlier is better
     score -= (path.length - q.length) * 0.05 // shorter is better
     if (p.startsWith(q)) score += 20
-    if (!best || score > best.score) best = { score, hits }
+    if (best === null || score > best) best = score
   }
   return best
 }
@@ -234,21 +227,15 @@ export function suits(name: string, c: Candidate): number {
  * then by rank. A query that names a service ("pgs" for Postgres) matches all its variables alike; one
  * with a "." or one that names no service matches the whole path.
  */
-export function rankCandidates(query: string, candidates: Candidate[], name = ''): Match[] {
-  const out: Array<Match & { fit: number }> = []
+export function rankCandidates(query: string, candidates: Candidate[], name = ''): Candidate[] {
+  const out: Array<{ c: Candidate; score: number; fit: number }> = []
   for (const c of candidates) {
     const dot = c.path.length - c.key.length - 1
     const scoped = dot > 0 && !query.includes('.') ? fuzzyMatch(query, c.path.slice(0, dot)) : null
-    const m = scoped && query ? { score: scoped.score + 30, hits: scoped.hits } : fuzzyMatch(query, c.path)
-    if (m) out.push({ candidate: c, score: m.score, hits: m.hits, fit: suits(name, c) })
+    const score = scoped !== null && query ? scoped + 30 : fuzzyMatch(query, c.path)
+    if (score !== null) out.push({ c, score, fit: suits(name, c) })
   }
-  return out.sort(
-    (a, b) =>
-      b.score - a.score ||
-      b.fit - a.fit ||
-      a.candidate.rank - b.candidate.rank ||
-      a.candidate.path.localeCompare(b.candidate.path),
-  )
+  return out.sort((a, b) => b.score - a.score || b.fit - a.fit || a.c.rank - b.c.rank || a.c.path.localeCompare(b.c.path)).map(({ c }) => c)
 }
 
 /** How alike two names are, 0 to 1: the share of letter pairs they have in common. */

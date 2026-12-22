@@ -155,7 +155,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		for _, ref := range in.Projects {
 			found := false
 			for _, pr := range mine {
-				if pr.ID.String() == ref || strings.EqualFold(pr.Name, ref) || strings.EqualFold(pr.Slug, ref) {
+				if strings.EqualFold(pr.ID.String(), ref) || strings.EqualFold(pr.Name, ref) || strings.EqualFold(pr.Slug, ref) {
 					if !slices.Contains(projects, pr.ID) {
 						projects = append(projects, pr.ID)
 					}

@@ -95,7 +95,7 @@ function SilentPort({ ctx, port, ...needs }: { ctx: ServiceContext; port: number
   const it = useUsePort(ctx, { onlySave: pendingChanges(ctx.node).any })
   return (
     <Row {...needs}>
-      <Button size="sm" loading={it.isPending} onClick={() => it.use(port)}>
+      <Button size="sm" loading={it.isPending || !!ctx.node.next} onClick={() => it.use(port)}>
         Use Port {port}
       </Button>
     </Row>

@@ -19,7 +19,7 @@ const two = (n: number) => String(n).padStart(2, '0')
 export function restoredName(name: string, iso: string, now = Date.now()): string {
   const clock = clockTime(iso, { seconds: false })
   // One restored from a restored one is of the same database.
-  const of = name.replace(/^(\d{1,2} [A-Z][a-z]{2} )?\d{2}:\d{2} (UTC )?/, '')
+  const of = name.replace(/^(\d{1,2} [A-Z][a-z]{2,3} )?\d{2}:\d{2} (UTC )?/, '')
   return `${dayOf(Date.parse(iso)) === dayOf(now) ? '' : `${shortDate(iso)} `}${clock} ${of}`
 }
 

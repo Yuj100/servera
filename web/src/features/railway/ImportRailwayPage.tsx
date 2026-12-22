@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { ChevronLeft, Ellipsis } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { CheckRow } from '@/components/CheckRow'
 import { Page } from '@/components/Page'
 import { EmptyRow, Group, Groups, Row } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { Input, Switch } from '@/components/ui/Input'
+import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { arrive, staying } from '@/features/add/arrive'
 import { OnlyLooking } from '@/features/add/OnlyLooking'
@@ -77,9 +79,10 @@ export function ImportRailwayPage() {
   }, [lost, navigate])
 
   const back = () => router.history.back()
+  const toAdd = () => void navigate({ to: '/new' })
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || overlayOpen()) return
-    if (at === 'token') return void (!token && navigate({ to: '/new' }))
+    if (at === 'token') return void (!token && toAdd())
     if (!isTypingTarget(e.target)) back()
   })
   useEffect(() => {
@@ -100,7 +103,7 @@ export function ImportRailwayPage() {
   }
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
   return (
-    <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow>
+    <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow onBack={toAdd}>
       <form
         className="flex flex-col gap-6"
         onSubmit={(e) => {
@@ -140,7 +143,7 @@ function Question({
   line?: string
   /** A field, not a list. */
   narrow?: boolean
-  onBack?: () => void
+  onBack: () => void
   action?: ReactNode
   children?: ReactNode
   foot?: ReactNode
@@ -155,11 +158,7 @@ function Question({
       <div className="h-full overflow-y-auto overscroll-contain">
         <div className="mx-auto w-full max-w-[600px] px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]">
           <header className="relative flex min-h-9 items-center justify-center px-10">
-            {onBack && (
-              <IconButton label="Back" tooltip={false} onClick={onBack} className="absolute left-0 -ml-2">
-                <ChevronLeft className="size-5" />
-              </IconButton>
-            )}
+            <BackArrow onBack={onBack} className="absolute left-0 -ml-2" />
             <h1 ref={heading} tabIndex={-1} className="min-w-0 text-center text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
               {title}
             </h1>
@@ -183,18 +182,13 @@ function Projects({ projects, onBack, onChoose }: { projects: RailwayProject[]; 
   return (
     <Question title="Choose a Project" onBack={onBack}>
       {all.length > LONG && (
-        <Input
-          type="text"
-          inputMode="search"
+        <SearchField
+          label="Search projects"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && shown.length === 1) onChoose(shown[0])
-            if (e.key === 'Escape' && !query) onBack()
           }}
-          aria-label="Search projects"
-          placeholder="Search"
-          autoComplete="off"
           className="mb-3"
         />
       )}
@@ -294,7 +288,7 @@ function Review({
       }
     >
       {plan.isError ? (
-        <PageError title="The project could not be read" message={errorMessage(plan.error)} onRetry={() => void plan.refetch()} />
+        <PageError title="The project could not be read" error={plan.error} onRetry={() => void plan.refetch()} />
       ) : (
         <div inert={run.isPending}>
           <Groups>

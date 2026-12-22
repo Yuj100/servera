@@ -288,7 +288,7 @@ function RemoveDialog({
         : `No other server can take ${one ? 'it' : 'them'} now.`
     return (
       <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent title={`${n.name} is still in use`} description={`${holds} ${one ? 'is' : 'are'} on it. ${first}`}>
+        <DialogContent title={`${n.name} Is Still in Use`} description={`${holds} ${one ? 'is' : 'are'} on it. ${first}`}>
           <DialogFooter>
             <Button onClick={close}>{movable ? 'Cancel' : 'Close'}</Button>
             {movable && (

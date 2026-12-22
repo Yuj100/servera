@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
+import { RenameIcon } from '@/components/ui/acts'
 import { useState } from 'react'
-import { ActionRow, Group, Groups, Row } from '@/components/Pane'
+import { ActionRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
@@ -56,7 +57,7 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
                 admin &&
                 !last(e) && (
                   <>
-                    <MenuItem icon={<Pencil />} onSelect={() => renaming.show(e)}>
+                    <MenuItem icon={<RenameIcon />} onSelect={() => renaming.show(e)}>
                       Rename…
                     </MenuItem>
                     <MenuItem danger icon={<Trash2 />} onSelect={() => deleting.show(e)}>
@@ -68,13 +69,13 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
             >
               {admin && last(e) && (
                 <IconButton label="Rename" size="sm" className="-mr-2" onClick={() => renaming.show(e)}>
-                  <Pencil className="size-4" />
+                  <RenameIcon className="size-4" />
                 </IconButton>
               )}
             </Row>
           </div>
         ))}
-        {shown.length < rows.length && <ActionRow onPress={() => setAll(true)}>Show {rows.length - shown.length} More</ActionRow>}
+        <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />
         {admin && (
           <ActionRow icon={<Plus />} onPress={creating.show}>
             New Environment

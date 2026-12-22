@@ -19,7 +19,7 @@ import { useLook } from './look'
 import { fieldsIn, narrowed, valuesIn, type Vocabulary, wordsIn } from './query'
 import { backMs, isBack, readSpan, spanName } from './range'
 import { RangeButton } from './RangeButton'
-import { SearchField } from './SearchField'
+import { LineSearch } from './LineSearch'
 import { More, Toolbar } from './Toolbar'
 
 /** Where someone is in the lines, as the address says it: a search, its span, the open line. */
@@ -153,7 +153,7 @@ export function LogStream({
     <div className="relative flex h-full flex-col">
       <Toolbar
         lead={lead}
-        search={<SearchField value={q} onSearch={(next) => go({ q: next || undefined })} placeholder="Search" vocabulary={vocabulary} busy={busy} />}
+        search={<LineSearch value={q} onSearch={(next) => go({ q: next || undefined })} vocabulary={vocabulary} busy={busy} />}
       >
         <RangeButton span={{ from, until }} chosen={!!chosen} onChange={(s) => go({ from: s?.from, until: s?.until, log: undefined })} />
         <More>
@@ -283,5 +283,5 @@ export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: (
   if (onClear && isApiError(error) && error.status >= 400 && error.status < 500) {
     return <EmptyState className="flex-1 pb-48" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
   }
-  return <PageError className="flex-1 pb-48" message={errorMessage(error)} onRetry={onRetry} />
+  return <PageError className="flex-1 pb-(--foot)" error={error} onRetry={onRetry} />
 }

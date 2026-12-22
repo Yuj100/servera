@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Unread } from '@/components/Unread'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Switch } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { keys, useTCPProxies } from '@/lib/queries'
 import type { TCPProxy } from '@/lib/types'
-import { AddressRow, FailedRow, SettingRow } from './fields'
+import { AddressRow, SettingRow } from './fields'
 import { useSettings } from './useSettings'
 
 /** Whether a database is reached from outside: a port of its own on the internet, and what it asks of clients. */
@@ -47,7 +48,7 @@ export function PublicAccess() {
   const proxy = proxies.data?.[0]
   const on = open.isPending || !!proxy
   const required = tls.isPending ? tls.variables.on : proxy?.requireTls
-  if (proxies.isError) return <FailedRow title="Public access" query={proxies} />
+  if (proxies.isError) return <Unread title="Public access" error={proxies.error} onRetry={proxies.refetch} />
   return (
     <>
       <SettingRow
@@ -86,7 +87,7 @@ export function PublicAccess() {
       <ConfirmDialog
         open={closing}
         onOpenChange={setClosing}
-        title={`Close ${service.name} to the internet?`}
+        title={`Close ${service.name} to the Internet?`}
         description="Clients outside Servera lose access. Services that use the public address keep it until they are deployed again."
         confirmLabel="Close"
         danger

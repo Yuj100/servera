@@ -1,7 +1,6 @@
 import { ChevronDown, Ellipsis, Minus, Plus } from 'lucide-react'
 import { Children, useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type HTMLInputTypeAttribute, type KeyboardEvent, type ReactNode } from 'react'
 import { Dot, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { FieldButton } from '@/components/ui/FieldButton'
@@ -114,19 +113,6 @@ export function SettingRow({
         </p>
       )}
     </Anchor>
-  )
-}
-
-/** What a pane could not read, why, and a way to ask again. */
-export function FailedRow({ title, query }: { title: string; query: { error: Error | null; refetch: () => unknown } }) {
-  return (
-    <div role="alert">
-      <Row title={title} note={errorMessage(query.error)} tone="danger">
-        <Button size="sm" onClick={() => void query.refetch()}>
-          Try Again
-        </Button>
-      </Row>
-    </div>
   )
 }
 
@@ -441,7 +427,7 @@ export function NumberRow({
 }
 
 /** A setting that is on or off. */
-export function SwitchRow({ path, title, hint, locked, note, tone }: { path: SwitchPath; title?: string; hint?: string; locked?: boolean; note?: ReactNode; tone?: 'warning' }) {
+export function SwitchRow({ path, title, hint }: { path: SwitchPath; title?: string; hint?: string }) {
   const { config, canEdit } = useSettings()
   const save = useSave()
   const name = title ?? settingLabel(path)
@@ -453,11 +439,9 @@ export function SwitchRow({ path, title, hint, locked, note, tone }: { path: Swi
       hint={hint}
       waiting={useWaiting([path])}
       problem={save.error ? errorMessage(save.error) : undefined}
-      note={note}
-      tone={tone}
-      value={!canEdit || locked ? (on ? 'On' : 'Off') : undefined}
+      value={canEdit ? undefined : on ? 'On' : 'Off'}
     >
-      {canEdit && !locked && <Switch label={name} checked={on} onChange={(next) => save.mutate((c) => withValue(c, path, next as never))} />}
+      {canEdit && <Switch label={name} checked={on} onChange={(next) => save.mutate((c) => withValue(c, path, next as never))} />}
     </SettingRow>
   )
 }
@@ -479,7 +463,6 @@ export function ChoiceRow<T extends string>({
   options,
   placeholder,
   onPick,
-  locked,
   ...row
 }: Omit<ComponentProps<typeof SettingRow>, 'title' | 'value' | 'children' | 'wide' | 'htmlFor'> & {
   title: string
@@ -490,13 +473,12 @@ export function ChoiceRow<T extends string>({
   /** Stands for a value that is none of the options. */
   placeholder?: string
   onPick: (v: T) => void
-  locked?: boolean
 }) {
   const { canEdit } = useSettings()
   const field = useId()
   const now = options.find((o) => o.value === value)
   const says = shown || now?.label || placeholder
-  if (!canEdit || locked) return <SettingRow title={title} value={says} {...row} />
+  if (!canEdit) return <SettingRow title={title} value={says} {...row} />
   return (
     <SettingRow title={title} htmlFor={field} wide {...row}>
       <Column>

@@ -1,4 +1,5 @@
 import { errorMessage, isApiError } from '@/lib/api'
+import { isAway } from '@/lib/away'
 import type { ComposePlan } from '@/lib/types'
 import { Lines, steps, type Spot } from './lines'
 
@@ -9,9 +10,6 @@ export interface Problem {
   /** Variables without which the file cannot be read. */
   needs?: string[]
 }
-
-/** Nobody answered, or only what stands in front of Servera did. */
-export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
 
 /** The project the file goes into was deleted meanwhile. */
 export const isGone = (err: unknown) => isApiError(err) && err.status === 404

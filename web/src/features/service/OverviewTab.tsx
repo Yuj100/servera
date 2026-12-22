@@ -4,7 +4,7 @@ import { ArrowRight, Ellipsis } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, Group, Groups, Row } from '@/components/Pane'
+import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { IconButton } from '@/components/ui/IconButton'
@@ -95,7 +95,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
           <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         </span>
         <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.label}
+          <span role="status">{word.label}</span>
           {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>
@@ -219,7 +219,7 @@ function Reach({ ctx }: { ctx: ServiceContext }) {
           </Row>
         )
       })}
-      {ordered.length > 3 && !all && <ActionRow onPress={() => setAll(true)}>Show {ordered.length - 3} More</ActionRow>}
+      <ShowMore left={all ? 0 : ordered.length - 3} onPress={() => setAll(true)} />
       {(proxies.data ?? []).map((p) => (
         <Row
           key={p.id}

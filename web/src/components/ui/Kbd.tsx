@@ -1,15 +1,7 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/cn'
 
-export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd
-      className={cn(
-        'inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-surface-2 px-1 font-sans text-micro text-fg-muted',
-        className,
-      )}
-    >
-      {children}
-    </kbd>
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-surface-2 px-1 font-sans text-micro text-fg-muted">{children}</kbd>
   )
 }

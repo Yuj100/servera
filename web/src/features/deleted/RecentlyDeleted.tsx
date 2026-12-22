@@ -6,10 +6,10 @@ import { ServiceIcon } from '@/components/ServiceIcon'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
 import { bytes, relativeTime, shortDate } from '@/lib/format'
 import { DOUBLE_CLICK } from '@/lib/motion'
@@ -63,7 +63,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       <DialogRoot open={open && !asking} onOpenChange={onOpenChange}>
         <DialogContent title="Recently Deleted" size="lg">
           {list.isError ? (
-            <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
+            <PageError title="What was deleted could not be read" error={list.error} onRetry={list.refetch} className="py-8" />
           ) : items.length === 0 ? (
             <p className="text-body text-fg-muted">{list.isSuccess && 'Nothing to put back'}</p>
           ) : (
@@ -95,7 +95,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Delete ${ending?.name} for good?`}
+        title={`Delete ${ending?.name} for Good?`}
         description="Its data is removed now and cannot be brought back. Backups stay."
         confirmLabel="Delete for Good"
         confirmText={ending?.name}

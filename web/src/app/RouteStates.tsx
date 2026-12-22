@@ -3,8 +3,9 @@ import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
-import { isAway, isOffline, OFFLINE, fullSentence } from '@/features/auth/words'
+import { OFFLINE, fullSentence } from '@/features/auth/words'
 import { api, errorMessage, isApiError } from '@/lib/api'
+import { isAway, isOffline } from '@/lib/away'
 import { giveFocusBack } from '@/lib/focus'
 
 export function NotFound() {

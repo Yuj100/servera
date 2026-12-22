@@ -73,13 +73,13 @@ function SignInRows() {
       {password && (
         <>
           <Row title="Password" value={changed ? <Done>Changed</Done> : undefined} onPress={() => asking.show('password')} />
-          <Row title="Two-Step Sign-In">
-            <Switch label="Two-Step Sign-In" checked={user.twoStep} onChange={(on) => asking.show(on ? 'on' : 'off')} />
+          <Row title="Two-step sign-in">
+            <Switch label="Two-step sign-in" checked={user.twoStep} onChange={(on) => asking.show(on ? 'on' : 'off')} />
           </Row>
         </>
       )}
       {password && user.twoStep && (
-        <Row title="Recovery Codes" value={few ? <span className="text-warning">{left === 0 ? 'None left' : `${left} left`}</span> : undefined} onPress={() => asking.show('codes')} />
+        <Row title="Recovery codes" value={few ? <span className="text-warning">{left === 0 ? 'None left' : `${left} left`}</span> : undefined} onPress={() => asking.show('codes')} />
       )}
       {providers.map((p) => (
         <Row key={p.id} title={`Sign In with ${p.name}`} value={p.connected ? 'Connected' : undefined}>

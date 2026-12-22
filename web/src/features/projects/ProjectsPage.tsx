@@ -8,7 +8,6 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { FirstApp } from '@/features/add/FirstApp'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
 import { ProjectMap } from '@/features/project/ProjectMap'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useToggleFavorite } from '@/lib/favorites'
 import { pressedKey } from '@/lib/focus'
@@ -43,7 +42,7 @@ export function ProjectsPage() {
     <Page width="wide">
       <h1 className="sr-only">Projects</h1>
       {failure ? (
-        <PageError className="min-h-[60vh]" message={errorMessage(failure)} onRetry={() => projects.refetch()} />
+        <PageError className="min-h-[60dvh]" title="The projects could not be read" error={failure} onRetry={projects.refetch} />
       ) : !known ? (
         <div className={cn(grid(before), 'animate-appear')} role="status" aria-label="Loading projects">
           {Array.from({ length: before }, (_, i) => (

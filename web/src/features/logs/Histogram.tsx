@@ -15,7 +15,7 @@ export interface Bar {
  * How much was written over the span, and how much of it failed: a low map of the lines under it.
  * Pressing a bar goes into its step, dragging over some goes into theirs.
  */
-export function Histogram({ bars, what, onPick, className }: { bars: Bar[] | undefined; what: string; onPick: (span: Required<Span>) => void; className?: string }) {
+export function Histogram({ bars, what, onPick }: { bars: Bar[] | undefined; what: string; onPick: (span: Required<Span>) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [at, setAt] = useState<number | null>(null)
@@ -56,7 +56,7 @@ export function Histogram({ bars, what, onPick, className }: { bars: Bar[] | und
   const all = (bars ?? []).reduce((s, x) => ({ total: s.total + x.total, errors: s.errors + x.errors }), { total: 0, errors: 0 })
 
   return (
-    <div className={cn('relative select-none', className)}>
+    <div className="relative select-none">
       <div
         ref={box}
         role="img"

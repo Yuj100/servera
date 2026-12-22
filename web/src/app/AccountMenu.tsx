@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { BookOpen, Building2, Keyboard, LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
+import { Initials } from '@/components/Pane'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { MenuCheck, MenuLink } from '@/components/ui/MenuLink'
 import { segment, segmentRow, Thumb } from '@/components/ui/Tabs'
@@ -23,20 +24,10 @@ export function AccountMenu({ projectId }: { projectId?: string }) {
   const navigate = useNavigate()
   const signOut = useSignOut()
   const name = user?.name || user?.email || 'Account'
-  const initials = name
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase())
-    .join('')
   return (
     <MenuRoot>
       <MenuTrigger aria-label="Account" title={name} className="flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
-        {user?.avatar ? (
-          <img src={user.avatar} alt="" draggable={false} className="size-7 rounded-full bg-surface-3 object-cover" />
-        ) : (
-          <span className="flex size-7 items-center justify-center rounded-full bg-fg text-micro font-semibold text-bg">{initials}</span>
-        )}
+        <Initials name={name} src={user?.avatar} className="size-7 bg-fg! text-micro! text-bg!" />
       </MenuTrigger>
       <MenuContent className="w-60">
         <MenuLink icon={<UserRound />} href="/settings/you">

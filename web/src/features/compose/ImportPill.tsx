@@ -52,7 +52,7 @@ export function ImportPill({
           </Button>
         </PopoverTrigger>
         {/* As far from the pill as others are from their button. */}
-        <PopoverContent side="top" align="center" focusPanel className="mb-1.5 w-auto max-w-80 px-5 py-4">
+        <PopoverContent side="top" align="center" focusPanel label="Why it was not imported" className="mb-1.5 w-auto max-w-80 px-5 py-4">
           <p role="alert" className="text-body text-danger wrap-anywhere">
             {said}
           </p>

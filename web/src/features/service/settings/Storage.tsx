@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { HardDrive } from 'lucide-react'
+import { HardDrive, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { EmptyRow, Group } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, EmptyRow, Group } from '@/components/Pane'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { api } from '@/lib/api'
 import { bytes } from '@/lib/format'
@@ -33,17 +32,14 @@ export function Storage() {
         />
       ))}
       {volumes.length === 0 && (
-        <EmptyRow
-          action={
-            canEdit && (
-              <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-                Add Volume
-              </Button>
-            )
-          }
-        >
-          Files it writes are lost with each deployment
-        </EmptyRow>
+        <>
+          <EmptyRow>Files it writes are lost with each deployment</EmptyRow>
+          {canEdit && (
+            <ActionRow icon={<Plus />} onPress={() => setAdding(true)}>
+              Add Volume
+            </ActionRow>
+          )}
+        </>
       )}
       <DialogRoot open={adding} onOpenChange={setAdding}>
         <DialogContent

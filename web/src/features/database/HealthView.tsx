@@ -60,7 +60,7 @@ export function HealthView({
           </Groups>
         </Page>
       ) : health.isError ? (
-        <PageError className="h-full" title="The health could not be read" message={refusal(health.error)} onRetry={() => void health.refetch()} />
+        <PageError className="h-full" title="The health could not be read" error={health.error} message={refusal(health.error)} onRetry={() => void health.refetch()} />
       ) : (
         <Page>
           <Groups>

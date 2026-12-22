@@ -5,6 +5,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
+import { SearchField } from '@/components/ui/SearchField'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
 
@@ -42,33 +43,32 @@ export function FindBar({ view, readOnly }: { view: EditorView; readOnly: boolea
 
   return (
     <div role="search" aria-label="This file" className="flex flex-wrap items-center gap-2 pr-5 pb-3 pl-5 font-sans sm:pl-[calc(var(--code-margin)+26px)]">
-      <div className="relative min-w-0 flex-1 basis-60 sm:max-w-96">
-        <Input
-          autoFocus
-          aria-label="Search"
-          value={query.search}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => change({ search: e.target.value })}
-          onKeyDown={onKeyDown((e) => void (e.shiftKey ? findPrevious : findNext)(view))}
-          spellCheck={false}
-          className="pr-40"
-          placeholder="Search"
-        />
-        <span className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
-          {query.search && (
-            <span className="mr-1.5 text-caption text-fg-muted tabular-nums">{!query.valid || count === 0 ? 'None' : at ? `${at} of ${count > MANY ? `${MANY}+` : count}` : count > MANY ? `${MANY}+` : count}</span>
-          )}
-          <Option label="Match Case" on={query.caseSensitive} onPress={() => change({ caseSensitive: !query.caseSensitive })}>
-            <CaseSensitive />
-          </Option>
-          <Option label="Whole Words" on={query.wholeWord} onPress={() => change({ wholeWord: !query.wholeWord })}>
-            <WholeWord />
-          </Option>
-          <Option label="Regular Expression" on={query.regexp} onPress={() => change({ regexp: !query.regexp })}>
-            <Regex />
-          </Option>
-        </span>
-      </div>
+      <SearchField
+        autoFocus
+        label="Search this file"
+        value={query.search}
+        onFocus={(e) => e.target.select()}
+        onChange={(search) => change({ search })}
+        onKeyDown={onKeyDown((e) => void (e.shiftKey ? findPrevious : findNext)(view))}
+        style={{ paddingRight: 160 }}
+        className="flex-1 basis-60 sm:max-w-96"
+        end={
+          <span className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+            {query.search && (
+              <span className="mr-1.5 text-caption text-fg-muted tabular-nums">{!query.valid || count === 0 ? 'None' : at ? `${at} of ${count > MANY ? `${MANY}+` : count}` : count > MANY ? `${MANY}+` : count}</span>
+            )}
+            <Option label="Match Case" on={query.caseSensitive} onPress={() => change({ caseSensitive: !query.caseSensitive })}>
+              <CaseSensitive />
+            </Option>
+            <Option label="Whole Words" on={query.wholeWord} onPress={() => change({ wholeWord: !query.wholeWord })}>
+              <WholeWord />
+            </Option>
+            <Option label="Regular Expression" on={query.regexp} onPress={() => change({ regexp: !query.regexp })}>
+              <Regex />
+            </Option>
+          </span>
+        }
+      />
       <span className="flex">
         <IconButton label="Previous" disabled={count === 0} onClick={() => findPrevious(view)}>
           <ArrowUp className="size-4" />

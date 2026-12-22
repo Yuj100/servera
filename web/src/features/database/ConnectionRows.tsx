@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Eye, EyeOff, Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fact, Facts } from '@/components/Fact'
 import { Row } from '@/components/Pane'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
@@ -57,65 +58,49 @@ function Ways({ ctx }: { ctx: ServiceContext }) {
   return (
     <div className="flex flex-col gap-3">
       {ways.length > 1 && <Segmented label="From" className="self-start" value={way.id} onChange={setPicked} options={ways.map((w) => ({ value: w.id, label: NAMES[w.id] }))} />}
-      <dl className="divide-y divide-border">
-        {way.url && <Fact name="URL" text={way.url} shown={around && !shown ? `${around[0]}${SHORT}${around[1]}` : way.url} />}
-        {way.reference && <Fact name="Reference" text={way.reference} />}
-        <Fact name="Host" text={way.host} />
-        <Fact name="Port" text={way.port} />
-        <Fact name="User" text={way.user} />
+      <Facts>
+        {way.url && <Value name="URL" text={way.url} shown={around && !shown ? `${around[0]}${SHORT}${around[1]}` : way.url} />}
+        {way.reference && <Value name="Reference" text={way.reference} />}
+        <Value name="Host" text={way.host} />
+        <Value name="Port" text={way.port} />
+        <Value name="User" text={way.user} />
         {way.password ? (
-          <Fact name="Password" text={way.password} shown={shown ? way.password : HIDDEN}>
+          <Value name="Password" text={way.password} shown={shown ? way.password : HIDDEN}>
             <IconButton size="sm" label={shown ? 'Hide' : 'Show'} aria-pressed={shown} onClick={() => setShown(!shown)}>
               {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </IconButton>
-          </Fact>
+          </Value>
         ) : (
-          <Line name="Password">Sealed</Line>
+          <Fact name="Password" short>
+            <span className="text-fg-muted">Sealed</span>
+          </Fact>
         )}
-        {way.database && <Fact name="Database" text={way.database} />}
+        {way.database && <Value name="Database" text={way.database} />}
         {!service.standbyOf && !ways.some((w) => w.id === 'public') && (
           <Link
             to="."
             search={(prev) => ({ ...prev, tab: 'settings', section: 'networking', target: 'public' })}
-            className="block transition-colors hover:text-fg focus-visible:-outline-offset-2 [&_dd]:text-inherit"
+            className="block transition-colors hover:text-fg focus-visible:-outline-offset-2"
           >
-            <Line name="Public" end={<ChevronRight className="mr-2 size-4 self-center text-fg-subtle" aria-hidden />}>
-              Off
-            </Line>
+            <Fact name="Public" short end={<ChevronRight className="mr-2 size-4 self-center text-fg-subtle" aria-hidden />}>
+              <span className="text-fg-muted">Off</span>
+            </Fact>
           </Link>
         )}
-      </dl>
+      </Facts>
     </div>
   )
 }
 
 /** One thing a client asks for, and its copy. */
-function Fact({ name, text, shown = text, children }: { name: string; text: string; shown?: string; children?: ReactNode }) {
+function Value({ name, text, shown = text, children }: { name: string; text: string; shown?: string; children?: ReactNode }) {
   return (
-    <Line
-      name={name}
-      end={
-        <>
-          {children}
-          <CopyButton value={text} label={`Copy ${name}`} />
-        </>
-      }
-    >
-      <span className="font-mono text-caption wrap-anywhere text-fg">
+    <Fact name={name} short copy={text} end={children}>
+      <span className="font-mono text-caption">
         {/* Where the line is too short, an address breaks before its host and its port, a reference before its name. */}
         <Joints text={shown} at={shown.startsWith('${') ? /(?=\.[^.]*$)/ : /(?<=@)|(?=:\d+\/)/} />
       </span>
-    </Line>
-  )
-}
-
-function Line({ name, end, children }: { name: string; end?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-h-11 items-center gap-3 py-1 max-sm:gap-2">
-      <dt className="w-20 shrink-0 text-body text-fg-muted max-sm:w-18">{name}</dt>
-      <dd className="min-w-0 flex-1 text-body text-fg-muted">{children}</dd>
-      {end && <span className="-mr-1 flex shrink-0">{end}</span>}
-    </div>
+    </Fact>
   )
 }
 

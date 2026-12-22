@@ -4,7 +4,6 @@ import { NotYours } from '@/components/NotYours'
 import { Page } from '@/components/Page'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
-import { errorMessage } from '@/lib/api'
 import { useIsAdmin } from '@/lib/queries'
 import { useFailure } from '@/lib/useFailure'
 import { AddServerDialog } from './AddServerDialog'
@@ -22,7 +21,7 @@ export function NodePage() {
   const adding = useAddServer()
   const told = useTold()
   if (!isAdmin) return <NotYours who="administrators" />
-  if (failure) return <PageError className="h-full" message={errorMessage(failure)} onRetry={() => void servers.refetch()} />
+  if (failure) return <PageError className="h-full" error={failure} onRetry={() => void servers.refetch()} />
   if (!servers.list || !told.ready) return <ServerShape />
   const node = servers.list.find((n) => n.id === serverId)
   return (

@@ -1,10 +1,10 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ActionRow, BackHeader, EmptyRow, Group, Groups } from '@/components/Pane'
+import { BackHeader, EmptyRow, Group, Groups, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { AUDIT_KINDS, auditActor, auditAlone, auditSentence } from '@/lib/auditLog'
 import { cn } from '@/lib/cn'
 import { useDialog } from '@/lib/dialog'
@@ -15,7 +15,7 @@ import { useFailure } from '@/lib/useFailure'
 import { ActorMark } from './activity/ActorMark'
 import { EntryDialog } from './activity/EntryDialog'
 import { LogFilter } from './activity/LogFilter'
-import { Unread } from './Unread'
+import { Unread } from '@/components/Unread'
 
 const EVERYTHING = { who: '', kind: '' }
 
@@ -52,7 +52,7 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
         action={(days.length > 0 || !all) && <LogFilter people={log.data?.pages[0].actors ?? []} kinds={kinds} value={narrowed} onChange={setNarrowed} />}
       />
       {failure ? (
-        <PageError message={errorMessage(failure)} onRetry={log.refetch} />
+        <PageError error={failure} onRetry={log.refetch} />
       ) : !log.data ? (
         <>
           {/* Where the first day will stand. */}
@@ -84,12 +84,10 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
               ))}
               {i === days.length - 1 &&
                 (log.isFetchNextPageError ? (
-                  <Unread title="Older entries" error={log.error} busy={log.isFetchingNextPage} onRetry={log.fetchNextPage} />
+                  <Unread title="Older entries" error={log.error} onRetry={log.fetchNextPage} />
                 ) : (
                   log.hasNextPage && (
-                    <ActionRow icon={several && <span className="w-8" />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
-                      Show Older
-                    </ActionRow>
+                    <ShowMore older busy={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()} />
                   )
                 ))}
             </Group>

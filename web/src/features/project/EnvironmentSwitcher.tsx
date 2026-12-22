@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select } from '@/components/ui/Input'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { Environment } from '@/lib/types'
+import { Problems } from './Problems'
 
 export function NewEnvironmentDialog({
   open,
@@ -47,6 +48,7 @@ function NewEnvironmentForm({
   const qc = useQueryClient()
   const create = useMutation({
     mutationFn: () => api.createEnvironment(projectId, { name: name.trim(), from: from || undefined }),
+    meta: { silent: true },
     onSuccess: (env) => {
       void qc.invalidateQueries({ queryKey: keys.project(projectId) })
       onDone()
@@ -78,6 +80,7 @@ function NewEnvironmentForm({
           ))}
         </Select>
       </Field>
+      {create.isError && <Problems says={[errorMessage(create.error)]} />}
       <DialogFooter>
         <Button variant="ghost" onClick={onDone}>
           Cancel

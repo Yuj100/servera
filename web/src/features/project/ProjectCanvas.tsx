@@ -9,7 +9,7 @@ import { keys, useUpdateService } from '@/lib/queries'
 import type { CanvasService, Connection } from '@/lib/types'
 import { useCanDeploy } from '@/lib/workspace'
 import { ConnectionEdge, type ConnectionEdgeType } from './ConnectionEdge'
-import { GRID, layoutPositions, NODE_WIDTH, restingPlace, type Point } from './canvasLayout'
+import { CARD_WITH_VOLUME, GRID, layoutPositions, NODE_WIDTH, restingPlace, type Point } from './canvasLayout'
 import { MapContext } from './mapContext'
 import { cardTowards, isArrow, readingOrder } from './mapKeys'
 import { Distance, RefitOnResize, Zoom } from './MapControls'
@@ -341,7 +341,7 @@ function room(at: Point, flow: ReactFlowInstance<ServiceNodeType, ConnectionEdge
     left: left - 16,
     right: map.clientWidth - 16 - (left + NODE_WIDTH * zoom),
     top: top - 72,
-    bottom: map.clientHeight - 84 - (top + 113 * zoom),
+    bottom: map.clientHeight - 84 - (top + CARD_WITH_VOLUME * zoom),
   }
 }
 

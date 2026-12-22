@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
 import { api, errorMessage, finalBackupFailure } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
@@ -73,11 +74,7 @@ export function DeleteServiceDialog({
       confirmText={back.confirmText}
       onConfirm={() => del.mutate({ s: service, skipFinalBackup: false })}
     >
-      {failed && (
-        <p className="text-caption text-danger" role="alert">
-          {failed.says}
-        </p>
-      )}
+      {failed && <ErrorState message={failed.says} />}
     </ConfirmDialog>
   )
 }

@@ -33,6 +33,10 @@ export function ProjectPage() {
   const env =
     environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
   const canvas = useCanvas(projectId, env?.id)
+  // It is asked for every few seconds, and asking forgets what went wrong: that stays until it answers.
+  const [failed, setFailed] = useState<{ env?: string; error: Error }>()
+  if (canvas.error && canvas.error !== failed?.error) setFailed({ env: env?.id, error: canvas.error })
+  const problem = !canvas.data && failed?.env === env?.id ? failed?.error : undefined
   const services = useMemo(() => canvas.data?.services ?? [], [canvas.data])
   const selected = services.find((s) => s.service.id === search.service)
   const volumeOwner = search.volume ? services.find((s) => s.volumes.some((v) => v.id === search.volume)) : undefined
@@ -84,8 +88,8 @@ export function ProjectPage() {
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />
           </div>
         )}
-        {canvas.isError && !canvas.data ? (
-          <PageError className="h-full" message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
+        {problem ? (
+          <PageError className="h-full" message={errorMessage(problem)} onRetry={() => canvas.refetch()} />
         ) : !canvas.data || !env ? (
           <MarkLoader label="Loading canvas" />
         ) : (

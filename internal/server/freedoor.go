@@ -276,35 +276,22 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 		}
 	}
 
-	project := at + "/pages/projects/" + free.Project
-	// Past the day's requests it says so, not "not found". Cloudflare takes fail_open for both or not at all.
-	config := map[string]any{"deployment_configs": map[string]any{
-		"preview": map[string]any{"compatibility_date": workersDate, "fail_open": false},
-		"production": map[string]any{"compatibility_date": workersDate, "fail_open": false,
-			"services": map[string]any{"DOOR": map[string]string{"service": name, "environment": "production"}}}}}
-	var p cfPagesProject
-	if missing, err = c.gone(ctx, project); err != nil {
-		return err
-	} else if missing {
-		config["name"], config["production_branch"] = free.Project, "main"
-		if err := c.do(ctx, http.MethodPost, at+"/pages/projects", config, &p); err != nil {
+	// Cloudflare forgets a project slowly: one of the same name, made soon after, may not be found by the
+	// next call. That passes in seconds.
+	for wait := time.Second; ; wait += time.Second {
+		free.Subdomain, err = c.ensureDoorProject(ctx, at, free.Project, name, stale)
+		var e cfAPIError
+		if err == nil {
+			break
+		}
+		if !errors.As(err, &e) || e.status != http.StatusNotFound || wait > 8*time.Second {
 			return err
 		}
-	} else if stale {
-		if err := c.do(ctx, http.MethodPatch, project, config, &p); err != nil {
+		stale = true // it may be there without what the last calls were to give it
+		select {
+		case <-ctx.Done():
 			return err
-		}
-	} else if err := c.do(ctx, http.MethodGet, project, nil, &p); err != nil {
-		return err
-	}
-	if p.Subdomain == "" {
-		return cfAPIError{msg: "the Pages project has no address"}
-	}
-	free.Subdomain = p.Subdomain
-	if missing || stale {
-		if err := c.form(ctx, http.MethodPost, project+"/deployments", []formPart{{name: "manifest", body: "{}"}, {name: "branch", body: "main"},
-			{name: "_worker.js", file: "_worker.js", kind: "application/javascript", body: freeDoorPages}}); err != nil {
-			return err
+		case <-time.After(wait):
 		}
 	}
 	free.Code = code
@@ -315,6 +302,43 @@ func (s *Server) ensureFreeDoor(ctx context.Context, c *cfClient, st *tunnelStat
 	s.tunnel.free.looked = time.Now()
 	s.tunnel.mu.Unlock()
 	return nil
+}
+
+// ensureDoorProject finds or creates the Pages project that hands everything to the Worker, and says where
+// it is. stale: what stands is given its settings and its code again.
+func (c *cfClient) ensureDoorProject(ctx context.Context, at, named, worker string, stale bool) (string, error) {
+	project := at + "/pages/projects/" + named
+	// Past the day's requests it says so, not "not found". Cloudflare takes fail_open for both or not at all.
+	config := map[string]any{"deployment_configs": map[string]any{
+		"preview": map[string]any{"compatibility_date": workersDate, "fail_open": false},
+		"production": map[string]any{"compatibility_date": workersDate, "fail_open": false,
+			"services": map[string]any{"DOOR": map[string]string{"service": worker, "environment": "production"}}}}}
+	var p cfPagesProject
+	missing, err := c.gone(ctx, project)
+	if err != nil {
+		return "", err
+	} else if missing {
+		config["name"], config["production_branch"] = named, "main"
+		if err := c.do(ctx, http.MethodPost, at+"/pages/projects", config, &p); err != nil {
+			return "", err
+		}
+	} else if stale {
+		if err := c.do(ctx, http.MethodPatch, project, config, &p); err != nil {
+			return "", err
+		}
+	} else if err := c.do(ctx, http.MethodGet, project, nil, &p); err != nil {
+		return "", err
+	}
+	if p.Subdomain == "" {
+		return "", cfAPIError{msg: "the Pages project has no address"}
+	}
+	if missing || stale {
+		if err := c.form(ctx, http.MethodPost, project+"/deployments", []formPart{{name: "manifest", body: "{}"}, {name: "branch", body: "main"},
+			{name: "_worker.js", file: "_worker.js", kind: "application/javascript", body: freeDoorPages}}); err != nil {
+			return "", err
+		}
+	}
+	return p.Subdomain, nil
 }
 
 func (s *Server) keepFreeDoor(ctx context.Context, st *tunnelState, free freeDoorState) error {

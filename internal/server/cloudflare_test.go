@@ -32,6 +32,8 @@ type fakeCloudflare struct {
 	things  map[string]string
 	domains map[string]string
 	lacks   string
+	// forgets: so many calls to a project's deployments do not find it, as after one of its name was deleted.
+	forgets int
 	log     []string
 }
 
@@ -341,6 +343,11 @@ func (f *fakeCloudflare) freeAPI(w http.ResponseWriter, r *http.Request, path st
 	}
 	if f.lacks != "" && strings.HasPrefix(path, f.lacks) {
 		refuse(http.StatusForbidden, 10000, "Authentication error")
+		return
+	}
+	if f.forgets > 0 && strings.HasSuffix(path, "/deployments") {
+		f.forgets--
+		refuse(http.StatusNotFound, 8000007, "Project not found.")
 		return
 	}
 	raw, _ := io.ReadAll(r.Body)

@@ -559,7 +559,8 @@ func TestPublishAtTheFreeName(t *testing.T) {
 		t.Errorf("stopped: %s %s", s.door(), x.hosts(t))
 	}
 	buckets("stopped", true)
-	if err := s.publishFree(ctx, "acc1"); err != nil || n.target != target {
+	f.forgets = 1 // the project of before is still being forgotten
+	if err := s.publishFree(ctx, "acc1"); err != nil || n.target != target || f.things["pages/projects/servera-k7f3q/deployments"] == "" {
 		t.Errorf("once more: %v %q", err, n.target)
 	}
 }

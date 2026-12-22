@@ -1,6 +1,6 @@
 // What a page of backups says first: from when the data can be brought back, or what stands in the way.
 import type { Tone } from '@/components/Pane'
-import { nextRun } from '@/lib/backupSchedule'
+import { ahead, nextRun } from '@/lib/cron'
 import { clockTime, count, dayInWords, dayLabel, pluralize, relativeTime } from '@/lib/format'
 import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill } from '@/lib/types'
 import { storageReason, withoutFiles } from '../settings/backups/problems'
@@ -219,8 +219,8 @@ export function firstStep(trouble: Trouble['id'] | undefined, can: Reach, may: {
 /** Green while the schedule keeps up; a backup older than that waits for the next one. */
 function goodTone(good: Backup, { config, running }: Protection, now: number): Tone {
   if (!config.schedule || !running) return 'neutral'
-  const due = nextRun(config.schedule, Date.parse(good.createdAt))
-  return due === null || now < due + 2 * HOUR ? 'success' : 'warning'
+  const due = nextRun(config.schedule, new Date(good.createdAt))
+  return !due || now < due.getTime() + 2 * HOUR ? 'success' : 'warning'
 }
 
 /** What the last test restore showed; a failed one is a trouble. */
@@ -252,18 +252,8 @@ function nextFact(p: Protection, { good, from }: Reach, now: number): Fact | und
   // A new database has its first within minutes, where point-in-time recovery needs one to start from.
   // Whether MySQL keeps the log for it is known once it was asked.
   if (!good && (startFact(p) || (p.recovery?.binlog && !p.recovery.binlog.shippedAt && !p.recovery.binlog.error))) return undefined
-  const at = nextRun(p.config.schedule, now)
-  return at === null ? undefined : { id: 'next', text: `The ${good ? 'next' : 'first'} one is made ${ahead(at, now)}` }
-}
-
-/** "at 06:17", "tomorrow at 06:17", "on 4 January at 06:17" */
-export function ahead(at: number, now: number): string {
-  const iso = new Date(at).toISOString()
-  const clock = clockTime(iso, { seconds: false })
-  const midnight = new Date(now).setHours(24, 0, 0, 0)
-  if (at < midnight) return `at ${clock}`
-  if (at < new Date(midnight).setHours(24, 0, 0, 0)) return `tomorrow at ${clock}`
-  return `on ${dayInWords(iso, now)} at ${clock}`
+  const at = nextRun(p.config.schedule, new Date(now))
+  return at && { id: 'next', text: `The ${good ? 'next' : 'first'} one is made ${ahead(at, now)}` }
 }
 
 function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fact | undefined {

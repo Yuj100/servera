@@ -1,5 +1,5 @@
 // What is backed up of everything there is: what is wrong first, then what has nothing.
-import { nextRun } from '@/lib/backupSchedule'
+import { nextRun } from '@/lib/cron'
 import type { BackedUp } from '@/lib/types'
 import { inSentence, moment } from '../../backups/words'
 
@@ -24,8 +24,8 @@ export function covered(item: BackedUp, elsewhere: boolean, now = Date.now()): C
   if (!schedule) return { item, value, note: lastAt ? 'No backups are scheduled' : undefined }
   if (!running) return { item, value, note: 'It does not run, so none are made' }
   if (!lastAt) return { item, value, note: 'The first one is made with its schedule' }
-  const due = nextRun(schedule, Date.parse(lastAt))
-  if (due !== null && now > due + 2 * HOUR) return { item, value, note: `One was due ${inSentence(new Date(due).toISOString(), now)}`, tone: 'warning' }
+  const due = nextRun(schedule, new Date(lastAt))
+  if (due && now > due.getTime() + 2 * HOUR) return { item, value, note: `One was due ${inSentence(due.toISOString(), now)}`, tone: 'warning' }
   return { item, value, note: elsewhere && !item.elsewhere ? 'On its own server only' : undefined }
 }
 

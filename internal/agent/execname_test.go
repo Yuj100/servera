@@ -28,6 +28,7 @@ type jobDocker struct {
 	runs    map[string]bool
 	since   time.Time // when they started
 	going   int       // how often a removal is still under way
+	slow    string    // the name of one that takes long to make
 	did     []string
 	started chan string
 }
@@ -54,6 +55,11 @@ func (f *jobDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, "images/"):
 		answer(200, `{"Id":"sha256:aa","RepoDigests":["x@sha256:aa"]}`)
+	case path == "containers/create" && r.URL.Query().Get("name") == f.slow:
+		f.mu.Unlock()
+		_, _ = io.Copy(io.Discard, r.Body) // unread, the end of the request would not be heard
+		f.started <- "being made"
+		<-r.Context().Done()
 	case path == "containers/create":
 		if f.names[r.URL.Query().Get("name")] != "" {
 			answer(409, `{"message":"The container name is already in use"}`)
@@ -113,7 +119,10 @@ func (f *jobDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // A cron run or a pre-deploy command that is asked for while one of the same name works never runs beside
 // it and never kills it: it waits for its end, or is skipped.
 func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
-	setup := func(t *testing.T) (*jobDocker, func(skip bool) (<-chan string, context.CancelFunc)) {
+	job := protocol.ExecRequest{Name: "job", Image: "job:1", Command: []string{"long"}, Timeout: 3600}
+	skipping, ending := job, job
+	skipping.SkipIfRunning, ending.EndRunning = true, true
+	setup := func(t *testing.T) (*jobDocker, func(req protocol.ExecRequest) (<-chan string, context.CancelFunc)) {
 		f := &jobDocker{names: map[string]string{}, ended: map[string]chan struct{}{}, runs: map[string]bool{}, since: time.Now(), started: make(chan string, 9)}
 		srv := httptest.NewServer(f)
 		t.Cleanup(srv.Close)
@@ -122,12 +131,12 @@ func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := NewRuntime(c, slog.New(slog.DiscardHandler), nil)
-		run := func(skip bool) (<-chan string, context.CancelFunc) {
+		run := func(req protocol.ExecRequest) (<-chan string, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
 			out := make(chan string, 1)
 			go func() {
-				code, err := r.Exec(ctx, protocol.ExecRequest{Name: "job", Image: "job:1", Command: []string{"long"}, Timeout: 3600, SkipIfRunning: skip}, func(protocol.LogLine) {})
+				code, err := r.Exec(ctx, req, func(protocol.LogLine) {})
 				if errors.Is(err, errStillRunning) {
 					out <- "still running"
 					return
@@ -171,10 +180,10 @@ func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
 	}
 	t.Run("waits", func(t *testing.T) {
 		f, run := setup(t)
-		first, _ := run(false)
+		first, _ := run(job)
 		next(t, f.started)
-		second, _ := run(false)
-		third, _ := run(false)
+		second, _ := run(job)
+		third, _ := run(job)
 		quiet(t, f)
 		finish(f, "c1")
 		if got := next(t, first); got != "0 <nil>" {
@@ -192,9 +201,9 @@ func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
 	})
 	t.Run("skips", func(t *testing.T) {
 		f, run := setup(t)
-		first, _ := run(true)
+		first, _ := run(skipping)
 		next(t, f.started)
-		second, _ := run(true)
+		second, _ := run(skipping)
 		if got := next(t, second); got != "still running" {
 			t.Errorf("the second ended with %s", got)
 		}
@@ -208,21 +217,40 @@ func TestExecNeverStartsOverOneThatRuns(t *testing.T) {
 		f, run := setup(t)
 		// Its agent is gone: nobody waits for it.
 		f.names["job"], f.ended["c0"], f.runs["c0"], f.since = "c0", make(chan struct{}), true, time.Now().Add(-2*time.Hour)
-		_, _ = run(true)
+		_, _ = run(skipping)
 		next(t, f.started)
 		did(t, f, "c0 stopped with 10s", "c1 started")
+	})
+	t.Run("ends one it takes the place of", func(t *testing.T) {
+		f, run := setup(t)
+		_, _ = run(job)
+		next(t, f.started)
+		_, _ = run(ending)
+		next(t, f.started)
+		did(t, f, "c1 started", "c1 stopped with 10s", "c2 started")
+	})
+	t.Run("another one's slow start is not waited for", func(t *testing.T) {
+		f, run := setup(t)
+		f.slow = "slow"
+		slow := job
+		slow.Name = f.slow
+		_, _ = run(slow)
+		next(t, f.started)
+		_, _ = run(job)
+		next(t, f.started)
+		did(t, f, "c1 started")
 	})
 	t.Run("one that is being removed", func(t *testing.T) {
 		f, run := setup(t)
 		f.names["job"], f.going = "c0", 2
-		_, _ = run(false)
+		_, _ = run(job)
 		next(t, f.started)
 		did(t, f, "c1 started")
 	})
 	t.Run("cancelled while it waits", func(t *testing.T) {
 		f, run := setup(t)
 		f.names["job"], f.ended["c0"], f.runs["c0"] = "c0", make(chan struct{}), true
-		second, cancel := run(false)
+		second, cancel := run(job)
 		quiet(t, f)
 		cancel()
 		if got := next(t, second); got != "-1 the command was stopped" {

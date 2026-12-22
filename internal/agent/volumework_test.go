@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"bytes"
+	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,13 +20,15 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/moby/moby/client"
 
+	"github.com/servera-build/servera/internal/offsite"
 	"github.com/servera-build/servera/internal/protocol"
 )
 
 // volumeDocker is a Docker with one app, web, and the helper of a backup or a restore. The archive and
-// the extraction never end.
+// the extraction go on until the helper is killed.
 type volumeDocker struct {
 	mu       sync.Mutex
 	web      string // its state
@@ -32,6 +37,8 @@ type volumeDocker struct {
 	half     bool   // a restore was cut half-way
 	broken   bool   // and the disk does not let it end
 	cmd      string
+	made     []string // containers of a deploy
+	archive  []byte   // what an archive writes to its end, as Docker frames it
 	did      []string
 	inStream chan struct{}
 	streams  []net.Conn
@@ -56,10 +63,15 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			say(200, `[]`)
 			return
 		}
-		say(200, fmt.Sprintf(`[{"Id":"web","Names":["/web"],"State":%q,"Labels":{"dev.servera.config-hash":"h"}}]`, f.web))
+		say(200, fmt.Sprintf(`[{"Id":"web","Names":["/web"],"State":%q,"Labels":{"dev.servera.config-hash":"h"},"Mounts":[{"Type":"volume","Name":"servera-vol-x"}]}]`, f.web))
 	case path == "containers/create":
 		var body struct{ Labels map[string]string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if name := r.URL.Query().Get("name"); !strings.HasPrefix(name, "srv-volbak-") {
+			f.made = append(f.made, name)
+			say(201, `{"Id":"other"}`)
+			return
+		}
 		f.helper = body.Labels[labelVolumeWork]
 		say(201, `{"Id":"helper"}`)
 	case r.Method == http.MethodDelete && strings.HasPrefix(path, "containers/"):
@@ -74,7 +86,17 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		say(204, "")
 	case path == "containers/web/unpause" || path == "containers/web/start":
 		f.web = "running"
-		f.did = append(f.did, "web "+strings.TrimPrefix(path, "containers/web/"))
+		did := "web " + strings.TrimPrefix(path, "containers/web/")
+		if f.half {
+			did += " on half the data"
+		}
+		f.did = append(f.did, did)
+		say(204, "")
+	case path == "containers/helper/kill":
+		for _, c := range f.streams {
+			_ = c.Close()
+		}
+		f.streams = nil
 		say(204, "")
 	case path == "containers/web/stop":
 		f.web = "exited"
@@ -93,6 +115,11 @@ func (f *volumeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body) // unread, closing it would be a reset
 		c, _, _ := w.(http.Hijacker).Hijack()
 		_, _ = io.WriteString(c, "HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nContent-Type: application/vnd.docker.raw-stream\r\n\r\n")
+		if strings.Contains(f.cmd, "volume-archive") && f.archive != nil {
+			_, _ = c.Write(f.archive)
+			_ = c.Close()
+			return
+		}
 		if strings.Contains(f.cmd, "volume-archive") || strings.Contains(f.cmd, "volume-extract") {
 			f.half = strings.Contains(f.cmd, "volume-extract")
 			f.inStream <- struct{}{}
@@ -133,35 +160,38 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	file.Close()
-	want := protocol.DesiredState{Workloads: []protocol.Workload{{Name: "web", Restart: "on-failure", ConfigHash: "h", Port: 80, WaitForPort: true}}}
-	backup := func(r *Runtime) {
-		_, _ = r.VolumeBackup(t.Context(), t.TempDir(), "img", protocol.VolumeBackupRequest{Volume: "servera-vol-x", Target: "a/b.tar.gz", Pause: true})
+	want := protocol.DesiredState{Workloads: []protocol.Workload{{Name: "web", Restart: "on-failure", ConfigHash: "h", Port: 80, WaitForPort: true,
+		Mounts: []protocol.Mount{{Volume: "servera-vol-x", Path: "/data"}}}}}
+	backup := func(ctx context.Context, r *Runtime) {
+		_, _ = r.VolumeBackup(ctx, t.TempDir(), "img", protocol.VolumeBackupRequest{Volume: "servera-vol-x", Target: "a/b.tar.gz", Pause: true})
 	}
-	restore := func(r *Runtime) {
-		_ = r.VolumeRestore(t.Context(), dir, "img", protocol.VolumeRestoreRequest{Volume: "servera-vol-x", Location: "b.tar.gz"})
+	restore := func(ctx context.Context, r *Runtime) {
+		_ = r.VolumeRestore(ctx, dir, "img", protocol.VolumeRestoreRequest{Volume: "servera-vol-x", Location: "b.tar.gz"})
 	}
 	began := func(t *testing.T, f *volumeDocker) {
 		t.Helper()
 		select {
 		case <-f.inStream:
+			time.Sleep(100 * time.Millisecond) // the agent has the stream: from here on its context ends nothing
 		case <-time.After(10 * time.Second):
 			t.Fatal("the copy never began")
 		}
 	}
-	setup := func(t *testing.T, work func(*Runtime), left string) (*volumeDocker, func(boot string) *Runtime) {
+	docker := func(t *testing.T) (*volumeDocker, func() *Runtime) {
 		f := &volumeDocker{web: "running", policy: "on-failure", inStream: make(chan struct{}, 2)}
 		srv := httptest.NewServer(f)
-		agent := func(boot string) *Runtime {
+		return f, func() *Runtime {
 			c, err := client.New(client.WithHost("tcp://"+srv.Listener.Addr().String()), client.WithAPIVersion("1.44"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := NewRuntime(c, slog.New(slog.DiscardHandler), []string{"servera-edge", "servera-agent"})
-			r.boot = boot
-			return r
+			return NewRuntime(c, slog.New(slog.DiscardHandler), []string{"servera-edge", "servera-agent"})
 		}
+	}
+	setup := func(t *testing.T, work func(context.Context, *Runtime), left string) (*volumeDocker, func() *Runtime) {
+		f, agent := docker(t)
 		// Never heard of again: what it had left to do when it ends does not happen.
-		go work(agent("first"))
+		go work(t.Context(), agent())
 		began(t, f)
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -169,6 +199,19 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 			t.Fatalf("during the copy the app is %s, want %s", f.web, left)
 		}
 		return f, agent
+	}
+	ended := func(t *testing.T, f *volumeDocker) {
+		t.Helper()
+		for range 500 {
+			f.mu.Lock()
+			gone := f.helper == ""
+			f.mu.Unlock()
+			if gone {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Error("the helper is still there")
 	}
 	check := func(t *testing.T, f *volumeDocker, did ...string) {
 		t.Helper()
@@ -181,17 +224,9 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 	t.Run("backup", func(t *testing.T) {
 		f, agent := setup(t, backup, "paused")
 		// By itself, before the control plane has said anything.
-		a := &Agent{runtime: agent("second"), log: slog.New(slog.DiscardHandler)}
+		a := &Agent{runtime: agent(), log: slog.New(slog.DiscardHandler)}
 		go a.reconcileLoop(t.Context())
-		for range 500 {
-			f.mu.Lock()
-			gone := f.helper == ""
-			f.mu.Unlock()
-			if gone {
-				break
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+		ended(t, f)
 		check(t, f, "web unpause")
 	})
 	t.Run("restore", func(t *testing.T) {
@@ -199,7 +234,7 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 		if f.policy != "no" {
 			t.Errorf("the restart policy is %s: Docker would start the app on half the data after a power cut", f.policy)
 		}
-		if err := agent("second").resumeVolumeWork(t.Context(), ""); err != nil {
+		if err := agent().resumeVolumeWork(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 		check(t, f, "settled while web is exited", "web start")
@@ -207,7 +242,7 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 	t.Run("restore on a disk that fails", func(t *testing.T) {
 		f, agent := setup(t, restore, "exited")
 		f.broken = true
-		r := agent("second")
+		r := agent()
 		always := protocol.DesiredState{Workloads: slices.Clone(want.Workloads)}
 		always.Workloads[0].Restart = "always"
 		if err := r.resumeVolumeWork(t.Context(), ""); err == nil {
@@ -227,7 +262,7 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 	})
 	t.Run("the next backup comes first", func(t *testing.T) {
 		f, agent := setup(t, restore, "exited")
-		go backup(agent("second"))
+		go backup(t.Context(), agent())
 		began(t, f)
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -236,13 +271,138 @@ func TestVolumeWorkOfAnEarlierAgentEnds(t *testing.T) {
 		}
 	})
 	t.Run("its own goes on", func(t *testing.T) {
-		f, agent := setup(t, backup, "paused")
-		if err := agent("first").resumeVolumeWork(t.Context(), ""); err != nil {
+		f, agent := docker(t)
+		r := agent()
+		go backup(t.Context(), r)
+		began(t, f)
+		if err := r.resumeVolumeWork(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 		if f.web != "paused" || f.helper == "" {
 			t.Errorf("the app is %s and the helper %q: the agent broke off its own backup", f.web, f.helper)
 		}
+	})
+	t.Run("restore for an app that is down", func(t *testing.T) {
+		f, agent := docker(t)
+		f.web = "exited"
+		go restore(t.Context(), agent())
+		began(t, f)
+		if err := agent().resumeVolumeWork(t.Context(), ""); err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"settled while web is exited"}; !slices.Equal(f.did, want) || f.helper != "" || f.web != "exited" {
+			t.Errorf("after %q the app is %s, want it down after %q", f.did, f.web, want)
+		}
+	})
+	// The agent goes on, but nobody waits for the request any more.
+	for name, work := range map[string]func(context.Context, *Runtime){"backup": backup, "restore": restore} {
+		t.Run(name+" when Servera restarts", func(t *testing.T) {
+			f, agent := docker(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			go work(ctx, agent())
+			began(t, f)
+			cancel()
+			ended(t, f)
+			check(t, f, map[string][]string{"backup": {"web unpause"}, "restore": {"settled while web is exited", "web start"}}[name]...)
+		})
+	}
+	t.Run("restore again while the first is at work", func(t *testing.T) {
+		f, agent := docker(t)
+		r := agent()
+		ctx, cancel := context.WithCancel(t.Context())
+		go restore(ctx, r)
+		began(t, f)
+		go restore(t.Context(), r)
+		time.Sleep(200 * time.Millisecond)
+		f.mu.Lock()
+		if len(f.inStream) != 0 || len(f.did) != 0 {
+			t.Errorf("a second one began beside the first, after %q", f.did)
+		}
+		f.mu.Unlock()
+		cancel()
+		began(t, f)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if want := []string{"settled while web is exited", "web start"}; !slices.Equal(f.did, want) || f.web != "exited" {
+			t.Errorf("the app is %s after %q, want exited after %q", f.web, f.did, want)
+		}
+	})
+	t.Run("what its own could not end", func(t *testing.T) {
+		f, agent := docker(t)
+		f.broken = true
+		r := agent()
+		ctx, cancel := context.WithCancel(t.Context())
+		over := make(chan struct{})
+		go func() { defer close(over); restore(ctx, r) }()
+		began(t, f)
+		cancel()
+		<-over
+		if f.web != "exited" || f.helper == "" {
+			t.Fatalf("the app is %s on data half exchanged, the helper %q", f.web, f.helper)
+		}
+		// A deploy meanwhile does not start on it either.
+		newer := protocol.DesiredState{Workloads: []protocol.Workload{{Name: "web", Restart: "always", ConfigHash: "h", Mounts: want.Workloads[0].Mounts},
+			{Name: "web-2", ConfigHash: "h2", Image: "img", Mounts: want.Workloads[0].Mounts}}}
+		if err := r.Apply(t.Context(), newer); err != nil {
+			t.Fatal(err)
+		}
+		if f.web != "exited" || len(f.made) != 0 {
+			t.Errorf("the app is %s and %q were made on data half exchanged", f.web, f.made)
+		}
+		f.broken = false
+		if err := r.resumeVolumeWork(t.Context(), ""); err != nil {
+			t.Fatal(err)
+		}
+		check(t, f, "settled while web is exited", "web start")
+		_ = r.Apply(t.Context(), newer)
+		if !slices.Equal(f.made, []string{"web-2"}) {
+			t.Errorf("made after the restore: %q", f.made)
+		}
+	})
+	t.Run("the upload of a backup is not waited for", func(t *testing.T) {
+		f, agent := docker(t)
+		var out, sum bytes.Buffer
+		if err := VolumeArchiveMain(src, &out, &sum); err != nil {
+			t.Fatal(err)
+		}
+		for stream, b := range [][]byte{1: out.Bytes(), 2: sum.Bytes()} {
+			if stream > 0 {
+				f.archive = append(binary.BigEndian.AppendUint32(append(f.archive, byte(stream), 0, 0, 0), uint32(len(b))), b...)
+			}
+		}
+		r := agent()
+		during := make(chan string, 99)
+		away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			free := r.volumeLock("servera-vol-x").TryLock()
+			if free {
+				r.volumeLock("servera-vol-x").Unlock()
+			}
+			during <- fmt.Sprintf("%s, the volume free: %t", f.web, free)
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer away.Close()
+		key, _ := age.GenerateX25519Identity()
+		res, err := r.VolumeBackup(t.Context(), t.TempDir(), "img", protocol.VolumeBackupRequest{Volume: "servera-vol-x", Target: "a/b.tar.gz", Pause: true, OffsiteKey: "k",
+			Offsite: &offsite.Target{Type: "s3", S3: &offsite.S3Config{Insecure: true, PathStyle: true, Endpoint: away.Listener.Addr().String(), Region: "r", Bucket: "backups", AccessKey: "a", SecretKey: "s"}, Recipient: key.Recipient().String()}})
+		if err != nil || res.OffsiteError == "" || len(during) == 0 {
+			t.Fatalf("%+v, %v, with %d requests of the upload", res, err, len(during))
+		}
+		if got := <-during; got != "running, the volume free: true" {
+			t.Errorf("the app is %s during the upload", got)
+		}
+		check(t, f, "web unpause")
+	})
+	t.Run("backup of an app an older agent left paused", func(t *testing.T) {
+		f, agent := docker(t)
+		f.web = "paused"
+		ctx, cancel := context.WithCancel(t.Context())
+		go backup(ctx, agent())
+		began(t, f)
+		cancel()
+		ended(t, f)
+		check(t, f, "web unpause")
 	})
 }
 

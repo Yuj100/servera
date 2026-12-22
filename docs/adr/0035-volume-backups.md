@@ -33,7 +33,9 @@ to read the files while the app may be writing them.
    *Amended:* the helper container carries a label with what waits for it, so an agent that is stopped or
    killed meanwhile, or a power cut, leaves no app paused or stopped: the next agent ends the exchange of
    the files (all of the backup, or what was there), then starts the app. The app has no restart policy
-   while it is stopped, as Docker would start it before that.
+   while it is stopped, as Docker would start it before that. A restore whose request breaks off while the
+   agent goes on, as when Servera restarts, ends the same way. Until then nothing starts on the volume, a
+   deploy neither, and the next backup or restore of it waits.
 4. **On by default for new volumes, daily, kept 7 days.** Existing volumes stay off until turned on,
    so an upgrade does not suddenly fill a disk with copies of large volumes; their sheet says that
    they are not backed up, with the button to start. Databases keep their own backups (dumps and base

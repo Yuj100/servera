@@ -1112,7 +1112,7 @@ func (s *Server) backRun(ctx context.Context, l DataLoss, live, copied *dbTarget
 	var res protocol.ExecResult
 	err = s.hub.RequestOK(ctx, node, protocol.RequestExec, protocol.ExecRequest{
 		Name: backContainer(l.ID), Image: live.dep.Image, PullAuth: auth, Command: []string{`exec bash -c "$BACK_SCRIPT"`}, Env: env,
-		Network: networkName(l.EnvironmentID), Subnet: s.envSubnet(ctx, node, l.EnvironmentID), Timeout: int(backLimit.Seconds()),
+		Network: networkName(l.EnvironmentID), Subnet: s.envSubnet(ctx, node, l.EnvironmentID), Timeout: int(backLimit.Seconds()), EndRunning: true,
 	}, func(lines []protocol.LogLine) {
 		for _, line := range lines {
 			switch _, note, noted := strings.Cut(line.Line, "servera-note: "); {

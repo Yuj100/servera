@@ -1014,6 +1014,8 @@ type ExecRequest struct {
 	// a restarted control plane knows nothing of; without it the agent lets that one end first. An agent
 	// without FeatureExecWaits ends it and starts over.
 	SkipIfRunning bool `json:"skipIfRunning,omitempty"`
+	// EndRunning asks the one that runs to end instead of waiting for it.
+	EndRunning bool `json:"endRunning,omitempty"`
 }
 
 type ExecResult struct {

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -23,28 +23,39 @@ import (
 // Volume backups (ADR 0035): a helper container from the agent's own image mounts the volume and
 // runs the archiver (or the extractor); the archive streams through the agent like a database dump.
 
-// labelVolumeWork is on the helper: which containers wait for it (volumeWork). The helper outlives an
-// agent that is stopped or killed, and a power cut, and tells the next one what to set going again.
+// labelVolumeWork is on the helper: what it does and which containers wait for it (volumeWork). The helper
+// outlives an agent that is stopped or killed, and a power cut, and tells the next one what to set going
+// again. It is removed once that is done.
 const labelVolumeWork = "dev.servera.volume-work"
 
 type volumeWork struct {
-	Boot   string   `json:"boot"` // the agent process that does it
+	Volume string   `json:"volume"`
 	Paused []string `json:"paused,omitempty"`
+	// Restore: what the volume holds is exchanged.
+	Restore bool `json:"restore,omitempty"`
 	// Stopped are a restore's, with the restart policy to give back.
 	Stopped map[string]container.RestartPolicy `json:"stopped,omitempty"`
 }
 
-func volumeHelperName(volume string) string {
-	return "srv-volbak-" + strings.TrimPrefix(volume, "servera-vol-")
+// volumeLock keeps a volume to one backup or restore at a time.
+func (r *Runtime) volumeLock(volume string) *sync.Mutex {
+	mu, _ := r.volumeLocks.LoadOrStore(volume, &sync.Mutex{})
+	return mu.(*sync.Mutex)
 }
 
-// volumeHelper starts a container that mounts volume at /data and waits, for commands run in it.
-func (r *Runtime) volumeHelper(ctx context.Context, image, volume string, readOnly bool, work volumeWork) (string, func(), error) {
+// restores says whether what a volume holds is being exchanged: nothing starts on it meanwhile.
+func (r *Runtime) restores(volume string) bool {
+	_, yes := r.restoring.Load(volume)
+	return yes
+}
+
+// volumeHelper starts a container that mounts the volume at /data and waits, for commands run in it. done
+// ends the work, as it then stands.
+func (r *Runtime) volumeHelper(ctx context.Context, image string, work *volumeWork) (id string, done func(), err error) {
 	if err := r.ensureImage(ctx, image); err != nil {
 		return "", nil, err
 	}
-	name := volumeHelperName(volume)
-	work.Boot = r.boot
+	name := "srv-volbak-" + strings.TrimPrefix(work.Volume, "servera-vol-")
 	label, err := json.Marshal(work)
 	if err != nil {
 		return "", nil, err
@@ -59,66 +70,79 @@ func (r *Runtime) volumeHelper(ctx context.Context, image, volume string, readOn
 		},
 		HostConfig: &container.HostConfig{
 			NetworkMode: "none",
-			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: volume, Target: "/data", ReadOnly: readOnly}},
+			Mounts:      []mount.Mount{{Type: mount.TypeVolume, Source: work.Volume, Target: "/data", ReadOnly: !work.Restore}},
 		},
 	})
 	if err != nil {
 		return "", nil, err
 	}
-	done := func() {
-		_, _ = r.docker.ContainerRemove(context.Background(), created.ID, client.ContainerRemoveOptions{Force: true})
-	}
 	if _, err := r.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
-		done()
+		_, _ = r.docker.ContainerRemove(context.Background(), created.ID, client.ContainerRemoveOptions{Force: true})
 		return "", nil, err
 	}
-	return created.ID, done, nil
+	// A command in it does not end with the request, and the app would wait for one nobody hears of.
+	killed := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(killed)
+		_, _ = r.docker.ContainerKill(context.Background(), created.ID, client.ContainerKillOptions{Signal: "SIGKILL"})
+	})
+	return created.ID, sync.OnceFunc(func() {
+		if !stop() {
+			<-killed
+		}
+		ectx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := r.endVolumeWork(ectx, created.ID, *work); err != nil {
+			r.log.Error("end a volume's backup or restore; trying again", "volume", work.Volume, "err", err)
+		}
+	}), nil
 }
 
 // volumeUsers are the running workload containers that mount a volume.
-func (r *Runtime) volumeUsers(ctx context.Context, volume string) ([]string, error) {
+func (r *Runtime) volumeUsers(ctx context.Context, volume string) ([]container.Summary, error) {
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{
 		Filters: client.Filters{}.Add("volume", volume).Add("label", LabelManaged+"=true").Add("label", LabelKind+"=workload"),
 	})
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(list.Items))
-	for _, c := range list.Items {
-		ids = append(ids, c.ID)
-	}
-	return ids, nil
+	return list.Items, err
 }
 
 // VolumeBackup archives a volume, pausing the containers that use it when asked.
 func (r *Runtime) VolumeBackup(ctx context.Context, backupDir, image string, req protocol.VolumeBackupRequest) (*protocol.VolumeBackupResult, error) {
+	mu := r.volumeLock(req.Volume)
+	mu.Lock()
+	unlock := sync.OnceFunc(mu.Unlock)
+	defer unlock()
 	// The helper made below takes the place of one that may still say what waits for it.
-	if err := r.resumeVolumeWork(ctx, volumeHelperName(req.Volume)); err != nil {
+	if err := r.resumeVolumeWork(ctx, req.Volume); err != nil {
 		return nil, err
 	}
-	var work volumeWork
+	work := volumeWork{Volume: req.Volume}
+	var pause []string
 	if req.Pause {
 		users, err := r.volumeUsers(ctx, req.Volume)
 		if err != nil {
 			return nil, err
 		}
-		work.Paused = users
+		for _, c := range users {
+			switch {
+			case c.State != container.StatePaused:
+				pause = append(pause, c.ID)
+			case len(c.Names) > 0 && r.gw.state(strings.TrimPrefix(c.Names[0], "/")) != "":
+				continue // a function's idle instance: its gateway wakes it
+			}
+			// One that is paused already was left so by an agent that kept no record of it.
+			work.Paused = append(work.Paused, c.ID)
+		}
 	}
-	helper, done, err := r.volumeHelper(ctx, image, req.Volume, true, work)
+	helper, done, err := r.volumeHelper(ctx, image, &work)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
-	for _, id := range work.Paused {
+	defer done() // whatever happens to the copy, even if the request is cancelled
+	for _, id := range pause {
 		if _, err := r.docker.ContainerPause(ctx, id, client.ContainerPauseOptions{}); err != nil {
 			return nil, fmt.Errorf("pause the app for the copy: %w", err)
 		}
-		// Unpaused whatever happens to the copy, even if the request is cancelled.
-		defer func(id string) {
-			uctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			_, _ = r.docker.ContainerUnpause(uctx, id, client.ContainerUnpauseOptions{})
-		}(id)
 	}
 	var stderr strings.Builder
 	res, err := writeBackupFile(backupDir, req.Target, func(w io.Writer) error {
@@ -136,6 +160,8 @@ func (r *Runtime) VolumeBackup(ctx context.Context, backupDir, image string, req
 		return nil, err
 	}
 	out := &protocol.VolumeBackupResult{BackupResult: *res, Files: sum.Files, Changed: sum.Changed, Skipped: sum.Skipped}
+	done() // neither the app nor a restore waits for the upload
+	unlock()
 	if req.Offsite != nil && req.OffsiteKey != "" {
 		if err := uploadBackupFile(ctx, backupDir, req.Target, req.OffsiteKey, *req.Offsite); err != nil {
 			out.OffsiteError = err.Error()
@@ -156,16 +182,19 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 	if err != nil {
 		return fmt.Errorf("the backup cannot be read: %w", err)
 	}
-	if err := r.resumeVolumeWork(ctx, volumeHelperName(req.Volume)); err != nil { // as in VolumeBackup
+	mu := r.volumeLock(req.Volume)
+	mu.Lock()
+	defer mu.Unlock()
+	if err := r.resumeVolumeWork(ctx, req.Volume); err != nil { // as in VolumeBackup
 		return err
 	}
 	users, err := r.volumeUsers(ctx, req.Volume)
 	if err != nil {
 		return err
 	}
-	work := volumeWork{Stopped: map[string]container.RestartPolicy{}}
-	for _, id := range users {
-		insp, err := r.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	work := volumeWork{Volume: req.Volume, Restore: true, Stopped: map[string]container.RestartPolicy{}}
+	for _, c := range users {
+		insp, err := r.docker.ContainerInspect(ctx, c.ID, client.ContainerInspectOptions{})
 		if err != nil {
 			return err
 		}
@@ -173,13 +202,13 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 		if insp.Container.HostConfig != nil {
 			policy = insp.Container.HostConfig.RestartPolicy
 		}
-		work.Stopped[id] = policy
+		work.Stopped[c.ID] = policy
 	}
-	helper, done, err := r.volumeHelper(ctx, image, req.Volume, false, work)
+	helper, done, err := r.volumeHelper(ctx, image, &work)
 	if err != nil {
 		return err
 	}
-	defer done()
+	defer done() // the app starts again however the restore ends: one that fails leaves what was there
 	var room, stderr strings.Builder
 	if code, err := r.execIn(ctx, helper, []string{"sh", "-c", "rm -rf /data/" + restoreDir + "/new; df -Pk /data"}, nil, &room, &stderr); err != nil {
 		return err
@@ -187,24 +216,9 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 		return fmt.Errorf("the backup needs %s and the server's disk has %s free: what the volume holds stays until the backup is whole. Free up space on the server, then restore again",
 			words.Bytes(float64(need)), words.Bytes(float64(free)))
 	}
-	for _, id := range users {
-		r.restoring.Store(id, true)
-	}
-	defer func() {
-		for _, id := range users {
-			r.restoring.Delete(id)
-		}
-	}()
-	// Started again however the restore ends: one that fails leaves what was there (VolumeExtractMain).
-	defer func() {
-		sctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if err := r.startRestored(sctx, work); err != nil {
-			r.log.Error("start the app after the restore", "err", err)
-		}
-	}()
+	r.restoring.Store(req.Volume, true)
 	timeout := 30
-	for _, id := range users {
+	for id := range work.Stopped {
 		// Without its restart policy: after a power cut Docker would start it before the agent is there,
 		// on data that is half exchanged.
 		if _, err := r.docker.ContainerUpdate(ctx, id, client.ContainerUpdateOptions{RestartPolicy: &container.RestartPolicy{Name: container.RestartPolicyDisabled}}); err != nil {
@@ -227,6 +241,7 @@ func (r *Runtime) VolumeRestore(ctx context.Context, backupDir, image string, re
 	if code != 0 {
 		return errors.New("restore: " + strings.TrimSpace(stderr.String()))
 	}
+	work.Restore = false // all of it is there: only the app is left to start
 	return nil
 }
 
@@ -261,12 +276,12 @@ func noContainer(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no such container")
 }
 
-// resumeVolumeWork ends the backups and restores that an earlier agent process began and did not end,
-// and sets going what it had paused or stopped for them. name is one helper, or "" for all of them. What
-// does not succeed stays on record for the next pass.
-func (r *Runtime) resumeVolumeWork(ctx context.Context, name string) error {
-	r.volumeMu.Lock()
-	defer r.volumeMu.Unlock()
+// resumeVolumeWork ends the backups and restores that nobody is at any more, because their agent was stopped
+// or Docker did not answer, and sets going what was paused or stopped for them. volume is one that the caller
+// has the lock of, or "" for all that are free. What does not succeed stays on record for the next pass.
+func (r *Runtime) resumeVolumeWork(ctx context.Context, volume string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
 	list, err := r.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", labelVolumeWork)})
 	if err != nil {
 		return err
@@ -274,17 +289,34 @@ func (r *Runtime) resumeVolumeWork(ctx context.Context, name string) error {
 	var errs []error
 	for _, c := range list.Items {
 		var work volumeWork
-		if json.Unmarshal([]byte(c.Labels[labelVolumeWork]), &work) != nil || work.Boot == r.boot || name != "" && !slices.Contains(c.Names, "/"+name) {
+		if json.Unmarshal([]byte(c.Labels[labelVolumeWork]), &work) != nil || volume != "" && work.Volume != volume {
 			continue
 		}
-		r.log.Warn("ending a volume's backup or restore that was broken off", "helper", c.Names, "paused", len(work.Paused), "stopped", len(work.Stopped))
-		if err := r.endVolumeWork(ctx, c.ID, work); err != nil {
+		if err := r.resumeOne(ctx, c.ID, work, volume != ""); err != nil {
 			errs = append(errs, fmt.Errorf("end the backup or restore that was broken off: %w", err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
+func (r *Runtime) resumeOne(ctx context.Context, helper string, work volumeWork, locked bool) error {
+	if !locked {
+		mu := r.volumeLock(work.Volume)
+		if !mu.TryLock() {
+			return nil // at work
+		}
+		defer mu.Unlock()
+		// It may have ended since it was listed.
+		if _, err := r.docker.ContainerInspect(ctx, helper, client.ContainerInspectOptions{}); noContainer(err) {
+			return nil
+		}
+	}
+	r.log.Warn("ending a volume's backup or restore that was broken off", "volume", work.Volume, "paused", len(work.Paused), "stopped", len(work.Stopped))
+	return r.endVolumeWork(ctx, helper, work)
+}
+
+// endVolumeWork sets going what waits for a volume's backup or restore, after a restore once the volume holds
+// all of the old data or all of the new, and removes the helper that says so.
 func (r *Runtime) endVolumeWork(ctx context.Context, helper string, work volumeWork) error {
 	for _, id := range work.Paused {
 		insp, err := r.docker.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
@@ -295,19 +327,15 @@ func (r *Runtime) endVolumeWork(ctx context.Context, helper string, work volumeW
 			return err
 		}
 	}
-	if len(work.Stopped) > 0 {
-		for id := range work.Stopped {
-			r.restoring.Store(id, true) // also after an error: not started on data half exchanged
-		}
+	if work.Restore {
+		r.restoring.Store(work.Volume, true) // also after an error: nothing starts on data half exchanged
 		if err := r.settleVolume(ctx, helper, work); err != nil {
 			return err
 		}
-		for id := range work.Stopped {
-			r.restoring.Delete(id)
-		}
-		if err := r.startRestored(ctx, work); err != nil {
-			return err
-		}
+	}
+	r.restoring.Delete(work.Volume)
+	if err := r.startRestored(ctx, work); err != nil {
+		return err
 	}
 	_, err := r.docker.ContainerRemove(ctx, helper, client.ContainerRemoveOptions{Force: true})
 	return err

@@ -69,14 +69,13 @@ type Runtime struct {
 	// hold says a workload must not run on this node now (a database fenced by its guard, or one
 	// deployed for an older takeover epoch, ADR 0033): it is stopped, not started, and kept.
 	hold func(protocol.Workload) bool
-	// restoring are containers stopped while their volume is restored (ADR 0035): reconciliation
-	// leaves them stopped, and their status says why.
-	restoring sync.Map
-	// boot tells the volume work of this process from what an earlier one left (resumeVolumeWork).
-	boot     string
-	volumeMu sync.Mutex
-	// execMu is held from the look at who has a one-off command's name until the command runs.
-	execMu sync.Mutex
+	// restoring are volumes whose contents are exchanged (ADR 0035): reconciliation starts nothing
+	// on them, and the status of what mounts them says why.
+	restoring   sync.Map
+	volumeLocks sync.Map // see volumeLock
+	// execNames has a lock for each one-off command's name, held from the look at who has it until the
+	// command runs.
+	execNames sync.Map
 	// Functions (ADR 0067): prepared volumes, the server's copies of functions' files, and how
 	// to fetch files it does not have.
 	fn fnState
@@ -120,7 +119,7 @@ type healthState struct {
 func (r *Runtime) SetAgentImage(image string) { r.agentImage = image }
 
 func NewRuntime(docker *client.Client, log *slog.Logger, systemContainers []string) *Runtime {
-	r := &Runtime{docker: docker, boot: bootID, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
+	r := &Runtime{docker: docker, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
 	r.gw = newGateway(r, log)
 	r.statusKick = make(chan struct{}, 1)
 	return r
@@ -211,10 +210,8 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 	})
 	for _, w := range order {
 		cur, ok := existing[w.Name]
-		if ok {
-			if _, busy := r.restoring.Load(cur.ID); busy {
-				continue
-			}
+		if slices.ContainsFunc(w.Mounts, func(m protocol.Mount) bool { return r.restores(m.Volume) }) {
+			continue
 		}
 		if r.hold != nil && r.hold(w) {
 			if ok && (cur.State == container.StateRunning || cur.State == container.StateRestarting) {
@@ -1293,7 +1290,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 			r.mu.Lock()
 			h := r.health[name]
 			r.mu.Unlock()
-			_, restoring := r.restoring.Load(c.ID)
+			restoring := slices.ContainsFunc(c.Mounts, func(m container.MountPoint) bool { return r.restores(m.Name) })
 			gwState := r.gw.state(name)
 			switch {
 			case gwState == instancePaused || c.State == container.StatePaused && gwState != "":

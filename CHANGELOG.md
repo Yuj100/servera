@@ -40,7 +40,7 @@ you, and a way back for a week from every delete.
 - **Drop a folder, and it is online.** Drag a project's folder or a `.zip` anywhere onto the dashboard, or
   choose **+ → Folder**. Servera says what it is, makes the database it needs with its tables, its
   secrets and its address, and asks only for what nobody else can know. Everything is made, or nothing.
-  Your `.env`, keys and `node_modules` stay on your computer; the same folder again is a new version.
+  A folder's `.env`, keys and `node_modules` stay on your computer; the same folder again is a new version.
   `servera up` in a directory that is not linked and the `deploy-directory` tool do the same.
   ([guide](docs/guides/drop-a-folder.md))
 - **A new dashboard, with one thing on screen at a time.** A project's card opens into its map, a

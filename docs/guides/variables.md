@@ -99,5 +99,5 @@ Every service also receives, without defining them: `SERVERA_SERVICE_ID` and `_N
 address once it has one, and a bucket's credentials. A project imported from Railway also gets
 Railway's names for these (`RAILWAY_*`), so its apps keep working
 ([ADR 0068](../adr/0068-railway-names-for-imports-only.md)). They can be referenced like any other
-(`${{api.SERVERA_PRIVATE_DOMAIN}}`). The last row of the list, such as **2 shared, 9 from Servera**, opens
+(`${{api.SERVERA_PRIVATE_DOMAIN}}`). The last row of the list, such as **2 shared, 10 from Servera**, opens
 when you press it and shows them, with the shared variables the service receives before them.

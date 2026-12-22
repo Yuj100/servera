@@ -30,19 +30,30 @@ person whose app does not start.
    volumes, addresses and deployments in one transaction of the database, which the store's functions
    join through the context. A missing value, a name taken meanwhile, a full disk or a server that stops
    in the middle leaves nothing behind. The plan's row is locked: two clicks make one project, and the
-   second is told of the same one.
+   second is told of the same one. When the answer to the commit itself is lost, that row says what
+   became of it, and until it has, nothing is taken back.
 4. **The archive is never unpacked to be looked at.** It is read twice as a stream, within limits on its
    size, the number and depth of its files and how far it may swell; a path that leaves the folder or a
    link that leads outside refuses all of it. What is kept for the build is written anew from what was
    understood.
 5. **Secrets stay where they are.** `.env` files, private keys, `.git`, installed packages and build
    output are left out by whoever packs, from the one list `leave.json`, and once more by the server. Of
-   a `.env` only the names are sent. Its values follow with the answers, when Deploy is pressed.
+   a `.env` go the names, and of its values only what decides the plan and cannot be a secret: switches,
+   ports, addresses of the person's own computer, the path of a database file, and what kind of database
+   an address is for. The values follow with the answers, when Deploy is pressed. An archive that somebody
+   packed is sent as it is, and only the server leaves out.
 6. **An hour.** The packed folder waits an hour under the person who sent it, five at most, and is then
-   deleted. Applied, it becomes the upload of the first deployments (ADR 0036).
-7. **The same folder again is a new version.** A folder with the name of a project that has uploaded
-   apps offers to deploy to them. Their settings and values stay; only what the folder needs and they
-   lack is added.
+   deleted. Applied, it becomes the upload of the first deployments (ADR 0036). The plan is encrypted in
+   the database, because a Compose file may have passwords in it.
+7. **The same folder again is a new version, and planned like the first.** Every deployment of a folder
+   remembers its name, who sent it, what it was and what it goes without on purpose
+   (`source.folder`). Dropped where a new project would be made, a folder is offered as a new version only
+   of what the same person's folder of that name became; one whose name says nothing (`dist`, a lone page)
+   never is. Whoever names the project or the service decides it. Settings and values stay; only what the
+   folder needs and they lack is added.
+8. **Of a stack, only what is built gets a new version**, with the variables its Compose file has and it
+   lacks. What else changed in the file is said and not done: the file and the project are both edited by
+   people, and nothing says which of them is right.
 
 ## Alternatives considered
 
@@ -53,6 +64,8 @@ person whose app does not start.
 - *Create step by step and clean up on failure.* The clean-up is what fails when the server stops.
 - *Ask a language model.* It would be right about more folders and wrong about some in a new way each
   time. An agent that uses the tools has read the folder itself.
+- *Recognize a folder by the address of its project.* Addresses are unique in the installation, not in a
+  workspace, and a colleague's `api` is not mine: his would have been replaced, and its database changed.
 - *Look inside the running app for what it lacks.* It would have to crash first.
 
 ## Consequences
@@ -64,7 +77,8 @@ person whose app does not start.
   apply that fails removes it; a crash in that second leaves an empty bucket that no service names. The
   copy of the folder is linked into the uploads before the commit; a crash leaves it there for the 14
   days every upload is kept.
-- Reading a folder costs the server a pass over it. Two are read at a time; a third waits.
+- Reading a folder costs the server a pass over it. Two are read at a time, one of each person, for three
+  minutes at most; a third waits.
 - An agent's token makes a folder without a question ([ADR 0108](0108-ask-first.md)): it adds, or runs a
   new version of the project's own code. A service that is there gets no second address by it.
 - A new framework is a rule and a sample, and every client knows it after the next upgrade.

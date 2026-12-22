@@ -1,8 +1,9 @@
 """Folders as somebody sends them to POST /plans, for the tests.
 
-    folder.py pack DIR OUT.tar.gz    packs a folder as the dashboard does (web/src/lib/pack.ts): files
-                                     by their path in it, no folder around them. The samples write a
-                                     few names with "dot-" for the dot, which it puts back.
+    folder.py pack DIR OUT.tar.gz    packs all of a folder: files by their path in it, no folder around
+                                     them, and nothing left out, so what is left out is the server's
+                                     doing. The samples write a few names with "dot-" for the dot,
+                                     which it puts back.
     folder.py hostile DIR            writes archives nobody should send, and says what each is refused with
 """
 
@@ -74,6 +75,9 @@ HOSTILE = {
     "zip-bomb": (zipped(("a", bytes(80 << 20))), "more than it can be"),
     "overlapping-zip": (overlapping(), ""),
     "too-deep": (tar(("d/" * 40 + "x", "x"), ("y", "y")), "folders deep"),
+    "bottomless": (tar(("d/" * 100_000 + "x", "x")), "longer than 1024 characters"),
+    "endless-name": (tar(*((f"{i}" + "n" * (1 << 20), "x") for i in range(20))), "longer than 1024 characters"),
+    "endless-ignore": (tar((".gitignore", "*a*b*c*d\n" * 100_000), ("index.html", "x")), "more than 5000 lines"),
     "twice": (tar(("a", "1"), ("./a", "2")), "two files called a"),
     "not-an-archive": (b"hello there", "a .zip or a .tar.gz"),
     "cut-off": (tar(("a", os.urandom(9000)))[:4000], "damaged or incomplete"),

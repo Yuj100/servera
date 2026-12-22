@@ -37,7 +37,8 @@ Compose file) gets its value from the first of these:
 
 1. **A database** made with the app: `DATABASE_URL`, `REDIS_URL`, `DB_HOST` and the like refer to it
    ([variables](variables.md)). In a project that has one of that kind, choose it instead of a new one; when
-   your `.env` names one on another server, that one is offered.
+   your `.env` names one on another server, that one is offered. Kept, the secrets in your `.env` go with
+   it: what is in it was written with them. A Compose file brings its own.
 2. **The address** the app gets, for a variable such as `SITE_URL` or `NEXTAUTH_URL`.
 3. **A new secret**, for `AUTH_SECRET`, `SECRET_KEY` and others that only have to be secret.
 4. **The example's own value**, or what running on a server means (`APP_ENV=production`).
@@ -54,20 +55,31 @@ An installation without a domain runs the app all the same; it gets an address
 
 ## The same folder again
 
-A folder with the name of a project that was made from one is a new version of it: the dialog says so,
-and **Make a New Project** is there when it is not. Settings and values stay as they are; what the
-folder needs since then is asked for or made.
+A folder you dropped before is a new version of what it became: the dialog says so, with the address, and
+**Make a New Project** is there when it is not. Servera knows it by its name, by who dropped it and by what
+it is, so a colleague's folder of the same name is something new; so is one with a name that says nothing,
+such as `dist`, or a page alone. Drop it on its project to say that it belongs there. Settings and values
+stay as they are; what the folder needs since then is asked for or made. What you went without stays that way.
+
+Of a Compose project, what is built from the folder gets the new version, with the variables it lacks. When
+the file has changed otherwise (a port, a command, another service), the dialog says so: change that in the
+project.
 
 A project from a folder does not deploy by itself. Drop the folder again, run `servera up` in it, or
 connect a repository in the service's settings.
 
 ## What stays on your computer
 
-- **Secrets**: `.env` files, private keys, files with access tokens. The dialog lists them. A copy of
-  the names in a `.env`, without the values, goes along, so that Servera knows what is needed.
+- **Secrets**: `.env` files, private keys, files with access tokens. The dialog lists them. Of a `.env` its
+  names go along, so that Servera knows what is needed, and of its values only switches (`true`), ports,
+  addresses of your own computer, paths of database files and what kind of database an address is for.
 - **What is installed or built again there**: `node_modules`, `.venv`, `.next`, `target` and others.
 - **`.git`**, and everything the folder's `.gitignore` or `.serveraignore` leaves out.
 - **Links that lead out of the folder.**
+
+A `.zip` or `.tar.gz` that you packed yourself is sent as it is. The server leaves the same things out
+before it keeps anything, but they were on their way, and the values of a `.env` in it are not used: drop the
+folder when it has secrets.
 
 The server applies the same rules once more to what arrives. It takes up to 1 GB packed (2 GB and
 100,000 files unpacked), keeps a folder that nobody deploys for an hour, and then deletes it.
@@ -81,13 +93,15 @@ servera up --variable STRIPE_SECRET_KEY=…   # gives a value; --without NAME go
 servera up --new                            # a new project, whatever the directory is linked to
 ```
 
-In a directory that is linked already, `servera up` uploads a new version of that service, as before.
+In a directory that went online this way, `servera up` makes the next version: planned like the first, with
+the same things left out, and only what is new is asked for. A service that was made another way (`servera
+add`, the dashboard) gets the directory as it is, without what `.gitignore` names, as before.
 Without a terminal (in CI, for an agent) a missing value ends it before anything is made, with exit code
 1 and `missing: STRIPE_SECRET_KEY (.env.example says "From the Stripe dashboard")`.
 
 The MCP tool `deploy-directory` with `new: true` does the same: the agent reads what is missing, asks
 you, and calls it again with `variables` or `without` ([MCP](mcp.md)). Through the API it is
-`POST /plans` and `POST /plans/{planID}/apply`.
+`POST /plans` and `POST /plans/{planID}/apply`; `service` names the service it is a new version of.
 
 ## On the Mac app
 

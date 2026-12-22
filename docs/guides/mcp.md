@@ -89,9 +89,9 @@ Notes on a few of them:
 - **`update-service`** takes a JSON merge patch of the service configuration
   (`{"deploy": {"replicas": 2, "startCommand": "npm start"}}`), an optional new `name`, and
   `deploy: true` to apply it right away. `get-service-config` shows the fields.
-- **`deploy-directory`** is `servera up` for agents: it uploads a local directory (Git-ignored
-  files skipped, files with secrets left where they are). With `new: true` it makes everything the
-  directory needs: apps, databases, secrets, addresses. A value only the person knows is answered with
+- **`deploy-directory`** is `servera up` for agents: it uploads a local directory, Git-ignored
+  files skipped. With `new: true` it makes everything the directory needs: apps, databases, secrets,
+  addresses; files with secrets stay here, then and with every version after it. A value only the person knows is answered with
   `missing: NAME` before anything is built: ask, then call it again with `variables`, or `without`
   ([guide](drop-a-folder.md)).
 - **`create-deployment`, `deploy-directory`, `redeploy`** wait until the deployment is live, for up

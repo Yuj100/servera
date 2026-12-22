@@ -138,6 +138,10 @@ build fails; once the deployment is live it keeps streaming the service's logs. 
 for the end too, and exits with 1 when the deployment did not go live; `-d` returns at once. Ctrl-C stops
 watching, not the service.
 
+A directory that Servera [made everything for](drop-a-folder.md#from-a-terminal-or-an-agent) is planned
+again with every `servera up`: files with secrets stay here, tracked or not, and what is new in it is asked
+for. The link of the directory you name counts before that of the one you are in.
+
 To move a service, and its data, to another server: `servera service move --server
 tayfuns-mac-studio` (asked when omitted). A service with a volume stops while its data is copied,
 with the copy's progress on screen, and goes back where it was if it does not start

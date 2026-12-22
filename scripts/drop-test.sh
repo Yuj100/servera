@@ -7,9 +7,11 @@
 #      nothing is made
 #   3. the one with Prisma has its tables, the one with SQLite keeps its file over a new version
 #   4. an apply that fails half way leaves nothing behind, and works once the cause is gone
-#   5. hostile archives are refused, and secrets in a folder are never kept
+#   5. hostile archives are refused, soon, and secrets in a folder are never kept
+#   6. `servera up` puts a directory online, and its next version: no secret is in what either sends
 #
 # Usage: scripts/drop-test.sh [folder ...]    only these, of examples/ and internal/plan/testdata/
+# SERVERA_CLI is the servera command to try; without it, it is built here.
 set -euo pipefail
 
 URL=${SERVERA_URL:-http://servera.localhost}
@@ -28,7 +30,7 @@ json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 expect() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
 psql_cp() { docker exec servera-db psql -U servera -d servera -Atc "$1"; }
 send() { # archive name: the code, with the answer in $WORK/plan
-  curl -sS -o "$WORK/plan" -w '%{http_code}' -b "$JAR" -X POST "$URL/api/v1/plans?name=$2" -H "Origin: $URL" -H 'Content-Type: application/gzip' --data-binary "@$1"
+  curl -sS -m "${LIMIT:-120}" -o "$WORK/plan" -w '%{http_code}' -b "$JAR" -X POST "$URL/api/v1/plans?name=$2" -H "Origin: $URL" -H 'Content-Type: application/gzip' --data-binary "@$1"
 }
 apply() { # plan body: the code, with the answer in $WORK/made
   curl -sS -o "$WORK/made" -w '%{http_code}' -b "$JAR" -X POST "$URL/api/v1/plans/$1/apply" -H "Origin: $URL" -H 'Content-Type: application/json' -d "$2"
@@ -93,6 +95,7 @@ unbreak() { psql_cp 'drop trigger if exists drop_test on deployments; drop funct
 cleanup() {
   unbreak
   [ -n "${KEEP:-}" ] || forget
+  [ -z "${TOKEN_ID:-}" ] || api DELETE "/tokens/$TOKEN_ID" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -204,7 +207,7 @@ forget
 step "5. What nobody should send"
 mkdir "$WORK/hostile"
 while IFS='|' read -r name text; do
-  code=$(send "$WORK/hostile/$name" x)
+  code=$(LIMIT=20 send "$WORK/hostile/$name" x)
   { [ "$code" = 422 ] && grep -qF -- "$text" "$WORK/plan"; } || fail "$name: $code $(cat "$WORK/plan")"
   ok "$name: $(json 'd["error"]' <"$WORK/plan")"
 done < <(python3 "$ROOT/scripts/lib/folder.py" hostile "$WORK/hostile")
@@ -216,6 +219,40 @@ python3 "$ROOT/scripts/lib/folder.py" pack "$WORK/secrets" "$WORK/secrets.tar.gz
 expect "a folder with secrets is planned" "$(send "$WORK/secrets.tar.gz" secrets)" 201
 holding() { docker exec servera-server sh -c 'n=0; for f in $(find /var/lib/servera-server/plans -type f); do gzip -dc "$f" | grep -q "$0" && n=$((n + 1)); done; echo $n' "$1"; }
 expect "its page is kept" "$(holding "a page beside secrets")" 1
-expect "and what is kept of it has none" "$(holding canary) $(psql_cp "select count(*) from plans where plan::text like '%canary%' or source::text like '%canary%'")" "0 0"
+expect "and what is kept of it has none" "$(holding canary) $(psql_cp "select count(*) from plans where position('canary'::bytea in sealed) > 0")" "0 0"
+
+step "6. From a terminal, twice"
+CLI=${SERVERA_CLI:-$WORK/servera}
+[ -x "$CLI" ] || (cd "$ROOT" && go build -o "$CLI" ./cmd/servera)
+api POST /tokens '{"name":"drop-test"}' >"$WORK/token"
+TOKEN_ID=$(json 'd["id"]' <"$WORK/token")
+SERVERA_TOKEN=$(json 'd["token"]' <"$WORK/token")
+export SERVERA_TOKEN SERVERA_URL=$URL SERVERA_CONFIG=$WORK/cli.json
+mkdir "$WORK/from-a-terminal"
+cd "$WORK/from-a-terminal"
+echo '{"scripts":{"start":"node index.js"}}' >package.json
+echo "require('http').createServer((_, r) => r.end('Hello from a terminal, version 1, ' + process.env.STRIPE_KEY?.length)).listen(process.env.PORT)" >index.js
+echo 'STRIPE_KEY=' >.env.example
+echo 'STRIPE_KEY=canary-in-an-env' >.env
+printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\ncanary-in-a-key\n' >deploy_key
+cd ..
+# uploads that hold a text
+sent() { docker exec servera-server sh -c 'n=0; for f in $(find /var/lib/servera-server -path "*uploads*" -type f); do gzip -dc "$f" | grep -q "$0" && n=$((n + 1)); done; echo $n' "$1"; }
+up() { "$CLI" up from-a-terminal --json </dev/null 2>"$WORK/said" | tail -1 >"$WORK/up" || fail "servera up: $(cat "$WORK/said" "$WORK/up")"; }
+up
+PROJECT=$(psql_cp "select id from projects where name='from-a-terminal' and deleted_at is null")
+MADE+=("$PROJECT")
+site() { # text
+  local host
+  host=$(psql_cp "select hostname from domains d join services s on s.id=d.service_id where s.project_id='$PROJECT' limit 1")
+  expect "it answers at $host" "$(curl -s -m 10 --retry 20 --retry-delay 2 --retry-all-errors --resolve "$host:80:127.0.0.1" "http://$host/")" "$1"
+}
+expect "the directory is online" "$(json '(d["updated"], [s["status"] for s in d["services"]])' <"$WORK/up")" "(False, ['active'])"
+site "Hello from a terminal, version 1, 16"
+sed -i.bak 's/version 1/version 2/' from-a-terminal/index.js && rm from-a-terminal/index.js.bak
+up
+expect "and a new version of it" "$(json '(d["updated"], [s["status"] for s in d["services"]])' <"$WORK/up")" "(True, ['active'])"
+site "Hello from a terminal, version 2, 16"
+expect "both were sent without a secret" "$(sent "Hello from a terminal") $(sent canary)" "2 0"
 
 printf '\n\033[1;32mDrop test passed.\033[0m\n'

@@ -13,7 +13,7 @@ import (
 
 type deployDirIn struct {
 	serviceIn
-	Path      string            `json:"path,omitempty" jsonschema:"Directory to upload (default: the working directory). Git-ignored files are skipped, and files with secrets stay here."`
+	Path      string            `json:"path,omitempty" jsonschema:"Directory to upload (default: the working directory). Git-ignored files are skipped; with new, and for what was made with it, files with secrets stay here too."`
 	New       bool              `json:"new,omitempty" jsonschema:"Make what the directory needs (its apps, databases, secrets and addresses) as a new project, or in project when that is given"`
 	Name      string            `json:"name,omitempty" jsonschema:"With new: the project's name (default: the directory's)"`
 	Variables map[string]string `json:"variables,omitempty" jsonschema:"Values for the variables it was missing. With a service they are set on it before it is deployed."`

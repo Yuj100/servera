@@ -155,7 +155,7 @@ export function DestinationDialog({
                 </Field>
               )}
               {provider.kind === 'sftp' ? <Server d={d} stored={hasSecret(d, current)} edit={edit} /> : <Bucket d={d} stored={hasSecret(d, current)} edit={edit} />}
-              <Advanced d={d} edit={edit} />
+              <Advanced key={d.provider} d={d} edit={edit} />
               {problem}
               {movesFrom(d, current) && <p className="text-body text-fg-muted">The backups of the last two weeks are copied there. What is at the old place stays there.</p>}
               <DialogFooter>
@@ -304,6 +304,9 @@ function Bucket({ d, stored, edit }: Fields) {
 /** What most storages leave alone. It is open where something in it is not as usual. */
 function Advanced({ d, edit }: Omit<Fields, 'stored'>) {
   const [open, setOpen] = useState(d.insecure || d.pathStyle || (d.prefix !== 'servera' && d.prefix !== ''))
+  // Only what stands on one's own network is ever tried without them: a provider always has both.
+  const [without] = useState(d.insecure)
+  const own = d.provider === 'sftp' || d.provider === 's3' || without
   const sftp = providerByID(d.provider).kind === 'sftp'
   return (
     <div>
@@ -324,10 +327,13 @@ function Advanced({ d, edit }: Omit<Fields, 'stored'>) {
               <Toggle title="Path-style addresses" on={d.pathStyle} onChange={(on) => edit({ pathStyle: on })} />
             </>
           )}
-          {sftp ? (
-            <Toggle title="Skip the identity check" note="For tests on your own network only: anyone in between could read the password." on={d.insecure} onChange={(on) => edit({ insecure: on })} />
-          ) : (
-            <Toggle title="Plain HTTP" note="For tests on your own network only: anyone in between could read the access key." on={d.insecure} onChange={(on) => edit({ insecure: on })} />
+          {own && (
+            <Toggle
+              title={sftp ? 'Skip the identity check' : 'Plain HTTP'}
+              note={`For tests on your own network only: anyone in between could read the ${sftp ? 'password' : 'access key'}.`}
+              on={d.insecure}
+              onChange={(on) => edit({ insecure: on })}
+            />
           )}
         </div>
       )}

@@ -44,3 +44,11 @@ export function nearest(points: Usage['points'], t: number): number {
   })
   return best
 }
+
+const GB = 1024 ** 3
+
+/** How near its disk is to full, at the limits of the alert and of the server's own page: red once writes are about to fail. */
+export function tight(free: number, total: number): 'warning' | 'danger' | undefined {
+  if (free >= total * 0.1 && free >= 5 * GB) return undefined
+  return free < GB ? 'danger' : 'warning'
+}

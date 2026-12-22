@@ -4,7 +4,7 @@ import type { ChannelProblem } from '@/lib/types'
 const KNOWN: Array<[RegExp, ChannelProblem | ((m: RegExpExecArray) => ChannelProblem)]> = [
   [/does not match the pinned key/i, { summary: 'It shows another identity than the one you trusted', fix: 'If it was reinstalled or moved, that is why. Otherwise somebody else may be answering for it.' }],
   [/no key found|passphrase protected|cannot decode|private key: /i, { summary: 'The private key cannot be read', fix: 'Paste all of it, in OpenSSH or PEM form and without a passphrase.' }],
-  [/unable to authenticate/i, { summary: 'It does not accept this user or password', fix: 'Check both. A private key has to be known there first.' }],
+  [/unable to authenticate/i, { summary: 'It refuses this user or password', fix: 'Check both. A private key has to be known there first.' }],
   [/no such host|server misbehaving/i, { summary: 'There is no server with this name', fix: 'Check how it is written.' }],
   [/connection refused/i, { summary: 'It refuses the connection', fix: 'Check that it is switched on there, and the port.' }],
   [/i\/o timeout|deadline exceeded|no route to host|network is unreachable/i, { summary: 'It does not answer', fix: 'Check the address, and that it lets this server in.' }],

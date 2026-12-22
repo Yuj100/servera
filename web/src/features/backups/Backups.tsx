@@ -97,7 +97,7 @@ export function Backups({ subject }: { subject: Subject }) {
       <Groups>
         <Head
           says={says}
-          lines={isVolume ? 1 : 2}
+          likely={isVolume ? 'short' : 'long'}
           onTests={() => setOpen('tests')}
           action={action}
           menu={
@@ -137,7 +137,7 @@ export function Backups({ subject }: { subject: Subject }) {
         {backups.data ? (
           <List subject={subject} list={state.list} early={p.early} recovery={recovery.data} leading={trouble === 'backup'} admin={may.admin} busy={!!doing || busy} onRestore={inPlace ? (b) => setAsk({ backup: b }) : undefined} whyNot={(b) => (isVolume || (beside && Date.parse(b.createdAt) >= Date.parse(can.from!)) ? undefined : stopped)} />
         ) : (
-          <SkeletonRows rows={5} />
+          <SkeletonRows rows={6} />
         )}
         <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={recovery.isError && !recovery.data ? sentence(errorMessage(recovery.error)) : null} member={may.member} />
       </Groups>

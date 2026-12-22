@@ -1,4 +1,5 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
+import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
@@ -95,6 +96,37 @@ export function MenuItem({
         children
       )}
     </DM.Item>
+  )
+}
+
+/** A menu that sets a value: one MenuChoice for each it can have, a check at the one it has. */
+export function MenuChoices<T extends string>({ value, onChange, children }: { value: T; onChange: (v: T) => void; children: ReactNode }) {
+  return (
+    <DM.RadioGroup value={value} onValueChange={(v) => onChange(v as T)}>
+      {children}
+    </DM.RadioGroup>
+  )
+}
+
+export function MenuChoice({ value, icon, hint, disabled, children }: { value: string; icon?: ReactNode; hint?: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <DM.RadioItem
+      value={value}
+      disabled={disabled}
+      className={cn(
+        'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3',
+        hint ? 'min-h-9 py-2' : 'h-9',
+      )}
+    >
+      {icon && <span className="flex w-4 shrink-0 items-center justify-center text-fg-muted [&>svg]:size-4">{icon}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{children}</span>
+        {hint && <span className="mt-0.5 block text-caption leading-snug text-fg-muted">{hint}</span>}
+      </span>
+      <DM.ItemIndicator className="shrink-0">
+        <Check className="size-4" aria-hidden />
+      </DM.ItemIndicator>
+    </DM.RadioItem>
   )
 }
 

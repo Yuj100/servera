@@ -366,14 +366,17 @@ export function useEnvironmentComparison(projectId: UUID, from: UUID | undefined
     queryKey: keys.environmentComparison(projectId, from ?? '', to),
     queryFn: () => api.compareEnvironments(projectId, from as UUID, to),
     enabled: !!from,
+    // Asked anew each time: what is copied from it has to be there still.
+    gcTime: 0,
   })
 }
 
 /** Copies settings and variables into an environment; they wait there for its deploy. */
-export function useSyncEnvironments(projectId: UUID, to: UUID) {
+export function useSyncEnvironments(projectId: UUID, to: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: Omit<EnvSyncRequest, 'to'>) => api.syncEnvironments(projectId, { ...body, to }),
+    meta: { silent },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, to) })
       void qc.invalidateQueries({ queryKey: keys.allServices })

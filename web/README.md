@@ -59,14 +59,15 @@ src/
                 an empty map
     agents/     connecting an AI agent or a CLI (MCP)
     auth/       setup (first run), login, CLI login, invitations
-    compose/    import from a Docker Compose file
+    compose/    import from a Docker Compose file: the file and its map
     database/   a database service's Database tab: data, query, health
     logs/       the environment's logs page
     new/        the page that starts a project: Add
     nodes/      nodes page
     observability/  the environment's dashboard of charts and logs
     project/    project page: canvas, environment switcher, command palette, settings
-    projects/   projects grid, import from Railway
+    projects/   projects grid
+    railway/    the import from Railway (what follows it is on the project's map)
     service/    service side panel and its tabs (deployments, logs, variables,
                 metrics, settings, backups)
     settings/   the installation's and the user's settings

@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 
 /**
- * Colours a YAML document line by line, as an editor would: keys, strings, numbers, literals,
+ * A YAML document, coloured line by line as an editor would: keys, strings, numbers, literals,
  * comments, anchors, and ${VAR}s (a value the import asks for). It reads YAML closely enough for a
  * Compose file; it never changes the text, so the layer it draws lines up with the textarea's.
  */
@@ -54,33 +54,38 @@ function withVariables(s: string, key: string): ReactNode[] {
   )
 }
 
-function line(text: string, n: number): ReactNode[] {
+function line(text: string): ReactNode[] {
   const out: ReactNode[] = []
   const indent = /^\s*/.exec(text)?.[0] ?? ''
   let rest = text.slice(indent.length)
   out.push(indent)
-  if (rest.startsWith('#')) return [...out, <span key={`${n}-c`} className={C.comment}>{rest}</span>]
+  if (rest.startsWith('#')) return [...out, <span key="c" className={C.comment}>{rest}</span>]
   // list items: "- " (possibly nested "- - ")
   let d = 0
   while (/^-(\s|$)/.test(rest)) {
     const dash = /^-\s*/.exec(rest)![0]
-    out.push(<span key={`${n}-d${d++}`} className={C.punct}>{dash}</span>)
+    out.push(<span key={`d${d++}`} className={C.punct}>{dash}</span>)
     rest = rest.slice(dash.length)
   }
   const km = KEY.exec(rest)
   if (km) {
-    out.push(<span key={`${n}-k`} className={C.key}>{km[1]}</span>, km[2], <span key={`${n}-colon`} className={C.punct}>:</span>)
+    out.push(<span key="k" className={C.key}>{km[1]}</span>, km[2], <span key=":" className={C.punct}>:</span>)
     rest = rest.slice(km[0].length)
   }
-  out.push(...value(rest, String(n)))
+  out.push(...value(rest, 'v'))
   return out
 }
 
-export function highlightYAML(src: string): ReactNode {
-  return src.split('\n').map((l, i) => (
-    <span key={i}>
-      {line(l, i)}
+/** One line; only the lines that changed are coloured again. */
+const Line = memo(function Line({ text }: { text: string }) {
+  return (
+    <span>
+      {line(text)}
       {'\n'}
     </span>
-  ))
+  )
+})
+
+export function YamlText({ children }: { children: string }) {
+  return children.split('\n').map((l, i) => <Line key={i} text={l} />)
 }

@@ -7,11 +7,14 @@
 #
 # The image is versioned on its own (VERSION): <Caddy version>-<revision>. A Servera release
 # publishes it only when VERSION changes, so an upgrade restarts the edge only when the edge itself
-# changed. Any change here needs a new VERSION, here and in deploy/production's compose files.
+# changed. Any change to what comes out of it needs a new VERSION, here and in deploy/production's
+# compose files.
 #
 #   docker build -t servera-edge images/edge
 ARG CADDY_VERSION=2.11.9
-FROM caddy:${CADDY_VERSION}-builder-alpine AS build
+# Compiled on the machine that builds, for the one that will run it: emulating the other processor took
+# a quarter of an hour.
+FROM --platform=$BUILDPLATFORM caddy:${CADDY_VERSION}-builder-alpine AS build
 ARG RATELIMIT_VERSION=v0.1.1-0.20260612195517-5625512f24f6
 ARG ACMEDNS_VERSION=v0.7.0
 COPY streamguard /src/streamguard
@@ -22,7 +25,9 @@ ENV GOTOOLCHAIN=local
 RUN f="$(go env GOROOT)/src/net/http/server.go" && at='c.setState(c.rwc, StateActive, runHooks)' && \
       sed -i "/$at/,/return/ s/if c.server.shuttingDown() {/if c.server.shuttingDown() \&\& err != nil {/" "$f" && \
       [ "$(grep -c 'if c.server.shuttingDown() && err != nil {' "$f")" = 1 ]
-RUN xcaddy build \
+ARG TARGETOS
+ARG TARGETARCH
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH xcaddy build \
       --with github.com/mholt/caddy-ratelimit@${RATELIMIT_VERSION} \
       --with github.com/caddy-dns/acmedns@${ACMEDNS_VERSION} \
       --with github.com/servera-build/servera/images/edge/streamguard=/src/streamguard

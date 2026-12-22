@@ -196,11 +196,15 @@ The installer does this automatically when `cosign` is installed.
    **Upgrade notes** when anyone has to do something: an installation that updates itself then leaves
    the release to a person. A final release without its section is refused; the section becomes the
    GitHub release notes and the text in Settings → Updates.
-5. Tag and push:
+5. Tag, and push `main` and the tag together:
 
 ```bash
-git tag -a v0.4.0 -m "Servera v0.4.0" && git push origin v0.4.0
+git tag -a v0.4.0 -m "Servera v0.4.0" && git push origin main v0.4.0
 ```
+
+The release builds while CI runs on the same commit, and publishes once CI has passed
+([ADR 0112](../adr/0112-a-release-waits-for-the-checks.md)). If CI fails, nothing is offered to
+anyone: run its failed jobs again and then the release's, or fix it and tag the next version.
 
 Tags with a suffix (`v0.4.0-rc.1`) become pre-releases and do not move `latest`.
 

@@ -3,11 +3,15 @@ package takeover
 import (
 	"container/heap"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -777,24 +781,47 @@ func seeds(t *testing.T, def int) int {
 	return def
 }
 
-// runSeeds runs the simulation for many seeds and returns the first failure, with its seed.
+// runSeeds runs the simulation for many seeds, as many at a time as there are processors, and
+// returns the failure with the smallest seed: the same one every time.
 func runSeeds(t *testing.T, n int, cfg simCfg) (int64, *sim) {
 	base := int64(1)
 	if v := os.Getenv("TAKEOVER_SEED"); v != "" {
 		b, _ := strconv.ParseInt(v, 10, 64)
 		base, n = b, 1
 	}
-	takeovers := 0
-	for i := 0; i < n; i++ {
-		seed := base + int64(i)
-		s := newSim(t, seed, cfg)
-		s.run()
-		takeovers += s.takeover
-		if s.failed != "" {
-			return seed, s
-		}
+	var next, takeovers atomic.Int64
+	var mu sync.Mutex
+	var first *sim
+	failed := int64(math.MaxInt64)
+	var workers sync.WaitGroup
+	for range min(n, runtime.GOMAXPROCS(0)) {
+		workers.Go(func() {
+			for {
+				seed := base + next.Add(1) - 1
+				mu.Lock()
+				done := seed >= base+int64(n) || seed > failed
+				mu.Unlock()
+				if done {
+					return
+				}
+				s := newSim(t, seed, cfg)
+				s.run()
+				takeovers.Add(int64(s.takeover))
+				if s.failed != "" {
+					mu.Lock()
+					if seed < failed {
+						failed, first = seed, s
+					}
+					mu.Unlock()
+				}
+			}
+		})
 	}
-	t.Logf("%d runs, %d takeovers, no failure", n, takeovers)
+	workers.Wait()
+	if first != nil {
+		return failed, first
+	}
+	t.Logf("%d runs, %d takeovers, no failure", n, takeovers.Load())
 	return 0, nil
 }
 

@@ -1,6 +1,7 @@
-# Release: on a version tag (v1.2.3, v1.2.3-rc.1) test, build multi-arch images with SBOM and
-# provenance, push them to GHCR, sign them with cosign (keyless, GitHub OIDC), and publish the
-# CLI binaries with checksums as a GitHub release. See docs/guides/upgrading.md.
+# Release: on a version tag (v1.2.3, v1.2.3-rc.1) build multi-arch images with SBOM and provenance,
+# push them to GHCR, sign them with cosign (keyless, GitHub OIDC), and publish the CLI binaries with
+# checksums as a GitHub release. It does not repeat CI: it builds while CI runs on the same commit of
+# main, and publishes only once that has passed (ADR 0112). See docs/guides/upgrading.md.
 name: Release
 
 on:
@@ -16,18 +17,21 @@ env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
 
 jobs:
-  test:
+  checks:
+    # CI on main for this very commit. Nothing anyone is offered (the GitHub release, `latest`, a
+    # new edge or runtime version) is published before it passes.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: make lint
-      - run: go test -race ./...
+      - name: Wait for CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/wait-for-ci.sh
 
   images:
-    needs: [test]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -47,10 +51,10 @@ jobs:
           images: ${{ env.REGISTRY }}/servera-${{ matrix.target }}
           # The tag exactly as pushed (v1.2.3): the semver type would drop the "v", and the
           # version label must match what the binaries report (upgrade.sh compares them).
+          # v1.2 and latest follow in the publish job, once everything has passed.
           tags: |
             type=raw,value=${{ github.ref_name }}
-            type=match,pattern=^(v\d+\.\d+)\.\d+$,group=1
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          flavor: latest=false
           labels: |
             org.opencontainers.image.version=${{ github.ref_name }}
       - id: build
@@ -75,7 +79,6 @@ jobs:
   postgres:
     # Servera's PostgreSQL images (ADR 0027), one per supported major, tested before they are
     # pushed: every extension created, the collation Servera initialises with.
-    needs: [test]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -107,10 +110,8 @@ jobs:
           build-args: PG_MAJOR=${{ matrix.major }}
           platforms: linux/amd64,linux/arm64
           push: true
-          # <major>-<version> is what a database pins; <major> follows the newest release.
-          tags: |
-            ${{ env.REGISTRY }}/servera-postgres:${{ matrix.major }}-${{ github.ref_name }}
-            ${{ !contains(github.ref_name, '-') && format('{0}/servera-postgres:{1}', env.REGISTRY, matrix.major) || '' }}
+          # What a database pins. <major> alone follows the newest final release: the publish job.
+          tags: ${{ env.REGISTRY }}/servera-postgres:${{ matrix.major }}-${{ github.ref_name }}
           labels: org.opencontainers.image.version=${{ github.ref_name }}
           sbom: true
           provenance: mode=max
@@ -123,7 +124,7 @@ jobs:
     # Servera's edge image (ADR 0063), versioned on its own (images/edge/VERSION): published once
     # per version, tested first, and never pushed again, so a release that leaves the edge alone
     # leaves every server's edge running.
-    needs: [test]
+    needs: [checks] # a version is published once and never again, so not before CI passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -177,7 +178,7 @@ jobs:
   functions:
     # The function runtimes (ADR 0067), each versioned on its own (images/functions/<runtime>/VERSION)
     # and published once per version, tested first, like the edge.
-    needs: [test]
+    needs: [checks] # a version is published once and never again, so not before CI passed
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -280,18 +281,13 @@ jobs:
           done
 
   cli:
-    needs: [test, images, verify] # publish the release only once its images exist and work
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: ./.github/actions/go
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+          cache: build
+          save: "false"
       - name: Build the CLI
         run: |
           mkdir -p dist
@@ -304,6 +300,28 @@ jobs:
             if [ "$os" = windows ]; then (cd build && zip -qr "../dist/$name.zip" "$name"); else tar -C build -czf "dist/$name.tar.gz" "$name"; fi
           done
           cp scripts/install.sh scripts/install-cli.sh scripts/upgrade.sh dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  publish:
+    needs: [checks, verify, cli] # only what passed CI, exists and works
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: List the images by digest
+        run: |
           # The images of this release by digest, for the dashboard's Upgrade button (ADR 0022): it
           # runs exactly these, the ones the verify job checked the signatures of.
           for t in server agent; do
@@ -312,7 +330,18 @@ jobs:
             echo "$t $REGISTRY/servera-$t@$d"
           done > dist/images.txt
           cat dist/images.txt
-          (cd dist && sha256sum * > checksums.txt)
+          (cd dist && sha256sum -- * > checksums.txt)
+      - name: Move v1.2, latest and the PostgreSQL majors to a final release
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          # The same manifest under another name: its digest, and so its signature, stay.
+          for t in server agent; do
+            docker buildx imagetools create "$REGISTRY/servera-$t:$GITHUB_REF_NAME" \
+              -t "$REGISTRY/servera-$t:${GITHUB_REF_NAME%.*}" -t "$REGISTRY/servera-$t:latest"
+          done
+          for m in 16 17 18; do
+            docker buildx imagetools create "$REGISTRY/servera-postgres:$m-$GITHUB_REF_NAME" -t "$REGISTRY/servera-postgres:$m"
+          done
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

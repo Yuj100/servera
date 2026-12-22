@@ -1,0 +1,45 @@
+# Go with a module and build cache for one kind of build. setup-go keeps a single cache for every
+# job and never renews it while go.sum stays the same, so a job found what another kind of build had
+# left (one without the race detector, for example) and compiled Servera's packages again each time.
+# Here each kind has its own, made new every week.
+name: Go
+description: Go, with a build cache for one kind of build
+inputs:
+  cache:
+    description: The kind of build, such as race
+    required: true
+  save:
+    description: Whether this job may write the cache; "false" for one that compiles only a part
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: key
+      shell: bash
+      run: |
+        echo "kind=go-${{ inputs.cache }}-${{ hashFiles('go.mod', 'go.sum') }}-" >> "$GITHUB_OUTPUT"
+        echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - if: inputs.save == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: ${{ steps.key.outputs.kind }}${{ steps.key.outputs.week }}
+        restore-keys: |
+          ${{ steps.key.outputs.kind }}
+          go-${{ inputs.cache }}-
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: ${{ steps.key.outputs.kind }}${{ steps.key.outputs.week }}
+        restore-keys: |
+          ${{ steps.key.outputs.kind }}
+          go-${{ inputs.cache }}-

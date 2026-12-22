@@ -8,14 +8,42 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch or pull request makes an older run moot: it is cancelled.
+# A newer push to the same pull request makes an older run moot: it is cancelled. On main every
+# commit's run finishes: a release waits for the one of its commit (ADR 0112).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # What takes long runs side by side, each on a machine of its own (ADR 0112).
   go:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/go
+        with:
+          cache: build
+      - name: Check formatting
+        run: test -z "$(gofmt -l ./cmd ./internal ./docs ./web/embed.go)"
+      - name: Vet
+        run: make lint
+      - name: Known vulnerabilities (Go and its standard library)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Build
+        run: CGO_ENABLED=0 go build ./cmd/...
+      - name: Cross-compile the CLI (release targets)
+        run: |
+          for target in linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/servera
+          done
+
+  test:
+    # Every Go test with the race detector: the server's in three shares, all other packages apart.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server 1, server 2, server 3, others]
     services:
       postgres:
         image: postgres:18-alpine
@@ -28,30 +56,34 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
+    env:
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: ./.github/actions/go
         with:
-          go-version-file: go.mod
-      - name: Check formatting
-        run: test -z "$(gofmt -l ./cmd ./internal ./docs ./web/embed.go)"
-      - name: Vet
-        run: make lint
+          cache: ${{ matrix.part == 'others' && 'race-others' || 'race-server' }}
       - name: Test
         env:
           SERVERA_TEST_DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres?sslmode=disable"
-        run: GOFLAGS=-race make test
-      - name: Takeover simulation (ADR 0033; without the race detector, which slows it tenfold)
-        run: TAKEOVER_SEEDS=1000 go test -count=1 -run 'TestSimulat' ./internal/takeover/
-      - name: Known vulnerabilities (Go and its standard library)
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: Build
-        run: CGO_ENABLED=0 go build ./cmd/...
-      - name: Cross-compile the CLI (release targets)
         run: |
-          for target in linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
-            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/servera
-          done
+          case "$PART" in
+            server*) scripts/test-shard.sh "${PART#server }" 3 ;;
+            *) make web/dist/index.html
+               go list ./... | grep -v '/internal/server$' | xargs go test -race ;;
+          esac
+
+  simulation:
+    # ADR 0033, many more seeds than the tests take, without the race detector, which slows it tenfold.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/go
+        with:
+          cache: build
+          save: "false"
+      - name: Takeover simulation
+        run: TAKEOVER_SEEDS=1000 go test -count=1 -v -run 'TestSimulat' ./internal/takeover/
 
   scripts:
     runs-on: ubuntu-latest
@@ -85,70 +117,77 @@ jobs:
       - name: Model check
         run: scripts/tla-check.sh
 
+  changed-images:
+    # Which of the images Servera ships this push or pull request changes: only those are built.
+    runs-on: ubuntu-latest
+    outputs:
+      postgres: ${{ steps.changed.outputs.postgres }}
+      edge: ${{ steps.changed.outputs.edge }}
+      runtimes: ${{ steps.runtimes.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: changed
+        with:
+          filters: |
+            postgres:
+              - images/postgres/**
+              - scripts/pg-image-test.sh
+            edge:
+              - images/edge/**
+              - scripts/edge-image-test.sh
+      - uses: dorny/paths-filter@v3
+        id: runtimes
+        with:
+          filters: |
+            bun: [images/functions/bun/**, scripts/function-image-test.sh]
+            node: [images/functions/node/**, scripts/function-image-test.sh]
+            python: [images/functions/python/**, scripts/function-image-test.sh]
+            deno: [images/functions/deno/**, scripts/function-image-test.sh]
+            go: [images/functions/go/**, scripts/function-image-test.sh]
+            php: [images/functions/php/**, scripts/function-image-test.sh]
+
   postgres-image:
     # The PostgreSQL image Servera ships (ADR 0027): built and tested for the newest major on every
     # change to it; the release workflow builds and tests every major.
+    needs: [changed-images]
+    if: needs.changed-images.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: changed
-        with:
-          filters: |
-            image:
-              - images/postgres/**
-              - scripts/pg-image-test.sh
-      - if: steps.changed.outputs.image == 'true'
-        run: docker build --build-arg PG_MAJOR=18 -t servera-postgres-test:18 images/postgres
-      - if: steps.changed.outputs.image == 'true'
-        run: scripts/pg-image-test.sh servera-postgres-test:18 18
+      - run: docker build --build-arg PG_MAJOR=18 -t servera-postgres-test:18 images/postgres
+      - run: scripts/pg-image-test.sh servera-postgres-test:18 18
 
   edge-image:
     # Servera's edge (ADR 0063): built and tested on every change to it.
+    needs: [changed-images]
+    if: needs.changed-images.outputs.edge == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: changed
-        with:
-          filters: |
-            image:
-              - images/edge/**
-              - scripts/edge-image-test.sh
-      - if: steps.changed.outputs.image == 'true'
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5
         with:
           go-version-file: images/edge/streamguard/go.mod
           cache-dependency-path: images/edge/streamguard/go.sum
-      - if: steps.changed.outputs.image == 'true'
-        name: Test the stream guard module
+      - name: Test the stream guard module
         working-directory: images/edge/streamguard
         run: go vet ./... && go test -race ./...
-      - if: steps.changed.outputs.image == 'true'
-        run: docker build -t servera-edge-test images/edge
-      - if: steps.changed.outputs.image == 'true'
-        run: scripts/edge-image-test.sh servera-edge-test
+      - run: docker build -t servera-edge-test images/edge
+      - run: scripts/edge-image-test.sh servera-edge-test
 
   function-images:
     # The function runtimes (ADR 0067): each built and tested on every change to it.
+    needs: [changed-images]
+    if: needs.changed-images.outputs.runtimes != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        runtime: [bun, node, python, deno, go, php]
+        runtime: ${{ fromJSON(needs.changed-images.outputs.runtimes) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: changed
-        with:
-          filters: |
-            image:
-              - images/functions/${{ matrix.runtime }}/**
-              - scripts/function-image-test.sh
-      - if: steps.changed.outputs.image == 'true'
-        run: docker build -t servera-function-test images/functions/${{ matrix.runtime }}
-      - if: steps.changed.outputs.image == 'true'
-        run: scripts/function-image-test.sh ${{ matrix.runtime }} servera-function-test
+      - run: docker build -t servera-function-test images/functions/${{ matrix.runtime }}
+      - run: scripts/function-image-test.sh ${{ matrix.runtime }} servera-function-test
 
   web:
     runs-on: ubuntu-latest
@@ -171,7 +210,6 @@ jobs:
 
   images:
     runs-on: ubuntu-latest
-    needs: [go]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

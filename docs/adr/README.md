@@ -117,6 +117,8 @@ record supersedes an earlier one.
 | [0109](0109-no-request-is-lost-to-a-reload.md) | No request is lost to a reload of the edge | Accepted |
 | [0110](0110-an-image-brings-its-volume.md) | An image brings its volume | Accepted |
 | [0111](0111-passkeys.md) | Passkeys | Accepted |
+| [0112](0112-a-release-waits-for-the-checks.md) | A release waits for the checks, and does not repeat them | Accepted |
+| [0113](0113-publishing-a-private-installation.md) | Publishing a private installation | Accepted |
 
 ## Template
 

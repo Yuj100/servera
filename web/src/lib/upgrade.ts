@@ -1,6 +1,5 @@
 import type { Release, UpgradeInfo, UpgradeNode, UpgradePlan, VersionInfo } from './types'
-import { duration, plainError, relativeTime } from './format'
-import { sentence } from './sentence'
+import { duration, plainError, relativeTime, sentence } from './format'
 import { describeWindow, nextWindow } from './updateWindow'
 
 /** Versions are said without the "v" of their tag: "0.2.0". */

@@ -12,7 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { bytes } from '@/lib/format'
+import { bytes, cores, latency, percent, short } from '@/lib/format'
 import type { BlockKind, DashboardBlock, ObsMetric } from '@/lib/types'
 
 /** A series colour by its fixed slot (index.css, --series-1…8): colour follows the item. */
@@ -46,14 +46,14 @@ export const RANGES = [
 export type RangeId = (typeof RANGES)[number]['id']
 
 export const formats: Record<ObsMetric, (v: number) => string> = {
-  cpu: (v) => `${v < 0.1 && v > 0 ? v.toFixed(2) : v.toFixed(1)} vCPU`,
-  memory: (v) => bytes(v, v >= 1 << 30 ? 2 : 0),
-  egress: (v) => bytes(v, 0),
-  ingress: (v) => bytes(v, 0),
-  disk: (v) => bytes(v, v >= 1 << 30 ? 2 : 0),
-  requests: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
-  errors: (v) => `${v.toFixed(v < 10 ? 1 : 0)}%`,
-  latency: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`),
+  cpu: cores,
+  memory: bytes,
+  egress: bytes,
+  ingress: bytes,
+  disk: bytes,
+  requests: short,
+  errors: percent,
+  latency,
 }
 
 export interface BlockContext {

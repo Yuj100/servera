@@ -9,16 +9,13 @@ import {
 import type { QueryClient } from '@tanstack/react-query'
 import { isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
+import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { stageTransition } from '@/lib/stage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
 import { InvitePage } from '@/features/auth/InvitePage'
-import { WelcomePage } from '@/features/welcome/WelcomePage'
-import { WELCOME_STEPS, type WelcomeStep } from '@/features/welcome/steps'
-import { NodesPage } from '@/features/nodes/NodesPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
-import { SettingsPage } from '@/features/settings/SettingsPage'
 import { AppShell } from './AppShell'
 import { MarkLoader } from './Logo'
 import { NotFound, RouteError } from './RouteStates'
@@ -98,26 +95,6 @@ const inviteRoute = createRoute({
   },
 })
 
-// The steps after creating the owner (features/welcome). Signed in, outside the app shell.
-const welcomeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/welcome',
-  validateSearch: (s: Record<string, unknown>): { step?: WelcomeStep } => ({
-    step: WELCOME_STEPS.includes(s.step as WelcomeStep) ? (s.step as WelcomeStep) : undefined,
-  }),
-  beforeLoad: async ({ context, location }) => {
-    const s = await context.queryClient.ensureQueryData(setupQuery)
-    if (s.needsSetup) throw redirect({ to: '/setup' })
-    try {
-      await context.queryClient.ensureQueryData(meQuery)
-    } catch (err) {
-      if (isApiError(err) && err.status === 401) throw redirect({ to: '/login', search: { redirect: location.href } })
-      throw err
-    }
-  },
-  component: WelcomePage,
-})
-
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
@@ -152,27 +129,75 @@ const projectsAliasRoute = createRoute({
   },
 })
 
-const nodesRoute = createRoute({
+const serversRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/nodes',
-  component: NodesPage,
+  path: '/servers',
+  component: lazyRouteComponent(() => import('@/features/nodes/NodesPage'), 'NodesPage'),
 })
 
-const nodeRoute = createRoute({
+export const serverRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/nodes/$nodeId',
+  path: '/servers/$serverId',
   component: lazyRouteComponent(() => import('@/features/nodes/NodePage'), 'NodePage'),
 })
 
-const settingsRoute = createRoute({
+export const settingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings/$pane',
+  validateSearch: (s: Record<string, unknown>): { github?: string } => ({
+    // How a trip through GitHub went, for the Sources pane to say.
+    github: typeof s.github === 'string' ? s.github : undefined,
+  }),
+  beforeLoad: ({ params: { pane }, search }) => {
+    if (settingsPane(pane) !== pane) throw redirect({ to: '/settings/$pane', params: { pane: settingsPane(pane) }, search, replace: true })
+  },
+  component: lazyRouteComponent(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
+})
+
+// Settings opens on its first pane; before the panes had addresses, an anchor named one.
+const settingsIndexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings',
-  component: SettingsPage,
+  validateSearch: (s: Record<string, unknown>): { github?: string } => ({ github: typeof s.github === 'string' ? s.github : undefined }),
+  beforeLoad: ({ location, search }) => {
+    throw redirect({ to: '/settings/$pane', params: { pane: settingsPane(location.hash) }, search, replace: true })
+  },
+})
+
+// Where earlier versions had things (ADR 0102): bookmarks and links in old messages keep working.
+const oldServersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/nodes',
+  beforeLoad: () => {
+    throw redirect({ to: '/servers', replace: true })
+  },
+})
+const oldServerRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/nodes/$serverId',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/servers/$serverId', params, replace: true })
+  },
+})
+const oldAgentsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/agents',
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/$pane', params: { pane: 'agents' }, replace: true })
+  },
+})
+const oldWelcomeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/welcome',
+  beforeLoad: () => {
+    throw redirect({ to: '/new', replace: true })
+  },
 })
 
 const newProjectRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/new',
+  validateSearch: (s: Record<string, unknown>): { github?: string } => ({ github: typeof s.github === 'string' ? s.github : undefined }),
   component: lazyRouteComponent(() => import('@/features/new/NewProjectPage'), 'NewProjectPage'),
 })
 
@@ -186,15 +211,6 @@ export const composeImportRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/compose/ComposeImportPage'), 'ComposeImportPage'),
 })
 
-const agentsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: '/agents',
-  component: lazyRouteComponent(() => import('@/features/agents/AgentsPage'), 'AgentsPage'),
-})
-
-export const SERVICE_TABS = ['overview', 'code', 'database', 'deployments', 'logs', 'terminal', 'variables', 'metrics', 'settings', 'backups', 'bucket'] as const
-export type ServiceTab = (typeof SERVICE_TABS)[number]
-
 export interface ProjectSearch {
   env?: string
   service?: string
@@ -202,6 +218,10 @@ export interface ProjectSearch {
   deployment?: string
   /** A Settings section to bring into view once (from a "needs attention" item). */
   section?: string
+  /** What to show inside that tab: "http" with a class of answers, such as "5xx". */
+  target?: string
+  /** A shell in the service, over its panel. */
+  terminal?: boolean
   /** A volume open in its own sheet, instead of a service. */
   volume?: string
 }
@@ -212,7 +232,9 @@ export const projectRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): ProjectSearch => ({
     env: typeof s.env === 'string' ? s.env : undefined,
     service: typeof s.service === 'string' ? s.service : undefined,
-    tab: SERVICE_TABS.includes(s.tab as ServiceTab) ? (s.tab as ServiceTab) : undefined,
+    tab: serviceTab(s.tab),
+    terminal: s.terminal === true || s.tab === 'terminal' || undefined,
+    target: typeof s.target === 'string' && /^[\w-]{1,32}$/.test(s.target) ? s.target : undefined,
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
@@ -234,28 +256,46 @@ export const projectRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/project/ProjectPage'), 'ProjectPage'),
 })
 
-export const PROJECT_SECTIONS = ['general', 'variables', 'environments', 'previews', 'tokens', 'webhooks', 'danger'] as const
-export type ProjectSection = (typeof PROJECT_SECTIONS)[number]
+const envSearch = (s: Record<string, unknown>): { env?: string } => ({ env: typeof s.env === 'string' ? s.env : undefined })
 
-// A project's settings are pages of their own, beside its canvas (experience.md, "Project").
+// Places of a project beside its services (experience.md, "The places"): one per word in its rail.
+export const projectHealthRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/projects/$projectId/health',
+  validateSearch: envSearch,
+  component: lazyRouteComponent(() => import('@/features/observability/ObservabilityPage'), 'ObservabilityPage'),
+})
+
 export const projectSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/projects/$projectId/settings',
-  validateSearch: (s: Record<string, unknown>): { env?: string; section?: ProjectSection } => ({
-    env: typeof s.env === 'string' ? s.env : undefined,
-    section: PROJECT_SECTIONS.includes(s.section as ProjectSection) ? (s.section as ProjectSection) : undefined,
-  }),
+  path: '/projects/$projectId/settings/$pane',
+  validateSearch: envSearch,
+  beforeLoad: ({ params, search }) => {
+    const pane = projectPane(params.pane)
+    if (pane !== params.pane) throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane }, search, replace: true })
+  },
   component: lazyRouteComponent(() => import('@/features/project/settings/SettingsPage'), 'SettingsPage'),
 })
 
-const envSearch = (s: Record<string, unknown>): { env?: string } => ({ env: typeof s.env === 'string' ? s.env : undefined })
+const projectSettingsIndexRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/projects/$projectId/settings',
+  validateSearch: (s: Record<string, unknown>): { env?: string; section?: string } => ({
+    ...envSearch(s),
+    section: typeof s.section === 'string' ? s.section : undefined,
+  }),
+  beforeLoad: ({ params, search: { env, section } }) => {
+    throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane: projectPane(section) }, search: { env }, replace: true })
+  },
+})
 
-// Places of a project beside the canvas (experience.md, "Project"): one per icon in its rail.
-export const projectObservabilityRoute = createRoute({
+const oldProjectHealthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/observability',
   validateSearch: envSearch,
-  component: lazyRouteComponent(() => import('@/features/observability/ObservabilityPage'), 'ObservabilityPage'),
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: '/projects/$projectId/health', params, search, replace: true })
+  },
 })
 
 export interface LogsSearch {
@@ -287,20 +327,25 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   cliLoginRoute,
   inviteRoute,
-  welcomeRoute,
   appRoute.addChildren([
     projectsRoute,
     projectsAliasRoute,
     newProjectRoute,
     composeImportRoute,
-    nodesRoute,
-    nodeRoute,
-    agentsRoute,
+    serversRoute,
+    serverRoute,
+    settingsIndexRoute,
     settingsRoute,
     projectRoute,
-    projectSettingsRoute,
-    projectObservabilityRoute,
+    projectHealthRoute,
     projectLogsRoute,
+    projectSettingsIndexRoute,
+    projectSettingsRoute,
+    oldServersRoute,
+    oldServerRoute,
+    oldAgentsRoute,
+    oldWelcomeRoute,
+    oldProjectHealthRoute,
   ]),
 ])
 

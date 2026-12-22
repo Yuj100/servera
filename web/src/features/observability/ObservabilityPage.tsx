@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Check, Clock, Columns2, Ellipsis, Pencil, Plus, SquarePlus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { projectObservabilityRoute } from '@/app/router'
+import { projectHealthRoute } from '@/app/router'
 import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
@@ -21,8 +21,8 @@ import { type BlockContext, RANGES, type RangeId, simpleDashboard } from './cata
  * refreshing on its own while Live is on.
  */
 export function ObservabilityPage() {
-  const { projectId } = projectObservabilityRoute.useParams()
-  const search = projectObservabilityRoute.useSearch()
+  const { projectId } = projectHealthRoute.useParams()
+  const search = projectHealthRoute.useSearch()
   const project = useProject(projectId)
   const environments = project.data?.environments ?? []
   const env =
@@ -119,7 +119,7 @@ export function ObservabilityPage() {
         {dashboard.isPending ? (
           <div className="grid grid-cols-2 gap-5">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-[320px] animate-pulse rounded-panel bg-surface/60" />
+              <div key={i} className="h-[320px] animate-shimmer rounded-panel bg-surface/60" />
             ))}
           </div>
         ) : dashboard.isError ? (

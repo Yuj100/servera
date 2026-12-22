@@ -204,6 +204,13 @@ export type RecoveryKey = Schemas['RecoveryKey']
 // ---- canvas ----
 
 export type CanvasService = Schemas['CanvasService']
+/** How a service is, as the server says it (ADR 0101). */
+export type ServiceState = Schemas['ServiceState']
+/** The one list of what needs a person, and the facts behind "All fine". */
+export type NeedsList = Schemas['NeedsList']
+export type Need = Schemas['Need']
+export type NeedAction = Schemas['NeedAction']
+export type NeedFact = Schemas['NeedFact']
 
 /** Something about a service that needs a person, and where in the inspector it is fixed. */
 export type Attention = Schemas['Attention']
@@ -371,9 +378,6 @@ export type CloudflareStatus = Schemas['CloudflareStatus']
 
 export type CloudflareZoneDomain = Schemas['CfZoneDomain']
 
-/** GET /setup/checklist: what an owner should set up, each read from the real state. */
-export type SetupChecklist = Schemas['Checklist']
-export type SetupItemId = Schemas['ChecklistItem']['id']
 
 /** The signed-in account's security (ADR 0034). */
 export type AccountSecurity = Schemas['AccountSecurity']

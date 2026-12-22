@@ -62,7 +62,7 @@ export const ConnectionEdge = memo(function ConnectionEdge({ id, source, target,
   const color = active ? 'var(--fg)' : 'var(--edge)'
 
   return (
-    <g className={cn('connection transition-opacity duration-300', faded && 'opacity-[0.12]')}>
+    <g className={cn('connection transition-opacity duration-panel', faded && 'opacity-[0.12]')}>
       <BaseEdge
         id={id}
         path={path}

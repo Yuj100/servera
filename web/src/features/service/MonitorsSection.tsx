@@ -9,6 +9,7 @@ import { Field, Input, Select, Switch } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
+import { short } from '@/lib/format'
 import type { ServicePanelContext } from './ServicePanel'
 import { Setting } from './settings/primitives'
 
@@ -71,7 +72,7 @@ export function MonitorsSection({ ctx }: { ctx: ServicePanelContext }) {
                     <span className="text-fg-subtle"> for {m.durationMinutes}m</span>
                   </span>
                   <Badge tone={m.state === 'alerting' ? 'danger' : 'success'}>{m.state}</Badge>
-                  {m.lastValue !== null && <span className="text-xs text-fg-subtle tabular-nums">now {m.lastValue.toFixed(1)}</span>}
+                  {m.lastValue !== null && <span className="text-xs text-fg-subtle tabular-nums">now {short(m.lastValue)}</span>}
                   <span className="ml-auto flex items-center gap-1">
                     <Switch checked={m.enabled} onChange={(v) => toggle.mutate({ id: m.id, enabled: v })} label="Enabled" />
                     <IconButton size="sm" label="Delete monitor" onClick={() => del.mutate(m.id)}>

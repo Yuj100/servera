@@ -7,6 +7,13 @@ export const DialogRoot = RD.Root
 export const DialogTrigger = RD.Trigger
 export const DialogClose = RD.Close
 
+/** What lies behind everything that asks for an answer: the page, dimmed. */
+export const overlayClass =
+  'fixed inset-0 z-50 bg-overlay backdrop-blur-[6px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in'
+/** The surface of a dialog, a question, the palette: opaque, with the deepest shadow. */
+export const sheetClass =
+  'overflow-hidden rounded-dialog bg-surface shadow-sheet data-[state=closed]:animate-scale-out data-[state=open]:animate-scale-in focus:outline-none'
+
 export function DialogContent({
   title,
   description,
@@ -24,7 +31,7 @@ export function DialogContent({
 }) {
   return (
     <RD.Portal>
-      <RD.Overlay className="fixed inset-0 z-50 bg-overlay backdrop-blur-[6px] animate-fade-in" />
+      <RD.Overlay className={overlayClass} />
       <RD.Content
         onOpenAutoFocus={(e) => {
           // Focus the first form field rather than the close button in the header.
@@ -42,9 +49,9 @@ export function DialogContent({
           // a header (title, a line of what it is for), the body, and a footer bar for the actions.
           // On a phone it sits near the top and takes the screen's width, so the keyboard never covers
           // the field being typed in (ADR 0049).
-          'fixed top-3 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col overflow-hidden rounded-panel sm:top-[12vh] sm:max-h-[80dvh] sm:w-[calc(100vw-2rem)]',
+          'fixed top-3 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col sm:top-[12vh] sm:max-h-[80dvh] sm:w-[calc(100vw-2rem)]',
           { md: 'max-w-[480px]', lg: 'max-w-[600px]', xl: 'max-w-[720px]' }[size],
-          'bg-surface shadow-float animate-scale-in focus:outline-none',
+          sheetClass,
           className,
         )}
       >
@@ -60,9 +67,9 @@ export function DialogContent({
           {!hideClose && (
             <RD.Close
               aria-label="Close"
-              className="-mt-1 -mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="-mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <X className="size-[18px] stroke-[1.75]" />
+              <X className="size-5 stroke-[1.75]" />
             </RD.Close>
           )}
         </div>

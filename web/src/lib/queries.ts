@@ -27,8 +27,8 @@ export const keys = {
   functionRuntimes: ['functions', 'runtimes'] as const,
   functionActivity: (serviceId: string, environmentId: string) => ['functions', 'activity', serviceId, environmentId] as const,
   functionCode: (serviceId: string, environmentId: string) => ['functions', 'code', serviceId, environmentId] as const,
-  checklist: ['setup', 'checklist'] as const,
   deleted: ['deleted'] as const,
+  needs: ['needs'] as const,
   templates: ['templates'] as const,
   stacks: ['stacks'] as const,
   stackMarks: ['stacks', 'marks'] as const,
@@ -156,6 +156,9 @@ export function useIsAdmin(): boolean {
   const me = useQuery(meQuery)
   return me.data?.user.admin ?? false
 }
+/** The one state and the one list (ADR 0101): pushed when it changes, read again now and then. */
+export const useNeeds = () => useQuery({ queryKey: keys.needs, queryFn: api.needs, refetchInterval: 60_000 })
+
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects })
 
 /** The signed-in user's API tokens: those made in Settings or for a project, and the CLIs and agents signed in. */

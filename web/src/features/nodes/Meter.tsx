@@ -13,7 +13,7 @@ export function Meter({ pct, label, className }: { pct: number; label: string; c
       aria-valuemax={100}
     >
       <div
-        className={cn('h-full rounded-full transition-[width] duration-500', v > 90 ? 'bg-danger' : 'bg-fg/80')}
+        className={cn('h-full rounded-full transition-[width] duration-travel', v > 90 ? 'bg-danger' : 'bg-fg/80')}
         style={{ width: `${Math.max(v, 1.5)}%` }}
       />
     </div>

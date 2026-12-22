@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, Server } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { serverRoute } from '@/app/router'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { listClass, PageHeader, Section, StatusLine } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -11,7 +12,7 @@ import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { InfoTip } from '@/components/ui/InfoTip'
 import { cn } from '@/lib/cn'
-import { absoluteTime, bytes, relativeTime } from '@/lib/format'
+import { absoluteTime, bytes, percent, relativeTime, short } from '@/lib/format'
 import { keys, useIsAdmin, useNodes } from '@/lib/queries'
 import type { ClusterNode, NodeService, SourceConfig, StorageHealth } from '@/lib/types'
 import { TimeChart } from '../observability/TimeChart'
@@ -25,11 +26,11 @@ import { behindRouter, dotClass, meshAddress, nodeState, publicAddress, usage, w
  * services running on it and the volumes kept on it, and its disks; its actions in the header.
  */
 export function NodePage() {
-  const { nodeId } = useParams({ strict: false }) as { nodeId: string }
+  const { serverId } = serverRoute.useParams()
   const nodes = useNodes()
   const isAdmin = useIsAdmin()
   const navigate = useNavigate()
-  const node = nodes.data?.filter((n) => 'capacity' in n).find((n) => n.id === nodeId)
+  const node = nodes.data?.filter((n) => 'capacity' in n).find((n) => n.id === serverId)
 
   if (!isAdmin) {
     return (
@@ -46,7 +47,7 @@ export function NodePage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-8 lg:px-10 pt-6 pb-24">
-        <Link to="/nodes" className="-ml-1 inline-flex items-center gap-1 text-body text-fg-muted transition-colors hover:text-fg">
+        <Link to="/servers" className="-ml-1 inline-flex items-center gap-1 text-body text-fg-muted transition-colors hover:text-fg">
           <ChevronLeft className="size-4" />
           Servers
         </Link>
@@ -64,7 +65,7 @@ export function NodePage() {
             <EmptyState icon={<Server className="size-5" />} title="This server is not here" description="It may have been removed." />
           </div>
         ) : (
-          <NodeView node={node} onRemoved={() => void navigate({ to: '/nodes' })} />
+          <NodeView node={node} onRemoved={() => void navigate({ to: '/servers' })} />
         )}
       </div>
     </div>
@@ -155,7 +156,7 @@ function Facts({ node: n }: { node: ClusterNode }) {
         {relativeTime(n.createdAt)}
       </time>,
     ],
-    ['Load', c.load1 != null ? `${c.load1.toFixed(2)} (1 min)` : '—'],
+    ['Load', c.load1 != null ? `${short(c.load1)} (1 min)` : '—'],
   ]
   return (
     <Section title="Details">
@@ -411,7 +412,7 @@ function ServiceRow({ s, known }: { s: NodeService; known: boolean }) {
           {s.environmentName !== 'production' && <span className="text-fg-subtle"> · {s.environmentName}</span>}
         </span>
         <span className="hidden w-20 shrink-0 text-right text-caption text-fg-muted tabular-nums sm:block" title="CPU, as a share of one vCPU">
-          {s.cpuPercent < 0.1 ? '0%' : `${s.cpuPercent.toFixed(1)}%`}
+          {percent(s.cpuPercent)}
         </span>
         <span className="hidden w-20 shrink-0 text-right text-caption text-fg-muted tabular-nums sm:block">{bytes(s.memoryBytes)}</span>
         <span
@@ -419,7 +420,7 @@ function ServiceRow({ s, known }: { s: NodeService; known: boolean }) {
           title={s.restarts ? `Restarted ${s.restarts} ${s.restarts === 1 ? 'time' : 'times'}` : undefined}
         >
           {label}
-          <span aria-hidden className={cn('size-2 rounded-full', dotClass[tone], tone === 'change' && 'animate-pulse')} />
+          <span aria-hidden className={cn('size-2 rounded-full', dotClass[tone], tone === 'change' && 'animate-shimmer')} />
         </span>
         <ChevronRight className="size-4 shrink-0 text-fg-subtle opacity-0 transition-opacity group-hover:opacity-100" />
       </Link>

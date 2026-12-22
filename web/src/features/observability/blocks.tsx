@@ -25,7 +25,7 @@ function ChartBlock({ metric, services, ctx, height }: { metric: ObsMetric; serv
     queryFn: () => api.observability(ctx.projectId, ctx.envId, metric, ctx.range, services),
     refetchInterval: refetch(ctx.live),
   })
-  if (q.isPending) return <div className="animate-pulse rounded-card bg-surface-2/60" style={{ height: height ?? 220 }} />
+  if (q.isPending) return <div className="animate-shimmer rounded-card bg-surface-2/60" style={{ height: height ?? 220 }} />
   if (q.isError) return <p className="py-10 text-center text-body text-danger">Could not load this chart.</p>
   return (
     <>
@@ -52,9 +52,9 @@ function UsageBlock({ ctx }: { ctx: BlockContext }) {
   const tiles: Array<{ label: string; value: string; note?: string }> = u
     ? [
         { label: 'CPU in use', value: formats.cpu(u.cpu) },
-        { label: 'Memory in use', value: bytes(u.memoryBytes, 1) },
-        { label: 'Volumes', value: bytes(u.diskBytes, 1) },
-        { label: 'Network egress', value: bytes(u.egressBytes, 1), note: range },
+        { label: 'Memory in use', value: bytes(u.memoryBytes) },
+        { label: 'Volumes', value: bytes(u.diskBytes) },
+        { label: 'Network egress', value: bytes(u.egressBytes), note: range },
         { label: 'HTTP requests', value: formats.requests(u.requests), note: range },
         { label: '5xx rate', value: u.requests ? formats.errors(u.errors) : '–', note: range },
       ]
@@ -71,7 +71,7 @@ function UsageBlock({ ctx }: { ctx: BlockContext }) {
                 {t.note && <p className="mt-0.5 text-micro text-fg-subtle">{t.note}</p>}
               </>
             ) : (
-              <span className="h-10 animate-pulse rounded-md bg-surface-3/50" />
+              <span className="h-10 animate-shimmer rounded-xs bg-surface-3/50" />
             )}
           </div>
         ))}
@@ -101,7 +101,7 @@ function LogsBlock({ block, ctx }: { block: DashboardBlock; ctx: BlockContext })
     queryFn: () => api.logs(ctx.projectId, ctx.envId, { q: query, from: ctx.range, services: block.services, limit: 150 }),
     refetchInterval: refetch(ctx.live),
   })
-  if (q.isPending) return <div className="h-[220px] animate-pulse rounded-card bg-surface-2/60" />
+  if (q.isPending) return <div className="h-[220px] animate-shimmer rounded-card bg-surface-2/60" />
   if (q.isError) return <p className="py-10 text-center text-body text-danger">Could not read the logs.</p>
   const entries = [...q.data.entries].reverse()
   return (
@@ -158,7 +158,7 @@ function HTTPLogsBlock({ block, ctx }: { block: DashboardBlock; ctx: BlockContex
       }),
     refetchInterval: refetch(ctx.live),
   })
-  if (q.isPending) return <div className="h-[220px] animate-pulse rounded-card bg-surface-2/60" />
+  if (q.isPending) return <div className="h-[220px] animate-shimmer rounded-card bg-surface-2/60" />
   if (q.isError) return <p className="py-10 text-center text-body text-danger">Could not read the HTTP logs.</p>
   return (
     <Table empty={q.data.entries.length === 0}>

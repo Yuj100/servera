@@ -126,7 +126,7 @@ export function SearchBox({
       </form>
 
       {open && (
-        <div className="absolute top-12 right-0 left-0 z-40 overflow-hidden rounded-card bg-material shadow-pop backdrop-blur-xl animate-fade-in">
+        <div className="absolute top-12 right-0 left-0 z-40 overflow-hidden rounded-card bg-material shadow-float backdrop-blur-xl animate-fade-in">
           {show && (
             <div className="max-h-80 overflow-y-auto p-1.5" role="listbox">
               {groups.map((g) => (

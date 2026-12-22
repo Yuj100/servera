@@ -55,7 +55,7 @@ export function ProjectAccess({
               if (!o) onChange([])
             }}
             className={cn(
-              'flex items-start gap-3 rounded-card px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-150',
+              'flex items-start gap-3 rounded-card px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-press',
               only === o ? 'bg-surface shadow-[inset_0_0_0_1.5px_var(--fg)]' : 'bg-surface/40 shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-surface/70',
             )}
           >

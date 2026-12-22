@@ -3,19 +3,30 @@
 /** Every date and time is written in one locale: English words, the day before the month, a 24-hour clock. */
 const LOCALE = 'en-GB'
 
-const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto', style: 'short' })
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
 
+/** How long ago, rounded down ("48 min ago", "yesterday"), then the date. A time ahead reads "in 3 hr". */
 export function relativeTime(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return '—'
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return '—'
-  const diff = Math.round((t - now) / 1000)
-  const abs = Math.abs(diff)
-  if (abs < 10) return 'just now'
-  if (abs < 60) return rtf.format(diff, 'second')
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute')
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour')
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day')
+  if (t > now + 30_000) return ahead(t - now, iso)
+  const d = now - t
+  if (d < MINUTE) return 'just now'
+  if (d < HOUR) return `${Math.floor(d / MINUTE)} min ago`
+  if (d < DAY) return `${Math.floor(d / HOUR)} hr ago`
+  if (d < 2 * DAY) return 'yesterday'
+  if (d < 30 * DAY) return `${Math.floor(d / DAY)} days ago`
+  return absoluteDate(iso)
+}
+
+function ahead(d: number, iso: string): string {
+  if (d < HOUR) return `in ${Math.max(1, Math.round(d / MINUTE))} min`
+  if (d < DAY) return `in ${Math.round(d / HOUR)} hr`
+  if (d < 1.5 * DAY) return 'tomorrow'
+  if (d < 30 * DAY) return `in ${Math.round(d / DAY)} days`
   return absoluteDate(iso)
 }
 
@@ -57,19 +68,28 @@ export function monthYear(iso: string): string {
   return new Date(iso).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })
 }
 
+/** How long something took, in at most two units: "0.4 s", "2 min 5 s", "1 hr 3 min", "85 days". */
 export function duration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return '—'
-  const s = Math.round(ms / 1000)
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m ${s % 60}s`
-  const h = Math.floor(m / 60)
-  return `${h}h ${m % 60}m`
+  if (ms < 10_000) return `${trim(Math.floor(ms / 100) / 10)} s`
+  if (ms < MINUTE) return `${Math.floor(ms / 1000)} s`
+  if (ms < HOUR) return two(Math.floor(ms / MINUTE), 'min', Math.floor((ms % MINUTE) / 1000), 's')
+  if (ms < DAY) return two(Math.floor(ms / HOUR), 'hr', Math.floor((ms % HOUR) / MINUTE), 'min')
+  return pluralize(Math.floor(ms / DAY), 'day')
 }
 
-const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
+const two = (a: number, one: string, b: number, other: string) => (b ? `${a} ${one} ${b} ${other}` : `${a} ${one}`)
 
-export function bytes(n: number | null | undefined, digits = 1): string {
+/** One decimal below ten, none from ten, never ".0". */
+function trim(v: number): string {
+  const r = Math.round(v * 10) / 10
+  return r >= 10 ? String(Math.round(v)) : String(r)
+}
+
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+
+/** A size, in steps of 1024: "512 B", "3.5 MB", "65 MB". */
+export function bytes(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—'
   let v = n
   let i = 0
@@ -77,25 +97,56 @@ export function bytes(n: number | null | undefined, digits = 1): string {
     v /= 1024
     i++
   }
-  return `${v.toFixed(i === 0 ? 0 : digits)} ${UNITS[i]}`
+  if (i === 0) return `${Math.round(v)} B`
+  if (trim(v) === '1024' && i < UNITS.length - 1) return `1 ${UNITS[i + 1]}`
+  return `${trim(v)} ${UNITS[i]}`
 }
 
 export function megabytes(mb: number): string {
   return bytes(mb * 1024 * 1024)
 }
 
-export function percent(n: number, digits = 1): string {
+export function percent(n: number): string {
   if (!Number.isFinite(n)) return '—'
-  if (n > 0 && n < 0.1) return '<0.1%'
-  return `${n.toFixed(digits)}%`
+  return n > 0 && n < 0.1 ? '<0.1%' : `${trim(n)}%`
 }
+
+/** A response time: "240 ms", "1.3 s". */
+export function latency(ms: number): string {
+  if (!Number.isFinite(ms)) return '—'
+  if (ms > 0 && ms < 1) return '<1 ms'
+  return Math.round(ms) < 1000 ? `${Math.round(ms)} ms` : `${trim(ms / 1000)} s`
+}
+
+/** CPU in cores, two decimals while that says anything: "0.04 vCPU", "1.5 vCPU". */
+export function cores(v: number): string {
+  if (!Number.isFinite(v)) return '—'
+  if (v > 0 && v < 0.01) return '<0.01 vCPU'
+  return `${v < 1 ? Math.round(v * 100) / 100 : trim(v)} vCPU`
+}
+
+/** A number in full: "14,310". */
+export function count(n: number): string {
+  return Number.isFinite(n) ? n.toLocaleString(LOCALE) : '—'
+}
+
+/** A number where there is little room: "6.3k". */
+export function short(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  if (Math.abs(n) < 1000) return trim(n)
+  if (Math.abs(n) < 999_500) return `${trim(n / 1000)}k`
+  return Math.abs(n) < 999_500_000 ? `${trim(n / 1_000_000)}M` : `${trim(n / 1_000_000_000)}B`
+}
+
+/** A coordinate in an SVG path: a tenth of a pixel is as fine as anyone sees. */
+export const px = (v: number): number => Math.round(v * 10) / 10
 
 export function shortSha(sha: string | undefined): string {
   return sha ? sha.slice(0, 7) : ''
 }
 
 export function pluralize(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`
+  return `${count(n)} ${n === 1 ? one : many}`
 }
 
 /**
@@ -115,8 +166,6 @@ export function plainError(text: string, max = 160): string {
   return plain.length > max ? plain.slice(0, max - 1).trimEnd() + '…' : plain
 }
 
-const DAY = 86_400_000
-
 /** "Today", "Yesterday", or the date: the heading of a day in a list of events. */
 export function dayLabel(iso: string, now: number = Date.now()): string {
   const day = new Date(iso)
@@ -128,3 +177,11 @@ export function dayLabel(iso: string, now: number = Date.now()): string {
   if (diff === 1) return 'Yesterday'
   return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(day.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) })
 }
+
+/** The spans a chart or a list can show, and what they are called: on a control, and in a sentence. */
+export const RANGES = [
+  { hours: 1, label: '1 hr', name: 'Last hour' },
+  { hours: 6, label: '6 hr', name: 'Last 6 hours' },
+  { hours: 24, label: '24 hr', name: 'Last 24 hours' },
+  { hours: 168, label: '7 days', name: 'Last 7 days' },
+] as const

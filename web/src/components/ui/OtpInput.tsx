@@ -40,7 +40,7 @@ export function OtpInput({
       <div
         key={i}
         className={cn(
-          'relative flex h-12 flex-1 items-center justify-center rounded-control bg-[var(--field)] font-mono text-title text-fg transition-shadow duration-150',
+          'relative flex h-12 flex-1 items-center justify-center rounded-control bg-[var(--field)] font-mono text-title text-fg transition-shadow duration-press',
           invalid
             ? 'shadow-[inset_0_0_0_1.5px_var(--danger)]'
             : on

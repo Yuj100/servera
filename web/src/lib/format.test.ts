@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, clockTime, dayMonth, dayTime, monthYear, relativeTime } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short } from './format'
+import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
 const at = new Date(2026, 2, 4, 17, 5, 9).toISOString()
@@ -20,4 +21,23 @@ test('writes recent times without abbreviation stops', () => {
   const now = new Date(at).getTime()
   expect(relativeTime(new Date(now - 3 * 60_000).toISOString(), now)).toBe('3 min ago')
   expect(relativeTime(new Date(now - 2 * 3_600_000).toISOString(), now)).toBe('2 hr ago')
+})
+
+// The same cases the server, the command line and the apps are held to (internal/words/words.json).
+test('writes numbers as every part of Servera does', () => {
+  const now = Date.UTC(2026, 2, 4, 12)
+  for (const c of words.format.ago) expect(relativeTime(new Date(now - c.seconds * 1000).toISOString(), now), `${c.seconds} s ago`).toBe(c.text)
+  for (const c of words.format.duration) expect(duration(c.ms), `${c.ms} ms`).toBe(c.text)
+  for (const c of words.format.bytes) expect(bytes(c.bytes), `${c.bytes} bytes`).toBe(c.text)
+  for (const c of words.format.percent) expect(percent(c.value), `${c.value} percent`).toBe(c.text)
+  for (const c of words.format.latency) expect(latency(c.ms), `${c.ms} ms`).toBe(c.text)
+  for (const c of words.format.count) expect([count(c.value), short(c.value)]).toEqual([c.text, c.short])
+})
+
+test('writes what is ahead, a share of a core, and what is missing', () => {
+  const now = Date.UTC(2026, 2, 4, 12)
+  expect(relativeTime(new Date(now + 3 * 3_600_000).toISOString(), now)).toBe('in 3 hr')
+  expect(relativeTime(new Date(now + 26 * 3_600_000).toISOString(), now)).toBe('tomorrow')
+  expect([cores(0), cores(0.004), cores(0.04), cores(1.5)]).toEqual(['0 vCPU', '<0.01 vCPU', '0.04 vCPU', '1.5 vCPU'])
+  expect([relativeTime(undefined), bytes(null), percent(NaN)]).toEqual(['—', '—', '—'])
 })

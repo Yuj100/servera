@@ -86,7 +86,7 @@ export function ComposeInspector({
                   disabled={o.disabled}
                   onClick={() => onPublic(o.value)}
                   className={cn(
-                    'flex h-8 items-center justify-center gap-1.5 rounded-control text-caption font-medium transition-[background-color,color,box-shadow] duration-150 disabled:opacity-40',
+                    'flex h-8 items-center justify-center gap-1.5 rounded-control text-caption font-medium transition-[background-color,color,box-shadow] duration-press disabled:opacity-40',
                     s.public === o.value
                       ? 'bg-[var(--segment)] text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_var(--border)]'
                       : 'text-fg-muted enabled:hover:text-fg',

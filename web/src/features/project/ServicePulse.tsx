@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import { px } from '@/lib/format'
 import type { UUID } from '@/lib/types'
 import { PulseContext } from './pulse'
 
@@ -22,7 +23,7 @@ export function ServicePulse({ id }: { id: UUID }) {
     if (pairs.length < 2) return null
     const peak = Math.max(...pairs) || 1
     const at = pairs.map((v, i) => [(i / (pairs.length - 1)) * (W - 3), H - 2 - (v / peak) * (H - 5)] as const)
-    const line = at.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')
+    const line = at.map(([x, y], i) => `${i ? 'L' : 'M'}${px(x)} ${px(y)}`).join('')
     return { line, area: `${line}V${H}H0Z`, end: at[at.length - 1] }
   }, [pulse])
   if (!pulse || !path) return null

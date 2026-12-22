@@ -33,7 +33,7 @@ export function SuggestPopover({
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()} // keep the focus in the field
-          className="z-50 max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card bg-material p-1.5 shadow-pop backdrop-blur-xl animate-fade-in"
+          className="z-50 max-h-[min(360px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card bg-material p-1.5 shadow-float backdrop-blur-xl animate-fade-in"
         >
           <ul role="listbox" aria-label={label}>
             {items.slice(0, SHOWN).map((s, i) => (

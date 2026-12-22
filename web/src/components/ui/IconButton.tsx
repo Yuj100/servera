@@ -21,7 +21,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors',
         'hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50',
-        size === 'sm' ? 'size-6' : 'size-8',
+        size === 'sm' ? 'size-7' : 'size-9 rounded-control',
         className,
       )}
       {...rest}

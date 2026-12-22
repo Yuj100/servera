@@ -200,7 +200,7 @@ export function ConnectCloudflareHint({ onCloudflare = false }: { onCloudflare?:
   return (
     <p className="text-caption text-fg-muted">
       {onCloudflare ? 'Its DNS is on Cloudflare. ' : 'Is this domain on Cloudflare? '}
-      <Link to="/settings" hash="cloudflare" className="font-medium text-fg underline underline-offset-2">
+      <Link to="/settings/$pane" params={{ pane: 'domains' }} className="font-medium text-fg underline underline-offset-2">
         Connect Cloudflare
       </Link>{' '}
       and Servera sets the record up for you.

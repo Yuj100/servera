@@ -15,9 +15,9 @@ import { cn } from '@/lib/cn'
 import { deploymentNodeNames, replicasWithNodes } from '@/lib/replicas'
 import { describeSchedule } from '@/lib/cron'
 import { domainCopy, domainHref, domainState, openHost, orderDomains, primaryDomain } from '@/lib/domainState'
-import { absoluteTime, bytes, clockTime, dayTime, megabytes, percent, relativeTime } from '@/lib/format'
+import { absoluteTime, bytes, clockTime, count, dayTime, latency, megabytes, percent, px, relativeTime } from '@/lib/format'
 import { keys, useDeploy, useDeployments, useNodes, useRedeploy, useTCPProxies } from '@/lib/queries'
-import { deploymentReason, deploymentStatusInfo, isInProgress, serviceStatusInfo } from '@/lib/status'
+import { deploymentReason, deploymentStatusInfo, isInProgress, serviceWord } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import { sourceOf } from '@/lib/deploymentSource'
 import type { ServicePanelContext } from './ServicePanel'
@@ -36,12 +36,8 @@ const dotTone: Record<string, string> = {
   warning: 'bg-warning',
   danger: 'bg-danger',
   neutral: 'bg-fg-subtle',
-  info: 'bg-fg-subtle',
 }
 
-function ms(v: number) {
-  return v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${Math.round(v)} ms`
-}
 
 /**
  * The first thing a service shows: is it OK, how to reach it and where it runs, how it is doing,
@@ -94,7 +90,7 @@ function StatusHero({ ctx, onShowLogs }: { ctx: ServicePanelContext; onShowLogs:
   const { service, deployment: d, domains, config, replicas } = ctx.node
   const qc = useQueryClient()
   const asleep = ctx.node.asleep && !ctx.node.next
-  const info = serviceStatusInfo(ctx.node.next ?? d, !!config.deploy.cronSchedule, asleep, ctx.node.idle && !ctx.node.next)
+  const info = serviceWord(ctx.node.state)
   // A serverless function says whether it runs now, from its gateway (ADR 0067).
   const fn = useFunctionActivity(service.id, ctx.environment.id, config.source.type === 'code' && !!config.deploy.scale).data
   const wake = useMutation({
@@ -395,7 +391,7 @@ function Activity({ ctx, running }: { ctx: ServicePanelContext; running: boolean
               limit={cpus ? cpus * 100 : undefined}
               times={times}
               values={pts.map((p) => p.cpuPercent)}
-              format={(v) => (v === 0 ? '0%' : v < 1 ? `${+v.toPrecision(2)}%` : v < 10 ? `${+v.toFixed(1)}%` : `${Math.round(v)}%`)}
+              format={percent}
               tone="text-[var(--series-1)]"
             />
             <Trend
@@ -413,20 +409,20 @@ function Activity({ ctx, running }: { ctx: ServicePanelContext; running: boolean
                 <Trend
                   label="Requests"
                   about="Requests answered over the range, and the share that failed with a server error (5xx)."
-                  value={(h?.summary.requests ?? 0).toLocaleString()}
-                  note={h?.summary.requests ? `${(h.summary.errorRate * 100).toFixed(1)}% errors` : undefined}
+                  value={count(h?.summary.requests ?? 0)}
+                  note={h?.summary.requests ? `${percent(h.summary.errorRate * 100)} errors` : undefined}
                   times={hp.map((p) => p.ts)}
                   values={hp.map((p) => p.requests)}
-                  format={(v) => Math.round(v).toLocaleString()}
+                  format={(v) => count(Math.round(v))}
                   tone="text-[var(--series-3)]"
                 />
                 <Trend
                   label="Response time"
                   about="95 of every 100 requests were answered in this time or less (the 95th percentile): a slow few do not hide behind a fast average."
-                  value={h?.summary.requests ? ms(h.summary.p95Ms) : '—'}
+                  value={h?.summary.requests ? latency(h.summary.p95Ms) : '—'}
                   times={hp.map((p) => p.ts)}
                   values={hp.map((p) => (p.requests ? p.p95Ms : 0))}
-                  format={ms}
+                  format={latency}
                   tone="text-[var(--series-7)]"
                 />
               </>
@@ -480,8 +476,8 @@ function Trend({
   const top = Math.max(limit ?? 0, measured ? peak : peak * 2) || 1
   const step = W / (series.length - 1)
   const y = (v: number) => H - 3 - (v / top) * (H - 6)
-  const line = series.map((v, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  const area = `${line} L${((series.length - 1) * step).toFixed(1)},${H} L0,${H} Z`
+  const line = series.map((v, i) => `${i ? 'L' : 'M'}${px(i * step)},${px(y(v))}`).join(' ')
+  const area = `${line} L${px((series.length - 1) * step)},${H} L0,${H} Z`
   const hover = measured && at !== null && values[at] !== undefined
   // The day too when the range spans more than one.
   const long = times.length > 1 && new Date(times[times.length - 1]).getTime() - new Date(times[0]).getTime() > 86_400_000

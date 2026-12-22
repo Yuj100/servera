@@ -175,7 +175,7 @@ function PgFacts({ ctx, recovery, latestBase }: { ctx: ServicePanelContext; reco
       </label>
       <select
         id="pitr-days"
-        className="select-chevron -ml-1.5 h-7 cursor-pointer appearance-none rounded-md bg-transparent bg-no-repeat pr-4 sm:pr-7 pl-1.5 text-xs text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] disabled:opacity-60"
+        className="select-chevron -ml-1.5 h-7 cursor-pointer appearance-none rounded-xs bg-transparent bg-no-repeat pr-4 sm:pr-7 pl-1.5 text-xs text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)] disabled:opacity-60"
         value={String(days)}
         disabled={pending}
         onChange={(e) => save({ pitrDays: Number(e.target.value) === 7 ? undefined : Number(e.target.value) })}

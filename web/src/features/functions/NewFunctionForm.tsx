@@ -72,7 +72,7 @@ export function NewFunctionForm({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
+          className="inline-flex size-7 items-center justify-center rounded-xs text-fg-muted hover:bg-surface-2 hover:text-fg"
         >
           <ArrowLeft className="size-4" />
         </button>
@@ -113,7 +113,7 @@ export function NewFunctionForm({
                     role="radio"
                     aria-checked={from === k}
                     onClick={() => setFrom(k)}
-                    className={cn('h-7 rounded-xs px-3 text-caption font-medium', from === k ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg')}
+                    className={cn('h-7 rounded-xs px-3 text-caption font-medium', from === k ? 'bg-surface text-fg shadow-raised' : 'text-fg-muted hover:text-fg')}
                   >
                     {label}
                   </button>
@@ -150,7 +150,7 @@ export function NewFunctionForm({
                     onClick={() => setStarter(s.key)}
                     className={cn(
                       'h-7 rounded-xs px-3 text-caption font-medium',
-                      starter === s.key ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
+                      starter === s.key ? 'bg-surface text-fg shadow-raised' : 'text-fg-muted hover:text-fg',
                     )}
                   >
                     {s.name}

@@ -248,7 +248,7 @@ export function ComposeImportPage() {
                   selected card is never under it. */}
               <div
                 className={cn(
-                  'absolute inset-y-0 left-0 transition-[opacity,right] duration-200',
+                  'absolute inset-y-0 left-0 transition-[opacity,right] duration-surface',
                   selectedService ? 'right-[432px]' : 'right-0',
                   busy && 'opacity-80',
                   error && 'opacity-40',

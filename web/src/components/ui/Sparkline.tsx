@@ -1,3 +1,5 @@
+import { px } from '@/lib/format'
+
 /** A small area chart for metric history; points are plotted left to right. */
 export function Sparkline({
   label,
@@ -17,8 +19,8 @@ export function Sparkline({
   const peak = Math.max(max ?? 0, Math.max(...points, 0) * 1.2, 0.0001)
   const step = points.length > 1 ? W / (points.length - 1) : W
   const xy = points.map((p, i) => [i * step, H - (p / peak) * (H - 4) - 2] as const)
-  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  const area = xy.length ? `${line} L${xy[xy.length - 1][0].toFixed(1)},${H} L0,${H} Z` : ''
+  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${px(x)},${px(y)}`).join(' ')
+  const area = xy.length ? `${line} L${px(xy[xy.length - 1][0])},${H} L0,${H} Z` : ''
   const hi = points.length ? Math.max(...points) : 0
   return (
     <figure>
@@ -29,7 +31,7 @@ export function Sparkline({
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        className="h-12 w-full overflow-visible rounded-md bg-bg-subtle"
+        className="h-12 w-full overflow-visible rounded-xs bg-bg-subtle"
         role="img"
         aria-label={`${label}: ${points.length} samples, peak ${format(hi)}`}
       >

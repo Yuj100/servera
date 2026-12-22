@@ -86,13 +86,13 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50',
+        'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors duration-surface disabled:opacity-50',
         checked ? 'bg-success' : 'bg-surface-3',
       )}
     >
       <span
         className={cn(
-          'inline-block size-[18px] rounded-full bg-white shadow-[0_2px_4px_rgb(0_0_0/0.2)] transition-transform duration-200',
+          'inline-block size-[18px] rounded-full bg-white shadow-[0_2px_4px_rgb(0_0_0/0.2)] transition-transform duration-surface',
           checked ? 'translate-x-[18px]' : 'translate-x-[2px]',
         )}
       />

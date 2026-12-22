@@ -1,12 +1,14 @@
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Kbd } from '@/components/ui/Kbd'
-import { modKey } from '@/lib/platform'
+import { isMac, modKey } from '@/lib/platform'
 
 const shortcuts: Array<{ keys: string[]; label: string }> = [
-  { keys: [modKey, 'K'], label: 'Add an app, database or bucket, or go to a service' },
-  { keys: ['Esc'], label: 'Close the inspector or a dialog' },
-  { keys: ['1-7'], label: 'Switch sections in the inspector' },
-  { keys: ['?'], label: 'Show keyboard shortcuts' },
+  { keys: [modKey, 'K'], label: 'Search projects, services and settings' },
+  { keys: [isMac ? '⇧' : 'Shift', modKey, 'K'], label: 'Add to this project, or a new project' },
+  { keys: ['/'], label: 'Filter the list or the logs in view' },
+  { keys: ['1–5'], label: 'Switch tabs in the panel' },
+  { keys: ['Esc'], label: 'Close what is on top' },
+  { keys: ['?'], label: 'Show these shortcuts' },
 ]
 
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {

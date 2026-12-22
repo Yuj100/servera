@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Settings2, Webhook } from 'lucide-react'
 import { GitHubAvatar } from '@/components/GitHubAvatar'
 import { GitHubMark as Github } from '@/components/ServiceIcon'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -12,6 +12,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { githubAccounts } from '@/lib/githubAccounts'
+import { useGitHubReturn } from '@/lib/githubReturn'
 import { GitServersSection } from './GitServersSection'
 import type { GitHubStatus } from '@/lib/types'
 import { gitConnectionsQuery, githubQuery, keys } from '@/lib/queries'
@@ -43,23 +44,11 @@ export function GitHubSection() {
   const [shared, setShared] = useState(false)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
 
-  // Feedback after returning from GitHub (?github=installed|error|invalid-state).
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const result = params.get('github')
-    if (!result) return
-    if (result === 'installed') toast.success('GitHub App installed')
-    else if (result === 'error') toast.error('GitHub did not complete the app creation. Try again.')
-    else if (result === 'invalid-state') toast.error('The GitHub link expired. Start again from this page.')
-    params.delete('github')
-    const q = params.toString()
-    window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash)
-  }, [])
+  useGitHubReturn()
 
   const create = useMutation({
-    // GitHub sends the browser back to where this started: a welcome step or Settings.
-    mutationFn: () =>
-      api.githubManifest(org.trim() || undefined, window.location.pathname.startsWith('/welcome') ? 'welcome' : 'settings', shared),
+    // GitHub sends the browser back to where this started: Add, or Settings.
+    mutationFn: () => api.githubManifest(org.trim() || undefined, window.location.pathname === '/new' ? 'new' : 'settings', shared),
     onSuccess: (m) => postManifest(m.url, m.manifest),
   })
   const install = useMutation({

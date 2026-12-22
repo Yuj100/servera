@@ -10,14 +10,14 @@ import { IconButton } from '@/components/ui/IconButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { bytes } from '@/lib/format'
+import { bytes, count } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { RedisKey, RedisValue } from '@/lib/types'
-import { count, prettyJSON, ttlText } from './format'
+import { prettyJSON, ttlText } from './format'
 
 const TYPE_TONE: Record<string, string> = {
   string: 'bg-surface-3 text-fg-muted',
-  hash: 'bg-info-soft text-info',
+  hash: 'bg-surface-3 text-fg-muted',
   list: 'bg-success-soft text-success',
   set: 'bg-warning-soft text-warning',
   zset: 'bg-warning-soft text-warning',

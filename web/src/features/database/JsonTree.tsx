@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { createContext, useContext, useState, type ReactNode } from 'react'
+import { count } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { isObject, wrapperParts } from './shell'
 
@@ -157,7 +158,7 @@ function LongText({ value }: { value: string }) {
     <span>
       <span className="text-[var(--syntax-string)]">{all ? JSON.stringify(value) : `${JSON.stringify(value.slice(0, LONG_TEXT)).slice(0, -1)}…`}</span>{' '}
       <button type="button" onClick={() => setAll(!all)} className="font-sans text-micro text-fg-muted underline-offset-2 hover:text-fg hover:underline">
-        {all ? 'Show less' : `Show all ${value.length.toLocaleString('en-US')} characters`}
+        {all ? 'Show Less' : `Show All ${count(value.length)} Characters`}
       </button>
     </span>
   )

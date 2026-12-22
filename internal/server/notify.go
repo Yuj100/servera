@@ -374,7 +374,7 @@ func (s *Server) setPlatformAlert(ctx context.Context, key string, alerting bool
 	}
 	_, _ = s.store.db.Exec(ctx, `INSERT INTO platform_alerts (key,state,message,since) VALUES ($1,$2,$3,now())
 		ON CONFLICT (key) DO UPDATE SET state=$2, message=$3, since=now(), updated_at=now()`, key, state, message)
-	ev := &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), Message: message, URL: s.publicURL() + "/nodes"}
+	ev := &Event{ID: ids.New(), Type: typ, Timestamp: time.Now().UTC(), Message: message, URL: s.publicURL() + "/servers"}
 	if node != nil {
 		ev.Node = map[string]any{"id": node.ID, "name": node.Name}
 	}

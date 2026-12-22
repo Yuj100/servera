@@ -25,7 +25,7 @@ const variants: Record<Variant, string> = {
 }
 
 const sizes: Record<Size, string> = {
-  xs: 'h-6 px-2 text-xs gap-1 rounded-md',
+  xs: 'h-6 px-2 text-caption gap-1 rounded-xs',
   sm: 'h-7 px-3 text-body gap-1.5 rounded-lg',
   md: 'h-9 px-4 text-body gap-2 rounded-control',
 }
@@ -41,8 +41,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150',
-        'disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 select-none items-center justify-center font-medium whitespace-nowrap transition-[background-color,color,scale] duration-press',
+        // A main button that cannot be pressed goes quiet: black at half strength would be the heaviest
+        // thing on the page. While it works it keeps its colour.
+        'disabled:pointer-events-none',
+        !loading && (variant === 'primary' || variant === 'danger' ? 'disabled:bg-surface-3 disabled:text-fg-subtle' : 'disabled:opacity-50'),
         variants[variant],
         sizes[size],
         className,

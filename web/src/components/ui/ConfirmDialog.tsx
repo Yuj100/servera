@@ -1,7 +1,9 @@
 import * as RD from '@radix-ui/react-dialog'
 import { TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { cn } from '@/lib/cn'
 import { Button } from './Button'
+import { overlayClass, sheetClass } from './Dialog'
 import { Input } from './Input'
 
 /**
@@ -45,9 +47,12 @@ export function ConfirmDialog({
   return (
     <RD.Root open={open} onOpenChange={change}>
       <RD.Portal>
-        <RD.Overlay className="fixed inset-0 z-50 bg-overlay backdrop-blur-[6px] animate-fade-in" />
+        <RD.Overlay className={overlayClass} />
         <RD.Content
-          className="fixed top-[max(0.75rem,10dvh)] left-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-[440px] sm:top-[22vh] sm:w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-panel bg-surface shadow-float animate-scale-in focus:outline-none"
+          className={cn(
+            'fixed top-[max(0.75rem,10dvh)] left-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-[440px] -translate-x-1/2 sm:top-[22vh] sm:w-[calc(100vw-2rem)]',
+            sheetClass,
+          )}
           onOpenAutoFocus={(e) => {
             const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('input')
             e.preventDefault()

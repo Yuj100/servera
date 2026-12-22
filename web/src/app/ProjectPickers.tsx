@@ -36,7 +36,7 @@ function Picker({
     <PopoverRoot open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger aria-label={label} className={triggerClass}>
         {trigger}
-        <ChevronDown className="size-4 text-fg-subtle" />
+        <ChevronDown className="size-4 shrink-0 text-fg-subtle" />
       </PopoverTrigger>
       <PopoverContent className="w-80">
         <Command filter={paletteFilter} loop>
@@ -62,15 +62,7 @@ const groupClass =
 const itemClass =
   'flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-lead outline-none select-none data-[selected=true]:bg-surface-3'
 
-export function ProjectPicker({
-  projectId,
-  name,
-  onNewProject,
-}: {
-  projectId: string
-  name: string
-  onNewProject: () => void
-}) {
+export function ProjectPicker({ projectId, name }: { projectId: string; name: string }) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const projects = useProjects()
@@ -84,7 +76,7 @@ export function ProjectPicker({
       trigger={
         <>
           <ProjectLogo logo={current?.logo} />
-          <span className="max-w-28 truncate sm:max-w-56">{name}</span>
+          <span className="min-w-0 truncate sm:max-w-56">{name}</span>
         </>
       }
       footer={
@@ -92,7 +84,7 @@ export function ProjectPicker({
           value="__new"
           onSelect={() => {
             setOpen(false)
-            onNewProject()
+            void navigate({ to: '/new' })
           }}
           className={itemClass}
         >
@@ -149,12 +141,12 @@ export function EnvironmentPicker({
         placeholder="Find an environment…"
         trigger={
           current.preview ? (
-            <span className="flex max-w-28 items-center gap-1.5 sm:max-w-56">
+            <span className="flex min-w-0 items-center gap-1.5 sm:max-w-56">
               <GitPullRequest className="size-4 shrink-0 text-fg-muted" aria-hidden />
               <span className="truncate">#{current.preview.number} {current.preview.title}</span>
             </span>
           ) : (
-            <span className="max-w-24 truncate sm:max-w-48">{current.name}</span>
+            <span className="min-w-0 truncate sm:max-w-48">{current.name}</span>
           )
         }
         footer={

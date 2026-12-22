@@ -106,7 +106,7 @@ export function JoinCommand({ join }: { join: NodeJoin }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="flex items-center gap-2.5 text-lead">
-        <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', joined ? 'bg-success' : 'animate-pulse bg-change')} />
+        <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', joined ? 'bg-success' : 'animate-shimmer bg-change')} />
         {joined ? (
           <span>
             <span className="font-medium">{join.node.name}</span> connected.

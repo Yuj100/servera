@@ -20,7 +20,7 @@ export function Histogram({ data, onPick }: { data: LogHistogram | undefined; on
     <div className="relative">
       <div className="flex h-12 items-end gap-[3px]" onMouseLeave={() => setHover(null)}>
         {buckets.length === 0
-          ? Array.from({ length: 60 }, (_, i) => <span key={i} className="h-1 flex-1 rounded-xs bg-surface-2 animate-pulse" />)
+          ? Array.from({ length: 60 }, (_, i) => <span key={i} className="h-1 flex-1 rounded-xs bg-surface-2 animate-shimmer" />)
           : buckets.map((b, i) => {
               const total = b.error + b.warn + b.info + b.debug
               return (
@@ -52,7 +52,7 @@ export function Histogram({ data, onPick }: { data: LogHistogram | undefined; on
       </div>
       {hover != null && buckets[hover] && (
         <div
-          className="pointer-events-none absolute top-14 z-20 min-w-44 -translate-x-1/2 rounded-control bg-material px-3 py-2 text-caption shadow-pop backdrop-blur-xl"
+          className="pointer-events-none absolute top-14 z-20 min-w-44 -translate-x-1/2 rounded-control bg-material px-3 py-2 text-caption shadow-float backdrop-blur-xl"
           style={{ left: `${((hover + 0.5) / buckets.length) * 100}%` }}
         >
           <p className="mb-1 text-fg-muted tabular-nums">{absoluteTime(buckets[hover].ts)}</p>

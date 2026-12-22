@@ -90,7 +90,7 @@ import type {
   GitHubManifest,
   GitHubRepo,
   GitHubStatus,
-  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, SetupChecklist, StandbyStatus,
+  BucketInfo, VersionInfo, UpgradeInfo, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
 
 type Schemas = components['schemas']
@@ -254,6 +254,10 @@ export const api = {
   drainNode: (id: UUID) => request<DrainResult>('POST', `/nodes/${id}/drain`),
   rotateNodeToken: (id: UUID) => request<NodeJoin>('POST', `/nodes/${id}/token`),
   deleteNode: (id: UUID) => request<void>('DELETE', `/nodes/${id}`),
+
+  // the one list of what needs a person (ADR 0101)
+  needs: () => request<Schemas['NeedsList']>('GET', '/needs'),
+  snoozeNeed: (id: string) => request<Schemas['NeedsList']>('POST', '/needs/snooze', { body: { id } }),
 
   // projects
   projects: () => request<ProjectListItem[]>('GET', '/projects'),
@@ -459,9 +463,6 @@ export const api = {
     request<void>('POST', '/system/upgrade', { body: { version, password, code } satisfies Schemas['StartUpgradeRequest'] }),
   upgradeNodes: (password: string, code: string) =>
     request<void>('POST', '/system/upgrade/nodes', { body: { password, code } satisfies Schemas['StartNodeUpgradesRequest'] }),
-  checklist: () => request<SetupChecklist>('GET', '/setup/checklist'),
-  setChecklistDismissed: (dismissed: boolean) =>
-    request<SetupChecklist>('PUT', '/setup/checklist', { body: { dismissed } satisfies Schemas['PutChecklistRequest'] }),
   standby: (id: UUID, environmentId: UUID) => request<StandbyStatus>('GET', `/services/${id}/standby`, { query: env(environmentId) }),
   addStandby: (id: UUID, environmentId: UUID, nodeId?: UUID) =>
     request<StandbyStatus>('POST', `/services/${id}/standby`, {
@@ -478,10 +479,6 @@ export const api = {
     request<operations['promoteStandby']['responses'][200]['content']['application/json']>('POST', `/services/${id}/standby/promote`, {
       query: env(environmentId),
       body: { confirmName } satisfies Schemas['PromoteStandbyRequest'],
-    }),
-  setOffsiteNoticeDismissed: (dismissed: boolean) =>
-    request<SetupChecklist>('PUT', '/setup/checklist', {
-      body: { offsiteNoticeDismissed: dismissed } satisfies Schemas['PutChecklistRequest'],
     }),
   cloudflare: () => request<CloudflareStatus>('GET', '/settings/cloudflare'),
   domainsSettings: () => request<DomainsState>('GET', '/settings/domains'),
@@ -634,7 +631,7 @@ export const api = {
 
   // GitHub App
   github: () => request<GitHubStatus>('GET', '/github'),
-  githubManifest: (organization?: string, returnTo?: 'welcome' | 'settings', isPublic?: boolean) =>
+  githubManifest: (organization?: string, returnTo?: 'new' | 'settings', isPublic?: boolean) =>
     request<GitHubManifest>('POST', '/github/manifest', {
       body: { organization: organization ?? '', returnTo, public: isPublic } satisfies Schemas['GithubManifestRequest'],
     }),

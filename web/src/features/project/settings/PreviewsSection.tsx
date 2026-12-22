@@ -247,7 +247,7 @@ function Setup({
           action={
             !githubReady &&
             (owner ? (
-              <Button size="sm" onClick={() => void navigate({ to: '/settings', hash: 'github' })}>
+              <Button size="sm" onClick={() => void navigate({ to: '/settings/$pane', params: { pane: 'sources' } })}>
                 Connect a Git Server
               </Button>
             ) : (
@@ -316,7 +316,7 @@ function Step({
       {done ? (
         <CircleCheck className="mt-0.5 size-[18px] shrink-0 text-success" aria-label="Done" />
       ) : (
-        <Circle className={`mt-0.5 size-[18px] shrink-0 text-fg-subtle ${pending ? 'animate-pulse' : ''}`} aria-label="To do" />
+        <Circle className={`mt-0.5 size-[18px] shrink-0 text-fg-subtle ${pending ? 'animate-shimmer' : ''}`} aria-label="To do" />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-3">

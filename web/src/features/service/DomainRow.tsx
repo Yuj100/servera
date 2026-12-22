@@ -105,7 +105,7 @@ export function DomainRow({ d, serviceId, envId, onRemove }: { d: Domain; servic
             className="inline-flex h-7 items-center gap-1 rounded-control px-2.5 text-caption font-medium text-fg-muted hover:bg-surface-3 hover:text-fg"
           >
             {needsWork ? 'Set Up' : 'Cloudflare'}
-            <ChevronRight className={cn('size-3.5 transition-transform duration-200', open && 'rotate-90')} />
+            <ChevronRight className={cn('size-3.5 transition-transform duration-surface', open && 'rotate-90')} />
           </button>
         )}
         <span className="flex items-center opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">

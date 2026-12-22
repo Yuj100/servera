@@ -42,7 +42,7 @@ export function UpgradeProgress({ u, restarting, target, others }: { u: UpgradeI
           : 'You can leave this page: the upgrade carries on, and Projects shows how it ended.'}
       </p>
       <div className="mt-6 h-1 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={Math.round(width)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-accent transition-[width] duration-700 ease-out" style={{ width: `${width}%` }} />
+        <div className="h-full rounded-full bg-accent transition-[width] duration-travel" style={{ width: `${width}%` }} />
       </div>
       <ol className="mt-5 flex flex-col gap-3">
         {order.map((p, i) => {
@@ -80,7 +80,7 @@ export function UpgradeCelebration({ done, onNotes }: { done: Upgraded; onNotes:
   const facts = [
     done.from ? `${done.from} → ${done.to}` : done.to,
     done.servers > 1 ? `${done.servers} servers` : null,
-    done.seconds ? duration(done.seconds) : null,
+    done.seconds ? duration(done.seconds * 1000) : null,
   ].filter(Boolean)
   return (
     <section aria-label="Upgraded" aria-live="polite" className="flex flex-col items-center py-6 text-center">

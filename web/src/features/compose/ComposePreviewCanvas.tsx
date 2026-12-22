@@ -44,7 +44,7 @@ const PlannedNode = memo(function PlannedNode({ data, selected }: NodeProps<Prev
       aria-label={`${s.name}: ${becomes(s)}, ${pub.label}${notes ? `, ${notes} not carried over` : ''}`}
       aria-pressed={selected}
       className={cn(
-        'group/node relative rounded-card transition-[opacity,transform,filter,box-shadow] duration-200 ease-out',
+        'group/node relative rounded-card transition-[opacity,scale,filter,box-shadow] duration-surface',
         'hover:shadow-[0_0_0_8px_color-mix(in_srgb,var(--fg)_13%,transparent)]',
         selected && 'z-10 scale-[1.03]',
         dimmed && 'scale-[0.97] opacity-40 saturate-0',
@@ -55,7 +55,7 @@ const PlannedNode = memo(function PlannedNode({ data, selected }: NodeProps<Prev
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="!pointer-events-none !opacity-0" />
       <div
         className={cn(
-          'node-card relative z-[1] rounded-card border border-border-strong bg-surface px-5 pt-5 pb-[18px] transition-[border-color,box-shadow] duration-300',
+          'node-card relative z-[1] rounded-card border border-border-strong bg-surface px-5 pt-5 pb-[18px] transition-[border-color,box-shadow] duration-panel',
           selected
             ? 'shadow-[0_0_0_1.5px_var(--accent),0_24px_60px_-18px_rgb(0_0_0/0.5)]'
             : linked

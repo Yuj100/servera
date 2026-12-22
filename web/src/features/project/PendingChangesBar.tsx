@@ -129,9 +129,9 @@ export function PendingChangesBar({
       )}
       {onlyShared && (
         <Link
-          to="/projects/$projectId/settings"
-          params={{ projectId }}
-          search={{ env: environmentId, section: 'variables' }}
+          to="/projects/$projectId/settings/$pane"
+          params={{ projectId, pane: 'variables' }}
+          search={{ env: environmentId }}
           className="inline-flex h-8 shrink-0 items-center rounded-control px-3 text-body font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
         >
           Shared Variables

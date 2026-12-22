@@ -504,7 +504,7 @@ type githubManifestRequest struct {
 	Organization string `json:"organization,omitempty"`
 	// Public lets other accounts install the app: more than one organization, or people.
 	Public   bool   `json:"public,omitempty" description:"Let other accounts (organizations, people) install the app. A workspace uses an account's repositories only once the installation's administrator allows it."`
-	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to after setup, welcome or settings."`
+	ReturnTo string `json:"returnTo,omitempty" description:"The page to return to: new (the page that adds a project) or settings."`
 }
 
 type githubManifestResponse struct {
@@ -784,12 +784,12 @@ func (c *ghClient) takeFlow(state string) (githubFlow, bool) {
 }
 
 // githubReturn is the page a trip through GitHub comes back to, with its result for the page to
-// show: the welcome step it started from, or Settings → Git.
+// show: the page that adds a project, or Settings → Sources. The iPhone app 1.0 still says "welcome".
 func githubReturn(returnTo, result string) string {
-	if returnTo == "welcome" {
-		return "/welcome?step=github&github=" + url.QueryEscape(result)
+	if returnTo == "new" || returnTo == "welcome" {
+		return "/new?github=" + url.QueryEscape(result)
 	}
-	return "/settings?github=" + url.QueryEscape(result) + "#github"
+	return "/settings/sources?github=" + url.QueryEscape(result)
 }
 
 func (s *Server) githubDisconnect(w http.ResponseWriter, r *http.Request) {

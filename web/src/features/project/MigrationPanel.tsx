@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn'
 import { domainState } from '@/lib/domainState'
 import { pluralize, relativeTime } from '@/lib/format'
 import { keys, useIsAdmin, useMigration } from '@/lib/queries'
-import { serviceStatusInfo, toneText, type Tone } from '@/lib/status'
+import { serviceWord, toneText, type Tone } from '@/lib/status'
 import type { CanvasService, Cutover, Environment, Migration, MigrationEnv, UUID } from '@/lib/types'
 import { copiedDatabases, copySummary } from './migration'
 import { CutoverDialog } from './CutoverDialog'
@@ -54,7 +54,7 @@ export function MigrationPanel({
       <button
         type="button"
         onClick={() => fold(false)}
-        className="pointer-events-auto flex items-center gap-2.5 rounded-card bg-material py-2 pr-3 pl-3.5 text-body shadow-pop backdrop-blur-xl backdrop-saturate-150 animate-rise hover:bg-surface"
+        className="pointer-events-auto flex items-center gap-2.5 rounded-card bg-material py-2 pr-3 pl-3.5 text-body shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise hover:bg-surface"
         aria-expanded={false}
       >
         <ArrowRightLeft className="size-3.5 text-fg-muted" aria-hidden />
@@ -70,7 +70,7 @@ export function MigrationPanel({
   return (
     <section
       aria-label="Moving from Railway"
-      className="pointer-events-auto flex max-h-[calc(100dvh-14rem)] w-full sm:max-h-[calc(100dvh-9rem)] sm:w-[380px] flex-col overflow-hidden rounded-panel bg-material shadow-pop backdrop-blur-xl backdrop-saturate-150 animate-rise"
+      className="pointer-events-auto flex max-h-[calc(100dvh-14rem)] w-full sm:max-h-[calc(100dvh-9rem)] sm:w-[380px] flex-col overflow-hidden rounded-panel bg-material shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise"
     >
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1">
@@ -130,7 +130,7 @@ function migrationSteps(env: MigrationEnv, services: CanvasService[]): Step[] {
     })
   }
   const ours = services.filter((s) => env.services.some((x) => x.serviceId === s.service.id))
-  const status = ours.map((s) => serviceStatusInfo(s.deployment))
+  const status = ours.map((s) => serviceWord(s.state))
   steps.push({
     id: 'services',
     title: 'Check the services',
@@ -333,13 +333,13 @@ function DataStep({ projectId, m, env, onSelect }: { projectId: UUID; m: Migrati
 
 function ServicesStep({ env, services, onSelect }: { env: MigrationEnv; services: CanvasService[]; onSelect: (id: UUID) => void }) {
   const ours = services.filter((s) => env.services.some((x) => x.serviceId === s.service.id))
-  const status = ours.map((s) => ({ s, info: serviceStatusInfo(s.deployment) }))
+  const status = ours.map((s) => ({ s, info: serviceWord(s.state) }))
   const running = status.filter((x) => x.info.tone === 'success').length
   const problems = status.filter((x) => x.info.tone !== 'success')
   return (
     <>
       <p className="text-caption text-fg-muted">
-        {running} of {ours.length} running. Open each on its generated address before switching.
+        {running} of {ours.length} online. Open each on its generated address before switching.
       </p>
       {problems.length > 0 && (
         <ul className="-mx-1.5 mt-1 flex flex-col">

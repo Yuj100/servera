@@ -1,4 +1,3 @@
-import { MARK_HALVES } from '@/app/mark'
 import { cn } from '@/lib/cn'
 
 const SIZES = {
@@ -10,21 +9,10 @@ const SIZES = {
 } as const
 
 /**
- * A project's logo, or, without one, the Servera mark drawn as an outline on a quiet square: the
- * project is Servera's until it has a face of its own. It sits left of the project's name wherever
- * the name appears (the bar, the switcher, Projects, search).
+ * A project's own logo, left of its name wherever the name appears. Without one there is nothing:
+ * the same mark beside every name would say nothing (experience.md, "Projects").
  */
 export function ProjectLogo({ logo, size = 'md', className }: { logo?: string; size?: keyof typeof SIZES; className?: string }) {
-  if (logo) {
-    return <img src={logo} alt="" aria-hidden className={cn('shrink-0 object-cover shadow-[0_0_0_1px_var(--border)]', SIZES[size], className)} />
-  }
-  return (
-    <span aria-hidden className={cn('flex shrink-0 items-center justify-center bg-surface-3 text-fg-subtle', SIZES[size], className)}>
-      <svg viewBox="3 3 26 26" className="size-[72%]" fill="none" stroke="currentColor" strokeWidth={size === 'xl' ? 0.9 : 1.6} strokeLinejoin="round">
-        {MARK_HALVES.map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </svg>
-    </span>
-  )
+  if (!logo) return null
+  return <img src={logo} alt="" aria-hidden className={cn('shrink-0 object-cover shadow-[0_0_0_1px_var(--border)]', SIZES[size], className)} />
 }

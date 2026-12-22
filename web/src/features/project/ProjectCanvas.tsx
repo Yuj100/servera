@@ -26,7 +26,7 @@ import { cn } from '@/lib/cn'
 import { bytes, pluralize } from '@/lib/format'
 import { keys, useNodes, useUpdateService } from '@/lib/queries'
 import { pendingChanges } from '@/lib/pending'
-import { serviceStatusInfo } from '@/lib/status'
+import { serviceWord } from '@/lib/status'
 import { openHost, primaryDomain } from '@/lib/domainState'
 import type { CanvasService, Connection } from '@/lib/types'
 import { layoutPositions, NODE_WIDTH } from './canvasLayout'
@@ -387,7 +387,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
   const { service, config, deployment, domains, volumes } = item
   // A newer deployment on its way shows as the card's state: something started the moment Deploy was pressed.
   const current = item.next ?? deployment
-  const status = serviceStatusInfo(current, !!config.deploy.cronSchedule, item.asleep && !item.next, item.idle && !item.next)
+  const status = serviceWord(item.state)
   const domain = primaryDomain(domains) ?? domains[0]
   const volume = volumes[0]
   const failed = status.tone === 'danger'
@@ -406,7 +406,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
       aria-label={`${service.name}, ${status.label}${changed ? `, ${pluralize(pending.count, 'change')} to deploy` : ''}${attention.length ? `, ${pluralize(attention.length, 'item')} need attention` : ''}`}
       aria-pressed={selected}
       className={cn(
-        'group/node relative rounded-card transition-[opacity,transform,filter,box-shadow] duration-200 ease-out',
+        'group/node relative rounded-card transition-[opacity,scale,filter,box-shadow] duration-surface',
         // A translucent halo around the card (and its volume) while the pointer is on it.
         'hover:shadow-[0_0_0_8px_color-mix(in_srgb,var(--fg)_13%,transparent)]',
         selected && 'z-10 scale-[1.03]',
@@ -421,7 +421,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
 
       <div
         className={cn(
-          'node-card relative z-[1] rounded-card border px-5 pt-5 pb-[18px] transition-[background-color,border-color,box-shadow] duration-300',
+          'node-card relative z-[1] rounded-card border px-5 pt-5 pb-[18px] transition-[background-color,border-color,box-shadow] duration-panel',
           busy && 'node-busy',
           changed
             ? 'border-[color-mix(in_srgb,var(--change)_55%,transparent)] bg-[color-mix(in_srgb,var(--change)_9%,var(--surface))]'
@@ -499,7 +499,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
           }}
           aria-pressed={volumeOpen}
           className={cn(
-            'nodrag -mt-4 flex w-full cursor-pointer items-center gap-2.5 rounded-b-card border border-t-0 px-5 pt-[26px] pb-3 text-left text-body transition-[color,background-color,border-color,box-shadow] duration-200',
+            'nodrag -mt-4 flex w-full cursor-pointer items-center gap-2.5 rounded-b-card border border-t-0 px-5 pt-[26px] pb-3 text-left text-body transition-[color,background-color,border-color,box-shadow] duration-surface',
             volumeOpen
               ? 'border-[var(--accent)] bg-[color-mix(in_srgb,var(--fg)_7%,var(--bg))] text-fg shadow-[0_0_0_0.5px_var(--accent),0_18px_40px_-18px_rgb(0_0_0/0.5)]'
               : cn(
@@ -512,7 +512,7 @@ const ServiceNode = memo(function ServiceNode({ data, selected }: NodeProps<Serv
         >
           <HardDrive className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{volume.name}</span>
-          {volume.usedBytes > 0 && <span className="text-caption tabular-nums">{bytes(volume.usedBytes, 0)}</span>}
+          {volume.usedBytes > 0 && <span className="text-caption tabular-nums">{bytes(volume.usedBytes)}</span>}
         </button>
       )}
     </div>

@@ -201,7 +201,7 @@ function OffsiteIcon({ backup: b }: { backup: Backup }) {
     b.offsiteStatus === 'uploaded'
       ? [Cloud, 'text-fg-subtle', `Encrypted copy off-site${b.offsiteAt ? `, ${relativeTime(b.offsiteAt)}` : ''}`]
       : b.offsiteStatus === 'pending'
-        ? [CloudUpload, 'text-fg-subtle animate-pulse', 'Uploading the encrypted copy off-site']
+        ? [CloudUpload, 'text-fg-subtle animate-shimmer', 'Uploading the encrypted copy off-site']
         : b.offsiteStatus === 'failed'
           ? [CloudAlert, 'text-danger', b.offsiteDetail || 'The off-site upload failed; it is retried.']
           : [CloudOff, 'text-fg-subtle', 'On this server only']

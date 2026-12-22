@@ -238,7 +238,7 @@ function RootView({
               onSelect={() => {
                 void copyText(agentPrompt(window.location.origin, q), 'Prompt', {
                   next: 'paste it into your AI agent',
-                  action: { label: 'Set up an agent', onClick: () => (window.location.href = '/agents') },
+                  action: { label: 'Set up an agent', onClick: () => (window.location.href = '/settings/agents') },
                 }).then(setCopied)
               }}
             >

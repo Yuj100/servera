@@ -17,10 +17,8 @@ import type { MyInvitation, Workspace } from '@/lib/types'
 import { setCurrentWorkspace, useWorkspace } from '@/lib/workspace'
 
 /**
- * The workspace in the bar, as a menu (ADR 0042): switch between workspaces, make one, or open the
- * current one's settings (Settings → Workspace). With a single workspace it still reads as its
- * name; nothing asks anyone to make another. Open invitations for the account's own address wait at
- * the top, with a dot on the name, to join or decline here.
+ * The workspace in the bar (ADR 0042). Someone alone in their only workspace sees its name; with a
+ * second workspace, another person or an invitation it is a menu: switch, join, see who is in it.
  */
 export function WorkspaceSwitcher() {
   const { current, workspaces } = useWorkspace()
@@ -32,10 +30,23 @@ export function WorkspaceSwitcher() {
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const count = (id: string) => (projects.data ?? []).filter((p) => p.workspaceId === id).length
-  const manages = current?.role === 'owner' || current?.role === 'admin'
   const isAdmin = useIsAdmin()
 
-  if (!current && invitations.length === 0) return <span className="truncate text-subtitle font-semibold">Servera</span>
+  const people = useQuery({
+    queryKey: keys.workspaceMembers(current?.id ?? ''),
+    queryFn: () => api.members(current!.id),
+    enabled: !!current,
+    staleTime: 60_000,
+  })
+  const shared = (people.data?.members.length ?? 1) > 1
+  if (workspaces.length < 2 && invitations.length === 0 && !shared) {
+    return (
+      <span className="flex min-w-0 items-center gap-2.5 text-subtitle font-semibold">
+        {current && <WorkspaceLogo workspace={current} size="sm" />}
+        <span className="truncate">{current?.name ?? 'Servera'}</span>
+      </span>
+    )
+  }
   // Rows keep their names in line when only some workspaces have a logo.
   const anyLogo = workspaces.some((w) => w.logo)
   return (
@@ -58,7 +69,7 @@ export function WorkspaceSwitcher() {
             align="start"
             sideOffset={8}
             collisionPadding={8}
-            className="z-50 w-[320px] max-w-[calc(100vw-1rem)] rounded-panel bg-material p-2 shadow-pop backdrop-blur-2xl backdrop-saturate-150 animate-fade-in"
+            className="z-50 w-[320px] max-w-[calc(100vw-1rem)] rounded-panel bg-material p-2 shadow-float backdrop-blur-2xl backdrop-saturate-150 origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in"
           >
             {invitations.length > 0 && (
               <>
@@ -80,7 +91,7 @@ export function WorkspaceSwitcher() {
                   <DM.Item
                     key={w.id}
                     onSelect={() => setCurrentWorkspace(w.id)}
-                    className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 outline-none select-none data-[highlighted]:bg-surface-3/80"
+                    className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 outline-none select-none data-[highlighted]:bg-surface-3"
                   >
                     {w.logo ? <WorkspaceLogo workspace={w} /> : anyLogo && <span aria-hidden className="size-9 shrink-0" />}
                     <span className="min-w-0 flex-1">
@@ -99,7 +110,7 @@ export function WorkspaceSwitcher() {
             {isAdmin && (
               <DM.Item
                 onSelect={() => setCreating(true)}
-                className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 text-lead font-medium outline-none select-none data-[highlighted]:bg-surface-3/80"
+                className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 text-lead font-medium outline-none select-none data-[highlighted]:bg-surface-3"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center text-fg-muted">
                   <Plus className="size-4" />
@@ -109,13 +120,13 @@ export function WorkspaceSwitcher() {
             )}
             <DM.Item
               // Owners and admins land on its settings; everyone else on its members.
-              onSelect={() => void navigate({ to: '/settings', hash: manages ? 'workspace' : 'members' })}
-              className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 text-lead font-medium outline-none select-none data-[highlighted]:bg-surface-3/80"
+              onSelect={() => void navigate({ to: '/settings/$pane', params: { pane: 'people' } })}
+              className="flex cursor-default items-center gap-3 rounded-card px-2.5 py-2 text-lead font-medium outline-none select-none data-[highlighted]:bg-surface-3"
             >
               <span className="flex size-9 shrink-0 items-center justify-center text-fg-muted">
                 <Settings2 className="size-4" />
               </span>
-              Workspace Settings
+              People and Settings
             </DM.Item>
           </DM.Content>
         </DM.Portal>
@@ -211,7 +222,7 @@ function NewWorkspaceForm({ onCancel, onCreated }: { onCancel: () => void; onCre
           <div>
             <p className="text-body font-medium">Git accounts</p>
             <p className="mt-0.5 text-caption text-fg-muted">
-              Members of this workspace can deploy the private repositories of the ticked accounts. Change it later in Settings → Git.
+              Members of this workspace can deploy the private repositories of the ticked accounts. Change it later in Settings → Sources.
             </p>
           </div>
           <GitHubAccountChecklist

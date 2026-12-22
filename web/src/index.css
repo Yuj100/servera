@@ -59,7 +59,8 @@
   --segment: #3a3a3c;
   --field: #1c1c1e;
   --shadow-sm: 0 1px 1px rgb(0 0 0 / 0.5);
-  --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.8), 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  --shadow-md: 0 12px 32px -8px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.8);
   --log-bg: #0b0b0c;
   --log-stderr: #ff6961;
   --log-system: #a1a1a6;
@@ -113,7 +114,8 @@
   --segment: #ffffff;
   --field: #ffffff;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
-  --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.22), 0 0 0 0.5px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 12px 32px -8px rgb(0 0 0 / 0.18);
+  --shadow-lg: 0 24px 60px -12px rgb(0 0 0 / 0.22);
   --log-bg: #f5f5f7;
   --log-stderr: #d70015;
   --log-system: #6e6e73;
@@ -151,10 +153,11 @@
   --color-log-stderr: var(--log-stderr);
   --color-log-system: var(--log-system);
   --color-overlay: var(--overlay);
-  --shadow-card: var(--shadow-sm);
-  --shadow-pop: var(--shadow-lg);
-  /* Everything that floats over the page (dialogs, menus, palettes): a hairline and a deep shadow. */
-  --shadow-float: 0 0 0 1px var(--border-strong), var(--shadow-lg);
+  /* Three shadows (docs/design/experience.md, "Surfaces"): a control on its ground; menus, popovers
+     and toasts; dialogs, the panel and the palette. Each floats with a hairline around it. */
+  --shadow-raised: 0 0 0 1px var(--border), var(--shadow-sm);
+  --shadow-float: 0 0 0 1px var(--border-strong), var(--shadow-md);
+  --shadow-sheet: 0 0 0 1px var(--border-strong), var(--shadow-lg);
   --color-material: var(--material);
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -175,19 +178,36 @@
   --radius-card: 14px;
   --radius-panel: 18px;
   --radius-dialog: 24px;
+  /* Motion (docs/design/experience.md, "Motion"): one curve in, one out, five times. What appears
+     also leaves, faster than it came. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
+  --ease-settle: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: var(--ease-out-soft);
+  --transition-duration-press: 160ms;
+  --transition-duration-surface: 220ms;
+  --transition-duration-panel: 280ms;
+  --transition-duration-travel: 440ms;
+  --transition-duration-settle: 420ms;
   --animate-pulse-dot: pulse-dot 1.4s ease-in-out infinite;
   --animate-caret: caret 1.06s steps(1) infinite;
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
-  --animate-fade-in: fade-in 160ms ease-out;
-  --animate-slide-in: slide-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-appear: fade-in 160ms 200ms ease-out backwards;
+  --animate-fade-in: fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-fade-out: fade-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-menu-in: menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-menu-out: menu-out 120ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-scale-in: scale-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-rise: rise 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-scale-out: scale-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-slide-in: slide-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-slide-out: slide-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-rise: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-confetti: confetti 900ms cubic-bezier(0.16, 0.8, 0.3, 1) forwards;
   --animate-check-draw: check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-label-in: label-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-label-in: label-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-row-fresh: row-fresh 1800ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-expand: expand 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-expand: expand 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-pop: pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -207,14 +227,30 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes fade-out {
+  to { opacity: 0; }
+}
 @keyframes slide-in {
   from { transform: translateX(32px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
+}
+@keyframes slide-out {
+  to { transform: translateX(32px); opacity: 0; }
+}
+/* A menu or a popover grows from the button it belongs to (its transform-origin). */
+@keyframes menu-in {
+  from { transform: scale(0.97); opacity: 0; }
+}
+@keyframes menu-out {
+  to { transform: scale(0.98); opacity: 0; }
 }
 /* Only scale: Tailwind places centred dialogs with the separate translate property. */
 @keyframes scale-in {
   from { transform: scale(0.97); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
+}
+@keyframes scale-out {
+  to { transform: scale(0.98); opacity: 0; }
 }
 /* The mark opening (Logo.tsx): the road is covered, then uncovered from the near end to the far
    end, as if laid ahead of you. The dash slides off the centre line, so the cover's front stays
@@ -387,6 +423,8 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
@@ -459,20 +497,6 @@
 .react-flow {
   --xy-background-color: var(--bg);
   --xy-node-border-radius: var(--radius-card);
-  --xy-controls-button-background-color: var(--surface);
-  --xy-controls-button-background-color-hover: var(--surface-2);
-  --xy-controls-button-color: var(--fg-muted);
-  --xy-controls-button-color-hover: var(--fg);
-  --xy-controls-button-border-color: var(--border);
-  --xy-controls-box-shadow: var(--shadow-sm);
-}
-.react-flow__controls {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.react-flow__controls-button svg {
-  fill: currentColor;
 }
 .react-flow__node:focus-visible {
   outline: none;
@@ -551,7 +575,7 @@ html:active-view-transition-type(project-open, project-close) {
   }
   &::view-transition-group(project-stage) {
     animation-duration: 440ms;
-    animation-timing-function: cubic-bezier(0.3, 0.9, 0.25, 1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
     overflow: clip;
     border-radius: 18px;
   }
@@ -563,8 +587,16 @@ html:active-view-transition-type(project-open, project-close) {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    animation-duration: 260ms;
+    animation-duration: 220ms;
     animation-timing-function: ease;
+  }
+  /* The old picture is gone before the new one's names arrive, so none is read twice. */
+  &::view-transition-old(project-stage) {
+    animation-duration: 100ms;
+  }
+  &::view-transition-new(project-stage) {
+    animation-delay: 60ms;
+    animation-fill-mode: both;
   }
   &::view-transition-old(root) {
     animation-duration: 140ms;
@@ -616,7 +648,7 @@ html:active-view-transition-type(project-open, project-close) {
   to { opacity: 1; transform: none; }
 }
 .rise-in {
-  animation: rise-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .ai-edge::before,

@@ -1,21 +1,20 @@
 import { useNavigate } from '@tanstack/react-router'
-import { FileCode2, Plus, Search } from 'lucide-react'
+import { FileCode2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MarkLoader } from '@/app/Logo'
-import { projectRoute, type ServiceTab } from '@/app/router'
-import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { Kbd } from '@/components/ui/Kbd'
+import { projectRoute } from '@/app/router'
+import { useWindowActions } from '@/app/windowActions'
+import { PageError } from '@/components/ui/EmptyState'
 import { errorMessage } from '@/lib/api'
 import { stageStyle } from '@/lib/stage'
 import { setCurrentWorkspace } from '@/lib/workspace'
-import { isTypingTarget, modKey, overlayOpen } from '@/lib/platform'
+import type { ServiceTab } from '@/lib/places'
+import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
 import { ServicePanel } from '../service/ServicePanel'
 import { VolumePanel } from '../volume/VolumePanel'
 import { COMPOSE_HANDOFF } from '../compose/composeText'
-import { CommandPalette } from './CommandPalette'
 import { MigrationPanel } from './MigrationPanel'
 import { PendingChangesBar } from './PendingChangesBar'
 import { ProjectCanvas } from './ProjectCanvas'
@@ -30,7 +29,7 @@ export function ProjectPage() {
   useEffect(() => {
     if (workspaceId) setCurrentWorkspace(workspaceId)
   }, [workspaceId])
-  const [paletteOpen, setPaletteOpen] = useState(false)
+  const { add } = useWindowActions()
   const [dropping, setDropping] = useState(false)
 
   const environments = useMemo(() => project.data?.environments ?? [], [project.data])
@@ -48,7 +47,7 @@ export function ProjectPage() {
   )
   const selectService = useCallback(
     (id: string | undefined, tab?: ServiceTab) =>
-      setSearch({ service: id, tab: id ? tab : undefined, deployment: undefined, volume: undefined }),
+      setSearch({ service: id, tab: id ? tab : undefined, deployment: undefined, volume: undefined, terminal: undefined }),
     [setSearch],
   )
   const selectVolume = useCallback(
@@ -58,11 +57,6 @@ export function ProjectPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setPaletteOpen((o) => !o)
-        return
-      }
       if (e.key === 'Escape' && search.service && !search.volume && !isTypingTarget(e.target) && !overlayOpen()) {
         selectService(undefined)
       }
@@ -73,9 +67,7 @@ export function ProjectPage() {
 
   if (project.isError) {
     return (
-      <div className="p-8">
-        <ErrorState message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
-      </div>
+      <PageError className="h-full" title="This project could not open" message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
     )
   }
 
@@ -110,7 +102,7 @@ export function ProjectPage() {
       >
         {dropping && (
           <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-panel bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] shadow-[inset_0_0_0_2px_var(--accent)] animate-fade-in">
-            <div className="flex items-center gap-3 rounded-card bg-material px-5 py-3.5 shadow-pop backdrop-blur-xl">
+            <div className="flex items-center gap-3 rounded-card bg-material px-5 py-3.5 shadow-float backdrop-blur-xl">
               <FileCode2 className="size-5 text-accent" aria-hidden />
               <div>
                 <p className="text-lead font-semibold">Drop a Compose file</p>
@@ -119,34 +111,10 @@ export function ProjectPage() {
             </div>
           </div>
         )}
-        {/* A floating toolbar keeps the canvas full-bleed: the project is the content. */}
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-card bg-material p-1.5 shadow-pop backdrop-blur-xl backdrop-saturate-150 sm:top-4 sm:right-4">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Search className="size-3.5" />}
-            onClick={() => setPaletteOpen(true)}
-            disabled={!env}
-            className="text-fg-muted"
-          >
-            Find
-            <span className="hidden pointer-fine:contents"><Kbd className="ml-1">{modKey}K</Kbd></span>
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Plus className="size-3.5" />}
-            onClick={() => setPaletteOpen(true)}
-            disabled={!env}
-            aria-keyshortcuts="Meta+K Control+K"
-          >
-            Add
-          </Button>
-        </div>
         {env && (
           // The left column: changes waiting for a deploy, then the move from Railway.
-          // On a phone it sits under the toolbar, as wide as the screen.
-          <div className="pointer-events-none absolute top-16 right-3 left-3 z-30 flex flex-col items-stretch gap-2 sm:top-4 sm:right-auto sm:left-4 sm:items-start">
+          // On a phone it sits across the top, as wide as the screen.
+          <div className="pointer-events-none absolute top-3 right-3 left-3 z-30 flex flex-col items-stretch gap-2 sm:top-4 sm:right-auto sm:left-4 sm:items-start">
             <PendingChangesBar
               projectId={projectId}
               environmentId={env.id}
@@ -161,9 +129,7 @@ export function ProjectPage() {
           </div>
         )}
         {canvas.isError ? (
-          <div className="p-8">
-            <ErrorState message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
-          </div>
+          <PageError className="h-full" message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
         ) : !canvas.data || !env ? (
           <MarkLoader label="Loading canvas" />
         ) : (
@@ -176,7 +142,7 @@ export function ProjectPage() {
             onSelect={(id) => selectService(id, search.tab)}
             onOpenVolume={selectVolume}
             openVolumeId={openVolume?.id}
-            onCreate={() => setPaletteOpen(true)}
+            onCreate={add}
           />
         )}
       </div>
@@ -190,6 +156,8 @@ export function ProjectPage() {
           allServices={services}
           tab={search.tab ?? 'overview'}
           onTabChange={(tab) => setSearch({ tab, deployment: undefined })}
+          terminal={!!search.terminal}
+          onTerminalChange={(terminal) => setSearch({ terminal: terminal || undefined })}
           deploymentId={search.deployment}
           onDeploymentChange={(id) => setSearch({ deployment: id })}
           onClose={() => selectService(undefined)}
@@ -209,17 +177,6 @@ export function ProjectPage() {
         />
       )}
 
-      {env && (
-        <CommandPalette
-          open={paletteOpen}
-          onOpenChange={setPaletteOpen}
-          projectId={projectId}
-          environmentId={env.id}
-          services={services}
-          onCreated={(id, kind, tab) => selectService(id, tab ?? (kind === 'bucket' ? 'overview' : 'deployments'))}
-          onSelectService={(id) => selectService(id)}
-        />
-      )}
     </div>
   )
 }

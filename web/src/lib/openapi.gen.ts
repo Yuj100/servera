@@ -5478,7 +5478,7 @@ export interface components {
             organization?: string;
             /** @description Let other accounts (organizations, people) install the app. A workspace uses an account's repositories only once the installation's administrator allows it. */
             public?: boolean;
-            /** @description The page to return to after setup, welcome or settings. */
+            /** @description The page to return to: new (the page that adds a project) or settings. */
             returnTo?: string;
         };
         GithubManifestResponse: {

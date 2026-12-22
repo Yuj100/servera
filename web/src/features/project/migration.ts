@@ -1,3 +1,4 @@
+import { pluralize } from '@/lib/format'
 import type { MigrationCopy, MigrationEnv } from '@/lib/types'
 import type { Tone } from '@/lib/status'
 
@@ -20,8 +21,7 @@ export function copySummary(copy: MigrationCopy | undefined, engine: Engine): { 
   const [unit, item] = UNITS[engine]
   const total = counts.reduce((n, c) => n + Math.max(c.target, 0), 0)
   const differ = counts.filter((c) => c.source >= 0 && c.target >= 0 && c.source !== c.target)
-  const n = (v: number, word: string) => `${v.toLocaleString('en-US')} ${v === 1 ? word : `${word}s`}`
-  const head = engine === 'redis' ? n(total, item) : `${n(counts.length, unit)}, ${n(total, item)}`
+  const head = engine === 'redis' ? pluralize(total, item) : `${pluralize(counts.length, unit)}, ${pluralize(total, item)}`
   if (differ.length > 0) {
     return {
       text: `${head}: ${differ.length === 1 ? `${differ[0].name} differs` : `${differ.length} differ`} from Railway`,

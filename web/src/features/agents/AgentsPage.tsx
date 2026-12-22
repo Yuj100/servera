@@ -92,7 +92,7 @@ export function AgentsPage() {
                       setAgent(a.id)
                       document.getElementById('set-up')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                     }}
-                    className="rounded-control transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+                    className="rounded-control transition-transform duration-surface hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                   >
                     <AgentMark id={a.id} size={28} />
                   </button>
@@ -127,7 +127,7 @@ export function AgentsPage() {
                         aria-label={a.name || 'Another agent'}
                         onClick={() => setAgent(a.id)}
                         className={cn(
-                          'inline-flex h-8 items-center gap-1.5 rounded-control pl-1.5 text-caption font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-200',
+                          'inline-flex h-8 items-center gap-1.5 rounded-control pl-1.5 text-caption font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-surface',
                           a.name ? 'pr-2.5' : 'pr-1.5',
                           agent === a.id ? 'bg-surface-2 text-fg shadow-[0_0_0_1px_var(--border-strong)]' : 'text-fg-muted hover:bg-surface-2/60 hover:text-fg',
                         )}
@@ -163,7 +163,7 @@ export function AgentsPage() {
               title="Without a browser"
               info="For CI jobs, servers and cloud agents. Limit the token to the projects it needs, with the least role that does the job, and an expiry. The MCP server and every CLI command read these variables."
               action={
-                <Button size="sm" icon={<KeyRound className="size-4" />} onClick={() => void navigate({ to: '/settings', hash: 'tokens' })}>
+                <Button size="sm" icon={<KeyRound className="size-4" />} onClick={() => void navigate({ to: '/settings/$pane', params: { pane: 'tokens' } })}>
                   Create Token
                 </Button>
               }
@@ -232,7 +232,7 @@ function SignedIn() {
       title="Signed in"
       count={tokens.data ? list.length : undefined}
       action={
-        <Link to="/settings" hash="tokens" className="inline-flex items-center gap-1 text-caption font-medium text-fg-muted transition-colors hover:text-fg">
+        <Link to="/settings/$pane" params={{ pane: 'tokens' }} className="inline-flex items-center gap-1 text-caption font-medium text-fg-muted transition-colors hover:text-fg">
           Manage <ArrowRight className="size-3.5" />
         </Link>
       }
@@ -310,7 +310,7 @@ function CopyPromptButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex h-8 items-center gap-1.5 rounded-control bg-fg px-3 text-caption font-semibold text-bg transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97]"
+      className="inline-flex h-8 items-center gap-1.5 rounded-control bg-fg px-3 text-caption font-semibold text-bg transition-[opacity,scale] duration-press hover:opacity-90 active:scale-[0.97]"
     >
       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       {copied ? 'Copied' : 'Copy prompt'}

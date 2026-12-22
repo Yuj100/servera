@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { ImageCard, UpdateStrip } from '../service/settings/ImageCard'
-import { bytes, relativeTime } from '@/lib/format'
+import { bytes, count, pluralize, relativeTime } from '@/lib/format'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { DBRebuild, PGVersionInfo } from '@/lib/types'
 import { Setting } from '../service/settings/primitives'
@@ -148,8 +148,8 @@ export function VersionSetting({ ctx }: { ctx: ServicePanelContext }) {
             <div className="flex flex-col gap-3 rounded-card bg-change-soft px-4 py-3.5">
               <div className="text-body leading-snug">
                 <p className="font-medium">
-                  Rebuilt onto PostgreSQL {rb.doc.toMajor}: {rb.doc.tables.toLocaleString()} {rb.doc.tables === 1 ? 'table' : 'tables'},{' '}
-                  {rb.doc.rows.toLocaleString()} rows verified on both sides.
+                  Rebuilt onto PostgreSQL {rb.doc.toMajor}: {pluralize(rb.doc.tables, 'table')},{' '}
+                  {count(rb.doc.rows)} rows verified on both sides.
                 </p>
                 <p className="mt-1 text-fg-muted">
                   The previous data ({bytes(rb.doc.sizeBytes)}) is kept until you finish. Roll Back restarts the database on it; what was

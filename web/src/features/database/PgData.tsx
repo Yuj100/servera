@@ -10,11 +10,11 @@ import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Pop
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { bytes } from '@/lib/format'
+import { bytes, count, short } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { DBColumn, DBFilter, DBRowChange, DBRowsPage, DBTable } from '@/lib/types'
 import { Cell, DataGrid } from './DataGrid'
-import { compact, count, prettyJSON } from './format'
+import { prettyJSON } from './format'
 
 const PAGE = 50
 
@@ -119,7 +119,7 @@ export function TableList({
                     )}
                     <span className="min-w-0 flex-1 truncate">{t.name}</span>
                     <span className="shrink-0 text-micro text-fg-subtle tabular-nums" title={`${bytes(t.bytes)}`}>
-                      {t.estimate >= 0 ? compact(t.estimate) : ''}
+                      {t.estimate >= 0 ? short(t.estimate) : ''}
                     </span>
                   </button>
                 )

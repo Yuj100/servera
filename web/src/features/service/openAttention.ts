@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { SERVICE_TABS, type ServiceTab } from '@/app/router'
+import { serviceTab } from '@/lib/places'
 import type { Attention } from '@/lib/types'
 
 /** Where an item is fixed, in words: the button that takes you there. */
@@ -14,7 +14,7 @@ export function attentionPlace(a: Attention): string {
 export function useOpenAttention(projectId: string) {
   const navigate = useNavigate()
   return (serviceId: string, a: Attention) => {
-    const tab = SERVICE_TABS.includes(a.tab as ServiceTab) ? (a.tab as ServiceTab) : 'overview'
+    const tab = serviceTab(a.tab) ?? 'overview'
     void navigate({
       to: '/projects/$projectId',
       params: { projectId },

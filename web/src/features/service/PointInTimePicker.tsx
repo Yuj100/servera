@@ -119,7 +119,7 @@ export function PointInTimePicker({
             type="button"
             aria-label="Previous month"
             disabled={!canPrev}
-            className="rounded-md p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"
+            className="rounded-xs p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"
             onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
           >
             <ChevronLeft className="size-4" />
@@ -128,7 +128,7 @@ export function PointInTimePicker({
             type="button"
             aria-label="Next month"
             disabled={!canNext}
-            className="rounded-md p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"
+            className="rounded-xs p-1 text-fg-muted hover:bg-surface-2 disabled:opacity-30"
             onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
           >
             <ChevronRight className="size-4" />
@@ -151,7 +151,7 @@ export function PointInTimePicker({
                 aria-pressed={d === day}
                 aria-label={absoluteDate(new Date(d).toISOString())}
                 className={cn(
-                  'h-8 rounded-md tabular-nums transition-colors disabled:text-fg-subtle/40',
+                  'h-8 rounded-xs tabular-nums transition-colors disabled:text-fg-subtle/40',
                   d === day ? 'bg-fg font-medium text-bg' : 'enabled:hover:bg-surface-2',
                   d === startOfDay(hi) && d !== day && 'font-semibold',
                 )}

@@ -76,7 +76,7 @@ export function RepoOptions({
       ) : repos.isError && !repos.data ? (
         // Never listed. A refresh that fails keeps the list it had.
         <p className="px-2.5 py-3 text-caption leading-relaxed text-fg-muted">
-          <Link to="/settings" hash="github" className="font-medium text-fg underline-offset-2 hover:underline">
+          <Link to="/settings/$pane" params={{ pane: 'sources' }} className="font-medium text-fg underline-offset-2 hover:underline">
             Connect GitHub, GitLab, Gitea or Forgejo
           </Link>{' '}
           to list your repositories, or paste a public one's address.
@@ -132,7 +132,7 @@ export function RepoFooter() {
   const repos = useGitHubRepos()
   return (
     <div className="flex h-10 items-center justify-between border-t border-border px-4 text-caption text-fg-muted">
-      <Link to="/settings" hash="github" className="transition-colors hover:text-fg">
+      <Link to="/settings/$pane" params={{ pane: 'sources' }} className="transition-colors hover:text-fg">
         Git servers
       </Link>
       <button type="button" onClick={() => void repos.refetch()} className="inline-flex items-center gap-1.5 transition-colors hover:text-fg">

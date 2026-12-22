@@ -3,34 +3,44 @@ import { InfoTip } from '@/components/ui/InfoTip'
 import { cn } from '@/lib/cn'
 
 /**
- * A page's or a pane's header: its title, a line under it on what it is for, a hairline. Settings,
- * Servers and Agents all open this way, so they read as one system (experience.md, "Settings").
+ * A page's or a pane's title, with the way back when it is a page under another, and its action
+ * beside it. Settings and Servers open this way, so they read as one system (experience.md,
+ * "Settings").
  */
 export function PageHeader({
   title,
   summary,
   action,
+  back,
   level = 1,
   className,
 }: {
   title: ReactNode
+  /** Only for what the title cannot say; most pages need none. */
   summary?: ReactNode
   action?: ReactNode
+  /** The page this one is under: "You" for API Tokens. */
+  back?: ReactNode
   /** 2 under a page that has its own h1 (a settings pane under Settings). */
   level?: 1 | 2
   className?: string
 }) {
   const H = level === 1 ? 'h1' : 'h2'
   return (
-    <header className={cn('mb-6 flex flex-col gap-4 border-b border-border pb-5 sm:mb-8 sm:flex-row sm:items-end sm:gap-6 sm:pb-7', className)}>
+    <header className={cn('mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mb-8', className)}>
       <div className="min-w-0 flex-1">
-        <H className="text-heading leading-tight font-bold tracking-tight sm:text-display">{title}</H>
-        {summary && <p className="mt-1.5 text-body text-fg-muted sm:mt-2 sm:text-lead">{summary}</p>}
+        {back}
+        <H className="text-heading leading-tight font-semibold tracking-[-0.015em]">{title}</H>
+        {summary && <p className="mt-1.5 text-body text-fg-muted">{summary}</p>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </header>
   )
 }
+
+/** The way back to the page this one is under, above its title. */
+export const backLink =
+  '-ml-1 mb-1.5 inline-flex h-7 items-center gap-1 rounded-lg pr-2 text-body text-fg-muted transition-colors hover:text-fg [&>svg]:size-4'
 
 export type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'change'
 
@@ -50,7 +60,7 @@ export function StatusLine({ tone, line, detail, action }: { tone: Tone; line: R
   return (
     <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2.5 text-subtitle font-semibold tracking-[-0.01em] sm:text-title">
+        <p className="flex items-center gap-2.5 text-subtitle font-semibold tracking-[-0.01em]">
           <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', dot[tone])} />
           <span className="flex min-w-0 items-baseline gap-2">{line}</span>
         </p>
@@ -81,8 +91,8 @@ export function Section({
 }) {
   return (
     <section className="flex flex-col">
-      <header className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-border pb-3">
-        <h3 className="text-subtitle font-semibold tracking-[-0.01em] sm:text-title">
+      <header className="flex min-h-10 flex-wrap items-center gap-1.5 border-b border-border pb-2.5">
+        <h3 className="text-subtitle font-semibold tracking-[-0.01em]">
           {title}
           {count != null && <span className="ml-2 font-normal text-fg-subtle tabular-nums">{count}</span>}
         </h3>
@@ -148,10 +158,10 @@ export function SettingRow({
 }) {
   return (
     // On a phone the control goes under what it sets, full width when it is a field (ADR 0049).
-    <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border py-5 last:border-b-0 sm:flex-nowrap sm:py-6', className)}>
+    <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border py-4 last:border-b-0 sm:flex-nowrap sm:py-5', className)}>
       {lead}
       <div className="min-w-0 flex-1 basis-48">
-        <p className="text-lead font-semibold">{title}</p>
+        <p className="text-lead font-medium">{title}</p>
         {description && <p className="mt-1 text-body text-fg-muted">{description}</p>}
       </div>
       {children && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3 max-sm:w-full max-sm:[&>input]:w-full">{children}</div>}
@@ -159,11 +169,15 @@ export function SettingRow({
   )
 }
 
+/** What a row that leads to a page of its own looks like: its name, what is there now, a chevron. */
+export const linkRowClass =
+  '-mx-3 flex min-h-14 items-center gap-4 rounded-control px-3 py-3 transition-colors hover:bg-surface-2/60 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-subtle'
+
 /** Settings under a heading of their own, below the pane's first ones. */
 export function SettingGroup({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col">
-      {title && <h3 className="border-b border-border pb-3 text-subtitle font-semibold tracking-[-0.01em] sm:text-title">{title}</h3>}
+      {title && <h3 className="border-b border-border pb-2.5 text-subtitle font-semibold tracking-[-0.01em]">{title}</h3>}
       {children}
     </section>
   )
@@ -179,7 +193,7 @@ export function MoreRow({ hidden, open, onToggle, label }: { hidden: number; ope
         aria-expanded={open}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-caption font-medium text-fg-muted transition-colors hover:bg-surface-2/60 hover:text-fg"
       >
-        {open ? 'Show fewer' : `Show ${hidden} more${label ? ` ${label}` : ''}`}
+        {open ? 'Show Fewer' : `Show ${hidden} More${label ? ` ${label}` : ''}`}
       </button>
     </li>
   )

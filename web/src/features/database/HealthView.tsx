@@ -9,10 +9,9 @@ import { IconButton } from '@/components/ui/IconButton'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { bytes, duration, relativeTime } from '@/lib/format'
+import { bytes, count, duration, latency, percent, relativeTime, short } from '@/lib/format'
 import { keys, useDatabaseAction } from '@/lib/queries'
 import type { DatabaseEngine, DBFinding, EngineHealth, PGHealth, RedisHealth } from '@/lib/types'
-import { compact, count } from './format'
 
 /**
  * Health: what the numbers mean first, in words, each with its fix; then the numbers. A
@@ -147,8 +146,8 @@ function PgDetails({ h, canEdit, onVacuum }: { h: PGHealth; canEdit: boolean; on
         <Tile label="Version" value={`PostgreSQL ${h.version.split(' ')[0]}`} sub={`running ${uptime(h.startedAt)}`} />
         <Tile label="Size" value={bytes(h.databaseBytes)} sub={h.database} />
         <Tile label="Connections" value={`${h.connections.total} / ${h.maxConnections}`} sub={`${h.connections.active} active · ${h.connections.idle} idle`} />
-        <Tile label="Reads from memory" value={hit === null ? '—' : `${hit.toFixed(1)}%`} sub={`${compact(reads)} reads`} tone={hit !== null && hit < 99 && reads > 100000 ? 'text-warning' : undefined} />
-        <Tile label="Transactions" value={compact(h.cache.commits)} sub={`${compact(h.cache.rollbacks)} rolled back`} />
+        <Tile label="Reads from memory" value={hit === null ? '—' : percent(hit)} sub={`${short(reads)} reads`} tone={hit !== null && hit < 99 && reads > 100000 ? 'text-warning' : undefined} />
+        <Tile label="Transactions" value={short(h.cache.commits)} sub={`${short(h.cache.rollbacks)} rolled back`} />
       </div>
 
       {h.statements && h.statements.length > 0 && (
@@ -158,8 +157,8 @@ function PgDetails({ h, canEdit, onVacuum }: { h: PGHealth; canEdit: boolean; on
               <li key={i} className="flex items-start gap-3 px-4 py-2.5">
                 <code className="line-clamp-2 min-w-0 flex-1 font-mono text-caption leading-snug break-all">{s.query}</code>
                 <span className="shrink-0 text-right text-caption text-fg-muted tabular-nums">
-                  <span className="block font-medium text-fg">{s.meanMs.toFixed(s.meanMs < 10 ? 2 : 0)} ms avg</span>
-                  {compact(s.calls)} calls · {(s.totalMs / 1000).toFixed(1)} s
+                  <span className="block font-medium text-fg">{latency(s.meanMs)} on average</span>
+                  {short(s.calls)} calls · {duration(s.totalMs)}
                 </span>
               </li>
             ))}
@@ -190,10 +189,10 @@ function PgDetails({ h, canEdit, onVacuum }: { h: PGHealth; canEdit: boolean; on
                       {t.schema !== 'public' && <span className="text-fg-subtle">{t.schema}.</span>}
                       {t.name}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">{compact(t.rows)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{short(t.rows)}</td>
                     <td className="px-2 py-2 text-right text-fg-muted tabular-nums">{bytes(t.dataBytes)}</td>
                     <td className="px-2 py-2 text-right text-fg-muted tabular-nums">{bytes(t.indexBytes)}</td>
-                    <td className={cn('px-2 py-2 text-right tabular-nums', bloated ? 'text-warning' : 'text-fg-muted')}>{compact(t.dead)}</td>
+                    <td className={cn('px-2 py-2 text-right tabular-nums', bloated ? 'text-warning' : 'text-fg-muted')}>{short(t.dead)}</td>
                     <td className="px-2 py-2 whitespace-nowrap text-fg-muted">{t.lastVacuum ? relativeTime(t.lastVacuum) : 'Never'}</td>
                     <td className="px-3 py-1.5 text-right">
                       {canEdit && bloated && (
@@ -261,7 +260,7 @@ function RedisDetails({ h }: { h: RedisHealth }) {
         <Tile label="Version" value={`${i.server?.server_name === 'valkey' ? 'Valkey' : 'Redis'} ${i.server?.valkey_version ?? i.server?.redis_version ?? ''}`} sub={`running ${duration(n('server', 'uptime_in_seconds') * 1000)}`} />
         <Tile label="Memory" value={i.memory?.used_memory_human ?? '—'} sub={maxmem > 0 ? `of ${i.memory?.maxmemory_human} · ${i.memory?.maxmemory_policy}` : `no limit · ${i.memory?.maxmemory_policy ?? ''}`} />
         <Tile label="Keys" value={count(keyspace.reduce((s, k) => s + Number(k.keys ?? 0), 0))} sub={`${count(keyspace.reduce((s, k) => s + Number(k.expires ?? 0), 0))} expire`} />
-        <Tile label="Key reads found" value={hits + misses > 0 ? `${((hits / (hits + misses)) * 100).toFixed(1)}%` : '—'} sub={`${compact(hits)} hits · ${compact(misses)} misses`} />
+        <Tile label="Key reads found" value={hits + misses > 0 ? percent((hits / (hits + misses)) * 100) : '—'} sub={`${short(hits)} hits · ${short(misses)} misses`} />
         <Tile label="Clients" value={count(n('clients', 'connected_clients'))} sub={`${n('stats', 'instantaneous_ops_per_sec')} ops/s now`} />
       </div>
       <Section title="Persistence">
@@ -284,8 +283,8 @@ function RedisDetails({ h }: { h: RedisHealth }) {
             {commands.map((c) => (
               <li key={c.name} className="flex items-center gap-3 px-4 py-2">
                 <span className="min-w-0 flex-1 font-mono">{c.name}</span>
-                <span className="w-24 text-right tabular-nums">{compact(c.calls)}</span>
-                <span className="w-24 text-right text-fg-muted tabular-nums">{c.usec.toFixed(1)} µs</span>
+                <span className="w-24 text-right tabular-nums">{short(c.calls)}</span>
+                <span className="w-24 text-right text-fg-muted tabular-nums">{short(c.usec)} µs</span>
               </li>
             ))}
           </ul>
@@ -353,7 +352,7 @@ function EngineDetails({ h }: { h: EngineHealth }) {
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums">
                       {mongo ? '' : '~'}
-                      {compact(o.rows)}
+                      {short(o.rows)}
                     </td>
                     <td className="px-2 py-2 text-right text-fg-muted tabular-nums">{bytes(o.bytes)}</td>
                     <td className="px-4 py-2 text-right text-fg-muted tabular-nums">{bytes(o.indexBytes)}</td>

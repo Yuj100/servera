@@ -426,7 +426,7 @@ function ImportServiceRow({ svc }: { svc: ImportServicePlan }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body font-medium">{svc.name}</span>
             <Badge>{svc.kind === 'database' ? (svc.template ?? 'database') : 'app'}</Badge>
-            {builder && <Badge tone="info">{builder}</Badge>}
+            {builder && <Badge>{builder}</Badge>}
           </div>
           <p className="mt-0.5 truncate font-mono text-xs text-fg-muted" title={source}>
             {source}

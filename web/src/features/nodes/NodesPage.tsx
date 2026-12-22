@@ -193,12 +193,12 @@ function NodeRow({ node: n }: { node: ClusterNode }) {
   return (
     <li>
       <Link
-        to="/nodes/$nodeId"
-        params={{ nodeId: n.id }}
+        to="/servers/$serverId"
+        params={{ serverId: n.id }}
         className={cn('group grid items-center gap-6 px-3 py-3.5 transition-colors hover:bg-surface-2/60', ROW)}
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', dotClass[st.tone], st.id === 'pending' && 'animate-pulse')} />
+          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', dotClass[st.tone], st.id === 'pending' && 'animate-shimmer')} />
           <span className="min-w-0">
             <span className="block truncate text-lead font-semibold">{n.name}</span>
             {n.online && (

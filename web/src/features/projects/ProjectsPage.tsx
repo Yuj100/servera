@@ -4,10 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ProjectMap } from '@/features/project/ProjectMap'
 import { ProjectLogo } from '@/components/ProjectLogo'
 import { ServiceIcon } from '@/components/ServiceIcon'
-import { UpdateNotice } from './UpdateNotice'
 import { RecentlyDeletedLink } from '@/features/deleted/RecentlyDeleted'
-import { OffsiteNotice } from '@/features/welcome/OffsiteNotice'
-import { SetupChecklist } from '@/features/welcome/SetupChecklist'
 import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Kbd } from '@/components/ui/Kbd'
@@ -102,9 +99,6 @@ export function ProjectsPage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-8 lg:px-10 pt-8 pb-24">
         <h1 className="sr-only">Projects</h1>
-        <UpdateNotice />
-        <SetupChecklist />
-        <OffsiteNotice />
         {all.length > 0 && (
           <div className="mb-6 flex flex-wrap items-center gap-2 text-body sm:mb-8">
             <div className="relative w-full sm:w-56 lg:w-72">
@@ -353,7 +347,7 @@ function StarButton({ on, onClick, name }: { on: boolean; onClick: () => void; n
 function ProjectCard({ project: p, onStar }: { project: ProjectListItem; onStar: () => void }) {
   const services = p.preview ?? []
   return (
-    <article className="project-card group relative flex flex-col overflow-hidden rounded-panel bg-bg shadow-[inset_0_0_0_1px_var(--border)] transition-shadow duration-200 hover:shadow-[inset_0_0_0_1px_var(--border-strong),0_18px_40px_-28px_rgb(0_0_0/0.5)]">
+    <article className="project-card group relative flex flex-col overflow-hidden rounded-panel bg-bg shadow-[inset_0_0_0_1px_var(--border)] transition-shadow duration-surface hover:shadow-[inset_0_0_0_1px_var(--border-strong),0_18px_40px_-28px_rgb(0_0_0/0.5)]">
       {/* The whole card opens the project; the star and the services sit above this link. */}
       <Link to="/projects/$projectId" params={{ projectId: p.id }} search={{}} aria-label={`Open ${p.name}`} className="absolute inset-0 z-[1] rounded-panel" />
       <div data-stage={p.id} style={stageStyle(lastStage() === p.id)} className="project-dots pointer-events-none relative z-[2] h-[212px]">

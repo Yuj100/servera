@@ -51,7 +51,7 @@ import { ImageUpdate } from './settings/ImageUpdate'
 import { BranchPicker, RepoPicker } from '@/components/RepoPicker'
 import { CRON_PRESETS } from '@/lib/cron'
 import { isRepoRef, repoLabel, repoName, repoProvider } from '@/lib/github'
-import { bytes, relativeTime } from '@/lib/format'
+import { bytes, megabytes, relativeTime } from '@/lib/format'
 import { isTypingTarget } from '@/lib/platform'
 import { presetOf, SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { functionRuntimesQuery, keys, useDomains, useNodes, usePutConfig, useServiceConfig, useTCPProxies, useUpdateService, useVolumes } from '@/lib/queries'
@@ -465,7 +465,7 @@ function FunctionSourceSettings({ draft }: { draft: Draft }) {
                 onClick={() => set('source', { mode: m })}
                 className={cn(
                   'h-7 rounded-xs px-3 text-caption font-medium',
-                  (c.source.mode || 'http') === m ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
+                  (c.source.mode || 'http') === m ? 'bg-surface text-fg shadow-raised' : 'text-fg-muted hover:text-fg',
                 )}
               >
                 {label}
@@ -1252,7 +1252,7 @@ function ScaleSettings({ ctx, draft }: { ctx: ServicePanelContext; draft: Draft 
             max={maxMem}
             step={128}
             onChange={(v) => setRes({ memoryMB: v })}
-            format={(v) => (v >= 1024 ? `${+(v / 1024).toFixed(2)} GB` : `${v} MB`)}
+            format={megabytes}
           />
         </div>
       </ToggleSetting>
@@ -1352,7 +1352,7 @@ function MovingRow({ to, detail }: { to?: string; detail?: string }) {
             aria-valuemax={100}
             aria-valuenow={Math.round(share * 100)}
           >
-            <span className="block h-full rounded-full bg-fg transition-[width] duration-700" style={{ width: `${share * 100}%` }} />
+            <span className="block h-full rounded-full bg-fg transition-[width] duration-travel" style={{ width: `${share * 100}%` }} />
           </span>
         )}
       </div>

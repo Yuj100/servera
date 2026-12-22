@@ -10,7 +10,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage, isApiError } from '@/lib/api'
-import { bytes, relativeTime } from '@/lib/format'
+import { bytes, count, pluralize, relativeTime } from '@/lib/format'
 import { keys, useDeploy } from '@/lib/queries'
 import type { ServicePanelContext } from './ServicePanel'
 
@@ -97,7 +97,7 @@ export function BucketTab({ ctx }: { ctx: ServicePanelContext }) {
   return (
     <div className="flex flex-col gap-8 px-4 sm:px-7 pt-6 pb-24">
       <section className="grid grid-cols-2 gap-3">
-        <Stat label="Objects" value={b.objects !== undefined ? b.objects.toLocaleString() : '–'} />
+        <Stat label="Objects" value={b.objects !== undefined ? count(b.objects) : '—'} />
         <Stat label="Size" value={b.sizeBytes !== undefined ? bytes(b.sizeBytes) : '–'} />
       </section>
 
@@ -162,7 +162,7 @@ export function BucketTab({ ctx }: { ctx: ServicePanelContext }) {
           <div className="rounded-card bg-surface-2/60 p-3 text-body">
             {b.backup.mirroredAt ? (
               <span>
-                Last copied {relativeTime(b.backup.mirroredAt)} · {b.backup.mirroredObjects.toLocaleString()} object(s)
+                Last copied {relativeTime(b.backup.mirroredAt)} · {pluralize(b.backup.mirroredObjects, 'object')}
               </span>
             ) : (
               <span className="text-fg-muted">Not copied yet (configure a backup target in Settings → Backups).</span>

@@ -272,7 +272,7 @@ function Status({
     <div className="flex items-start gap-4" aria-live="polite">
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2.5 text-title font-semibold tracking-[-0.01em]">
-          <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', dot[tone], running && 'animate-pulse')} />
+          <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', dot[tone], running && 'animate-shimmer')} />
           <span className="flex min-w-0 items-baseline gap-2">{line}</span>
         </p>
         <p className="mt-1.5 pl-5 text-body text-fg-muted">{detail}</p>
@@ -406,7 +406,7 @@ function Servers({ v, u }: { v: VersionInfo; u: UpgradeInfo }) {
           const failed = u.nodesDone.find((o) => o.node === n.name && !o.ok)
           const working = u.nodesRunning && u.nodesCurrent === n.name
           const [label, tone] = working
-            ? ['Upgrading…', 'bg-change animate-pulse']
+            ? ['Upgrading…', 'bg-change animate-shimmer']
             : failed
               ? [failed.detail || 'Upgrade failed', 'bg-danger']
               : !n.online

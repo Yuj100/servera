@@ -208,7 +208,7 @@ function highlight(text: string, needle: string): ReactNode {
     }
     if (j > i) out.push(text.slice(i, j))
     out.push(
-      <mark key={n++} className="rounded-sm bg-warning/30 text-inherit">
+      <mark key={n++} className="rounded-xs bg-warning/30 text-inherit">
         {text.slice(j, j + needle.length)}
       </mark>,
     )

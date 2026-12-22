@@ -172,7 +172,7 @@ export function TimeChart({
         )}
         {tip && (
           <div
-            className="pointer-events-none absolute top-2 z-10 min-w-48 rounded-control bg-material px-3 py-2.5 text-caption shadow-pop backdrop-blur-xl"
+            className="pointer-events-none absolute top-2 z-10 min-w-48 rounded-control bg-material px-3 py-2.5 text-caption shadow-float backdrop-blur-xl"
             style={tipOnLeft ? { right: width - tipLeft + 12 } : { left: tipLeft + 12 }}
           >
             <p className="mb-1.5 text-fg-muted tabular-nums">{absoluteTime(times[hover])}</p>

@@ -271,7 +271,7 @@ function CommitDialog({ open, onOpenChange, d }: { open: boolean; onOpenChange: 
       onOpenChange(false)
       setId(noIdentity)
       // The dashboard now lives at the new name: go there (and sign in once).
-      if (panelMoves) window.location.assign(newURL + '/settings#domains')
+      if (panelMoves) window.location.assign(newURL + '/settings/domains')
     },
   })
   return (
@@ -366,7 +366,7 @@ function Grace({ d }: { d: DomainsState }) {
         label="Move Back"
         run={(id) => api.moveDomainsBack(id.password, id.code, prev.panel)}
         after={(st) => {
-          if (st.panel !== d.panel) window.location.assign(st.panelUrl + '/settings#domains')
+          if (st.panel !== d.panel) window.location.assign(st.panelUrl + '/settings/domains')
         }}
       />
       <ConfirmedDialog

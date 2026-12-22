@@ -1,10 +1,9 @@
-import * as RT from '@radix-ui/react-tabs'
 import { ExternalLink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import type { ServiceTab } from '@/app/router'
+import type { ServiceTab } from '@/lib/places'
 import { ServiceIcon } from '@/components/ServiceIcon'
-import { TabsContent, TabsRoot } from '@/components/ui/Tabs'
+import { TabsContent, TabsRoot, UnderlineTabs, underlineTab } from '@/components/ui/Tabs'
 import { cn } from '@/lib/cn'
 import { isTypingTarget } from '@/lib/platform'
 import { pendingChanges } from '@/lib/pending'
@@ -36,8 +35,8 @@ export interface ServicePanelContext {
   selectService: (id: string) => void
 }
 
-/** The sections a service shows, in order: the first one always answers "is it OK?". */
-function sectionsFor(kind: string, standby = false, projectAdmin = false, isFunction = false): Array<{ id: ServiceTab; label: string }> {
+/** The parts a service has, in order: the first one always answers "is it OK?". */
+function tabsFor(kind: string, standby: boolean, isFunction: boolean): Array<{ id: ServiceTab; label: string }> {
   if (kind === 'bucket') {
     return [
       { id: 'overview', label: 'Overview' },
@@ -47,34 +46,27 @@ function sectionsFor(kind: string, standby = false, projectAdmin = false, isFunc
   if (kind === 'database') {
     return [
       { id: 'overview', label: 'Overview' },
-      { id: 'database', label: 'Database' },
+      { id: 'data', label: 'Data' },
       // A standby's backups are its database's (ADR 0032).
-      ...(standby ? [] : [{ id: 'backups' as ServiceTab, label: 'Backups' }]),
+      ...(standby ? [] : [{ id: 'backups' as const, label: 'Backups' }]),
       { id: 'logs', label: 'Logs' },
-      // A shell in a database is a superuser's, so the server opens it for project admins only.
-      ...(projectAdmin ? [{ id: 'terminal' as ServiceTab, label: 'Terminal' }] : []),
-      { id: 'variables', label: 'Variables' },
       { id: 'settings', label: 'Settings' },
     ]
   }
   return [
     { id: 'overview', label: 'Overview' },
     // A function's files (ADR 0067), next to whether it runs.
-    ...(isFunction ? [{ id: 'code' as ServiceTab, label: 'Code' }] : []),
+    ...(isFunction ? [{ id: 'code' as const, label: 'Code' }] : []),
     { id: 'deployments', label: 'Deployments' },
     { id: 'logs', label: 'Logs' },
-    { id: 'terminal', label: 'Terminal' },
     { id: 'variables', label: 'Variables' },
     { id: 'settings', label: 'Settings' },
   ]
 }
 
-/** Old links and the palette still name these sections; they live elsewhere now. */
-const aliases: Partial<Record<ServiceTab, ServiceTab>> = { metrics: 'overview', bucket: 'overview' }
-
 /**
- * The inspector (experience.md): the selected service, beside the canvas so the context stays in
- * view. A segmented control switches its sections; their numbers on the keyboard too.
+ * The panel (experience.md, "The panel"): the chosen service, over the canvas's right side so that
+ * what is around it stays in view. One row of tabs; their numbers on the keyboard too.
  */
 export function ServicePanel({
   projectId,
@@ -83,6 +75,8 @@ export function ServicePanel({
   allServices,
   tab,
   onTabChange,
+  terminal,
+  onTerminalChange,
   deploymentId,
   onDeploymentChange,
   onClose,
@@ -94,6 +88,9 @@ export function ServicePanel({
   allServices: CanvasService[]
   tab: ServiceTab
   onTabChange: (tab: ServiceTab) => void
+  /** A shell in the service, over the panel. */
+  terminal: boolean
+  onTerminalChange: (open: boolean) => void
   deploymentId: string | undefined
   onDeploymentChange: (id: string | undefined) => void
   onClose: () => void
@@ -114,9 +111,8 @@ export function ServicePanel({
   const pending = edited || changes.any
   const deploy = useDeployChanges(projectId, environment.id)
   const projectAdmin = useIsProjectAdmin(projectId)
-  const tabs = sectionsFor(service.kind, !!service.standbyOf, projectAdmin, config.source.type === 'code')
-  const wanted = aliases[tab] ?? tab
-  const activeTab = tabs.some((t) => t.id === wanted) ? wanted : tabs[0].id
+  const tabs = tabsFor(service.kind, !!service.standbyOf, config.source.type === 'code')
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : tabs[0].id
   const ctx: ServicePanelContext = {
     projectId,
     environment,
@@ -169,9 +165,9 @@ export function ServicePanel({
       className={cn(
         // A phone gives the inspector the whole screen, an unfolded phone or a small tablet all of it
         // but a margin; from a laptop up it is a sheet beside the canvas (ADR 0049).
-        'absolute inset-0 z-40 flex flex-col overflow-hidden bg-surface animate-slide-in transition-[width] duration-300 ease-out sm:inset-3 sm:rounded-panel sm:shadow-[0_30px_80px_-20px_rgb(0_0_0/0.45),0_0_0_0.5px_var(--border-strong)] lg:left-auto',
+        'absolute inset-0 z-40 flex flex-col overflow-hidden bg-surface animate-slide-in transition-[width] duration-panel sm:inset-3 sm:rounded-panel sm:shadow-sheet lg:left-auto',
         // Data needs room: the Database tab widens the sheet; the canvas stays in view on the left.
-        activeTab === 'database' || activeTab === 'code' ? 'lg:w-[clamp(640px,74vw,1320px)]' : 'lg:w-[clamp(560px,58vw,1040px)]',
+        activeTab === 'data' || activeTab === 'code' ? 'lg:w-[clamp(640px,74vw,1320px)]' : 'lg:w-[clamp(560px,58vw,1040px)]',
       )}
     >
       <header className="flex items-center gap-3 px-4 pt-4 pb-3 sm:gap-3.5 sm:px-7 sm:pt-6 sm:pb-4">
@@ -196,14 +192,7 @@ export function ServicePanel({
             )}
           </div>
         </div>
-        <button
-          type="button"
-          aria-label="Close (Esc)"
-          onClick={onClose}
-          className="-mr-1.5 inline-flex size-9 shrink-0 items-center justify-center text-fg-muted transition-colors hover:text-fg"
-        >
-          <X className="size-6 stroke-[1.75]" />
-        </button>
+        <PanelClose label="Close (Esc)" onClick={onClose} />
       </header>
 
       {pending && (
@@ -225,26 +214,22 @@ export function ServicePanel({
         onValueChange={(v) => onTabChange(v as ServiceTab)}
         className="flex min-h-0 flex-1 flex-col"
       >
-        {/* Text tabs over a hairline, the selected one underlined: the panel's one row of navigation. */}
-        <RT.List aria-label="Service sections" className="flex items-end gap-5 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] sm:gap-6 sm:px-7">
-          {tabs.map((t, i) => (
-            <RT.Trigger
-              key={t.id}
-              value={t.id}
-              title={`${t.label} (${i + 1})`}
-              className={cn(
-                'relative flex h-11 shrink-0 items-center gap-1.5 text-lead font-medium text-fg-muted transition-colors hover:text-fg',
-                'after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:bg-transparent after:transition-colors',
-                'data-[state=active]:text-fg data-[state=active]:after:bg-fg',
-              )}
-            >
-              {t.label}
-              {((t.id === 'variables' && changes.variables) || (t.id === 'settings' && changes.settings)) && (
-                <span aria-label="changed" className="size-1.5 rounded-full bg-change" />
-              )}
-            </RT.Trigger>
-          ))}
-        </RT.List>
+        <div className="border-b border-border px-4 sm:px-7">
+          <UnderlineTabs label={`Parts of ${service.name}`} className="-mb-px">
+            {tabs.map((t, i) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-current={t.id === activeTab ? 'page' : undefined}
+                title={`${t.label} (${i + 1})`}
+                onClick={() => onTabChange(t.id)}
+                className={underlineTab}
+              >
+                {t.label}
+              </button>
+            ))}
+          </UnderlineTabs>
+        </div>
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <TabsContent value="overview" className="h-full overflow-y-auto focus:outline-none">
             {isBucket ? (
@@ -264,9 +249,6 @@ export function ServicePanel({
               <TabsContent value="logs" className="h-full focus:outline-none">
                 <LogsTab ctx={ctx} />
               </TabsContent>
-              <TabsContent value="terminal" className="h-full focus:outline-none">
-                <TerminalTab ctx={ctx} />
-              </TabsContent>
               <TabsContent value="variables" className="h-full overflow-y-auto focus:outline-none">
                 <VariablesTab ctx={ctx} />
               </TabsContent>
@@ -277,7 +259,7 @@ export function ServicePanel({
           </TabsContent>
           {service.kind === 'database' && (
             <>
-              <TabsContent value="database" className="h-full focus:outline-none">
+              <TabsContent value="data" className="h-full focus:outline-none">
                 <DatabaseTab ctx={ctx} />
               </TabsContent>
               <TabsContent value="backups" className="h-full overflow-y-auto focus:outline-none">
@@ -287,9 +269,35 @@ export function ServicePanel({
           )}
         </div>
       </TabsRoot>
+      {/* A shell in a database is a superuser's, so the server opens it for project admins only. */}
+      {terminal && !isBucket && (service.kind !== 'database' || projectAdmin) && (
+        <section aria-label={`Terminal in ${service.name}`} className="absolute inset-0 z-10 flex flex-col bg-surface animate-slide-in">
+          <header className="flex items-center gap-3 px-4 pt-4 pb-2 sm:px-7 sm:pt-5">
+            <h2 className="flex-1 text-title font-semibold">Terminal</h2>
+            <PanelClose label="Close Terminal" onClick={() => onTerminalChange(false)} />
+          </header>
+          <div className="min-h-0 flex-1">
+            <TerminalTab ctx={ctx} />
+          </div>
+        </section>
+      )}
       {deploymentId && !isBucket && (
         <DeploymentSheet key={deploymentId} ctx={ctx} deploymentId={deploymentId} onClose={() => onDeploymentChange(undefined)} />
       )}
     </aside>
+  )
+}
+
+/** The bare X that closes the panel, or what lies over it. */
+export function PanelClose({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="-mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:text-fg"
+    >
+      <X className="size-5 stroke-[1.75]" />
+    </button>
   )
 }

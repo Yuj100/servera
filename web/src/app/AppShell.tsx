@@ -1,170 +1,96 @@
-import { forgetSignInProvider } from '@/lib/signIn'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Check, Keyboard, LogOut, Monitor, Moon, Sun } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { MenuContent, MenuItem, MenuLabel, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { ImportRailwayDialog } from '@/features/projects/ImportRailwayDialog'
-import { api } from '@/lib/api'
-import { cn } from '@/lib/cn'
-import { isTypingTarget } from '@/lib/platform'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { useDeletedNews } from '@/lib/deleted'
-import { useLiveChanges } from '@/lib/liveChanges'
-import { meQuery } from '@/lib/queries'
-import { useTheme, type ThemePreference } from '@/lib/theme'
-import { HeaderSlotContext, type HeaderSlots } from './headerSlotContext'
 import { useJoinedNote } from '@/lib/joinedNote'
+import { useLiveChanges } from '@/lib/liveChanges'
+import { isTypingTarget } from '@/lib/platform'
 import { HomeBar } from './HomeBar'
 import { ProjectLayout } from './ProjectLayout'
 import { ShortcutsDialog } from './ShortcutsDialog'
+import { WindowActionsContext, type WindowActions } from './windowActions'
+
+// Both are read once they are asked for: a page does not wait for a dialog nobody opened.
+const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
+const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
+
+type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 
 /**
- * The window (experience.md, "Information architecture"): a sidebar of places that never
- * changes meaning, and the content of the selected place with its own toolbar.
+ * The window (experience.md, "The places"): the bar of the place that is open, its page, and the
+ * layers that can be called from anywhere, one at a time.
  */
 export function AppShell() {
-  const [slots, setSlots] = useState<HeaderSlots>({ left: null, right: null })
-  const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
+  const [layer, setLayer] = useState<Layer | null>(null)
+  // A dialog stays once it was opened, so that it can leave the way it came.
+  const [opened, setOpened] = useState<Layer[]>([])
   const navigate = useNavigate()
-  // Stable callback refs: inline ones would re-run on every render and loop through setState.
-  const leftRef = useCallback((el: HTMLDivElement | null) => setSlots((s) => (s.left === el ? s : { ...s, left: el })), [])
-  const rightRef = useCallback((el: HTMLDivElement | null) => setSlots((s) => (s.right === el ? s : { ...s, right: el })), [])
+  const location = useRouterState({ select: (s) => s.location })
+  const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
+  const environmentId = (location.search as { env?: string }).env
   useLiveChanges()
   useDeletedNews()
   useJoinedNote()
 
+  const show = useCallback((l: Layer) => {
+    setOpened((o) => (o.includes(l) ? o : [...o, l]))
+    setLayer(l)
+  }, [])
+  const actions = useMemo<WindowActions>(
+    () => ({
+      search: () => show('search'),
+      // Outside a project there is nothing to add to: it starts a new one.
+      add: () => (projectId ? show('add') : void navigate({ to: '/new' })),
+      shortcuts: () => show('shortcuts'),
+      recentlyDeleted: () => show('deleted'),
+    }),
+    [show, navigate, projectId],
+  )
+  const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return
-      if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setShortcutsOpen(true)
+        if (layer === (e.shiftKey ? 'add' : 'search')) setLayer(null)
+        else if (e.shiftKey) actions.add()
+        else actions.search()
+        return
+      }
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !isTypingTarget(e.target)) {
+        e.preventDefault()
+        actions.shortcuts()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const path = useRouterState({ select: (s) => s.location.pathname })
-  const projectId = /^\/projects\/([^/]+)/.exec(path)?.[1]
-
-  const dialogs = (
-    <>
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <ImportRailwayDialog open={importOpen} onOpenChange={setImportOpen} />
-    </>
-  )
-
-  // Inside a project the window belongs to the project: its own bar, rail and places.
-  if (projectId) {
-    return (
-      <HeaderSlotContext.Provider value={slots}>
-        <ProjectLayout projectId={projectId} onNewProject={() => void navigate({ to: '/new' })} onShortcuts={() => setShortcutsOpen(true)} />
-        {dialogs}
-      </HeaderSlotContext.Provider>
-    )
-  }
+  }, [actions, layer])
 
   return (
-    <HeaderSlotContext.Provider value={slots}>
-      <div className="flex h-full flex-col bg-bg">
-        <a
-          href="#main"
-          className="sr-only z-50 rounded-md bg-accent px-3 py-2 text-accent-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-        >
-          Skip to content
-        </a>
-        <HomeBar onShortcuts={() => setShortcutsOpen(true)} onNewProject={() => void navigate({ to: '/new' })} onImport={() => setImportOpen(true)} />
-        {/* Kept for pages that put a toolbar of their own here; it hides when empty. */}
-        <header className="flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-4 [&:not(:has(div>*))]:hidden">
-          <div ref={leftRef} className="flex min-w-0 flex-1 items-center gap-1" />
-          <div ref={rightRef} className="flex items-center gap-2" />
-        </header>
-        <main id="main" className="relative min-h-0 flex-1">
-          <Outlet />
-        </main>
-      </div>
-      {dialogs}
-    </HeaderSlotContext.Provider>
-  )
-}
-
-const themeIcons: Record<ThemePreference, typeof Sun> = { dark: Moon, light: Sun, system: Monitor }
-const themeNames: Record<ThemePreference, string> = { light: 'Light', dark: 'Dark', system: 'Automatic' }
-
-export function AccountMenu({
-  onShortcuts,
-  compact,
-  side,
-}: {
-  onShortcuts: () => void
-  compact?: boolean
-  side?: 'top' | 'right' | 'bottom'
-}) {
-  const { data } = useQuery(meQuery)
-  const { preference, setPreference } = useTheme()
-  const qc = useQueryClient()
-  const navigate = useNavigate()
-  const name = data?.user.name || data?.user.email || 'Account'
-  const initials = (data?.user.name || data?.user.email || '?')
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase())
-    .join('')
-  return (
-    <MenuRoot>
-      <MenuTrigger
-        aria-label="Account and appearance"
-        title={compact ? name : undefined}
-        className={cn(
-          'flex items-center gap-2.5 text-left',
-          compact ? 'size-9 justify-center rounded-full hover:bg-surface-2' : 'mt-1 h-10 w-full rounded-control px-2 hover:bg-surface-3/70',
-        )}
+    <WindowActionsContext.Provider value={actions}>
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-xs bg-accent px-3 py-2 text-accent-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
-        {data?.user.avatar ? (
-          <img src={data.user.avatar} alt="" draggable={false} className="size-7 shrink-0 rounded-full bg-surface-3 object-cover" />
-        ) : (
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-fg text-micro font-semibold text-bg">
-            {initials}
-          </span>
-        )}
-        {!compact && (
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-body font-medium">{name}</span>
-            {data?.user.name && <span className="block truncate text-micro text-fg-subtle">{data.user.email}</span>}
-          </span>
-        )}
-      </MenuTrigger>
-      <MenuContent side={side ?? (compact ? 'right' : 'top')} align={compact ? 'end' : 'start'} className="min-w-56">
-        <MenuLabel>Appearance</MenuLabel>
-        {(['light', 'dark', 'system'] as const).map((t) => {
-          const I = themeIcons[t]
-          return (
-            <MenuItem key={t} icon={<I />} onSelect={() => setPreference(t)}>
-              <span className="flex-1">{themeNames[t]}</span>
-              {preference === t && <Check className="size-3.5" />}
-            </MenuItem>
-          )
-        })}
-        <MenuSeparator />
-        <MenuItem icon={<Keyboard />} onSelect={onShortcuts}>
-          Keyboard Shortcuts
-        </MenuItem>
-        <MenuItem
-          icon={<LogOut />}
-          onSelect={() => {
-            forgetSignInProvider()
-            void api.logout().finally(() => {
-              qc.clear()
-              void navigate({ to: '/login', search: { redirect: undefined } })
-            })
-          }}
-        >
-          Sign Out
-        </MenuItem>
-      </MenuContent>
-    </MenuRoot>
+        Skip to content
+      </a>
+      {/* Inside a project the window belongs to the project: its own bar, rail and places. */}
+      {projectId ? (
+        <ProjectLayout projectId={projectId} />
+      ) : (
+        <div className="flex h-full flex-col bg-bg">
+          <HomeBar />
+          <main id="main" className="relative min-h-0 flex-1">
+            <Outlet />
+          </main>
+        </div>
+      )}
+      <Suspense>
+        {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
+        {projectId && opened.includes('add') && <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />}
+      </Suspense>
+      <ShortcutsDialog {...bind('shortcuts')} />
+      <RecentlyDeletedDialog {...bind('deleted')} />
+    </WindowActionsContext.Provider>
   )
 }

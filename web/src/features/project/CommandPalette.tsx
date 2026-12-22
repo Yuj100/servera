@@ -22,7 +22,7 @@ import { DockerMark, GitReposMark } from '@/components/SourceMarks'
 import { keys, stacksQuery, useTemplates } from '@/lib/queries'
 import type { CanvasService, CreateServiceInput, Service, Template } from '@/lib/types'
 import { StackMark } from '@/components/StackMark'
-import type { ServiceTab } from '@/app/router'
+import type { ServiceTab } from '@/lib/places'
 import { NewFunctionForm } from '../functions/NewFunctionForm'
 import { nextFreePosition } from './canvasLayout'
 
@@ -401,7 +401,7 @@ function SourceForm({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="inline-flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
+          className="inline-flex size-7 items-center justify-center rounded-xs text-fg-muted hover:bg-surface-2 hover:text-fg"
         >
           <ArrowLeft className="size-4" />
         </button>
@@ -418,7 +418,7 @@ function SourceForm({
                 role="radio"
                 aria-checked={mode === m}
                 onClick={() => onModeChange(m)}
-                className={cn('h-7 rounded-xs px-3 text-caption font-medium', mode === m ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg')}
+                className={cn('h-7 rounded-xs px-3 text-caption font-medium', mode === m ? 'bg-surface text-fg shadow-raised' : 'text-fg-muted hover:text-fg')}
               >
                 {m === 'repo' ? 'Repository' : 'Image'}
               </button>

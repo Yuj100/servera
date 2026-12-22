@@ -19298,7 +19298,7 @@
             "type": "boolean"
           },
           "returnTo": {
-            "description": "The page to return to after setup, welcome or settings.",
+            "description": "The page to return to: new (the page that adds a project) or settings.",
             "type": "string"
           }
         },

@@ -29,7 +29,7 @@ export function ImageRegistry({ image }: { image: string }) {
       <span aria-hidden className="shrink-0">
         ·
       </span>
-      <Link to="/settings" hash="registries" className="shrink-0 text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg">
+      <Link to="/settings/$pane" params={{ pane: 'sources' }} className="shrink-0 text-fg underline decoration-border-strong underline-offset-2 hover:decoration-fg">
         Registries
       </Link>
     </p>

@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { createContext, useMemo } from 'react'
 import { formats } from '@/features/observability/catalog'
+import { short } from '@/lib/format'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import type { ObsMetric, SeriesResult, UUID } from '@/lib/types'
@@ -26,8 +27,7 @@ function recent(values: Array<number | null>, n: number): number {
 }
 
 const rate = (perMinute: number) => {
-  if (perMinute >= 1000) return `${(perMinute / 1000).toFixed(perMinute < 10_000 ? 1 : 0)}k/min`
-  if (perMinute >= 1) return `${Math.round(perMinute)}/min`
+  if (perMinute >= 1) return `${short(Math.round(perMinute))}/min`
   return `${Math.max(1, Math.round(perMinute * 60))}/hr`
 }
 

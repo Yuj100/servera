@@ -1,48 +1,33 @@
 // Presentation of deployment and backup states.
-import type { Deployment, DeploymentStatus } from './types'
+import type { Deployment, DeploymentStatus, ServiceState } from './types'
+import { deploymentWords, lastFailedWord, serviceWords, type Tone, type Word } from './words'
 
-export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+export type { Tone }
+export type StatusInfo = Word
 
-export interface StatusInfo {
-  label: string
-  tone: Tone
-  /** True while work is in progress (animated indicator). */
-  busy: boolean
-}
+const unknown = (label: string): Word => ({ label, tone: 'neutral', busy: false })
 
-const deploymentStatus: Record<DeploymentStatus, StatusInfo> = {
-  waiting: { label: 'Waiting', tone: 'info', busy: true },
-  moving: { label: 'Moving', tone: 'info', busy: true },
-  queued: { label: 'Queued', tone: 'warning', busy: true },
-  building: { label: 'Building', tone: 'warning', busy: true },
-  deploying: { label: 'Deploying', tone: 'warning', busy: true },
-  active: { label: 'Online', tone: 'success', busy: false },
-  failed: { label: 'Failed', tone: 'danger', busy: false },
-  crashed: { label: 'Crashed', tone: 'danger', busy: false },
-  removed: { label: 'Removed', tone: 'neutral', busy: false },
-  cancelled: { label: 'Cancelled', tone: 'neutral', busy: false },
-  skipped: { label: 'Skipped', tone: 'neutral', busy: false },
-}
-
-export function deploymentStatusInfo(status: DeploymentStatus | string | undefined | null): StatusInfo {
-  if (!status) return { label: 'No deploys', tone: 'neutral', busy: false }
-  return deploymentStatus[status as DeploymentStatus] ?? { label: status, tone: 'neutral', busy: false }
+/** A deployment in one word: "Building", "Live", "Failed". */
+export function deploymentStatusInfo(status: DeploymentStatus | string | undefined | null): Word {
+  if (!status) return serviceWords.none
+  return deploymentWords[status] ?? unknown(status)
 }
 
 /**
- * Canvas label: a removed latest deployment means the service is offline. A cron job's live
- * deployment is its schedule, not something running.
+ * A service in one word (ADR 0101): what the server says it is, or what a newer deployment is doing
+ * while one is on its way. No screen works this out for itself.
  */
-export function serviceStatusInfo(d: Deployment | null, cron = false, asleep = false, idle = false): StatusInfo {
-  if (!d) return { label: 'Not deployed', tone: 'neutral', busy: false }
-  if (d.status === 'removed') return { label: 'Stopped', tone: 'neutral', busy: false }
-  // A preview's app nobody asked for in a while: its first request wakes it (ADR 0066).
-  if (asleep && d.status === 'active') return { label: 'Asleep', tone: 'neutral', busy: false }
-  // A serverless function with nothing running: its next request starts it (ADR 0067).
-  if (idle && d.status === 'active') return { label: 'Idle', tone: 'neutral', busy: false }
-  if (cron && d.status === 'active') return { label: 'Scheduled', tone: 'success', busy: false }
-  return deploymentStatusInfo(d.status)
+export function serviceWord(s: ServiceState | undefined): Word {
+  if (!s) return serviceWords.none
+  if (s.doing) return deploymentWords[s.doing] ?? unknown(s.doing)
+  return serviceWords[s.is] ?? unknown(s.is)
 }
+
+/** What stands beside the word when the newest deployment failed and an older one still serves. */
+export const serviceNote = (s: ServiceState | undefined): Word | null => (s?.lastFailed && !s.doing ? lastFailedWord : null)
+
+/** Visitors, or whoever uses it, get an answer. */
+export const serves = (s: ServiceState | undefined): boolean => !!s && ['online', 'scheduled', 'idle', 'asleep'].includes(s.is)
 
 export function isInProgress(status: string): boolean {
   return status === 'waiting' || status === 'moving' || status === 'queued' || status === 'building' || status === 'deploying'
@@ -60,32 +45,31 @@ export function deploymentReason(d: Pick<Deployment, 'status' | 'statusDetail'>)
   return null
 }
 
-const unit: Record<string, number> = { bytes: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
+const unit: Record<string, number> = { bytes: 1, B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 }
 
 /**
- * How far a move's copy got, from its step ("Copying the data to mac: 72.1 MB of 118.0 MB", ADR 0090):
+ * How far a move's copy got, from its step ("Copying the data to mac: 72 MB of 118 MB", ADR 0090):
  * 0 to 1, or null when the step says no amounts.
  */
 export function moveProgress(detail: string | undefined | null): number | null {
-  const m = /([\d.]+) (bytes|KB|MB|GB) of ([\d.]+) (bytes|KB|MB|GB)/.exec(detail ?? '')
+  const m = /([\d.]+) (bytes|[KMGT]?B) of ([\d.]+) (bytes|[KMGT]?B)/.exec(detail ?? '')
   if (!m) return null
   const done = Number(m[1]) * unit[m[2]]
   const total = Number(m[3]) * unit[m[4]]
   return total > 0 ? Math.min(1, done / total) : null
 }
 
-export function backupStatusInfo(status: string): StatusInfo {
+export function backupStatusInfo(status: string): Word {
   switch (status) {
     case 'succeeded':
-      return { label: 'Succeeded', tone: 'success', busy: false }
+      return { label: 'Healthy', tone: 'success', busy: false }
     case 'failed':
       return { label: 'Failed', tone: 'danger', busy: false }
     case 'running':
-      return { label: 'Running', tone: 'info', busy: true }
     case 'pending':
-      return { label: 'Pending', tone: 'neutral', busy: true }
+      return { label: 'Backing Up', tone: 'warning', busy: true }
     default:
-      return { label: status, tone: 'neutral', busy: false }
+      return unknown(status)
   }
 }
 
@@ -93,7 +77,6 @@ export const toneText: Record<Tone, string> = {
   success: 'text-success',
   warning: 'text-warning',
   danger: 'text-danger',
-  info: 'text-info',
   neutral: 'text-fg-muted',
 }
 
@@ -101,7 +84,6 @@ export const toneBg: Record<Tone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',
   danger: 'bg-danger',
-  info: 'bg-info',
   neutral: 'bg-fg-subtle',
 }
 
@@ -109,6 +91,5 @@ export const toneSoft: Record<Tone, string> = {
   success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning',
   danger: 'bg-danger-soft text-danger',
-  info: 'bg-info-soft text-info',
   neutral: 'bg-surface-3 text-fg-muted',
 }

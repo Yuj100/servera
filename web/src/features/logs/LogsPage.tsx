@@ -373,7 +373,7 @@ function LogStream({
 }
 
 const floatBtn =
-  'pointer-events-auto inline-flex size-9 items-center justify-center rounded-control bg-material text-fg-muted shadow-pop backdrop-blur-xl hover:text-fg'
+  'pointer-events-auto inline-flex size-9 items-center justify-center rounded-control bg-material text-fg-muted shadow-float backdrop-blur-xl hover:text-fg'
 
 function RangeEdge({ children }: { children: string }) {
   return (

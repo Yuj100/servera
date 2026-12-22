@@ -152,7 +152,7 @@ function Zone({ zone, domains, open, onToggle }: { zone: string; domains: Cloudf
         aria-expanded={open}
         className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60"
       >
-        <ChevronRight className={cn('size-4 shrink-0 text-fg-subtle transition-transform duration-200', open && 'rotate-90')} />
+        <ChevronRight className={cn('size-4 shrink-0 text-fg-subtle transition-transform duration-surface', open && 'rotate-90')} />
         <Globe className="size-4 shrink-0 text-fg-muted" />
         <span className="min-w-0 flex-1 truncate">
           <span className="text-body font-medium">{zone}</span>

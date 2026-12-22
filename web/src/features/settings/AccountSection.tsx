@@ -148,7 +148,7 @@ function AvatarPicker({ name, avatar }: { name: string; avatar?: string }) {
 
 // ---- two-step sign-in ----------------------------------------------------------------------------
 
-/** Turns two-step sign-in on or off; also the welcome flow's first step. */
+/** Turns two-step sign-in on or off. */
 export function TwoStepCard() {
   const qc = useQueryClient()
   const sec = useQuery({ queryKey: keys.accountSecurity, queryFn: api.accountSecurity })
@@ -157,7 +157,7 @@ export function TwoStepCard() {
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.accountSecurity })
     void qc.invalidateQueries({ queryKey: keys.me })
-    void qc.invalidateQueries({ queryKey: keys.checklist })
+    void qc.invalidateQueries({ queryKey: keys.needs })
   }
 
   return (
@@ -570,7 +570,7 @@ function ProviderRows() {
           Connected
         </span>
       ) : (
-        <Button size="sm" onClick={() => window.location.assign(signInStartURL(p.id, '/settings#account'))}>
+        <Button size="sm" onClick={() => window.location.assign(signInStartURL(p.id, '/settings/you'))}>
           Connect
         </Button>
       )}

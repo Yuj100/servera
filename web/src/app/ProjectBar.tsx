@@ -77,7 +77,15 @@ export function ProjectBar({ projectId }: { projectId: string }) {
                 <span className="hidden lg:inline">
                   <PathStep />
                 </span>
-                <ServicePicker projectId={projectId} env={search.env} services={services} current={node} volume={volume} />
+                <ServicePicker
+                  projectId={projectId}
+                  env={search.env}
+                  services={services}
+                  current={node}
+                  volume={volume}
+                  // One that is not the usual one is named also where the path has no room.
+                  environment={env?.id === openingEnvironment(environments)?.id ? undefined : env}
+                />
               </>
             )}
           </>

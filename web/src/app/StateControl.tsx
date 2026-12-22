@@ -19,7 +19,10 @@ import type { Need, NeedFact, NeedsList } from '@/lib/types'
 export function StateControl({ projectId, className }: { projectId?: string; className?: string }) {
   const needs = useNeeds()
   const [open, setOpen] = useState(false)
-  const word = stateWord(needs.data, needs.isError)
+  // Asked again after a failure, it is not new: it stays failed until something answers.
+  const failed = needs.isError || (needs.isPending && needs.errorUpdateCount > 0)
+  const pending = needs.isPending && !failed
+  const word = stateWord(needs.data, failed)
   const trouble = word.tone === 'danger' || word.tone === 'warning'
   return (
     <PopoverRoot
@@ -30,15 +33,15 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
       }}
     >
       <PopoverTrigger
-        aria-label={needs.isPending ? 'Checking how things are' : `${word.label}. Show the list`}
+        aria-label={pending ? 'Checking how things are' : `${word.label}. Show the list`}
         className={cn(
-          'flex h-9 min-w-9 shrink-0 items-center justify-center gap-2 rounded-full px-2.5 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:px-3',
+          'flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:gap-2 sm:px-3',
           trouble ? 'text-fg' : 'text-fg-muted hover:text-fg data-[state=open]:text-fg',
           className,
         )}
       >
-        <StatusDot info={{ ...word, busy: needs.isPending }} className="transition-colors" />
-        {needs.isPending ? (
+        <StatusDot info={{ ...word, busy: pending }} className="transition-colors" />
+        {pending ? (
           // The room its word will take, so that nothing beside it moves.
           <span aria-hidden className="invisible hidden whitespace-nowrap sm:inline">
             All fine
@@ -53,7 +56,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
       </PopoverTrigger>
       <PopoverContent align="end" focusPanel onKeyDown={steer} className="flex max-h-[min(560px,calc(100dvh-5rem))] w-[460px] flex-col">
         <h2 className="sr-only">{word.label}</h2>
-        {needs.isError ? (
+        {failed ? (
           <div className="flex items-center justify-between gap-4 py-3 pr-3 pl-5">
             <p className="text-body">Servera does not answer</p>
             <Button size="sm" loading={needs.isFetching} onClick={() => void needs.refetch()}>

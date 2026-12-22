@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Group, Row } from '@/components/Pane'
+import { Group } from '@/components/Pane'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { pluralize } from '@/lib/format'
 import { keys, meQuery } from '@/lib/queries'
 import type { DomainsState } from '@/lib/types'
+import { AddressRow } from './AddressRow'
 import { CloudflareRow } from './CloudflareSection'
 import { AddressDialog } from './domains/AddressDialog'
 import { moveNote } from './domains/move'
@@ -44,8 +45,8 @@ export function DomainsSection() {
   return (
     <>
       <Group>
-        <Address title="Dashboard" address={d.panel} {...rowOf(d, 'panel', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
-        <Address title="New Services" address={`*.${d.base}`} {...rowOf(d, 'base', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
+        <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
+        <AddressRow title="New Services" address={`*.${d.base}`} {...rowOf(d, 'base', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
         {d.previous && <OldRow d={d} onPress={() => openDialog('old')} />}
         <CloudflareRow />
       </Group>
@@ -66,32 +67,11 @@ function rowOf(d: DomainsState, which: 'panel' | 'base', isPrivate: boolean): { 
   return {}
 }
 
-/** One address: at the end of its row, or under its name where the screen is narrow. */
-function Address({ title, address, note, tone, onPress }: { title: string; address: string; note?: string; tone?: 'warning' | 'danger'; onPress?: () => void }) {
-  return (
-    <Row
-      title={
-        <>
-          {title}
-          <span className="block font-normal break-all whitespace-normal text-fg-muted sm:hidden">{address}</span>
-        </>
-      }
-      note={note}
-      tone={tone}
-      value={<span className="block max-w-96 truncate max-sm:hidden">{address}</span>}
-      onPress={onPress}
-    >
-      {/* Where the others have a chevron, so that every address ends at one line. */}
-      {!onPress && <span aria-hidden className="w-3 max-sm:hidden" />}
-    </Row>
-  )
-}
-
 /** The addresses from before a move, for as long as they answer. */
 function OldRow({ d, onPress }: { d: DomainsState; onPress: () => void }) {
   const left = (d.todo ?? []).filter((t) => t.state === 'pending').length
   return (
-    <Address
+    <AddressRow
       title="Old Addresses"
       address={d.previous!.panel !== d.panel ? d.previous!.panel : `*.${d.previous!.base}`}
       note={left > 0 ? `${pluralize(left, 'thing still uses', 'things still use')} them` : undefined}

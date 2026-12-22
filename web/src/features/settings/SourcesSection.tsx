@@ -16,6 +16,7 @@ import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
+import { NameLine } from './NameLine'
 import { AddSource } from './sources/AddSource'
 import { newAccount, rememberAccounts } from './sources/github'
 import { ChangeRegistry } from './sources/RegistryForm'
@@ -301,13 +302,7 @@ function SourceRow({
   return (
     <Row
       lead={<SourceLogo kind={s.logo} />}
-      // Where it is stands at the row's end, or under the name when both do not fit.
-      title={
-        <span className="flex flex-wrap items-baseline gap-x-4 whitespace-normal">
-          <span className="min-w-0 grow break-words">{s.name}</span>
-          {!action && <span className="min-w-0 font-normal break-words text-fg-muted">{s.where}</span>}
-        </span>
-      }
+      title={<NameLine name={s.name} value={!action && s.where} />}
       note={
         s.trouble && (
           <>

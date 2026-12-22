@@ -15,6 +15,8 @@ import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
+import { AddressRow } from './AddressRow'
+import { NameLine } from './NameLine'
 import { AddChannel, EditChannel } from './notifications/ChannelDialog'
 import { ChannelMark } from './notifications/ChannelMark'
 import { inOneLine, scopeOf } from './notifications/kinds'
@@ -82,7 +84,11 @@ export function NotificationsSection() {
         )}
       </Group>
       <Group>
-        <Row title="Email Server" value={d.smtp.configured ? `${d.smtp.host}:${d.smtp.port}` : 'Not set up'} onPress={() => setSmtpOpen(true)} />
+        {d.smtp.configured ? (
+          <AddressRow title="Email Server" address={d.smtp.host ?? ''} onPress={() => setSmtpOpen(true)} />
+        ) : (
+          <Row title="Email Server" value="Not set up" onPress={() => setSmtpOpen(true)} />
+        )}
       </Group>
 
       {dialog.channel ? <EditChannel key={dialog.n} {...form} channel={dialog.channel} /> : <AddChannel key={dialog.n} {...form} />}
@@ -131,14 +137,25 @@ function ChannelRow({
       onChanged()
     },
   })
+  const told = { problems: undefined, all: 'Everything', servers: 'Servers only', some: pluralize(c.events.length, 'event') }[scope]
+  const now = test.isPending ? (
+    'Sending…'
+  ) : sent ? (
+    <span className="flex">
+      <Done>Delivered</Done>
+    </span>
+  ) : c.enabled ? (
+    told
+  ) : (
+    'Paused'
+  )
   return (
     <div style={{ viewTransitionName: `channel-${c.id}` }} className={cn(fresh && 'animate-row-fresh')}>
       <Row
         lead={<ChannelMark kind={c.kind} className={cn('size-5', !c.enabled && 'opacity-50')} />}
-        title={c.name}
+        title={<NameLine name={c.name} value={now} />}
         note={c.enabled && c.lastError ? problemLine(c) : undefined}
         tone="danger"
-        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !c.enabled ? 'Paused' : { problems: undefined, all: 'Everything', servers: 'Servers only', some: pluralize(c.events.length, 'event') }[scope]}
         menuLabel={`More for ${c.name}`}
         menu={
           <>

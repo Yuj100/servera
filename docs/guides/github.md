@@ -119,17 +119,18 @@ strings with a password. Whatever else the build prints is shown as it is. See
 With auto-deploy on, Settings → Source → Branch → **Wait for CI** makes a push wait for the commit's
 GitHub checks before it deploys (GitLab, Gitea and Forgejo: [their guide](git-servers.md#wait-for-ci)):
 
-- The deployment appears at once as **Waiting**, with the check it waits for.
+- The deployment appears at once as **Waiting for Checks**, with the check it waits for.
 - When every check run and commit status has passed (success, neutral or skipped), it is queued and
   deploys as usual. Servera's own `servera/…` checks and statuses are left out.
-- When one fails (failure, error, cancelled, timed out, action required), it is **Skipped**, with the
-  check that failed. The running deployment keeps running.
+- When one fails (failure, error, cancelled, timed out, action required), nothing is deployed: the
+  deployment says **Its checks failed** and which one. The running deployment keeps running.
+  **Deploy Anyway** on its page deploys the commit without them.
 - A commit with no checks at all deploys after two minutes: CI usually registers its checks seconds
   after the push. Checks that have not finished after six hours skip the deployment.
 - A newer push replaces a deployment still waiting: the older one is skipped.
 - Deleting the service, its environment or its project removes a deployment still waiting.
 - Servera looks every 20 seconds; with a webhook, a finished check suite or status wakes it at once.
-- Only pushes wait. Deploying by hand, redeploying and rolling back never do.
+- Only pushes wait. Deploying by hand, redeploying and putting one back never do.
 
 
 ## Moving from a local to a public installation

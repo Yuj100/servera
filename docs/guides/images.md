@@ -18,7 +18,7 @@ When a new deployment takes the newest image of the tag:
 | Deployment | App | Database |
 | --- | --- | --- |
 | Deploy (a person, the CLI, an agent, a push) | the newest | the one it runs |
-| Redeploy or rollback of an earlier deployment | that deployment's image | that deployment's image |
+| An earlier deployment, redeployed or put back | that deployment's image | that deployment's image |
 | **Update** (below) | the newest | the newest, checked first |
 
 A database never changes release because a variable changed or a server was added: only an update,

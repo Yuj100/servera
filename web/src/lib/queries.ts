@@ -74,6 +74,8 @@ export const keys = {
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
   changes: (id: UUID, envId: UUID) => ['service', id, envId, 'changes'] as const,
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
+  /** As many as the server gives, once somebody asks for older ones. */
+  olderDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'older'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,

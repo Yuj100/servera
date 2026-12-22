@@ -54,8 +54,7 @@ machine behind a router joined without `--no-public-address` (join it again with
 - A **cordoned** node keeps its services but receives no new ones.
 - The **replicas** of a service without a volume go to different nodes: the second replica to the
   least loaded node that runs none yet, and so on; nodes are shared only when there are more replicas
-  than nodes. The deploy log, the service's Overview (Replicas) and its Deployments tab say where
-  each one runs. A service with a volume runs one replica.
+  than nodes. The service's Overview (Replicas) says where each one runs. A service with a volume runs one replica.
 
 ## Services on different nodes
 

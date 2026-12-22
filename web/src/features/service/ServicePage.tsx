@@ -12,7 +12,8 @@ import { BackupsTab } from './BackupsTab'
 import { BucketOverview } from './BucketOverview'
 import { BucketTab } from './BucketTab'
 import { ChangesBar } from './ChangesBar'
-import { DeploymentSheet, DeploymentsTab } from './DeploymentsTab'
+import { DeploymentPage } from './DeploymentPage'
+import { DeploymentsTab } from './DeploymentsTab'
 import { LogsTab } from './LogsTab'
 import { OverviewTab } from './OverviewTab'
 import { SettingsTab } from './SettingsTab'
@@ -154,7 +155,7 @@ export function ServicePage({
         </Closer>
       )}
       {deploymentId && !isBucket && (
-        <DeploymentSheet key={deploymentId} ctx={ctx} deploymentId={deploymentId} onClose={() => onDeploymentChange(undefined)} />
+        <DeploymentPage key={deploymentId} ctx={ctx} deploymentId={deploymentId} onOpen={onDeploymentChange} onClose={() => onDeploymentChange(undefined)} />
       )}
     </section>
   )

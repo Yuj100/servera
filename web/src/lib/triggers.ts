@@ -2,11 +2,12 @@
 export function triggerName(trigger: string): string {
   const names: Record<string, string> = {
     manual: 'deployed by hand',
+    cli: 'from the command line',
     push: 'from a push',
     create: 'when created',
     import: 'imported',
     redeploy: 'redeployed',
-    rollback: 'rolled back',
+    rollback: 'put back',
     restore: 'restored after a failed deployment',
     undelete: 'when put back after a delete',
     rebuild: 'by a database rebuild',

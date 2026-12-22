@@ -255,7 +255,9 @@ export type Template = Schemas['Template']
 export interface DeploymentLogLine {
   seq: number
   ts: ISODate
-  stream: 'build' | 'stdout' | 'stderr' | 'system' | string
+  stream: 'build' | 'deploy' | string
+  /** What the line says about itself. */
+  level?: 'debug' | 'info' | 'warn' | 'error'
   line: string
 }
 

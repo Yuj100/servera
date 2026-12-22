@@ -155,7 +155,7 @@ function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'la
   const { chosen, list, onKeyDown, point, reset } = useChoices(
     all.map((i) => i.id),
     (id, beside) => choose(all.find((i) => i.id === id)!, beside),
-    current,
+    { start: current },
   )
   const row = (item: PathItem) => {
     const Tag = item.href ? 'a' : 'div'

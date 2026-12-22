@@ -42,7 +42,7 @@ test('without a network it is the device that is named, except where Servera run
 test('messages become sentences', () => {
   expect(fullSentence('too many attempts')).toBe('Too many attempts.')
   expect(fullSentence('Try again?')).toBe('Try again?')
-  expect(fullSentence(' ')).toBe('Something went wrong.')
+  expect(fullSentence(' ')).toBe('Servera could not do this.')
 })
 
 test('a new account needs what the server asks for, signing in only an address', () => {

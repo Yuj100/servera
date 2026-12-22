@@ -1,4 +1,4 @@
-import { errorMessage, isApiError } from '@/lib/api'
+import { AWAY, errorMessage, isApiError } from '@/lib/api'
 import { isAway, isOffline } from '@/lib/away'
 
 export const MIN_PASSWORD = 12
@@ -14,11 +14,10 @@ export interface Trouble {
 /** "too many attempts" as a sentence: "Too many attempts." */
 export function fullSentence(text: string) {
   const t = text.trim()
-  if (!t) return 'Something went wrong.'
+  if (!t) return 'Servera could not do this.'
   return t[0].toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? '' : '.')
 }
 
-const AWAY = 'Cannot reach Servera. Try again in a moment.'
 export const OFFLINE = 'This device is offline.'
 const patience = (message: string) => (message.includes('15 minutes') ? 'Too many tries for this account. Try again in 15 minutes.' : 'Too many tries. Try again in a minute.')
 

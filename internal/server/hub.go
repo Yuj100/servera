@@ -290,7 +290,7 @@ func (h *Hub) hasFeature(nodeID uuid.UUID, feature string) bool {
 }
 
 // ErrNodeOffline is returned when a request targets a node without a live agent.
-var ErrNodeOffline = errors.New("node is offline")
+var ErrNodeOffline = errors.New("the server is offline")
 
 // handleConnect upgrades an agent connection.
 func (h *Hub) handleConnect(w http.ResponseWriter, r *http.Request) {

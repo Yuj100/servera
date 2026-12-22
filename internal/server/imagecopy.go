@@ -101,7 +101,7 @@ func (s *Server) copyImage(ctx context.Context, dep Deployment, from, to uuid.UU
 	}
 	dst, ok := s.copyableNode(ctx, to)
 	if !ok {
-		return res, errors.New("the target node is offline or cannot copy images")
+		return res, errors.New("the target server is offline or cannot copy images")
 	}
 	// An image runs on the processor it was built for: a server of another is given a build of its
 	// own instead (ADR 0089).

@@ -125,11 +125,16 @@ export function finalBackupFailure(err: unknown): string | null {
   return err.message.replace(/^final backup failed, nothing was deleted: /, '')
 }
 
+/** Nobody answered, or only what stands in front of Servera did. */
+export const AWAY = 'Cannot reach Servera. Try again in a moment.'
+/** Where the reason is when nobody could say it. */
+export const NO_ANSWER = 'Servera could not do this. Its log says why: docker logs servera-server'
+
 /** A human-readable message for any thrown value: a sentence, though the server writes it in lower case. */
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return sentence(err.message)
   if (typeof err === 'string') return sentence(err)
-  return 'Something went wrong'
+  return 'Servera could not do this'
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -168,7 +173,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
   try {
     res = await fetch(buildUrl(path, opts.query), { method, headers, body, credentials: 'include' })
   } catch {
-    throw new ApiError(0, 'Cannot reach the Servera API. Check your connection.')
+    throw new ApiError(0, AWAY)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -184,7 +189,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
     const msg =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
-        : `Request failed (${res.status})`
+        : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) unauthorizedHandler()
     throw new ApiError(res.status, msg, code)

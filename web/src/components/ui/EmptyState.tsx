@@ -45,7 +45,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
  * answered, that is what happened, whatever was asked. The button is busy for as long as what `onRetry`
  * returns.
  */
-export function PageError({ title = 'Something went wrong in Servera', error, message = error ? errorMessage(error) : undefined, onRetry, className }: { title?: string; error?: unknown; /** What the error says, in better words. */ message?: string; onRetry?: () => unknown; className?: string }) {
+export function PageError({ title = 'This could not be read', error, message = error ? errorMessage(error) : undefined, onRetry, className }: { title?: string; error?: unknown; /** What the error says, in better words. */ message?: string; onRetry?: () => unknown; className?: string }) {
   const [trying, again] = useAgain(onRetry)
   return (
     <div role="alert" className={cn('flex flex-col items-center justify-center px-6 py-16 text-center animate-appear', className)}>

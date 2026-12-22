@@ -351,7 +351,7 @@ func (s *Server) moveService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.hub.Online(target.ID) {
-		writeError(w, http.StatusConflict, "the target node is offline")
+		writeError(w, http.StatusConflict, "the target server is offline")
 		return
 	}
 	// A server the administrator took out of placement (drained, maintenance) stays out of it for

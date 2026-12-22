@@ -61,9 +61,9 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, errNoMigration):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrNotFound):
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This is not here any more")
 	case errors.Is(err, ErrConflict):
-		writeError(w, http.StatusConflict, "already exists")
+		writeError(w, http.StatusConflict, "Something with this name is already here")
 	case errors.Is(err, errForbidden):
 		writeError(w, http.StatusForbidden, "you do not have permission for this action")
 	case errors.Is(err, ErrNodeOffline):
@@ -85,7 +85,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 			return
 		}
 		s.log.Error("request failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		writeError(w, http.StatusInternalServerError, "Servera could not do this. Its log says why: docker logs servera-server")
 	}
 }
 

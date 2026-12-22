@@ -66,7 +66,7 @@ export function ProjectBar({ projectId }: { projectId: string }) {
             {env && several && (
               <span className={node ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
                 <PathStep />
-                <EnvironmentPicker projectId={projectId} environments={environments} current={env} />
+                <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>
             )}
             {node && (

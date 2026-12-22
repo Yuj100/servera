@@ -19,5 +19,7 @@ const crumb = 'inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-2.5 
 export const pathLink = cn(crumb, 'text-fg-muted hover:text-fg max-lg:hidden')
 /** The name of what is open; pressing it shows what else is here. */
 export const pathMenu = cn(crumb, 'font-semibold data-[state=open]:bg-surface-2')
+/** The same for a name that something else comes after. */
+export const pathMenuEarlier = cn(crumb, 'text-fg-muted hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg')
 /** The same without anything to press: nothing else is here. */
 export const pathName = 'inline-flex h-9 min-w-0 items-center gap-1.5 px-2.5 text-lead font-semibold'

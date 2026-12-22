@@ -84,6 +84,9 @@ docker exec servera-server servera-server account reset-two-step you@example.com
 docker exec servera-server servera-server account reset-password you@example.com
 ```
 
+The second one also gives a password to an account that never had one: an administrator who signs in only
+through an identity provider needs it to update Servera or to change its address.
+
 Both are in the Activity Log. There is no reset by email: an installation has no mail server it can
 count on.
 

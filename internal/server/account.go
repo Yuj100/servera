@@ -517,7 +517,11 @@ func (s *Server) confirmIdentity(w http.ResponseWriter, r *http.Request, uid uui
 		return false
 	}
 	if u.hash == "" {
-		writeError(w, http.StatusConflict, "this account signs in through an identity provider and has no password: make this change in the dashboard")
+		why := "This account signs in through an identity provider and has no password to confirm this with. An administrator who has one can do it"
+		if strings.HasSuffix(r.URL.Path, "/me/confirm") { // the dashboard asks for none for what a paired app confirms
+			why = "This account signs in through an identity provider and has no password to confirm this with: open the dashboard for it"
+		}
+		writeError(w, http.StatusConflict, why)
 		return false
 	}
 	if !checkPassword(u.hash, password) {

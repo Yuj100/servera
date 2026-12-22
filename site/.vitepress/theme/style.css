@@ -137,7 +137,7 @@ h1 .header-anchor { display: none; }
 
 .nowhere { display: grid; place-items: center; min-height: calc(100svh - 56px); padding: 0 20px 108px; text-align: center; }
 .nowhere h1 { font-size: min(9.2vw, 17svh); line-height: 1.12; letter-spacing: -.03em; }
-.nowhere a { text-decoration-thickness: .045em; text-underline-offset: .13em; }
+.nowhere a { white-space: nowrap; text-decoration-thickness: .045em; text-underline-offset: .13em; }
 
 /* The lists: words, the one that is open darker than the others. */
 .list { font-size: 14px; line-height: 1.4; }

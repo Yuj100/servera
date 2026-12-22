@@ -78,6 +78,7 @@ export const keys = {
   allReferences: ['references'] as const,
   references: (projectId: UUID, envId: UUID) => ['references', projectId, envId] as const,
   allServices: ['service'] as const,
+  service: (id: UUID) => ['service', id] as const,
   serviceScoped: (id: UUID, envId: UUID) => ['service', id, envId] as const,
   config: (id: UUID, envId: UUID) => ['service', id, envId, 'config'] as const,
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
@@ -335,7 +336,7 @@ export function useRedeploy(projectId: UUID, envId: UUID) {
   const invalidate = useInvalidateService()
   const showStarted = useShowStarted()
   return useMutation({
-    mutationFn: ({ id, rollback }: { id: UUID; rollback?: boolean; serviceId: UUID }) => api.redeploy(id, rollback),
+    mutationFn: ({ id, serviceId: _, ...how }: { id: UUID; serviceId: UUID; rollback?: true; unchecked?: true }) => api.redeploy(id, how),
     onSuccess: async (d, v) => {
       await showStarted(projectId, envId, [d])
       invalidate(v.serviceId, envId, projectId)
@@ -363,6 +364,15 @@ export function usePatchVariables(serviceId: UUID, envId: UUID, { silent = false
       // The card shows when variables differ from the deployment's.
       void qc.invalidateQueries({ queryKey: keys.allCanvases })
     },
+  })
+}
+
+/** Says of variables that they are meant to be public, or takes it back: in every environment (ADR 0105). */
+export function useSetPublicVariables(serviceId: UUID) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ names, isPublic }: { names: string[]; isPublic: boolean }) => Promise.all(names.map((name) => api.setPublicVariable(serviceId, name, isPublic))),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.service(serviceId) }),
   })
 }
 
@@ -451,10 +461,10 @@ export function usePatchSharedVariables(projectId: UUID, envId: UUID, { silent =
   })
 }
 
-export function usePutConfig(projectId: UUID, serviceId: UUID, envId: UUID) {
+export function useChangeConfig(projectId: UUID, serviceId: UUID, envId: UUID) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (cfg: ServiceConfig) => api.putConfig(serviceId, envId, cfg),
+    mutationFn: (change: (now: ServiceConfig) => ServiceConfig) => api.changeConfig(serviceId, envId, change),
     onSuccess: (cfg) => {
       qc.setQueryData(keys.config(serviceId, envId), cfg)
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })
@@ -464,10 +474,10 @@ export function usePutConfig(projectId: UUID, serviceId: UUID, envId: UUID) {
 }
 
 /** Takes a backup, or a restore point of a database. It runs on: `useBackups` shows how it ends. */
-export function useCreateBackup(serviceId: UUID, envId: UUID) {
+export function useCreateBackup(serviceId: UUID, envId: UUID, volumeId?: UUID) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (kind: 'logical' | 'base') => (kind === 'base' ? api.createBaseBackup(serviceId, envId) : api.createBackup(serviceId, envId)),
+    mutationFn: (kind: 'logical' | 'base') => (kind === 'base' ? api.createBaseBackup(serviceId, envId) : api.createBackup(serviceId, envId, volumeId)),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.backups(serviceId, envId) }),
   })
 }

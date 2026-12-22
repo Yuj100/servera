@@ -1,16 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { Spinner } from '@/components/ui/Spinner'
+import { isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
 import { overlayOpen } from '@/lib/platform'
 import { keys } from '@/lib/queries'
+import type { DBChangedRow } from '@/lib/types'
 import { changesPill } from '../project/changesPill'
-import { allEdits, countEdits, MOST, type Edits, type TableEdits } from './edits'
+import { allEdits, countEdits, keepTheirs, metBy, MOST, overwrite, type Edits, type Met, type TableEdits } from './edits'
 import { isApply, type HeldEdits } from './held'
+import { Meanwhile } from './Meanwhile'
 import { Refused } from './Refused'
 
 /**
@@ -36,11 +39,12 @@ export function HeldChanges({
   raised: boolean
 }) {
   const qc = useQueryClient()
-  const { edits, now, applied, discard, undo } = held
+  const { edits, now, change, applied, discard, undo } = held
   const n = allEdits(edits)
   const tables = Object.keys(edits)
   // Why these changes were refused: once one of them is another, it says nothing any more.
-  const [refused, setRefused] = useState<{ edits: Edits; error: unknown }>()
+  const [refused, setRefused] = useState<{ edits: Edits; error: unknown; met?: { table: string; rows: Met[] } }>()
+  const writing = useRef<{ table: string; t: TableEdits }>(undefined)
   const [said, flash] = useFlash()
   const apply = useMutation({
     meta: { silent: true },
@@ -49,6 +53,7 @@ export function HeldChanges({
       let done = 0
       for (const [table, t] of Object.entries(now())) {
         if (countEdits(t) > MOST) throw new Error(`Apply at most ${MOST} changes to a ${what} at once${what === 'table' ? `: ${table.replace(/^public\./, '')} has ${countEdits(t)}` : ''}.`)
+        writing.current = { table, t }
         done += await write(table, t)
         // Until its new values are here these stay: the old ones would show in between.
         const own = what === 'table' ? table : table.split(' ')[1]
@@ -58,7 +63,11 @@ export function HeldChanges({
       return done
     },
     onSuccess: () => flash(),
-    onError: (error) => setRefused({ edits: now(), error }),
+    onError: (error) => {
+      const at = writing.current
+      const rows = at && isApiError(error) && error.code === 'row_changed' ? metBy(at.t, (error.body as { rows: DBChangedRow[] }).rows) : []
+      setRefused({ edits: now(), error, met: at && rows.length > 0 ? { table: at.table, rows } : undefined })
+    },
     // Then what else a change may reach: other tables, the counts and the sizes.
     onSettled: (_done, _error, _none, began) => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId), predicate: (q) => q.state.dataUpdatedAt < began! }),
   })
@@ -91,12 +100,26 @@ export function HeldChanges({
       </div>
     )
   }
+  const met = refused?.met
+  const over = 'over absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-card bg-surface shadow-float animate-appear'
   const button = 'inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-body font-medium transition-colors disabled:opacity-60'
   return (
     <div role="status" className={cn(changesPill, raised && '-translate-y-14')}>
-      {refused?.edits === edits && !isPending && (
-        <Refused error={refused.error} className="over absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-card bg-surface px-4 py-3 shadow-float animate-appear" />
-      )}
+      {refused?.edits === edits &&
+        !isPending &&
+        (met ? (
+          <Meanwhile
+            met={met.rows}
+            onTheirs={() => change(met.table, (t) => keepTheirs(t, met.rows))}
+            onMine={() => {
+              change(met.table, (t) => overwrite(t, met.rows))
+              mutate()
+            }}
+            className={cn(over, 'p-4')}
+          />
+        ) : (
+          <Refused error={refused.error} className={cn(over, 'px-4 py-3')} />
+        ))}
       <span className="font-semibold whitespace-nowrap">
         {pluralize(n, 'change')}
         {tables.length > 1 && <span className="font-normal text-fg-muted"> in {tables.length} {what}s</span>}

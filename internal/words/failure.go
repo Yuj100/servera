@@ -133,6 +133,9 @@ var failures = []failureRule{
 	said(`^server offline: ((?s:.*))$`, func(m []string) Failure { return Failure{Title: "No server could take it", Detail: why(m[1])} }),
 	said(`^(?:deployment failed: )?(?:container was killed: )?out of memory`, always("It ran out of memory", "")),
 	said(`^deployment failed: container exited with code (\d+)`+printed, ended("It stopped while starting")),
+	said(`^(?:deployment failed: )?the container could not start: ((?s:.*))$`, func(m []string) Failure {
+		return Failure{Title: "The container could not start", Detail: why(m[1])}
+	}),
 	said(`^deployment failed: the container crashed (\d+) times while starting(?:; check the deploy logs)?`+printed, func(m []string) Failure {
 		if m[2] != "" {
 			return Failure{Title: "It keeps stopping while it starts", Line: m[2]}
@@ -161,6 +164,7 @@ var failures = []failureRule{
 		return Failure{Title: "It was not ready in time", Detail: why(m[1])}
 	}),
 	said(`^deployment did not become healthy in time`, always("It was not ready in time", "")),
+	said(`^Not switched: ((?s:.+?))(?:\. Visitors still have the version before\.)?$`, func(m []string) Failure { return Failure{Title: "Held back", Detail: full(m[1])} }),
 	said(`^exited with code (\d+)`+printed, ended("It stopped by itself")),
 	said(`^not responding to its health check`, always("It stopped answering its health check", "")),
 	said(`^CI failed(?:: (.+))?$`, func(m []string) Failure { return Failure{Title: "Its checks failed", Detail: full(m[1])} }),

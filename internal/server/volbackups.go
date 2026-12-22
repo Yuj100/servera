@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,25 +44,50 @@ func (s *Server) enableVolumeBackups(ctx context.Context, sv Service, envID uuid
 	})
 }
 
-// serviceVolume is the service's volume in an environment, once it exists on a server.
-func (s *Server) serviceVolume(ctx context.Context, serviceID, envID uuid.UUID) (Volume, error) {
+// volumesToBackUp are the volumes of a service in an environment that exist on a server; only the one
+// asked for, when one is.
+func (s *Server) volumesToBackUp(ctx context.Context, serviceID, envID uuid.UUID, only *uuid.UUID) ([]Volume, error) {
 	vols, err := s.store.ServiceVolumes(ctx, serviceID, envID)
-	if err != nil || len(vols) == 0 {
-		return Volume{}, errors.New("this service has no volume")
+	if err != nil {
+		return nil, err
 	}
-	v := vols[0]
-	if v.NodeID == nil {
-		return v, errors.New("the volume does not exist on a server yet: deploy the service first")
+	if only != nil {
+		vols = slices.DeleteFunc(vols, func(v Volume) bool { return v.ID != *only })
 	}
-	return v, nil
+	if len(vols) == 0 {
+		return nil, errors.New("this service has no volume")
+	}
+	vols = slices.DeleteFunc(vols, func(v Volume) bool { return v.NodeID == nil })
+	if len(vols) == 0 {
+		return nil, errors.New("the volume does not exist on a server yet: deploy the service first")
+	}
+	return vols, nil
 }
 
-// runVolumeBackup archives the service's volume on the server that keeps it.
-func (s *Server) runVolumeBackup(ctx context.Context, sv Service, envID uuid.UUID, trigger string) (Backup, error) {
-	v, err := s.serviceVolume(ctx, sv.ID, envID)
+// runVolumeBackups backs up every volume of a service, one after the other, or only the one asked for.
+// One that fails keeps none of the others from being made; it is the one that is returned.
+func (s *Server) runVolumeBackups(ctx context.Context, sv Service, envID uuid.UUID, only *uuid.UUID, trigger string) (Backup, error) {
+	vols, err := s.volumesToBackUp(ctx, sv.ID, envID, only)
 	if err != nil {
 		return Backup{}, err
 	}
+	var first Backup
+	var failed error
+	for i, v := range vols {
+		b, err := s.runVolumeBackup(ctx, sv, v, envID, trigger)
+		if err != nil && len(vols) > 1 {
+			err = fmt.Errorf("%s: %w", v.Name, err)
+		}
+		if i == 0 || (failed == nil && err != nil) {
+			first = b
+		}
+		failed = errors.Join(failed, err)
+	}
+	return first, failed
+}
+
+// runVolumeBackup archives one volume on the server that keeps it.
+func (s *Server) runVolumeBackup(ctx context.Context, sv Service, v Volume, envID uuid.UUID, trigger string) (Backup, error) {
 	if !s.hub.Online(*v.NodeID) {
 		return Backup{}, errors.New("the server that keeps the volume is offline")
 	}
@@ -69,7 +95,7 @@ func (s *Server) runVolumeBackup(ctx context.Context, sv Service, envID uuid.UUI
 	if err != nil {
 		return Backup{}, err
 	}
-	b, err := s.store.CreateBackup(ctx, sv.ID, envID, "volume", trigger)
+	b, err := s.store.CreateVolumeBackup(ctx, v, sv.ID, envID, trigger)
 	if err != nil {
 		return b, err
 	}
@@ -99,7 +125,7 @@ func (s *Server) runVolumeBackup(ctx context.Context, sv Service, envID uuid.UUI
 			status, detail = "failed", res.OffsiteError
 			s.emitBackupFailed(b, "the backup succeeded, but copying it elsewhere failed and is tried again: "+res.OffsiteError)
 		}
-		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.OffsiteKey, status, detail)
+		_ = s.store.SetBackupOffsite(context.Background(), b.ID, req.Offsite.Place(), req.OffsiteKey, status, detail)
 	}
 	return s.store.GetBackup(context.Background(), b.ID)
 }
@@ -119,6 +145,68 @@ func changedNote(changed []string) string {
 		plural(len(changed), "file"), strings.Join(shown, ", "), more)
 }
 
+// volumeOf is which of a service's volumes a backup belongs to now: the one it is of or, once that is
+// gone, the one that is mounted where it was. Nil when there is none.
+func (s *Store) volumeOf(ctx context.Context, b Backup, vols []Volume) (*Volume, error) {
+	at := func(is func(Volume) bool) *Volume {
+		if i := slices.IndexFunc(vols, is); i >= 0 {
+			return &vols[i]
+		}
+		return nil
+	}
+	if b.VolumeID == nil {
+		// Its volume is deleted for good, and nothing says which it was.
+		if len(vols) == 1 {
+			return &vols[0], nil
+		}
+		return nil, nil
+	}
+	if v := at(func(v Volume) bool { return v.ID == *b.VolumeID }); v != nil {
+		return v, nil
+	}
+	var mount string
+	if err := s.db.QueryRow(ctx, `SELECT mount_path FROM volumes WHERE id=$1`, *b.VolumeID).Scan(&mount); err != nil {
+		return nil, mapErr(err)
+	}
+	return at(func(v Volume) bool { return v.MountPath == mount }), nil
+}
+
+// withVolumes says of each backup which volume of today it belongs to.
+func (s *Store) withVolumes(ctx context.Context, serviceID, envID uuid.UUID, list []Backup) error {
+	if !slices.ContainsFunc(list, func(b Backup) bool { return b.Kind == "volume" }) {
+		return nil
+	}
+	vols, err := s.ServiceVolumes(ctx, serviceID, envID)
+	if err != nil {
+		return err
+	}
+	known := map[uuid.UUID]*uuid.UUID{}
+	for i, b := range list {
+		if b.Kind != "volume" {
+			continue
+		}
+		var of uuid.UUID
+		if b.VolumeID != nil {
+			of = *b.VolumeID
+		}
+		now, ok := known[of]
+		if !ok {
+			v, err := s.volumeOf(ctx, b, vols)
+			if err != nil {
+				return err
+			}
+			if v != nil {
+				now = &v.ID
+			}
+			known[of] = now
+		}
+		if now != nil {
+			list[i].VolumeID = now
+		}
+	}
+	return nil
+}
+
 // restoreVolumeBackup backs up what the volume holds now, then replaces it with the backup; the app
 // stops for the restore and starts again after it.
 func (s *Server) restoreVolumeBackup(ctx context.Context, b Backup) error {
@@ -126,11 +214,18 @@ func (s *Server) restoreVolumeBackup(ctx context.Context, b Backup) error {
 	if err != nil {
 		return err
 	}
-	v, err := s.serviceVolume(ctx, b.ServiceID, b.EnvironmentID)
+	vols, err := s.volumesToBackUp(ctx, b.ServiceID, b.EnvironmentID, nil)
 	if err != nil {
 		return err
 	}
-	if _, err := s.runVolumeBackup(ctx, sv, b.EnvironmentID, "pre-restore"); err != nil {
+	v, err := s.store.volumeOf(ctx, b, vols)
+	if err != nil {
+		return err
+	}
+	if v == nil {
+		return errors.New("the volume this backup is of is not here any more")
+	}
+	if _, err := s.runVolumeBackup(ctx, sv, *v, b.EnvironmentID, "pre-restore"); err != nil {
 		return fmt.Errorf("the backup of the current contents failed, so nothing was restored: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)

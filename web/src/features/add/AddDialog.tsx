@@ -52,6 +52,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
           {place && (
             <Add
               ref={add}
+              dialog
               autoFocus={false}
               place={place}
               trip={trip}

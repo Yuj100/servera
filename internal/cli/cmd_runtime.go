@@ -94,17 +94,28 @@ func upCmd() *cobra.Command {
 				return nil
 			}
 			info("Deployment %s queued\n", d.ID)
-			final, err := followBuild(ctx, tg.client, d.ID, asJSON)
+			said := ""
+			final, err := followToEnd(ctx, tg.client, d.ID, func(l LogLine) { said = l.Line; printLog(l, asJSON) }, nil)
 			if err != nil {
 				return err
 			}
 			if asJSON {
-				raw, _ := json.Marshal(map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
-					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name})
+				out := map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
+					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name}
+				if final.Check != nil {
+					out["check"] = final.Check
+				}
+				raw, _ := json.Marshal(out)
 				fmt.Println(string(raw))
 			}
 			if final.Status != "active" {
-				if final.StatusDetail != "" {
+				switch why := "✖ " + final.StatusDetail; {
+				case heldBack(*final):
+					if said != why { // else it is the log's last line
+						info("%s\n", red(why))
+					}
+					info("Deploy it all the same: %s\n", anywayCommand)
+				case final.StatusDetail != "":
 					info("%s\n", red("✖ "+words.Why(final.StatusDetail).String()))
 				}
 				return &exitError{code: 1}
@@ -335,7 +346,7 @@ func walkFiles(dir string, honourIgnore bool) ([]string, error) {
 
 // followBuild streams a deployment's build and deploy logs until it reaches a final state.
 func followBuild(ctx context.Context, cl *Client, depID string, asJSON bool) (*Deployment, error) {
-	return watchDeployment(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
+	return followToEnd(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
 }
 
 // watchDeployment follows a deployment until it ends: each build or deploy line to line, each
@@ -443,7 +454,16 @@ func logsCmd() *cobra.Command {
 					if cl, err = apiClient(); err != nil {
 						return err
 					}
-					depID = args[0]
+					if depID, err = wholeID(args[0], "deployment", "servera deployment list", func() ([]string, error) {
+						tg, err := resolve(ctx, t, true)
+						if err != nil {
+							return nil, err
+						}
+						deps, err := listDeployments(ctx, tg, 100)
+						return idsOf(deps, func(d Deployment) string { return d.ID }), err
+					}); err != nil {
+						return err
+					}
 				} else {
 					tg, err := resolve(ctx, t, true)
 					if err != nil {
@@ -1066,7 +1086,7 @@ func remoteExec(ctx context.Context, tg *target, mode string, command []string) 
 
 func sshCmd() *cobra.Command {
 	var t targetFlags
-	c := &cobra.Command{Use: "ssh [COMMAND...]", Short: "Open a shell (or run a command) inside a running service", RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: "ssh [COMMAND...]", Short: "Open a shell (or run a command) inside a running service", Args: cobra.ArbitraryArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -1181,26 +1201,39 @@ func backupCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirm("Replace the database contents with backup "+args[0]+"?", yes); err != nil {
+			id, err := wholeID(args[0], "backup", "servera backup list", func() ([]string, error) {
+				tg, err := resolve(cmd.Context(), t, true)
+				if err != nil {
+					return nil, err
+				}
+				var bs []struct{ ID string }
+				err = cl.Do(cmd.Context(), http.MethodGet, "/services/"+tg.service.Service.ID+"/backups"+tg.envQ(), nil, &bs)
+				return idsOf(bs, func(b struct{ ID string }) string { return b.ID }), err
+			})
+			if err != nil {
 				return err
 			}
-			if err := cl.Do(cmd.Context(), http.MethodPost, "/backups/"+args[0]+"/restore", nil, nil); err != nil {
+			if err := confirm("Replace the database contents with backup "+id+"?", yes); err != nil {
 				return err
 			}
-			fmt.Println("Restored", args[0])
+			if err := cl.Do(cmd.Context(), http.MethodPost, "/backups/"+id+"/restore", nil, nil); err != nil {
+				return err
+			}
+			fmt.Println("Restored", id)
 			return nil
 		}}
 	restore.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
+	addTargetFlags(restore, &t, true)
 	for _, sc := range []*cobra.Command{list, create} {
 		addTargetFlags(sc, &t, true)
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	}
-	drill := &cobra.Command{Use: "drill", Short: "Restore the latest backup into a throwaway database and verify it (production is untouched)", RunE: func(cmd *cobra.Command, _ []string) error {
+	drill := &cobra.Command{Use: "drill", Short: "Test restore: the newest backup into a throwaway database, which is checked (yours is not touched)", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "Running a restore drill (this restores the whole backup; large databases take a while) …")
+		fmt.Fprintln(os.Stderr, "Restoring the newest backup into a throwaway database …")
 		var d map[string]any
 		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/backups/drills"+q("environment", tg.env.ID, "wait", "true"), nil, &d); err != nil {
 			return err
@@ -1209,13 +1242,14 @@ func backupCmd() *cobra.Command {
 			return printJSON(d)
 		}
 		if d["status"] != "succeeded" {
-			fmt.Println(red("✖ " + fmt.Sprint(d["detail"])))
+			fmt.Println(red("✖ " + words.Why(fmt.Sprint(d["detail"])).String()))
 			return &exitError{code: 1}
 		}
-		fmt.Printf("%s %s in %.1fs\n", green("✔"), d["detail"], d["durationMs"].(float64)/1000)
+		ms, _ := d["durationMs"].(float64)
+		fmt.Printf("%s %s in %s\n", green("✔"), d["detail"], words.Duration(time.Duration(ms)*time.Millisecond))
 		return nil
 	}}
-	drills := &cobra.Command{Use: "drills", Short: "List restore drill results", RunE: func(cmd *cobra.Command, _ []string) error {
+	drills := &cobra.Command{Use: "drills", Short: "List the test restores and what each found", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err

@@ -42,6 +42,10 @@ func (s *Server) backupFromURL(r *http.Request, min string) (Backup, Service, er
 
 // deleteBackup removes a backup here and its copy elsewhere.
 func (s *Server) deleteBackup(w http.ResponseWriter, r *http.Request) {
+	// Nothing brings a backup back: as with what is deleted for good, no token may do it.
+	if !s.requireOwner(w, r) {
+		return
+	}
 	b, sv, err := s.backupFromURL(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
@@ -64,9 +68,11 @@ func (s *Server) removeBackup(ctx context.Context, b Backup) error {
 		return conflictError{errors.New("previews of this project start with this backup: choose another one for them first")}
 	}
 	req := protocol.DeleteBackupRequest{Location: b.Location}
-	if target, err := s.backupTarget(ctx); err != nil {
+	target, err := s.backupTarget(ctx)
+	if err != nil {
 		return err
-	} else if target != nil && b.OffsiteKey != "" {
+	}
+	if target != nil && b.OffsiteKey != "" {
 		req.Offsite, req.OffsiteKey = target, b.OffsiteKey
 	}
 	// A backup that failed may have left nothing to remove.
@@ -77,6 +83,11 @@ func (s *Server) removeBackup(ctx context.Context, b Backup) error {
 		}
 		if err := s.hub.RequestOK(ctx, node, protocol.RequestDeleteBackup, req, nil, nil); err != nil {
 			return conflictError{fmt.Errorf("the backup could not be deleted: %w", err)}
+		}
+	}
+	if target == nil && b.OffsiteKey != "" {
+		if err := s.leaveCopy(ctx, b.OffsiteKey); err != nil {
+			return err
 		}
 	}
 	return s.store.DeleteBackupRow(ctx, b.ID)

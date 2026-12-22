@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
-import { asideOf, brokenNow, imageName, problemOf, reachOf, reasonOf, sameSettings, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
+import { asideOf, brokenNow, canGoAnyway, imageName, meantPublic, problemOf, reachOf, reasonOf, sameSettings, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
 
 const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
@@ -131,6 +131,7 @@ describe('why it failed', () => {
     expect(says('pre-deploy command exited with code 1; it last printed: ERROR: relation "orders" already exists')).toEqual(['The pre-deploy command failed', 'ERROR: relation "orders" already exists', 'deploy'])
     expect(says('pre-deploy command exited with code 2')).toEqual(['The pre-deploy command failed', 'Exit code 2.', 'deploy'])
     expect(says('deployment failed: container exited with code 127')).toEqual(['It stopped while starting', 'Exit code 127.', 'deploy'])
+    expect(says('deployment failed: the container could not start: unable to find user app')).toEqual(['The container could not start', 'Unable to find user app.', undefined])
     expect(says('deployment failed: the container crashed 3 times while starting; check the deploy logs')).toEqual(['It keeps stopping while it starts', '3 times in a row.', undefined])
     expect(says('deployment failed: container was killed: out of memory')).toEqual(['It ran out of memory', undefined, 'scale'])
   })
@@ -183,6 +184,69 @@ describe('why it failed', () => {
     expect(reasonOf(failed('deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80'))).toBe('Nothing answers on port 9999')
     expect(reasonOf(failed('deployment failed: not healthy before timeout: health command exited with code 1: database is locked'))).toBe('database is locked')
     expect(reasonOf(deployment())).toBeNull()
+  })
+})
+
+// The server's sentences: internal/server/firstvisitor_test.go says the same ones.
+describe('one that was held back', () => {
+  const said = (what: string) => `Not switched: ${what}. Visitors still have the version before.`
+  type Check = NonNullable<Deployment['check']>
+  const page = (path: string, more: Partial<Check['pages'][number]> = {}) => ({ path, before: 200, after: 200, ms: 12, ...more })
+  const held = (what: string, check: Partial<Check> = {}, d: Partial<Deployment> = {}) => failed(said(what), { check: { result: 'held', at: at(55), pages: [page('/')], ...check }, ...d })
+  const checkout = held('/checkout answers 500 on the new version', {
+    pages: [page('/'), page('/checkout', { after: 500, broken: true, lines: ['GET /checkout', 'TypeError: total is undefined', '    at render (/app/checkout.js:12:9)'] })],
+  })
+
+  test('says what was seen, and the line of the app that names the error', () => {
+    expect(problemOf(checkout)).toEqual({ title: 'Held back', detail: '/checkout answers 500 on the new version.', line: 'TypeError: total is undefined', held: true })
+    expect(reasonOf(checkout)).toBe('Held back. /checkout answers 500 on the new version.')
+    const line = (lines?: string[]) => problemOf(held('/a answers 500 on the new version', { pages: [page('/a', { broken: true, lines })] }))?.line
+    expect(line(['Traceback (most recent call last):', '  File "app.py", line 3', "KeyError: 'total'"])).toBe("KeyError: 'total'")
+    expect(line(['java.lang.NullPointerException: total', '\tat shop.Cart'])).toBe('java.lang.NullPointerException: total')
+    expect(line(['panic: runtime error: index out of range'])).toBe('panic: runtime error: index out of range')
+    expect(line(['GET /a 500'])).toBeUndefined()
+    expect(line()).toBeUndefined()
+  })
+
+  test('keeps the whole finding, whatever is in it', () => {
+    expect(problemOf(held('KEY can be read in /assets/app.js; the source code can be read in /.git'))?.detail).toBe('KEY can be read in /assets/app.js; the source code can be read in /.git.')
+    expect(problemOf(failed('Visitors still have the version before.'))?.held).toBeUndefined()
+  })
+
+  test('ends in amber where it was checked, not as a failure', () => {
+    expect(stepsOf(checkout, []).at(-1)?.state).toBe('held')
+    expect(stepsOf(failed('container exited with code 1'), []).at(-1)?.state).toBe('failed')
+  })
+
+  test('can go live as it is until something newer is live, or on its way', () => {
+    const with_ = (d: Partial<Deployment>) => canGoAnyway(checkout, [checkout, deployment({ id: 'other', ...d })])
+    expect(with_({ createdAt: at(-60), status: 'active' })).toBe(true)
+    expect(with_({ createdAt: at(60), status: 'active' })).toBe(false)
+    expect(with_({ createdAt: at(60), status: 'building' })).toBe(false)
+    expect(with_({ createdAt: at(60), status: 'failed' })).toBe(true)
+    expect(with_({ createdAt: at(60), status: 'removed' })).toBe(true)
+    expect(with_({ createdAt: at(60), status: 'waiting' })).toBe(true)
+    expect(canGoAnyway(failed('container exited with code 1'), [])).toBe(false)
+  })
+
+  test('asks about secrets only when they are all of it', () => {
+    const leak = (name: string, path = '/app.js', more = {}) => ({ name, path, ...more })
+    const names = (check: Partial<Check>) => meantPublic(held('x', check))
+    expect(names({ leaks: [leak('MAPS_KEY'), leak('MAPS_KEY', '/')] })).toEqual(['MAPS_KEY'])
+    expect(names({ leaks: [leak('A'), leak('OLD', '/', { before: true })] })).toEqual(['A'])
+    expect(names({ leaks: [leak('A'), leak('B')] })).toEqual(['A', 'B'])
+    expect(names({ leaks: [leak('A'), leak('B'), leak('C')] })).toEqual([])
+    expect(names({ leaks: [leak('A'), leak('.git', '/.git/config')] })).toEqual([])
+    expect(names({ leaks: [leak('A')], pages: [page('/', { broken: true })] })).toEqual([])
+    expect(meantPublic(checkout)).toEqual([])
+    expect(meantPublic(deployment())).toEqual([])
+  })
+
+  test('names what everybody can read of the version that serves, but for what may be read', () => {
+    const check = { ...checkout.check!, leaks: [{ name: 'A', path: '/a.js' }, { name: 'B', path: '/' }] }
+    expect(shownSecrets(deployment({ status: 'active', check }), ['A']).map((l) => l.name)).toEqual(['B'])
+    expect(shownSecrets(deployment({ status: 'removed', check }))).toEqual([])
+    expect(shownSecrets(deployment())).toEqual([])
   })
 })
 

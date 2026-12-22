@@ -605,7 +605,7 @@
     },
     "/backups/{backupID}": {
       "delete": {
-        "description": "Deletes the backup and its copy elsewhere. 409 while it is being made, while previews start with it, or while its server is offline.",
+        "description": "Deletes the backup and its copy elsewhere, for good: it needs a session or a paired app, and answers 403 to an API token. The copy in a storage that is not set any more is deleted once that storage is set again. 409 while the backup is being made, while previews start with it, or while its server is offline.",
         "operationId": "deleteBackup",
         "parameters": [
           {
@@ -631,20 +631,9 @@
           },
           "204": {
             "description": "No Content"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HeldCall"
-                }
-              }
-            }
           }
         },
-        "x-servera-access": "admin",
-        "x-servera-asks": true
+        "x-servera-access": "admin"
       }
     },
     "/backups/{backupID}/download": {
@@ -1130,7 +1119,7 @@
     },
     "/deployments/{deploymentID}/redeploy": {
       "post": {
-        "description": "",
+        "description": "Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way.",
         "operationId": "redeploy",
         "parameters": [
           {
@@ -1139,6 +1128,15 @@
             "description": "Restore the old deployment's settings too, instead of applying the current ones.",
             "schema": {
               "description": "Restore the old deployment's settings too, instead of applying the current ones.",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "unchecked",
+            "in": "query",
+            "description": "Deploy anyway: this deployment's own image and settings, without opening its pages first.",
+            "schema": {
+              "description": "Deploy anyway: this deployment's own image and settings, without opening its pages first.",
               "type": "boolean"
             }
           },
@@ -1929,6 +1927,54 @@
           },
           "204": {
             "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "patch": {
+        "description": "Replaces the access token once the server took the new one. Webhooks and the workspaces that may use the connection stay.",
+        "operationId": "replaceGitToken",
+        "parameters": [
+          {
+            "name": "connectionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceGitTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConnection"
+                }
+              }
+            }
           }
         },
         "x-servera-access": "instance-admin"
@@ -7464,7 +7510,7 @@
         "x-servera-access": "viewer"
       },
       "post": {
-        "description": "Starts a background backup, or returns the completed backup with wait=true.",
+        "description": "Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed.",
         "operationId": "createBackup",
         "parameters": [
           {
@@ -7483,6 +7529,19 @@
             "schema": {
               "description": "Set to true to wait for the result instead of starting background work.",
               "type": "boolean"
+            }
+          },
+          {
+            "name": "volume",
+            "in": "query",
+            "description": "Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup.",
+            "schema": {
+              "description": "Of an app, only this volume. Without it every volume of the app is backed up, each into its own backup.",
+              "format": "uuid",
+              "type": [
+                "null",
+                "string"
+              ]
             }
           },
           {
@@ -9656,7 +9715,7 @@
         "x-servera-access": "member"
       },
       "post": {
-        "description": "",
+        "description": "All of the changes are saved, or none.",
         "operationId": "dbApplyRows",
         "parameters": [
           {
@@ -10894,6 +10953,67 @@
         "x-servera-access": "member"
       }
     },
+    "/services/{serviceID}/public-variables": {
+      "post": {
+        "description": "Says that a variable is meant to be public, in every environment: the check of new versions no longer holds a deployment back because everybody can read it.",
+        "operationId": "setPublicVariable",
+        "parameters": [
+          {
+            "name": "serviceID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicVariableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVariables"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCall"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "member",
+        "x-servera-asks": true
+      }
+    },
     "/services/{serviceID}/recovery": {
       "get": {
         "description": "",
@@ -12094,8 +12214,20 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Takes a backup of the installation's own database.",
+        "description": "Takes a backup of the installation's own database, to its end even when the client leaves. Returns 409 while one is being made.",
         "operationId": "createControlPlaneBackup",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when.",
+            "schema": {
+              "default": true,
+              "description": "Set to false to be answered at once. While it is made, ownBackupSince of GET /settings/backups/overview says since when.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": "",
@@ -12113,6 +12245,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ControlPlaneBackup"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingResponse"
                 }
               }
             }
@@ -12990,6 +13132,26 @@
           },
           "required": true
         },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "instance-admin"
+      },
+      "delete": {
+        "description": "Forgets the email server and its password. Returns 409 with their names while channels send emails through it.",
+        "operationId": "deleteSMTP",
         "responses": {
           "default": {
             "description": "",
@@ -15671,6 +15833,11 @@
           },
           "trigger": {
             "type": "string"
+          },
+          "volumeId": {
+            "description": "The volume it is of, for one of kind volume.",
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
@@ -15744,6 +15911,10 @@
           },
           "logsFailed": {
             "type": "integer"
+          },
+          "ownBackupSince": {
+            "format": "date-time",
+            "type": "string"
           },
           "volumes": {
             "type": "integer"
@@ -16410,6 +16581,32 @@
         ],
         "type": "object"
       },
+      "ChangedRow": {
+        "properties": {
+          "change": {
+            "description": "Which of the changes that were sent, counted from 0.",
+            "type": "integer"
+          },
+          "gone": {
+            "description": "The row is not there any more.",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "What the columns hold now that no longer hold what was read.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "type": "object"
+      },
       "ChannelProblem": {
         "properties": {
           "fix": {
@@ -16560,6 +16757,73 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CheckedLeak": {
+        "properties": {
+          "before": {
+            "description": "The version before shows the same value too: it held nothing back.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The variable that holds it, or .git when the source code can be read. The value is never sent or saved.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where it can be read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "CheckedPage": {
+        "properties": {
+          "after": {
+            "description": "What the new version answered: an HTTP status, 0 for no answer.",
+            "type": "integer"
+          },
+          "before": {
+            "description": "What the version before answered: an HTTP status, 0 for no answer.",
+            "type": "integer"
+          },
+          "broken": {
+            "description": "The version before answers it and the new one does not, however often it was opened.",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "Set when the page is not at the service's busiest address.",
+            "type": "string"
+          },
+          "lines": {
+            "description": "What the new version printed while a broken page was opened. The values of its secrets are replaced by their names.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ms": {
+            "description": "How long the new version took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "What differs, or why it could not be compared, in one sentence.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "before",
+          "after",
+          "ms"
+        ],
         "type": "object"
       },
       "Checklist": {
@@ -17681,6 +17945,10 @@
           },
           "source": {
             "$ref": "#/components/schemas/SourceConfig"
+          },
+          "startCommand": {
+            "description": "What an app runs instead of its image's own command.",
+            "type": "string"
           },
           "starter": {
             "description": "Without files, the runtime's starter to begin from: http (the default), webhook or cron.",
@@ -18864,6 +19132,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "pageCheck": {
+            "description": "Whether Servera opens the service's most visited pages on a new version before it goes live. On unless it is false. Saving settings without it leaves it as it is.",
+            "type": "boolean"
+          },
           "preDeployCommand": {
             "type": "string"
           },
@@ -18961,6 +19233,10 @@
           "changes": {
             "$ref": "#/components/schemas/DeploymentChanges",
             "description": "What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."
+          },
+          "check": {
+            "$ref": "#/components/schemas/DeploymentCheck",
+            "description": "The pages people open, compared with the version before, before this one went live. Absent when there was nothing to compare."
           },
           "config": {
             "$ref": "#/components/schemas/ServiceConfig"
@@ -19088,6 +19364,47 @@
         "required": [
           "code",
           "settings"
+        ],
+        "type": "object"
+      },
+      "DeploymentCheck": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "leaks": {
+            "description": "Secrets that everybody could read.",
+            "items": {
+              "$ref": "#/components/schemas/CheckedLeak"
+            },
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedPage"
+            },
+            "type": "array"
+          },
+          "result": {
+            "description": "held: something is broken, and the deployment was not switched. broken: the same in a pull request's preview, which goes live all the same. skipped: it could not be checked, or was deployed without the check.",
+            "enum": [
+              "passed",
+              "held",
+              "broken",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it was skipped, in one sentence.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "pages",
+          "at"
         ],
         "type": "object"
       },
@@ -19267,7 +19584,7 @@
             "type": "array"
           },
           "paths": {
-            "description": "Only these settings, as fields lists them: deploy.replicas.",
+            "description": "Only these settings: as fields lists them (deploy.replicas), or database and backup, as settings does.",
             "items": {
               "type": "string"
             },
@@ -24499,7 +24816,7 @@
       "PitrRequest": {
         "properties": {
           "name": {
-            "description": "Name of the new database. By default the source's, with the target time in UTC.",
+            "description": "Name of the new database. By default the target time in UTC, then the source's name.",
             "type": "string"
           },
           "targetTime": {
@@ -25091,6 +25408,37 @@
         ],
         "type": "object"
       },
+      "PublicVariableRequest": {
+        "properties": {
+          "name": {
+            "description": "The variable, as the check named it.",
+            "type": "string"
+          },
+          "public": {
+            "default": true,
+            "description": "False takes it back.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PublicVariables": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "PutBackupTargetRequest": {
         "properties": {
           "prefix": {
@@ -25671,7 +26019,7 @@
           },
           "restore": {
             "$ref": "#/components/schemas/RestoreState",
-            "description": "The restore that runs now, or how the last one ended. Forgotten when the control plane restarts."
+            "description": "The restore that runs now, or how the last one ended. One that a restart of the control plane broke off says so; other than that a restart forgets it."
           },
           "walShipping": {
             "anyOf": [
@@ -26162,6 +26510,17 @@
         ],
         "type": "object"
       },
+      "ReplaceGitTokenRequest": {
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
       "Repointed": {
         "properties": {
           "services": {
@@ -26468,10 +26827,41 @@
               ]
             },
             "type": "object"
+          },
+          "was": {
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "Of an update, what the columns held when they were read. Where one holds something else by now nothing is saved, and the answer is 409 row_changed with what they hold. Columns left out are overwritten.",
+            "type": "object"
           }
         },
         "required": [
           "op"
+        ],
+        "type": "object"
+      },
+      "RowsChanged": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "error",
+          "rows"
         ],
         "type": "object"
       },
@@ -27130,6 +27520,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "restoringTo": {
+            "description": "The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it.",
+            "format": "date-time",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -27414,6 +27809,10 @@
           "lastFailed": {
             "description": "The newest deployment failed; the one before it still serves.",
             "type": "boolean"
+          },
+          "lastHeld": {
+            "description": "Set beside lastFailed when the newest deployment was held back, because a page or a secret would have been broken for visitors.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -27456,6 +27855,13 @@
             },
             "type": "array"
           },
+          "public": {
+            "description": "Names somebody said are meant to be public (public-variables).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "resolved": {
             "additionalProperties": {
               "type": "string"
@@ -27488,7 +27894,8 @@
           "resolved",
           "sealed",
           "warnings",
-          "provided"
+          "provided",
+          "public"
         ],
         "type": "object"
       },
@@ -29168,7 +29575,15 @@
             ],
             "type": "string"
           },
+          "from": {
+            "description": "The reference it was, where both values are one: ${{Postgres.DATABASE_URL}}.",
+            "type": "string"
+          },
           "key": {
+            "type": "string"
+          },
+          "to": {
+            "description": "The reference it is now.",
             "type": "string"
           }
         },

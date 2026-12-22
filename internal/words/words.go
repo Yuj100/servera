@@ -25,6 +25,7 @@ type Word struct {
 var all = func() (w struct {
 	Service    map[string]Word `json:"service"`
 	LastFailed Word            `json:"lastFailed"`
+	LastHeld   Word            `json:"lastHeld"`
 	Deployment map[string]Word `json:"deployment"`
 	Needs      map[string]Word `json:"needs"`
 }) {
@@ -34,8 +35,9 @@ var all = func() (w struct {
 	return w
 }()
 
-// Service says how a service is: what a newer deployment is doing first, then whether it serves.
-func Service(is, doing string, lastFailed bool) Word {
+// Service says how a service is: what a newer deployment is doing first, then whether it serves, and
+// what became of the last deploy when an older one still does.
+func Service(is, doing string, lastFailed, lastHeld bool) Word {
 	if w, ok := all.Deployment[doing]; ok {
 		return w
 	}
@@ -44,7 +46,11 @@ func Service(is, doing string, lastFailed bool) Word {
 		return Word{Label: is, Tone: "neutral"}
 	}
 	if lastFailed && is == "online" {
-		w.Label += " · " + all.LastFailed.Label
+		last := all.LastFailed
+		if lastHeld {
+			last = all.LastHeld
+		}
+		w.Label += " · " + last.Label
 	}
 	return w
 }
@@ -167,18 +173,6 @@ func Count(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
-}
-
-// Short is a number where there is little room: 6.3k.
-func Short(n int) string {
-	v := float64(n)
-	switch {
-	case v < 1000:
-		return fmt.Sprint(n)
-	case v < 999_500:
-		return trim(v/1000) + "k"
-	}
-	return trim(v/1_000_000) + "M"
 }
 
 // Plural counts things: "1 service", "2 services".

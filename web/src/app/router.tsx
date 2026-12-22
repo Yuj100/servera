@@ -8,11 +8,12 @@ import {
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isApiError } from '@/lib/api'
 import { canvasQuery, meQuery, openingEnvironment, projectQuery, setupQuery } from '@/lib/queries'
-import { projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
+import { projectGroup, projectPane, serviceTab, settingsPane, type ServiceTab } from '@/lib/places'
 import { isEdge, signInOptionsQuery } from '@/lib/signIn'
 import { noteLeaving, stageTransition } from '@/lib/stage'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { SignedInPage } from '@/features/auth/SignedInPage'
 import { SetupPage } from '@/features/auth/SetupPage'
 import { CliLoginPage } from '@/features/auth/CliLoginPage'
 import { InvitePage } from '@/features/auth/InvitePage'
@@ -78,6 +79,17 @@ const loginRoute = createRoute({
     if (user && !isEdge(search.redirect)) throw redirect({ href: search.redirect ?? '/', replace: true })
   },
   component: LoginPage,
+})
+
+// Where a provider leads back to in a tab that was opened beside a page (SignInButtons).
+const signedInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signed-in',
+  ...entrance,
+  beforeLoad: async () => {
+    if (!(await api.me().catch(() => null))) throw redirect({ to: '/login' })
+  },
+  component: SignedInPage,
 })
 
 // Approval page for `servera login`. It needs a session but renders outside the app shell.
@@ -332,7 +344,7 @@ export const projectSettingsRoute = createRoute({
   validateSearch: envSearch,
   beforeLoad: ({ params, search }) => {
     const pane = projectPane(params.pane)
-    if (pane !== params.pane) throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane }, search, replace: true })
+    if (pane !== params.pane) throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane }, search, hash: projectGroup(params.pane), replace: true })
   },
   component: lazyRouteComponent(() => import('@/features/project/settings/SettingsPage'), 'SettingsPage'),
 })
@@ -345,7 +357,7 @@ const projectSettingsIndexRoute = createRoute({
     section: typeof s.section === 'string' ? s.section : undefined,
   }),
   beforeLoad: ({ params, search: { env, section } }) => {
-    throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane: projectPane(section) }, search: { env }, replace: true })
+    throw redirect({ to: '/projects/$projectId/settings/$pane', params: { ...params, pane: projectPane(section) }, search: { env }, hash: projectGroup(section), replace: true })
   },
 })
 
@@ -387,6 +399,7 @@ export const projectLogsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
+  signedInRoute,
   cliLoginRoute,
   approveRoute,
   inviteRoute,

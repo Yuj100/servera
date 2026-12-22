@@ -376,6 +376,9 @@ export interface DBFilter {
 
 export type DBRowChange = Schemas['RowChange']
 
+/** What a row holds that somebody changed since it was read. */
+export type DBChangedRow = Schemas['ChangedRow']
+
 export type DBFinding = Schemas['Finding']
 
 export type PGHealth = Schemas['PGHealth']

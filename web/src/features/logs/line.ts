@@ -142,7 +142,9 @@ export function replicaName(container: string): string {
 
 /** How a line stands to the one before it: these flags, and above them how many lines ago its second was said. */
 export type Mark = number
-/** It goes on from it: a stack trace, a printed object. */
+/** A line, and its mark. */
+type Last = readonly [Line, Mark]
+/** It goes on from the line right before it: a stack trace, a printed object. */
 export const GOES_ON = 1
 /** It is an error, or part of one. */
 export const FAILS = 2
@@ -164,7 +166,7 @@ const AFTER: Array<[line: RegExp, before: RegExp]> = [
   [/^([a-z_]\w*(\.\w+)+|\w*(Error|Exception|Exit|Interrupt|Timeout|Warning))(: |:?$)/, /^ {2,}(?! |at )/],
 ]
 
-/** Whether a line goes on from the one before it: a program wrote both in one breath. */
+/** Whether a line goes on from the one its place wrote before it: a program wrote both in one breath. */
 function goesOn(l: Line, prev: Line | undefined): boolean {
   if (l.place === undefined || l.place !== prev?.place || Math.abs(Date.parse(l.ts) - Date.parse(prev.ts)) >= 1000) return false
   return GOES.test(l.text) || AFTER.some(([line, before]) => line.test(l.text) && before.test(prev.text))
@@ -174,11 +176,14 @@ const second = (l: Line) => Math.floor(Date.parse(l.ts) / 1000)
 
 /**
  * What a program writes in one breath over several lines arrives as lines of their own: the ones that
- * go on from the first share its red.
+ * go on from the first share its red, also where another program wrote in between. `last` is the last
+ * line of the same place, where that is not the one right before.
  */
-export function markOf(l: Line, prev: Line | undefined, prevMark: Mark): Mark {
-  const on = goesOn(l, prev)
-  const fails = l.error || (on && !!(prevMark & FAILS))
+export function markOf(l: Line, prev: Line | undefined, prevMark: Mark, last?: Last): Mark {
+  const [own, ownMark] = last ?? [prev, prevMark]
+  const part = goesOn(l, own)
+  const on = part && own === prev
+  const fails = l.error || (part && !!(ownMark & FAILS))
   let ago = prev && second(l) === second(prev) ? (prevMark >> AGO) + 1 : 0
   if (ago >= AGAIN && !on) ago = 0
   const placed = l.place !== undefined && prev?.place !== undefined
@@ -192,25 +197,34 @@ export function markOf(l: Line, prev: Line | undefined, prevMark: Mark): Mark {
   )
 }
 
-/** The first and the last line of the message that the line at a place is part of. */
-export function messageAt(lines: Line[], at: number): [first: number, last: number] {
-  let [first, last] = [at, at]
-  while (first > 0 && goesOn(lines[first], lines[first - 1])) first--
-  while (last + 1 < lines.length && goesOn(lines[last + 1], lines[last])) last++
-  return [first, last]
+/** The nearest line of the same place, a step at a time back or on, and no further than what is said in one breath. */
+function neighbour(lines: Line[], at: number, step: 1 | -1): number {
+  const { place, ts } = lines[at]
+  for (let i = at + step; place !== undefined && lines[i] && Math.abs(Date.parse(lines[i].ts) - Date.parse(ts)) < 1000; i += step) if (lines[i].place === place) return i
+  return -1
+}
+
+/** Whether a message begins with the line at a place, rather than goes on with it. */
+export const beginsAt = (lines: Line[], at: number) => !goesOn(lines[at], lines[neighbour(lines, at, -1)])
+
+/** Every line of the message that the line at a place is part of, in order: others may have written in between. */
+export function messageAt(lines: Line[], at: number): number[] {
+  const all = [at]
+  while (!beginsAt(lines, all[0])) all.unshift(neighbour(lines, all[0], -1))
+  for (let next = at; (next = neighbour(lines, next, 1)) >= 0 && !beginsAt(lines, next); ) all.push(next)
+  return all
 }
 
 /** The records of the message that a line is part of. */
 export function messageOf(records: LogRecord[], id: number): LogRecord[] {
   const at = records.findIndex((r) => r.id === id)
   if (at < 0) return []
-  const [first, last] = messageAt(records.map(lineOf), at)
-  return records.slice(first, last + 1)
+  return messageAt(records.map(lineOf), at).map((i) => records[i])
 }
 
 /** The lines that messages begin with: one stands for all of its message. */
 export function firstLines(lines: Line[]): Line[] {
-  return lines.filter((l, i) => !goesOn(l, lines[i - 1]))
+  return lines.filter((_, i) => beginsAt(lines, i))
 }
 
 /** Lines that are drawn together. One that has not changed is the same object as before. */
@@ -226,11 +240,15 @@ export const FULL = 64
 
 const dayOf = (ts: string) => new Date(ts).toDateString()
 
-function build(lines: Line[], prev: Line | undefined, prevMark: Mark): Chunk[] {
+/** The last line of every place so far. */
+type Lasts = Map<string | undefined, Last>
+
+function build(lines: Line[], prev: Line | undefined, prevMark: Mark, lasts: Lasts): Chunk[] {
   const out: Chunk[] = []
   let c: Chunk | undefined
   for (const l of lines) {
-    const mark = markOf(l, prev, prevMark)
+    const mark = markOf(l, prev, prevMark, lasts.get(l.place))
+    lasts.set(l.place, [l, mark])
     const day = dayOf(l.ts)
     if (!c || c.day !== day || c.lines.length === FULL) {
       c = { key: l.key, day, lines: [], marks: [] }
@@ -256,8 +274,9 @@ export function chunked(lines: Line[], before: Chunk[]): Chunk[] {
     const c = out.at(-1)
     return [c?.lines.at(-1), c?.marks.at(-1) ?? 0] as const
   }
+  const lasts: Lasts = new Map()
   const flush = () => {
-    if (run.length) out.push(...build(run, ...last()))
+    if (run.length) out.push(...build(run, ...last(), lasts))
     run = []
   }
   for (let i = 0; i < lines.length; ) {
@@ -270,12 +289,24 @@ export function chunked(lines: Line[], before: Chunk[]): Chunk[] {
       continue
     }
     flush()
-    if (markOf(c.lines[0], ...last()) === c.marks[0]) out.push(c)
-    else out.push(...build(c.lines, ...last()))
+    if (stands(c, ...last(), lasts)) {
+      out.push(c)
+      c.lines.forEach((l, k) => lasts.set(l.place, [l, c.marks[k]]))
+    } else out.push(...build(c.lines, ...last(), lasts))
     i = end
   }
   flush()
   return out
+}
+
+/** Whether the marks of a chunk are still right after what stands before it now: only the first line of each place can tell. */
+function stands(c: Chunk, prev: Line | undefined, prevMark: Mark, lasts: Lasts): boolean {
+  const seen = new Set<string | undefined>()
+  return c.lines.every((l, k) => {
+    if (seen.has(l.place)) return true
+    seen.add(l.place)
+    return markOf(l, k ? c.lines[k - 1] : prev, k ? c.marks[k - 1] : prevMark, lasts.get(l.place)) === c.marks[k]
+  })
 }
 
 /** A text split at the words that are looked for, so they can be marked: every second piece is one. */

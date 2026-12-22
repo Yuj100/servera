@@ -431,7 +431,7 @@ func registerFunctionTools(s *mcp.Server) {
 		if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/deployments"+tg.envQ(), nil, &d); err != nil {
 			return nil, err
 		}
-		return waitDeployment(ctx, tg.client, d.ID)
+		return waitDeployment(ctx, tg.client, d.ID, waitLimit)
 	})
 
 	type invokeIn struct {

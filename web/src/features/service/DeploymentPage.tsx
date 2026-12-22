@@ -21,13 +21,13 @@ import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
 import { stayInField } from '@/lib/platform'
-import { keys, useDeployments } from '@/lib/queries'
+import { keys, useDeployments, useVariables } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
-import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
+import { asideOf, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
 import { FixButton } from './FixButton'
@@ -61,6 +61,8 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   // A stream that is refused does not say why.
   const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: !known && (state === 'error' || state === 'ended'), retry: false })
   const d = known ?? alone.data?.deployment
+  // Which of them are meant to be public is said with the variables.
+  const variables = useVariables(service.id, ctx.environment.id, d?.status === 'active' && !!d.check?.leaks)
   const person = usePeople(ctx.projectId, d ? [d] : [])
   const actions = useDeploymentActions(ctx, (started) => onOpen(started.id))
   const log = useRef<DeploymentLogHandle>(null)
@@ -95,8 +97,11 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   const steps = stepsOf(d, lines)
   const domain = d.status === 'active' ? primaryDomain(domains) : undefined
   const newest = d.status === 'active' || d.status === 'crashed' || (!list.data?.some((x) => x.status === 'active' || x.status === 'crashed') && list.data?.[0]?.id === d.id)
+  const anyway = canGoAnyway(d, list.data ?? [])
+  const open = anyway ? meantPublic(d) : []
+  const shown = shownSecrets(d, variables.data?.public)
   // The one thing to do next, by how it is; everything else waits in the menu.
-  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : 'redeploy'
+  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : open.length > 0 ? 'publish' : anyway ? 'anyway' : 'redeploy'
   const main =
     next === 'open' ? (
       <LinkButton href={domainHref(domain!)}>Open</LinkButton>
@@ -117,7 +122,7 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
         </IconButton>
       </MenuTrigger>
       <MenuContent onCloseAutoFocus={stayInField}>
-        {actions.items(d, newest, next === 'open' ? undefined : next)}
+        {actions.items(d, { newest, anyway, beside: next === 'open' ? undefined : next })}
         <MenuSeparator />
         {/* The menu lets go of the focus a moment after the press. */}
         <MenuItem icon={<Search />} disabled={lines.length === 0} onSelect={() => requestAnimationFrame(search)}>
@@ -157,9 +162,28 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
         <Head d={d} steps={steps} main={main} facts={facts}>
           {problem && (
             <>
-              {problem.detail && <p className="mt-1 max-w-[680px] text-lead leading-relaxed break-words">{problem.detail}</p>}
+              {problem.detail && (
+                <p className="mt-1 max-w-[680px] text-lead leading-relaxed break-words">
+                  {problem.detail}
+                  {anyway && list.data?.some((x) => x.status === 'active') && ' Visitors still have the version before.'}
+                </p>
+              )}
               {problem.line && <p className="mt-1.5 max-w-[880px] font-mono text-caption leading-relaxed break-words">{problem.line}</p>}
-              <Mend ctx={ctx} d={d} fix={problem.fix} actions={actions} />
+              <Mend ctx={ctx} d={d} fix={problem.fix} anyway={anyway} keys={open} actions={actions} />
+            </>
+          )}
+          {variables.data && shown.length > 0 && (
+            <>
+              {shown.map((l) => (
+                <p key={l.name} className="mt-1 max-w-[680px] text-lead leading-relaxed break-words text-warning">
+                  {l.name === '.git' ? 'The source code can be read in /.git.' : `${l.name} can be read in ${l.path}.`}
+                </p>
+              ))}
+              {actions.canDeploy && shown.length <= 2 && shown.every((l) => l.name !== '.git') && (
+                <div className="mt-3">
+                  <Publish names={shown.map((l) => l.name)} actions={actions} />
+                </div>
+              )}
             </>
           )}
         </Head>
@@ -224,7 +248,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
   const problem = problemOf(d)
   const now = useNow(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)
-  const tone = problem ? 'danger' : word.tone
+  const tone = problem ? (problem.held ? 'warning' : 'danger') : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)
   // What is waited for, while it waits.
   const waits = word.busy ? waitsFor(d) : ''
@@ -296,8 +320,18 @@ function Facts({ d, who }: { d: Deployment; who: string }) {
     ))
 }
 
-/** The way to what mends it, then another try. */
-function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fix: Fix | undefined; actions: ReturnType<typeof useDeploymentActions> }) {
+type Actions = ReturnType<typeof useDeploymentActions>
+
+function Publish({ names, held, actions }: { names: string[]; held?: Deployment; actions: Actions }) {
+  return (
+    <Button loading={actions.pending.publish} onClick={() => actions.publish(names, held)}>
+      {names.length > 1 ? 'They’re' : 'It’s'} Meant to Be Public
+    </Button>
+  )
+}
+
+/** The way to what mends it, then another try. A key that may be public has one button; the rest is in the menu. */
+function Mend({ ctx, d, fix, anyway, keys, actions }: { ctx: ServiceContext; d: Deployment; fix: Fix | undefined; anyway: boolean; keys: string[]; actions: Actions }) {
   const navigate = useNavigate()
   const logs = () => void navigate({ to: '/projects/$projectId', params: { projectId: ctx.projectId }, search: (prev) => ({ ...prev, deployment: undefined, tab: 'logs' }) })
   return (
@@ -305,9 +339,10 @@ function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fi
       <FixButton ctx={ctx} d={d} fix={fix} actions={actions} />
       {/* What a running one printed is in the service's log, not in its deployment's. */}
       {d.status === 'crashed' && <Button onClick={logs}>View Logs</Button>}
-      {actions.canDeploy && (
-        <Button loading={actions.pending.again} onClick={() => actions.redeploy(d)}>
-          {d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
+      {actions.canDeploy && keys.length > 0 && <Publish names={keys} held={d} actions={actions} />}
+      {actions.canDeploy && keys.length === 0 && (
+        <Button loading={actions.pending.again} onClick={() => (anyway ? actions.anyway(d) : actions.redeploy(d))}>
+          {anyway || d.status === 'skipped' ? 'Deploy Anyway' : 'Redeploy'}
         </Button>
       )}
     </div>
@@ -316,7 +351,7 @@ function Mend({ ctx, d, fix, actions }: { ctx: ServiceContext; d: Deployment; fi
 
 // ---- how it got there ---------------------------------------------------------------------------
 
-const stepInk: Record<Step['state'], string> = { done: 'text-fg', now: 'text-warning', later: 'text-fg-subtle', failed: 'text-danger', stopped: 'text-fg-muted' }
+const stepInk: Record<Step['state'], string> = { done: 'text-fg', now: 'text-warning', later: 'text-fg-subtle', failed: 'text-danger', held: 'text-warning', stopped: 'text-fg-muted' }
 
 /** Its steps and how long each took. A press brings the step's first line up. */
 function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void }) {

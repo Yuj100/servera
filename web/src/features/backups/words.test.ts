@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Backup, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { counted, firstStep, headline, imported, inSentence, reach, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
+import { counted, firstStep, headline, imported, inSentence, reach, sinceThen, startOf, troubles, troubleTime, whyNot, type Protection } from './words'
 
 // Local times, so that the words are the same wherever this runs.
 const now = new Date(2026, 11, 22, 14, 20).getTime()
@@ -8,7 +8,7 @@ const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString()
 
 let n = 0
 const backup = (hours: number, over: Partial<Backup> = {}): Backup =>
-  ({ id: `b${n++}`, kind: 'logical', status: 'succeeded', statusDetail: '', trigger: 'schedule', sizeBytes: 1, createdAt: ago(hours), finishedAt: ago(hours - 0.01), offsiteStatus: 'none', offsiteAt: null, offsiteDetail: '', ...over }) as Backup
+  ({ id: `b${n++}`, kind: 'logical', status: 'succeeded', statusDetail: '', trigger: 'schedule', sizeBytes: 1, createdAt: ago(hours), finishedAt: ago(hours - 0.01), offsiteStatus: 'uploaded', offsiteAt: null, offsiteDetail: '', ...over }) as Backup
 const drill = (hours: number, status: RestoreDrill['status'], detail = ''): RestoreDrill =>
   ({ id: `d${n++}`, status, detail, startedAt: ago(hours), finishedAt: status === 'running' ? null : ago(hours) }) as RestoreDrill
 const recovery = (over: Partial<RecoveryInfo> = {}): RecoveryInfo => ({ pitr: false, offsite: true, ...over })
@@ -16,6 +16,7 @@ const recovery = (over: Partial<RecoveryInfo> = {}): RecoveryInfo => ({ pitr: fa
 // Without what keeps a day and its time on one line.
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
 const day = (hours: number) => plain(inSentence(ago(hours), now))
+const since = (hours: number) => plain(sinceThen(ago(hours), now))
 
 // A schedule whose last run was 5 hours ago.
 const daily = (() => {
@@ -31,14 +32,14 @@ describe('from when the data can be brought back', () => {
   const pitr = recovery({ pitr: true, earliest: new Date(2026, 11, 12, 14, 2, 11).toISOString() })
   it('gives the first moment, rounded to a minute that can really be reached', () => {
     const h = says({ list: [backup(5)], recovery: pitr, drills: [drill(48, 'succeeded')] })
-    expect(h).toMatchObject({ tone: 'success', title: 'Any second since 12 December, 14:03', facts: ['Test restore passed 2 days ago'] })
+    expect(h).toMatchObject({ tone: 'success', title: 'Can go back to any second since 12 December, 14:03', facts: ['Test restore passed 2 days ago'] })
     expect(startOf('2026-12-12T14:02:00.000Z')).toBe('2026-12-12T14:02:00.000Z')
   })
   it('ends where the copied log does when the database is stopped', () => {
     const list = [backup(5)]
     const binlog = { enabled: true, earliest: pitr.earliest!, latest: ago(3), shippedAt: ago(2) }
     const h = says({ list, recovery: { ...pitr, latest: ago(3), binlog }, running: false })
-    expect(h).toMatchObject({ tone: 'neutral', title: `Any second from 12 December, 14:03 to ${day(3)}` })
+    expect(h).toMatchObject({ tone: 'neutral', title: `Can go back to any second from 12 December, 14:03 to ${day(3)}` })
     // Postgres keeps its log with the data: without a copy elsewhere, only its backups are left.
     expect(reach({ list, recovery: { ...pitr, offsite: false }, running: false }).from).toBeUndefined()
     expect(reach({ list, recovery: { ...pitr, walShipping: { archiveBytes: null, lastError: '', lastShipped: 'x', lastShippedAt: ago(1), updatedAt: ago(1) } }, running: false }).to).toBe(ago(1))
@@ -81,6 +82,22 @@ describe('from when the data can be brought back', () => {
   })
 })
 
+describe('where the backups are', () => {
+  it('is said while it is not elsewhere', () => {
+    const none = [backup(5, { offsiteStatus: 'none' })]
+    expect(says({ list: none, recovery: recovery({ offsite: false }) }).facts).toContain('On this server only')
+    expect(says({ list: none }).facts).toContain('Not copied elsewhere yet')
+    expect(says({ list: [...none, backup(29)] }).facts.join()).not.toMatch(/elsewhere|only/)
+  })
+})
+
+describe('a moment of today', () => {
+  it('is told by its time alone', () => {
+    expect(says({ list: [backup(1)], recovery: recovery({ pitr: true, earliest: ago(2.5) }) }).title).toBe('Can go back to any second since 11:50')
+    expect(since(28)).toBe(`yesterday, ${plain(day(28)).split(', ')[1]}`)
+  })
+})
+
 describe('trouble', () => {
   it('leads, with its reason and what still holds', () => {
     const failed = backup(5, { status: 'failed', statusDetail: 'no space left on device' })
@@ -109,7 +126,7 @@ describe('trouble', () => {
   it('says since when the log of changes is not copied elsewhere, though every backup is there', () => {
     const wal = { archiveBytes: null, lastError: 'connect box:22: i/o timeout', lastShipped: 'x', lastShippedAt: ago(4), updatedAt: ago(0) }
     const h = says({ list: [backup(5, { offsiteStatus: 'uploaded', offsiteAt: ago(5) })], recovery: recovery({ walShipping: wal }) })
-    expect(h).toMatchObject({ title: 'Copies elsewhere are failing', aside: undefined, trouble: { id: 'log' }, facts: [`No changes have reached it since ${day(4)}.`] })
+    expect(h).toMatchObject({ title: 'Copies elsewhere are failing', aside: undefined, trouble: { id: 'log' }, facts: [`No changes have reached it since ${since(4)}.`] })
   })
   it('names a failed test and the one that passed', () => {
     expect(says({ list: [backup(5)], drills: [drill(3, 'failed'), drill(192, 'succeeded')] }).facts).toEqual(['One passed 8 days ago.'])
@@ -118,8 +135,8 @@ describe('trouble', () => {
   })
   it('says since when what goes on failing has failed', () => {
     const p = { list: [backup(5, { offsiteStatus: 'failed', offsiteDetail: 'refused' }), backup(29, { offsiteStatus: 'uploaded', offsiteAt: ago(28) })], drills: [drill(3, 'failed')], recovery: recovery({}) }
-    expect(troubles(p, now).map((t) => plain(troubleTime(t, now) ?? ''))).toEqual(['3 hr ago', `since ${day(28)}`])
-    expect(says({ ...p, drills: [] })).toMatchObject({ aside: undefined, facts: [`No backup has reached it since ${day(28)}.`] })
+    expect(troubles(p, now).map((t) => plain(troubleTime(t, now) ?? ''))).toEqual(['3 hr ago', `since ${since(28)}`])
+    expect(says({ ...p, drills: [] })).toMatchObject({ aside: undefined, facts: [`No backup has reached it since ${since(28)}.`] })
     expect(says({ ...p, drills: [], list: p.list.slice(0, 1) }).facts).toEqual(['No backup has reached it yet.'])
   })
   it('says what a failed restore left as it was', () => {
@@ -134,7 +151,7 @@ describe('trouble', () => {
     const h = says({ list: [backup(5), backup(29, { kind: 'base' })], recovery: recovery(pitr) })
     expect(h).toMatchObject({ tone: 'danger', title: 'The last restore ended early', trouble: { id: 'gap' }, facts: ['From the next full copy on, any second can be reached again.'] })
     expect(plain(h.trouble!.reason)).toBe('The new database goes only up to today, 06:54:50: a part of the log is missing.')
-    expect(says({ list: [backup(0.5, { kind: 'base', finishedAt: ago(0.5) }), backup(5)], recovery: recovery(pitr) }).facts).toEqual([`Any second since ${day(0.5)} can be reached.`])
+    expect(says({ list: [backup(0.5, { kind: 'base', finishedAt: ago(0.5) }), backup(5)], recovery: recovery(pitr) }).facts).toEqual([`Any second since ${since(0.5)} can be reached.`])
     expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, reached: undefined } }) }, now)[0].reason).toBe('The new database ends before the moment you chose: a part of the log is missing.')
   })
   it('keeps a failed restore for a day, and for an hour one that left all as it was', () => {
@@ -204,7 +221,7 @@ describe('a server that does not answer', () => {
   const away = (since: string | null) => ({ server: 'node2', since })
   const on = { list: [backup(3)], recovery: recovery({ pitr: true, earliest: ago(100) }) }
   it('is never green, and reaches up to when it was last heard', () => {
-    expect(says({ ...on, running: false, away: away(ago(1)) })).toMatchObject({ tone: 'neutral', title: `Any second from ${day(100)} to ${day(1)}`, facts: ['node2 does not answer', 'No test restore yet'] })
+    expect(says({ ...on, running: false, away: away(ago(1)) })).toMatchObject({ tone: 'neutral', title: `Can go back to any second from ${since(100)} to ${day(1)}`, facts: ['node2 does not answer', 'No test restore yet'] })
     // Who may not know when that was still sees the newest backup.
     expect(says({ ...on, running: false, away: away(null) })).toMatchObject({ tone: 'neutral', title: 'Backed up 3 hr ago', facts: ['node2 does not answer', 'No test restore yet'] })
   })

@@ -1,7 +1,7 @@
 // Every place and setting by its name, and by what else people call it. A name is written as it stands
 // where it leads; the test holds the panes against the ones there are (lib/places.ts).
 import { settingLabel } from '@/lib/changes'
-import type { ProjectPane, ServiceTab, SettingsPane } from '@/lib/places'
+import type { ProjectGroup, ProjectPane, ServiceTab, SettingsPane } from '@/lib/places'
 import type { Role } from '@/lib/types'
 
 /** Something found by its name or by one of the other words for it. */
@@ -111,22 +111,20 @@ export const PROJECT_PLACES = {
   settings: e('Settings', 'project preferences configuration'),
 }
 
-/** What is set in a project's panes. The first one of a pane is the pane itself, but for General. */
-export const PROJECT: Record<ProjectPane, Entry[]> = {
+/** What is set in a project's panes, and in which group of its pane. */
+export const PROJECT: Record<ProjectPane, Array<Entry & { at?: ProjectGroup }>> = {
   general: [
     e('Project name', 'rename project', { is: 'name', needs: 'admin' }),
     e('Project picture', 'logo icon image', { needs: 'admin' }),
     e('Move to workspace', 'transfer project', { needs: 'admin' }),
+    { ...e('Environments', 'staging production rename delete environment'), at: 'environments' },
+    { ...e('Pull request previews', 'pr preview environments branches'), at: 'environments' },
+    { ...e('Build logs on GitHub', 'checks pull request public details'), at: 'environments' },
+    { ...e('Tokens', 'project access api ci'), at: 'tokens' },
+    { ...e('Webhooks', 'events callback http slack discord notify'), at: 'webhooks' },
     e('Delete Project…', 'remove project danger', { is: 'delete', needs: 'admin' }),
   ],
   variables: [e('Shared Variables', 'env environment variables secrets config')],
-  environments: [
-    e('Environments', 'staging production rename delete environment'),
-    e('Pull request previews', 'pr preview environments branches'),
-    e('Build logs on GitHub', 'checks pull request public details'),
-  ],
-  access: [e('Tokens', 'project access api ci')],
-  webhooks: [e('Webhooks', 'events callback http slack discord notify')],
 }
 
 // ---- a service ------------------------------------------------------------------------------------
@@ -199,6 +197,7 @@ export const SERVICE: ServiceSetting[] = [
   set('deploy.startCommand', 'run cmd entrypoint', (k) => started(k) || database(k)),
   set('deploy.preDeployCommand', 'migrate migrations release before deploy', started),
   s('deploy', 'Health check', 'healthcheck ready liveness probe zero downtime timeout path', (k) => app(k) && !k.cron, 'deploy.healthcheckPath'),
+  set('deploy.pageCheck', 'first visitor smoke test held back broken page leaked secret key', (k) => started(k) && !k.cron),
   set('deploy.cronSchedule', 'cron job periodic timer every hour', app),
   set('deploy.restartPolicy', 'crash always on failure retries', (k) => (app(k) || database(k)) && lasting(k)),
   set('deploy.workingDir', 'workdir cwd', started),

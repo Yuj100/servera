@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, Copy, Square, Undo2 } from 'lucide-react'
+import { Ban, Copy, FastForward, Square, Undo2 } from 'lucide-react'
 import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { copyText } from '@/lib/clipboard'
-import { keys, useCancelDeployment, useDeploy, useRedeploy } from '@/lib/queries'
+import { keys, useCancelDeployment, useDeploy, useRedeploy, useSetPublicVariables } from '@/lib/queries'
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useCanDeploy } from '@/lib/workspace'
@@ -23,6 +24,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
   const deploy = useDeploy(ctx.projectId, envId)
   const redeploy = useRedeploy(ctx.projectId, envId)
   const cancel = useCancelDeployment(ctx.projectId, envId)
+  const setPublic = useSetPublicVariables(service.id)
   const canDeploy = useCanDeploy(ctx.projectId)
   const [stopping, setStopping] = useState<Deployment | null>(null)
 
@@ -38,6 +40,18 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
     redeploy: (d: Deployment) => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: began }),
     /** Its code and its settings, as they were. */
     putBack: (d: Deployment) => redeploy.mutate({ id: d.id, rollback: true, serviceId: service.id }, { onSuccess: began }),
+    /** One that was held back, as it is and without another look (ADR 0105): nothing is built. */
+    anyway: (d: Deployment) => redeploy.mutate({ id: d.id, unchecked: true, serviceId: service.id }, { onSuccess: began }),
+    /** Says once and for good that everybody may read a key; what was held back for it goes live. */
+    publish: (names: string[], held?: Deployment) => {
+      setPublic.mutateAsync({ names, isPublic: true }).then(
+        () => {
+          toast(`${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} meant to be public`, { duration: 10_000, action: { label: 'Put Back', onClick: () => setPublic.mutate({ names, isPublic: false }) } })
+          if (held) run.anyway(held)
+        },
+        () => {}, // said in a message of its own
+      )
+    },
     cancel: (d: Deployment) => cancel.mutate({ id: d.id, serviceId: service.id }),
   }
 
@@ -46,9 +60,10 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
 
   /**
    * `newest` says whether it is the one to deploy the latest from: the live one, or the newest when none
-   * is. `beside` is what already stands as a button next to the menu.
+   * is; `anyway`, whether it was held back and can still go live as it is. `beside` is what already
+   * stands as a button next to the menu.
    */
-  const items = (d: Deployment, newest: boolean, beside?: 'redeploy' | 'putBack' | 'cancel'): ReactNode => {
+  const items = (d: Deployment, { newest, anyway, beside }: { newest: boolean; anyway: boolean; beside?: 'redeploy' | 'putBack' | 'cancel' | 'anyway' | 'publish' }): ReactNode => {
     const busy = isInProgress(d.status)
     const live = d.status === 'active' || d.status === 'crashed'
     const past = !live && !busy && wasLive(d) && !wasStopped(d)
@@ -59,6 +74,11 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
         {canDeploy && busy && beside !== 'cancel' && (
           <MenuItem icon={<Ban />} onSelect={() => run.cancel(d)}>
             Cancel
+          </MenuItem>
+        )}
+        {canDeploy && anyway && beside !== 'anyway' && (
+          <MenuItem icon={<FastForward />} onSelect={() => run.anyway(d)}>
+            Deploy Anyway
           </MenuItem>
         )}
         {canDeploy && past && beside !== 'putBack' && (
@@ -104,7 +124,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
     canDeploy,
     latestLabel: latest,
     againLabel: again,
-    pending: { latest: deploy.isPending, again: redeploy.isPending, cancel: cancel.isPending },
+    pending: { latest: deploy.isPending, again: redeploy.isPending, cancel: cancel.isPending, publish: setPublic.isPending },
     dialogs: (
       <ConfirmDialog
         open={!!stopping}

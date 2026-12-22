@@ -126,11 +126,13 @@ Every deployment reports a commit status, `servera/<service> (pr-42)`, on the pu
 commit; a preview's **Details** link opens the service's preview domain.
 
 With the GitHub App's **Pull requests: write** permission, Servera also keeps one comment on the
-pull request listing each service with its link and status, updated as they deploy. Apps created
-before previews ask for **Pull requests: read** only: add the permission on GitHub (the app's
-settings → Permissions & events → Pull requests: Read and write) and accept it on the
-installation. Without it, the commit statuses carry the links. The comment and the statuses need an
-installation GitHub can reach (`https://`), since their links must open.
+pull request listing each service with its link and status, updated as they deploy, and says when a
+page is broken that worked in the version before, or that a preview was held back because everybody
+could read a secret in it ([the first visitor](first-visitor.md#previews)). Apps created before
+previews ask for **Pull requests: read** only: add the permission on GitHub (the app's settings →
+Permissions & events → Pull requests: Read and write) and accept it on the installation. Without it,
+the commit statuses carry the links. The comment and the statuses need an installation GitHub can
+reach (`https://`), since their links must open.
 
 On GitLab the comment is a note on the merge request, on Gitea and Forgejo a comment on the pull
 request, written with the connection's token. It is written when the installation is reachable

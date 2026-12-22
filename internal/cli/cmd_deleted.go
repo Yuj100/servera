@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -72,12 +73,46 @@ func putBackHint(ctx context.Context, cl *Client, id, name string) string {
 		if d.ID != id {
 			continue
 		}
-		if strings.ContainsAny(name, " '\"$`\\") {
-			name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
-		}
-		return fmt.Sprintf("\nIt is kept until %s. Put it back with: servera put-back %s", d.KeptUntil.Local().Format("2 Jan 15:04"), name)
+		return fmt.Sprintf("\nIt is kept until %s. Put it back with: servera put-back %s", d.KeptUntil.Local().Format("2 Jan 15:04"), quoted(name))
 	}
 	return ""
+}
+
+// skipBackup is the flag of the commands that delete: the way past a final backup that failed.
+func skipBackup(c *cobra.Command, skip *bool) {
+	c.Flags().BoolVar(skip, "skip-final-backup", false, "Delete even when a database cannot be backed up first: only what is kept with the deletion is left of its data")
+}
+
+// deleteNamed deletes what is at path. How to go on when a database's final backup failed is said by
+// skipHow: a flag here, a field for an agent.
+func deleteNamed(ctx context.Context, cl *Client, path, name string, skip bool, skipHow string) error {
+	body := map[string]any{"confirmName": name}
+	if skip {
+		body["skipFinalBackup"] = true
+	}
+	err := cl.Do(ctx, http.MethodDelete, path, body, nil)
+	var api *APIError
+	if errors.As(err, &api) && api.Code == "final_backup_failed" {
+		return fmt.Errorf("%w\nTo delete it without that backup: %s", err, skipHow)
+	}
+	return err
+}
+
+// deletedAnswer tells an agent what became of what it deleted: until when it can be put back, or that it
+// cannot.
+func deletedAnswer(ctx context.Context, cl *Client, id, name string) map[string]any {
+	out := map[string]any{"deleted": name}
+	items, err := listDeleted(ctx, cl)
+	if err != nil {
+		return out
+	}
+	out["canBePutBack"] = false
+	for _, d := range items {
+		if d.ID == id {
+			out["canBePutBack"], out["keptUntil"], out["putBackWith"] = true, d.KeptUntil, "put-back-deleted"
+		}
+	}
+	return out
 }
 
 func putBack(ctx context.Context, cl *Client, d deletedItem) (restoredItem, error) {

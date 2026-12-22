@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { LogoPicker } from '@/components/LogoPicker'
 import { NameRow } from '@/components/NameRow'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
@@ -13,8 +14,8 @@ import { useWorkspace } from '@/lib/workspace'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { MoveProjectDialog } from './MoveProjectDialog'
 
-/** What a project is called and looks like, where it is, and its end. */
-export function GeneralSection({ project }: { project: Project }) {
+/** What a project is called and looks like, where it is, what it has (`children`), and its end. */
+export function GeneralSection({ project, children }: { project: Project; children: ReactNode }) {
   const qc = useQueryClient()
   const { workspaces } = useWorkspace()
   const here = workspaces.find((w) => w.id === project.workspaceId)
@@ -47,6 +48,7 @@ export function GeneralSection({ project }: { project: Project }) {
         )}
         {elsewhere.length > 0 && <Row title="Workspace" value={here?.name} onPress={moving.show} />}
       </Group>
+      {children}
       {/* Whole or not at all: nothing in it moves when the count arrives. */}
       {!deleted.isPending && (here?.role === 'owner' || gone > 0 || recent.open) && (
         <Group>

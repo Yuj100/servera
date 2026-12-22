@@ -5,6 +5,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -111,7 +112,9 @@ type Client struct {
 }
 
 type APIError struct {
-	Status  int
+	Status int
+	// Code names the error where a client tells it apart (final_backup_failed).
+	Code    string
 	Message string
 }
 
@@ -230,6 +233,7 @@ func readJSON(resp *http.Response, out any) error {
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
@@ -238,7 +242,7 @@ func readJSON(resp *http.Response, out any) error {
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error += " (run `servera login`)"
 		}
-		return &APIError{Status: resp.StatusCode, Message: e.Error}
+		return &APIError{Status: resp.StatusCode, Code: e.Code, Message: e.Error}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)
@@ -352,6 +356,9 @@ type Deployment struct {
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
 	} `json:"source"`
+	// Check is what its first visit saw (ADR 0105); nil from an older Servera, and where there was
+	// nothing to compare.
+	Check *DeploymentCheck `json:"check,omitempty"`
 }
 
 type Domain struct {
@@ -407,6 +414,7 @@ type CanvasService struct {
 		Is         string `json:"is"`
 		Doing      string `json:"doing"`
 		LastFailed bool   `json:"lastFailed"`
+		LastHeld   bool   `json:"lastHeld"` // beside lastFailed: held back, not failed (ADR 0105)
 	} `json:"state"`
 	Domains  []Domain `json:"domains"`
 	CPU      float64  `json:"cpuPercent"`
@@ -498,12 +506,26 @@ func (c *Client) ResolveProject(ctx context.Context, ref string) (Project, error
 	if err != nil {
 		return Project{}, err
 	}
+	var named []Project
 	for _, p := range ps {
-		if p.ID == ref || strings.EqualFold(p.Name, ref) {
+		if p.ID == ref {
 			return p, nil
 		}
+		if strings.EqualFold(p.Name, ref) {
+			named = append(named, p)
+		}
 	}
-	return Project{}, fmt.Errorf("project %q not found", ref)
+	switch len(named) {
+	case 0:
+		return Project{}, fmt.Errorf("project %q not found", ref)
+	case 1:
+		return named[0], nil
+	}
+	ids := make([]string, len(named))
+	for i, p := range named {
+		ids[i] = p.ID
+	}
+	return Project{}, fmt.Errorf("%d projects are called %s; pass the ID of the one you mean: %s", len(named), named[0].Name, strings.Join(ids, ", "))
 }
 
 // ResolveEnvironment finds an environment by id or name; empty ref means production (or the first).
@@ -531,16 +553,45 @@ func (c *Client) ResolveEnvironment(ctx context.Context, projectID, ref string) 
 	return Environment{}, fmt.Errorf("environment %q not found", ref)
 }
 
+// pickService finds a service by id, name or slug; nil when none is called so. When several answer to it
+// the wrong one could be stopped or deleted, so it is taken only when one of them has both the name and
+// the slug.
+func pickService(svcs []CanvasService, ref string) (*CanvasService, error) {
+	var match []*CanvasService
+	for i := range svcs {
+		s := &svcs[i]
+		name, slug := strings.EqualFold(s.Service.Name, ref), strings.EqualFold(s.Service.Slug, ref)
+		if s.Service.ID == ref || name && slug {
+			return s, nil
+		}
+		if name || slug {
+			match = append(match, s)
+		}
+	}
+	switch len(match) {
+	case 0:
+		return nil, nil
+	case 1:
+		return match[0], nil
+	}
+	said := make([]string, len(match))
+	for i, s := range match {
+		said[i] = fmt.Sprintf("%s (called %s)", s.Service.ID, s.Service.Name)
+		if !strings.EqualFold(s.Service.Slug, ref) {
+			said[i] = fmt.Sprintf("%s (called %s)", s.Service.Slug, s.Service.Name)
+		}
+	}
+	return nil, fmt.Errorf("%d services answer to %s; name the one you mean: %s", len(match), ref, strings.Join(said, ", "))
+}
+
 // ResolveService finds a service by id, name or slug in a project environment.
 func (c *Client) ResolveService(ctx context.Context, projectID, envID, ref string) (CanvasService, error) {
 	svcs, err := c.Canvas(ctx, projectID, envID)
 	if err != nil {
 		return CanvasService{}, err
 	}
-	for _, s := range svcs {
-		if s.Service.ID == ref || strings.EqualFold(s.Service.Name, ref) || strings.EqualFold(s.Service.Slug, ref) {
-			return s, nil
-		}
+	if s, err := pickService(svcs, ref); s != nil || err != nil {
+		return *cmp.Or(s, &CanvasService{}), err
 	}
 	names := make([]string, 0, len(svcs))
 	for _, s := range svcs {

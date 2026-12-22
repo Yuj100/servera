@@ -19,7 +19,7 @@ the agent's name is its own word.
 
 The agent waits, and goes on by itself after your yes. **Allow Once** is for this one call: the same call
 again, or with one character changed, is a new question. So is a call whose question is no longer true:
-somebody changed the same settings in the meantime, or the backup to delete is now the last one.
+somebody changed the same settings in the meantime.
 
 **Take Back** on the same page undoes a yes, until the call has come or the hour is over. What the agent has
 open in the database is closed within seconds.
@@ -33,19 +33,19 @@ An answer needs the role the action needs, and a person: the dashboard or a pair
 
 | | |
 |---|---|
-| **Deleting** | a database, a backup, a volume, a bucket, an environment, a project, a workspace |
+| **Deleting** | a database, a volume, a bucket, an environment, a project, a workspace |
 | **Writing over data** | restoring a backup, importing, rebuilding a database, copying from Railway again. Not into an empty database |
 | **Inside a database** | a shell in its container (`servera ssh`, `servera connect`, `exec-command`) and SQL that writes. This yes is **Allow for an Hour**: it covers that database and that token, and what a session started ends with it |
 | **Around a database** | its image, its start command, and [variables that make it run other code](variables.md#shared-variables-and-databases); also when these are copied from another environment |
-| **Opening** | a database to the internet; what only your team could open |
+| **Opening** | a database to the internet; what only your team could open; a version that was [held back](first-visitor.md) because it shows a secret |
 | **Backups** | keeping fewer of them, or making them less often |
 | **Letting others in** | an invitation, a higher role, moving a project to another workspace, running a pull request from a fork |
 
 Pull-request previews are copies: there, only opening something waits.
 
 Deploys, variables, domains, logs, new databases, reading a database and deleting an app without data do
-not wait. A deleted app can be [put back](deleted.md). Emptying Recently Deleted is not possible with a
-token at all.
+not wait. A deleted app can be [put back](deleted.md). What nothing puts back, a token cannot do at all:
+deleting a backup, and emptying Recently Deleted.
 
 ## Which tokens ask
 

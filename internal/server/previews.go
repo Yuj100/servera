@@ -619,8 +619,12 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 	svcs, _ := s.store.ListServices(ctx, p.ID)
 	latest, _ := s.store.LatestDeployments(ctx, envID)
 	status := map[uuid.UUID]DeploymentStatus{}
+	broken := map[uuid.UUID]string{} // what the first visit found wrong (ADR 0105)
 	for _, d := range latest {
 		status[d.ServiceID] = d.Status
+		if d.Check != nil && (d.Check.Result == checkBroken || d.Check.Result == checkHeld) {
+			broken[d.ServiceID] = strings.TrimPrefix(d.Check.publicDetail(), notSwitched)
+		}
 	}
 	var b strings.Builder
 	sha := row.HeadSHA
@@ -652,6 +656,11 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", sv.Name, link, word)
 	}
+	for _, sv := range svcs {
+		if what := broken[sv.ID]; what != "" {
+			fmt.Fprintf(&b, "\n**%s**: %s.\n", sv.Name, markdownText(what))
+		}
+	}
 	if r, err := s.store.seedRun(ctx, envID); err == nil && len(r.Databases) > 0 {
 		baseName := "the base environment"
 		if ps, err := s.store.previewSettings(ctx, p.ID); err == nil {
@@ -667,6 +676,11 @@ func (s *Server) previewCommentBody(ctx context.Context, p Project, row *Preview
 	fmt.Fprintf(&b, "\n[Open in Servera](%s/projects/%s?env=%s) · The preview's databases start empty unless the project starts them from a backup, and it is deleted when the %s is closed.\n",
 		s.publicURL(), p.ID, envID, change)
 	return b.String()
+}
+
+// markdownText is text that stays what it is in a comment: a path is whatever a visitor asked for.
+func markdownText(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", "&lt;", "|", `\|`, "@", "&#64;").Replace(s)
 }
 
 // updatePreviewComment keeps one comment on the change request current. On GitHub it needs the

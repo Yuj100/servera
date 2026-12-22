@@ -189,42 +189,6 @@ func askDeleteVolume(s *Server, r *http.Request) (*question, error) {
 	}), nil
 }
 
-// askDeleteBackup: a backup is gone at once, here and elsewhere, and nothing puts it back.
-func askDeleteBackup(s *Server, r *http.Request) (*question, error) {
-	ctx := r.Context()
-	b, sv, err := s.backupFromURL(r, routeAccess(r))
-	if err != nil {
-		return nil, err
-	}
-	if b.Status != "succeeded" {
-		return nil, nil // there is nothing in it
-	}
-	env, err := s.store.GetEnvironment(ctx, b.EnvironmentID)
-	if err != nil {
-		return nil, err
-	}
-	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
-		return nil, err
-	}
-	where, err := s.place(ctx, sv.ProjectID, &env)
-	if err != nil {
-		return nil, err
-	}
-	others, err := s.otherBackups(ctx, b)
-	if err != nil {
-		return nil, err
-	}
-	q := inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "delete a backup of "+sv.Name+" in "+where, func(ctx context.Context) []string {
-		return []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name),
-			"It is from " + words.Ago(b.CreatedAt, time.Now()) + ", " + words.Bytes(float64(b.SizeBytes)), otherBackupsLine(others), "It cannot be put back"}
-	})
-	// Several of these at once each count the others as kept: a yes is for what was kept when it was given.
-	for _, o := range others {
-		q.seen = append(q.seen, o.ID)
-	}
-	return q, nil
-}
-
 func askDeleteEnvironment(s *Server, r *http.Request) (*question, error) {
 	ctx := r.Context()
 	p, err := s.projectFromURL(r, routeAccess(r))
@@ -997,8 +961,14 @@ func (s *Server) loaderVariables(ctx context.Context, sv Service, env Environmen
 func askRedeploy(s *Server, r *http.Request) (*question, error) {
 	ctx := r.Context()
 	old, sv, err := s.deploymentFromURL(r, routeAccess(r))
-	if err != nil || sv.Kind != "database" {
+	if err != nil {
 		return nil, err
+	}
+	if r.URL.Query().Get("unchecked") == "true" && old.Check != nil {
+		return s.showsSecrets(ctx, sv, old)
+	}
+	if sv.Kind != "database" {
+		return nil, nil
 	}
 	inst, err := s.store.GetInstance(ctx, old.ServiceID, old.EnvironmentID)
 	if err != nil {
@@ -1015,6 +985,55 @@ func askRedeploy(s *Server, r *http.Request) (*question, error) {
 		next.Backup.PITR = old.Config.Backup.PITR
 	}
 	return s.changesDatabase(ctx, sv, env, inst.Config, next)
+}
+
+// showsSecrets asks before a version goes live that was held back because everybody could read a secret
+// in it (ADR 0105). One that was only broken loses and opens nothing: visitors see it, and it goes back.
+func (s *Server) showsSecrets(ctx context.Context, sv Service, d Deployment) (*question, error) {
+	leaks := d.Check.newLeaks()
+	if len(leaks) == 0 {
+		return nil, nil
+	}
+	env, err := s.store.GetEnvironment(ctx, d.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	where, err := s.place(ctx, sv.ProjectID, &env)
+	if err != nil {
+		return nil, err
+	}
+	facts := make([]string, len(leaks))
+	for i, l := range leaks {
+		facts[i] = "Everyone could read " + l.Name + " at " + shortPath(l.Path)
+	}
+	return inProject(sv.ProjectID, &env.ID, &sv.ID, "member", "put a version of "+sv.Name+" online in "+where+" that shows a secret", func(context.Context) []string { return facts }), nil
+}
+
+// askPublicVariable: after it, no version is held back for showing this variable to everybody.
+func askPublicVariable(s *Server, r *http.Request) (*question, error) {
+	ctx := r.Context()
+	sv, _, err := s.serviceCtx(r, routeAccess(r), false)
+	if err != nil {
+		return nil, err
+	}
+	var in publicVariableRequest
+	if err := decode(r, &in); err != nil {
+		return nil, err
+	}
+	if in.Public != nil && !*in.Public {
+		return nil, nil
+	}
+	names, err := s.store.PublicVariables(ctx, sv.ID)
+	if err != nil || slices.Contains(names, in.Name) {
+		return nil, err
+	}
+	where, err := s.place(ctx, sv.ProjectID, nil)
+	if err != nil {
+		return nil, err
+	}
+	return inProject(sv.ProjectID, nil, &sv.ID, routeAccess(r), "let everyone read "+short(in.Name)+" of "+sv.Name+" in "+where, func(context.Context) []string {
+		return []string{"No version is held back any more for showing it"}
+	}), nil
 }
 
 func askVariables(s *Server, r *http.Request) (*question, error) {

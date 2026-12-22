@@ -37,7 +37,7 @@ func TestBinlogsFollowElsewhere(t *testing.T) {
 	}
 	round := func(refused string) []string {
 		var asked []string
-		f.s.copyBinlogs(ctx, svc, env, func(node uuid.UUID, location, key string) error {
+		f.s.copyBinlogs(ctx, svc, env, "s3://s3.example.com/one/", func(node uuid.UUID, location, key string) error {
 			if node == away.ID {
 				return ErrNodeOffline
 			}
@@ -97,7 +97,7 @@ func TestOwnBackupFollowsElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	round := func(answer error) (asked string) {
-		f.s.copyOwnBackup(ctx, func(location, key string) error {
+		f.s.copyOwnBackup(ctx, "", func(location, key string) error {
 			if key != location+".age" {
 				t.Errorf("%s goes to %s", location, key)
 			}

@@ -233,7 +233,7 @@ backup() { # makes one; its id in $BACKUP
   BACKUP=$(psql_cp "select id from backups where service_id='$DB' and status='succeeded' order by created_at desc limit 1")
   [ -n "$BACKUP" ] || fail "no backup of the database"
 }
-backup; FIRST=$BACKUP; backup
+backup
 "$CLI" bucket create files >/dev/null
 
 step "2. Losing the database, by every door"
@@ -268,8 +268,7 @@ later
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"delete from orders","write":true}'
 held "change the data of $S" POST "/services/$DB/database/query?environment=$ENV" '{"query":"select dblink_exec($$x$$,$$drop table orders$$)"}'
 held "delete $S" DELETE "/services/$DB" "{\"confirmName\":\"$S\",\"skipFinalBackup\":true}"
-held "delete a backup of $S" DELETE "/backups/$BACKUP"
-expect "with what is left" "$(json '"Another is kept" in str(d["approval"]["facts"])' <"$WORK/out")" True
+expect "a backup is a person's to delete" "$(agent DELETE "/backups/$BACKUP")" 403
 held "copy another database over $S" POST "/services/$DB/import-data?environment=$ENV" '{"sourceUrl":"postgres://a:b@old.example.com/db"}'
 held "change what runs on the data of $S" PATCH "/services/$DB/variables?environment=$ENV" '{"set":{"LD_PRELOAD":"/tmp/x.so"}}'
 CFG=$(api GET "/services/$DB/config?environment=$ENV")
@@ -320,12 +319,6 @@ expect "and deletes once" "$(psql_cp "select count(*) from audit_log where actio
 expect "a used yes cannot be taken back" "$(code "$JAR" POST "/approvals/$Q1/refuse")" 409
 expect "it can be put back" "$(agent POST "/deleted/$CACHE/restore")" 200
 wait_active "$CACHE"
-psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
-agent DELETE "/backups/$FIRST" >/dev/null; Q2=$(json 'd["approval"]["id"]' <"$WORK/out")
-agent DELETE "/backups/$BACKUP" >/dev/null; Q3=$(json 'd["approval"]["id"]' <"$WORK/out")
-api POST "/approvals/$Q2/allow" >/dev/null; api POST "/approvals/$Q3/allow" >/dev/null
-expect "one of two backups goes" "$(agent DELETE "/backups/$FIRST" | cut -c1)" 2
-expect "the yes for the other was given while there were two" "$(agent DELETE "/backups/$BACKUP") $(json '"It is the only one" in d["approval"]["facts"]' <"$WORK/out")" "409 True"
 psql_cp "update approvals set state='expired' where state='waiting'" >/dev/null
 expect "the same call again asks again" "$(agent DELETE "/services/$CACHE" "$DEL")" 409; Q2=$(json 'd["approval"]["id"]' <"$WORK/out")
 psql_cp "update approvals set expires_at=now()-interval '1 second' where id='$Q2'" >/dev/null

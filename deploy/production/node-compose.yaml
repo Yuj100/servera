@@ -39,7 +39,7 @@ services:
     <<: [*restart, *logging]
     # Servera's edge image (ADR 0063): Caddy with the rate limit module. Versioned on its own, so an
     # upgrade replaces the edge only when the edge changed.
-    image: ${SERVERA_EDGE_IMAGE:-ghcr.io/servera-build/servera-edge:2.11.9-3}
+    image: ${SERVERA_EDGE_IMAGE:-ghcr.io/servera-build/servera-edge:2.11.9-4}
     container_name: servera-edge
     command: ["caddy", "run", "--config", "/etc/servera/caddy.json", "--resume"]
     # Caddy stops by refusing new connections and waiting, without end, for open ones (WebSockets,

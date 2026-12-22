@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { ActionRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
 import { MenuItem } from '@/components/ui/Menu'
 import { api, errorMessage } from '@/lib/api'
@@ -45,7 +44,7 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
   const builds = previews.data && github.data && tellsGitHub(previews.data, github.data)
   return (
     <Groups>
-      <Group>
+      <Group title="Environments">
         {shown.map((e) => (
           <div key={e.id} style={{ viewTransitionName: `env-${e.id}` }} className={cn(fresh === e.id && 'animate-row-fresh')}>
             <Row
@@ -54,25 +53,20 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
               to={{ to: '/projects/$projectId', params: { projectId: project.id }, search: { env: e.id } }}
               menuLabel={`More for ${e.name}`}
               menu={
-                admin &&
-                !last(e) && (
+                admin && (
                   <>
                     <MenuItem icon={<RenameIcon />} onSelect={() => renaming.show(e)}>
                       Rename…
                     </MenuItem>
-                    <MenuItem danger icon={<Trash2 />} onSelect={() => deleting.show(e)}>
-                      Delete…
-                    </MenuItem>
+                    {!last(e) && (
+                      <MenuItem danger icon={<Trash2 />} onSelect={() => deleting.show(e)}>
+                        Delete…
+                      </MenuItem>
+                    )}
                   </>
                 )
               }
-            >
-              {admin && last(e) && (
-                <IconButton label="Rename" size="sm" className="-mr-2" onClick={() => renaming.show(e)}>
-                  <RenameIcon className="size-4" />
-                </IconButton>
-              )}
-            </Row>
+            />
           </div>
         ))}
         <ShowMore left={rows.length - shown.length} onPress={() => setAll(true)} />

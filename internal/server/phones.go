@@ -35,17 +35,17 @@ var pushInfo = []byte("servera push v1")
 // platformEventCatalog describes the installation's own events, which reach only its
 // administrators' phones.
 var platformEventCatalog = []EventInfo{
-	{EventNodeOffline, "Servers", "Offline", "critical", "A server's agent has not been connected for two minutes"},
-	{EventNodeOnline, "Servers", "Back online", "info", "A server that was offline is connected again"},
-	{EventNodeDiskLow, "Servers", "Disk low", "warning", "A server has less than 10% of its disk free"},
-	{EventNodeDiskOK, "Servers", "Disk OK", "info", "A server has room on its disk again"},
-	{EventNodeMemoryHigh, "Servers", "Memory high", "warning", "A server has used more than 95% of its memory for minutes"},
-	{EventNodeMemoryOK, "Servers", "Memory OK", "info", "A server's memory use is normal again"},
-	{EventNodeRAIDDegraded, "Servers", "RAID degraded", "critical", "A disk of a server's RAID array failed"},
-	{EventNodeRAIDOK, "Servers", "RAID OK", "info", "A server's RAID array is whole again"},
+	{EventNodeOffline, "Servers", "Does not answer", "critical", "Nothing was heard from a server for two minutes"},
+	{EventNodeOnline, "Servers", "Answers again", "info", "A server that did not answer is back"},
+	{EventNodeDiskLow, "Servers", "Disk almost full", "warning", "A server has less than 10% of its disk free"},
+	{EventNodeDiskOK, "Servers", "Disk has room again", "info", "More than 15% of the disk is free"},
+	{EventNodeMemoryHigh, "Servers", "Short of memory", "warning", "A server has used more than 95% of its memory for minutes"},
+	{EventNodeMemoryOK, "Servers", "Memory back to normal", "info", "Less than 90% of the memory is used"},
+	{EventNodeRAIDDegraded, "Servers", "Mirrored disk missing", "critical", "A disk that keeps a second copy of the data failed"},
+	{EventNodeRAIDOK, "Servers", "Mirrored disks complete", "info", "Every copy of the data is there again"},
 	{EventNodeDiskFailing, "Servers", "Disk failing", "critical", "A server's disk reports that it is failing"},
 	{EventNodeDiskHealthy, "Servers", "Disk healthy", "info", "A server's disk reports healthy again"},
-	{EventControlPlaneBkp, "Servers", "Control plane backup failed", "critical", "The backup of Servera's own database failed"},
+	{EventControlPlaneBkp, "Servers", "Servera's own backup failed", "critical", "The daily copy of its projects and settings was not made"},
 }
 
 func phoneCatalog() []EventInfo { return append(slices.Clone(eventCatalog), platformEventCatalog...) }

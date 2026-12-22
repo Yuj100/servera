@@ -75,16 +75,10 @@ const (
 	serverGone   = "it is for a database whose server is gone; what is on that server stays there"
 )
 
-func (rt route) status() int {
-	if rt.Status == 0 {
-		return http.StatusOK
-	}
-	return rt.Status
-}
-
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
-	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes)
+	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
+	publicVariableRoutes)
 
 var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/openapi.json", Access: accessPublic,
@@ -136,7 +130,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/deployments/{deploymentID}", Access: accessViewer,
 		Request: deploymentParams{}, Response: deploymentDetail{}, Handler: (*Server).getDeployment},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/redeploy", Access: accessMember, Ask: askRedeploy,
-		Request: redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
+		Description: "Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way.",
+		Request:     redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/cancel", Access: accessMember, NoAsk: changesBack,
 		Description: "Stops a deployment on its way, or takes a running one offline. 409 when it is neither.",
 		Request:     deploymentParams{}, Status: http.StatusNoContent, Handler: (*Server).cancelDeployment},
@@ -176,8 +171,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/backups", Access: accessViewer,
 		Request: serviceEnvParams{}, Response: []Backup{}, Handler: (*Server).listBackups},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/backups", Access: accessMember, NoAsk: onlyAdds,
-		Description: "Starts a background backup, or returns the completed backup with wait=true.",
-		Request:     serviceWaitParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
+		Description: "Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed.",
+		Request:     createBackupParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
 		AlternateStatus: http.StatusCreated, AlternateResponse: Backup{}, Handler: (*Server).createBackup},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/import-data", Access: accessAdmin, Ask: askImportData,
 		Description: "Replaces the database with a copy from a connection URL after taking a safety backup.",
@@ -256,7 +251,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/database/rows", Access: accessMember,
 		Request: dbRowsRequest{}, Response: RowsPage{}, Handler: (*Server).dbRows},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/rows", Access: accessAdmin, Ask: askDatabaseWrite,
-		Request: dbApplyRowsRequest{}, Response: dbApplyRowsResponse{}, Handler: (*Server).dbApplyRows},
+		Description: "All of the changes are saved, or none.",
+		Request:     dbApplyRowsRequest{}, Response: dbApplyRowsResponse{}, AlternateStatus: http.StatusConflict, AlternateResponse: rowsChanged{}, Handler: (*Server).dbApplyRows},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/database/query", Access: accessMember, Ask: askDatabaseQuery,
 		Description: "The result shape depends on the database engine. Enabling writes needs the project's admin.",
 		Request:     dbQueryRequest{}, Response: dbQueryResponse{}, Handler: (*Server).dbQuery},

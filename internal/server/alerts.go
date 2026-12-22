@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -451,14 +452,21 @@ func (s *Server) heard(ctx context.Context, ev *Event) (bool, error) {
 	return slices.ContainsFunc(phones, func(p phoneSubscription) bool { return s.phoneWants(ctx, p, ev) }), err
 }
 
+// chatText is an event in a chat: a dot in the color of how bad it is, what happened, and where to see it.
+func chatText(ev *Event) string {
+	info, _ := eventInfo(ev.Type)
+	text := map[string]string{"critical": "🔴 ", "warning": "🟡 ", "info": "🟢 "}[info.Severity] + ev.Message
+	if ev.URL != "" {
+		text += "\n" + ev.URL
+	}
+	return text
+}
+
 // webhookBody renders the event for the receiver: Slack and Discord get their own formats,
 // everything else Servera's JSON.
 func webhookBody(format string, ev *Event) []byte {
 	var v any = ev
-	text := ev.Message
-	if ev.URL != "" {
-		text += "\n" + ev.URL
-	}
+	text := chatText(ev)
 	switch format {
 	case "slack":
 		v = map[string]any{"text": text}
@@ -966,7 +974,7 @@ func (in monitorInput) apply(m *Monitor) error {
 	named := m.named()
 	if in.Metric != "" {
 		if _, ok := monitorMetrics[in.Metric]; !ok {
-			return fmt.Errorf("unknown metric %q", in.Metric)
+			return fmt.Errorf("there is no metric %q; there are %s", in.Metric, strings.Join(slices.Sorted(maps.Keys(monitorMetrics)), ", "))
 		}
 		m.Metric = in.Metric
 	}
@@ -1247,9 +1255,9 @@ func (s *Server) applyMonitorResult(ctx context.Context, m Monitor, value float6
 	ev.Monitor = map[string]any{"id": m.ID, "name": m.Name, "metric": m.Metric, "comparison": m.Comparison, "threshold": m.Threshold,
 		"durationMinutes": m.DurationMinutes, "value": vp, "state": state}
 	if state == "alerting" {
-		ev.Message = fmt.Sprintf("🔴 %s on %s (%s/%s): %s is %.4g (%s %g)", m.Name, ev.Service.Name, ev.Project.Name, ev.Environment.Name, m.Metric, value, m.Comparison, m.Threshold)
+		ev.Message = fmt.Sprintf("%s on %s (%s/%s): %s now", m.Name, ev.Service.Name, ev.Project.Name, ev.Environment.Name, metricText(m.Metric, value))
 	} else {
-		ev.Message = fmt.Sprintf("🟢 Resolved: %s on %s (%s/%s)", m.Name, ev.Service.Name, ev.Project.Name, ev.Environment.Name)
+		ev.Message = fmt.Sprintf("Resolved: %s on %s (%s/%s)", m.Name, ev.Service.Name, ev.Project.Name, ev.Environment.Name)
 	}
 	s.dispatch(ctx, ev)
 }

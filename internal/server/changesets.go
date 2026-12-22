@@ -77,7 +77,12 @@ func isUnset(v json.RawMessage) bool {
 // function while nobody calls it.
 var zeroIsSet = []string{"deploy.overlapSeconds", "deploy.scale.minInstances"}
 
+// isUnsetAt is isUnset for one setting. The check of new versions is on when nothing is said (ADR
+// 0105): there it is false that says something.
 func isUnsetAt(path string, v json.RawMessage) bool {
+	if path == "deploy.pageCheck" {
+		return string(bytes.TrimSpace(v)) != "false"
+	}
 	return isUnset(v) && !(string(bytes.TrimSpace(v)) == "0" && slices.Contains(zeroIsSet, path))
 }
 

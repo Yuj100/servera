@@ -46,6 +46,10 @@ attributes each request to a service through the routes it configured and keeps:
 |---|---|
 | Individual requests | the last 5,000 per service and environment, per server, **in memory** |
 | Per-minute counts by status class and a latency histogram | 24 hours, also in `/var/lib/servera/requests.json.gz` |
+| How often each page was opened | 24 hours, in memory |
+
+The pages opened most, by path and count, are also saved in the control plane's database for 30 days:
+[the first visitor](first-visitor.md) of the next deployment opens them.
 
 The control plane asks every online server and merges the answers, because any server's edge
 can serve a domain. Percentiles are estimated from histogram buckets (5, 10, 25, 50, 100, 250, 500 ms,
@@ -59,6 +63,7 @@ simply not recorded.
 ## Privacy
 
 Paths with query strings, client IPs and user agents are personal data in many jurisdictions. They
-stay on your servers, in memory, for at most 24 hours (metrics carry no personal data). Caddy
+stay on your servers, in memory, for at most 24 hours (metrics carry no personal data, and a page is
+saved without its query or anybody's address, once three different addresses opened it). Caddy
 redacts `Cookie` and `Authorization` headers, and Servera records no request headers other than
 the user agent.

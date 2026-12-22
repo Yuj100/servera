@@ -801,7 +801,7 @@ domains, previews of pull requests and backups that are test-restored every week
 - [What Servera is, in Markdown]({SITE}/index.md)
 - [Installation]({DOCS}/guides/installation): one line on Ubuntu 24.04 or 26.04
 - [AI agents]({DOCS}/guides/agents): the CLI and the MCP server
-- [Starting a project]({DOCS}/guides/new-project): repositories, databases, images and templates
+- [Put an app online]({DOCS}/guides/new-project): repositories, databases, images and templates
 - [The {COUNT} templates]({SITE}/templates/index.md): apps with the databases they need
 - [Moving from Railway]({DOCS}/guides/import-from-railway)
 

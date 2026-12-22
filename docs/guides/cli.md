@@ -100,8 +100,11 @@ servera unlink
 `servera status` works without a link too: it then shows [what needs you](needs.md) across the whole
 installation.
 
-Links are stored per directory and apply to subdirectories. Every command also accepts
-`-p/--project`, `-e/--environment` and `-s/--service` (IDs or names) to target something else.
+Links are stored per directory and apply to subdirectories. Commands about a project, an environment or
+a service also accept `-p/--project`, `-e/--environment` and `-s/--service` (IDs or names) to target
+something else; only in `servera domain NAME -p 3000` is `-p` the port. `down`, `restart`, `redeploy`,
+`service delete` and `project delete` take the name as a word too: `servera restart api`. A word that a
+command does not take is refused. Where an ID is asked for, its first characters are enough.
 Without a linked service, a project with exactly one app service uses that one.
 
 ## Deploy
@@ -116,6 +119,7 @@ Without a linked service, a project with exactly one app service uses that one.
 | Deploy the configured repository/image | `servera redeploy --from-source` |
 | Deploy one commit | `servera redeploy --commit 3f2a9c1` |
 | Re-run the latest deployment with current settings | `servera redeploy -y` |
+| Deploy the version that was [held back](first-visitor.md) all the same | `servera redeploy --anyway` |
 | Restart containers without rebuilding | `servera restart -y` |
 | Stop the service (volumes are kept) | `servera down -y` |
 | Scale | `servera scale 3` |
@@ -128,7 +132,8 @@ honouring `.gitignore`). Outside a Git repository it walks the directory and ski
 there is one, otherwise Railpack (see [ADR 0006](../adr/0006-builds.md)); set the builder
 explicitly in the service settings to override that. In a terminal, `servera up` shows its steps
 (packed, uploaded, built, started) with the build's last lines under them, and all of them when the
-build fails; once the deployment is live it keeps streaming the service's logs. Ctrl-C stops
+build fails; once the deployment is live it keeps streaming the service's logs. `servera redeploy` waits
+for the end too, and exits with 1 when the deployment did not go live; `-d` returns at once. Ctrl-C stops
 watching, not the service.
 
 To move a service, and its data, to another server: `servera service move --server
@@ -146,6 +151,7 @@ servera add -t n8n                       # a template: the app with its database
 servera add -s web                       # empty; deploy it with `servera up`
 servera add -d postgres --server tayfuns-mac-studio   # on that server from the start (servera server list)
 servera service source connect --repo owner/repo   # (re)connect a source
+servera templates                        # what -t and -d can add
 servera templates search redis
 
 servera domain                           # generate <service>-<project>.<base domain> (see Domains)
@@ -250,8 +256,9 @@ and the arrows. A function or a service that sleeps stays awake while its termin
 servera backup list -s Postgres
 servera backup create -s Postgres          # logical dump, waits for it
 servera backup create -s Postgres --base   # base backup for PITR
-servera backup restore 01a2… -y            # safety backup first, then restore
-servera postgres pitr status -s Postgres   # is PITR on, earliest point
+servera backup restore 01a2b3c4 -y         # safety backup first, then restore
+servera backup drill -s Postgres           # test restore: the newest backup into a throwaway database
+servera postgres pitr status -s Postgres   # is it on, and how far back does it reach
 servera postgres pitr -s Postgres --to 15m # restore into a NEW service as of 15 minutes ago
 ```
 
@@ -262,10 +269,10 @@ See [Backups and point-in-time recovery](backups.md).
 ```bash
 servera list                       # projects
 servera link -p shop
-servera project delete -p old-project -y   # final database backups first
+servera project delete old-project -y      # final database backups first (--skip-final-backup: when one fails)
 servera environment new staging -d production
 servera environment delete staging -y
-servera deleted                    # what was deleted and can be put back, for a week
+servera deleted                    # what was deleted and can be put back, and until when
 servera put-back old-project       # with its data, domains and ports
 servera config init && servera config plan && servera config apply   # servera.ts, see config as code
 servera cron list

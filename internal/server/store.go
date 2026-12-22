@@ -136,6 +136,8 @@ type Service struct {
 	StandbyOf *uuid.UUID `json:"standbyOf,omitempty"`
 	// RestoredFrom is the database it was restored beside, as that one was at a moment.
 	RestoredFrom *uuid.UUID `json:"restoredFrom,omitempty" description:"The database it was made from by a restore to a moment."`
+	// RestoringTo is set until that data is there: it may run before, empty or half filled.
+	RestoringTo *time.Time `json:"restoringTo,omitempty" description:"The moment its data is being restored to now. Until it is there the database is empty or holds a part of it, and nothing can be pointed to it."`
 	// Database is derived from the template when the service is read, not stored.
 	Database *DatabaseSupport `json:"database,omitempty" description:"What the service can do as a database. Only databases have it."`
 }
@@ -266,6 +268,9 @@ type Deployment struct {
 	// ChangeSetID and ChangeMessage: the reviewed changes it deployed, and their note (ADR 0056).
 	ChangeSetID   *uuid.UUID `json:"changeSetId,omitempty"`
 	ChangeMessage string     `json:"changeMessage,omitempty"`
+	// Check is what the first visit saw before it went live (ADR 0105); nil when there was nothing to
+	// compare it with.
+	Check *DeploymentCheck `json:"check,omitempty" description:"The pages people open, compared with the version before, before this one went live. Absent when there was nothing to compare."`
 	// Changes is filled where deployments are listed or read one by one.
 	Changes *DeploymentChanges `json:"changes,omitempty" description:"What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."`
 }
@@ -311,8 +316,8 @@ type DeploymentSource struct {
 	// Upload is a source archive sent with `servera up`.
 	Upload       string `json:"upload,omitempty"`
 	UploadSHA256 string `json:"uploadSha256,omitempty"`
-	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031):
-	// nothing is built when the image can be copied to the node.
+	// ReuseOf is the deployment whose built image this one runs unchanged (a move, ADR 0031; one
+	// deployed anyway, ADR 0105): nothing is built when the image can be copied to the node.
 	ReuseOf string `json:"reuseOf,omitempty"`
 	// A function's (ADR 0067): its runtime and version, and its files' hash.
 	Runtime        string `json:"runtime,omitempty"`
@@ -421,6 +426,7 @@ type Backup struct {
 	OffsiteDetail string     `json:"offsiteDetail"`
 	OffsiteAt     *time.Time `json:"offsiteAt"`
 	NodeID        *uuid.UUID `json:"nodeId"` // where the local file is
+	VolumeID      *uuid.UUID `json:"volumeId,omitempty" description:"The volume it is of, for one of kind volume."`
 	// A base backup's cluster: the image, data directory and WAL prefix it belongs to (empty on
 	// backups taken before rebuilds existed: the database's current ones).
 	PGImage   string `json:"-"`
@@ -1200,11 +1206,11 @@ func (s *Store) RemoveInstance(ctx context.Context, serviceID, envID uuid.UUID) 
 
 // ---- services -----------------------------------------------------------------------
 
-const serviceCols = `id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y,created_at,standby_of,restored_from`
+const serviceCols = `id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y,created_at,standby_of,restored_from,restoring_to`
 
 func scanService(r pgx.Row) (Service, error) {
 	var sv Service
-	err := r.Scan(&sv.ID, &sv.ProjectID, &sv.Name, &sv.Slug, &sv.Kind, &sv.Template, &sv.Icon, &sv.CanvasX, &sv.CanvasY, &sv.CreatedAt, &sv.StandbyOf, &sv.RestoredFrom)
+	err := r.Scan(&sv.ID, &sv.ProjectID, &sv.Name, &sv.Slug, &sv.Kind, &sv.Template, &sv.Icon, &sv.CanvasX, &sv.CanvasY, &sv.CreatedAt, &sv.StandbyOf, &sv.RestoredFrom, &sv.RestoringTo)
 	sv.Database = databaseSupport(sv.Template, sv.StandbyOf != nil)
 	return sv, mapErr(err)
 }
@@ -1235,7 +1241,7 @@ func (s *Store) AddressedServices(ctx context.Context, envIDs []uuid.UUID) ([]Ad
 		var a AddressedService
 		var raw []byte
 		if err := rows.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Slug, &a.Kind, &a.Template, &a.Icon, &a.CanvasX, &a.CanvasY, &a.CreatedAt,
-			&a.StandbyOf, &a.RestoredFrom, &a.EnvironmentID, &raw); err != nil {
+			&a.StandbyOf, &a.RestoredFrom, &a.RestoringTo, &a.EnvironmentID, &raw); err != nil {
 			return nil, err
 		}
 		var cfg model.ServiceConfig
@@ -1313,12 +1319,16 @@ type NewService struct {
 	StandbyOf *uuid.UUID
 	// RestoredFrom is the database whose data it is made with.
 	RestoredFrom *uuid.UUID
+	// RestoringTo and RestoringIn say that this data is still to come: the moment it is of, and the
+	// environment it comes in.
+	RestoringTo *time.Time
+	RestoringIn *uuid.UUID
 }
 
 // CreateService creates the service, an instance per environment, its variables and volume.
 func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, error) {
 	sv := Service{ID: ids.New(), ProjectID: ns.ProjectID, Name: ns.Name, Slug: ns.Slug,
-		Kind: ns.Kind, Template: ns.Template, Icon: ns.Icon, CanvasX: ns.CanvasX, CanvasY: ns.CanvasY, StandbyOf: ns.StandbyOf, RestoredFrom: ns.RestoredFrom,
+		Kind: ns.Kind, Template: ns.Template, Icon: ns.Icon, CanvasX: ns.CanvasX, CanvasY: ns.CanvasY, StandbyOf: ns.StandbyOf, RestoredFrom: ns.RestoredFrom, RestoringTo: ns.RestoringTo,
 		Database: databaseSupport(ns.Template, ns.StandbyOf != nil)}
 	if sv.Slug == "" {
 		sv.Slug = model.Slugify(ns.Name)
@@ -1336,20 +1346,37 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 			return err
 		}
 		sv.Slug = slug
+		if sv.Name, err = freeServiceName(ctx, tx, ns.ProjectID, sv.Name); err != nil {
+			return err
+		}
 		if sv.CanvasX == 0 && sv.CanvasY == 0 && !ns.Placed {
-			// Place new cards on the next free slot of a 4-column grid.
-			var n int
-			if err := tx.QueryRow(ctx, `SELECT count(*) FROM services WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID).Scan(&n); err != nil {
+			// Beside the database it was made from, or the first free place.
+			rows, err := tx.Query(ctx, `SELECT canvas_x, canvas_y, id = $2 OR id = $3 FROM services WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID, ns.RestoredFrom, ns.StandbyOf)
+			if err != nil {
 				return err
 			}
-			sv.CanvasX, sv.CanvasY = float64((n%4)*320), float64((n/4)*220)
+			var taken [][2]float64
+			var near *[2]float64
+			var at [2]float64
+			var origin *bool
+			if _, err := pgx.ForEachRow(rows, []any{&at[0], &at[1], &origin}, func() error {
+				taken = append(taken, at)
+				if origin != nil && *origin {
+					near = &[2]float64{at[0], at[1]}
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+			at = freePlace(taken, near)
+			sv.CanvasX, sv.CanvasY = at[0], at[1]
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO services (id,project_id,name,slug,kind,template,icon,canvas_x,canvas_y)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`,
 			sv.ID, sv.ProjectID, sv.Name, sv.Slug, sv.Kind, sv.Template, sv.Icon, sv.CanvasX, sv.CanvasY).Scan(&sv.CreatedAt); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE services SET standby_of=$2, restored_from=$3 WHERE id=$1`, sv.ID, ns.StandbyOf, ns.RestoredFrom); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE services SET standby_of=$2, restored_from=$3, restoring_to=$4, restoring_in=$5 WHERE id=$1`, sv.ID, ns.StandbyOf, ns.RestoredFrom, ns.RestoringTo, ns.RestoringIn); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id FROM environments WHERE project_id=$1 AND deleted_at IS NULL`, ns.ProjectID)
@@ -1579,8 +1606,7 @@ func (s *Store) ListVolumes(ctx context.Context, envID uuid.UUID) ([]Volume, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Volume, error) { return scanVolume(r) })
 }
 
-// ServiceVolumes lists a service's volumes, always in the same order: the first is the one that is
-// backed up and restored.
+// ServiceVolumes lists a service's volumes, always in the same order.
 func (s *Store) ServiceVolumes(ctx context.Context, serviceID, envID uuid.UUID) ([]Volume, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+volumeCols+` FROM volumes WHERE service_id=$1 AND environment_id=$2 AND deleted_at IS NULL ORDER BY created_at, name, id`, serviceID, envID)
 	if err != nil {
@@ -1745,16 +1771,21 @@ func (s *Store) GetDomain(ctx context.Context, id uuid.UUID) (Domain, error) {
 
 const deploymentCols = `id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,
 	created_at,updated_at,build_started_at,build_finished_at,started_at,finished_at,live_at,COALESCE(settings_config,config),
-	COALESCE(replica_nodes,'{}'),change_set_id,change_message`
+	COALESCE(replica_nodes,'{}'),change_set_id,change_message,page_check`
 
 func scanDeployment(r pgx.Row) (Deployment, error) {
 	var d Deployment
-	var cfg, src, settings []byte
+	var cfg, src, settings, check []byte
 	err := r.Scan(&d.ID, &d.ServiceID, &d.EnvironmentID, &d.NodeID, &d.Status, &d.StatusDetail, &d.Trigger, &d.TriggeredBy,
 		&cfg, &src, &d.Image, &d.CreatedAt, &d.UpdatedAt, &d.BuildStartedAt, &d.BuildFinishedAt, &d.StartedAt, &d.FinishedAt, &d.LiveAt, &settings,
-		&d.ReplicaNodes, &d.ChangeSetID, &d.ChangeMessage)
+		&d.ReplicaNodes, &d.ChangeSetID, &d.ChangeMessage, &check)
 	if err != nil {
 		return d, mapErr(err)
+	}
+	if check != nil {
+		if err := json.Unmarshal(check, &d.Check); err != nil {
+			return d, err
+		}
 	}
 	if err := json.Unmarshal(cfg, &d.Config); err != nil {
 		return d, err
@@ -1775,10 +1806,14 @@ func (s *Store) CreateDeployment(ctx context.Context, d *Deployment) error {
 	if d.Status == StatusWaiting || d.Status == StatusMoving {
 		status = string(d.Status)
 	}
-	if err := s.db.QueryRow(ctx, `INSERT INTO deployments (id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,change_set_id,change_message)
-		VALUES ($1,$2,$3,$4,$10,$11,$5,$6,$7,$8,$9,$12,$13) RETURNING created_at,updated_at,status`,
+	var check []byte // set from the start on one deployed without the check (ADR 0105)
+	if d.Check != nil {
+		check, _ = json.Marshal(d.Check)
+	}
+	if err := s.db.QueryRow(ctx, `INSERT INTO deployments (id,service_id,environment_id,node_id,status,status_detail,trigger,triggered_by,config,source,image,change_set_id,change_message,page_check)
+		VALUES ($1,$2,$3,$4,$10,$11,$5,$6,$7,$8,$9,$12,$13,$14) RETURNING created_at,updated_at,status`,
 		d.ID, d.ServiceID, d.EnvironmentID, d.NodeID, d.Trigger, d.TriggeredBy, cfg, src, d.Image, status, d.StatusDetail,
-		d.ChangeSetID, d.ChangeMessage).Scan(&d.CreatedAt, &d.UpdatedAt, &d.Status); err != nil {
+		d.ChangeSetID, d.ChangeMessage, check).Scan(&d.CreatedAt, &d.UpdatedAt, &d.Status); err != nil {
 		return err
 	}
 	// A deployment wakes a service that sleeps (ADR 0066): it has to run to go live.
@@ -1825,6 +1860,13 @@ func (s *Store) RestorableDeployment(ctx context.Context, failed Deployment) (De
 		WHERE service_id=$1 AND environment_id=$2 AND id<>$3 AND created_at < $4 AND live_at IS NOT NULL
 		  AND status='removed' AND status_detail='replaced by a newer deployment'
 		ORDER BY live_at DESC LIMIT 1`, failed.ServiceID, failed.EnvironmentID, failed.ID, failed.CreatedAt))
+}
+
+// NewerDeployment reports whether a deployment that came after d is live or on its way.
+func (s *Store) NewerDeployment(ctx context.Context, d Deployment) (newer bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM deployments WHERE service_id=$1 AND environment_id=$2 AND id<>$3 AND created_at > $4
+		AND status `+sqlIn(inUseStatuses())+`)`, d.ServiceID, d.EnvironmentID, d.ID, d.CreatedAt).Scan(&newer)
+	return newer, err
 }
 
 func (s *Store) GetDeployment(ctx context.Context, id uuid.UUID) (Deployment, error) {
@@ -1903,6 +1945,28 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, id uuid.UUID, status De
 		finished_at = CASE WHEN $2 = ANY($4) THEN now() ELSE finished_at END
 		WHERE id=$1`, id, status, detail, endedStatuses())
 	return err
+}
+
+// SetDeploymentCheck saves what the first visit of a deployment saw (ADR 0105).
+func (s *Store) SetDeploymentCheck(ctx context.Context, id uuid.UUID, c DeploymentCheck) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2, updated_at=now() WHERE id=$1`, id, raw)
+	return err
+}
+
+// HoldDeployment ends a deployment that was about to go live, with what the first visit saw. It is
+// false when the deployment had come to another end already.
+func (s *Store) HoldDeployment(ctx context.Context, id uuid.UUID, detail string, c DeploymentCheck) (bool, error) {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return false, err
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status='failed', status_detail=$2, page_check=$3, finished_at=now(), updated_at=now()
+		WHERE id=$1 AND status='deploying'`, id, detail, raw)
+	return tag.RowsAffected() == 1, err
 }
 
 // FailDeployment marks a deployment failed, unless it was cancelled or replaced. It reports whether
@@ -2154,11 +2218,11 @@ func (s *Store) ScheduledInstances(ctx context.Context) ([]ServiceInstance, erro
 }
 
 // ExpiredBackups returns successful backups older than their service's retention. A service's newest
-// successful backup of each kind is never one of them, however old: when its backups have been
+// successful backup of each kind, and of each of its volumes, is never one of them, however old: when its backups have been
 // failing for longer than its retention, it is the one that is left.
 func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 	rows, err := s.db.Query(ctx, `SELECT b.id,b.service_id,b.environment_id,b.kind,b.trigger,b.status,b.status_detail,b.location,b.size_bytes,b.sha256,b.created_at,b.finished_at,
-		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix
+		b.offsite_key,b.offsite_status,b.offsite_detail,b.offsite_at,b.node_id,b.pg_image,b.pg_data,b.wal_prefix,b.volume_id
 		FROM backups b JOIN service_instances si ON si.service_id=b.service_id AND si.environment_id=b.environment_id
 		WHERE b.status IN ('succeeded','failed') AND b.trigger='schedule'
 		-- A backup chosen to start previews' databases stays while it is chosen (ADR 0087).
@@ -2170,13 +2234,13 @@ func (s *Store) ExpiredBackups(ctx context.Context) ([]Backup, error) {
 			-- newest of each day (UTC).
 			OR (b.status = 'succeeded' AND b.created_at < now() - interval '48 hours' AND EXISTS (
 				SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-					AND n.kind = b.kind AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
+					AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.trigger = 'schedule' AND n.status = 'succeeded' AND n.created_at > b.created_at
 					AND (n.created_at AT TIME ZONE 'UTC')::date = (b.created_at AT TIME ZONE 'UTC')::date)))
 		-- Point-in-time recovery starts from the newest base backup before its window, which can be
 		-- longer than the retention (ADR 0047).
 		AND (b.status <> 'succeeded' OR EXISTS (
 			SELECT 1 FROM backups n WHERE n.service_id = b.service_id AND n.environment_id = b.environment_id
-				AND n.kind = b.kind AND n.status = 'succeeded' AND n.created_at > b.created_at
+				AND n.kind = b.kind AND n.volume_id IS NOT DISTINCT FROM b.volume_id AND n.status = 'succeeded' AND n.created_at > b.created_at
 				AND (b.kind <> 'base' OR coalesce(n.finished_at, n.created_at) <= now() - make_interval(days =>
 					coalesce((si.config->'backup'->>'pitrDays')::int, 7)))))`)
 	if err != nil {
@@ -2469,14 +2533,20 @@ func (s *Store) NodeSeen(ctx context.Context, id uuid.UUID, status, version, add
 // ---- backups --------------------------------------------------------------------------
 
 const backupCols = `id,service_id,environment_id,kind,trigger,status,status_detail,location,size_bytes,sha256,created_at,finished_at,
-	offsite_key,offsite_status,offsite_detail,offsite_at,node_id,pg_image,pg_data,wal_prefix`
+	offsite_key,offsite_status,offsite_detail,offsite_at,node_id,pg_image,pg_data,wal_prefix,volume_id`
 
 func scanBackup(r pgx.Row) (Backup, error) {
 	var b Backup
 	err := r.Scan(&b.ID, &b.ServiceID, &b.EnvironmentID, &b.Kind, &b.Trigger, &b.Status, &b.StatusDetail, &b.Location, &b.SizeBytes, &b.SHA256, &b.CreatedAt, &b.FinishedAt,
-		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix)
+		&b.OffsiteKey, &b.OffsiteStatus, &b.OffsiteDetail, &b.OffsiteAt, &b.NodeID, &b.PGImage, &b.PGData, &b.WALPrefix, &b.VolumeID)
 	b.StatusDetail = backupFailure(b.StatusDetail) // one recorded before it was put into words
 	return b, mapErr(err)
+}
+
+// CreateVolumeBackup is CreateBackup for a volume of an app.
+func (s *Store) CreateVolumeBackup(ctx context.Context, v Volume, serviceID, envID uuid.UUID, trigger string) (Backup, error) {
+	return scanBackup(s.db.QueryRow(ctx, `INSERT INTO backups (id,service_id,environment_id,kind,trigger,volume_id) VALUES ($1,$2,$3,'volume',$4,$5) RETURNING `+backupCols,
+		ids.New(), serviceID, envID, trigger, v.ID))
 }
 
 func (s *Store) CreateBackup(ctx context.Context, serviceID, envID uuid.UUID, kind, trigger string) (Backup, error) {
@@ -2484,10 +2554,23 @@ func (s *Store) CreateBackup(ctx context.Context, serviceID, envID uuid.UUID, ki
 		ids.New(), serviceID, envID, kind, trigger))
 }
 
-func (s *Store) SetBackupOffsite(ctx context.Context, id uuid.UUID, key, status, detail string) error {
-	_, err := s.db.Exec(ctx, `UPDATE backups SET offsite_key=$2, offsite_status=$3, offsite_detail=$4,
-		offsite_at=CASE WHEN $3='uploaded' THEN now() ELSE offsite_at END WHERE id=$1`, id, key, status, detail)
-	return err
+// SetBackupOffsite notes how a backup's copy to a place went. When the storage has changed since the
+// copy was begun, it is not in the new one, and waits to be copied there.
+func (s *Store) SetBackupOffsite(ctx context.Context, id uuid.UUID, place, key, status, detail string) error {
+	return s.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+		if !still {
+			if status == "uploaded" {
+				if _, err := tx.Exec(ctx, `INSERT INTO left_copies (place, key, backup_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, place, key, id); err != nil {
+					return err
+				}
+			}
+			_, err := tx.Exec(ctx, `UPDATE backups SET offsite_status='pending' WHERE id=$1 AND offsite_status='none' AND status='succeeded'`, id)
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE backups SET offsite_key=$2, offsite_status=$3, offsite_detail=$4,
+			offsite_at=CASE WHEN $3='uploaded' THEN now() ELSE offsite_at END WHERE id=$1`, id, key, status, detail)
+		return err
+	})
 }
 
 // PendingOffsite returns successful backups whose off-site copy is missing.
@@ -2535,9 +2618,22 @@ func (s *Store) SetWALPrefix(ctx context.Context, serviceID, envID uuid.UUID, pr
 }
 
 // SetWALShipping records a shipping round. archiveBytes is the archive's size, nil when the agent
-// did not measure it (an agent from before ADR 0047).
-func (s *Store) SetWALShipping(ctx context.Context, serviceID, envID uuid.UUID, last, errMsg string, archiveBytes *int64) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO wal_shipping (service_id,environment_id,last_shipped,last_shipped_at,last_error,archive_bytes)
+// did not measure it (an agent from before ADR 0047). What was shipped to a place that is not the
+// storage any more is not noted; without a place nothing was.
+func (s *Store) SetWALShipping(ctx context.Context, serviceID, envID uuid.UUID, place, last, errMsg string, archiveBytes *int64) error {
+	return s.inPlace(ctx, place, func(tx pgx.Tx, still bool) error {
+		if !still {
+			last = ""
+			if place != "" {
+				errMsg = ""
+			}
+		}
+		return setWALShipping(ctx, tx, serviceID, envID, last, errMsg, archiveBytes)
+	})
+}
+
+func setWALShipping(ctx context.Context, tx pgx.Tx, serviceID, envID uuid.UUID, last, errMsg string, archiveBytes *int64) error {
+	_, err := tx.Exec(ctx, `INSERT INTO wal_shipping (service_id,environment_id,last_shipped,last_shipped_at,last_error,archive_bytes)
 		VALUES ($1,$2,$3,CASE WHEN $3<>'' THEN now() END,$4,$5)
 		ON CONFLICT (service_id,environment_id) DO UPDATE SET
 		  last_shipped=CASE WHEN $3<>'' THEN $3 ELSE wal_shipping.last_shipped END,
@@ -2596,8 +2692,10 @@ func (s *Store) GetBackup(ctx context.Context, id uuid.UUID) (Backup, error) {
 	return scanBackup(s.db.QueryRow(ctx, `SELECT `+backupCols+` FROM backups WHERE id=$1`, id))
 }
 
+// ListBackups lists the newest hundred of a database, or of each volume of an app, newest first.
 func (s *Store) ListBackups(ctx context.Context, serviceID, envID uuid.UUID) ([]Backup, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2 ORDER BY created_at DESC LIMIT 100`, serviceID, envID)
+	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM (SELECT *, row_number() OVER (PARTITION BY volume_id ORDER BY created_at DESC) AS nth
+		FROM backups WHERE service_id=$1 AND environment_id=$2) b WHERE nth <= 100 ORDER BY created_at DESC`, serviceID, envID)
 	if err != nil {
 		return nil, err
 	}

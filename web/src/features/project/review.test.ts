@@ -57,10 +57,19 @@ describe('what waits for a deploy', () => {
 
   it('puts back everything that has a way back, and says what stays', () => {
     expect(discardAll(review)).toEqual({
-      undo: [{ serviceId: 'api', name: 'api', keys: ['STRIPE_KEY'], paths: ['deploy.replicas'] }],
-      count: 2,
-      kept: ['Point-in-time recovery', 'DSN', 'LOG_LEVEL'],
+      undo: [{ serviceId: 'api', name: 'api', keys: ['STRIPE_KEY'], paths: ['deploy.replicas', 'backup'] }],
+      count: 3,
+      kept: ['DSN', 'LOG_LEVEL'],
     })
+  })
+
+  it('says where a variable leads now, in names', () => {
+    const at = (from: string, to: string) => reviewOf([entry('api', { variables: [{ key: 'DATABASE_URL', change: 'edited', from, to }] })], [{ name: 'PostgreSQL', slug: 'postgresql' }, { name: 'PostgreSQL (22 Dec, 11:56)', slug: 'postgresql-22-dec-11-56' }]).services[0].rows[0].values
+    expect(at('${{PostgreSQL.DATABASE_URL}}', '${{postgresql-22-dec-11-56.DATABASE_URL}}')).toEqual({ now: 'PostgreSQL', next: 'PostgreSQL (22 Dec, 11:56)', code: false })
+    expect(at('${{postgresql.DATABASE_URL}}', '${{postgresql.POOL_URL}}')).toMatchObject({ now: 'PostgreSQL DATABASE_URL', next: 'PostgreSQL POOL_URL' })
+    expect(at('${{shared.DSN}}', '${{gone.DSN}}')).toMatchObject({ now: 'Shared', next: 'gone' })
+    expect(at('', '')).toBeUndefined()
+    expect(at('${{PostgreSQL.DATABASE_URL}}', '${{ postgresql.DATABASE_URL }}')).toBeUndefined()
   })
 
   it('keeps variables of a deployment that did not keep its own', () => {

@@ -22,6 +22,7 @@ func TestWhy(t *testing.T) {
 		"the server holding the backup is offline, and no copy of it is kept elsewhere":                                                                            "The server the backup is on does not answer. There is no copy elsewhere.",
 		"server offline: no server can take it":                                                                                                                    "No server could take it. No server can take it.",
 		"deployment failed: container exited with code 64; it last printed: no entry file: add index.ts":                                                           "No entry file: add index.ts.",
+		"deployment failed: the container could not start: unable to find user app: no matching entries in passwd file":                                            "The container could not start. Unable to find user app: no matching entries in passwd file.",
 		"deployment failed: the container crashed 3 times while starting; check the deploy logs":                                                                   "It keeps stopping while it starts. 3 times in a row.",
 		"deployment failed: the container crashed 3 times while starting; it last printed: Killed":                                                                 "Killed.",
 		"deployment failed: not healthy before timeout: port 8080 is not accepting connections":                                                                    "Nothing answers on port 8080.",
@@ -46,6 +47,7 @@ func TestWhy(t *testing.T) {
 		"failed to write JSON message: failed to marshal JSON: failed to write msg: broken pipe":           "The connection to its server broke off.",
 		"Error response from daemon: failed to set up container networking: network servera-env not found": "Failed to set up container networking: network servera-env not found.",
 		"mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4. The database stays":     "mysql:8.4 runs MySQL 8.4.13, but the data was last opened by MySQL 9.7.4.",
+		"Not switched: /checkout answers 500 on the new version. Visitors still have the version before.":  "Held back. /checkout answers 500 on the new version.",
 		"": "",
 	} {
 		if got := Why(raw).String(); got != want {

@@ -207,6 +207,12 @@ func TestAskingRoutesHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE deployments SET status='removed' WHERE id=$1`, was.ID)
+	// A version of an app was held back because everybody could read a key in it.
+	shows := Deployment{ServiceID: f.web.ID, EnvironmentID: f.env.ID, NodeID: f.deployment.NodeID, Trigger: "manual"}
+	if err := f.store.CreateDeployment(ctx, &shows); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET status='failed', page_check='{"result":"held","pages":[],"leaks":[{"name":"API_KEY","path":"/.env"}]}' WHERE id=$1`, shows.ID)
 	inst, err := f.store.GetInstance(ctx, f.service.ID, f.staging.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +269,6 @@ func TestAskingRoutesHold(t *testing.T) {
 		"DELETE /workspaces/{workspaceID}": {{workspace, "", "delete the workspace"}},
 		"DELETE /nodes/{nodeID}":           {{"/nodes/" + f.deployment.NodeID.String(), "", "remove the server test-node"}},
 		"POST /backups/{backupID}/restore": {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
-		"DELETE /backups/{backupID}":       {{"/backups/" + backup.ID.String(), "", "delete a backup of postgres in shop / production"}},
 		"POST /services/{serviceID}/import-data": {
 			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:secret@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
 		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the off-site copy over assets in shop / production"}},
@@ -283,10 +288,12 @@ func TestAskingRoutesHold(t *testing.T) {
 			{db + "/config" + env, cfg(func(c *model.ServiceConfig) { c.Deploy.HealthcheckCommand = "rm -rf /data" }), "change what runs on the data of postgres in shop / production"},
 			{db + "/config" + env, cfg(func(c *model.ServiceConfig) { c.Backup.RetentionDays = 1 }), "keep less of the backups of postgres in shop / production"},
 		},
-		"POST /services/{serviceID}/changes/discard":              {{db + "/changes/discard?environment=" + f.staging.ID.String(), "", "keep less of the backups of postgres in shop / staging"}},
-		"PATCH /services/{serviceID}/variables":                   {{db + "/variables" + env, `{"set":{"BASH_ENV":"$(rm -rf /data)"}}`, "change what runs on the data of postgres in shop / production"}},
-		"POST /projects/{projectID}/environments/sync":            {{project + "/environments/sync", fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]}]}`, f.staging.ID, f.env.ID, f.service.ID), "change what runs on the data of postgres in shop / production"}},
-		"POST /deployments/{deploymentID}/redeploy":               {{"/deployments/" + was.ID.String() + "/redeploy?rollback=true", "", "change what runs on the data of postgres in shop / production"}},
+		"POST /services/{serviceID}/changes/discard":   {{db + "/changes/discard?environment=" + f.staging.ID.String(), "", "keep less of the backups of postgres in shop / staging"}},
+		"PATCH /services/{serviceID}/variables":        {{db + "/variables" + env, `{"set":{"BASH_ENV":"$(rm -rf /data)"}}`, "change what runs on the data of postgres in shop / production"}},
+		"POST /projects/{projectID}/environments/sync": {{project + "/environments/sync", fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]}]}`, f.staging.ID, f.env.ID, f.service.ID), "change what runs on the data of postgres in shop / production"}},
+		"POST /deployments/{deploymentID}/redeploy": {{"/deployments/" + was.ID.String() + "/redeploy?rollback=true", "", "change what runs on the data of postgres in shop / production"},
+			{"/deployments/" + shows.ID.String() + "/redeploy?unchecked=true", "", "put a version of web online in shop / production that shows a secret"}},
+		"POST /services/{serviceID}/public-variables":             {{web + "/public-variables", `{"name":"API_KEY"}`, "let everyone read API_KEY of web in shop"}},
 		"POST /services/{serviceID}/tcp-proxies":                  {{old + "/tcp-proxies" + env, `{"applicationPort":5432}`, "open old in shop / production to the internet"}, {web + "/tcp-proxies" + env, `{"applicationPort":3000}`, "open web in shop / production to everyone"}},
 		"POST /services/{serviceID}/domains":                      {{web + "/domains" + env, `{}`, "open web in shop / production to everyone"}, {old + "/domains" + env, `{"hostname":"x.example.com"}`, "open old in shop / production to the internet"}},
 		"PATCH /domains/{domainID}":                               {{"/domains/" + domain.String(), `{"protected":false}`, "open " + keptHost + " to everyone"}},
@@ -625,19 +632,13 @@ func TestNothingToAsk(t *testing.T) {
 			t.Errorf("%s: %d %s", c.name, a.code, a.body)
 		}
 	}
-	// A backup that failed holds nothing, and a bucket's copy that is only brought up to date keeps all.
-	failed, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.exec(t, `UPDATE backups SET status='failed' WHERE id=$1`, failed.ID)
+	// A bucket's copy that is only brought up to date keeps all.
 	added, err := f.store.CreateVolume(ctx, f.project.ID, f.env.ID, f.web.ID, "cache", "/cache")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, a := range map[string]answer{
 		"a volume nothing used":  f.call(t, f.asking, http.MethodDelete, "/services/"+f.web.ID.String()+"/volumes/"+added.ID.String()+env, ""),
-		"a failed backup":        f.call(t, f.asking, http.MethodDelete, "/backups/"+failed.ID.String(), ""),
 		"a bucket's copy":        f.call(t, f.asking, http.MethodPost, "/services/"+f.bucket.ID.String()+"/bucket/mirror"+env, ""),
 		"changes taken back":     f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/changes/discard"+env, ""),
 		"one setting taken back": f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/changes/discard"+env, `{"paths":["deploy.startCommand"]}`),
@@ -1011,33 +1012,6 @@ func TestAYesIsTakenBack(t *testing.T) {
 		t.Fatalf("revoke: %d %s", a.code, a.body)
 	}
 	over(other, approval{}, "this token was revoked")
-}
-
-// Each question about a backup says what is left. A yes to one is not a yes to the last one.
-func TestTheLastBackupIsAskedAboutAgain(t *testing.T) {
-	f := newAskFixture(t)
-	var paths, asked []string
-	for range 3 {
-		b, err := f.store.CreateBackup(t.Context(), f.service.ID, f.env.ID, "logical", "manual")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.exec(t, `UPDATE backups SET status='succeeded', size_bytes=1000 WHERE id=$1`, b.ID)
-		paths = append(paths, "/backups/"+b.ID.String())
-	}
-	for _, p := range paths {
-		a := f.call(t, f.asking, http.MethodDelete, p, "")
-		if !a.waits() || !slices.ContainsFunc(a.held.Approval.Facts, func(s string) bool { return strings.HasPrefix(s, "2 others are kept") }) {
-			t.Fatalf("%d %s", a.code, a.body)
-		}
-		asked = append(asked, a.question)
-		f.allow(t, a.question)
-	}
-	f.exec(t, `DELETE FROM backups WHERE id=$1`, strings.TrimPrefix(paths[0], "/backups/"))
-	f.exec(t, `DELETE FROM backups WHERE id=$1`, strings.TrimPrefix(paths[1], "/backups/"))
-	if a := f.call(t, f.asking, http.MethodDelete, paths[2], ""); !a.waits() || a.question == asked[2] || !slices.Contains(a.held.Approval.Facts, "It is the only one") {
-		t.Errorf("the last one: %d %s", a.code, a.body)
-	}
 }
 
 // A question about what was deleted in the meantime is over: it waits on no list and takes no yes.

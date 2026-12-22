@@ -246,23 +246,6 @@ func (s *Server) lastBackup(ctx context.Context, sv Service, env Environment) st
 	return "It has no backup"
 }
 
-// otherBackups are those that are left when one backup is deleted, the newest first.
-func (s *Server) otherBackups(ctx context.Context, b Backup) ([]Backup, error) {
-	backups, err := s.store.ListBackups(ctx, b.ServiceID, b.EnvironmentID)
-	return slices.DeleteFunc(backups, func(o Backup) bool { return o.ID == b.ID || o.Status != "succeeded" }), err
-}
-
-func otherBackupsLine(others []Backup) string {
-	if len(others) == 0 {
-		return "It is the only one"
-	}
-	newest := words.Ago(others[0].CreatedAt, time.Now())
-	if len(others) == 1 {
-		return "Another is kept, from " + newest
-	}
-	return words.Count(len(others)) + " others are kept, the newest from " + newest
-}
-
 // kept says what becomes of something deleted.
 func (s *Server) kept() string {
 	d := s.cfg.KeepDeleted

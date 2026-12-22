@@ -109,6 +109,8 @@ Wanted, not held to 1.0, and in none of the milestones below:
 - ○ Servers behind a router: TCP proxies for their services, published on a public server; more
   servers in a tunnel installation, and moving it to a public address
 - ○ Your own computer as a server on Windows: the guide checked, then one click
+- ○ The first visitor's two buttons (Deploy Anyway, It's Meant to Be Public) in the iPhone and Mac apps
+  ([ADR 0105](adr/0105-the-first-visitor.md))
 - ○ A project saved as a template
 - ○ A choice of MongoDB versions
 - ○ `servera logs -i`, a full-screen log viewer

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Dot, Group, Row } from '@/components/Pane'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import type { UpgradeInfo, VersionInfo } from '@/lib/types'
-import { lagging, laggingWhy, type Phase } from '@/lib/upgrade'
+import { lagging, laggingWhy, leftBehind, type Phase } from '@/lib/upgrade'
 
 type State = 'done' | 'now' | 'later' | 'failed'
 
@@ -13,10 +13,17 @@ export function UpgradeSteps({ u, phase, others }: { u: UpgradeInfo; phase: Phas
   const order: Phase[] = others > 0 ? ['download', 'backup', 'restart', 'servers'] : ['download', 'backup', 'restart']
   // Without another server, Servera answering on the new version ends the last step.
   const at = order.includes(phase) ? order.indexOf(phase) : order.length
+  const left = leftBehind(u)
   return (
     <Group>
       {order.map((p, i) => (
-        <Step key={p} state={i < at ? 'done' : i === at ? 'now' : 'later'} value={p === 'servers' && at === i ? `${Math.min(others, u.nodesDone.length + 1)} of ${others}` : undefined}>
+        <Step
+          key={p}
+          state={i < at ? 'done' : i === at ? 'now' : 'later'}
+          value={p === 'servers' && at === i ? `${Math.min(others, u.nodesDone.length + 1)} of ${others}` : undefined}
+          why={p === 'servers' && at === i ? left?.why : undefined}
+          tone={left?.tone}
+        >
           {names[p]}
         </Step>
       ))}
@@ -45,7 +52,7 @@ export function ServerSteps({ v, u }: { v: VersionInfo; u: UpgradeInfo }) {
 
 const says: Record<State, string> = { done: 'Done', now: 'Under way', later: 'Not started', failed: 'Failed' }
 
-function Step({ state, value, why, children }: { state: State; value?: string; why?: string; children: ReactNode }) {
+function Step({ state, value, why, tone = 'danger', children }: { state: State; value?: string; why?: string; tone?: 'warning' | 'danger'; children: ReactNode }) {
   return (
     <Row
       lead={
@@ -60,7 +67,7 @@ function Step({ state, value, why, children }: { state: State; value?: string; w
       title={<span className={state === 'later' ? 'text-fg-muted' : undefined}>{children}</span>}
       value={value}
       note={why}
-      tone={why ? 'danger' : undefined}
+      tone={why ? tone : undefined}
     />
   )
 }

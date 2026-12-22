@@ -87,7 +87,7 @@ An agent that finds these files knows how the project is deployed, and so does t
 
 - An agent has at most the rights of the person or token it signs in with. A restricted token
   cannot create projects, import from Railway, manage tokens or change installation settings.
-- Deleting a database, a backup, a volume or a project, restoring over data, SQL that writes and
+- Deleting a database, a volume or a project, restoring over data, SQL that writes and
   opening a database to the internet wait for your yes, whether the agent asks by itself or not.
   [Ask first](ask-first.md) has the whole list, and what it does not stop.
 - Tools that delete are marked destructive so agents ask first, and deleting a project,

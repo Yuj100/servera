@@ -13,6 +13,9 @@ import (
 // a worker, a cron job or a service that answers nothing stays off the internet. Only the first
 // live deployment gets one, so a domain someone removed stays removed. Previews keep their own
 // domains (ADR 0041).
+//
+// Without a domain a deployment is live as soon as its container runs, and an app may first prepare its
+// database: it is asked for up to autoDomainWait before it counts as one that answers nothing.
 func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 	if s.baseDomain() == "" || dep.NodeID == nil {
 		return
@@ -32,7 +35,11 @@ func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 	if earlier || preview {
 		return
 	}
-	if ds, err := s.store.ListDomains(ctx, sv.ID, dep.EnvironmentID); err != nil || len(ds) > 0 {
+	named := func() bool {
+		ds, err := s.store.ListDomains(ctx, sv.ID, dep.EnvironmentID)
+		return err != nil || len(ds) > 0
+	}
+	if named() {
 		return
 	}
 	// Any HTTP answer, a 404 included, says it serves HTTP; no answer says it does not.
@@ -41,14 +48,25 @@ func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 	if len(dep.ReplicaNodes) > 0 {
 		node = dep.ReplicaNodes[0]
 	}
-	ictx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var res protocol.InvokeResult
-	if err := s.hub.RequestOK(ictx, node, protocol.RequestInvoke, protocol.InvokeRequest{
-		Container: workloadName(sv.Slug, dep.ID, 0), Network: networkName(dep.EnvironmentID),
-		Port: servicePort(cfg.Networking.Port, vars), Method: "GET", Path: "/",
-	}, nil, &res); err != nil {
-		return
+	answers := func() bool {
+		ictx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		var res protocol.InvokeResult
+		return s.hub.RequestOK(ictx, node, protocol.RequestInvoke, protocol.InvokeRequest{
+			Container: workloadName(sv.Slug, dep.ID, 0), Network: networkName(dep.EnvironmentID),
+			Port: servicePort(cfg.Networking.Port, vars), Method: "GET", Path: "/",
+		}, nil, &res) == nil
+	}
+	for deadline := time.Now().Add(autoDomainWait); !answers(); time.Sleep(autoDomainEvery) {
+		if time.Now().After(deadline) {
+			return
+		}
+		if cur, err := s.store.GetDeployment(ctx, dep.ID); err != nil || cur.Status != StatusActive && cur.Status != StatusCrashed {
+			return // stopped, or replaced by a newer one
+		}
+	}
+	if named() {
+		return // somebody gave it one meanwhile
 	}
 	p, err := s.store.GetProject(ctx, sv.ProjectID)
 	if err != nil {
@@ -76,3 +94,8 @@ func (s *Server) autoDomain(ctx context.Context, dep Deployment) {
 	defer ccancel()
 	_, _ = s.checkDomain(cctx, d)
 }
+
+const (
+	autoDomainWait  = 2 * time.Minute
+	autoDomainEvery = 3 * time.Second
+)

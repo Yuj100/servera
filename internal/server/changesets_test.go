@@ -90,3 +90,19 @@ func TestRestoreSetting(t *testing.T) {
 		}
 	}
 }
+
+// The start libraries go back to what runs; an extension that needs no start, and the pooler, stay.
+func TestRestoreSection(t *testing.T) {
+	base := model.ServiceConfig{Database: &model.DatabaseConfig{Extensions: []string{"vector", "timescaledb"}}}
+	cur := model.ServiceConfig{Database: &model.DatabaseConfig{Extensions: []string{"vector", "pg_stat_statements", "postgis"}, Pooling: &model.PoolingConfig{}}}
+	out := restoreSection(cur, base, changeDatabase)
+	if !slices.Equal(pgPreloads(out), pgPreloads(base)) || !slices.Contains(out.Database.Extensions, "postgis") || out.Database.Pooling == nil {
+		t.Errorf("restored %+v", out.Database)
+	}
+	if !slices.Contains(cur.Database.Extensions, "pg_stat_statements") {
+		t.Error("the saved settings were changed in place")
+	}
+	if out = restoreSection(cur, model.ServiceConfig{}, changeDatabase); len(pgPreloads(out)) != 0 {
+		t.Errorf("a deployment without any: %v", out.Database.Extensions)
+	}
+}

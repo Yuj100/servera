@@ -4,13 +4,11 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -48,43 +46,10 @@ func ImageReceiveMain(ctx context.Context, listen, token, image, dir string) err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", listen)
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
-	if tl, ok := ln.(*net.TCPListener); ok {
-		_ = tl.SetDeadline(time.Now().Add(10 * time.Minute))
-	}
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			return fmt.Errorf("no sender connected: %w", err)
-		}
-		br := bufio.NewReaderSize(conn, 1<<20)
-		_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-		hello, err := br.ReadString('\n')
-		fields := strings.Fields(strings.TrimPrefix(hello, imageCopyMagic))
-		if err != nil || !strings.HasPrefix(hello, imageCopyMagic) || len(fields) != 2 ||
-			subtle.ConstantTimeCompare([]byte(fields[0]), []byte(token)) != 1 {
-			fmt.Fprint(conn, "ERR unauthorized\n")
-			conn.Close()
-			continue // ignore strangers, keep waiting for the real sender
-		}
-		_ = conn.SetReadDeadline(time.Time{})
-		estimate, _ := strconv.ParseInt(fields[1], 10, 64)
-		res, err := receiveImage(ctx, docker, br, dir, image, estimate)
-		if err != nil {
-			fmt.Fprintf(conn, "ERR %s\n", err)
-			conn.Close()
-			return err
-		}
-		fmt.Fprintf(conn, "OK %s %d\n", res.SHA256, res.Bytes)
-		conn.Close()
-		out, _ := json.Marshal(res)
-		fmt.Println(string(out))
-		return nil
-	}
+	return acceptOne(listen, imageCopyMagic, token, 2, func(br *bufio.Reader, hello []string) (*transferResult, error) {
+		estimate, _ := strconv.ParseInt(hello[1], 10, 64)
+		return receiveImage(ctx, docker, br, dir, image, estimate)
+	})
 }
 
 // receiveImage writes the stream to a file in dir, checks it against the sender's trailer, then
@@ -217,16 +182,9 @@ func ImageSendMain(ctx context.Context, to, token, image string) error {
 	if err != nil {
 		return fmt.Errorf("image %s is not on this server: %w", image, err)
 	}
-	var conn net.Conn
-	for i := 0; i < 60; i++ { // the receiver may still be starting
-		conn, err = (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", to)
-		if err == nil {
-			break
-		}
-		time.Sleep(time.Second)
-	}
+	conn, err := dialReceiver(ctx, to)
 	if err != nil {
-		return fmt.Errorf("connect to receiver: %w", err)
+		return err
 	}
 	defer conn.Close()
 	bw := bufio.NewWriterSize(conn, 1<<20)
@@ -236,39 +194,13 @@ func ImageSendMain(ctx context.Context, to, token, image string) error {
 	if err != nil {
 		return fmt.Errorf("save image: %w", err)
 	}
-	h := sha256.New()
-	cw := &countingHashWriter{w: bw, h: h}
+	cw := &countingHashWriter{w: bw, h: sha256.New()}
 	_, err = io.Copy(cw, save)
 	save.Close()
 	if err != nil {
 		return fmt.Errorf("save image: %w", err)
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	fmt.Fprintf(bw, "\nSHA256 %s %d\n", sum, cw.n)
-	if err := bw.Flush(); err != nil {
-		return err
-	}
-	if tc, ok := conn.(*net.TCPConn); ok {
-		_ = tc.CloseWrite()
-	}
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Minute))
-	reply, err := bufio.NewReader(conn).ReadString('\n')
-	if err != nil {
-		return fmt.Errorf("receiver did not confirm: %w", err)
-	}
-	reply = strings.TrimSpace(reply)
-	if !strings.HasPrefix(reply, "OK ") {
-		return fmt.Errorf("receiver rejected the copy: %s", strings.TrimPrefix(reply, "ERR "))
-	}
-	var gotSum string
-	var gotN int64
-	_, _ = fmt.Sscanf(reply, "OK %s %d", &gotSum, &gotN)
-	if gotSum != sum || gotN != cw.n {
-		return errors.New("receiver confirmed a different checksum")
-	}
-	out, _ := json.Marshal(transferResult{Bytes: cw.n, SHA256: sum})
-	fmt.Println(string(out))
-	return nil
+	return finishSend(conn, bw, cw)
 }
 
 // ImageReceive runs a receiver for one image copy on the host network (the mesh address).

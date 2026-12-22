@@ -41,3 +41,20 @@ test('an error reads as a sentence; a field or a host keeps its spelling', () =>
   expect(errorMessage(new Error('https://example.com does not answer'))).toBe('https://example.com does not answer')
   expect(errorMessage(undefined)).toBe('Servera could not do this')
 })
+
+test('a setting saved by somebody else in the meantime stays', async () => {
+  let state = 1
+  let settings: Record<string, unknown> = { deploy: { replicas: 1 } }
+  let saves = 0
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { method: string; body?: string; headers: Record<string, string> }) => {
+    if (init.method === 'PUT') {
+      if (++saves === 1) [state, settings] = [2, { ...settings, backup: { retentionDays: 90 } }]
+      if (init.headers['X-Servera-Settings'] !== String(state)) return new Response('{"error":"read them again"}', { status: 412 })
+      settings = JSON.parse(init.body!)
+    }
+    return new Response(JSON.stringify(settings), { status: 200, headers: { 'X-Servera-Settings': String(state) } })
+  }))
+  await api.changeConfig('s1', 'e1', (now) => ({ ...now, deploy: { ...now.deploy, replicas: 3 } }))
+  expect(settings).toEqual({ deploy: { replicas: 3 }, backup: { retentionDays: 90 } })
+  expect(saves).toBe(2)
+})

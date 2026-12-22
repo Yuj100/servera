@@ -27,7 +27,7 @@ Everything else is done at once.**
    new sign-ins of the command line ask; tokens that exist keep working as they are and are listed as
    "Does Not Ask". Only a person at a screen can turn it off for a token.
 2. **What waits.**
-   - Deleting a database, a backup, a bucket, a volume, an environment, a project or a workspace; removing a
+   - Deleting a database, a bucket, a volume, an environment, a project or a workspace; removing a
      server that still keeps deleted things. Deleting an app without data does not wait: Put Back covers it.
      Nor does a volume that no deploy has mounted yet: it holds nothing.
    - Writing over data that is there: a restore, an import, a copy from Railway, a rebuild and its
@@ -39,6 +39,9 @@ Everything else is done at once.**
    - Opening a database to the internet, or an address that only the team could open, also by giving the
      service a second address or deleting the first. One more address of a port that everyone can reach
      already does not wait.
+   - Showing a secret to everyone: Deploy Anyway for a version that was held back for it (ADR 0105), and
+     saying that a variable is meant to be public. A version held back only because a page is broken loses
+     and opens nothing, so its Deploy Anyway does not wait.
    - Keeping less of a database's backups, or a longer time between them; also by discarding the change that
      turned point-in-time recovery on.
    - Copying settings from another environment that would do one of these to a database here. The question
@@ -46,8 +49,8 @@ Everything else is done at once.**
    - Letting others in, who could then say yes for it: an invitation, a higher role, moving a project to a
      workspace where others can do more with it, running a stranger's pull request.
 
-   Nothing in a preview waits, except opening it. Emptying Recently Deleted is a person's alone (ADR
-   0100): there a token is refused, not asked about.
+   Nothing in a preview waits, except opening it. What nothing puts back is a person's alone:
+   emptying Recently Deleted (ADR 0100) and deleting a backup. There a token is refused, not asked about.
 3. **One gate, and a decision beside every route.** Every declared route passes `declaredHandler`; the
    terminal passes the same function. Each route that changes something says in the route table either how
    it asks (`Ask`) or why it never does (`NoAsk`). A test fails when one says neither, and another calls
@@ -56,7 +59,7 @@ Everything else is done at once.**
    repeated, passes **once** after the yes. The yes is bound to the token, the method, the address with its
    query and a hash of the body: one changed character is a new question. It is also bound to **what the
    question was made from** where the call does not say it: the settings it would replace, the ones it would
-   copy, the other backups that are kept, the services in an environment. When one of these changed in the
+   copy, the services in an environment. When one of these changed in the
    meantime, the question was about something else, and it is asked anew. In a database one yes covers that
    database and that token for an hour, because a session of forty statements must not be forty questions.
 5. **The server writes the question** from what it measures at that moment: the size, the tables, which

@@ -45,11 +45,12 @@ type deployer struct {
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
-	ctx     context.Context // ends when Servera stops; nil before run
+	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
+	ctx     context.Context    // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
 }
 
 // buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
@@ -657,6 +658,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			env["PORT"] = strconv.Itoa(insp.ExposedPorts[0])
 			d.logf(dep.ID, "build", "Image exposes port %d; routing traffic there (set a port in settings to override)", insp.ExposedPorts[0])
 		}
+		if err := d.keepImageData(ctx, dep, sv, cfg, nodeID, insp.Volumes); err != nil {
+			d.fail(dep, fmt.Errorf("make a volume for the image's data: %w", err))
+			return
+		}
 	case model.SourceCode:
 		if !d.deployFunction(ctx, &dep, cfg, sv, nodeID) {
 			return
@@ -859,8 +864,12 @@ var (
 	// aroundErrorRe: lines that have such a word and do not say why: the code that throws, the steps
 	// of a trace, and what the tool that started the program adds.
 	aroundErrorRe = regexp.MustCompile("(?i)^(throw |raise |at |file \"|note: |goroutine |make(\\[\\d+\\])?: \\*\\*\\*|(elifecycle\\s+|error:? |lifecycle )*(command|script) .*(failed|exited))")
-	npmPrefixRe   = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
-	lineTimeRe    = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
+	// propertyRe: a property Node prints under an error ("input: 'undefined'", "errno: -111,"), which
+	// can hold such a word and never says why. One that names an error itself is kept.
+	propertyRe   = regexp.MustCompile(`^\[?[A-Za-z_$][\w$]*\]?: ('.*'|".*"|` + "`.*`" + `|-?\d+|undefined|null|true|false|\[.*|\{.*)[,\s}\]]*$`)
+	tellingKeyRe = regexp.MustCompile(`(?i)^\[?(\w*error|err|message|msg|reason|cause|detail|fatal|panic)\]?:`)
+	npmPrefixRe  = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
+	lineTimeRe   = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
 )
 
 // tellingLine is the line of a program's last output that most likely says why it stopped: the
@@ -873,7 +882,7 @@ func tellingLine(lines []string) string {
 		l := strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(lines[i], ""), "\t", " "))
 		l = lineTimeRe.ReplaceAllString(l, "")
 		l, wrong := structuredMessage(npmPrefixRe.ReplaceAllString(l, ""))
-		if !strings.ContainsFunc(l, unicode.IsLetter) {
+		if !strings.ContainsFunc(l, unicode.IsLetter) || propertyRe.MatchString(l) && !tellingKeyRe.MatchString(l) {
 			continue
 		}
 		if (wrong || errorWordRe.MatchString(l)) && !aroundErrorRe.MatchString(l) {
@@ -1021,6 +1030,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		want = 1
 	}
 	lastDetail, checking := "", false
+	var first firstVisit
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
 		if err != nil || cur.Status != StatusDeploying {
@@ -1072,6 +1082,14 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			d.fail(cur, fmt.Errorf("deployment failed: %s", detail))
 			d.restorePrevious(ctx, cur)
 			return
+		case healthy >= want && !first.over:
+			// The pages people open, before anybody is sent there (ADR 0105). Then everything again: it
+			// took a moment.
+			if !d.visit(ctx, cur, &first) {
+				return
+			}
+			deadline = time.Now().Add(timeout)
+			continue
 		case healthy >= want:
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
 				if errors.Is(err, errSuperseded) {
@@ -1085,7 +1103,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}
 			d.logf(dep.ID, "deploy", "✔ Deployment is live")
 			go d.srv.ensureExtensions(cur) // a Postgres database's declared extensions (ADR 0027)
-			go d.srv.autoDomain(context.WithoutCancel(ctx), cur)
+			go func() {
+				ctx := context.WithoutCancel(ctx)
+				d.srv.autoDomain(ctx, cur)
+				d.lookForSecrets(ctx, cur.ID)
+			}()
 			d.srv.reportStatus(cur, "success", "Deployed")
 			d.srv.emitDeployment(cur, EventDeploymentSucceeded, "")
 			d.srv.hub.PushAll(ctx)

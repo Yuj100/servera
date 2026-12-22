@@ -69,6 +69,7 @@ type Agent struct {
 	runtime    *Runtime
 	shipper    *logShipper
 	edge       *Edge
+	edgeKept   string // the start of the edge's container that keepEdgeConnections has seen
 	builder    *Builder
 	access     *AccessLog
 
@@ -240,7 +241,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Boot:            bootID,
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck},
 	}); err != nil {
 		return err
 	}
@@ -396,6 +397,9 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		a.edge.Wildcard = ds.Wildcard // the free name's certificate, on the edge it points at (ADR 0094)
 		a.access.SetRoutes(ds.Routes)
 		certs := tcpCertHosts(ds.Proxies)
+		if kerr := a.keepEdgeConnections(actx); kerr != nil {
+			a.log.Warn("keep the edge's waiting connections across a reload", "err", kerr)
+		}
 		if eerr := a.edge.Apply(actx, ds.Routes, certs...); eerr != nil {
 			err = errors.Join(err, eerr)
 		} else {
@@ -494,6 +498,16 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 		var p protocol.HTTPSummaryRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
 			data = a.access.Summary(p)
+		}
+	case protocol.RequestPages:
+		var p protocol.PagesRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data = a.access.Pages(p)
+		}
+	case protocol.RequestCheckPages:
+		var p protocol.CheckPagesRequest
+		if err = json.Unmarshal(req.Payload, &p); err == nil {
+			data, err = a.runtime.CheckPages(ctx, p, a.access)
 		}
 	case protocol.RequestLogs:
 		var p protocol.LogsRequest

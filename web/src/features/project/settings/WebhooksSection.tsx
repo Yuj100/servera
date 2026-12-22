@@ -3,9 +3,8 @@ import { ListChecks, Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-reac
 import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
-import { ErrorState, PageError } from '@/components/ui/EmptyState'
+import { ErrorState } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
 import { MenuFacts } from '@/features/settings/MenuFacts'
 import { NameLine } from '@/features/settings/NameLine'
 import { ChannelMark } from '@/features/settings/notifications/ChannelMark'
@@ -19,6 +18,7 @@ import { keys } from '@/lib/queries'
 import type { Environment, Webhook } from '@/lib/types'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { DeliveriesDialog } from './DeliveriesDialog'
+import { GroupWaits } from './GroupWaits'
 import { WebhookDialog } from './WebhookDialog'
 import { gets, titleOf } from './webhooks'
 
@@ -44,13 +44,12 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
       void refresh()
     },
   })
-  if (error && !data) return <PageError error={error} onRetry={() => void refetch()} />
-  if (!data) return <SkeletonRows rows={3} />
+  if (!data) return <GroupWaits title="Webhooks" error={error} onRetry={() => void refetch()} />
 
   const { webhooks, catalog } = data
   const add = () => editing.show(undefined)
   return (
-    <Group>
+    <Group title="Webhooks">
       {webhooks.map((w) => (
         <WebhookRow
           key={w.id}

@@ -1185,6 +1185,8 @@ type InspectImageRequest struct {
 
 type InspectImageResult struct {
 	ExposedPorts []int `json:"exposedPorts"`
+	// Volumes are the folders the image declares as its data (VOLUME). Older agents leave it empty.
+	Volumes []string `json:"volumes,omitempty"`
 	// Digest is the registry digest of the image ("sha256:…"), when the node knows it: the
 	// deployment then runs exactly that image everywhere. Older agents leave it empty.
 	Digest string `json:"digest,omitempty"`

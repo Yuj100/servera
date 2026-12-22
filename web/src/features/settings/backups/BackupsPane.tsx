@@ -12,6 +12,7 @@ import { absoluteDate, relativeTime } from '@/lib/format'
 import { useFlash, useFresh } from '@/lib/motion'
 import { keys, useBackupTarget } from '@/lib/queries'
 import type { BackupTarget, ControlPlaneBackup } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { moment, sentence } from '../../backups/words'
 import { coverage, summary } from './coverage'
 import { CoverageDialog } from './CoverageDialog'
@@ -46,9 +47,11 @@ export function BackupsPane() {
   const [works, flashWorks] = useFlash(2400)
   const qc = useQueryClient()
 
-  if (overview.isError || target.isError) {
-    const failed = overview.isError ? overview : target
-    return <PageError title="Backups could not be read" message={sentence(errorMessage(failed.error))} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
+  const noOverview = useFailure(overview)
+  const noTarget = useFailure(target)
+  const failure = noOverview ?? noTarget
+  if (failure) {
+    return <PageError title="Backups could not be read" message={sentence(errorMessage(failure))} onRetry={() => void Promise.all([overview.refetch(), target.refetch()])} />
   }
   if (!overview.data || !target.data || cover.isPending || own.isPending) return <SkeletonRows rows={4} />
 
@@ -112,7 +115,7 @@ export function BackupsPane() {
           ),
         }
       : { id: 'kit', row: <Row title="Recovery kit" value={o.kitSavedAt ? `Saved ${absoluteDate(o.kitSavedAt)}` : 'Not saved'} onPress={() => show('kit')} /> },
-    cover.isError
+    cover.isError && !cover.data
       ? { id: 'coverage', tone: 'danger', row: <Unread title="Databases and volumes" error={cover.error} onRetry={() => void cover.refetch()} /> }
       : {
           id: 'coverage',
@@ -132,7 +135,7 @@ export function BackupsPane() {
             />
           ),
         },
-    own.isError
+    own.isError && !own.data
       ? { id: 'own', tone: 'danger', row: <Unread title="Servera’s own backup" error={own.error} onRetry={() => void own.refetch()} /> }
       : {
           id: 'own',

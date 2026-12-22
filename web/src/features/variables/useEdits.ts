@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { VariablesPatch } from '@/lib/types'
+import { patched, type VariableList } from './model'
+
+interface Flying {
+  id: number
+  patch: VariablesPatch
+  /** The server took it; the list it answers with is still on its way. */
+  taken: boolean
+}
+
+/**
+ * Edits that show at once. The list is what the server last said with the edits on top that it has not
+ * answered yet, so a slow answer never brings an old value back, and a refused edit is simply gone.
+ */
+export function useEdits(
+  list: VariableList | undefined,
+  { deployed, send, settled }: { deployed: boolean; send: (patch: VariablesPatch) => Promise<unknown>; settled: () => Promise<unknown> },
+) {
+  const [flying, setFlying] = useState<Flying[]>([])
+  const last = useRef(0)
+  const edit = useCallback(
+    async (patch: VariablesPatch) => {
+      const id = ++last.current
+      setFlying((f) => [...f, { id, patch, taken: false }])
+      const land = () => setFlying((f) => f.filter((x) => x.id !== id))
+      try {
+        await send(patch)
+      } catch (e) {
+        land()
+        throw e
+      }
+      setFlying((f) => f.map((x) => (x.id === id ? { ...x, taken: true } : x)))
+      void settled().finally(land)
+    },
+    [send, settled],
+  )
+  const now = useMemo(() => list && flying.reduce((l, f) => patched(l, f.patch, deployed), list), [list, flying, deployed])
+  const busy = useMemo(() => new Set(flying.filter((f) => !f.taken).flatMap((f) => [...Object.keys(f.patch.set ?? {}), ...(f.patch.seal ?? [])])), [flying])
+  return { list: now, edit, busy }
+}
+
+const none: ReadonlySet<string> = new Set()
+
+/** Names that are marked for a moment: rows that are new, or were just saved. */
+export function useMarked(ms: number): [ReadonlySet<string>, (names: string[]) => void] {
+  const [names, setNames] = useState(none)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const mark = useCallback(
+    (next: string[]) => {
+      clearTimeout(timer.current)
+      setNames(new Set(next))
+      timer.current = setTimeout(() => setNames(none), ms)
+    },
+    [ms],
+  )
+  return [names, mark]
+}
+
+/** How many rows a list had the last time it was shown, so that waiting for it has the same height. */
+export function useRowsLastTime(id: string, now: number | undefined): number {
+  const key = `servera.rows.${id}`
+  const [before] = useState(() => {
+    try {
+      return Number(sessionStorage.getItem(key)) || 4
+    } catch {
+      return 4
+    }
+  })
+  useEffect(() => {
+    if (now === undefined) return
+    try {
+      sessionStorage.setItem(key, String(now))
+    } catch {
+      // private mode: the next wait shows four rows
+    }
+  }, [key, now])
+  return before
+}

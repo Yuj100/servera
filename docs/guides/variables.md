@@ -1,10 +1,32 @@
 # Variables and references
 
-A service's variables are encrypted at rest and set in its containers at deploy. Edit them in the
-service's **Variables** tab (one at a time, or all at once with **Edit as Text** in `.env` form);
-**shared variables**, which every service of an environment receives, are in the project's
-Settings. A service variable with the same name as a shared one wins. Changes apply on the next
-deploy: [review and deploy them](changes.md) together, with a note.
+A service's variables are encrypted at rest and set in its containers at deploy. They are listed
+under **Variables** on the service's page; **shared variables**, which every service of an environment
+receives, are under **Variables** in the project's Settings and work the same way. A service variable
+with the same name as a shared one wins. Changes apply on the next deploy:
+[review and deploy them](changes.md) together, with a note.
+
+## Edit them
+
+Values are hidden. Press one to see it and to change it where it stands: Enter, or leaving the
+field, saves it, Shift+Enter starts a new line, and Escape keeps the value it had.
+
+- **Add Variable**, at the end of the list, opens a new row: the name, Tab, the value, Enter, and it
+  is ready for the next one.
+- **Paste a `.env` file** anywhere on the page to add all of it. A name that is in the list already
+  gets the new value. The message says how many were added and updated, which lines could not be
+  read, and has **Put Back**.
+- **A row's menu** (⋯) copies the value, renames the variable, seals it and deletes it. References to
+  it in the same list follow a new name; one in another service has to be changed there, and that
+  service's list says so.
+- **The page's menu** has **Edit as Text**, the whole list as a `.env` file where a line you take out
+  deletes its variable; **Copy All**, with every reference followed; and **Show Values**.
+- A list of more than twelve has a field that finds one by its name or by what it references (`/`
+  goes to it).
+
+What waits for a deploy is marked in blue: **Added**, **Edited** or **Deleted**. **Put Back** gives a
+variable the value it has in the running deployment. A shared variable can be put back only until you
+leave the page.
 
 ## Sealed variables
 
@@ -13,14 +35,16 @@ payment provider's live key, a signing secret ([ADR 0051](../adr/0051-sealed-var
 
 - Deployments, cron runs and pre-deploy commands get the value as before.
 - Nobody reads it again: the dashboard shows **Sealed**, and the CLI, the MCP tools and the API
-  return its name without the value. A variable that references a sealed one keeps its own value
-  visible (the reference), but not its resolved value; it shows a lock.
+  return its name without the value. A variable that references a sealed one still shows what it
+  references, but not the value it gets.
 - Copies of the environment, and so pull request previews, leave it out; give a preview its own
   test value. A database restored to a point in time keeps its sealed credentials sealed.
 - **Replace Value** sets a new value, which stays sealed. Sealing cannot be undone: delete the
   variable and add it again to start over.
-- **Edit as Text** does not list sealed variables and never deletes them; a line with a sealed
-  name replaces its value.
+- One that is deployed can be put back after you replace or delete it, until the next deploy. Any
+  other is gone, so deleting it asks first.
+- **Edit as Text** names sealed variables in a comment and never deletes them; a line with a sealed
+  name replaces its value. **Copy All** leaves them out.
 - `servera config pull` leaves sealed variables out of the file, and `apply` does not change them.
 
 From the CLI: `servera variable set STRIPE_KEY --stdin --seal` (the value from standard input, so it
@@ -39,8 +63,10 @@ A value can include other variables, as on Railway:
 | `${{shared.NAME}}` | a shared variable |
 | `${{Postgres.DATABASE_URL}}` | another service's variable, by its name (or its slug) |
 
-References are resolved at deploy, recursively; a reference to something that does not exist, or a
-circle of references, becomes empty and is listed as a warning above the variables.
+References are resolved at deploy, recursively. In the list a reference shows whose variable it is and
+its name; rest on it to see what it leads to, with a password hidden. One to something that does not
+exist, or a circle of references, becomes empty: the variable says so in amber, with the reference it
+most likely meant, or **Choose Another**.
 
 **An app waits for the services it references.** When a database an app's variables reference is
 itself being deployed (a template or an import starts both at once, or the database is redeployed),
@@ -52,11 +78,10 @@ or through others, do not wait for one another. A service that is live, failed o
 waited for, and none longer than ten minutes.
 
 **Type `$` in a value** to pick a reference instead of remembering it: the list holds every variable
-the value can use, the service's own first, then the shared ones and every other service's, with
-the ones Servera provides. Keep typing to narrow it (`pgs` finds Postgres, `dburl` finds
-`DATABASE_URL`), move with the arrow keys, and insert with Enter or Tab; Escape closes the list.
-The `{}` button in the field does the same. References are highlighted where they are written, and
-one that points at nothing in the environment is marked in amber.
+the value can use, what suits the variable's name first (another `DATABASE_URL` for `DATABASE_URL`),
+then the databases' addresses, the services' private names and the shared variables, and then the
+rest. Keep typing to narrow it (`pgs` finds Postgres, `dburl` finds `DATABASE_URL`), move with the
+arrow keys, and insert with Enter or Tab; Escape closes the list.
 
 ## What Servera provides
 
@@ -65,5 +90,6 @@ Every service also receives, without defining them: `SERVERA_SERVICE_ID` and `_N
 (its name on the private network), `SERVERA_PUBLIC_DOMAIN` once it has a domain, the TCP proxy's
 address once it has one, and a bucket's credentials. A project imported from Railway also gets
 Railway's names for these (`RAILWAY_*`), so its apps keep working
-([ADR 0068](../adr/0068-railway-names-for-imports-only.md)). They are listed under the variables as **provided by Servera**,
-and can be referenced like any other (`${{api.SERVERA_PRIVATE_DOMAIN}}`).
+([ADR 0068](../adr/0068-railway-names-for-imports-only.md)). They are one row at the end of the list,
+such as **9 from Servera**, that opens when you press it, and can be referenced like any other
+(`${{api.SERVERA_PRIVATE_DOMAIN}}`).

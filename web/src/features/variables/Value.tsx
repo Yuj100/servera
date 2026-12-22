@@ -1,0 +1,98 @@
+import { LockKeyhole } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { cn } from '@/lib/cn'
+import { missing, scopeService, splitReferences, type Reference } from '@/lib/references'
+import type { References, Variable } from '@/lib/types'
+import { Name } from './Line'
+import { hushed, type VariableList } from './model'
+import { ReferenceMark } from './ReferenceMark'
+
+/**
+ * A value as the list shows it: behind dots, or where it leads. A reference is no secret, so it is
+ * never hidden; resting on it tells what it leads to.
+ */
+export function Value({ v, list, refs, selfId, shown }: { v: Variable; list: VariableList; refs: References | undefined; selfId?: string; shown: boolean }) {
+  if (v.sealed) return <Sealed />
+  if (v.value === '') return <Word>Empty</Word>
+  const parts = splitReferences(v.value)
+  const resolved = list.resolved[v.key]
+  const broken = !!refs && parts.some((p) => p.ref && missing(refs, selfId, p.ref))
+  if (!parts.some((p) => p.ref)) return shown ? <Plain>{v.value}</Plain> : <Dots />
+  if (shown && resolved !== undefined && !broken) {
+    // What it is now; the mark still says that it comes from elsewhere.
+    return (
+      <Plain>
+        {parts.length === 1 && <Mark r={parts[0].ref!} refs={refs} selfId={selfId} />}
+        {resolved || 'Empty'}
+      </Plain>
+    )
+  }
+  const value = (
+    <span className="break-words">
+      {parts.map((p, i) =>
+        p.ref ? (
+          <Path key={i} r={p.ref} refs={refs} selfId={selfId} />
+        ) : (
+          <span key={i} className={cn('text-fg-subtle', !shown && (i === 0 ? 'mr-1.5' : 'mx-1.5'))}>
+            {shown ? p.text : '•••'}
+          </span>
+        ),
+      )}
+    </span>
+  )
+  if (list.unreadable.includes(v.key)) return <Tooltip content="Sealed">{value}</Tooltip>
+  if (!resolved || broken) return value
+  return <Tooltip content={<span className="font-mono break-all">{hushed(resolved)}</span>}>{value}</Tooltip>
+}
+
+/** A reference: whose variable, and which. The part that is not there is amber. */
+function Path({ r, refs, selfId }: { r: Reference; refs: References | undefined; selfId?: string }) {
+  const gone = refs && missing(refs, selfId, r)
+  return (
+    <>
+      <span className="whitespace-nowrap">
+        <Mark r={r} refs={refs} selfId={selfId} />
+        {r.scope && <span className={gone === 'service' ? 'text-warning' : 'text-fg-muted'}>{r.scope}.</span>}
+      </span>
+      {r.scope && <wbr />}
+      <span className={gone ? 'text-warning' : 'text-fg'}>
+        <Name>{r.key}</Name>
+      </span>
+    </>
+  )
+}
+
+function Mark({ r, refs, selfId }: { r: Reference; refs: References | undefined; selfId?: string }) {
+  if (!refs) return null
+  const shared = r.scope.toLowerCase() === 'shared'
+  const service = shared ? undefined : r.scope ? scopeService(refs, r.scope) : refs.services.find((s) => s.id === selfId)
+  if (!service && !shared) return null
+  return <ReferenceMark service={service} className="mr-1.5 inline-flex -translate-y-px align-middle" />
+}
+
+export function Dots() {
+  return (
+    <span aria-hidden className="tracking-[0.12em] text-fg-subtle select-none">
+      ••••••••
+    </span>
+  )
+}
+
+export function Plain({ children }: { children: ReactNode }) {
+  return <span className="line-clamp-4 break-all whitespace-pre-wrap text-fg-muted">{children}</span>
+}
+
+/** What stands for a value that is none. */
+export function Word({ children }: { children: ReactNode }) {
+  return <span className="flex h-5 items-center font-sans text-fg-subtle">{children}</span>
+}
+
+function Sealed() {
+  return (
+    <span className="flex h-5 items-center gap-1.5 font-sans text-fg-muted">
+      <LockKeyhole aria-hidden className="size-4 stroke-[1.75]" />
+      Sealed
+    </span>
+  )
+}

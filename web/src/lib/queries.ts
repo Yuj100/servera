@@ -329,10 +329,11 @@ export function useCancelDeployment(projectId: UUID, envId: UUID) {
   })
 }
 
-export function usePatchVariables(serviceId: UUID, envId: UUID) {
+export function usePatchVariables(serviceId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: VariablesPatch) => api.patchVariables(serviceId, envId, patch),
+    meta: { silent },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.variables(serviceId, envId) })
       void qc.invalidateQueries({ queryKey: keys.allReferences })
@@ -419,10 +420,11 @@ export function useDiscardChanges(projectId: UUID, envId: UUID, { silent = false
   })
 }
 
-export function usePatchSharedVariables(projectId: UUID, envId: UUID) {
+export function usePatchSharedVariables(projectId: UUID, envId: UUID, { silent = false } = {}) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (patch: VariablesPatch) => api.patchSharedVariables(projectId, envId, patch),
+    meta: { silent },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.sharedVariables(projectId, envId) })
       void qc.invalidateQueries({ queryKey: keys.references(projectId, envId) })

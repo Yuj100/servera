@@ -1073,10 +1073,13 @@ func (s *Server) recoveryInfo(w http.ResponseWriter, r *http.Request) {
 // ---- control-plane backups -----------------------------------------------------------------
 
 // The control plane's own database (projects, configuration, encrypted variables) is backed
-// up daily like a user database: dumped on the node that runs it, kept 14 days, and copied
+// up daily like a user database: dumped on the node that runs it, the newest 14 kept, and copied
 // off-site. Restoring it on a new server also needs SERVERA_SECRET_KEY from the old .env.
 
-const settingControlPlaneBackups = "control_plane_backups"
+const (
+	settingControlPlaneBackups = "control_plane_backups"
+	controlPlaneBackupsKept    = 14
+)
 
 type controlPlaneBackup struct {
 	Location   string    `json:"location"`
@@ -1123,23 +1126,41 @@ func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, e
 	return b, nil
 }
 
-// recordControlPlaneBackup keeps the newest 14 records and deletes older backup files.
+// recordControlPlaneBackup adds a record and deletes the files of the backups that are not kept any more.
 func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBackup, node uuid.UUID) {
 	var list []controlPlaneBackup
 	_ = s.store.GetSetting(ctx, settingControlPlaneBackups, &list)
-	list = append([]controlPlaneBackup{*b}, list...)
-	if len(list) > 14 {
+	list, old := keepOwnBackups(append([]controlPlaneBackup{*b}, list...))
+	if len(old) > 0 {
 		target, _ := s.backupTarget(ctx)
-		for _, old := range list[14:] {
-			req := protocol.DeleteBackupRequest{Location: old.Location}
-			if target != nil && old.OffsiteKey != "" {
-				req.Offsite, req.OffsiteKey = target, old.OffsiteKey
+		for _, o := range old {
+			req := protocol.DeleteBackupRequest{Location: o.Location}
+			if target != nil && o.OffsiteKey != "" {
+				req.Offsite, req.OffsiteKey = target, o.OffsiteKey
 			}
 			_ = s.hub.RequestOK(ctx, node, protocol.RequestDeleteBackup, req, nil, nil)
 		}
-		list = list[:14]
 	}
 	_ = s.store.SetSetting(ctx, settingControlPlaneBackups, list)
+}
+
+// keepOwnBackups splits the records, newest first, into what stays and what goes. The newest 14 good
+// backups stay, however many have failed since: two weeks of failures must not delete the last ones
+// that can be restored. A failure holds nothing, and stays only among the newest records.
+func keepOwnBackups(list []controlPlaneBackup) (keep, old []controlPlaneBackup) {
+	good := 0
+	for i, b := range list {
+		failed := b.Error != "" && b.Offsite != "failed" // a failed copy is still a good backup here
+		if failed && i < controlPlaneBackupsKept || !failed && good < controlPlaneBackupsKept {
+			keep = append(keep, b)
+		} else {
+			old = append(old, b)
+		}
+		if !failed {
+			good++
+		}
+	}
+	return keep, old
 }
 
 func (s *Server) runControlPlaneBackups(ctx context.Context) {

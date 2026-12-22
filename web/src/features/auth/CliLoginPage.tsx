@@ -57,7 +57,7 @@ export function CliLoginPage() {
             decide.reset()
           }}
         />
-        <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-danger">
+        <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-balance text-danger">
           {wrong}
         </p>
         {info.isError && isAway(info.error) && (
@@ -101,7 +101,7 @@ export function CliLoginPage() {
           Allow
         </Button>
       </div>
-      <p role={decide.isError ? 'alert' : undefined} className={cn('mt-4 text-center text-caption', decide.isError ? 'text-danger' : 'text-fg-muted')}>
+      <p role={decide.isError ? 'alert' : undefined} className={cn('mt-4 text-center text-caption text-balance', decide.isError ? 'text-danger' : 'text-fg-muted')}>
         {decide.isError ? troubleOf(decide.error).text : 'Did someone send you this code? Do not allow it.'}
       </p>
     </AuthLayout>

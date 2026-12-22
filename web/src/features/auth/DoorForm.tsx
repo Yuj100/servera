@@ -93,7 +93,7 @@ export function DoorForm({
           {button}
         </Button>
         {at() && (
-          <p role="alert" className="text-center text-caption text-danger">
+          <p role="alert" className="text-center text-caption text-balance text-danger">
             {at()}
           </p>
         )}

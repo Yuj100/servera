@@ -111,7 +111,7 @@ export function InvitePage({ token }: { token: string }) {
           Join
         </Button>
         {joining.isError && (
-          <p role="alert" className="mt-3 text-center text-caption text-danger">
+          <p role="alert" className="mt-3 text-center text-caption text-balance text-danger">
             {troubleOf(joining.error).text}
           </p>
         )}

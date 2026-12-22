@@ -30,7 +30,7 @@ export function AuthLayout({ title, line, children }: { title?: string; line?: R
   return (
     // Hung by its top, not by its middle: the mark and the title stand at the same place on every page,
     // and an error that adds a line moves only what is under it.
-    <main className="flex flex-col items-center px-6 pt-[max(3rem,calc(50dvh-190px))] pb-12">
+    <main className="flex flex-col items-center px-6 pt-[max(1.5rem,calc(50dvh-190px))] pb-12">
       <div ref={content} className="w-full max-w-[340px]">
         {title ? (
           <>

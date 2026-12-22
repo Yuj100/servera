@@ -88,7 +88,7 @@ export function SecondStep({ challenge, onSignedIn, onBack }: { challenge: strin
         onComplete={(v) => !verify.isPending && verify.mutate(v)}
       />
       {/* The line keeps its height, so that a wrong code moves nothing. */}
-      <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-danger">
+      <p id="door-code-error" role="alert" className="mt-3 min-h-5 text-center text-caption text-balance text-danger">
         {verify.isError && troubleOf(verify.error).text}
       </p>
       {other}

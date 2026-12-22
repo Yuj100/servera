@@ -114,6 +114,7 @@ export default function TerminalView({
     const url = execURL(serviceId, environmentId, mode, replica, term.cols, term.rows)
     const ws = new WebSocket(url)
     let answered = false
+    const refusal: Uint8Array[] = []
     let used = false
     let over = false
     const send = (m: object) => {
@@ -150,9 +151,16 @@ export default function TerminalView({
       } catch {
         return
       }
-      if ((m.type === 'stdout' || m.type === 'stderr') && m.data) print(fromBase64(m.data))
-      else if (m.type === 'exit') end(mode === 'shell' && !used && (m.code === 126 || m.code === 127) ? { by: 'no shell' } : { by: 'exit', code: m.code ?? 0 })
-      else if (m.type === 'error') end({ by: 'error', message: m.message || 'The terminal could not start' })
+      if ((m.type === 'stdout' || m.type === 'stderr') && m.data) {
+        const bytes = fromBase64(m.data)
+        // Docker's words for a program that the image does not have. The exit code after them says whether they are needed.
+        if (!answered && (refusal.length > 0 || new TextDecoder().decode(bytes).startsWith('OCI runtime exec failed'))) refusal.push(bytes)
+        else print(bytes)
+      } else if (m.type === 'exit') {
+        const noShell = mode === 'shell' && !used && (m.code === 126 || m.code === 127)
+        if (!noShell) refusal.forEach(print)
+        end(noShell ? { by: 'no shell' } : { by: 'exit', code: m.code ?? 0 })
+      } else if (m.type === 'error') end({ by: 'error', message: m.message || 'The terminal could not start' })
     }
     ws.onclose = () => {
       if (live.current) end({ by: 'loss' })

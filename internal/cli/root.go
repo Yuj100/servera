@@ -76,6 +76,7 @@ func NewRoot() *cobra.Command {
 			sc.Hidden = sc.Hidden || doubled[c.Name()+" "+sc.Name()]
 		}
 	}
+	nothingAfter(root)
 	// One line on stderr, after the command, when the CLI is older than the installation (ADR 0091):
 	// not for the MCP server (its stdout is the protocol, its stderr a client's log), nor for the
 	// commands that already say it, nor when stderr is not a terminal.
@@ -92,6 +93,16 @@ func NewRoot() *cobra.Command {
 		}
 	}
 	return root
+}
+
+// nothingAfter makes every command that does not say which words it takes refuse them.
+func nothingAfter(c *cobra.Command) {
+	if c.Runnable() && c.Args == nil {
+		c.Args = noWords
+	}
+	for _, sc := range c.Commands() {
+		nothingAfter(sc)
+	}
 }
 
 // doubled are the second names of a command that stands on its own.
@@ -118,6 +129,11 @@ func addTargetFlags(c *cobra.Command, t *targetFlags, withService bool) {
 	if withService {
 		c.Flags().StringVarP(&t.service, "service", "s", "", "Service ID or name (defaults to linked service)")
 	}
+}
+
+// projectFlag is for a command about a whole project.
+func projectFlag(c *cobra.Command, t *targetFlags) {
+	c.Flags().StringVarP(&t.project, "project", "p", "", "Project ID or name (defaults to linked project)")
 }
 
 type target struct {

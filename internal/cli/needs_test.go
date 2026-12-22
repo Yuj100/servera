@@ -25,11 +25,11 @@ func TestNeedsScreens(t *testing.T) {
 		not  []string
 	}{
 		"in a project": {ansi.Strip(needsScreen(busy, "a", now)),
-			[]string{"● 3 need you", "2  ● api is down  Shop · 3 hr ago", "     Why.", "3  ● The disk of home", "1 of them in other projects", "servera open 1"}, []string{"web is down", "4 services"}},
+			[]string{"● 3 need you", "2  ● api is down  Shop · 3 hr ago", "     Why.", "3  ● The disk of home", "1 in other projects", "servera open 2"}, []string{"web is down", "4 services"}},
 		"anywhere else": {ansi.Strip(needsScreen(busy, "", now)), []string{"1  ● web is down"}, []string{"other projects"}},
 		"all fine":      {ansi.Strip(needsScreen(fine, "", now)), []string{"● All fine", "✓ All 4 services online  just now", "? All 3 addresses answer  8 min ago"}, []string{"servera open"}},
 		"for a script": {needsText(busy, "a", now),
-			[]string{"3 need you\n", "- [broken] api is down (Shop), 3 hr ago\n  Why.\n  See Why: https://servera.test/x\n", "\n1 of them in other projects\n"}, []string{"web is down", "4 services"}},
+			[]string{"3 need you\n", "- [broken] api is down (Shop), 3 hr ago\n  Why.\n  See Why: https://servera.test/x\n", "\n1 in other projects\n"}, []string{"web is down", "4 services"}},
 		"fine for a script": {needsText(fine, "", now), []string{"All fine\n- All 4 services online\n", "- All 3 addresses answer (checked 8 min ago)\n"}, nil},
 	} {
 		for _, w := range c.want {

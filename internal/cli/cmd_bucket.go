@@ -318,7 +318,7 @@ func registerBucketTools(s *mcp.Server) {
 		return out, nil
 	}, destructive)
 
-	tool(s, "delete-bucket", "Delete a bucket service in every environment: its keys stop working at once. It can be put back for a week (put-back-deleted) and gets new keys then.", func(ctx context.Context, in bucketIn) (any, error) {
+	tool(s, "delete-bucket", "Delete a bucket service in every environment: its keys stop working at once. Usually it can be put back (put-back-deleted) and gets new keys then; the answer says until when.", func(ctx context.Context, in bucketIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
@@ -327,6 +327,9 @@ func registerBucketTools(s *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"deleted": b.Service.Name}, tg.client.Do(ctx, http.MethodDelete, "/services/"+b.Service.ID, map[string]string{"confirmName": b.Service.Name}, nil)
+		if err := tg.client.Do(ctx, http.MethodDelete, "/services/"+b.Service.ID, map[string]string{"confirmName": b.Service.Name}, nil); err != nil {
+			return nil, err
+		}
+		return deletedAnswer(ctx, tg.client, b.Service.ID, b.Service.Name), nil
 	}, destructive)
 }

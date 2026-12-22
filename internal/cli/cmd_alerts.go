@@ -40,15 +40,24 @@ func findWebhook(ctx context.Context, tg *target, ref string) (webhookInfo, erro
 	if err != nil {
 		return webhookInfo{}, err
 	}
+	if ref == "" {
+		if len(hs) == 1 {
+			return hs[0], nil
+		}
+		return webhookInfo{}, fmt.Errorf("%s has %d webhooks: name one by its ID (servera webhook list shows them)", tg.project.Name, len(hs))
+	}
+	id, err := wholeID(ref, "webhook", "servera webhook list", func() ([]string, error) {
+		return idsOf(hs, func(h webhookInfo) string { return h.ID }), nil
+	})
+	if err != nil {
+		return webhookInfo{}, err
+	}
 	for _, h := range hs {
-		if h.ID == ref || strings.HasPrefix(h.ID, ref) && len(ref) >= 8 {
+		if strings.EqualFold(h.ID, id) {
 			return h, nil
 		}
 	}
-	if ref == "" && len(hs) == 1 {
-		return hs[0], nil
-	}
-	return webhookInfo{}, fmt.Errorf("webhook %q not found", ref)
+	return webhookInfo{}, fmt.Errorf("no webhook %s: servera webhook list shows them", ref)
 }
 
 type monitorInfo struct {
@@ -224,7 +233,9 @@ func monitorCmd() *cobra.Command {
 				return printJSON(m)
 			}
 			fmt.Printf("Added alert %s: %s %s %g for %d minute(s)\n", m.ID[:8], m.Metric, m.Comparison, m.Threshold, m.DurationMinutes)
-			fmt.Println(dim("Alerts are sent to the project's webhooks (servera webhook add URL)."))
+			if unheard(cmd.Context(), tg) {
+				fmt.Println("Nobody is told of it yet. " + howToHear)
+			}
 			return nil
 		}}
 	add.Flags().Float64Var(&threshold, "threshold", 0, "Threshold value")
@@ -243,15 +254,21 @@ func monitorCmd() *cobra.Command {
 		if err := tg.client.Do(cmd.Context(), http.MethodGet, "/services/"+tg.service.Service.ID+"/monitors"+tg.envQ(), nil, &res); err != nil {
 			return err
 		}
+		id, err := wholeID(args[0], "alert", "servera alert list", func() ([]string, error) {
+			return idsOf(res.Monitors, func(m monitorInfo) string { return m.ID }), nil
+		})
+		if err != nil {
+			return err
+		}
 		for _, m := range res.Monitors {
-			if m.ID == args[0] || len(args[0]) >= 8 && strings.HasPrefix(m.ID, args[0]) {
+			if strings.EqualFold(m.ID, id) {
 				if err := confirm("Delete the alert "+m.Name+"?", yes); err != nil {
 					return err
 				}
 				return tg.client.Do(cmd.Context(), http.MethodDelete, "/monitors/"+m.ID, nil, nil)
 			}
 		}
-		return errors.New("alert not found")
+		return fmt.Errorf("no alert %s: servera alert list shows them", args[0])
 	}}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	for _, sc := range []*cobra.Command{list, add, del} {
@@ -260,6 +277,18 @@ func monitorCmd() *cobra.Command {
 	}
 	c.AddCommand(list, add, del)
 	return c
+}
+
+// howToHear names both ways an alert reaches someone.
+const howToHear = "Add a channel in Settings → Notifications, or a webhook: servera webhook add URL"
+
+// unheard says whether an alert here would reach nobody. A server that does not tell is not doubted.
+func unheard(ctx context.Context, tg *target) bool {
+	var res struct {
+		Heard *bool `json:"heard"`
+	}
+	err := tg.client.Do(ctx, http.MethodGet, "/services/"+tg.service.Service.ID+"/monitors"+tg.envQ(), nil, &res)
+	return err == nil && res.Heard != nil && !*res.Heard
 }
 
 func registerAlertTools(s *mcp.Server) {
@@ -348,7 +377,7 @@ func registerAlertTools(s *mcp.Server) {
 		return out, tg.client.Do(ctx, http.MethodGet, "/services/"+tg.service.Service.ID+"/monitors"+tg.envQ(), nil, &out)
 	}, readOnly)
 
-	tool(s, "create-monitor", "Alert through the project's webhooks when a service metric crosses a threshold.", func(ctx context.Context, in mcpMonitorIn) (any, error) {
+	tool(s, "create-monitor", "Alert when a service metric crosses a threshold: on the notification channels, the paired phones and the project's webhooks. The answer says so when nobody would be told.", func(ctx context.Context, in mcpMonitorIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err

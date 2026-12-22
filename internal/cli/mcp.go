@@ -103,6 +103,13 @@ func tool[In any](s *mcp.Server, name, desc string, h handler[In], annotations .
 	})
 }
 
+// mcpSkipBackup is the way past a final backup that failed, for the tools that delete databases.
+type mcpSkipBackup struct {
+	SkipFinalBackup bool `json:"skipFinalBackup,omitempty" jsonschema:"Delete even when a database's final backup fails. Its data is then only in what Recently Deleted keeps, so set it only when the person agreed after the delete failed for that reason."`
+}
+
+const skipBackupField = "set skipFinalBackup, once the person agrees that its data is then only in what Recently Deleted keeps"
+
 func readOnly(a *mcp.ToolAnnotations) { a.ReadOnlyHint = true }
 
 func destructive(a *mcp.ToolAnnotations) {
@@ -200,11 +207,13 @@ func NewMCPServer() *mcp.Server {
 		return out, cl.Do(ctx, http.MethodPost, "/projects", map[string]string{"name": in.Name, "description": in.Description}, &out)
 	})
 
+	const putBackLater = " Usually it can be put back (put-back-deleted); the answer says until when."
 	type deleteProjectIn struct {
 		Project     string `json:"project" jsonschema:"Project ID or name"`
 		ConfirmName string `json:"confirmName" jsonschema:"The project name, typed again to confirm. Databases get a final backup first."`
+		mcpSkipBackup
 	}
-	tool(s, "delete-project", "Delete a project and all its services (databases are backed up first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteProjectIn) (any, error) {
+	tool(s, "delete-project", "Delete a project and all its services (databases are backed up first)."+putBackLater, func(ctx context.Context, in deleteProjectIn) (any, error) {
 		cl, err := apiClient()
 		if err != nil {
 			return nil, err
@@ -213,7 +222,10 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		return nil, cl.Do(ctx, http.MethodDelete, "/projects/"+p.ID, map[string]string{"confirmName": in.ConfirmName}, nil)
+		if err := deleteNamed(ctx, cl, "/projects/"+p.ID, in.ConfirmName, in.SkipFinalBackup, skipBackupField); err != nil {
+			return nil, err
+		}
+		return deletedAnswer(ctx, cl, p.ID, p.Name), nil
 	}, destructive)
 
 	// ---- environments ----
@@ -250,13 +262,17 @@ func NewMCPServer() *mcp.Server {
 	type deleteEnvIn struct {
 		projectIn
 		ConfirmName string `json:"confirmName" jsonschema:"The environment name, typed again to confirm"`
+		mcpSkipBackup
 	}
-	tool(s, "delete-environment", "Delete an environment (databases are backed up first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteEnvIn) (any, error) {
+	tool(s, "delete-environment", "Delete an environment (databases are backed up first)."+putBackLater, func(ctx context.Context, in deleteEnvIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), false)
 		if err != nil {
 			return nil, err
 		}
-		return nil, tg.client.Do(ctx, http.MethodDelete, "/projects/"+tg.project.ID+"/environments/"+tg.env.ID, map[string]string{"confirmName": in.ConfirmName}, nil)
+		if err := deleteNamed(ctx, tg.client, "/projects/"+tg.project.ID+"/environments/"+tg.env.ID, in.ConfirmName, in.SkipFinalBackup, skipBackupField); err != nil {
+			return nil, err
+		}
+		return deletedAnswer(ctx, tg.client, tg.env.ID, tg.env.Name), nil
 	}, destructive)
 
 	tool(s, "describe-environment", "Everything in an environment: services, configuration, latest deployments, domains, volumes, replicas and usage.", func(ctx context.Context, in projectIn) (any, error) {
@@ -449,13 +465,17 @@ func NewMCPServer() *mcp.Server {
 	type deleteServiceIn struct {
 		serviceIn
 		ConfirmName string `json:"confirmName" jsonschema:"The service name, typed again to confirm"`
+		mcpSkipBackup
 	}
-	tool(s, "delete-service", "Delete a service in every environment (databases get a final backup first). It can be put back for a week (put-back-deleted).", func(ctx context.Context, in deleteServiceIn) (any, error) {
+	tool(s, "delete-service", "Delete a service in every environment (databases get a final backup first)."+putBackLater, func(ctx context.Context, in deleteServiceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
 		}
-		return nil, tg.client.Do(ctx, http.MethodDelete, "/services/"+tg.service.Service.ID, map[string]string{"confirmName": in.ConfirmName}, nil)
+		if err := deleteNamed(ctx, tg.client, "/services/"+tg.service.Service.ID, in.ConfirmName, in.SkipFinalBackup, skipBackupField); err != nil {
+			return nil, err
+		}
+		return deletedAnswer(ctx, tg.client, tg.service.Service.ID, tg.service.Service.Name), nil
 	}, destructive)
 
 	// ---- deployments ----
@@ -979,7 +999,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Volume string `json:"volume" jsonschema:"Volume ID or mount path"`
 	}
-	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet. It can be put back for a week (put-back-deleted).", func(ctx context.Context, in delVolIn) (any, error) {
+	tool(s, "delete-volume", "Delete a volume of a stopped service, or one that no deploy has mounted yet."+putBackLater, func(ctx context.Context, in delVolIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -990,7 +1010,10 @@ func NewMCPServer() *mcp.Server {
 		}
 		for _, v := range vs {
 			if v["id"] == in.Volume || v["mountPath"] == in.Volume {
-				return "deleted", tg.client.Do(ctx, http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil)
+				if err := tg.client.Do(ctx, http.MethodDelete, "/services/"+tg.service.Service.ID+"/volumes/"+fmt.Sprint(v["id"])+tg.envQ(), nil, nil); err != nil {
+					return nil, err
+				}
+				return deletedAnswer(ctx, tg.client, fmt.Sprint(v["id"]), fmt.Sprint(v["name"])), nil
 			}
 		}
 		return nil, fmt.Errorf("volume %q not found", in.Volume)
@@ -1059,7 +1082,7 @@ func NewMCPServer() *mcp.Server {
 		return "restored " + in.BackupID, cl.Do(ctx, http.MethodPost, "/backups/"+in.BackupID+"/restore", nil, nil)
 	}, destructive)
 
-	tool(s, "run-restore-drill", "Restore a database's latest backup into a throwaway container (from the off-site copy when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "run-restore-drill", "Test restore: a database's newest backup into a throwaway container (from the off-site copy when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1067,7 +1090,7 @@ func NewMCPServer() *mcp.Server {
 		var out map[string]any
 		return out, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/backups/drills"+q("environment", tg.env.ID, "wait", "true"), nil, &out)
 	})
-	tool(s, "list-restore-drills", "Results of past restore drills of a database.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "list-restore-drills", "The test restores of a database and what each found.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
@@ -1080,7 +1103,7 @@ func NewMCPServer() *mcp.Server {
 		serviceIn
 		Schedule          *string `json:"schedule,omitempty" jsonschema:"Cron expression for logical backups, e.g. '0 3 * * *'. An empty string turns scheduled backups off."`
 		RetentionDays     int     `json:"retentionDays,omitempty" jsonschema:"Days to keep backups (default 14)"`
-		DrillIntervalDays int     `json:"drillIntervalDays,omitempty" jsonschema:"Days between automatic restore drills (default 7, -1 turns them off)"`
+		DrillIntervalDays int     `json:"drillIntervalDays,omitempty" jsonschema:"Days between automatic test restores (default 7, -1 turns them off)"`
 	}
 	tool(s, "update-service-backup-schedule", "Change the backup schedule and retention of a database.", func(ctx context.Context, in scheduleIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)

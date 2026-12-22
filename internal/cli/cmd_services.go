@@ -80,6 +80,7 @@ func environmentCmd() *cobra.Command {
 			return nil
 		}}
 	newEnv.Flags().StringVarP(&duplicate, "duplicate", "d", "", "Copy services, settings and variables from this environment")
+	var skip bool
 	del := &cobra.Command{Use: "delete NAME", Aliases: []string{"rm", "remove"}, Short: "Delete an environment (databases get a final backup)", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, false)
@@ -93,7 +94,7 @@ func environmentCmd() *cobra.Command {
 			if err := confirm("Delete environment "+env.Name+" and stop its services?", yes); err != nil {
 				return err
 			}
-			if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/projects/"+tg.project.ID+"/environments/"+env.ID, map[string]string{"confirmName": env.Name}, nil); err != nil {
+			if err := deleteNamed(cmd.Context(), tg.client, "/projects/"+tg.project.ID+"/environments/"+env.ID, env.Name, skip, "add --skip-final-backup"); err != nil {
 				return err
 			}
 			fmt.Println("Deleted environment", env.Name+putBackHint(cmd.Context(), tg.client, env.ID, env.Name))
@@ -102,9 +103,11 @@ func environmentCmd() *cobra.Command {
 	link := &cobra.Command{Use: "link NAME", Short: "Link this directory to an environment", Args: which("servera environment list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkEnvironment(cmd, t, args[0]) }}
 	for _, sc := range []*cobra.Command{list, newEnv, del, link} {
+		projectFlag(sc, &t)
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
+	skipBackup(del, &skip)
 	c.AddCommand(list, newEnv, del, link)
 	return c
 }
@@ -168,7 +171,11 @@ func serviceCmd() *cobra.Command {
 	link := &cobra.Command{Use: "link SERVICE", Short: "Link a service to this directory", Args: which("servera service list"),
 		RunE: func(cmd *cobra.Command, args []string) error { return linkService(cmd, t, args[0]) }}
 	var st targetFlags
-	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a service (databases get a final backup)", RunE: func(cmd *cobra.Command, _ []string) error {
+	var skip bool
+	del := &cobra.Command{Use: "delete [SERVICE]", Aliases: []string{"remove", "rm"}, Short: "Delete a service (databases get a final backup)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&st.service, args); err != nil {
+			return err
+		}
 		tg, err := resolve(cmd.Context(), st, true)
 		if err != nil {
 			return err
@@ -176,7 +183,7 @@ func serviceCmd() *cobra.Command {
 		if err := confirm("Delete service "+tg.service.Service.Name+"?", yes); err != nil {
 			return err
 		}
-		if err := tg.client.Do(cmd.Context(), http.MethodDelete, "/services/"+tg.service.Service.ID, map[string]string{"confirmName": tg.service.Service.Name}, nil); err != nil {
+		if err := deleteNamed(cmd.Context(), tg.client, "/services/"+tg.service.Service.ID, tg.service.Service.Name, skip, "add --skip-final-backup"); err != nil {
 			return err
 		}
 		if asJSON {
@@ -187,7 +194,10 @@ func serviceCmd() *cobra.Command {
 	}}
 	addTargetFlags(del, &st, true)
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
-	status := &cobra.Command{Use: "status", Short: "Show deployment status for services", RunE: statusCmd().RunE}
+	skipBackup(del, &skip)
+	addTargetFlags(list, &t, false)
+	addTargetFlags(link, &t, false)
+	status := statusCmd()
 	var repo, branch, image string
 	var source = &cobra.Command{Use: "source", Short: "Connect a service to a repository or image"}
 	connect := &cobra.Command{Use: "connect", Short: "Connect a repository (--repo) or image (--image)", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -307,21 +317,12 @@ func addCmd() *cobra.Command {
 // addStack creates a template's services (an app with its databases) in the project; "list" lists
 // the templates.
 func addStack(ctx context.Context, tg *target, key, server string, asJSON bool) error {
-	var stacks []struct {
-		Key, Name, Description, Category string
-		Services                         []struct{ Name string }
+	if key == "list" {
+		return listTemplates(ctx, "", asJSON)
 	}
+	var stacks []listing
 	if err := tg.client.Do(ctx, http.MethodGet, "/stacks", nil, &stacks); err != nil {
 		return err
-	}
-	if key == "list" {
-		if asJSON {
-			return printJSON(stacks)
-		}
-		for _, st := range stacks {
-			fmt.Printf("%-14s %s (%s)\n", st.Key, st.Description, st.Category)
-		}
-		return nil
 	}
 	found := false
 	keys := []string{}
@@ -402,7 +403,10 @@ func redeployCmd() *cobra.Command {
 	var t targetFlags
 	var yes, asJSON, fromSource bool
 	var commit string
-	c := &cobra.Command{Use: "redeploy", Short: "Redeploy the latest deployment (or the configured source with --from-source)", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "redeploy [SERVICE]", Short: "Redeploy the latest deployment (or the configured source with --from-source)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&t.service, args); err != nil {
+			return err
+		}
 		ctx := cmd.Context()
 		tg, err := resolve(ctx, t, true)
 		if err != nil {
@@ -468,7 +472,10 @@ func activeDeployment(ctx context.Context, tg *target) (*Deployment, error) {
 func restartCmd() *cobra.Command {
 	var t targetFlags
 	var yes, asJSON bool
-	c := &cobra.Command{Use: "restart", Short: "Restart the running deployment without rebuilding", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "restart [SERVICE]", Short: "Restart the running deployment without rebuilding", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&t.service, args); err != nil {
+			return err
+		}
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -498,7 +505,10 @@ func restartCmd() *cobra.Command {
 func downCmd() *cobra.Command {
 	var t targetFlags
 	var yes bool
-	c := &cobra.Command{Use: "down", Short: "Stop the running deployment of a service", RunE: func(cmd *cobra.Command, _ []string) error {
+	c := &cobra.Command{Use: "down [SERVICE]", Short: "Stop the running deployment of a service", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&t.service, args); err != nil {
+			return err
+		}
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -609,7 +619,10 @@ func domainCmd() *cobra.Command {
 			}
 			return nil
 		}}
-	domainTargetFlags(c, &t)
+	// Here -p is the port, as in Railway's CLI: the one command where it is not the project.
+	c.Flags().StringVar(&t.project, "project", "", "Project ID or name (defaults to linked project)")
+	c.Flags().StringVarP(&t.environment, "environment", "e", "", "Environment ID or name (defaults to linked environment)")
+	c.Flags().StringVarP(&t.service, "service", "s", "", "Service ID or name (defaults to linked service)")
 	c.Flags().IntVarP(&port, "port", "p", 0, "Port the domain routes to")
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List the service's domains", RunE: func(cmd *cobra.Command, _ []string) error {
@@ -654,10 +667,10 @@ func domainCmd() *cobra.Command {
 					return nil
 				}
 			}
-			return fmt.Errorf("domain %s not found on %s", args[0], tg.service.Service.Name)
+			return fmt.Errorf("%s has no domain %s: servera domain list shows them", tg.service.Service.Name, args[0])
 		}}
 	for _, sc := range []*cobra.Command{list, del} {
-		domainTargetFlags(sc, &t)
+		addTargetFlags(sc, &t, true)
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
@@ -697,18 +710,11 @@ func domainCmd() *cobra.Command {
 			}
 			return nil
 		}}
-	domainTargetFlags(dns, &t)
+	addTargetFlags(dns, &t, true)
 	dns.Flags().BoolVar(&replace, "replace", false, "Replace the records the name has in Cloudflare now")
 	dns.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	c.AddCommand(list, del, domainStatusCmd(), dns)
 	return c
-}
-
-// domainTargetFlags: in `domain`, -p is the port (as in Railway), so --project has no shorthand.
-func domainTargetFlags(c *cobra.Command, t *targetFlags) {
-	c.Flags().StringVar(&t.project, "project", "", "Project ID or name (defaults to linked project)")
-	c.Flags().StringVarP(&t.environment, "environment", "e", "", "Environment ID or name (defaults to linked environment)")
-	c.Flags().StringVarP(&t.service, "service", "s", "", "Service ID or name (defaults to linked service)")
 }
 
 func volumeCmd() *cobra.Command {
@@ -741,6 +747,9 @@ func volumeCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if !strings.HasPrefix(mount, "/") {
+			return errors.New("--mount-path starts with a slash: /data")
+		}
 		var v map[string]any
 		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/volumes"+tg.envQ(), map[string]string{"mountPath": mount}, &v); err != nil {
 			return err
@@ -753,7 +762,10 @@ func volumeCmd() *cobra.Command {
 	}}
 	add.Flags().StringVarP(&mount, "mount-path", "m", "", "Mount path inside the container")
 	_ = add.MarkFlagRequired("mount-path")
-	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (stop the service that runs with it first)", RunE: func(cmd *cobra.Command, _ []string) error {
+	del := &cobra.Command{Use: "delete [VOLUME]", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (stop the service that runs with it first)", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		if err := named(&volume, args); err != nil {
+			return err
+		}
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err
@@ -761,6 +773,9 @@ func volumeCmd() *cobra.Command {
 		var vs []map[string]any
 		if err := tg.client.Do(cmd.Context(), http.MethodGet, "/services/"+tg.service.Service.ID+"/volumes"+tg.envQ(), nil, &vs); err != nil {
 			return err
+		}
+		if volume == "" && len(vs) > 1 {
+			return fmt.Errorf("%s has %d volumes; name one with -v (servera volume list shows them)", tg.service.Service.Name, len(vs))
 		}
 		for _, v := range vs {
 			if volume == "" || v["id"] == volume || v["name"] == volume || v["mountPath"] == volume {
@@ -774,7 +789,10 @@ func volumeCmd() *cobra.Command {
 				return nil
 			}
 		}
-		return errors.New("volume not found")
+		if volume == "" {
+			return fmt.Errorf("%s has no volume", tg.service.Service.Name)
+		}
+		return fmt.Errorf("no volume %s: servera volume list shows them", volume)
 	}}
 	del.Flags().StringVarP(&volume, "volume", "v", "", "Volume ID, name or mount path")
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
@@ -860,38 +878,64 @@ func metricsCmd() *cobra.Command {
 	return c
 }
 
-type template struct {
-	Key, Name, Description, Image, License string
-}
-
 func templatesCmd() *cobra.Command {
 	var asJSON bool
-	c := &cobra.Command{Use: "templates", Aliases: []string{"template"}, Short: "List one-click templates", RunE: func(cmd *cobra.Command, _ []string) error {
-		cfg, err := LoadConfig()
-		if err != nil {
-			return err
-		}
-		cl, err := NewClient(cfg)
-		if err != nil {
-			return err
-		}
-		var ts []template
-		if err := cl.Do(cmd.Context(), http.MethodGet, "/templates", nil, &ts); err != nil {
-			return err
-		}
-		if asJSON {
-			return printJSON(ts)
-		}
-		rows := [][]string{{dim("TEMPLATE"), dim("NAME"), dim("IMAGE"), dim("LICENSE")}}
-		for _, x := range ts {
-			rows = append(rows, []string{x.Key, x.Name, x.Image, x.License})
-		}
-		table(rows)
-		return nil
+	c := &cobra.Command{Use: "templates", Aliases: []string{"template"}, Short: "List the templates: apps with their databases, and databases", RunE: func(cmd *cobra.Command, _ []string) error {
+		return listTemplates(cmd.Context(), "", asJSON)
 	}}
 	c.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
-	c.AddCommand(templatesSearchCmd())
+	search := &cobra.Command{Use: "search [QUERY]", Short: "Search the templates", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
+		return listTemplates(cmd.Context(), strings.Join(args, ""), asJSON)
+	}}
+	search.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
+	c.AddCommand(search)
 	return c
+}
+
+// listing is a template as the lists show it: an app with its databases (`servera add -t`), or a
+// database (`servera add -d`).
+type listing struct {
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
+	Add         string `json:"add"`
+}
+
+// listTemplates prints what `servera add` can add, all of it or what has query in it.
+func listTemplates(ctx context.Context, query string, asJSON bool) error {
+	cl, err := apiClient()
+	if err != nil {
+		return err
+	}
+	var apps, databases []listing
+	if err := cl.Do(ctx, http.MethodGet, "/stacks", nil, &apps); err != nil {
+		return err
+	}
+	if err := cl.Do(ctx, http.MethodGet, "/templates", nil, &databases); err != nil {
+		return err
+	}
+	for i := range apps {
+		apps[i].Add = "servera add -t " + apps[i].Key
+	}
+	for i := range databases {
+		databases[i].Category, databases[i].Add = "Database", "servera add -d "+databases[i].Key
+	}
+	found := []listing{}
+	for _, x := range append(apps, databases...) {
+		if strings.Contains(strings.ToLower(x.Key+" "+x.Name+" "+x.Description+" "+x.Category), strings.ToLower(query)) {
+			found = append(found, x)
+		}
+	}
+	if asJSON {
+		return printJSON(found)
+	}
+	rows := [][]string{{dim("NAME"), dim("KIND"), dim("WHAT IT IS"), dim("ADD IT WITH")}}
+	for _, x := range found {
+		rows = append(rows, []string{x.Name, x.Category, words.Cut(x.Description, 60), x.Add})
+	}
+	listed(rows, fmt.Sprintf("No template matches %q", query))
+	return nil
 }
 
 func deployTemplateCmd() *cobra.Command {

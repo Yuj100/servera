@@ -94,8 +94,7 @@ export function Loss({ loss: l, ctx, onCopy }: { loss: DataLoss; ctx: ServiceCon
   return (
     <>
       <Row
-        // Too much to say beside a button on a phone: it goes under the words, in line with them.
-        className={onCopy ? 'max-sm:[&>span:nth-of-type(1)]:basis-3/4' : 'max-sm:[&>button]:ml-auto max-sm:[&>span:nth-of-type(2)]:basis-3/4 max-sm:[&>span:nth-of-type(3)]:ml-6'}
+        whole
         lead={!onCopy && <Dot tone={r.busy ? 'warning' : 'danger'} />}
         title={r.title}
         note={

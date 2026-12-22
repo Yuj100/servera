@@ -59,6 +59,7 @@ export function Row({
   to,
   onPress,
   open,
+  whole,
   className,
 }: {
   /** What identifies it before it is read: a logo, a dot, a person. */
@@ -77,15 +78,17 @@ export function Row({
   to?: LinkProps
   onPress?: () => void
   open?: boolean
+  /** It says what is wrong, which is read to its end: nothing of it is cut, and on a phone its button goes under the words, in line with them. */
+  whole?: boolean
   className?: string
 }) {
   const body = (
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
       {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three (one that is `data-whole` is never cut); on a phone the value then stands under the title, which is what is read. */}
-      <span className={cn('min-w-0 flex-1', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
+      <span className={cn('min-w-0 flex-1', whole && 'max-sm:basis-3/4', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
         <span className={cn('min-w-0', value == null ? 'block' : 'max-w-max flex-2 max-sm:contents')}>
-          <span className="block max-w-full truncate text-body font-medium max-sm:line-clamp-2 max-sm:break-words max-sm:whitespace-normal">{title}</span>
+          <span className={cn('block max-w-full text-body font-medium', whole ? 'text-pretty [overflow-wrap:anywhere]' : 'truncate max-sm:line-clamp-2 max-sm:break-words max-sm:whitespace-normal')}>{title}</span>
           {note && (
             <span className={cn('mt-0.5 block text-caption text-pretty break-words max-sm:order-1 max-sm:basis-full', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
               {note}
@@ -139,9 +142,9 @@ export function Row({
     )
   }
   return (
-    <div className={cn(row, 'pane-row max-sm:flex-wrap', className)}>
+    <div className={cn(row, 'pane-row max-sm:flex-wrap', whole && 'max-sm:[&>button]:ml-auto', className)}>
       {body}
-      {children && <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:[&:has(input:not([type=checkbox]),select,textarea)]:w-full">{children}</span>}
+      {children && <span className={cn('flex max-w-full shrink-0 items-center gap-2 max-sm:[&:has(input:not([type=checkbox]),select,textarea)]:w-full', whole && !!lead && 'max-sm:ml-6')}>{children}</span>}
       {more}
     </div>
   )

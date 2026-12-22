@@ -1,7 +1,7 @@
 import { openHost, primaryDomain } from '@/lib/domainState'
 import { duration, pluralize } from '@/lib/format'
 import { pendingChanges } from '@/lib/pending'
-import { serves, serviceWord } from '@/lib/status'
+import { heldFor, serves, serviceWord } from '@/lib/status'
 import type { CanvasService, Deployment } from '@/lib/types'
 
 /** What a card says under its name: one thing, the most important to know about the service now. */
@@ -60,6 +60,8 @@ const meanings: Array<[RegExp, string]> = [
 
 /** Why a deployment failed, short enough for a card: the app's own last words, else what happened, or '' when nobody said. */
 export function reasonOf(d: Partial<Pick<Deployment, 'statusDetail'>> | null | undefined): string {
+  const held = heldFor(d?.statusDetail)
+  if (held) return `Held back: ${held.replace(' on the new version', '')}`
   const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
   // One that kept running and was never ready did not say why: its last line may be "Listening on :80".
   if (printed && !what.startsWith('not healthy')) return firstSentence(printed)
@@ -91,7 +93,7 @@ export function cardLine(item: CanvasService): CardLine | null {
     const oom = item.replicas?.some((r) => r.oomKilled)
     return { text: (oom ? 'It ran out of memory' : reasonOf(item.deployment)) || word.label, tone: 'danger' }
   }
-  if (state?.lastFailed) return { text: reasonOf(item.failed) || 'Last deployment failed', tone: 'danger' }
+  if (state?.lastFailed) return { text: reasonOf(item.failed) || 'Last deployment failed', tone: state.lastHeld ? 'warning' : 'danger' }
   // Nobody can say whether the rest is still so.
   if (state?.is === 'unknown') return { text: word.label, tone: 'quiet' }
   // What is only worth doing is in the one list, not on the map.
@@ -106,8 +108,8 @@ export function cardLine(item: CanvasService): CardLine | null {
 }
 
 /** What a deploy a card was showing at work came to; null when it was cancelled, or another took its place. */
-export function outcomeOf(item: CanvasService, deploymentId: string): 'live' | 'failed' | null {
-  if (item.failed?.id === deploymentId) return 'failed'
+export function outcomeOf(item: CanvasService, deploymentId: string): 'live' | 'held' | 'failed' | null {
+  if (item.failed?.id === deploymentId) return heldFor(item.failed.statusDetail) ? 'held' : 'failed'
   if (item.deployment?.id !== deploymentId) return null
   const { status } = item.deployment
   return status === 'active' ? 'live' : status === 'failed' || status === 'crashed' ? 'failed' : null

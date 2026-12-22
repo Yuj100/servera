@@ -98,6 +98,7 @@ as Railway does. Values in the file win over the service settings for that deplo
 | `deploy.startCommand`, `preDeployCommand` (string or list, joined with `&&`) | as in the deploy settings |
 | `deploy.healthcheckPath`, `healthcheckTimeout` | health check (Servera's own `healthcheckCommand` and `liveness` are set in the dashboard or `servera.ts`) |
 | `deploy.restartPolicyType` (`ON_FAILURE`, `ALWAYS`, `NEVER`), `restartPolicyMaxRetries` | restart policy |
+| `deploy.pageCheck` | `false`: do not open the pages of a new version before it goes live ([the first visitor](first-visitor.md)). Servera's own: Railway ignores it |
 | `deploy.numReplicas`, `cronSchedule`, `drainingSeconds`, `overlapSeconds` | replicas, cron service, draining and overlap ([health checks](health-checks.md#switching-to-the-new-deployment)) |
 
 Other keys (for example `multiRegionConfig`, `sleepApplication`) are ignored and listed in the build

@@ -313,6 +313,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runImageGCLoop(ctx)
 	go s.runVolumeGCLoop(ctx)
 	go s.runPreviews(ctx)
+	go s.runPageSaver(ctx)
 	go s.runSleep(ctx)
 	go func() {
 		select {

@@ -5,11 +5,11 @@ import { cardLine, outcomeOf } from './cardLine'
 /** A deploy as its card shows it: while it is at work, and for a moment after, so its end is seen. */
 export interface Moment {
   deploymentId: string
-  phase: 'work' | 'live' | 'failed' | 'gone'
+  phase: 'work' | 'live' | 'held' | 'failed' | 'gone'
 }
 
-/** How long an end stays: the words and the check of a good one, the light of a failed one, and either's way out. */
-const LASTS = { live: 6000, failed: 4800, gone: 320 }
+/** How long an end stays: the words and the check of a good one, the light of one that came to nothing, and either's way out. */
+const LASTS = { live: 6000, held: 4800, failed: 4800, gone: 320 }
 
 /** The deployment that is being worked on. One that waits for the checks stands still, so it is none. */
 const atWork = ({ state, next, deployment }: CanvasService) => (state?.doing && state.doing !== 'waiting' ? (next ?? deployment)?.id : undefined)

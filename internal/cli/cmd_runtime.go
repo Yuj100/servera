@@ -95,17 +95,28 @@ func upCmd() *cobra.Command {
 				return nil
 			}
 			info("Deployment %s queued\n", d.ID)
-			final, err := followBuild(ctx, tg.client, d.ID, asJSON)
+			said := ""
+			final, err := followToEnd(ctx, tg.client, d.ID, func(l LogLine) { said = l.Line; printLog(l, asJSON) }, nil)
 			if err != nil {
 				return err
 			}
 			if asJSON {
-				raw, _ := json.Marshal(map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
-					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name})
+				out := map[string]any{"deploymentId": d.ID, "status": final.Status, "statusDetail": final.StatusDetail,
+					"service": tg.service.Service.Name, "environment": tg.env.Name, "project": tg.project.Name}
+				if final.Check != nil {
+					out["check"] = final.Check
+				}
+				raw, _ := json.Marshal(out)
 				fmt.Println(string(raw))
 			}
 			if final.Status != "active" {
-				if final.StatusDetail != "" {
+				switch why := "✖ " + final.StatusDetail; {
+				case heldBack(*final):
+					if said != why { // else it is the log's last line
+						info("%s\n", red(why))
+					}
+					info("Deploy it all the same: %s\n", anywayCommand)
+				case final.StatusDetail != "":
 					info("%s\n", red("✖ "+words.Why(final.StatusDetail).String()))
 				}
 				return &exitError{code: 1}
@@ -336,7 +347,7 @@ func walkFiles(dir string, honourIgnore bool) ([]string, error) {
 
 // followBuild streams a deployment's build and deploy logs until it reaches a final state.
 func followBuild(ctx context.Context, cl *Client, depID string, asJSON bool) (*Deployment, error) {
-	return watchDeployment(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
+	return followToEnd(ctx, cl, depID, func(l LogLine) { printLog(l, asJSON) }, nil)
 }
 
 // watchDeployment follows a deployment until it ends: each build or deploy line to line, each

@@ -236,7 +236,8 @@ Its server, replicas, image and past deployments are in Settings and Deployments
 
 **Deployments** is one list, newest first: what was deployed (the commit's subject, the image, or what
 was changed where the code is the same) and when. The live one has the green dot and "Live"; one in
-flight is amber with its running time; a failed one says its reason, in red until a newer one is live.
+flight is amber with its running time; a failed one says its reason, in red until a newer one is live,
+and one that was held back in amber, because nothing broke for anybody ([ADR 0105](../adr/0105-the-first-visitor.md)).
 Every row has the same menu: Redeploy, Put This One Back, Cancel. Opening one comes a step closer: what
 was deployed, its steps with their duration, and its log. Who deployed it and how long each part took
 are only there.
@@ -431,6 +432,7 @@ formatters write, differs.
 | **Live** (the deployment that serves; a domain that works) | Active, Successful |
 | **Healthy** (a disk, a backup) | OK, Good |
 | **Down** (a service that should serve and does not), **Failed** (a deployment, a run, a backup) | Failing, Error, Unhealthy |
+| **Held back** (a new version that did not go live because its pages broke or show a secret); **Deploy Anyway** | Blocked, Rejected, Failed |
 | **Stopped** (a service), **Removed** (an older deployment) | Offline (only servers are), Inactive |
 | **Not deployed**, **Asleep**, **Idle**, **Scheduled** | No deploys, Sleeping |
 | **Cannot reach** (a service whose server is away), **Cannot check** (the state as a whole) | Unknown, N/A |

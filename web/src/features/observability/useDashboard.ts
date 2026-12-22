@@ -67,8 +67,8 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
         duration: OFFERED,
         action: {
           label: 'Put Back',
-          // Everything as it was, or only this one when more was changed since.
-          onClick: () => (ids(read()?.blocks ?? []) === after ? put(before) : change((now) => [...now.slice(0, at), block, ...now.slice(at)])),
+          // Everything as it was, or only this one when more was changed since. Default Charts may have brought it back already.
+          onClick: () => (ids(read()?.blocks ?? []) === after ? put(before) : change((now) => (now.some((b) => b.id === block.id) ? now : [...now.slice(0, at), block, ...now.slice(at)]))),
         },
       })
     },

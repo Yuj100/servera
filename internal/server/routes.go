@@ -58,7 +58,8 @@ type route struct {
 
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
-	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes)
+	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes,
+	publicVariableRoutes)
 
 var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/openapi.json", Access: accessPublic,
@@ -110,7 +111,8 @@ var serviceRoutes = []route{
 	{Method: http.MethodGet, Path: "/deployments/{deploymentID}", Access: accessViewer,
 		Request: deploymentParams{}, Response: deploymentDetail{}, Handler: (*Server).getDeployment},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/redeploy", Access: accessMember,
-		Request: redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
+		Description: "Deploys the same commit or image again. unchecked=true runs the very image that was held back, in seconds, without opening its pages first; 409 when a newer deployment is live or on its way.",
+		Request:     redeployRequest{}, Response: Deployment{}, Status: http.StatusCreated, Handler: (*Server).redeploy},
 	{Method: http.MethodPost, Path: "/deployments/{deploymentID}/cancel", Access: accessMember,
 		Description: "Stops a deployment on its way, or takes a running one offline. 409 when it is neither.",
 		Request:     deploymentParams{}, Status: http.StatusNoContent, Handler: (*Server).cancelDeployment},

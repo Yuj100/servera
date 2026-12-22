@@ -17,6 +17,12 @@ How to write an entry:
 
 ### Added
 
+- **The first visitor of every deploy is Servera.** Before a new version goes live, Servera opens the
+  pages your visitors open, on it and on the version that is running, and compares. When one that
+  worked is broken, or a secret can be read in one, nothing is switched: visitors keep the version
+  they had, and you read which page, what it answered before and now, and what the app printed.
+  **Deploy Anyway** is there when you know better. A secret that was always readable is told too, on
+  Overview. ([guide](docs/guides/first-visitor.md))
 - **A private installation.** `install.sh --private` installs Servera for one computer: apps open there
   under `.localhost`, nothing is reachable from outside, and a free name is kept for the day you
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
@@ -60,6 +66,14 @@ How to write an entry:
   stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
   leave it, and a service that sleeps stays awake while it is open.
 
+- **An image brings its volume along.** An image that says where it keeps its data, such as Uptime Kuma,
+  gets a volume there with its next deployment, backed up like any other. Until now every deployment
+  emptied it. ([guide](docs/guides/volumes.md))
+- **A name after a command** is the service it is about: `servera restart api`, also for `down`,
+  `redeploy`, `service delete` and `project delete`. The first characters of an ID are enough.
+- `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
+  up, as the dashboard can.
+
 ### Changed
 
 - **A new dashboard, with one thing on screen at a time.** You come closer to what you touch: a project's
@@ -73,6 +87,8 @@ How to write an entry:
   when you leave it. Old links lead to where things are now.
 - **One + starts everything** (⇧⌘K). It takes a repository's link, an image's name, a `docker run` line, a
   Compose file or a word such as "wordpress".
+- `servera redeploy` waits until the deployment is live, as `servera up` does, and exits with 1 when it is
+  not; `--detach` returns at once. The agent tools that deploy wait too, for up to three minutes.
 - A service that runs well says "Online" everywhere, as servers and projects do.
 - A service whose last deploy failed while the one before it still answers is no longer shown as
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
@@ -89,6 +105,9 @@ How to write an entry:
   card to card, and Enter comes closer.
 - What watches a service is an alert everywhere: `servera alert` does what `servera monitor` did, which
   still works, and webhooks name their events that way too. The types they send are the same.
+- Messages about servers and alerts say what the dashboard says: "nas does not answer", "91% CPU now". In
+  a chat each starts with a dot: red, yellow or green.
+- `servera templates` lists what the dashboard offers, apps and databases, with the command that adds it.
 - New addresses carry the name a project has now, not the one it was made with. The ones there are stay.
 - Domains are checked every ten minutes instead of every six hours.
 - **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.
@@ -133,6 +152,18 @@ How to write an entry:
 
 ### Fixed
 
+- **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
+  expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **Two services of a project with one name.** The command line and agents took the first. A name that is
+  taken is refused, and between two that share one already you are asked which.
+- **Two people changing the settings of one service at once** undid each other's change without a word.
+- **A container that Docker could not start** made its deployment wait for minutes and then blamed the
+  app's health. It fails at once and says what Docker said.
+- **An app without an address** when it needed a while before it answered for the first time.
+- **Put back, but not started,** when Servera itself restarted at that moment.
+- The reason of a crash was sometimes a line such as "input: 'undefined'" instead of the error.
+- A name of characters nobody can see, and text with a zero byte, are refused with the reason.
+- `servera status` counted ideas of other projects as things that need you.
 - **A deployment that was cancelled**, or overtaken by a newer one while it was built, is no longer
   listed as failed with "context canceled", and sends no failure alert.
 - Adding or removing an extension of a PostgreSQL database no longer turns its connection pooling
@@ -207,6 +238,12 @@ How to write an entry:
   that it is not here and leads to what is.
 - A project with a stopped service had a green dot. It says "2 of 6 online" now.
 - Putting a project back no longer says that what was deleted in it long ago was deleted just now.
+
+### Upgrade notes
+
+- An app from an image that declares its data folder, and that never had a volume, gets an empty one there
+  with its next deployment. What its container holds now is not in it: copy out what you need first
+  (`servera service files download`).
 
 ## v0.1.0-rc.41 (2026-12-21)
 

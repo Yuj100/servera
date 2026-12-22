@@ -18,7 +18,7 @@ import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { brokenNow, imageOf, reasonOf, runningSince, titleOf, waitsFor, wasStopped, whoOf, wordOf } from './deployment'
+import { brokenNow, canGoAnyway, imageOf, problemOf, reasonOf, runningSince, titleOf, waitsFor, wasStopped, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
 import { usePeople } from './usePeople'
@@ -130,7 +130,7 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
             when={crowded(d) ? dayTime(d.createdAt) : relativeTime(d.createdAt, now)}
             now={now}
             fresh={!!there && !there.has(d.id) && Date.parse(d.createdAt) > now - 60_000}
-            menu={actions.items(d, d === live)}
+            menu={actions.items(d, { newest: d === live, anyway: canGoAnyway(d, rows) })}
             onOpen={() => onOpen(d.id)}
           />
         ))}
@@ -163,13 +163,14 @@ interface RowProps {
 function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOpen }: RowProps) {
   const phone = useMediaQuery('(max-width: 639px)')
   const reason = reasonOf(d)
+  const tone = !broken ? undefined : problemOf(d)?.held ? 'warning' : 'danger'
   // Why it failed, what it waits for, or else who made it.
   const said = reason ?? ((isInProgress(d.status) && waitsFor(d)) || who)
   const when = <When d={d} at={at} now={now} failed={!!reason} />
   return (
     <div className={cn(fresh && 'animate-expand')}>
       <Row
-        lead={<Mark d={d} broken={broken} />}
+        lead={<Mark d={d} tone={tone} />}
         title={<span title={d.changeMessage ? undefined : imageOf(d) || undefined}>{title}</span>}
         note={
           phone ? (
@@ -181,7 +182,7 @@ function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOp
             said
           )
         }
-        tone={broken ? 'danger' : undefined}
+        tone={tone}
         value={phone ? undefined : when}
         menu={menu}
         menuLabel={`More for ${title}`}
@@ -192,10 +193,10 @@ function DeploymentRow({ d, title, who, broken, when: at, now, fresh, menu, onOp
 }
 
 /** Only what is not simply past has a dot; the place of the dot stays, so the titles stand in one line. */
-function Mark({ d, broken }: { d: Deployment; broken: boolean }) {
+function Mark({ d, tone }: { d: Deployment; tone?: 'danger' | 'warning' }) {
   if (d.status === 'active') return <Dot tone="success" />
   if (isInProgress(d.status)) return <Dot tone="warning" className="animate-pulse-dot" />
-  if (broken) return <Dot tone="danger" label="Failed" />
+  if (tone) return <Dot tone={tone} label={tone === 'danger' ? 'Failed' : 'Held back'} />
   return <span className="size-2" />
 }
 

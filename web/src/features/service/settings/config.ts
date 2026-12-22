@@ -37,13 +37,17 @@ const defaults: Partial<Record<SettingPath, unknown>> = {
   'deploy.healthcheckTimeout': 300,
   'deploy.drainSeconds': 10,
   'deploy.shmSizeMB': 64,
+  'deploy.pageCheck': true,
   'backup.retentionDays': 14,
   'source.mode': 'http',
 }
 
-// As the server reads it (changesets.go, isUnset), but for an overlap of 0 seconds, which is a value.
+// As the server reads it (changesets.go, isUnsetAt), but for an overlap of 0 seconds, which is a value.
 const unset = (path: SettingPath, v: unknown) =>
-  v == null || v === '' || v === false || (v === 0 && path !== 'deploy.overlapSeconds') || (typeof v === 'object' && Object.keys(v).length === 0)
+  v == null || v === '' || (v === false && defaults[path] !== true) || (v === 0 && path !== 'deploy.overlapSeconds') || (typeof v === 'object' && Object.keys(v).length === 0)
+
+/** Whether a switch is on, which may be what it is before anybody touched it. */
+export const isOn = (config: ServiceConfig, path: SettingPath): boolean => (valueAt(config, path) ?? defaults[path]) === true
 
 /** Whether a setting has a value of its own: a default someone wrote down is not one. */
 export function isSet(config: ServiceConfig, path: SettingPath): boolean {
@@ -69,18 +73,21 @@ export function isWaiting(config: ServiceConfig, deployed: ServiceConfig | undef
 
 /**
  * A default that was edited and put back is written as the deployment has it (set to 10, or not set),
- * so that it is no change.
+ * so that it is no change. A switch that is on by itself is said to be on: the server takes silence
+ * for "leave it as it is".
  */
 export function putBack(config: ServiceConfig, deployed: ServiceConfig | undefined): ServiceConfig {
   if (!deployed) return config
   return (Object.keys(defaults) as SettingPath[]).reduce(
-    (c, path) => (same(c, deployed, path) ? withValue(c, path, valueAt(deployed, path)) : c),
+    (c, path) => (same(c, deployed, path) && (defaults[path] !== true || valueAt(c, path) == null) ? withValue(c, path, valueAt(deployed, path)) : c),
     config,
   )
 }
 
-// The update window is the server's own (ADR 0053): it applies when it is saved.
-const deploys = ({ source, build, deploy, networking }: ServiceConfig) => JSON.stringify([{ ...source, autoUpdate: undefined }, build, deploy, networking])
+// The update window is the server's own (ADR 0053): it applies when it is saved. Saying that the page
+// check is on changes nothing.
+const deploys = ({ source, build, deploy, networking }: ServiceConfig) =>
+  JSON.stringify([{ ...source, autoUpdate: undefined }, build, { ...deploy, pageCheck: deploy.pageCheck === false ? false : undefined }, networking])
 
 /** Whether a deploy would change anything, as the server says it (configSections in changes.go): both as it sent them. */
 export const anyWaiting = (config: ServiceConfig, deployed: ServiceConfig): boolean => deploys(config) !== deploys(deployed)

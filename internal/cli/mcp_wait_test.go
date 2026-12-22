@@ -33,7 +33,7 @@ func TestWaitDeploymentReadsTheWrappedStatus(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := waitDeployment(ctx, cl, "d1")
+	out, err := waitDeployment(ctx, cl, "d1", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,7 @@ func TestWaitDeploymentStopsAtTheLimit(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"deployment": map[string]any{"id": "d1", "status": "building"}})
 	}))
 	defer srv.Close()
-	old := waitLimit
-	waitLimit = time.Millisecond
-	defer func() { waitLimit = old }()
-
-	out, err := waitDeployment(context.Background(), &Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}, "d1")
+	out, err := waitDeployment(context.Background(), &Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}, "d1", time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}

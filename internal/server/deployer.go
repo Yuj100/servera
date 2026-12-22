@@ -45,11 +45,12 @@ type deployer struct {
 
 	mu      sync.Mutex
 	running map[uuid.UUID]context.CancelFunc
-	ctx     context.Context // ends when Servera stops; nil before run
+	waiting map[uuid.UUID]bool // held up by others of its environment (waitForOthers)
+	ctx     context.Context    // ends when Servera stops; nil before run
 }
 
 func newDeployer(s *Server) *deployer {
-	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}}
+	return &deployer{srv: s, wake: make(chan struct{}, 1), builds: make(chan struct{}, maxConcurrentBuilds), running: map[uuid.UUID]context.CancelFunc{}, waiting: map[uuid.UUID]bool{}}
 }
 
 // buildSlot is a deployment's place among the builds under way. Taking a held one and giving back a
@@ -1029,6 +1030,7 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 		want = 1
 	}
 	lastDetail, checking := "", false
+	var first firstVisit
 	for {
 		cur, err := d.srv.store.GetDeployment(ctx, dep.ID)
 		if err != nil || cur.Status != StatusDeploying {
@@ -1080,6 +1082,14 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			d.fail(cur, fmt.Errorf("deployment failed: %s", detail))
 			d.restorePrevious(ctx, cur)
 			return
+		case healthy >= want && !first.over:
+			// The pages people open, before anybody is sent there (ADR 0105). Then everything again: it
+			// took a moment.
+			if !d.visit(ctx, cur, &first) {
+				return
+			}
+			deadline = time.Now().Add(timeout)
+			continue
 		case healthy >= want:
 			if err := d.srv.store.ActivateDeployment(ctx, cur); err != nil {
 				if errors.Is(err, errSuperseded) {
@@ -1093,7 +1103,11 @@ func (d *deployer) watch(ctx context.Context, dep Deployment) {
 			}
 			d.logf(dep.ID, "deploy", "✔ Deployment is live")
 			go d.srv.ensureExtensions(cur) // a Postgres database's declared extensions (ADR 0027)
-			go d.srv.autoDomain(context.WithoutCancel(ctx), cur)
+			go func() {
+				ctx := context.WithoutCancel(ctx)
+				d.srv.autoDomain(ctx, cur)
+				d.lookForSecrets(ctx, cur.ID)
+			}()
 			d.srv.reportStatus(cur, "success", "Deployed")
 			d.srv.emitDeployment(cur, EventDeploymentSucceeded, "")
 			d.srv.hub.PushAll(ctx)

@@ -1,6 +1,6 @@
 import { settingLabel, settingValue } from '@/lib/changes'
 import { shortSha } from '@/lib/format'
-import { deploymentStatusInfo, isInProgress } from '@/lib/status'
+import { deploymentStatusInfo, heldFor, isInProgress } from '@/lib/status'
 import { triggerName } from '@/lib/triggers'
 import type { ActivityEntry, ChangeSet, UUID } from '@/lib/types'
 import { reasonOf } from './cardLine'
@@ -26,6 +26,8 @@ export interface Happening {
   dropped?: string
   /** What went wrong, in the words of the service's card. */
   problem?: string
+  /** Nothing broke: the new version was held back. */
+  held?: boolean
   /** What it changed, service by service, and the deployment of each. */
   changes?: Array<ChangeSet['summary'][number] & { deployment?: UUID }>
   /** The deployment it is, when it is only one. */
@@ -61,8 +63,11 @@ export function happening(e: ActivityEntry, names: Map<UUID, string>): Happening
 }
 
 /** How it went: what went wrong comes first, then what is still under way, then that nothing came of it. */
-function outcome(all: Array<{ status: string; statusDetail?: string; service?: string }>): Pick<Happening, 'doing' | 'dropped' | 'problem'> {
-  const failed = all.find((d) => d.status === 'failed' || d.status === 'crashed')
+function outcome(all: Array<{ status: string; statusDetail?: string; service?: string }>): Pick<Happening, 'doing' | 'dropped' | 'problem' | 'held'> {
+  const failures = all.filter((d) => d.status === 'failed' || d.status === 'crashed')
+  const failed = failures.find((d) => !heldFor(d.statusDetail)) ?? failures[0]
+  const held = heldFor(failed?.statusDetail)
+  if (held) return { problem: `${all.length > 1 && failed.service ? `${failed.service} was held back` : 'Held back'}: ${held}`, held: true }
   if (failed) {
     const why = reasonOf(failed) || deploymentStatusInfo(failed.status).label
     return { problem: all.length > 1 && failed.service ? `${failed.service}: ${why}` : why }

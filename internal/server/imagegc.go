@@ -15,9 +15,10 @@ import (
 // node removes the ones the control plane no longer keeps.
 
 // imageGCKeepSQL selects the built images to keep: those of deployments that run or are on their way,
-// anything younger than the minimum age ($1 seconds, 24 hours by default), and the last three
+// anything younger than the minimum age ($1 seconds, 24 hours by default), the last three
 // deployments of each service that went live (rollbacks and moves reach for those, and putting a
-// deleted service back does). $2 is inUseStatuses().
+// deleted service back does), and one held back that nothing has replaced: deploying it anyway takes
+// seconds (ADR 0105). $2 is inUseStatuses().
 var imageGCKeepSQL = `SELECT DISTINCT image FROM deployments WHERE image LIKE 'servera/%' AND (
 	status = ANY($2)
 	OR created_at > now() - make_interval(secs => $1)
@@ -25,7 +26,9 @@ var imageGCKeepSQL = `SELECT DISTINCT image FROM deployments WHERE image LIKE 's
 	OR id IN (SELECT id FROM (SELECT d.id, row_number() OVER (PARTITION BY d.service_id, d.environment_id ORDER BY d.live_at DESC) AS n
 		FROM deployments d JOIN services sv ON sv.id = d.service_id JOIN environments e ON e.id = d.environment_id
 		WHERE d.live_at IS NOT NULL AND ((sv.deleted_at IS NULL AND e.deleted_at IS NULL)
-			OR EXISTS (SELECT 1 FROM deletions x WHERE x.id IN (sv.deletion_id, e.deletion_id) AND x.gone_at IS NULL))) recent WHERE n <= 3))
+			OR EXISTS (SELECT 1 FROM deletions x WHERE x.id IN (sv.deletion_id, e.deletion_id) AND x.gone_at IS NULL))) recent WHERE n <= 3)
+	OR status = 'failed' AND page_check->>'result' = 'held' AND NOT EXISTS (SELECT 1 FROM deployments n
+		WHERE n.service_id = deployments.service_id AND n.environment_id = deployments.environment_id AND n.created_at > deployments.created_at))
 UNION
 -- the image a deployment on its way will have: a build tags it before the deployment records it
 SELECT 'servera/' || service_id || ':' || id FROM deployments WHERE status ` + sqlIn(inProgressStatuses())

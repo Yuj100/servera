@@ -1,11 +1,11 @@
-import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { Copy, Ellipsis, Globe, KeyRound, LockKeyhole, Pencil, Trash2, Undo2 } from 'lucide-react'
 import { RenameIcon } from '@/components/ui/acts'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { Done } from '@/components/ui/DoneButton'
 import { IconButton } from '@/components/ui/IconButton'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { MenuCheckItem, MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Spinner } from '@/components/ui/Spinner'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { copyText } from '@/lib/clipboard'
@@ -58,6 +58,7 @@ export function VariableRow({
   onRename,
   onSeal,
   onPutBack,
+  onPublic,
   asks,
   onDelete,
 }: {
@@ -85,6 +86,7 @@ export function VariableRow({
   onSeal: () => void
   /** Gives it the value it had. None: it has that. */
   onPutBack?: () => void
+  onPublic: (on: boolean) => void
   /** Nobody could put it back, so deleting it asks first. */
   asks: boolean
   onDelete: () => void
@@ -152,7 +154,7 @@ export function VariableRow({
       end={
         <>
           {busy ? <Spinner className="size-3.5 animate-appear text-fg-subtle" label="Saving" /> : saved ? <Done>Saved</Done> : change && !cell ? <ChangeWord change={change} /> : null}
-          <RowMenu v={v} copy={copy} onOpen={onOpen} onSeal={onSeal} onPutBack={onPutBack} asks={asks} onDelete={onDelete} />
+          <RowMenu v={v} copy={copy} isPublic={!!list.public?.includes(v.key)} onOpen={onOpen} onSeal={onSeal} onPutBack={onPutBack} onPublic={onPublic} asks={asks} onDelete={onDelete} />
         </>
       }
       note={
@@ -187,17 +189,21 @@ export function VariableRow({
 function RowMenu({
   v,
   copy,
+  isPublic,
   onOpen,
   onSeal,
   onPutBack,
+  onPublic,
   asks,
   onDelete,
 }: {
   v: Variable
   copy: string
+  isPublic: boolean
   onOpen: (cell: Omit<Cell, 'key'>) => void
   onSeal: () => void
   onPutBack?: () => void
+  onPublic: (on: boolean) => void
   asks: boolean
   onDelete: () => void
 }) {
@@ -233,6 +239,7 @@ function RowMenu({
             Put Back
           </MenuItem>
         )}
+        <MeantPublic now={isPublic} onChange={onPublic} />
         <MenuSeparator />
         <MenuItem danger icon={<Trash2 />} onSelect={() => then(onDelete)}>
           {asks ? 'Delete…' : 'Delete'}
@@ -240,6 +247,16 @@ function RowMenu({
       </MenuContent>
     </MenuRoot>
   )
+}
+
+/** Said on a deployment that was held back for it (ADR 0105); here it is seen, and taken back. It stays while the menu is open. */
+function MeantPublic({ now, onChange }: { now: boolean; onChange: (on: boolean) => void }) {
+  const [then] = useState(now)
+  return then || now ? (
+    <MenuCheckItem icon={<Globe />} checked={now} onChange={onChange}>
+      Meant to Be Public
+    </MenuCheckItem>
+  ) : null
 }
 
 /** One that the next deploy takes away; until then it can be put back. */

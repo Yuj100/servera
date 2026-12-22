@@ -14,6 +14,8 @@ describe('settings in words', () => {
     expect(settingValue('deploy.startCommand', null)).toBeNull()
     expect(settingValue('deploy.liveness', null)).toBe('off')
     expect(settingValue('deploy.liveness', true)).toBe('on')
+    expect(settingValue('deploy.pageCheck', null)).toBe('on')
+    expect(settingValue('deploy.pageCheck', false)).toBe('off')
     expect(settingValue('source.watchPaths', ['api/**', 'lib/**'])).toBe('api/**, lib/**')
     expect(settingValue('source.watchPaths', [])).toBeNull()
   })

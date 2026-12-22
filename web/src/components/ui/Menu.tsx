@@ -1,9 +1,13 @@
 import * as DM from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { giveFocusBack } from '@/lib/focus'
 
 export const MenuRoot = DM.Root
 export const MenuTrigger = DM.Trigger
+
+/** The button that opened a menu. */
+const buttonOf = (menu: Element | null | undefined) => document.getElementById(menu?.getAttribute('aria-labelledby') ?? '')
 
 export function MenuContent({
   children,
@@ -26,7 +30,14 @@ export function MenuContent({
         side={side}
         sideOffset={6}
         collisionPadding={8}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
+          if (e.defaultPrevented) return
+          e.preventDefault()
+          const button = buttonOf(e.currentTarget as HTMLElement)
+          // A dialog that an item opened has the focus already.
+          if (button && !document.activeElement?.closest('[role="dialog"]')) giveFocusBack(button)
+        }}
         className={cn(
           'z-50 min-w-48 max-w-[calc(100vw-1rem)] rounded-menu bg-material p-1.5 shadow-float backdrop-blur-xl backdrop-saturate-150',
           'origin-(--radix-dropdown-menu-content-transform-origin) data-[state=closed]:animate-menu-out data-[state=open]:animate-menu-in',
@@ -58,7 +69,15 @@ export function MenuItem({
   return (
     <DM.Item
       disabled={disabled}
-      onSelect={onSelect}
+      onSelect={(e) => {
+        const button = buttonOf((e.currentTarget as HTMLElement).closest('[role="menu"]'))
+        // Once the menu has let the focus go: a dialog gives it back to what had it when it opened,
+        // which is to be the menu's button and not an item that is gone by then.
+        setTimeout(() => {
+          if (button) giveFocusBack(button)
+          onSelect?.()
+        })
+      }}
       className={cn(
         'flex cursor-default items-center gap-2.5 rounded-control px-2.5 text-body outline-none select-none',
         hint ? 'min-h-9 py-2 [&_.menu-icon]:self-start [&_.menu-icon]:pt-px' : 'h-9',

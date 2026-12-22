@@ -67,11 +67,7 @@ function NewEnvironmentForm({
       <Field
         label="Copy from"
         htmlFor="env-from"
-        hint={
-          from
-            ? 'Settings and variables. Volumes start empty, and domains stay where they are.'
-            : 'The services are there, without their settings.'
-        }
+        hint={from ? 'Its services and variables, without data, domains and sealed values' : 'The same services, each still to be set up'}
       >
         <Select id="env-from" value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">Empty environment</option>

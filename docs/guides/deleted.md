@@ -5,7 +5,7 @@ settings, variables, domains and ports.
 
 - **Right after deleting**, the message at the bottom of the dashboard has **Put Back**.
 - **Later**, open **Recently Deleted** at the foot of the Projects page, or press ⌘K and type
-  "deleted". A project's Danger Zone lists what was deleted in that project.
+  "deleted". What was deleted in one project is also in that project, under Settings → General.
 - **From a terminal:**
 
   ```bash

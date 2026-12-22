@@ -32,6 +32,7 @@ export function AppShell() {
   const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
   // A project's map fills the window and lies under the bar; every other page begins below it.
   const map = /^\/projects\/[^/]+\/?$/.test(location.pathname)
+  const servers = location.pathname.startsWith('/servers')
   const environmentId = (location.search as { env?: string }).env
   useLiveChanges()
   useDeletedNews()
@@ -45,16 +46,17 @@ export function AppShell() {
     () => ({
       search: () => show('search'),
       add: () => {
-        // A page that has Add on it gives it the focus; outside a project it starts a new one.
+        // A page that has Add on it gives it the focus. Outside a project there is nothing to add to:
+        // it starts a new one, or adds a server among them.
         const field = document.querySelector<HTMLInputElement>('main [data-add]')
         if (field) field.focus()
         else if (projectId) show('add')
-        else void navigate({ to: '/new' })
+        else void navigate(servers ? { to: '.', hash: 'add' } : { to: '/new' })
       },
       shortcuts: () => show('shortcuts'),
       recentlyDeleted: () => show('deleted'),
     }),
-    [show, navigate, projectId],
+    [show, navigate, projectId, servers],
   )
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
   // What was open over a project does not wait for the next one.

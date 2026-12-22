@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import type { MetricPoint } from '@/lib/types'
+import { clockMarks, moments, pieces, scaleTop, usualStep } from './day'
+
+const MINUTE = 60_000
+const start = new Date(2026, 11, 22, 3, 10).getTime()
+const point = (i: number, over: Partial<MetricPoint> = {}): MetricPoint => ({ ts: new Date(start + i * MINUTE).toISOString(), cpuPercent: 10, memoryBytes: 2, memoryTotal: 8, diskFree: 25, diskTotal: 100, ...over })
+
+describe('a measure over time', () => {
+  it('is a share of the most there can be', () => {
+    const list = [point(0)]
+    expect(moments(list, 'cpu')[0].value).toBeCloseTo(0.1)
+    expect(moments(list, 'memory')[0].value).toBe(0.25)
+    expect(moments(list, 'disk')[0].value).toBe(0.75)
+  })
+  it('leaves out what was not measured', () => {
+    expect(moments([point(0, { diskTotal: undefined }), point(1, { diskFree: undefined }), point(2)], 'disk')).toHaveLength(1)
+    expect(moments([point(0, { memoryTotal: 0 })], 'memory')).toEqual([])
+  })
+  it('is broken where nothing was measured', () => {
+    const list = moments([0, 1, 2, 9, 10].map((i) => point(i)), 'cpu')
+    expect(usualStep(list)).toBe(MINUTE)
+    expect(pieces(list, usualStep(list)).map((p) => p.length)).toEqual([3, 2])
+    expect(pieces([], 0)).toEqual([])
+  })
+  it('takes a round scale that leaves its peak some room', () => {
+    const top = (value: number) => scaleTop([{ at: 0, value }])
+    expect([0.01, 0.07, 0.15, 0.3, 0.5, 0.97].map(top)).toEqual([0.05, 0.1, 0.25, 0.5, 1, 1])
+    expect(scaleTop([])).toBe(0.05)
+  })
+})
+
+describe('the clock under it', () => {
+  const labels = (hours: number) => clockMarks(start, start + hours * 60 * MINUTE).map((m) => m.label)
+  it('stands at round times', () => {
+    expect(labels(1)).toEqual(['03:15', '03:30', '03:45', '04:00'])
+    expect(labels(24)).toEqual(['06:00', '12:00', '18:00', '00:00'])
+    expect(labels(168)).toEqual(['23 Dec', '24 Dec', '25 Dec', '26 Dec', '27 Dec', '28 Dec', '29 Dec'])
+  })
+})

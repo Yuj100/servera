@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest'
+import type { ClusterNode, NodeContents, NodeService, NodeVolume } from '@/lib/types'
+import { takers } from './contents'
+
+const MB = 2 ** 20
+const node = { name: 'a', online: true, capacity: { diskBytes: 1000 * MB, diskFree: 400 * MB } } as ClusterNode
+const service = (name: string, memory: number, cpuPercent: number, over: Partial<NodeService> = {}) =>
+  ({ serviceId: name, serviceName: name, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', state: 'healthy', containers: 1, healthy: 1, restarts: 0, memoryBytes: memory * MB, cpuPercent, ...over }) as NodeService
+const volume = (id: string, serviceName: string, used: number, over: Partial<NodeVolume> = {}) =>
+  ({ id, name: id, mountPath: `/${id}`, usedBytes: used * MB, serviceId: serviceName || null, serviceName, projectId: 'p', projectName: 'shop', environmentId: 'e', environmentName: 'production', ...over }) as NodeVolume
+const contents: NodeContents = {
+  services: [service('small', 10, 80), service('large', 300, 1, { environmentName: 'staging' })],
+  others: [{ name: 'build', state: 'running', cpuPercent: 50, memoryBytes: 100 * MB }],
+  volumes: [volume('one', 'large', 20), volume('two', 'large', 100), volume('left', '', 5)],
+  reported: true,
+}
+
+it('puts what takes the most of the measure first', () => {
+  expect(takers(node, contents, 'memory').map((t) => [t.name, t.figure])).toEqual([
+    ['large', '300 MB'],
+    ['Builds and jobs', '100 MB'],
+    ['small', '10 MB'],
+  ])
+  expect(takers(node, contents, 'cpu').map((t) => [t.name, t.figure])).toEqual([
+    ['small', '0.8 vCPU'],
+    ['Builds and jobs', '0.5 vCPU'],
+    ['large', '0.01 vCPU'],
+  ])
+})
+
+it('names an environment only where it is not production', () => {
+  expect(takers(node, contents, 'memory').map((t) => t.of)).toEqual(['shop · staging', undefined, 'shop'])
+})
+
+it('shows what takes the disk, and at the end what has no name', () => {
+  const list = takers(node, contents, 'disk')
+  expect(list.map((t) => [t.name, t.of, t.figure])).toEqual([
+    ['large', 'shop · /two', '100 MB'],
+    ['large', 'shop · /one', '20 MB'],
+    ['left', 'shop', '5 MB'],
+    ['Everything else', undefined, '475 MB'],
+  ])
+  expect(list.map((t) => !!t.to)).toEqual([true, true, false, false])
+  expect(list.map((t) => t.trouble?.text)).toEqual([undefined, undefined, 'No service uses it', undefined])
+})
+
+it('says how a service is only when it is not simply online', () => {
+  const said = (over: Partial<NodeService>) => takers(node, { ...contents, others: [], services: [service('a', 1, 1, over)] }, 'memory')[0].trouble?.text
+  expect(said({})).toBeUndefined()
+  expect(said({ state: 'failed', restarts: 3 })).toBe('Down, restarted 3 times')
+  expect(said({ containers: 3, healthy: 2 })).toBe('2 of 3 online')
+  expect(said({ state: 'starting', healthy: 0, restarts: 1 })).toBe('Starting, restarted once')
+})
+
+it('gives no figures of now for a server that does not answer', () => {
+  const away = takers({ ...node, online: false }, { ...contents, services: [service('a', 9, 1, { state: 'failed' })] }, 'memory')
+  expect(away).toHaveLength(1)
+  expect(away[0]).toMatchObject({ figure: '', trouble: undefined })
+})

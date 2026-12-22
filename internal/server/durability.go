@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -311,9 +312,17 @@ func (s *Server) durabilityTick(ctx context.Context) {
 	}
 	if target != nil {
 		s.retryOffsite(ctx, *target)
+		if node, ok := s.ownBackupNode(ctx); ok {
+			s.copyOwnBackup(ctx, func(location, key string) error { return s.copyElsewhere(ctx, node, location, key, *target) })
+		}
 	}
 	s.shipWAL(ctx, target)
 	s.shipBinlogs(ctx, target)
+}
+
+// copyElsewhere has a server send a file of its backup directory to the storage.
+func (s *Server) copyElsewhere(ctx context.Context, node uuid.UUID, location, key string, target offsite.Target) error {
+	return s.hub.RequestOK(ctx, node, protocol.RequestOffsiteUpload, protocol.OffsiteUploadRequest{Location: location, Key: key, Target: target}, nil, nil)
 }
 
 func (s *Server) retryOffsite(ctx context.Context, target offsite.Target) {
@@ -330,8 +339,7 @@ func (s *Server) retryOffsite(ctx context.Context, target offsite.Target) {
 		if key == "" {
 			key = offsiteKey(b)
 		}
-		err := s.hub.RequestOK(ctx, node, protocol.RequestOffsiteUpload, protocol.OffsiteUploadRequest{Location: b.Location, Key: key, Target: target}, nil, nil)
-		if err != nil {
+		if err := s.copyElsewhere(ctx, node, b.Location, key, target); err != nil {
 			_ = s.store.SetBackupOffsite(ctx, b.ID, key, "failed", err.Error())
 			continue
 		}
@@ -1104,14 +1112,24 @@ type controlPlaneBackup struct {
 	Error      string    `json:"error,omitempty"`
 }
 
-func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
-	nodes := s.hub.OnlineNodes()
-	if len(nodes) == 0 {
-		return nil, errors.New("no node online")
-	}
-	node := nodes[0]
+// good is whether it can be restored: one that only did not reach the storage elsewhere is whole here.
+func (b controlPlaneBackup) good() bool { return b.Error == "" || b.Offsite == "failed" }
+
+// ownBackupNode is the node that dumps the control plane's database and keeps the files.
+func (s *Server) ownBackupNode(ctx context.Context) (uuid.UUID, bool) {
 	if n, err := s.store.NodeByName(ctx, s.cfg.BootstrapNodeName); err == nil && s.hub.Online(n.ID) {
-		node = n.ID // the node that runs the control plane
+		return n.ID, true
+	}
+	if nodes := s.hub.OnlineNodes(); len(nodes) > 0 {
+		return nodes[0], true
+	}
+	return uuid.Nil, false
+}
+
+func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
+	node, ok := s.ownBackupNode(ctx)
+	if !ok {
+		return nil, errors.New("no node online")
 	}
 	now := time.Now().UTC()
 	name := now.Format("20060102T150405Z") + "-" + uuid.NewString() + ".dump"
@@ -1141,9 +1159,14 @@ func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, e
 
 // recordControlPlaneBackup adds a record and deletes the files of the backups that are not kept any more.
 func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBackup, node uuid.UUID) {
-	var list []controlPlaneBackup
-	_ = s.store.GetSetting(ctx, settingControlPlaneBackups, &list)
-	list, old := keepOwnBackups(append([]controlPlaneBackup{*b}, list...))
+	var old []controlPlaneBackup
+	if err := s.changeOwnBackups(ctx, func(list []controlPlaneBackup) []controlPlaneBackup {
+		list, old = keepOwnBackups(append([]controlPlaneBackup{*b}, list...))
+		return list
+	}); err != nil {
+		s.log.Error("record Servera's own backup", "err", err)
+		return
+	}
 	if len(old) > 0 {
 		target, _ := s.backupTarget(ctx)
 		for _, o := range old {
@@ -1154,7 +1177,52 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 			_ = s.hub.RequestOK(ctx, node, protocol.RequestDeleteBackup, req, nil, nil)
 		}
 	}
-	_ = s.store.SetSetting(ctx, settingControlPlaneBackups, list)
+}
+
+var ownBackupsMu sync.Mutex
+
+// changeOwnBackups changes the records of Servera's own backups, one change at a time.
+func (s *Server) changeOwnBackups(ctx context.Context, change func([]controlPlaneBackup) []controlPlaneBackup) error {
+	ownBackupsMu.Lock()
+	defer ownBackupsMu.Unlock()
+	var list []controlPlaneBackup
+	if err := s.store.GetSetting(ctx, settingControlPlaneBackups, &list); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if list = change(list); len(list) == 0 {
+		return nil
+	}
+	return s.store.SetSetting(ctx, settingControlPlaneBackups, list)
+}
+
+// copyOwnBackup copies the newest good one elsewhere when it is not there: it is from before there
+// was a storage, or the storage did not take it. Without it a new server has the copies of every
+// database and volume, and does not know what they belong to.
+func (s *Server) copyOwnBackup(ctx context.Context, upload func(location, key string) error) {
+	var list []controlPlaneBackup
+	_ = s.store.GetSetting(ctx, settingControlPlaneBackups, &list)
+	i := slices.IndexFunc(list, controlPlaneBackup.good)
+	if i < 0 || list[i].Offsite == "uploaded" {
+		return
+	}
+	location, key := list[i].Location, list[i].Location+".age"
+	failed := upload(location, key)
+	if errors.Is(failed, ErrNodeOffline) {
+		return
+	}
+	if err := s.changeOwnBackups(ctx, func(list []controlPlaneBackup) []controlPlaneBackup {
+		for i := range list {
+			if b := &list[i]; b.Location == location {
+				b.Offsite, b.OffsiteKey, b.Error = "uploaded", key, ""
+				if failed != nil {
+					b.Offsite, b.Error = "failed", failed.Error()
+				}
+			}
+		}
+		return list
+	}); err != nil {
+		s.log.Error("record the copy of Servera's own backup", "err", err)
+	}
 }
 
 // keepOwnBackups splits the records, newest first, into what stays and what goes. The newest 14 good
@@ -1163,13 +1231,12 @@ func (s *Server) recordControlPlaneBackup(ctx context.Context, b *controlPlaneBa
 func keepOwnBackups(list []controlPlaneBackup) (keep, old []controlPlaneBackup) {
 	good := 0
 	for i, b := range list {
-		failed := b.Error != "" && b.Offsite != "failed" // a failed copy is still a good backup here
-		if failed && i < controlPlaneBackupsKept || !failed && good < controlPlaneBackupsKept {
+		if !b.good() && i < controlPlaneBackupsKept || b.good() && good < controlPlaneBackupsKept {
 			keep = append(keep, b)
 		} else {
 			old = append(old, b)
 		}
-		if !failed {
+		if b.good() {
 			good++
 		}
 	}

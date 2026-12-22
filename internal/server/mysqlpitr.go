@@ -56,7 +56,7 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 		on, _ := s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
 		if target != nil {
 			s.copyBinlogs(ctx, x.svc, x.env, func(node uuid.UUID, location, key string) error {
-				return s.hub.RequestOK(ctx, node, protocol.RequestOffsiteUpload, protocol.OffsiteUploadRequest{Location: location, Key: key, Target: *target}, nil, nil)
+				return s.copyElsewhere(ctx, node, location, key, *target)
 			})
 		}
 		if !on || s.mysqlRecovery(ctx, x.svc, x.env).Earliest != nil {

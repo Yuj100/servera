@@ -87,3 +87,46 @@ func TestBinlogsFollowElsewhere(t *testing.T) {
 		t.Errorf("%d are not there, want only the one whose server is away", left)
 	}
 }
+
+// Servera's own newest backup follows to a storage that was set up after it, or did not take it.
+func TestOwnBackupFollowsElsewhere(t *testing.T) {
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	list := []controlPlaneBackup{{Location: "control-plane/c.dump", Offsite: "none", Error: "no node online"}, {Location: "control-plane/b.dump", Offsite: "none"}, {Location: "control-plane/a.dump", Offsite: "none"}}
+	if err := f.store.SetSetting(ctx, settingControlPlaneBackups, list); err != nil {
+		t.Fatal(err)
+	}
+	round := func(answer error) (asked string) {
+		f.s.copyOwnBackup(ctx, func(location, key string) error {
+			if key != location+".age" {
+				t.Errorf("%s goes to %s", location, key)
+			}
+			asked = location
+			return answer
+		})
+		return asked
+	}
+	expect := func(when string, want ...string) {
+		t.Helper()
+		list = nil
+		if err := f.store.GetSetting(ctx, settingControlPlaneBackups, &list); err != nil {
+			t.Fatal(err)
+		}
+		for i, b := range list {
+			if got := b.Offsite + " " + b.Error; got != want[i] {
+				t.Errorf("%s: %s is %q, want %q", when, b.Location, got, want[i])
+			}
+		}
+	}
+	if got := round(ErrNodeOffline); got != "control-plane/b.dump" {
+		t.Errorf("copied %q, want the newest good one", got)
+	}
+	expect("while its server is away", "none no node online", "none ", "none ")
+	round(errors.New("i/o timeout"))
+	expect("after it was refused", "none no node online", "failed i/o timeout", "none ")
+	round(nil)
+	expect("once it is there", "none no node online", "uploaded ", "none ")
+	if got := round(nil); got != "" {
+		t.Errorf("%s was copied twice", got)
+	}
+}

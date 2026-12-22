@@ -51,17 +51,16 @@ func (s *Server) startPlace(ctx context.Context, t offsite.Target, before *offsi
 // forgetCopies says of everything that was copied that it is on its own server only. The files stay
 // where they are.
 func (s *Server) forgetCopies(ctx context.Context) error {
-	var own []controlPlaneBackup
-	if s.store.GetSetting(ctx, settingControlPlaneBackups, &own) == nil && len(own) > 0 {
+	if err := s.changeOwnBackups(ctx, func(own []controlPlaneBackup) []controlPlaneBackup {
 		for i := range own {
 			if own[i].Offsite == "failed" {
 				own[i].Error = "" // it was the copy's
 			}
 			own[i].Offsite, own[i].OffsiteKey = "none", ""
 		}
-		if err := s.store.SetSetting(ctx, settingControlPlaneBackups, own); err != nil {
-			return err
-		}
+		return own
+	}); err != nil {
+		return err
 	}
 	return s.store.tx(ctx, func(tx pgx.Tx) error {
 		for _, sql := range []string{

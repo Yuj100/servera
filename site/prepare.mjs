@@ -21,15 +21,32 @@ cpSync(join(here, 'home.md'), join(out, 'index.md'))
 cpSync(join(here, 'public'), join(out, 'public'), { recursive: true }) // VitePress serves srcDir/public
 if (existsSync(join(docs, 'images'))) cpSync(join(docs, 'images'), join(out, 'images'), { recursive: true })
 
+// A link to a heading has to find it here and on GitHub, which make a heading's address differently: an
+// apostrophe is a hyphen here and nothing there. VitePress looks only whether the page exists.
+const slugs = [
+  (h) => h.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, '').replace(/ /g, '-'),
+  (h) => h.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g, '-').replace(/^-|-$/g, ''),
+]
+const lost = []
+function look(file, hash, from) {
+  if (!hash || !file.endsWith('.md') || !existsSync(file)) return
+  const heads = [...readFileSync(file, 'utf8').replace(/^```[\s\S]*?^```/gm, '').matchAll(/^#+ (.+)$/gm)].map((m) => m[1].replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim())
+  if (!heads.some((h) => slugs.every((slug) => slug(h) === hash))) lost.push(`${from}: #${hash} in ${relative(repo, file)}`)
+}
+
 const isPublished = (docsRel) => published.some((p) => docsRel === p || docsRel.startsWith(p + '/')) || docsRel.startsWith('images/')
 
 function rewrite(md, fileDocsRel) {
   // [text](target) and ![alt](target), leaving absolute URLs, anchors and mail links alone.
   return md.replace(/(!?\[[^\]]*\]\()([^)\s]+)(\))/g, (all, open, target, close) => {
-    if (/^(https?:|mailto:|#)/.test(target)) return all
+    if (/^(https?:|mailto:)/.test(target)) return all
     const [path, hash = ''] = target.split('#')
-    if (!path) return all
+    if (!path) {
+      look(join(docs, fileDocsRel), hash, fileDocsRel)
+      return all
+    }
     const abs = posix.normalize(posix.join(posix.dirname('docs/' + fileDocsRel), path))
+    look(join(repo, abs), hash, fileDocsRel)
     if (abs.startsWith('docs/') && isPublished(abs.slice(5))) return all
     // Outside what the site publishes: the file or folder on GitHub.
     const onDisk = join(repo, abs)
@@ -80,6 +97,10 @@ function copy(docsRel) {
   writeFileSync(dest, escapeProse(rewrite(readFileSync(src, 'utf8'), docsRel)))
 }
 for (const p of published) copy(p)
+if (lost.length) {
+  console.error(`Links to headings that are not there:\n  ${lost.join('\n  ')}`)
+  process.exit(1)
+}
 
 // For AI assistants and coding agents (llmstxt.org): each guide as plain Markdown beside its page
 // (/guides/installation.md), llms.txt listing them and llms-full.txt with all of them in one file;

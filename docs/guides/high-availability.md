@@ -6,7 +6,7 @@ and variables, so apps reconnect on their own.
 
 - **With three servers** it can take over [by itself](#automatic-takeover-three-servers-or-more).
   That is a beta: you turn it on.
-- **With two** it asks you: [one confirmed click](#when-the-database-s-server-is-lost).
+- **With two** it asks you: [one confirmed click](#when-the-database-loses-its-server).
 - **With one** there is no standby. The protection is [backups](backups.md) and
   [disaster recovery](disaster-recovery.md).
 
@@ -78,7 +78,7 @@ that were waiting complete, and the database keeps working on its own. Once the 
 again for 10 seconds, commits wait for it again. The Standby row says which it is, and how far
 behind the standby is.
 
-## When the database's server is lost
+## When the database loses its server
 
 The Standby row says **<server> is lost**, once the server has been gone for longer than a restart
 (about 75 seconds after it lost power: 45 for the control plane to notice, then 30 more), and offers

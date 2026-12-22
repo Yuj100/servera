@@ -797,6 +797,8 @@ type ServicePreview struct {
 	SourceType string    `json:"sourceType"`
 	// Repo is a repository source's address, so the card shows its provider's mark (ADR 0044).
 	Repo string `json:"repo,omitempty"`
+	// Image is what a service made from an image runs, for that image's logo.
+	Image string `json:"image,omitempty"`
 	// State is how it is in the environment the project opens with, else in the first that has it.
 	State ServiceState `json:"state"`
 	// Status is the state as a deployment's status, for apps from before State.
@@ -822,13 +824,13 @@ type VolumePreview struct {
 func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePreview {
 	out := map[uuid.UUID][]ServicePreview{}
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
-		coalesce(src.type, ''), coalesce(src.repo, ''),
+		coalesce(src.type, ''), coalesce(src.repo, ''), coalesce(src.image, ''),
 		sv.canvas_x, sv.canvas_y,
 		coalesce((SELECT json_agg(json_build_object('id', v.id, 'name', v.name, 'environmentId', v.environment_id) ORDER BY v.created_at)
 			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]')
 		FROM services sv
-		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
-			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
+		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo, si.config->'source'->>'image' AS image
+			FROM service_instances si JOIN environments e ON e.id=si.environment_id WHERE si.service_id=sv.id ORDER BY e.created_at LIMIT 1) src ON true
 		WHERE sv.deleted_at IS NULL ORDER BY sv.created_at`)
 	if err != nil {
 		return out
@@ -837,7 +839,7 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Image, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
 			p.Volume = len(p.Volumes) > 0
 			out[id] = append(out[id], p)
 		}

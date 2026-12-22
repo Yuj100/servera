@@ -125,7 +125,7 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
           <span className={cn('inline-flex shrink-0', off && 'opacity-50 saturate-0')} style={{ width: icon, height: icon }}>
             <ServiceIcon
               service={{ kind: s.kind, template: s.template, icon: s.icon }}
-              source={{ type: s.sourceType, repo: s.repo } as SourceConfig}
+              source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
               size="xs"
               className="!size-full [&_img]:!size-full [&_span]:!size-full [&_svg]:!size-full"
             />

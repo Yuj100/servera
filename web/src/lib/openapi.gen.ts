@@ -6374,6 +6374,7 @@ export interface components {
             environmentId: string;
             environmentName: string;
             healthy: number;
+            image?: string;
             memoryBytes: number;
             /** Format: uuid */
             projectId: string;
@@ -6412,6 +6413,7 @@ export interface components {
             environmentName: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             mountPath: string;
             name: string;
             /** Format: uuid */
@@ -7112,6 +7114,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             own: string[];
@@ -7475,6 +7478,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             repo?: string;

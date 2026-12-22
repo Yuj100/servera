@@ -28,6 +28,7 @@ type NodeService struct {
 	ServiceIcon     string    `json:"serviceIcon"`
 	SourceType      string    `json:"sourceType"`
 	Repo            string    `json:"repo,omitempty"`
+	Image           string    `json:"image,omitempty"`
 	// Containers is how many of the service's containers run on this server; Healthy how many of
 	// them pass their health check.
 	Containers  int        `json:"containers"`
@@ -65,6 +66,7 @@ type NodeVolume struct {
 	ServiceIcon     string     `json:"serviceIcon"`
 	SourceType      string     `json:"sourceType"`
 	Repo            string     `json:"repo,omitempty"`
+	Image           string     `json:"image,omitempty"`
 }
 
 // NodeContents is what GET /nodes/{nodeID}/services returns.
@@ -163,7 +165,7 @@ func (s *Server) deploymentServices(ctx context.Context, ids []uuid.UUID) (map[s
 		return out, nil
 	}
 	rows, err := s.store.db.Query(ctx, `SELECT d.id, p.id, p.name, e.id, e.name, sv.id, sv.name, sv.kind, sv.template, sv.icon,
-		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo','')
+		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo',''), coalesce(si.config->'source'->>'image','')
 		FROM deployments d
 		JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL
 		JOIN projects p ON p.id=sv.project_id AND p.deleted_at IS NULL
@@ -178,7 +180,7 @@ func (s *Server) deploymentServices(ctx context.Context, ids []uuid.UUID) (map[s
 		var dep uuid.UUID
 		var n NodeService
 		if err := rows.Scan(&dep, &n.ProjectID, &n.ProjectName, &n.EnvironmentID, &n.EnvironmentName, &n.ServiceID, &n.ServiceName,
-			&n.ServiceKind, &n.ServiceTemplate, &n.ServiceIcon, &n.SourceType, &n.Repo); err != nil {
+			&n.ServiceKind, &n.ServiceTemplate, &n.ServiceIcon, &n.SourceType, &n.Repo, &n.Image); err != nil {
 			return nil, err
 		}
 		out[dep.String()] = n
@@ -251,7 +253,7 @@ func worseState(current, next string) string {
 func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolume, error) {
 	rows, err := s.store.db.Query(ctx, `SELECT v.id, v.name, v.mount_path, v.used_bytes, p.id, p.name, e.id, e.name, sv.id, coalesce(sv.name,''),
 		coalesce(sv.kind,''), coalesce(sv.template,''), coalesce(sv.icon,''),
-		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo','')
+		coalesce(si.config->'source'->>'type',''), coalesce(si.config->'source'->>'repo',''), coalesce(si.config->'source'->>'image','')
 		FROM volumes v
 		JOIN projects p ON p.id=v.project_id AND p.deleted_at IS NULL
 		JOIN environments e ON e.id=v.environment_id AND e.deleted_at IS NULL
@@ -265,7 +267,7 @@ func (s *Server) nodeVolumes(ctx context.Context, nodeID uuid.UUID) ([]NodeVolum
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (NodeVolume, error) {
 		var v NodeVolume
 		err := r.Scan(&v.ID, &v.Name, &v.MountPath, &v.UsedBytes, &v.ProjectID, &v.ProjectName, &v.EnvironmentID, &v.EnvironmentName, &v.ServiceID, &v.ServiceName,
-			&v.ServiceKind, &v.ServiceTemplate, &v.ServiceIcon, &v.SourceType, &v.Repo)
+			&v.ServiceKind, &v.ServiceTemplate, &v.ServiceIcon, &v.SourceType, &v.Repo, &v.Image)
 		return v, err
 	})
 }

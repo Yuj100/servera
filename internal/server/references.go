@@ -18,6 +18,7 @@ type ReferenceScope struct {
 	SourceType string `json:"sourceType"`
 	// Repo is a repository source's address, for its provider's mark (ADR 0044).
 	Repo     string   `json:"repo,omitempty"`
+	Image    string   `json:"image,omitempty"`
 	Own      []string `json:"own" nullable:"false"`
 	Provided []string `json:"provided" nullable:"false"`
 }
@@ -84,7 +85,7 @@ func (s *Server) listReferences(w http.ResponseWriter, r *http.Request) {
 		}
 		env, _ := resolve(sv.ID, nil)
 		sc := ReferenceScope{ID: sv.ID.String(), Name: sv.Name, Slug: sv.Slug, Kind: sv.Kind, Template: sv.Template, Icon: sv.Icon,
-			SourceType: string(inst.Config.Source.Type), Repo: inst.Config.Source.Repo, Own: []string{}, Provided: []string{}}
+			SourceType: string(inst.Config.Source.Type), Repo: inst.Config.Source.Repo, Image: inst.Config.Source.Image, Own: []string{}, Provided: []string{}}
 		for k := range env {
 			switch {
 			case own[sv.ID.String()][k]:

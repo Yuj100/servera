@@ -22294,6 +22294,9 @@
           "healthy": {
             "type": "integer"
           },
+          "image": {
+            "type": "string"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -22429,6 +22432,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "mountPath": {
@@ -24898,6 +24904,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -26182,6 +26191,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "kind": {

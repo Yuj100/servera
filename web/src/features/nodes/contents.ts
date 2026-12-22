@@ -10,7 +10,7 @@ export interface Taker {
   /** What it belongs to, in grey: its project, and its environment where that is not production. */
   of?: string
   /** What its icon is made of, where it is a service or belongs to one. */
-  service?: Pick<NodeService, 'serviceKind' | 'serviceTemplate' | 'serviceIcon' | 'sourceType' | 'repo'>
+  service?: Pick<NodeService, 'serviceKind' | 'serviceTemplate' | 'serviceIcon' | 'sourceType' | 'repo' | 'image'>
   /** What it is where it is not a service. */
   other?: 'volume' | 'work' | 'rest'
   /** How much, for the order; undefined when it is not known. */

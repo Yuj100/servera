@@ -780,12 +780,16 @@ func (st *Store) signOutEverywhere(ctx context.Context, uid uuid.UUID) error {
 	return err
 }
 
-// ResetPassword gives an account a new random password and signs it out everywhere; for whoever
-// runs commands on the control plane's server (ADR 0034).
+// ResetPassword gives an account a new random password, removes its passkeys and signs it out
+// everywhere; for whoever runs commands on the control plane's server (ADR 0034).
 func ResetPassword(ctx context.Context, st *Store, email string) (string, error) {
 	u, err := st.UserByEmail(ctx, email)
 	if err != nil {
 		return "", fmt.Errorf("no account with the email %s", email)
+	}
+	// First, and whatever follows: a passkey that somebody else added would outlive the new password.
+	if err := st.removeAllPasskeys(ctx, u.ID); err != nil {
+		return "", err
 	}
 	pw := base64.RawURLEncoding.EncodeToString(randomBytes(15))
 	if _, err := st.db.Exec(ctx, `UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, u.ID, hashPassword(pw)); err != nil {
@@ -798,14 +802,22 @@ func ResetPassword(ctx context.Context, st *Store, email string) (string, error)
 	return pw, nil
 }
 
-// ResetTwoStep turns an account's two-step sign-in off and signs it out everywhere.
+// ResetTwoStep turns an account's two-step sign-in off, removes its passkeys, which are second steps
+// too and may be on the same lost device (ADR 0111), and signs it out everywhere.
 func ResetTwoStep(ctx context.Context, st *Store, email string) error {
 	u, err := st.UserByEmail(ctx, email)
 	if err != nil {
 		return fmt.Errorf("no account with the email %s", email)
 	}
-	if !u.TwoStep {
-		return errors.New("two-step sign-in is already off for " + email)
+	keys, err := st.passkeys(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	if !u.TwoStep && len(keys) == 0 {
+		return errors.New("two-step sign-in is already off for " + email + ", and it has no passkeys")
+	}
+	if err := st.removeAllPasskeys(ctx, u.ID); err != nil {
+		return err
 	}
 	if err := disableTwoStepFor(ctx, st, u.ID); err != nil {
 		return err

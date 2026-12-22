@@ -105,6 +105,202 @@
         "x-servera-access": "signed-in"
       }
     },
+    "/account/passkeys": {
+      "get": {
+        "description": "Requires a dashboard session or a paired app's token. The account's passkeys, with those made at an address the dashboard no longer has.",
+        "operationId": "listPasskeys",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPasskeys"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      },
+      "post": {
+        "description": "Requires a dashboard session. Keeps the passkey the browser made.",
+        "operationId": "addPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/account/passkeys/options": {
+      "post": {
+        "description": "Requires a dashboard session. Checks the password, and the second step, and gives the browser what it needs to make a passkey: it works once, for five minutes.",
+        "operationId": "passkeyAddOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/account/passkeys/{passkeyID}": {
+      "delete": {
+        "description": "Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it.",
+        "operationId": "removePasskey",
+        "parameters": [
+          {
+            "name": "passkeyID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "signed-in"
+      },
+      "patch": {
+        "description": "Requires a dashboard session or a paired app's token.",
+        "operationId": "renamePasskey",
+        "parameters": [
+          {
+            "name": "passkeyID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/auth/login": {
       "post": {
         "description": "Starts a session or returns a challenge when the account uses two-step sign-in.",
@@ -200,6 +396,74 @@
           },
           "204": {
             "description": "No Content"
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
+    "/auth/passkey/login": {
+      "post": {
+        "description": "Starts a session with a passkey. No second step follows: the device verified its user.",
+        "operationId": "passkeyLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
+    "/auth/passkey/options": {
+      "post": {
+        "description": "A challenge for signing in with a passkey, for the browser that asks: it works once, for five minutes. Says nothing about accounts.",
+        "operationId": "passkeyLoginOptions",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
           }
         },
         "x-servera-access": "public"
@@ -14576,6 +14840,24 @@
         ],
         "type": "object"
       },
+      "AccountPasskeys": {
+        "properties": {
+          "origin": {
+            "description": "Where a browser can add one: the dashboard's own address. Absent when none can be made: the dashboard has no name, or the account signs in through an identity provider.",
+            "type": "string"
+          },
+          "passkeys": {
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "passkeys"
+        ],
+        "type": "object"
+      },
       "AccountProvider": {
         "properties": {
           "connected": {
@@ -14752,6 +15034,21 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "AddPasskeyRequest": {
+        "properties": {
+          "browser": {
+            "description": "The browser and system it is made with: its name, where what keeps it is not known.",
+            "type": "string"
+          },
+          "credential": {
+            "description": "The browser's answer, as PublicKeyCredential.toJSON gives it."
+          }
+        },
+        "required": [
+          "credential"
         ],
         "type": "object"
       },
@@ -19400,6 +19697,9 @@
           "panelUrl": {
             "type": "string"
           },
+          "passkeys": {
+            "type": "integer"
+          },
           "previous": {
             "$ref": "#/components/schemas/DomainsPrev"
           },
@@ -19427,6 +19727,7 @@
           "fixed",
           "tunnel",
           "signInProviders",
+          "passkeys",
           "todo"
         ],
         "type": "object"
@@ -23694,6 +23995,86 @@
         ],
         "type": "object"
       },
+      "Passkey": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "credentialId": {
+            "description": "The browser's name for it, as base64url: what a page needs to tell the browser that it was removed.",
+            "type": "string"
+          },
+          "host": {
+            "description": "The dashboard's host name it was made at: it works there only.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "usable",
+          "createdAt",
+          "lastUsedAt",
+          "credentialId"
+        ],
+        "type": "object"
+      },
+      "PasskeyConfirm": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "PasskeyLoginRequest": {
+        "properties": {
+          "credential": {
+            "description": "The browser's answer, as PublicKeyCredential.toJSON gives it."
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyOptions": {
+        "properties": {
+          "publicKey": {
+            "description": "The options for the browser, as PublicKeyCredential.parseCreationOptionsFromJSON or parseRequestOptionsFromJSON reads them."
+          }
+        },
+        "required": [
+          "publicKey"
+        ],
+        "type": "object"
+      },
       "PasswordRotation": {
         "properties": {
           "error": {
@@ -25708,9 +26089,37 @@
         ],
         "type": "object"
       },
+      "RemovePasskeyRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
       "RenameEnvironmentRequest": {
         "properties": {
           "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RenamePasskeyRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -27297,6 +27706,10 @@
       },
       "SignInOptions": {
         "properties": {
+          "passkeyOrigin": {
+            "description": "The one address where a page can ask for a passkey: the dashboard's own. Absent where passkeys cannot work, as at a bare IP address.",
+            "type": "string"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/PublicSignInProvider"

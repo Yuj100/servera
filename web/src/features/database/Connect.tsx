@@ -52,7 +52,7 @@ export function ConnectionString({ ctx, otherwise }: { ctx: ServiceContext; othe
   const text = way && (way.url ?? `${way.host}:${way.port}`)
   return (
     <Group>
-      <Row title={text ? masked(text) : <Skeleton className="h-3 w-72 max-w-full animate-appear" />} value={way?.id === 'private' ? 'Private' : undefined}>
+      <Row title={text ? <Joints text={masked(text)} at={ADDRESS} /> : <Skeleton className="h-3 w-72 max-w-full animate-appear" />} value={way?.id === 'private' ? 'Private' : undefined}>
         {text && (
           <span className="-mr-2">
             <CopyButton value={text} label="Copy Connection String" />
@@ -62,6 +62,9 @@ export function ConnectionString({ ctx, otherwise }: { ctx: ServiceContext; othe
     </Group>
   )
 }
+
+/** Where the line is too short, an address breaks before its host and its port. */
+const ADDRESS = /(?<=@)|(?=:\d+(?:\/|$))/
 
 function masked(url: string): string {
   const around = aroundPassword(url)
@@ -83,8 +86,8 @@ function Ways({ ctx }: { ctx: ServiceContext }) {
     <div className="flex flex-col gap-3">
       {ways.length > 1 && <Segmented label="From" className="self-start" value={way.id} onChange={setPicked} options={ways.map((w) => ({ value: w.id, label: NAMES[w.id] }))} />}
       <Facts>
-        {/* Where the line is too short, an address breaks before its host and its port, a reference before its name. */}
-        {way.url && <Value short name="URL" text={way.url} shown={<Joints text={shown ? way.url : masked(way.url)} at={/(?<=@)|(?=:\d+\/)/} />} />}
+        {way.url && <Value short name="URL" text={way.url} shown={<Joints text={shown ? way.url : masked(way.url)} at={ADDRESS} />} />}
+        {/* Where the line is too short, a reference breaks before its name. */}
         {way.reference && <Value short name="Reference" text={way.reference} shown={<Joints text={way.reference} at={/(?=\.[^.]*$)/} />} />}
         <Value short name="Host" text={way.host} />
         <Value short name="Port" text={way.port} />

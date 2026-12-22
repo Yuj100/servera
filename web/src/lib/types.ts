@@ -118,6 +118,9 @@ export type EnvironmentChanges = Schemas['EnvironmentChanges']
 /** Changes deployed together, with their note (ADR 0056). */
 export type ChangeSet = Schemas['ChangeSet']
 
+/** Something that happened in an environment: a change set, or a deployment that belongs to none. */
+export type ActivityEntry = Schemas['ActivityEntry']
+
 /** What differs between two environments, service by service (ADR 0057). */
 export type EnvComparison = Schemas['EnvComparison']
 

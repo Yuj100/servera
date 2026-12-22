@@ -268,8 +268,8 @@ const envSearch = (s: Record<string, unknown>): { env?: string } => ({ env: type
 export const projectHealthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/health',
-  validateSearch: envSearch,
-  component: lazyRouteComponent(() => import('@/features/observability/ObservabilityPage'), 'ObservabilityPage'),
+  validateSearch: (s: Record<string, unknown>): { env?: string; /** Its range: 6h, 24h, 168h. */ from?: string } => ({ ...envSearch(s), from: typeof s.from === 'string' ? s.from : undefined }),
+  component: lazyRouteComponent(() => import('@/features/observability/HealthPage'), 'HealthPage'),
 })
 
 export const projectSettingsRoute = createRoute({

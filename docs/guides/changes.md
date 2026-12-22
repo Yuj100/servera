@@ -25,8 +25,8 @@ Untick a service to leave it out of this deploy; its changes keep waiting.
 ## Deploy
 
 Write what the changes are for, if you like, and **Deploy**. The services are deployed together as
-one **change set**: the Activity popover in the project's header lists it with its note, who
-deployed it and what changed (click it for the list), and each of its deployments shows the note.
+one **change set**: Activity on the project's [Health](observability.md) lists it with its note, who
+deployed it and what changed (press it for the list), and each of its deployments shows the note.
 **Deploy** on the bar (⇧↵) does the same without a note.
 
 Services that reference each other go live in that order: an app waits for the apps and databases

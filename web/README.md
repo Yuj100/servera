@@ -59,10 +59,10 @@ src/
     auth/       setup (first run), login, CLI login, invitations
     compose/    import from a Docker Compose file
     database/   a database service's Database tab: data, query, health
-    logs/       the environment's logs page
+    logs/       lines, wherever they are read: a project's and a service's logs, a build's
     new/        starting a project
     nodes/      nodes page
-    observability/  the environment's dashboard of charts and logs
+    observability/  an environment's Health, and the chart every page draws with
     project/    project page: canvas, environment switcher, command palette, settings
     projects/   projects grid, import from Railway
     service/    service side panel and its tabs (deployments, logs, variables,
@@ -78,7 +78,7 @@ src/
     queries.ts  every query key, and the queries and mutations that more than one
                 feature area uses
     format.ts   dates, times, durations and sizes
-    logStreams.ts  EventSource hooks for build/deploy and runtime logs
+    logStreams.ts  the EventSource hook of a deployment's log
 ```
 
 ## Data and feedback

@@ -56,7 +56,7 @@ export const keys = {
   canvas: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId] as const,
   // Under the canvas's key: whatever refreshes the canvas refreshes these too.
   environmentChanges: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'changes'] as const,
-  changeSets: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'change-sets'] as const,
+  activity: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'activity'] as const,
   environmentComparison: (projectId: UUID, from: UUID, to: UUID) => ['canvas', projectId, to, 'compare', from] as const,
   migration: (projectId: UUID) => ['project', projectId, 'migration'] as const,
   cutoverPlan: (projectId: UUID, envId: UUID) => ['project', projectId, 'migration', 'cutover', envId] as const,
@@ -120,6 +120,8 @@ export const keys = {
   logsAround: (serviceId: UUID, envId: UUID, ts: string) => ['service', serviceId, envId, 'logs-around', ts] as const,
   logAttributes: (projectId: UUID, envId: UUID | undefined) => ['log-attributes', projectId, envId] as const,
   dashboard: (projectId: UUID, envId: UUID | undefined) => ['dashboard', projectId, envId] as const,
+  /** The errors its services wrote, for the top of Health. */
+  failures: (projectId: UUID, envId: UUID, range: string) => ['failures', projectId, envId, range] as const,
   // The blocks of an environment's dashboard, each by what it shows.
   observability: (projectId: UUID, envId: UUID, metric: ObsMetric, range: string, services?: UUID[]) =>
     ['observability', projectId, envId, metric, range, services?.join(',') ?? ''] as const,
@@ -394,10 +396,6 @@ export function useSyncEnvironments(projectId: UUID, to: UUID) {
       void qc.invalidateQueries({ queryKey: keys.sharedVariables(projectId, to) })
     },
   })
-}
-
-export function useChangeSets(projectId: UUID, envId: UUID, enabled = true) {
-  return useQuery({ queryKey: keys.changeSets(projectId, envId), queryFn: () => api.changeSets(projectId, envId), enabled })
 }
 
 /** Deploys reviewed changes together; with no services listed, every service with changes. */

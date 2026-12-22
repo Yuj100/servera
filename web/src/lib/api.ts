@@ -426,9 +426,9 @@ export const api = {
     request<Schemas['EnvComparison']>('GET', `/projects/${projectId}/environments/compare`, { query: { from, to } }),
   syncEnvironments: (projectId: UUID, body: Schemas['EnvSyncRequest']) =>
     request<Schemas['EnvSyncResponse']>('POST', `/projects/${projectId}/environments/sync`, { body }),
-  /** Newest first; `before` is the createdAt of the last one read. */
-  changeSets: (projectId: UUID, environmentId: UUID, before?: string) =>
-    request<Schemas['ChangeSetsResponse']>('GET', `/projects/${projectId}/change-sets`, { query: { ...env(environmentId), before } }),
+  /** What happened in the environment, newest first; `before` is the at of the last one read. */
+  activity: (projectId: UUID, environmentId: UUID, before?: string) =>
+    request<Schemas['ActivityResponse']>('GET', `/projects/${projectId}/activity`, { query: { ...env(environmentId), before } }),
   /** A cron job's run outside its schedule. */
   runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
   cronRuns: (id: UUID, environmentId: UUID) => request<Schemas['CronRunsResponse']>('GET', `/services/${id}/cron-runs`, { query: env(environmentId) }),

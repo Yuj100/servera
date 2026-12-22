@@ -119,7 +119,7 @@ http://servera.localhost ([local development](docs/guides/local-development.md))
   [Disaster recovery](docs/guides/disaster-recovery.md) · [Database passwords](docs/guides/database-passwords.md) ·
   [Buckets](docs/guides/buckets.md) · [Disks and RAID](docs/guides/disks.md)
 - Operating: [Logs](docs/guides/logs.md) · [HTTP logs](docs/guides/http-logs.md) ·
-  [Observability](docs/guides/observability.md) · [Alerts](docs/guides/alerts.md) ·
+  [Health](docs/guides/observability.md) · [Alerts](docs/guides/alerts.md) ·
   [Several servers](docs/guides/multi-node.md)
 - Tools: [CLI](docs/guides/cli.md) · [MCP server](docs/guides/mcp.md) · [API tokens](docs/guides/api-tokens.md) ·
   [Workspaces](docs/guides/workspaces.md) · [iPhone and Mac apps](docs/guides/phones.md)

@@ -230,7 +230,7 @@ export function Lines({
         onClick={onClick}
         onKeyDown={onKeyDown}
         style={{ '--cols': template } as CSSProperties}
-        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [mask-image:linear-gradient(transparent,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3"
+        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
       >
         <div ref={content} className="mb-auto w-full shrink-0 pb-(--foot)">
           {days.map((d) => (
@@ -239,7 +239,7 @@ export function Lines({
                 <p
                   aria-hidden
                   className={cn(
-                    'z-[1] bg-linear-to-b from-bg from-70% to-transparent px-5 pt-3 pb-2.5 font-sans text-caption font-medium text-fg-muted select-none sm:px-8',
+                    'z-[1] bg-linear-to-b from-bg from-70% to-transparent px-(--side) pt-3 pb-2.5 font-sans text-caption font-medium text-fg-muted select-none',
                     d.day !== today && 'sticky top-0',
                   )}
                 >
@@ -323,7 +323,7 @@ const Lot = memo(function Lot({ chunk, selected, pressable, ...look }: Look & { 
   )
 })
 
-/** One line. Its columns come from the list (--cols), so that every line has the same ones. */
+/** One line. Its columns (--cols) and the room at its sides (--side) come from the list, so that every line has the same. */
 export function LineRow({ line: l, mark, selected, pressable, columns, wrap, brief, fields, words }: Look & { line: Line; mark: Mark; selected: boolean; pressable: boolean }) {
   const goesOn = !!(mark & GOES_ON)
   const sameTime = !!(mark & SAME_TIME)
@@ -337,13 +337,13 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
       role={pressable ? 'option' : undefined}
       aria-selected={pressable ? selected : undefined}
       className={cn(
-        'group/line relative grid gap-x-4 px-5 py-0.5 [grid-template-columns:var(--cols)] sm:px-8',
+        'group/line relative grid gap-x-4 px-(--side) py-0.5 [grid-template-columns:var(--cols)]',
         // On a phone the message goes under the words before it, as wide as the screen.
         columns.length > 0 && 'max-sm:block max-sm:py-1',
         columns.length > 0 && told && 'max-sm:pt-0',
         pressable && 'cursor-default hover:bg-surface-2',
         selected && 'bg-surface-2',
-        'data-fails:before:absolute data-fails:before:inset-y-0 data-fails:before:left-2 data-fails:before:w-[3px] data-fails:before:bg-danger sm:data-fails:before:left-4',
+        'data-fails:before:absolute data-fails:before:inset-y-0 data-fails:before:left-[calc(var(--side)-14px)] data-fails:before:w-[3px] data-fails:before:bg-danger',
       )}
     >
       <span className={cn('contents', columns.length > 0 && (told ? 'max-sm:hidden' : 'max-sm:flex max-sm:gap-3'))}>

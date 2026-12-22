@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,6 +70,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "you do not have permission for this action")
 	case errors.Is(err, ErrNodeOffline):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, errStale):
+		writeError(w, http.StatusPreconditionFailed, err.Error())
 	default:
 		var ve validationError
 		if errors.As(err, &ve) {
@@ -1425,8 +1429,27 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	w.Header().Set(settingsHeader, configTag(inst.Config))
 	writeJSON(w, http.StatusOK, inst.Config)
 }
+
+// settingsHeader names one state of a service's settings. Who saves all of them sends it back, and does
+// not undo what somebody else changed in between. Not an ETag: a proxy that compresses rewrites those.
+const settingsHeader = "X-Servera-Settings"
+
+func configTag(cfg model.ServiceConfig) string {
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16])
+}
+
+func stale(r *http.Request, cfg model.ServiceConfig) bool {
+	tag := r.Header.Get(settingsHeader)
+	return tag != "" && tag != configTag(cfg)
+}
+
+// errStale is a change made from settings that are not the current ones any more (412).
+var errStale = errors.New("somebody changed these settings in the meantime: read them again")
 
 var errWeakensBackups = errors.New("only a project admin can lower what is kept: the backup schedule, how long backups are kept, point-in-time recovery or how often restores are tested")
 
@@ -1490,7 +1513,13 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "connection pooling is for Postgres databases")
 		return
 	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	if _, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(now *model.ServiceConfig) error {
+		if stale(r, *now) {
+			return errStale
+		}
+		*now = cfg
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}

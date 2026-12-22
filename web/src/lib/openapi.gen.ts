@@ -2392,8 +2392,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The header X-Servera-Settings names these settings, to be sent back when they are saved. */
         get: operations["getConfig"];
-        /** @description Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups. */
+        /** @description Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups. Saves all settings. Send back the header X-Servera-Settings they were read with, and what somebody else changed since is not undone: the answer is then 412. */
         put: operations["putConfig"];
         post?: never;
         delete?: never;

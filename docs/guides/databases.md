@@ -47,7 +47,7 @@ keeps running as it was, and the deployment's detail says why:
 The start command is fitted to the image too. The libraries the image loads itself (from its
 `postgresql.conf.sample` or its command, such as Citus's `citus`) stay first in
 `shared_preload_libraries`. A declared extension's library is loaded when the image ships the
-extension. A node running an older agent skips the check and says so in the build log.
+extension. A server running an older agent skips the check and says so in the build log.
 
 ## Rebuilds: another image, major or sorting
 

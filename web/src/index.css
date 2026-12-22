@@ -406,7 +406,7 @@
   :root:has(.changes-pill) {
     --tail: var(--foot);
   }
-  @media (max-width: 64rem) {
+  @media (max-width: 67rem) {
     :root:has(.changes-pill) {
       --toasts: 80px;
     }

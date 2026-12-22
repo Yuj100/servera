@@ -82,9 +82,7 @@ function NewEnvironmentForm({
       </Field>
       {create.isError && <Problems says={[errorMessage(create.error)]} />}
       <DialogFooter>
-        <Button variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+        <Button onClick={onDone}>Cancel</Button>
         <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
           Create
         </Button>

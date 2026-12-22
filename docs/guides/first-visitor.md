@@ -69,9 +69,8 @@ Servera looks for never leave the server it runs on.
 
 If the version before shows it too, or there was none before, nothing is held back: the log warns, and
 **web shows everybody a secret** stays in the [list of what needs you](needs.md), and on the service's card
-and page, until a version does not
-show it any more, or you say that it is meant to be public. Replace such a key: whoever opened the page may
-have it.
+and page, until a version does not show it any more, or you say that it is meant to be public. Replace such
+a key: whoever opened the page may have it.
 
 ## Deploy it anyway
 

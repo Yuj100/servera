@@ -208,8 +208,9 @@ whom. A deploy is the one thing that comes alive on it.
 
 - **A card** has the logo, the name, one line, and its dot. The line is the most important thing to
   know about the service, one of these in this order: what it is doing ("Building · 0:42"), what is
-  wrong ("It ran out of memory", "14 tables disappeared"), what a person should see to, what waits ("2 changes"), its address.
-  What is only an idea, like a newer image, is in the state control's list and not here.
+  wrong ("It ran out of memory", "14 tables disappeared"), what a person should see to, what waits
+  ("2 changes"), its address. What is only an idea, like a newer image, is in the state control's list
+  and not here.
   A healthy service without an address has only its name. All cards have one height (280 by 80).
 - **The pulse** is a pale shape along the foot of a card: the requests of the last hour. A service
   that answers none has none, and it carries no figure.

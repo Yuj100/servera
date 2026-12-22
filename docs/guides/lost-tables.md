@@ -9,9 +9,9 @@ off. Nothing is installed in your database, and nothing is written to it.
 
 ## What you see
 
-One row in [the list](needs.md), one [notification](alerts.md) that names the project, one push, and the line on the database's card
-in the project. The row leads to the database's
-Overview, which says it too, with the button:
+One row in [the list](needs.md), one [notification](alerts.md) that names the project, one push, and the
+line on the database's card in the project. The row leads to the database's Overview, which says it too,
+with the button:
 
 > **14 tables disappeared from postgres at 14:02**
 > users, orders, payments and 11 more, about 104,000 rows. A deploy of api was running.

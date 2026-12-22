@@ -5,11 +5,11 @@ import { MenuItem } from '@/components/ui/Menu'
 import { copyText } from '@/lib/clipboard'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { DatabaseSection } from '../../database/DatabaseSection'
+import { Joints } from '../../database/Joints'
 import { AutoUpdateRows } from './AutoUpdate'
 import { isSet, withValue } from './config'
 import { ImageForm } from './ConnectSource'
 import { Advanced, SettingRow, TextRow } from './fields'
-import { Host } from './Host'
 import { NewerImageRow } from './ImageUpdate'
 import { PasswordRow } from './Password'
 import { RestartRows } from './Restart'
@@ -28,6 +28,8 @@ function Upkeep() {
   const { running } = useImageUpdate(ctx)
   const admin = useIsProjectAdmin(ctx.projectId)
   const [changing, setChanging] = useState(false)
+  // The version goes to the next line in one piece.
+  const [, name = '', tag] = (config.source.image ?? '').match(/^(.*?)([:@][^/]*)?$/) ?? []
   return (
     <>
       <SettingRow
@@ -35,8 +37,9 @@ function Upkeep() {
         title="Image"
         waiting={useWaiting(['source.image'])}
         value={
-          <span className="font-mono text-caption">
-            <Host>{config.source.image ?? ''}</Host>
+          <span className="font-mono text-caption [overflow-wrap:anywhere]">
+            <Joints text={name} at={/(?<=\/)/} />
+            <span className="inline-block">{tag}</span>
           </span>
         }
         menuLabel="More about the image"

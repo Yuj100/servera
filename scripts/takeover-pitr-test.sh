@@ -125,10 +125,12 @@ SB=$(api POST "/services/$PG/standby?environment=$ENV" "{\"nodeId\":\"$N1\"}" | 
 wait_active "$SB" >/dev/null
 for _ in $(seq 1 60); do [ "$(standby | json 'd.get("sync","")')" = sync ] && break; sleep 2; done
 [ "$(standby | json 'd.get("sync","")')" = sync ] || fail "not synchronous: $(standby)"
-# Node 2 ships what it has archived so far.
+# Node 2 ships all it has written so far: the standby has nothing from before it was made.
+SO_FAR=$(q "$PG" "select pg_walfile_name(pg_current_wal_lsn())")
 qw "$PG" "select pg_switch_wal()"
-for _ in $(seq 1 90); do [ -n "$(last_shipped)" ] && break; sleep 2; done
-[ -n "$(last_shipped)" ] || fail "node 2 shipped no WAL"
+shipped_so_far() { local s; s=$(last_shipped); [ -n "$s" ] && ! [[ "${s:0:24}" < "$SO_FAR" ]]; }
+for _ in $(seq 1 90); do shipped_so_far && break; sleep 2; done
+shipped_so_far || fail "node 2 shipped through '$(last_shipped)', not yet $SO_FAR"
 ok "base backup off-site, node 2 shipping WAL (through $(last_shipped)), synchronous standby on node 1"
 
 step "1. The standby archives what it receives, and keeps what node 2 has not shipped"

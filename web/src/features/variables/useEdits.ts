@@ -80,9 +80,9 @@ export function useRowsLastTime(id: string, now: number | undefined): number {
   const key = `servera.rows.${id}`
   const [before] = useState(() => {
     try {
-      return Number(sessionStorage.getItem(key)) || 4
+      return Number(sessionStorage.getItem(key) ?? 3)
     } catch {
-      return 4
+      return 3
     }
   })
   useEffect(() => {
@@ -90,7 +90,7 @@ export function useRowsLastTime(id: string, now: number | undefined): number {
     try {
       sessionStorage.setItem(key, String(now))
     } catch {
-      // private mode: the next wait shows four rows
+      // private mode: the next wait shows three
     }
   }, [key, now])
   return before

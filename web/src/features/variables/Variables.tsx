@@ -102,7 +102,7 @@ export function Variables({
   // Said by the server alone, so as of its last answer: an edit on its way does not make it untrue.
   const further = useMemo(() => (answer && refs ? problems(answer, refs, selfId).rest : []), [answer, refs, selfId])
   const ready = !!list && known
-  const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length + 1 + Number(list.provided.length > 0) : undefined)
+  const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length : undefined)
 
   useUnsaved(busy.size > 0)
 
@@ -310,7 +310,8 @@ export function Variables({
         <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField ref={searchField} value={find} onChange={setFind} />}</div>
       )}
       {!ready ? (
-        <SkeletonRows rows={lastTime} />
+        // The last ones are Add Variable, and what Servera provides to a service.
+        <SkeletonRows rows={lastTime + (selfId ? 2 : 1)} />
       ) : (
         <Group>
           {listed.length > 0 && (

@@ -1,3 +1,5 @@
+import { megabytes } from './format'
+
 /**
  * Change sets in words (ADR 0056): a setting's path as the Settings tab names it, and its values as
  * a person reads them.
@@ -56,8 +58,19 @@ export function settingLabel(path: string): string {
 // Switches: the server sends an unset one as null, which for them means off.
 const switches = new Set(['source.autoDeploy', 'source.waitForCI', 'build.spaFallback', 'deploy.liveness'])
 
+// Choices, as the Settings tab names them. Where leaving one unset is a choice too, that has a name.
+const choices: Record<string, Record<string, string>> = {
+  'source.type': { repo: 'Repository', image: 'Image', code: 'Code' },
+  'source.mode': { '': 'On requests', http: 'On requests', worker: 'Always' },
+  'build.builder': { '': 'Automatic', railpack: 'Railpack', dockerfile: 'Dockerfile', static: 'Static files' },
+  'deploy.restartPolicy': { 'on-failure': 'On failure', always: 'Always', never: 'Never' },
+}
+
 /** A setting's value in words; null when it is not set. */
 export function settingValue(path: string, value: unknown): string | null {
+  const choice = choices[path]?.[typeof value === 'string' ? value : '']
+  if (choice) return choice
+  if (typeof value === 'number' && units[path] === ' MB') return megabytes(value)
   if (switches.has(path)) return value === true ? 'on' : 'off'
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'on' : 'off'

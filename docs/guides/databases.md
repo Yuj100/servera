@@ -28,7 +28,8 @@ they are rebuilt.
 
 A database can run any image built on the official PostgreSQL image, keeping its entrypoint,
 variables and data directory: Citus, ParadeDB, PGroonga, `timescale/timescaledb-ha`, or a team's
-own build. Set it in Settings → Source → Image, or rebuild onto it (below).
+own build. Set it in Settings → Database, with **Use Another Image…** in the menu of its Image, and
+deploy (project admins).
 
 Before a deployment stops the database for a new image, Servera runs the image once, without a
 network and with the volume read-only, and refuses it when it cannot open the data. The database

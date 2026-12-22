@@ -29,8 +29,8 @@ Ubuntu VM on a Mac) can join too, with nothing opened on its router. Design:
    `--no-public-address`.
 2. Run it on the machine (Ubuntu 24.04/26.04, amd64 or arm64). It only needs to reach the internet:
    it connects out to your public servers, and they answer over the same connection.
-3. Move services to it from their **Settings → Server**. Domains keep pointing at your public
-   servers, whose edges forward the traffic over the encrypted network.
+3. Move services to it from their **Settings → Scale → Server**. Domains keep pointing at your
+   public servers, whose edges forward the traffic over the encrypted network.
 
 What is different about it:
 
@@ -89,8 +89,8 @@ Public address). An API that accepts only known addresses needs that address:
 - A service with a volume never moves on its own. One without can move when its server is lost, and
   its replicas spread across servers: give the API every server's address, or keep that service to
   one replica.
-- **Move** (Settings → Scale) puts a service on the server whose address you gave. From a terminal: `servera service move --server <name>`; agents use the
-  MCP tool `move-service`.
+- Settings → Scale → **Server** puts a service on the server whose address you gave. From a terminal:
+  `servera service move --server <name>`; agents use the MCP tool `move-service`.
 
 A shared outbound address for services on several servers (a NAT gateway or floating IP your
 provider offers) is set up at the provider, outside Servera.
@@ -122,7 +122,8 @@ now and says what each server freed.
 
 ## Moving a service
 
-Service → Settings → **Node → Move to…**
+Service → Settings → Scale → **Server**: choose another one. It says there what the move does, and
+why a server cannot be chosen.
 
 - **Without a volume:** the live deployment runs again on the target node, unchanged: its image is
   copied there over the mesh (nothing is rebuilt) and settings you have not deployed yet stay

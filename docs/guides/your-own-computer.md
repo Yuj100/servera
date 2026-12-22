@@ -61,8 +61,8 @@ servers. Nothing to install or type.
 
 The first setup downloads Ubuntu and takes a few minutes; the section shows each step. The Mac then
 appears in the list of servers, **behind a router**: it takes no traffic from the internet itself,
-and it runs only what you move to it (a service's **Settings → Server**). Its services stay on it,
-and wait for it while it is off.
+and it runs only what you move to it (a service's **Settings → Scale → Server**). Its services stay
+on it, and wait for it while it is off.
 
 - **Stop** shuts its VM down and **Start** brings it back; **Remove** takes it out of the
   installation and deletes the VM. A server that still runs services or holds volumes cannot be

@@ -1368,8 +1368,8 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 	return sv, mapErr(err)
 }
 
-func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name, icon string, x, y *float64) error {
-	_, err := s.db.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce(nullif($3,''),icon),
+func (s *Store) UpdateService(ctx context.Context, id uuid.UUID, name string, icon *string, x, y *float64) error {
+	_, err := s.db.Exec(ctx, `UPDATE services SET name=coalesce(nullif($2,''),name), icon=coalesce($3,icon),
 		canvas_x=coalesce($4,canvas_x), canvas_y=coalesce($5,canvas_y), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id, name, icon, x, y)
 	return err
 }
@@ -1781,10 +1781,10 @@ func (s *Store) ListDeployments(ctx context.Context, serviceID, envID uuid.UUID,
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Deployment, error) { return scanDeployment(r) })
 }
 
-// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting
-// or on its way: the one that already carries the changes made before it.
+// InFlightDeployments returns, per service of an environment, its newest deployment that is waiting,
+// moving or on its way: the one that already carries the changes made before it.
 func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[uuid.UUID]Deployment, error) {
-	statuses := append(inProgressStatuses(), StatusWaiting)
+	statuses := append(inProgressStatuses(), StatusWaiting, StatusMoving)
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
 		WHERE environment_id=$1 AND status = ANY($2) ORDER BY service_id, created_at DESC`, envID, statuses)
 	if err != nil {

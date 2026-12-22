@@ -216,9 +216,9 @@ export interface ProjectSearch {
   service?: string
   tab?: ServiceTab
   deployment?: string
-  /** A Settings section to bring into view once (from a "needs attention" item). */
+  /** The pane of its settings that is open. */
   section?: string
-  /** What to show inside that tab: "http" with a class of answers, such as "5xx". */
+  /** What to show inside that: "5xx" of its HTTP requests, a setting or a domain to light up once. */
   target?: string
   /** A shell in the service, over its panel. */
   terminal?: boolean
@@ -234,7 +234,7 @@ export const projectRoute = createRoute({
     service: typeof s.service === 'string' ? s.service : undefined,
     tab: serviceTab(s.tab),
     terminal: s.terminal === true || s.tab === 'terminal' || undefined,
-    target: typeof s.target === 'string' && /^[\w-]{1,32}$/.test(s.target) ? s.target : undefined,
+    target: typeof s.target === 'string' && /^[\w.*:-]{1,253}$/.test(s.target) ? s.target : undefined,
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,

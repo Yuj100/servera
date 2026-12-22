@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -401,14 +402,31 @@ func (s *Server) dispatch(ctx context.Context, ev *Event) {
 		return
 	}
 	for _, w := range hooks {
-		if !w.Enabled || (ev.Type != EventTest && !slices.Contains(w.Events, ev.Type)) {
-			continue
+		if w.wants(ev) {
+			go s.deliver(w, ev)
 		}
-		if len(w.EnvironmentIDs) > 0 && ev.Environment != nil && !slices.Contains(w.EnvironmentIDs, ev.Environment.ID) {
-			continue
-		}
-		go s.deliver(w, ev)
 	}
+}
+
+func (w Webhook) wants(ev *Event) bool {
+	if !w.Enabled || (ev.Type != EventTest && !slices.Contains(w.Events, ev.Type)) {
+		return false
+	}
+	return len(w.EnvironmentIDs) == 0 || ev.Environment == nil || slices.Contains(w.EnvironmentIDs, ev.Environment.ID)
+}
+
+// heard tells whether anyone takes an event: a webhook of its project, a notification channel or a phone.
+func (s *Server) heard(ctx context.Context, ev *Event) (bool, error) {
+	hooks, err := s.store.ListWebhooks(ctx, ev.projectID)
+	if err != nil || slices.ContainsFunc(hooks, func(w Webhook) bool { return w.wants(ev) }) {
+		return err == nil, err
+	}
+	channels, err := s.store.ListChannels(ctx)
+	if err != nil || slices.ContainsFunc(channels, func(c NotificationChannel) bool { return c.wants(ev) }) {
+		return err == nil, err
+	}
+	phones, err := s.store.activePhones(ctx)
+	return slices.ContainsFunc(phones, func(p phoneSubscription) bool { return s.phoneWants(ctx, p, ev) }), err
 }
 
 // webhookBody renders the event for the receiver: Slack and Discord get their own formats,
@@ -758,6 +776,44 @@ var monitorMetrics = map[string]string{
 	"http_requests":   "requests per minute, averaged over the window",
 }
 
+// monitorName says what a monitor watches for: the name of one that nobody named ("CPU above 80%").
+func monitorName(metric, comparison string, threshold float64) string {
+	n := strconv.FormatFloat(threshold, 'f', -1, 64)
+	more := func(one, many string) string {
+		of, than := many, "More than "
+		if threshold == 1 {
+			of = one
+		}
+		if comparison == "below" {
+			than = "Fewer than "
+		}
+		return than + n + " " + of
+	}
+	switch metric {
+	case "cpu_percent":
+		return "CPU " + comparison + " " + n + "%"
+	case "memory_mb":
+		return "Memory " + comparison + " " + n + " MB"
+	case "memory_percent":
+		return "Memory " + comparison + " " + n + "%"
+	case "restarts":
+		return more("restart", "restarts")
+	case "http_error_rate":
+		return "Failed requests " + comparison + " " + n + "%"
+	case "http_p95_ms":
+		return "Response time " + comparison + " " + n + " ms"
+	case "http_requests":
+		return more("request a minute", "requests a minute")
+	}
+	return metric + " " + comparison + " " + n
+}
+
+// named tells whether a person chose the monitor's name. One that only says what it watches for (it
+// was "cpu_percent above 80" once) follows the monitor when that changes.
+func (m Monitor) named() bool {
+	return m.Name != "" && m.Name != monitorName(m.Metric, m.Comparison, m.Threshold) && m.Name != fmt.Sprintf("%s %s %g", m.Metric, m.Comparison, m.Threshold)
+}
+
 const monitorCols = `id,project_id,service_id,environment_id,name,metric,comparison,threshold,duration_minutes,enabled,state,last_value,last_checked_at,state_changed_at,created_at`
 
 func scanMonitor(r pgx.Row) (Monitor, error) {
@@ -806,7 +862,7 @@ func (s *Store) SetMonitorState(ctx context.Context, id uuid.UUID, value *float6
 }
 
 type monitorInput struct {
-	Name            string   `json:"name,omitempty" description:"Defaults to a name using the metric, comparison and threshold."`
+	Name            string   `json:"name,omitempty" description:"Defaults to what it watches for, such as CPU above 80%."`
 	Metric          string   `json:"metric" description:"A metric from the list monitors response."`
 	Comparison      string   `json:"comparison,omitempty" enum:"above,below," default:"above"`
 	Threshold       *float64 `json:"threshold" nullable:"false"`
@@ -815,6 +871,7 @@ type monitorInput struct {
 }
 
 func (in monitorInput) apply(m *Monitor) error {
+	named := m.named()
 	if in.Metric != "" {
 		if _, ok := monitorMetrics[in.Metric]; !ok {
 			return fmt.Errorf("unknown metric %q", in.Metric)
@@ -839,14 +896,13 @@ func (in monitorInput) apply(m *Monitor) error {
 	if in.Enabled != nil {
 		m.Enabled = *in.Enabled
 	}
-	if in.Name != "" {
-		m.Name = strings.TrimSpace(in.Name)
-	}
 	if m.Metric == "" {
 		return errors.New("metric is required")
 	}
-	if m.Name == "" {
-		m.Name = fmt.Sprintf("%s %s %g", m.Metric, m.Comparison, m.Threshold)
+	if name := strings.TrimSpace(in.Name); name != "" {
+		m.Name = name
+	} else if !named {
+		m.Name = monitorName(m.Metric, m.Comparison, m.Threshold)
 	}
 	return nil
 }
@@ -854,6 +910,7 @@ func (in monitorInput) apply(m *Monitor) error {
 type listMonitorsResponse struct {
 	Monitors []Monitor         `json:"monitors" nullable:"false"`
 	Metrics  map[string]string `json:"metrics" nullable:"false"`
+	Heard    bool              `json:"heard" description:"Whether anyone is told when one triggers: a webhook of the project, a notification channel or a phone."`
 }
 
 func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
@@ -867,7 +924,12 @@ func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, listMonitorsResponse{Monitors: ms, Metrics: monitorMetrics})
+	heard, err := s.heard(r.Context(), &Event{Type: EventMonitorTriggered, projectID: sv.ProjectID, Environment: &eventRef{ID: env.ID}})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, listMonitorsResponse{Monitors: ms, Metrics: monitorMetrics, Heard: heard})
 }
 
 type createMonitorRequest struct {

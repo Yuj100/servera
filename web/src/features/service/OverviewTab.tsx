@@ -15,7 +15,7 @@ import { cn } from '@/lib/cn'
 import { describeSchedule } from '@/lib/cron'
 import { domainCopy, domainHref, domainState, openHost, orderDomains, primaryDomain } from '@/lib/domainState'
 import { bytes, count, megabytes, percent, relativeTime } from '@/lib/format'
-import { activitySummary, useFunctionActivity } from '@/lib/functionActivity'
+import { useFunctionActivity } from '@/lib/functionActivity'
 import { keys, useNodes, useTCPProxies } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { serves, serviceWord, toneBg } from '@/lib/status'
@@ -67,8 +67,8 @@ const held = (since: string | null | undefined) => (since ? relativeTime(since).
 function Head({ ctx }: { ctx: ServiceContext }) {
   const { service, config, deployment: d, domains, state, next } = ctx.node
   const { actions, dialogs } = useServiceActions(ctx.projectId, ctx.environment.id, ctx.node)
-  // A serverless function says whether it runs now, from its gateway (ADR 0067).
-  const fn = useFunctionActivity(service.id, ctx.environment.id, config.source.type === 'code' && !!config.deploy.scale).data
+  const serverless = config.source.type === 'code' && !!config.deploy.scale
+  const running = useFunctionActivity(service.id, ctx.environment.id, serverless).data?.running ?? 0
   const word = serviceWord(state)
   const domain = primaryDomain(domains)
   const schedule = config.deploy.cronSchedule
@@ -81,16 +81,16 @@ function Head({ ctx }: { ctx: ServiceContext }) {
       ? `${describeSchedule(schedule)} (UTC)`
       : state?.is === 'none' && !config.source.type
         ? 'Connect a repository or an image in Settings'
-        : // How long its deployment is live says nothing of how long it has been idle.
-          fn?.serverless
-          ? ''
+        : // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
+          serverless && serves(state)
+          ? running > 1 && `${running} instances`
           : held(d?.status === 'active' ? (d.liveAt ?? d.startedAt) : (d?.finishedAt ?? d?.updatedAt))
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
-          {word.busy ? word.label : fn?.serverless ? activitySummary(fn) : word.label}
+          {word.label}
           {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
         </h1>
       </div>

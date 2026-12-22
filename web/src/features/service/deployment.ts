@@ -155,7 +155,7 @@ const rules: Rule[] = [
   [/^(.+) is now at (\S+), not the commit (\S+?) this deployment builds/, ([, branch, head]) => ({ title: `${branch} has moved on`, detail: `Its newest commit is ${head}.`, fix: { label: 'Deploy Latest Commit', latest: true } })],
   [/^cannot build \S+: ([\s\S]*)$/, ([, why]) => ({ title: 'The repository cannot be built', detail: sentence(why), fix: ACCESS })],
   [/^pull image: (\S+) is private or does not exist/, ([, ref]) => ({ title: 'The image cannot be pulled', detail: `${ref} is private or does not exist.`, fix: SOURCE })],
-  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.]?(?:\s|$)/, ([, host]) => ({ title: `${host || 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
+  [/^pull image: the registry refused the saved credentials(?: for (\S+?))?[:.,]?(?:\s|$)/, ([, ref]) => ({ title: `${ref ? registryOf(ref) : 'The registry'} refused the saved password`, fix: { label: 'Sources', pane: 'sources' } })],
   [/^pull image: (\S+) has no build for this server's processor/, ([, ref]) => ({ title: "The image does not run on this server's processor", detail: `${ref} has no build for it.`, fix: SOURCE })],
   [/^pull image: (?:there is no image|pull) (\S+?):? [\s\S]*(?:: not found|manifest unknown)/, ([, ref]) => ({ title: `There is no ${imageName(ref)}`, fix: SOURCE })],
   [/^pull image: pull (\S+): [\s\S]*(?:toomanyrequests|too many requests|rate limit)/i, ([, ref]) => ({ title: `${registryOf(ref)} lets no more be pulled for now`, detail: 'Wait a while, or give it an account.', fix: { label: 'Sources', pane: 'sources' } })],
@@ -208,10 +208,14 @@ function inItsPlace(p: Problem, config: ServiceConfig): Problem {
   return { ...p, fix: config.source.type === 'code' ? { label: 'Edit Code', tab: 'code' } : undefined }
 }
 
-/** The same in one line, for a row: what the app said itself, else what is known. */
+/**
+ * The same in one line, for a row: what the app said itself, else what is known. One that kept running and
+ * was never ready did not say why: its last line may be "Listening on :80".
+ */
 export function reasonOf(d: Deployment): string | null {
   const p = problemOf(d)
-  return p && (p.line ?? (p.detail ? `${p.title}. ${p.detail}` : p.title))
+  if (p?.line && !/not healthy before timeout: (?!health command)/.test(d.statusDetail)) return p.line
+  return p && (p.detail ? `${p.title}. ${p.detail}` : p.title)
 }
 
 /**

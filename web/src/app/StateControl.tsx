@@ -44,7 +44,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
       <PopoverTrigger
         aria-label={pending ? 'Checking how things are' : `${word.label}. Show the list`}
         className={cn(
-          'touch flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:gap-2 sm:px-3',
+          'touch flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:gap-2 sm:px-3 md:max-lg:px-2',
           trouble ? 'text-fg' : 'text-fg-muted hover:text-fg data-[state=open]:text-fg',
           className,
         )}

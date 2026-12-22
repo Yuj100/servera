@@ -135,6 +135,12 @@ describe('why it failed', () => {
     expect(says('deployment failed: container was killed: out of memory')).toEqual(['It ran out of memory', undefined, 'scale'])
   })
 
+  test('a password the registry does not take', () => {
+    const refused = (ref: string) => says(`pull image: the registry refused the saved credentials for ${ref}, or they cannot read it: check them under Settings → Sources (denied)`)[0]
+    expect(refused('ghcr.io/acme/api:3')).toBe('ghcr.io refused the saved password')
+    expect(refused('acme/api:3')).toBe('Docker Hub refused the saved password')
+  })
+
   test('a check that never passes', () => {
     expect(says('deployment failed: not healthy before timeout: health check /health returned 503')).toEqual(['It never passed its health check', '/health answered 503.', 'deploy'])
     expect(says('deployment failed: not healthy before timeout: health check /health: Get "http://x:3000/health": dial tcp 10.0.0.2:3000: connect: connection refused')).toEqual(['Nothing answers on port 3000', undefined, 'networking'])
@@ -174,6 +180,8 @@ describe('why it failed', () => {
   test('in a row, the app’s own words come first', () => {
     expect(reasonOf(failed('deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set'))).toBe('Error: DATABASE_URL is not set')
     expect(reasonOf(failed('deployment failed: not healthy before timeout: health check /health returned 503'))).toBe('It never passed its health check. /health answered 503.')
+    expect(reasonOf(failed('deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80'))).toBe('Nothing answers on port 9999')
+    expect(reasonOf(failed('deployment failed: not healthy before timeout: health command exited with code 1: database is locked'))).toBe('database is locked')
     expect(reasonOf(deployment())).toBeNull()
   })
 })

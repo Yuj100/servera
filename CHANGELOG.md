@@ -25,7 +25,7 @@ How to write an entry:
 
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports. The message after a delete has **Put Back**; later there is
-  **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
+  **Recently Deleted** on the Projects page, `servera put-back` and an agent tool. Only a person can
   delete for good, never an API token. ([guide](docs/guides/deleted.md))
 - **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
   services where you put them, the lines between them, and what failed in red. Opening a project
@@ -97,9 +97,31 @@ How to write an entry:
   and letting a terminal in. They ask for as little as possible, say what is wrong at the field it is
   about, and show the password while you type it if you want, so nothing asks for it twice. If you
   lost the password or the recovery codes, the page has the command that opens the account again.
+- **The command line speaks as the dashboard does**: a deployment is Live, not `active`, and a backup is
+  "On schedule". `servera --help` is grouped and says everything once, a missing name is asked for in
+  words, and an empty list says how to fill it. `servera server list` is the name of `node list`, and
+  `servera put-back` that of `restore`; the old names still work, and `--json` is unchanged.
+- **Reasons in words.** The list, the messages and the command line said what Docker or `pg_dump` had
+  answered. They say "The database was not running on its server" now; the raw line is in the log.
+- An installation's own update waits for a build, a backup or a move that it would break off.
+- The dashboard and its data are sent compressed: a first visit loads a third of what it did.
+- Crawlers and monitors are told when to come back to an app that is away (`Retry-After`).
 
 ### Fixed
 
+- **Changing what a database runs** through Sync, a discarded change or a build setting asks for an
+  admin of the project, as changing its image does.
+- **A deploy that needs no build** no longer waits behind the builds of others.
+- **A domain without a DNS record** on an installation without public certificates was said to work. It is
+  looked up now, and a check of an address no longer reaches your app.
+- **A domain that worked and then lost its DNS record** is told apart from one you have not set up yet.
+- **One broken storage or server filled the list** with a row for everything on it. It is one row now.
+- **Requests counted from 0 again** whenever a server's agent restarted.
+- **What was put back stayed stopped** when the browser was closed at that moment.
+- **Names with letters such as ü or 日** were refused as too long before they were.
+- Messages that sent you to a place in Settings that is gone.
+- `servera open` and `servera status` said nothing needs you when the list could not be read.
+- A service had one logo on the map and another in Search and on its server's page.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.

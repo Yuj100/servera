@@ -376,18 +376,18 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
       <span
         className={cn(
           'min-w-0 [tab-size:4]',
-          wrap ? 'break-words whitespace-pre-wrap' : 'truncate',
+          wrap ? 'break-words whitespace-pre-wrap' : 'overflow-hidden text-ellipsis whitespace-pre',
           wrap && brief ? 'line-clamp-6' : columns.length > 0 && 'max-sm:block',
           l.aside && 'text-fg-subtle',
         )}
       >
-        <Marked text={l.text} words={words} />
+        <Marked text={wrap ? l.text : l.text.replace(/\s*\n\s*/g, ' ')} words={words} />
         {shown?.map(([name, value], i) => (
           <span key={name} className="text-fg-subtle">
             {(i > 0 || l.text) && '  '}
             {name}=
             <span className="text-fg-muted">
-              <Marked text={value} words={words} />
+              <Marked text={wrap ? value : value.replace(/\s*\n\s*/g, ' ')} words={words} />
             </span>
           </span>
         ))}

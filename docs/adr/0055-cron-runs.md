@@ -19,8 +19,10 @@ status.
 2. **A skipped run is recorded too**: a run due while the last one runs is part of the history.
 3. **The last 100 runs are kept** per service and environment, pruned as each run starts.
 4. **A control plane that starts closes the runs it left open** as failed, saying its end was not
-   heard: the request that would have told it is gone with the process. The job may have finished on
-   its server; its deployment's log says.
+   heard: the request that would have told it is gone with the process. The job goes on on its server,
+   and its agent knows: a run that comes due meanwhile is skipped, also after a deploy, and a pre-deploy
+   command that is asked for again waits until the first has ended. Neither is ended before the time it
+   was given is over.
 5. **A failed run is an alert**, `cron.failed`. Webhooks and channels keep the list of events they
    were given, so a migration adds it to those that receive `deployment.failed`: someone told of a
    failed deployment wants to know of a failed job.

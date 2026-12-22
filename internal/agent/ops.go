@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -158,7 +159,12 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 		functionContainer(cfg, host, vol, req.Function.Mode)
 	}
 	netCfg := &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{req.Network: {}}}
-	_, _ = r.docker.ContainerRemove(ctx, req.Name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+	timeout := time.Duration(max(req.Timeout, 1)) * time.Second
+	named, err := r.takeExecName(ctx, req, timeout)
+	if err != nil {
+		return -1, err
+	}
+	defer named()
 	created, err := r.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Name: req.Name, Config: cfg, HostConfig: host, NetworkingConfig: netCfg, Image: req.Image,
 	})
@@ -168,13 +174,13 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 	defer func() {
 		_, _ = r.docker.ContainerRemove(context.Background(), created.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 	}()
-	timeout := time.Duration(max(req.Timeout, 1)) * time.Second
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	wait := r.docker.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
 	if _, err := r.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return -1, err
 	}
+	named()
 	logsDone := make(chan struct{})
 	go func() {
 		defer close(logsDone)
@@ -191,12 +197,80 @@ func (r *Runtime) Exec(ctx context.Context, req protocol.ExecRequest, send func(
 		return -1, err
 	case <-ctx.Done():
 		// Its last moment to put things in order, before it is removed.
-		grace := 10
-		_, _ = r.docker.ContainerStop(context.Background(), created.ID, client.ContainerStopOptions{Timeout: &grace})
+		_ = r.stopExec(created.ID)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return -1, errors.New("the command was stopped")
 		}
 		return -1, fmt.Errorf("command timed out after %s", timeout)
+	}
+}
+
+// errStillRunning answers a request with SkipIfRunning.
+var errStillRunning = errors.New("the previous run is still running")
+
+// stopExec asks a one-off command to end and gives it ten seconds for that.
+func (r *Runtime) stopExec(id string) error {
+	grace := 10
+	_, err := r.docker.ContainerStop(context.Background(), id, client.ContainerStopOptions{Timeout: &grace})
+	return err
+}
+
+// takeExecName frees the name of a one-off command and keeps it until done is called. One that still
+// runs under it is not started over: a control plane that restarted, or was out of reach for long,
+// asks for a job again while the first is at work. It ends by itself, within the time it was given.
+func (r *Runtime) takeExecName(ctx context.Context, req protocol.ExecRequest, timeout time.Duration) (done func(), err error) {
+	var removing time.Time
+	for {
+		r.execMu.Lock()
+		insp, err := r.docker.ContainerInspect(ctx, req.Name, client.ContainerInspectOptions{})
+		if err != nil && !noContainer(err) {
+			r.execMu.Unlock()
+			return nil, err
+		}
+		st := insp.Container.State
+		if err != nil || st == nil || !st.Running {
+			_, err := r.docker.ContainerRemove(ctx, req.Name, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
+			if err == nil || noContainer(err) {
+				return sync.OnceFunc(r.execMu.Unlock), nil
+			}
+			// The one that ended just now is being removed by the request that ran it: its name is not free yet.
+			r.execMu.Unlock()
+			if removing.IsZero() {
+				removing = time.Now()
+			}
+			if ctx.Err() != nil || time.Since(removing) > 30*time.Second {
+				return nil, err
+			}
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		r.execMu.Unlock()
+		// Its agent may be gone, and nobody else ends it when its time is up.
+		left := timeout
+		if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil {
+			left = time.Until(started.Add(timeout))
+		}
+		if req.SkipIfRunning && left > 0 {
+			return nil, errStillRunning
+		}
+		wctx, cancel := context.WithTimeout(ctx, left)
+		wait := r.docker.ContainerWait(wctx, insp.Container.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+		select {
+		case <-wait.Result:
+		case err = <-wait.Error:
+		case <-wctx.Done():
+		}
+		over := wctx.Err() != nil
+		cancel()
+		if over {
+			err = r.stopExec(insp.Container.ID)
+		}
+		if ctx.Err() != nil {
+			return nil, errors.New("the command was stopped")
+		}
+		if err != nil && !noContainer(err) {
+			return nil, err
+		}
 	}
 }
 

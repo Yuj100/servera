@@ -787,7 +787,7 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		printed := newTailBuffer(cronOutputMax)
 		auth, _ := d.srv.pullAuthFor(ctx, d.srv.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 		err := d.srv.hub.RequestOK(ctx, nodeID, protocol.RequestExec, protocol.ExecRequest{
-			Name: "srv-predeploy-" + compactID(dep.ID), Image: dep.Image, PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
+			Name: d.srv.oneOffName("srv-predeploy-", nodeID, dep), Image: dep.Image, PullAuth: auth, Command: []string{cfg.Deploy.PreDeployCommand},
 			Env: env, Network: networkName(dep.EnvironmentID), Subnet: d.srv.envSubnet(ctx, nodeID, dep.EnvironmentID), Timeout: 1800, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 			User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 		}, func(lines []protocol.LogLine) {
@@ -1455,6 +1455,16 @@ func (s *Server) runScheduler(ctx context.Context) {
 	}
 }
 
+// oneOffName is what the container of a pre-deploy command or a cron run is called: the same for every
+// deployment of a service in an environment, so that the agent sees one that an earlier deployment left
+// running. An older agent ends what has the name, so there it is the deployment's own.
+func (s *Server) oneOffName(prefix string, nodeID uuid.UUID, dep Deployment) string {
+	if s.hub.hasFeature(nodeID, protocol.FeatureExecWaits) {
+		return prefix + compactID(dep.ServiceID) + "-" + compactID(dep.EnvironmentID)
+	}
+	return prefix + compactID(dep.ID)
+}
+
 // runCron runs a cron service's container once, as Railway does: its start command, or the
 // image's own command when there is none; with the service's volumes; and never twice at once (a
 // run that comes due while the last one still runs is skipped, not started over it). Each run is
@@ -1512,7 +1522,7 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	var res protocol.ExecResult
 	auth, _ := s.pullAuthFor(ctx, s.workspaceOfService(ctx, dep.ServiceID), dep.Image)
 	req := protocol.ExecRequest{
-		Name: "srv-cron-" + compactID(dep.ID), Image: dep.Image, PullAuth: auth, Command: cmd, Mounts: mounts,
+		Name: s.oneOffName("srv-cron-", *dep.NodeID, dep), SkipIfRunning: true, Image: dep.Image, PullAuth: auth, Command: cmd, Mounts: mounts,
 		Env: env, Network: networkName(dep.EnvironmentID), Subnet: s.envSubnet(ctx, *dep.NodeID, dep.EnvironmentID), Timeout: 24 * 3600, MemoryMB: cfg.Deploy.Resources.MemoryMB, CPUs: cfg.Deploy.Resources.CPUs,
 		User: cfg.Deploy.User, WorkingDir: cfg.Deploy.WorkingDir, ShmSizeMB: cfg.Deploy.ShmSizeMB,
 	}
@@ -1538,6 +1548,9 @@ func (s *Server) runCron(ctx context.Context, serviceID, envID uuid.UUID, trigge
 	case err != nil && errors.Is(context.Cause(job), errCronStopped):
 		msg = "Cron run stopped"
 		finish(cronStopped, nil, "")
+	case err == nil && res.StillRunning: // one that this process did not start, or gave up on
+		msg = "Cron run skipped: the previous run is still running"
+		finish(cronSkipped, nil, "the previous run was still running")
 	case err != nil:
 		msg = "Cron run failed: " + err.Error()
 		finish(cronFailed, nil, err.Error())

@@ -180,6 +180,9 @@ func VolumeExtractMain(dir string, in io.Reader) error {
 	return settleRestore(dir)
 }
 
+// VolumeSettleMain ends a restore that was broken off (settleRestore).
+func VolumeSettleMain(dir string) error { return settleRestore(dir) }
+
 // settleRestore ends the restore that restoreDir holds: a backup that is whole takes the place of what
 // is there, also when that was begun and broken off, and one that is not goes. An error leaves dir as
 // it was.
@@ -190,16 +193,23 @@ func settleRestore(dir string) error {
 	if !is(whole) {
 		return os.RemoveAll(work)
 	}
+	// Not whole any more before it goes: deleted half-way, what is left of it would take the place.
+	drop := func() error {
+		if err := os.Rename(whole, filepath.Join(work, "new")); err != nil {
+			return err
+		}
+		return os.RemoveAll(work)
+	}
 	// back undoes; what cannot be put back stays in work rather than being deleted with it.
 	back := func(err error) error {
 		if berr := moveAll(old, dir); berr != nil {
 			return errors.Join(err, fmt.Errorf("what the volume held is in %s: %w", restoreDir, berr))
 		}
-		return errors.Join(err, os.RemoveAll(work))
+		return errors.Join(err, drop())
 	}
 	if !is(replaced) {
 		if err := os.MkdirAll(old, 0o700); err != nil {
-			return errors.Join(err, os.RemoveAll(work))
+			return errors.Join(err, drop())
 		}
 		err := moveAll(dir, old)
 		if err == nil {

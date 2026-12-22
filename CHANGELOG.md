@@ -258,6 +258,12 @@ you, and a way back for a week from every delete.
   a server says which backups go with it.
 - **An update check that failed, but read as up to date.** It says that it failed.
 - **Back Up Now for Servera itself** goes on when the page is closed, and is on the list when it failed.
+- **An app that stayed frozen or stopped after a volume's backup or restore,** when Servera on its server was
+  stopped or the power went meanwhile. It goes on by itself now, with what its volume held before or with all
+  of the backup.
+- **A cron run or a pre-deploy command that was still at work when Servera restarted,** or lost its server for
+  some minutes, was killed half-way and started again from the beginning. It works to its end now: a run that
+  comes due meanwhile is skipped, and a deploy waits for it.
 - **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
 - **A server that did not follow an update** was counted like one that did. Its reason is there while the
   others go on.

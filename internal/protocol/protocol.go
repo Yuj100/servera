@@ -1010,10 +1010,15 @@ type ExecRequest struct {
 	ShmSizeMB  int    `json:"shmSizeMB,omitempty"`
 	// Function runs a function once (its cron) instead of Command (ADR 0067).
 	Function *Function `json:"function,omitempty"`
+	// SkipIfRunning answers StillRunning when a container of this name runs, as a cron run does that
+	// a restarted control plane knows nothing of; without it the agent lets that one end first. An agent
+	// without FeatureExecWaits ends it and starts over.
+	SkipIfRunning bool `json:"skipIfRunning,omitempty"`
 }
 
 type ExecResult struct {
-	ExitCode int `json:"exitCode"`
+	ExitCode     int  `json:"exitCode"`
+	StillRunning bool `json:"stillRunning,omitempty"`
 }
 
 // BackupRequest takes a backup of a database service: a logical dump (engine postgres,
@@ -1395,6 +1400,9 @@ const FeatureWildcardCert = "wildcard-cert"
 
 // FeatureJobs: the agent says in its Hello which finite jobs it knows.
 const FeatureJobs = "jobs"
+
+// FeatureExecWaits: the agent never starts a one-off command over one of the same name that runs.
+const FeatureExecWaits = "exec-waits"
 
 // WildcardCert is one certificate for Domain and *.Domain, its DNS challenge answered at an acme-dns
 // server: the free name's service (ADR 0094).

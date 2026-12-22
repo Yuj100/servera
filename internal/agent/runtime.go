@@ -72,6 +72,11 @@ type Runtime struct {
 	// restoring are containers stopped while their volume is restored (ADR 0035): reconciliation
 	// leaves them stopped, and their status says why.
 	restoring sync.Map
+	// boot tells the volume work of this process from what an earlier one left (resumeVolumeWork).
+	boot     string
+	volumeMu sync.Mutex
+	// execMu is held from the look at who has a one-off command's name until the command runs.
+	execMu sync.Mutex
 	// Functions (ADR 0067): prepared volumes, the server's copies of functions' files, and how
 	// to fetch files it does not have.
 	fn fnState
@@ -115,7 +120,7 @@ type healthState struct {
 func (r *Runtime) SetAgentImage(image string) { r.agentImage = image }
 
 func NewRuntime(docker *client.Client, log *slog.Logger, systemContainers []string) *Runtime {
-	r := &Runtime{docker: docker, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
+	r := &Runtime{docker: docker, boot: bootID, log: log, systemContainers: systemContainers, health: map[string]*healthState{}, addrs: map[string]keptAddr{}, rules: map[string]appliedRules{}}
 	r.gw = newGateway(r, log)
 	r.statusKick = make(chan struct{}, 1)
 	return r

@@ -184,7 +184,7 @@ func TestAgentName(t *testing.T) {
 func TestToolWaitsForTheYes(t *testing.T) {
 	quick(t)
 	for _, tc := range []struct{ state, want string }{
-		{"allowed", "ok"},
+		{"allowed", `"deleted": "shop"`},
 		{"refused", "Refused. Do not try another way."},
 	} {
 		t.Run(tc.state, func(t *testing.T) {

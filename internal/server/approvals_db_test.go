@@ -270,7 +270,7 @@ func TestAskingRoutesHold(t *testing.T) {
 		"DELETE /nodes/{nodeID}":           {{"/nodes/" + f.deployment.NodeID.String(), "", "remove the server test-node"}},
 		"POST /backups/{backupID}/restore": {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
 		"POST /services/{serviceID}/import-data": {
-			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:secret@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
+			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:hunter2@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
 		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the off-site copy over assets in shop / production"}},
 		"POST /services/{serviceID}/bucket/mirror": {
 			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
@@ -330,7 +330,7 @@ func TestAskingRoutesHold(t *testing.T) {
 			if !strings.HasPrefix(a.held.Approval.What, c.says) {
 				t.Errorf("%s: the question is %q, want %q", key, a.held.Approval.What, c.says)
 			}
-			if strings.Contains(a.body, "secret") {
+			if strings.Contains(a.body, "hunter2") {
 				t.Errorf("%s: the question shows a password: %s", key, a.body)
 			}
 			t.Logf("%s · %s", a.held.Approval.What, strings.Join(a.held.Approval.Facts, " · "))

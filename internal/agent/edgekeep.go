@@ -43,8 +43,9 @@ func (a *Agent) keepEdgeConnections(ctx context.Context) error {
 		HostConfig: &container.HostConfig{
 			NetworkMode: container.NetworkMode("container:" + edge.ID),
 			CapDrop:     []string{"ALL"}, CapAdd: []string{"NET_ADMIN"},
-			SecurityOpt:   []string{"no-new-privileges:true"},
-			ReadonlyPaths: []string{}, // /proc/sys, of that network only
+			// Docker mounts /proc/sys read-only, and its AppArmor profile keeps it from being written.
+			SecurityOpt:   []string{"no-new-privileges:true", "apparmor=unconfined"},
+			ReadonlyPaths: []string{},
 		},
 	})
 	if err != nil {

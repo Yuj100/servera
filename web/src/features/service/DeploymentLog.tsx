@@ -1,9 +1,9 @@
-import { ArrowDown } from 'lucide-react'
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
-import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
 import { absoluteTime, clockTime } from '@/lib/format'
+import { still } from '@/lib/motion'
 import type { DeploymentLogLine } from '@/lib/types'
+import { LinesFoot } from '../logs/LinesFoot'
 
 export interface DeploymentLogHandle {
   /** Brings a line to the top, and stops following. */
@@ -58,7 +58,7 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
           const el = e.currentTarget
           setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 24)
         }}
-        className="h-full overflow-y-auto overscroll-contain pt-5 pb-(--foot) [mask-image:linear-gradient(to_bottom,transparent_4px,#000_20px)] focus-visible:-outline-offset-2"
+        className="h-full overflow-y-auto overscroll-contain pt-5 pb-(--tail) [mask-image:linear-gradient(to_bottom,transparent_4px,#000_20px)] focus-visible:-outline-offset-2"
       >
         {shown.length === 0
           ? (needle && lines.length > 0 ? <p className="px-5 text-body text-fg-muted sm:pl-15">No lines match “{query.trim()}”.</p> : empty)
@@ -66,18 +66,13 @@ export function DeploymentLog({ lines, query, empty, ref }: { lines: DeploymentL
               <Lines key={i} lines={shown} from={i * CHUNK} to={Math.min(shown.length, (i + 1) * CHUNK)} needle={needle} />
             ))}
       </div>
-      {!follow && shown.length > 0 && (
-        <IconButton
-          label="Newest"
-          onClick={() => {
-            const el = scroller.current
-            el?.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-          }}
-          className="absolute right-4 bottom-[calc(var(--foot)-72px)] bg-material text-fg shadow-float backdrop-blur-xl backdrop-saturate-150 animate-rise max-md:bottom-[calc(var(--foot)-16px)]"
-        >
-          <ArrowDown className="size-[18px]" />
-        </IconButton>
-      )}
+      <LinesFoot
+        away={!follow && shown.length > 0}
+        onNewest={() => {
+          const el = scroller.current
+          el?.scrollTo({ top: el.scrollHeight, behavior: still() ? 'auto' : 'smooth' })
+        }}
+      />
     </div>
   )
 }
@@ -88,7 +83,7 @@ const CHUNK = 200
 const Lines = memo(
   function Lines({ lines, from, to, needle }: { lines: DeploymentLogLine[]; from: number; to: number; needle: string }) {
     return (
-      <div className="font-mono text-caption leading-[1.6] [contain-intrinsic-size:auto_4160px] [content-visibility:auto]">
+      <div className="font-mono text-caption leading-5 [contain-intrinsic-size:auto_4800px] [content-visibility:auto]">
         {lines.slice(from, to).map((l, i) => {
           const before = lines[from + i - 1]
           return <Line key={l.seq} l={l} again={!!before && clockTime(before.ts) === clockTime(l.ts)} needle={needle} />
@@ -107,8 +102,8 @@ function Line({ l, again, needle }: { l: DeploymentLogLine; again: boolean; need
   const text = l.line.replace(/^(▸|✖|✔) /, '').replace(/^ {2}│ /, '  ')
   const indent = Math.min(text.search(/\S|$/), 12)
   return (
-    <div data-seq={l.seq} className="group relative flex pr-5 pl-5 sm:pr-6 sm:pl-15">
-      {failed && <span aria-hidden className="absolute inset-y-0 left-2 w-[3px] bg-danger sm:left-[46px]" />}
+    <div data-seq={l.seq} className="group relative flex py-0.5 pr-5 pl-5 sm:pr-6 sm:pl-15">
+      {failed && <span aria-hidden className="absolute inset-y-0 left-1.5 w-[3px] bg-danger sm:left-[46px]" />}
       <time dateTime={l.ts} title={absoluteTime(l.ts)} className={cn('w-20 shrink-0 text-fg-subtle tabular-nums select-none max-sm:hidden', again && 'opacity-0 group-hover:opacity-100')}>
         {clockTime(l.ts)}
       </time>

@@ -17,6 +17,8 @@ export function editKeys(e: KeyboardEvent<HTMLTextAreaElement>, onLeave: () => v
   const { value, selectionStart: from, selectionEnd: to } = t
   // Written through the browser, so that undo takes it back.
   const write = (text: string) => document.execCommand('insertText', false, text)
+  // An empty field is left like any other.
+  if (!value && (e.key === 'Escape' || e.key === 'Tab')) return
   const lineStart = value.lastIndexOf('\n', from - 1) + 1
   if (e.key === 'Escape') {
     e.preventDefault()

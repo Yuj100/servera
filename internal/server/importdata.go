@@ -275,9 +275,13 @@ func (s *Server) copyDatabase(ctx context.Context, sv Service, envID uuid.UUID, 
 		return nil, err
 	}
 	res := &protocol.ImportDBResult{}
-	if err := s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, protocol.ImportDBRequest{
+	err = s.hub.RequestOK(ctx, *dep.NodeID, protocol.RequestImportDB, protocol.ImportDBRequest{
 		Engine: engine, Container: workloadName(sv.Slug, dep.ID, 0), Env: denv, SourceURL: sourceURL,
-	}, nil, res); err != nil {
+	}, nil, res)
+	if engine == dbengine.MySQL && (err == nil || !strings.HasPrefix(err.Error(), protocol.ImportUntouched)) {
+		s.binlogStartsAnew(context.WithoutCancel(ctx), sv.ID, envID)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if res.Counts == nil {

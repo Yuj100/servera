@@ -117,6 +117,13 @@ export function stepMs(text: string): number {
   return ms
 }
 
+/** What a count of each step is counted over: "per minute", "per 5 min". */
+export function perStep(ms: number): string {
+  const min = Math.round(ms / 60_000)
+  if (min <= 1) return 'per minute'
+  return min === 60 ? 'per hour' : `per ${min} min`
+}
+
 /**
  * What is counted over a step (requests, bytes sent) is only known once the step is over: the one
  * that is still running would always look like a fall.

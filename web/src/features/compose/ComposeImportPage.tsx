@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -26,6 +26,7 @@ import { projectName } from './projectName'
 import { answers, linkIn, typedOnly, unanswered } from './values'
 
 const MAX = 256 * 1024
+const IMPORT = ['compose-import']
 
 /**
  * A Compose file on the left, and on the right the project it becomes. The file is pasted, chosen,
@@ -101,7 +102,9 @@ export function ComposeImportPage() {
 
   // The last plan that could be read stays on the map while the file is being changed.
   const [plan, setPlan] = useState<ComposePreview>()
-  if (preview.data && preview.data !== plan && content.trim()) setPlan(preview.data)
+  // While it is imported its services already have their names in the project, and it stays as it was.
+  const importing = useIsMutating({ mutationKey: IMPORT }) > 0
+  if (preview.data && preview.data !== plan && content.trim() && !importing) setPlan(preview.data)
   if (!content.trim() && plan) setPlan(undefined)
 
   const replace = (text: string, from?: string) => {
@@ -136,15 +139,23 @@ export function ComposeImportPage() {
     if (trouble) setView('file')
   }
 
-  // Until there is a file it is all the page asks for; it makes room for the map once it is read.
+  // The file is all the page asks for, and stays so while it only has a problem; it makes room for
+  // the map once there is one, or one is long in coming.
   const [begun, setBegun] = useState(!!content.trim())
-  if (!content.trim() ? begun : !begun && (reading || trouble)) setBegun(!begun)
+  if (!content.trim() ? begun : !begun && plan) setBegun(!begun)
+  const awaited = !begun && preview.isFetching
+  useEffect(() => {
+    if (!awaited) return
+    const t = setTimeout(() => setBegun(true), 500)
+    return () => clearTimeout(t)
+  }, [awaited])
 
   const toLine = (line: number) => {
     setView('file')
     requestAnimationFrame(() => showLine(editor.current, line))
   }
-  const remarks = useMemo(() => (problem || !plan || plan !== preview.data ? [] : leftOut(content, plan.plan)), [problem, plan, preview.data, content])
+  const current = !problem && (importing || plan === preview.data) ? plan : undefined
+  const remarks = useMemo(() => (current ? leftOut(content, current.plan) : []), [current, content])
 
   const services = plan?.plan.services ?? []
   const variables = useMemo(() => {
@@ -166,6 +177,7 @@ export function ComposeImportPage() {
   /** The project made for this import: a second try goes into the same one. */
   const made = useRef<{ id: string; name: string }>(undefined)
   const run = useMutation({
+    mutationKey: IMPORT,
     mutationFn: async () => {
       // The file as it is now, planned again: what is wrong with it is said before anything exists.
       const fresh = await qc.fetchQuery(read(now)).catch(() => undefined)
@@ -196,7 +208,8 @@ export function ComposeImportPage() {
       sessionStorage.removeItem(DRAFT)
       void qc.invalidateQueries({ queryKey: keys.projects })
       void qc.invalidateQueries({ queryKey: keys.projectCanvases(id) })
-      void navigate({ to: '/projects/$projectId', params: { projectId: id } })
+      // Under way until the project is there, so that nothing is pressed again.
+      return navigate({ to: '/projects/$projectId', params: { projectId: id } })
     },
   })
   // That a given project is gone is said with the file already.
@@ -220,7 +233,7 @@ export function ComposeImportPage() {
   }, [])
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Not with a file in hand: it is kept nowhere else.
-    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || isTypingTarget(e.target) || overlayOpen()) return
+    if (e.key !== 'Escape' || e.defaultPrevented || content.trim() || (isTypingTarget(e.target) && e.target !== editor.current) || overlayOpen()) return
     void (projectId ? navigate({ to: '/projects/$projectId', params: { projectId } }) : navigate({ to: '/new' }))
   })
   // Pasted anywhere, it is the file.
@@ -305,7 +318,7 @@ export function ComposeImportPage() {
         )}
       >
         <section className="pane flex flex-1 flex-col divide-y divide-border overflow-clip max-md:min-h-[50dvh] max-md:flex-[1_0_auto] md:min-h-0">
-          <div className="flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
+          <div className="relative flex flex-1 flex-col max-md:flex-[1_0_auto] md:min-h-0">
             <FileEditor
               ref={editor}
               value={content}
@@ -328,6 +341,7 @@ export function ComposeImportPage() {
                 </div>
               )}
             </FileEditor>
+            {!begun && link && reading && <MarkLoader label="Reading the file" className="pointer-events-none absolute inset-0 animate-appear" />}
           </div>
           {[...(problem && !narrow ? [problem] : []), ...remarks].map((p) => (
             <Remark key={p.text} on={p} onShow={toLine} onAgain={p === problem ? again : undefined} className={cn('min-h-[52px] w-full shrink-0 px-5 py-3 focus-visible:-outline-offset-2', p === problem ? 'text-danger' : 'text-fg-muted')} />
@@ -337,6 +351,7 @@ export function ComposeImportPage() {
           variables={variables}
           typed={typed}
           onType={(k, v) => setTyped((prev) => ({ ...prev, [k]: v }))}
+          onSubmit={press}
           asked={asked}
           className="shrink-0 max-md:order-first md:max-h-[60%] md:overflow-y-auto"
         />

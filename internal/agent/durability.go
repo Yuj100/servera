@@ -476,8 +476,8 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 			logf("system", away.Error())
 		} else {
 			logf("system", fmt.Sprintf("Fetched %d WAL files from off-site storage", n))
-			look()
 		}
+		look() // after a failure too: the files that arrived before it are replayed like any other
 	}
 	if len(run) == 0 {
 		if away != nil {

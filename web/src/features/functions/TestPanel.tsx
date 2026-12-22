@@ -88,7 +88,15 @@ export function TestPanel({
       <Closer title="Test" onClose={onClose}>
         <div className="h-full overflow-y-auto overscroll-contain px-5 pt-1 pb-(--foot) sm:pr-8 sm:pl-15">
           <Ask test={test} />
-          <Answer test={test} files={files} onPlace={onPlace} />
+          <Answer
+            test={test}
+            files={files}
+            onPlace={(p) => {
+              // The code lies under it.
+              onClose()
+              onPlace(p)
+            }}
+          />
         </div>
       </Closer>
     )

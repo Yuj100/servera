@@ -215,7 +215,7 @@ function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) 
   const table = names.some((n) => n.records.length > 0)
   return (
     <div className="flex flex-col">
-      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_9.75rem]')}>
+      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_10.25rem]')}>
         {table && (
           // The words of the form they go into.
           <li aria-hidden className={cn(line, 'pb-2 text-caption text-fg-subtle max-sm:hidden')}>

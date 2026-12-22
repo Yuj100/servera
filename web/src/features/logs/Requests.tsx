@@ -85,7 +85,7 @@ export function Requests({
       </Toolbar>
       <div className="mt-5 flex min-h-0 flex-1">
         {requests.isPending ? (
-          <LineShapes />
+          <LineShapes stacked />
         ) : requests.isError && !all ? (
           <Failed error={requests.error} onRetry={() => void requests.refetch()} />
         ) : lines.length === 0 && !requests.data?.more ? (

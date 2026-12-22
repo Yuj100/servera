@@ -25,7 +25,7 @@ const CLIENTS: Record<string, string> = { postgres: 'psql', mysql: 'mysql', mari
  * A shell in the service's running container, on the exec WebSocket `servera ssh` uses: only the terminal,
  * as large as the window. A database opens with its own client, as `servera connect` does.
  */
-export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: () => void }) {
+export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atOnce: boolean; onClose: () => void }) {
   const { service, state: is, deployment, replicas } = ctx.node
   const allowed = useCanDeploy(ctx.projectId)
   const client = service.kind === 'database' ? (CLIENTS[service.template] ?? 'Client') : undefined
@@ -48,10 +48,12 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
     setEnd(null)
     start(to)
   }
-  const again = () => running && state === 'over' && start()
+  // Another try would be answered the same.
+  const final = end?.why.by === 'no shell' || end?.why.by === 'refused'
+  const again = () => running && state === 'over' && !final && start()
 
   const line = end && endLine(end.why, service.name, { running: !!running, replaced: !!running && running.id !== session.of })
-  const reconnect = running && end?.why.by !== 'no shell' && (
+  const reconnect = running && !final && (
     <Button size={end?.blank ? 'md' : 'sm'} variant="primary" loading={state === 'connecting'} onClick={again}>
       Reconnect
     </Button>
@@ -60,6 +62,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
   return (
     <Closer
       title="Terminal"
+      atOnce={atOnce}
       onClose={onClose}
       aside={
         allowed &&

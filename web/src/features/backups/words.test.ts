@@ -68,7 +68,11 @@ describe('from when the data can be brought back', () => {
     const starting = 'Point-in-time recovery is starting'
     expect(says({ list: [backup(5)], recovery: waiting }).facts).toContain(starting)
     expect(says({ list: [backup(5)], recovery: { ...waiting, archiving: false } }).facts).not.toContain(starting)
-    expect(says({ recovery: waiting }).facts).not.toContain(starting)
+    // The first is made at once then, not in the first night.
+    expect(says({ recovery: waiting }).facts).toEqual([starting])
+    const binlog = { enabled: false, earliest: null, latest: null, shippedAt: null }
+    expect(says({ recovery: recovery({ binlog }) }).facts).toEqual([])
+    expect(says({ recovery: recovery({ binlog: { ...binlog, shippedAt: ago(0) } }) }).facts[0]).toMatch(/^The first one is made /)
   })
   it('says why it reaches back less far than it is set to', () => {
     const gap = { ...pitr, archiving: true, wholeSince: '2026-12-12T13:00:00.000Z' }
@@ -122,6 +126,10 @@ describe('trouble', () => {
     const reason = (answer: string) => troubles({ list: [], recovery: recovery({ restore: { ...restore, error: restore.error + answer } }) }, now)[0].reason
     expect(reason('507 Insufficient Storage')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: 507 Insufficient Storage")
     expect(reason('Please reduce your request rate.')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: the storage is too busy right now.")
+    const log = "replay the binary log: binlog.000006: the backup's file is not on this server, and its copy elsewhere could not be read: decrypt b/e/s/binlog.000006.age: Please reduce your request rate."
+    expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, error: log } }) }, now)[0].reason).toBe(
+      'A file of the log is not on this server, and its copy elsewhere could not be read: the storage is too busy right now.',
+    )
   })
   it('says where a restore ended that could not go up to its moment', () => {
     const restore = { kind: 'moment' as const, to: ago(2), startedAt: ago(1), finishedAt: ago(1), short: true, reached: new Date(2026, 11, 22, 6, 54, 50).toISOString() }

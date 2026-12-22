@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { axisOf, finished, nearest, runs, slotsOf, stepAt, stepMs, stepName, type Unit } from './chart'
+import { axisOf, finished, nearest, perStep, runs, slotsOf, stepAt, stepMs, stepName, type Unit } from './chart'
 
 const MB = 1024 * 1024
 const labels = (max: number, unit: Unit) => axisOf(max, unit).ticks.map((t) => t.label)
@@ -93,6 +93,10 @@ describe('stepMs', () => {
     expect(stepMs('1h0m0s')).toBe(3_600_000)
     expect(stepMs('300s')).toBe(300_000)
   })
+})
+
+it('a count says over how long it is counted', () => {
+  expect(['1m0s', '5m0s', '15m0s', '1h0m0s'].map((s) => perStep(stepMs(s)))).toEqual(['per minute', 'per 5 min', 'per 15 min', 'per hour'])
 })
 
 describe('finished', () => {

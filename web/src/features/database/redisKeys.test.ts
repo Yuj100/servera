@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { RedisKey, RedisKeyDetail, RedisValue } from '@/lib/types'
-import { addressHex, byName, keyAddress, keyFacts, keyPattern, keyTable, replyTable, textHex, timeLeft } from './redisKeys'
+import { addressHex, inOrder, keyAddress, keyFacts, keyPattern, keyTable, replyTable, textHex, timeLeft } from './redisKeys'
 
 const text = (t: string): RedisValue => ({ kind: 'text', text: t, bytes: t.length })
 const key = (t: string): RedisKey => ({ hex: textHex(t), key: text(t), preview: text(''), size: 1, ttl: -1, type: 'string' })
@@ -20,8 +20,10 @@ test('looks for a part of a name anywhere, and takes a pattern as it is', () => 
   expect(keyPattern('user:*')).toBe('user:*')
 })
 
-test('orders names the way they are counted', () => {
-  expect([key('user:10'), key('cart'), key('user:2')].sort(byName).map((k) => k.key.text)).toEqual(['cart', 'user:2', 'user:10'])
+test('orders names the way they are counted, and ids by their letters', () => {
+  const ordered = (...names: string[]) => inOrder(names.map(key)).map((k) => k.key.text)
+  expect(ordered('user:10', 'cart', 'user:2')).toEqual(['cart', 'user:2', 'user:10'])
+  expect(ordered('s:0cdf', 's:00c096', 's:0c6ad4', 's:0c12')).toEqual(['s:00c096', 's:0c12', 's:0c6ad4', 's:0cdf'])
 })
 
 test('says how long is left in the largest unit', () => {

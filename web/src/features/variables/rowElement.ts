@@ -1,15 +1,12 @@
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+import { pressedKey } from '@/lib/focus'
+import { still } from '@/lib/motion'
+import { overlayOpen } from '@/lib/platform'
 
 /** The row of a variable on the page. */
 export const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-name="${key}"]`)
 
 /** What has the focus in a row: its value, or Put Back where it has none. The words of a button have it in their button. */
 const inRow = (row: Element) => row.querySelector<HTMLElement>('[data-value]') ?? row.querySelector<HTMLElement>('button') ?? row.closest('button')
-
-/** Whether the last thing pressed was a key. Only then does the focus show where it went. */
-let byKey = false
-window.addEventListener('keydown', () => (byKey = true), true)
-window.addEventListener('pointerdown', () => (byKey = false), true)
 
 let latest = 0
 
@@ -23,8 +20,10 @@ export function follow(row: () => Element | null | undefined) {
   const end = performance.now() + 1000
   const step = () => {
     if (mine !== latest) return
-    const to = document.activeElement === document.body ? row() : null
-    if (to) inRow(to)?.focus({ preventScroll: true, focusVisible: byKey })
+    // Nothing has it, or only what the row stands in: a pane gets it from a question whose row is gone.
+    const to = overlayOpen() ? null : row()
+    const el = to && document.activeElement?.contains(to) ? inRow(to) : null
+    if (el !== document.activeElement) el?.focus({ preventScroll: true, focusVisible: pressedKey() })
     if (performance.now() < end) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)

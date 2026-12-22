@@ -909,7 +909,7 @@ type canvasService struct {
 	Replicas         []protocol.WorkloadStatus `json:"replicas" nullable:"false"`
 	VariablesChanged bool                      `json:"variablesChanged" description:"Whether variables differ from those used for the latest deployment."`
 	Changes          int                       `json:"changes" description:"The number of changes waiting for the next deploy: each setting and variable, shared ones included."`
-	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup."`
+	SettingsChanged  bool                      `json:"settingsChanged" description:"Whether settings differ from those deployed, including libraries loaded at startup and a volume added since."`
 	Attention        []Attention               `json:"attention" nullable:"false" description:"What works but needs a person, such as a domain that does not resolve."`
 	// Asleep: a preview's app that nobody asked for in a while; its first request wakes it (ADR 0066).
 	Asleep bool `json:"asleep"`
@@ -1075,6 +1075,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 				n.Volumes = append(n.Volumes, v)
 			}
 		}
+		n.countAddedVolumes()
 		in := attentionInput{service: sv, config: inst.Config, domains: n.Domains, cloudflareConnected: cf != nil, now: time.Now()}
 		// Deployed from an upload (servera up, a folder dropped on the Mac): it has a source.
 		in.uploaded = n.Deployment != nil && n.Deployment.Source.Upload != "" || n.Next != nil && n.Next.Source.Upload != ""
@@ -1717,7 +1718,7 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 
 // sourceToDeploy is what a new deployment of a service's settings builds from, where the settings
 // alone do not say it: a fork's approved commit, or the last upload of a service without a
-// connected source. Empty when they do.
+// connected source; and what a function's files change. Empty when they do.
 func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig) (DeploymentSource, error) {
 	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
 	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
@@ -1727,6 +1728,9 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
+	}
+	if cfg.Source.Bundle != "" {
+		return DeploymentSource{Message: s.codeMessage(ctx, serviceID, envID, cfg.Source.Bundle)}, nil
 	}
 	if cfg.Source.Type != "" {
 		return DeploymentSource{}, nil

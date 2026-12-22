@@ -7,30 +7,38 @@ import { withValue } from './config'
 import { DialogForm, NumberField } from './DialogForm'
 import { SettingRow } from './fields'
 import { instances, type ScaleConfig } from './instances'
-import { useSave, useSettings, useWaiting } from './useSettings'
+import { notDeployed, useSave, useSettings, useWaiting } from './useSettings'
 
 /** A function that runs only while someone calls it, and how many of it (ADR 0067). */
 export function ScaleToZeroRows() {
   const { config, deployed, canEdit } = useSettings()
   const save = useSave()
   const [open, setOpen] = useState(false)
-  const waiting = useWaiting(['deploy.scale'])
+  const waits = !!useWaiting(['deploy.scale'])
   const scale = config.deploy.scale
-  const turned = !!scale !== !!deployed?.deploy.scale
+  const before = deployed?.deploy.scale
+  const turned = !!scale !== !!before
+  const had = before && instances(before)
   return (
     <>
       <SettingRow
         id="deploy.scale"
         title="Scale to zero"
         hint="An instance starts with a request and stops when nobody calls it. Otherwise it runs all the time."
-        waiting={turned ? waiting : undefined}
+        waiting={waits && turned ? notDeployed(before ? 'on' : 'off') : undefined}
         problem={save.error ? errorMessage(save.error) : undefined}
         value={canEdit ? undefined : scale ? 'On' : 'Off'}
       >
         {canEdit && <Switch label="Scale to zero" checked={!!scale} onChange={(on) => save.mutate((c) => withValue(c, 'deploy.scale', on ? { minInstances: 0 } : undefined))} />}
       </SettingRow>
       {scale && (
-        <SettingRow id="deploy.scale.maxInstances" title="Instances" waiting={turned ? undefined : waiting} value={instances(scale)} onPress={() => setOpen(true)} />
+        <SettingRow
+          id="deploy.scale.maxInstances"
+          title="Instances"
+          waiting={waits && !turned ? notDeployed(had === instances(scale) ? undefined : had?.toLowerCase()) : undefined}
+          value={instances(scale)}
+          onPress={() => setOpen(true)}
+        />
       )}
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title="Instances" description="Another one starts when each that runs has as many requests as it takes.">

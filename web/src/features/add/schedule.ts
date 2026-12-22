@@ -1,4 +1,4 @@
-import { CRON_PRESETS } from '@/lib/cron'
+import { CRON_PRESETS, isSchedule } from '@/lib/cron'
 
 export interface Schedule {
   cron: string
@@ -6,15 +6,14 @@ export interface Schedule {
   name: string
 }
 
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-const DAY_NAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const NICKNAMES: Record<string, string> = { '@hourly': '0 * * * *', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@weekly': '0 0 * * 0', '@monthly': '0 0 1 * *', '@yearly': '0 0 1 1 *' }
 
 /** A schedule in words or in cron's own five fields: "every 5 minutes", "weekdays at 9", "30 2 * * *". */
 export function readSchedule(text: string): Schedule | null {
   const t = text.trim().toLowerCase().replace(/\s+/g, ' ')
   if (NICKNAMES[t]) return { cron: NICKNAMES[t], name: t }
-  if (isCron(t)) return { cron: t, name: t }
+  if (t.split(' ').length === 5 && isSchedule(t)) return { cron: t, name: t }
 
   const every = /^(?:every |each )?(\d+) ?(m|mins?|minutes?|h|hrs?|hours?)$/.exec(t)
   if (every) {
@@ -43,8 +42,9 @@ export function readSchedule(text: string): Schedule | null {
   const dayOfMonth = /^(\d{1,2})(?:st|nd|rd|th)?(?: of)?(?: month)?$/.exec(when)
   if (/^(?:month|monthly|first(?: day)?(?: of)?(?: month)?)$/.test(when)) return on('1 * *', 'Monthly on the 1st')
   if (dayOfMonth && Number(dayOfMonth[1]) >= 1 && Number(dayOfMonth[1]) <= 28) return on(`${Number(dayOfMonth[1])} * *`, `Monthly on the ${ordinal(Number(dayOfMonth[1]))}`)
-  const day = DAYS.findIndex((d) => when.startsWith(d) && /^[a-z]+$/.test(when))
-  return day < 0 ? null : on(`* * ${day}`, DAY_NAMES[day])
+  // "mon", "tues", "fridays"; but "mongo" is no day.
+  const day = when.length < 3 ? -1 : DAYS.findIndex((d) => d.toLowerCase().startsWith(when.replace(/s$/, '')))
+  return day < 0 ? null : on(`* * ${day}`, DAYS[day])
 }
 
 const HOURLY: Schedule = { cron: '0 * * * *', name: 'Hourly' }
@@ -64,32 +64,6 @@ function readTime(t: string): { hour: number; minute: number; rest: string; said
 }
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
-
-const RANGES = [
-  [0, 59],
-  [0, 23],
-  [1, 31],
-  [1, 12],
-  [0, 6],
-]
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-/** What may stand for a number, by field. */
-const NAMES = [[], [], [], MONTHS, DAYS]
-
-/** Five fields as cron reads them: *, 5, 1-5, 1,15, and steps of these. */
-function isCron(t: string): boolean {
-  const fields = t.split(' ')
-  return (
-    fields.length === 5 &&
-    fields.every((field, i) =>
-      field.split(',').every((part) => {
-        const m = /^(\*|\w+)(?:-(\w+))?(?:\/(\d+))?$/.exec(part)
-        if (!m || m[3] === '0') return false
-        return [m[1], m[2]].every((v) => v === undefined || v === '*' || NAMES[i].includes(v) || (/^\d+$/.test(v) && Number(v) >= RANGES[i][0] && Number(v) <= RANGES[i][1]))
-      }),
-    )
-  )
-}
 
 /** A schedule that names an hour, said in the time of the person's own clock; none when that is UTC's. */
 export function localTime({ cron }: Schedule, now = new Date()): string | undefined {

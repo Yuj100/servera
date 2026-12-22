@@ -72,9 +72,28 @@ type cfClient struct {
 }
 
 // cfAPIError is a failure reported by (or on the way to) Cloudflare; the API passes its message on.
-type cfAPIError struct{ msg string }
+type cfAPIError struct {
+	msg string
+	// status is the answer's; 0 when none came.
+	status int
+}
 
 func (e cfAPIError) Error() string { return "Cloudflare: " + e.msg }
+
+// cfTrouble is what stops the saved token, for a place that is already named Cloudflare.
+func cfTrouble(err error) string {
+	var e cfAPIError
+	if !errors.As(err, &e) {
+		return err.Error()
+	}
+	switch e.status {
+	case 0:
+		return "Servera cannot reach it: " + e.msg
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+		return "The token is not accepted any more. Replace it."
+	}
+	return "It answered: " + e.msg
+}
 
 type cfError struct {
 	Code    int    `json:"code"`
@@ -98,7 +117,11 @@ func (c *cfClient) do(ctx context.Context, method, path string, body, out any) e
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return cfAPIError{err.Error()}
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // the address asked for says nothing to a person
+		}
+		return cfAPIError{msg: err.Error()}
 	}
 	defer resp.Body.Close()
 	var env struct {
@@ -107,7 +130,7 @@ func (c *cfClient) do(ctx context.Context, method, path string, body, out any) e
 		Result  json.RawMessage `json:"result"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&env); err != nil {
-		return cfAPIError{resp.Status}
+		return cfAPIError{resp.Status, resp.StatusCode}
 	}
 	if !env.Success {
 		msgs := make([]string, 0, len(env.Errors))
@@ -117,7 +140,7 @@ func (c *cfClient) do(ctx context.Context, method, path string, body, out any) e
 		if len(msgs) == 0 {
 			msgs = append(msgs, resp.Status)
 		}
-		return cfAPIError{strings.Join(msgs, "; ")}
+		return cfAPIError{strings.Join(msgs, "; "), resp.StatusCode}
 	}
 	if out != nil && len(env.Result) > 0 {
 		return json.Unmarshal(env.Result, out)

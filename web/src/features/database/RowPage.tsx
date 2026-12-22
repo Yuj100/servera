@@ -13,6 +13,7 @@ import { shortType } from './columns'
 import { Value } from './DataGrid'
 import { compactJSON, parseJSON, prettyJSON, rewriteJSON } from './format'
 import type { GridColumn, GridRow } from './grid'
+import { isApply } from './held'
 import { JsonTree } from './JsonTree'
 import { useNarrow } from './place'
 import { saveFile } from './saveFile'
@@ -285,6 +286,7 @@ function FieldEditor({ label, value, json, onDone }: { label: string; value: str
       onBlur={() => end(draft)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
+        if (isApply(e)) return end(draft)
         if (e.key === 'Escape') end(undefined)
         // Enter keeps the value; in a text of several lines it is a line, and with ⌘ it keeps.
         else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (!lines && !e.shiftKey))) end(draft)

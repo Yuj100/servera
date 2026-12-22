@@ -9,6 +9,8 @@ export interface Named {
   where?: string
   /** What it is in beyond that, which is not shown. */
   within?: string
+  /** The names of what it belongs to, the nearest first. The one typed in full is meant: "api logs" is not about api-gateway. */
+  of?: string[]
   /** What it is or does, as good as its name: "volume" finds the volumes, "restart" what restarts. */
   is?: string
   /** A place or a setting of something: its own name has to be typed, not only that of what it belongs to. */
@@ -23,10 +25,11 @@ const EXACT = 900
 const STARTS = 800
 const WORD = 750
 /** A whole other word for it: "2fa" for two-step sign-in. What can be seen to fit comes before it. */
-const CALLED = 700
+export const CALLED = 700
 const RELATED = 600
 const INSIDE = 500
 const PLACE = 400
+const NAMED = 100
 const FAR = 200
 
 /** Small letters without accents, words apart: "Storefront-API" and "storefront api" are one name. */
@@ -66,10 +69,23 @@ function called(q: string, name: string, words: string, is: string | undefined):
   if (hasWord(name, q)) return WORD
   // "apitoken", "two step": spaces and dashes are no reason not to find it.
   if (q.length > 3 && name.replaceAll(' ', '').startsWith(q.replaceAll(' ', ''))) return WORD
-  if (` ${words} `.includes(` ${q} `)) return CALLED
+  if (` ${words} `.includes(` ${q} `)) return name.includes(q) ? WORD : CALLED
   if (hasWord(words, q)) return RELATED
   if (q.length > 1 && name.includes(q)) return INSIDE
   return 0
+}
+
+/** For the names it belongs to that are typed in full, as long as something is left that means the item itself. */
+function named(typed: string[], of: string[]): number {
+  let left = typed
+  let sum = 0
+  of.forEach((name, i) => {
+    const words = foldOnce(name).split(' ')
+    if (!words.every((w) => left.includes(w))) return
+    left = left.filter((t) => !words.includes(t))
+    sum += i ? NAMED / 2 : NAMED
+  })
+  return left.length > 0 ? sum : 0
 }
 
 /** How well an item fits; 0 when it does not. Every word typed has to be somewhere in it. */
@@ -92,7 +108,7 @@ export function fit(query: string, item: Named): number {
     sum += at
   }
   if (item.part && !own) return 0
-  return Math.max(whole, sum / typed.length) + near
+  return Math.max(whole, sum / typed.length + (item.of && typed.length > 1 ? named(typed, item.of) : 0)) + near
 }
 
 /** Nearer first; of two just as near, the one that is typed more completely. */

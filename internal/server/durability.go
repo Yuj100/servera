@@ -757,7 +757,18 @@ func (s *Server) pointInTimeRestore(ctx context.Context, src Service, envID uuid
 	defer cancel()
 	var res protocol.PITRResult
 	if err := s.hub.RequestOK(cctx, node, protocol.RequestPITR, req, nil, &res); err != nil {
-		return nsv, fmt.Errorf("prepare recovery: %w", err)
+		return nsv, err
+	}
+	if res.Short {
+		s.restores.short(src.ID, envID, res.Reached)
+		if req.SourceContainer != "" {
+			// Replay does not pass the gap from the base backups before it: a new one starts after it.
+			go func() {
+				if _, err := s.runBackupKind(ctx, src.ID, envID, "base", "schedule"); err != nil {
+					s.log.Warn("base backup after a gap in the WAL failed", "service", src.ID, "err", err)
+				}
+			}()
+		}
 	}
 	if _, err := s.enqueueDeployment(ctx, nsv.ID, envID, "restore", by); err != nil {
 		return nsv, err

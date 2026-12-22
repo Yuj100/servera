@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Release, UpgradeInfo, VersionInfo } from './types'
-import { autoRow, justUpgraded, laggingWhy, lastUpgrade, phaseOf, reasonOf, series, serversOf, standing, unreachableWhy } from './upgrade'
+import { autoRow, justUpgraded, laggingWhy, lastUpgrade, phaseOf, reasonOf, reloads, series, serversOf, standing, unreachableWhy } from './upgrade'
 
 const now = Date.parse('2026-12-16T10:05:00Z')
 const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
@@ -132,13 +132,30 @@ test('says when it updates by itself, and what it leaves to a person', () => {
   expect(row({ auto: { window } }, v({ checkEnabled: false }))).toMatchObject({ tone: 'warning' })
   const failed = plan('failed', { version: 'v0.1.1', auto: true, finishedAt: '2026-12-20T03:00:00Z' })
   expect(row({ auto: { window }, plan: failed }, newer())).toMatchObject({ tone: 'danger', note: '0.1.1 failed 2 days ago.' })
-  expect(row({ auto: { window }, plan: failed }, newer('v0.1.1'))).toEqual({ value: 'Sun', hours: ', 02:00–05:00 UTC' })
+  // The head says it already, also when no newer release is known.
+  const quiet = { value: 'Sun', hours: ', 02:00–05:00 UTC' }
+  expect(row({ auto: { window }, plan: failed }, newer('v0.1.1'))).toEqual(quiet)
+  expect(row({ auto: { window }, plan: failed })).toEqual(quiet)
+  expect(row({ auto: { window, asks: 'v0.1.1' }, plan: failed }, newer('v0.1.1'))).toEqual(quiet)
 })
 
 test('says why the releases could not be looked up', () => {
   expect(unreachableWhy('Get "https://api.github.com/repos/a/b/releases?per_page=30": dial tcp: lookup api.github.com: no such host')).toBe('The server cannot reach api.github.com.')
   expect(unreachableWhy('the release feed answered 403 rate limit exceeded')).toBe('GitHub asks to wait before the next check. Servera looks again by itself.')
   expect(unreachableWhy('invalid character < looking for beginning of value')).toBe('Invalid character < looking for beginning of value.')
+})
+
+test('loads the dashboard of another version, but not for ever', () => {
+  let stored: string | null = null
+  const load = (minutes: number) => {
+    const times = reloads(stored, now + minutes * 60_000)
+    if (times) stored = times.join()
+    return !!times
+  }
+  // Upgraded, back, and upgraded again; then two versions that answer in turn.
+  expect([0, 1, 2, 3, 4].map(load)).toEqual([true, true, true, false, false])
+  expect(load(11)).toBe(true)
+  expect(reloads('not a time', now)).toEqual([now])
 })
 
 test('names the series automatic updates stay in', () => {

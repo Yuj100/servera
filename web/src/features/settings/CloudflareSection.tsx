@@ -11,9 +11,9 @@ import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
 import { Ext } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
-import { pluralize } from '@/lib/format'
 import { cloudflareQuery, keys } from '@/lib/queries'
 import type { CloudflareStatus, CloudflareZoneDomain } from '@/lib/types'
+import { NameLine } from './NameLine'
 
 /** Every service's domain list (keys.domains): the zones decide which domains Servera offers to set up. */
 const isDomainsQuery = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'service' && q.queryKey[3] === 'domains'
@@ -26,13 +26,12 @@ export function CloudflareRow() {
   const status = useQuery(cloudflareQuery)
   const [dialog, setDialog] = useState({ open: false, n: 0 })
   const st = status.data
-  const value = !st ? undefined : !st.connected ? 'Not connected' : st.zones.length === 1 ? st.zones[0] : st.zones.length > 1 ? pluralize(st.zones.length, 'domain') : 'Connected'
+  const value = !st ? undefined : !st.connected ? 'Not connected' : st.zones.length === 0 ? 'Connected' : st.zones.length === 1 ? st.zones[0] : `${st.zones[0]} and ${st.zones.length - 1} more`
   const error = status.error ? errorMessage(status.error) : st?.error
   return (
     <>
       <Row
-        title="Cloudflare"
-        value={value && !error && <span className="block max-w-48 truncate animate-fade-in sm:max-w-96">{value}</span>}
+        title={<NameLine name="Cloudflare" value={value && !error && <span className="animate-fade-in">{value}</span>} />}
         note={error}
         tone="danger"
         onPress={() => (st ? setDialog((x) => ({ open: true, n: x.n + 1 })) : void status.refetch())}
@@ -58,7 +57,7 @@ function CloudflareDialog({ st, open, onOpenChange }: { st: CloudflareStatus; op
   const head =
     step === 'zones'
       ? { title: 'Cloudflare', description: st.error }
-      : { title: st.connected ? 'Replace the token' : 'Connect Cloudflare', description: st.connected ? undefined : 'Servera then sets up the DNS of your services’ domains there, each after you confirm it.' }
+      : { title: st.connected ? 'Replace Token' : 'Connect Cloudflare', description: st.connected ? undefined : 'Servera then sets up the DNS of your services’ domains there, each after you confirm it.' }
   return (
     <>
       <DialogRoot open={open && !asking} onOpenChange={onOpenChange}>
@@ -188,7 +187,7 @@ function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCan
       }}
     >
       <Field
-        label="API Token"
+        label="API token"
         htmlFor="cf-token"
         hint={
           <>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
+import { still } from '@/lib/motion'
 import type { DashboardBlock } from '@/lib/types'
 import { BlockDialog } from './BlockDialog'
 import { Block } from './blocks'
@@ -26,8 +27,19 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
   )
   useEffect(() => {
     const el = fresh && grid.current?.querySelector(`[data-block="${CSS.escape(fresh)}"]`)
-    if (el) el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    if (el) el.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' })
   }, [fresh, grid])
+
+  /** The menu goes with its block, so the one of the next takes the focus. */
+  const drop = (b: DashboardBlock, i: number) => {
+    const next = blocks[i + 1] ?? blocks[i - 1]
+    const byKey = document.activeElement?.matches(':focus-visible')
+    remove(b)
+    setTimeout(() => {
+      const heir = grid.current?.querySelector(next ? `[data-block="${CSS.escape(next.id)}"]` : '[data-block]')
+      heir?.querySelector<HTMLElement>('[aria-haspopup=menu]')?.focus({ preventScroll: true, focusVisible: byKey })
+    })
+  }
 
   const menu = (b: DashboardBlock, i: number) => (
     <MenuRoot>
@@ -48,7 +60,7 @@ export function Board({ blocks, view, dashboard, editing, fresh }: { blocks: Das
           Move Down
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<Trash2 />} danger onSelect={() => remove(b)}>
+        <MenuItem icon={<Trash2 />} danger onSelect={() => drop(b, i)}>
           Remove
         </MenuItem>
       </MenuContent>

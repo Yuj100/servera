@@ -12,6 +12,10 @@ export function useBucket({ node, environment }: ServiceContext) {
     queryKey: keys.bucket(node.service.id, environment.id),
     queryFn: () => api.bucket(node.service.id, environment.id),
     retry: false,
-    refetchInterval: ({ state }) => (state.data?.backup?.restoreState === 'running' ? 2000 : state.status === 'error' ? 3000 : 60_000),
+    refetchInterval: ({ state: { data, status } }) => {
+      if (data?.backup?.restoreState === 'running') return 2000
+      const unanswered = data && data.objects === undefined && !data.gone
+      return status === 'error' || unanswered ? 3000 : 60_000
+    },
   })
 }

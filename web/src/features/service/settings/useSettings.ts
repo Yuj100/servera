@@ -42,9 +42,18 @@ export function useShownConfig({ node, environment }: ServiceContext): ServiceCo
 function withConfig(node: CanvasService, config: ServiceConfig): CanvasService {
   const deployed = deployedConfig(node)
   if (!deployed) return { ...node, config }
-  // A database's extensions can wait too, for reasons only the server knows.
-  const others = node.settingsChanged && JSON.stringify(config.database) !== JSON.stringify(deployed.database)
+  // A database's extensions can wait too, for reasons only the server knows, and so can a new volume.
+  const others = node.settingsChanged && (JSON.stringify(config.database) !== JSON.stringify(deployed.database) || node.volumes.some((v) => !v.nodeId))
   return { ...node, config, settingsChanged: others || anyWaiting(config, deployed) }
+}
+
+/**
+ * What waits for a deploy is what differs from the running one, which the server says. A service that
+ * does not run has nothing to differ from: the pill is told of an edit, once there is something to deploy.
+ */
+export function tellPill({ node, markPending }: ServiceContext, config: ServiceConfig) {
+  const canRun = !!config.source.type || !!node.deployment?.source.upload
+  if (canRun && !deployedConfig(node)) markPending()
 }
 
 /**
@@ -76,8 +85,7 @@ export function useSave() {
       qc.setQueryData(keys.config(id, env), saved)
       void qc.invalidateQueries({ queryKey: canvas })
       void qc.invalidateQueries({ queryKey: keys.changes(id, env) })
-      // Nothing was deployed yet, so nothing can differ from it: the pill has to be told.
-      if (!deployedConfig(ctx.node)) ctx.markPending()
+      tellPill(ctx, saved)
     },
     onError: (err) => {
       if (!here.current) toast.error(`${name}: ${errorMessage(err)}`)
@@ -90,6 +98,8 @@ export function useWaiting(paths: SettingPath[]): string | undefined {
   const { config, deployed } = useSettings()
   const waiting = paths.filter((p) => isWaiting(config, deployed, p))
   if (!deployed || waiting.length === 0) return undefined
-  const runs = waiting.length === 1 && settingValue(waiting[0], valueAt(deployed, waiting[0]))
-  return runs ? `Not deployed yet · now ${runs}` : 'Not deployed yet'
+  return notDeployed(waiting.length === 1 ? settingValue(waiting[0], valueAt(deployed, waiting[0])) : null)
 }
+
+/** What the mark of a change says, with what runs now where that is one value. */
+export const notDeployed = (runs?: string | null): string => (runs ? `Not deployed yet · now ${runs}` : 'Not deployed yet')

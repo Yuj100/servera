@@ -65,7 +65,8 @@ reach: in a menu, a dialog, Search, or a guide.
    dialog where it is decided, or in a guide.
 5. **A row is one line.** A second one is for a problem, or for what tells two rows apart. What can
    be done to a row is in its menu (⋯), not a line of icons; one action may stand beside it when it
-   is what the row is for.
+   is what the row is for. A list ends with what can be done to the list: **+ Add …**, and at the end
+   of that row its menu. Nothing stands above the list for it.
 6. **A heading only when there are two things to tell apart.** One list needs none.
 7. **One primary button on a page**, and none where nothing has to be done.
 8. **Empty says one line** and offers the first step.
@@ -230,8 +231,8 @@ by itself and stops while someone reads further up. Apps with a domain switch be
 
 **Variables** is a list of names and values; values are masked and a click shows one. A reference
 shows where it leads: the mark and name of the service it comes from, or the globe of the shared
-ones. **Add Variable** stands at its end. Editing as text and each row's actions are in menus; the
-ones Servera provides are one folded row.
+ones. **Add Variable** stands at its end, with the menu for all of them (editing as text, copying,
+showing). The ones Servera provides are one folded row.
 
 **Settings** has the form of all settings (below). A field that was changed raises the pill of what
 waits for a deploy.
@@ -262,8 +263,8 @@ histogram, grey, with errors in red. A line opens its detail beside the list; ex
 ### Servers
 
 With one server, Servers opens that server. With more, a row each: its name, and CPU, memory and disk
-as meters; its state only when it is not simply online. Problems come first. **Add Server** stands
-above them. Meters are neutral and turn red only past 90 %, with the figure red too.
+as meters; its state only when it is not simply online. Problems come first. **Add Server** ends the
+list. Meters are neutral and turn red only past 90 %, with the figure red too.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and

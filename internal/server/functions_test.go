@@ -59,3 +59,26 @@ func TestGatewayPorts(t *testing.T) {
 		t.Fatal("not stable")
 	}
 }
+
+func TestChangeOf(t *testing.T) {
+	file := func(path, content string) codebundle.File { return codebundle.File{Path: path, Content: content} }
+	index := file("index.ts", "a\nb\nc\nd\n")
+	for _, c := range []struct {
+		was, is []codebundle.File
+		want    string
+	}{
+		{nil, []codebundle.File{index}, "index.ts +4"},
+		{[]codebundle.File{index}, []codebundle.File{file("index.ts", "a\nB\nc\nd\ne\n")}, "index.ts +2 −1"},
+		{[]codebundle.File{index}, []codebundle.File{file("index.ts", "c\na\nb\nd\n")}, "index.ts +1 −1"},
+		{[]codebundle.File{index}, []codebundle.File{file("index.ts", "a\nb\nc\nd")}, "index.ts"},
+		{[]codebundle.File{index, file("old.ts", "x\ny\n")}, []codebundle.File{index}, "old.ts −2"},
+		{[]codebundle.File{index}, []codebundle.File{file("db.ts", "x\n"), file("index.ts", "a\nb\nc\n")}, "db.ts and index.ts +1 −1"},
+		{[]codebundle.File{index}, []codebundle.File{index, file("a.ts", "x"), file("b.ts", "x"), file("c.ts", "x")}, "3 files +3"},
+		{[]codebundle.File{index}, []codebundle.File{index, file("__init__.py", "")}, ""},
+		{[]codebundle.File{file("big.ts", strings.Repeat("a\n", 5000))}, []codebundle.File{file("big.ts", strings.Repeat("b\n", 5000))}, "big.ts +5000 −5000"},
+	} {
+		if got := changeOf(c.was, c.is); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}

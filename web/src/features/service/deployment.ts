@@ -28,11 +28,17 @@ export function imageOf(d: Deployment): string {
   return d.source.commit || d.config.source.type !== 'image' ? '' : d.source.image || d.config.source.image || d.image
 }
 
-/** What was deployed: the note of the changes it brought, else the commit's subject, else the image. */
-export function titleOf(d: Deployment): string {
+/** Every version of a function was called this once. */
+const UNNAMED = 'Function code'
+
+/**
+ * What was deployed: the note of the changes it brought, else the commit's subject, else the image. One
+ * without any of these is told by who deployed it.
+ */
+export function titleOf(d: Deployment, person: string | undefined): string {
   const subject = d.source.message?.split('\n')[0].trim()
   const image = imageOf(d)
-  return d.changeMessage || subject || (d.source.commit ? `Commit ${shortSha(d.source.commit)}` : image ? imageName(image) : 'Deployment')
+  return d.changeMessage || (subject !== UNNAMED && subject) || (d.source.commit ? `Commit ${shortSha(d.source.commit)}` : image ? imageName(image) : whoOf(d, person))
 }
 
 const did: Record<string, string> = {

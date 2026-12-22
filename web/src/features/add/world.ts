@@ -26,6 +26,8 @@ export interface World {
   /** The workspace whose accounts are used. */
   workspace?: string
   workspaceId?: string
+  /** What was typed first of all: a schedule in it is the one offered when one is asked for. */
+  begun: string
   /** What there is to add by name; until it is there nothing typed is judged. */
   all: Catalogue
   ready: boolean
@@ -56,7 +58,7 @@ export interface World {
   importCompose: (file: ComposeFile) => Promise<unknown>
   /** The Compose file on a page of its own, where every setting can be changed first. */
   openCompose: (file?: ComposeFile) => Promise<unknown>
-  railway: () => void
+  railway: () => unknown
   copyPrompt: (wish: string) => unknown
   openAgents: () => unknown
   openSources: () => unknown

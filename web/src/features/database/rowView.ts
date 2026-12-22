@@ -64,6 +64,12 @@ export function cutOf(page: Pick<DBRowsPage, 'cut'>, row: number): ReadonlySet<n
   return by.get(row)
 }
 
+/** The same row read whole; undefined when another one stands in its place by now. */
+export function wholeOf(cells: ReadonlyArray<string | null>, page: Pick<DBRowsPage, 'rows'>): ReadonlyArray<string | null> | undefined {
+  const [read] = page.rows
+  return read && cells.every((v, i) => (v === null || read[i] === null ? v === read[i] : read[i].startsWith(v))) ? read : undefined
+}
+
 const views = new WeakMap<object, { edit: RowEdit | undefined; row: GridRow }>()
 
 /** A row as the grid shows it, with its held changes: the same object while nothing in it changes. */
@@ -127,6 +133,35 @@ export function duplicate(columns: DBColumn[], cells: ReadonlyArray<string | nul
 export function toSheet(names: string[], rows: Array<ReadonlyArray<string | null | undefined>>): string {
   const cell = (v: string | null | undefined) => (v == null ? '' : /[\t\n"]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v)
   return [names, ...rows].map((r) => r.map(cell).join('\t')).join('\n')
+}
+
+/**
+ * The values of a sheet's cells, or of rows copied here, by row. Undefined when it is one value, which
+ * may well have tabs and lines of its own.
+ */
+export function fromSheet(text: string, html = ''): string[][] | undefined {
+  const t = text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
+  // A cell with a tab, a line or a quote in it stands in quotes.
+  const cell = /"((?:[^"]|"")*)"(?=[\t\n]|$)|[^\t\n]*/y
+  const rows: string[][] = [[]]
+  for (let at = 0; ; at++) {
+    cell.lastIndex = at
+    const [plain, quoted] = cell.exec(t)!
+    rows.at(-1)!.push(quoted === undefined ? plain : quoted.replaceAll('""', '"'))
+    at = cell.lastIndex
+    if (at >= t.length) break
+    if (t[at] === '\n') rows.push([])
+  }
+  const wide = rows[0].length
+  if (rows.some((r) => r.length !== wide)) return undefined
+  return wide > 1 || html.match(/<tr[\s>]/gi)?.length === rows.length ? rows : undefined
+}
+
+/** Copied rows whose first line has the names of columns, as new rows; undefined when it has not. */
+export function newRows(columns: DBColumn[], [names, ...rows]: string[][]): Values[] | undefined {
+  if (rows.length === 0 || !names.every((n) => columns.some((c) => c.name === n))) return undefined
+  const value = (c: DBColumn, v: string | undefined) => (v !== '' ? v : c.nullable ? null : c.default === null ? '' : undefined)
+  return rows.map((r) => duplicate(columns, columns.map((c) => value(c, r[names.indexOf(c.name)]))))
 }
 
 /** Rows as a CSV file; NULL is an empty field, an empty text a quoted one. */

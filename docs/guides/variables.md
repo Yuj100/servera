@@ -19,8 +19,9 @@ field, saves it, Shift+Enter starts a new line, and Escape keeps the value it ha
 - **A row's menu** (⋯) copies the value, renames the variable, seals it and deletes it. References to
   it in the same list follow a new name; one in another service has to be changed there, and that
   service's list says so.
-- **The page's menu** has **Edit as Text**, the whole list as a `.env` file where a line you take out
-  deletes its variable; **Copy All**, with every reference followed; and **Show Values**.
+- **The menu at the end of Add Variable** has **Edit as Text**, the whole list as a `.env` file where
+  a line you take out deletes its variable; **Copy All**, with every reference followed; and **Show
+  Values**.
 - A list of more than twelve has a search field, for a variable's name or what it references (`/`
   goes to it).
 

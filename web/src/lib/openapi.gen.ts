@@ -4357,7 +4357,7 @@ export interface components {
             next?: components["schemas"]["Deployment"];
             replicas: components["schemas"]["WorkloadStatus"][];
             service: components["schemas"]["Service"];
-            /** @description Whether settings differ from those deployed, including libraries loaded at startup. */
+            /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
@@ -6414,9 +6414,14 @@ export interface components {
             /** Format: uuid */
             projectId: string;
             projectName: string;
+            repo?: string;
+            serviceIcon: string;
             /** Format: uuid */
             serviceId: null | string;
+            serviceKind: string;
             serviceName: string;
+            serviceTemplate: string;
+            sourceType: string;
             /** Format: int64 */
             usedBytes: number;
         };
@@ -7190,6 +7195,13 @@ export interface components {
              * @enum {string}
              */
             kind: "backup" | "moment" | "import";
+            /**
+             * Format: date-time
+             * @description The last change the new database holds then, when that is known.
+             */
+            reached?: string;
+            /** @description A part of the database's log is missing: the new database ends before the moment chosen. */
+            short?: boolean;
             /** Format: date-time */
             startedAt: string;
             /**
@@ -7512,7 +7524,7 @@ export interface components {
             by?: string;
             /** @description Its value in the running deployment; null when it was not set. */
             from: unknown;
-            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. */
+            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. */
             path: string;
             /** @description Its saved value; null when it is no longer set. */
             to: unknown;

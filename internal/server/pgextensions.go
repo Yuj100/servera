@@ -252,6 +252,15 @@ func (s *Server) declareExtension(ctx context.Context, sv Service, envID uuid.UU
 // deploy that loads it, and is created when that deployment goes live.
 func (s *Server) pgInstallExtension(ctx context.Context, t *dbTarget, name string) (string, error) {
 	running := t.dep.Config
+	create := func() error {
+		_, _, err := s.pgRun(ctx, t, "create extension if not exists "+pgIdent(name)+" cascade;\n", 2*time.Minute)
+		return err
+	}
+	// Servera loads this library at every start. Where it is loaded, declaring it would be a change
+	// that asks for a deploy, and that deploy would change nothing.
+	if name == "pg_stat_statements" && strings.Contains(running.Deploy.StartCommand, name) {
+		return "", create()
+	}
 	_, cfg, err := s.declareExtension(ctx, t.sv, t.env.ID, name, true)
 	if err != nil {
 		return "", err
@@ -263,7 +272,7 @@ func (s *Server) pgInstallExtension(ctx context.Context, t *dbTarget, name strin
 		}
 		return "pending-deploy", nil
 	}
-	if _, _, err := s.pgRun(ctx, t, "create extension if not exists "+pgIdent(name)+" cascade;\n", 2*time.Minute); err != nil {
+	if err := create(); err != nil {
 		_, _, _ = s.declareExtension(ctx, t.sv, t.env.ID, name, false)
 		return "", err
 	}

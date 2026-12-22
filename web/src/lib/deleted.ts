@@ -60,19 +60,23 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
   })
 }
 
+/** What was deleted after everything seen so far: what lay in something that came back is listed again, but is old. */
+export const deletedSince = (items: Deleted[], seen: number) => items.filter((d) => Date.parse(d.deletedAt) > seen)
+
 /** Says when someone else, or an agent holding a token, deletes something while this page is open. */
 export function useDeletedNews() {
   const items = useDeleted().data?.items
   const putBack = usePutBack()
-  const seen = useRef<Set<string> | null>(null)
+  const seen = useRef<number | null>(null)
   useEffect(() => {
     if (!items) return
     const before = seen.current
-    seen.current = new Set(items.map((d) => d.id))
-    if (!before) return // what was there when the page opened is not news
-    for (const d of items) {
-      if (before.has(d.id) || own.has(d.id)) continue
-      toast(`${d.name} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 20_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
+    seen.current = Math.max(before ?? 0, ...items.map((d) => Date.parse(d.deletedAt)))
+    if (before === null) return // what was there when the page opened is not news
+    for (const d of deletedSince(items, before)) {
+      if (own.has(d.id)) continue
+      const what = d.kind === 'project' ? d.name : `${d.name} in ${d.project}`
+      toast(`${what} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 20_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
     }
   }, [items, putBack])
 }

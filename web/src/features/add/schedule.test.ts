@@ -21,6 +21,7 @@ describe('a schedule in words', () => {
     ['weekends', '0 3 * * 6,0', 'Weekends at 03:00'],
     ['every monday at 10 am', '0 10 * * 1', 'Mondays at 10:00'],
     ['on fridays', '0 3 * * 5', 'Fridays at 03:00'],
+    ['tues at 6', '0 6 * * 2', 'Tuesdays at 06:00'],
     ['weekly', '0 3 * * 1', 'Mondays at 03:00'],
     ['monthly', '0 3 1 * *', 'Monthly on the 1st at 03:00'],
     ['on the 15th of the month at 7', '0 7 15 * *', 'Monthly on the 15th at 07:00'],
@@ -33,7 +34,7 @@ it('takes what cron itself takes', () => {
 })
 
 it('says nothing to what is no schedule', () => {
-  for (const text of ['', 'soon', 'every 7 minutes', 'every 0 minutes', '61 * * * *', '0 3 * * 7', '0 3 * mon *', '* * * *', 'at 25:00', '13pm', 'every blue moon']) expect(readSchedule(text)).toBeNull()
+  for (const text of ['', 'soon', 'every 7 minutes', 'every 0 minutes', '61 * * * *', '0 3 * * 7', '0 3 * mon *', '* * * *', 'at 25:00', '13pm', 'every blue moon', 'mongo', 'sunflower', 'su', '@soon', 'tz=europe/berlin 0 3 * * *']) expect(readSchedule(text)).toBeNull()
 })
 
 it('offers what Settings offers', () => {

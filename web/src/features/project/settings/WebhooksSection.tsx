@@ -47,7 +47,7 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
   if (!data) return <SkeletonRows rows={3} />
 
   const { webhooks, catalog } = data
-  const titles = webhooks.map(titleOf)
+  const all = webhooks.map((w) => ({ title: titleOf(w), facts: sends(w, catalog, environments) }))
   const add = () => editing.show(undefined)
   return (
     <Group>
@@ -55,8 +55,8 @@ export function WebhooksSection({ projectId, environments }: { projectId: string
         <WebhookRow
           key={w.id}
           webhook={w}
-          facts={sends(w, catalog, environments)}
-          alike={titles.indexOf(titles[i]) !== titles.lastIndexOf(titles[i])}
+          facts={all[i].facts}
+          alike={all.some((o) => o.title === all[i].title && o.facts.join() !== all[i].facts.join())}
           fresh={fresh === w.id}
           onChanged={refresh}
           onLook={() => looking.show(w)}
@@ -130,7 +130,7 @@ function WebhookRow({
   webhook: Webhook
   /** What it sends and from where. */
   facts: string[]
-  /** Another one has the same title: what it sends tells them apart. */
+  /** Another one has the same title, and what it sends tells them apart. */
   alike: boolean
   fresh: boolean
   onChanged: () => Promise<void>

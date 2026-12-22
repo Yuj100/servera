@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { PopoverAnchor, PopoverContent, PopoverRoot } from '@/components/ui/Popover'
@@ -13,13 +13,26 @@ import { atMinute, backMs, isBack, PRESETS, readClock, type Span, spanName } fro
  */
 export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: boolean; /** Nothing: as far back as it needs to go. */ onChange: (span: Span | undefined) => void }) {
   const [custom, setCustom] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const back = () => button.current?.focus({ preventScroll: true })
   return (
-    <PopoverRoot open={custom} onOpenChange={setCustom}>
+    <PopoverRoot
+      open={custom}
+      onOpenChange={(open) => {
+        setCustom(open)
+        // Who left it by pressing somewhere else has the focus there.
+        if (!open && document.activeElement?.closest('[role=dialog]')) back()
+      }}
+    >
       <PopoverAnchor asChild>
         <span className="flex h-9 min-w-0 shrink-0 items-center rounded-full bg-surface-2 text-body font-medium transition-colors hover:bg-surface-3">
           <MenuRoot>
             <MenuTrigger asChild>
-              <button type="button" className={cn('flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}>
+              <button
+                ref={button}
+                type="button"
+                className={cn('flex h-full min-w-0 items-center gap-1.5 rounded-full pl-4 whitespace-nowrap tabular-nums', chosen ? 'pr-1' : 'pr-3')}
+              >
                 {spanName(span)}
                 {!chosen && <ChevronDown aria-hidden className="size-4 text-fg-muted" />}
               </button>
@@ -41,7 +54,10 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
             <button
               type="button"
               aria-label="Clear Range"
-              onClick={() => onChange(undefined)}
+              onClick={() => {
+                back()
+                onChange(undefined)
+              }}
               className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg"
             >
               <X className="size-4" />
@@ -54,6 +70,7 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
           span={span}
           onDone={(s) => {
             setCustom(false)
+            back()
             onChange(s)
           }}
         />
@@ -123,7 +140,13 @@ function CustomSpan({ span, onDone }: { span: Span; onDone: (s: Span) => void })
           return (
             <span
               key={i}
-              className={cn('my-px', several && 'bg-surface-3', (isFirst || i % 7 === 0) && 'rounded-l-full', (isLast || i % 7 === 6) && 'rounded-r-full')}
+              className={cn(
+                'my-px',
+                // The band runs from the middle of the first day to the middle of the last, under their discs.
+                several && isFirst && i % 7 < 6 && 'bg-linear-to-r from-transparent from-50% to-surface-3 to-50%',
+                several && isLast && i % 7 > 0 && 'bg-linear-to-l from-transparent from-50% to-surface-3 to-50%',
+                several && !isFirst && !isLast && cn('bg-surface-3', i % 7 === 0 && 'rounded-l-full', i % 7 === 6 && 'rounded-r-full'),
+              )}
             >
               <button
                 type="button"
@@ -161,7 +184,7 @@ function Moment({ label, day, at, onChange }: { label: string; day: Date; at: Da
   const [text, setText] = useState<string | null>(null)
   const wrong = text !== null && readClock(text) === undefined
   return (
-    <label className="flex items-center gap-2 pl-1 text-body">
+    <label className="flex items-center gap-2 pl-1 text-body pointer-coarse:text-subtitle">
       <span className="w-11 text-fg-muted">{label}</span>
       <span className="flex-1">{shortDate(day.toISOString())}</span>
       <input

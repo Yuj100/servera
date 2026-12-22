@@ -50,16 +50,16 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
     },
   }
   const head: { title: string; description?: string } = {
-    pick: { title: 'Add a channel' },
+    pick: { title: 'Add Channel' },
     slack: { title: 'Connect Slack' },
     discord: { title: 'Connect Discord' },
     telegram: { title: 'Connect Telegram' },
     chat: { title: `Where should @${bot?.username} write?` },
-    server: { title: 'Set up the email server', description: 'Servera needs one to send emails.' },
-    email: { title: 'Add an email address' },
-    webhook: { title: 'Add a webhook' },
+    server: { title: 'Set Up Email Server', description: 'Servera needs one to send emails.' },
+    email: { title: 'Add Email Address' },
+    webhook: { title: 'Add Webhook' },
     // Added without a test ("Add Anyway"), nothing arrived yet.
-    secret: { title: 'Copy the signing secret', description: `${made?.channel.lastDeliveryAt ? 'The test arrived. ' : ''}Each request’s X-Servera-Signature is made with this secret, which is not shown again.` },
+    secret: { title: 'Copy the Signing Secret', description: `${made?.channel.lastDeliveryAt ? 'The test arrived. ' : ''}Each request’s X-Servera-Signature is made with this secret, which is not shown again.` },
   }[at]
 
   return (
@@ -152,7 +152,7 @@ function UrlForm({ kind, channel, ...form }: FormProps & { kind: UrlKind }) {
           <>Make a webhook there and copy its URL</>
         </Steps>
       )}
-      <Field label={kind === 'webhook' ? 'URL' : 'Webhook URL'} htmlFor="channel-url" hint={channel && kind === 'webhook' ? 'Leave empty to keep it' : undefined}>
+      <Field label={kind === 'webhook' ? 'URL' : 'Webhook URL'} htmlFor="channel-url" hint={channel && kind === 'webhook' ? 'Leave it empty to keep this one.' : undefined}>
         <Input
           id="channel-url"
           type="url"
@@ -181,7 +181,7 @@ function EmailForm({ channel, ...form }: FormProps) {
   const to = email.trim()
   return (
     <ChannelForm {...form} kind="email" channel={channel} target={to !== channel?.target ? { email: to } : {}} ready={to.includes('@')}>
-      <Field label="Email Address" htmlFor="channel-email">
+      <Field label="Email address" htmlFor="channel-email">
         <Input id="channel-email" type="email" autoComplete="off" value={email} onChange={(e) => setTyped(e.target.value)} />
       </Field>
     </ChannelForm>
@@ -235,7 +235,7 @@ export function EditChannel({ channel, open, onOpenChange, settings, onSaved }: 
   }
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit channel">
+      <DialogContent title="Edit Channel">
         {channel.kind === 'telegram' ? <TelegramForm {...form} /> : channel.kind === 'email' ? <EmailForm {...form} /> : <UrlForm {...form} kind={channel.kind} />}
       </DialogContent>
     </DialogRoot>

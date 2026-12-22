@@ -46,7 +46,7 @@ export function DomainsSection() {
     <>
       <Group>
         <AddressRow title="Dashboard" address={d.panel} {...rowOf(d, 'panel', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'panel')} />
-        <AddressRow title="New Services" address={`*.${d.base}`} {...rowOf(d, 'base', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
+        <AddressRow title="New services" address={`*.${d.base}`} {...rowOf(d, 'base', isPrivate)} onPress={isPrivate || d.fixed ? undefined : () => openDialog(d.previous ? 'again' : 'base')} />
         {d.previous && <OldRow d={d} onPress={() => openDialog('old')} />}
         <CloudflareRow />
       </Group>
@@ -72,7 +72,7 @@ function OldRow({ d, onPress }: { d: DomainsState; onPress: () => void }) {
   const left = (d.todo ?? []).filter((t) => t.state === 'pending').length
   return (
     <AddressRow
-      title="Old Addresses"
+      title="Old addresses"
       address={d.previous!.panel !== d.panel ? d.previous!.panel : `*.${d.previous!.base}`}
       note={left > 0 ? `${pluralize(left, 'thing still uses', 'things still use')} them` : undefined}
       tone="warning"

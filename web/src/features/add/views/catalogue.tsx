@@ -1,5 +1,5 @@
 import type { Stack } from '@/lib/types'
-import { findDatabases, findTemplates, inShort } from '../find'
+import { findDatabases, findTemplates, inShort, versionOf } from '../find'
 import { DatabaseMark, ImageMark, TemplateMark } from '../marks'
 import type { Item, View } from '../steps'
 import { TemplateCard } from '../TemplateCard'
@@ -12,22 +12,27 @@ const TELLING = /^(?:AGPL|SSPL)/
 
 export function databaseView(text: string, w: World): View {
   const named = !!text.trim()
-  const items = findDatabases(w.all.databases, text).map(({ database, version }): Item => ({
-    id: `database:${database.key}:${version ?? ''}`,
-    mark: <DatabaseMark database={database} />,
-    name: named ? [database.name, version].filter(Boolean).join(' ') : database.name,
-    hint: TELLING.test(database.license) ? database.license : undefined,
-    end: !named && (version ?? /:(\d[\d.]*)/.exec(database.image)?.[1]),
-    act: () => w.create.database(database, version),
-  }))
+  const items = findDatabases(w.all.databases, text).map((found): Item => {
+    const { database, version } = found
+    return {
+      id: `database:${database.key}:${version ?? ''}`,
+      mark: <DatabaseMark database={database} />,
+      name: named ? [database.name, versionOf(found)].filter(Boolean).join(' ') : database.name,
+      hint: TELLING.test(database.license) ? database.license : undefined,
+      end: !named && versionOf(found),
+      act: () => w.create.database(database, version),
+    }
+  })
   return { ask: 'Which database?', ...listed(items, w, text) }
 }
+
+export const nothing = (text: string) => ({ text: `Nothing here is called “${text.trim()}”` })
 
 /** The rows of something the server lists; when it could not be read, or none fits, why. */
 export function listed(items: Item[], w: World, text: string): Pick<View, 'items' | 'waiting' | 'note'> {
   if (items.length || !w.ready) return { items, waiting: !w.ready }
   if (w.unread) return { items: [{ id: 'again', name: 'Try Again', act: w.readAll }], note: { text: w.unread, bad: true } }
-  return { items, note: { text: `Nothing here is called “${text.trim()}”` } }
+  return { items, note: nothing(text) }
 }
 
 /** What the most people look for comes first; a new category stands at the end until it is given a place. */
@@ -41,15 +46,14 @@ export function templateView(text: string, w: World): View {
     id: t.key,
     mark: <TemplateMark template={t} />,
     name: t.name,
-    // Beside the list stands the whole of it.
-    small: inShort(t),
+    about: inShort(t),
     heading: !typed && t.category !== found[i - 1]?.category ? t.category : undefined,
     act: () => w.create.template(t),
   }))
   return {
     ask: 'Which app?',
     ...listed(items, w, text),
-    beside: (id) => {
+    card: (id) => {
       const template = found.find((t) => t.key === id)
       return template && <TemplateCard template={template} />
     },
@@ -66,10 +70,10 @@ const IMAGES = [
 
 export function imageView(text: string, w: World): View {
   const ask = 'An image’s name, such as nginx:1.27'
-  const run = (image: string) => ({ id: `image:${image}`, name: image, act: () => w.create.image(image) })
+  const run = (image: string) => ({ id: `image:${image}`, mark: <ImageMark image={image} />, name: image, act: () => w.create.image(image) })
   if (!text.trim()) return { ask, items: IMAGES.map(([image, hint]) => ({ ...run(image), hint })) }
   const [meant] = understand(text)
   if (meant?.is === 'compose' && meant.image) return { ask, items: composeItems(meant, w) }
   const image = readImage(text)
-  return { ask, items: image ? [{ ...run(image), mark: <ImageMark image={image} />, verb: 'Run' }] : [], note: image ? undefined : { text: 'This is no name of an image' } }
+  return { ask, items: image ? [{ ...run(image), verb: 'Run' }] : [], note: image ? undefined : { text: 'This is not the name of an image' } }
 }

@@ -285,6 +285,26 @@ func TestCloudflareBadToken(t *testing.T) {
 	}
 }
 
+func TestCloudflareTroubleSaysWhatToDo(t *testing.T) {
+	_, srv := newFakeCloudflare()
+	c := &cfClient{base: srv.URL, token: "wrong", http: srv.Client()}
+	_, refused := c.zones(context.Background())
+	srv.Close()
+	_, away := c.zones(context.Background())
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a token that was revoked": {refused, "The token is not accepted any more. Replace it."},
+		"nobody there":             {away, "Servera cannot reach it: dial tcp"},
+		"a failure of its own":     {cfAPIError{"502 Bad Gateway", 502}, "It answered: 502 Bad Gateway"},
+	} {
+		if got := cfTrouble(tc.err); !strings.HasPrefix(got, tc.want) || strings.Contains(got, "http") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
 func mustRecords(t *testing.T, c *cfClient, name string) []cfRecord {
 	t.Helper()
 	rs, err := c.addressRecords(context.Background(), "z1", name)

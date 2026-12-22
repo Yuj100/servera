@@ -26,7 +26,7 @@ export interface Part {
 }
 
 const SHARED = 'shared'
-const words: Record<EnvComparison['shared'][number]['change'], string> = { added: 'Added', changed: 'Edited', removed: 'Removed' }
+const words: Record<EnvComparison['shared'][number]['change'], string> = { added: 'Added', changed: 'Edited', removed: 'Deleted' }
 
 export function partsOf({ services, shared }: EnvComparison): Part[] {
   const variables = (id: string, list: EnvComparison['shared']): Difference[] =>

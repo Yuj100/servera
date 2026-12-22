@@ -126,7 +126,7 @@ describe('things', () => {
   test('are found by what they are and by their repository', () => {
     expect(top('sql', home)).toEqual(['postgres · storefront'])
     expect(top('function', home)).toEqual(['ingest · analytics'])
-    expect(top('database', home, 3)).toEqual(['postgres · storefront', 'redis · analytics', 'Servera’s own backup · Backups'])
+    expect(top('database', home, 3)).toEqual(['postgres · storefront', 'redis · analytics', 'New Project'])
     expect(top('volume', home)).toEqual(['pgdata · postgres · storefront'])
     expect(top('environment', map)).toEqual(['staging'])
     expect(top('server', home, 2)).toEqual(['fsn1-a · Servers', 'Servers'])
@@ -151,7 +151,7 @@ describe('settings', () => {
     const at = (query: string) => [says(first(query, home)), first(query, home).href]
     expect(at('2fa')).toEqual(['Two-Step Sign-In · You', '/settings/you'])
     expect(at('password')).toEqual(['Password · You', '/settings/you'])
-    expect(at('smtp')).toEqual(['Email Server · Notifications', '/settings/notifications'])
+    expect(at('smtp')).toEqual(['Email server · Notifications', '/settings/notifications'])
     expect(at('gitlab')).toEqual(['Git servers · Sources', '/settings/sources'])
     expect(at('audit')).toEqual(['Activity Log · Settings', '/settings/activity'])
     expect(at('settings')).toEqual(['Settings', '/settings/you'])
@@ -189,7 +189,28 @@ describe('settings', () => {
     expect(top('postgis', api)).toEqual(['Extensions · postgres'])
     expect(top('bun', api)).toEqual(['Runtime · ingest · analytics'])
     expect(top('connection string', api)).toEqual(['Connection · postgres'])
+    expect(top('endpoint', { ...home, projects: [shop, project('media', [{ name: 'uploads', kind: 'bucket', template: 'bucket', source: '' }])] })).toEqual(['Overview · uploads · media'])
     expect(top('dockerfile', { ...home, projects: [project('site', [{ name: 'web', source: 'image' }]), shop] })).toEqual(['Dockerfile path · api · storefront'])
+  })
+
+  test('are those of the thing typed in full, however lately another was open', () => {
+    const more: World = { ...home, projects: [project('shop', [{ name: 'api-gateway' }, { name: 'api' }]), project('docs', [{ name: 'site' }])], visits: [{ kind: 'service', id: 'shop/api-gateway', project: 'p-shop' }] }
+    expect(top('api logs', more)).toEqual(['Logs · api · shop'])
+    expect(top('api gateway logs', more)).toEqual(['Logs · api-gateway · shop'])
+    expect(top('docs memory', { ...more, projects: [...more.projects, analytics, shop] }, 2)).toEqual(['Health · docs', 'Memory limit · site · docs'])
+    expect(top('delete docs', more)).toEqual(['Delete project · docs'])
+    expect(top('docs name', more)).toEqual(['Project name · docs'])
+  })
+
+  test('are found the way one would ask somebody', () => {
+    expect(top('logs of the api', api)).toEqual(['Logs · api'])
+    expect(top('open settings', home)).toEqual(['Settings'])
+    expect(top('project settings', api)).toEqual(['Settings · storefront'])
+    expect(top('change password', home)).toEqual(['Password · You'])
+    expect(top('new service', map)).toEqual(['Add… · storefront'])
+    // A name may have such a word.
+    expect(top('the shop', { ...home, projects: [project('the-shop', []), project('shop', [])] })).toEqual(['the-shop'])
+    expect(top('go', { ...home, projects: [project('go', [])] })).toEqual(['go'])
   })
 
   test('are first what a word means to those who type it', () => {
@@ -271,6 +292,31 @@ describe('doings', () => {
     expect(top('new', home)).toEqual(['New Project'])
     expect(top('docker compose', map)).toEqual(['Compose File · storefront'])
     expect(top('railway', home)).toEqual(['Move from Railway · New Project'])
+  })
+
+  test('are not ready on Enter while nothing says to which service', () => {
+    const redeploy = [action('redeploy', 'Redeploy'), action('stop', 'Stop…')]
+    const some = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, redeploy]))
+    const ready = (query: string, w: World) => {
+      const { lines, ready } = find(query, w)
+      return `${says(lines[0])}: ${ready}`
+    }
+    const doings = some('storefront/api', 'storefront/web', 'storefront/worker', 'storefront/postgres', 'analytics/api')
+    expect(ready('redeploy', { ...api, doings })).toBe('Redeploy · api: true')
+    expect(ready('redeploy', { ...map, doings })).toBe('Redeploy · api: false')
+    expect(ready('redeploy web', { ...map, doings })).toBe('Redeploy · web: true')
+    expect(ready('redeploy web', { ...home, projects: [shop, project('docs', [{ name: 'web' }])], doings: some('storefront/web') })).toBe('Redeploy · web · storefront: false')
+    const many = ['a', 'b', 'c', 'd', 'e'].map((n) => project(n, [{ name: 'web' }]))
+    expect(ready('redeploy web', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    expect(ready('redeploy', { ...home, projects: many, doings: { ...some('a/web'), 'b/web': [], 'c/web': [] } })).toBe('Redeploy · web · a: false')
+    // The only one here that can be.
+    expect(ready('redeploy', { ...map, projects: [project('storefront', [{ name: 'web' }, { name: 'api' }]), ...many], doings: { ...some('storefront/web'), 'storefront/api': [] } })).toBe('Redeploy · web: true')
+    // The one here is meant, though another project has one too; from outside either may be.
+    expect(ready('redeploy api', { ...map, doings })).toBe('Redeploy · api: true')
+    expect(ready('redeploy api', { ...home, doings })).toBe('Redeploy · api · storefront: false')
+    expect(ready('redeploy analytics api', { ...home, doings })).toBe('Redeploy · api · analytics: true')
+    // This one asks first.
+    expect(ready('stop', { ...map, doings })).toBe('Stop… · api: true')
   })
 
   test('deploy what waits, before the place that says it happened', () => {

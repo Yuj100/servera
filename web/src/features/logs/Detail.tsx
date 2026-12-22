@@ -7,6 +7,7 @@ import { copyText } from '@/lib/clipboard'
 import { clockTime } from '@/lib/format'
 import { overlayOpen } from '@/lib/platform'
 import { useMediaQuery } from '@/lib/mediaQuery'
+import { useBackToList } from './backToList'
 import type { Line } from './line'
 
 /**
@@ -16,6 +17,7 @@ import type { Line } from './line'
 export function Detail({ label, title, actions, onClose, children }: { label: string; title: string; actions?: ReactNode; onClose: () => void; children: ReactNode }) {
   const beside = useMediaQuery('(min-width: 64rem)')
   const id = useId()
+  const box = useBackToList()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || overlayOpen() || (e.target as HTMLElement | null)?.closest?.('input,textarea')) return
@@ -27,7 +29,7 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
     return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onClose])
   return (
-    <aside aria-label={label} className={cn('flex flex-col overflow-hidden', beside ? 'pane mr-4 mb-4 w-[clamp(380px,34vw,560px)] shrink-0 animate-fade-in' : 'absolute inset-0 z-10 bg-bg animate-closer')}>
+    <aside ref={box} aria-label={label} className={cn('flex flex-col overflow-hidden', beside ? 'pane mr-4 mb-4 w-[clamp(380px,34vw,560px)] shrink-0 animate-fade-in' : 'absolute inset-0 z-10 bg-bg animate-closer')}>
       <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3 sm:px-6')}>
         {!beside && (
           <IconButton label="Back" tooltip={false} onClick={onClose}>

@@ -22,10 +22,19 @@ describe('axisOf', () => {
   it('goes on in the next unit instead of in thousands of the last', () => {
     expect(labels(980, 'ms')).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1.0 s'])
     expect(labels(4200, 'ms')).toEqual(['0', '1', '2', '3', '4', '5 s'])
-    expect(labels(900 * MB, 'bytes')).toEqual(['0', '200', '400', '600', '800', '1,000 MB'])
+    expect(labels(790 * MB, 'bytes')).toEqual(['0', '200', '400', '600', '800 MB'])
+    expect(labels(900 * MB, 'bytes')).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1.0 GB'])
     expect(labels(1010 * MB, 'bytes')).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1.0 GB'])
     expect(labels(4_100, 'count')).toEqual(['0', '1,000', '2,000', '3,000', '4,000', '5,000'])
     expect(labels(9_400, 'count')).toEqual(['0', '2k', '4k', '6k', '8k', '10k'])
+  })
+
+  it('keeps its labels within the narrow strip beside the grid', () => {
+    for (const [unit, most] of [['count', 1e11], ['percent', 700], ['bytes', 1e17], ['ms', 700_000]] as const) {
+      for (let max = 1; max < most; max *= 1.07) {
+        for (const { label } of axisOf(max, unit).ticks) expect(label.length, label).toBeLessThanOrEqual(6)
+      }
+    }
   })
 
   it('counts in whole numbers', () => {

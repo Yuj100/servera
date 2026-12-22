@@ -17,13 +17,14 @@ export interface RowEdit {
 }
 
 export interface NewRow {
+  /** Counts up: the order they were made in, and are applied in. */
   id: number
   /** Only what was typed: the database fills in the rest. */
   values: Values
 }
 
 export interface TableEdits {
-  /** Newest first, as they stand in the grid. */
+  /** As they stand in the grid: what was added last is on top. */
   added: NewRow[]
   rows: Record<string, RowEdit>
 }
@@ -64,9 +65,10 @@ function put(rows: Record<string, RowEdit>, id: string, row: RowEdit): Record<st
   return row.removed || Object.keys(row.values).length > 0 ? { ...rest, [id]: row } : rest
 }
 
-export function addRow(t: TableEdits, values: Values): TableEdits {
-  const id = Math.max(0, ...t.added.map((r) => r.id)) + 1
-  return { ...t, added: [{ id, values }, ...t.added] }
+/** Adds rows above the ones there are, in the order given. */
+export function addRows(t: TableEdits, ...rows: Values[]): TableEdits {
+  const from = Math.max(0, ...t.added.map((r) => r.id)) + 1
+  return { ...t, added: [...rows.map((values, i) => ({ id: from + i, values })), ...t.added] }
 }
 
 /** A value in a new row; undefined leaves it to the database again. */
@@ -92,9 +94,12 @@ export function toChanges(t: TableEdits): DBRowChange[] {
   return [
     ...rows.filter((r) => r.removed).map((r) => ({ op: 'delete' as const, key: r.key })),
     ...rows.filter((r) => !r.removed).map((r) => ({ op: 'update' as const, key: r.key, values: r.values })),
-    ...t.added.toReversed().map((r) => ({ op: 'insert' as const, values: r.values })),
+    ...t.added.toSorted((a, b) => a.id - b.id).map((r) => ({ op: 'insert' as const, values: r.values })),
   ]
 }
+
+/** The server takes this many changes in one transaction. */
+export const MOST = 500
 
 /** Every table's edits in one database, by table. */
 export type Edits = Record<string, TableEdits>

@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
+import { isApply } from './held'
 
 /** Ends a change: with a value, or undefined to leave the cell as it was; then where to go. */
 export type Finish = (value: string | null | undefined, then?: 'next' | 'previous' | 'left') => void
@@ -79,9 +80,11 @@ export function CellEditor({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => end_(draft === (value ?? '') ? undefined : draft, 'left')}
       onKeyDown={(e) => {
+        const kept = draft === (value ?? '') ? undefined : draft
+        // The press goes on to what applies the changes, this one among them.
+        if (isApply(e)) return end_(kept)
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
-        const kept = draft === (value ?? '') ? undefined : draft
         if (e.key === 'Escape') end_(undefined)
         else if (e.key === 'Enter' && !e.shiftKey) end_(kept)
         else if (e.key === 'Tab') end_(kept, e.shiftKey ? 'previous' : 'next')

@@ -169,10 +169,10 @@ the token. Once the owner exists, the token has no further use. (A server withou
 keeps it in `/var/lib/servera-server/setup-token` inside the `servera-server` container until the
 owner is created.)
 
-Right after the owner is created, the **welcome steps** offer what to set up next: copies of the
-backups elsewhere and the recovery kit, a notification channel, Cloudflare, GitHub, and a first
-project (for example an import from Railway). Every step is optional and can be done later in Settings;
-until they are done, Projects shows them as a short checklist.
+Once the account is created, the dashboard opens where you add your first project, for example an
+[import from Railway](import-from-railway.md). What an installation should not go without, such as
+copies of its backups elsewhere, the dashboard says by itself when it is time
+([Is everything fine?](needs.md)).
 
 ## After installing: five things to do
 

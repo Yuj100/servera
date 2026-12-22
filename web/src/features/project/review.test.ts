@@ -25,7 +25,7 @@ describe('what waits for a deploy', () => {
 
   it('lists each change once, a shared variable apart from the services that use it', () => {
     expect(review.services.map((s) => [s.name, s.rows.map((r) => r.name)])).toEqual([['api', ['Replicas', 'Point-in-time recovery', 'STRIPE_KEY']]])
-    expect(review.shared.map((r) => [r.name, r.word])).toEqual([['DSN', 'Removed'], ['LOG_LEVEL', 'Edited']])
+    expect(review.shared.map((r) => [r.name, r.word])).toEqual([['DSN', 'Deleted'], ['LOG_LEVEL', 'Edited']])
     expect(review.others.map((s) => s.name)).toEqual(['worker'])
     expect(review.count).toBe(5)
   })

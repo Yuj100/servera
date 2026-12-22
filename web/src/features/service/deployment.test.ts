@@ -40,10 +40,18 @@ const line = (seq: number, s: number, text: string, stream = 'deploy'): Deployme
 
 describe('what was deployed', () => {
   test('the note of its changes, the commit, or the image', () => {
-    expect(titleOf(deployment({ changeMessage: 'More memory' }))).toBe('More memory')
-    expect(titleOf(deployment())).toBe('Fix the total')
-    expect(titleOf(deployment({ source: { commit: '3f2c1abdeadbeef' } }))).toBe('Commit 3f2c1ab')
-    expect(titleOf(deployment({ source: { image: 'ghcr.io/acme/api:2.1' }, config: config({ source: { type: 'image', autoDeploy: false, image: 'ghcr.io/acme/api:2.1' } }) }))).toBe('acme/api:2.1')
+    const title = (d?: Partial<Deployment>) => titleOf(deployment(d), 'Ada')
+    expect(title({ changeMessage: 'More memory' })).toBe('More memory')
+    expect(title()).toBe('Fix the total')
+    expect(title({ source: { commit: '3f2c1abdeadbeef' } })).toBe('Commit 3f2c1ab')
+    expect(title({ source: { image: 'ghcr.io/acme/api:2.1' }, config: config({ source: { type: 'image', autoDeploy: false, image: 'ghcr.io/acme/api:2.1' } }) })).toBe('acme/api:2.1')
+  })
+
+  test('who deployed it, where nothing names it', () => {
+    const code = { trigger: 'manual', config: config({ source: { type: 'code', autoDeploy: false } }) }
+    expect(titleOf(deployment({ ...code, source: { message: 'index.ts +3 −1' } }), 'you')).toBe('index.ts +3 −1')
+    expect(titleOf(deployment({ ...code, source: { message: 'Function code' } }), 'you')).toBe('Deployed by you')
+    expect(titleOf(deployment({ ...code, source: {} }), undefined)).toBe('Deployed')
   })
 
   test('an image without its registry and digest', () => {

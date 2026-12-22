@@ -10,7 +10,7 @@ import type { ThemePreference } from '@/lib/theme'
 import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig } from '@/lib/types'
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
-import { fold, hasWord, rank, typedWords } from './rank'
+import { CALLED, fit, fold, hasWord, rank, typedWords } from './rank'
 import { FIRST_WORDS, INSTALLATION, mayOpen, PLACE_IS, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 
@@ -41,6 +41,8 @@ interface Host {
   name: string
   words: string
   near: number
+  /** The name of the project it is in. */
+  project?: string
 }
 interface ServiceHost extends Host {
   at: ServiceAt
@@ -104,6 +106,7 @@ function things(w: World) {
         is: 'environment',
         words: e.preview ? 'switch environment pull request pr preview' : 'switch environment',
         ...place,
+        of: [p.name],
         icon: { glyph: e.preview ? 'preview' : 'environment' },
         // In the open project the place stays, as in its own menu of environments.
         href: address(open ? w.path : `/projects/${p.id}`, { env: e.id === first ? undefined : e.id, ...(open && { service: w.serviceId, tab: w.serviceId && w.tab }) }),
@@ -124,6 +127,7 @@ function things(w: World) {
         is: called(kind),
         words: `${words} ${called(kind) ?? ''}`,
         ...place,
+        of: [p.name],
         icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo } as SourceConfig) },
         href: projectAddress(p.id, { env, service: s.id }),
         near: THING + (s.id === w.serviceId ? 0 : open ? 62 + last / 12 : last),
@@ -137,6 +141,7 @@ function things(w: World) {
           words: 'volume disk storage',
           where: open ? name : `${name} · ${p.name}`,
           within: p.name,
+          of: [name, p.name],
           icon: { glyph: 'volume' },
           href: projectAddress(p.id, { env: v.environmentId === first ? undefined : v.environmentId, volume: v.id }),
           near: PLACE + (v.id === w.volumeId ? 0 : open ? 62 : seen(w, 'volume', v.id)),
@@ -152,16 +157,18 @@ function things(w: World) {
 
 // ---- parts: the places and settings of a thing ------------------------------------------------------
 
-type Of = Pick<Line, 'id' | 'where' | 'within' | 'far'> & { near: number }
+type Of = Pick<Line, 'id' | 'where' | 'within' | 'of' | 'far'> & { near: number }
 
 const placesOf = (kind: string, places: Place<ServiceTab>[], { id, near, ...of }: Of, href: (tab?: ServiceTab) => string): Line[] =>
   places.map((p, i) =>
     part({ ...of, id: `${id}:${p.id}`, name: p.label, is: PLACE_IS[p.id], words: (!i && FIRST_WORDS[kind]) || PLACE_WORDS[p.id], icon: { glyph: p.id }, near: near + PLACE - i / 10, href: href(i ? p.id : undefined) }),
   )
 
+const placed = (s: ServiceHost) => ({ where: s.here ? s.name : `${s.name} · ${s.project}`, within: `${s.project} ${s.words}`, of: [s.name, s.project] })
+
 function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   const { projectId, serviceId: service, env } = s.at
-  const of = { id: `service:${service}`, where: s.here ? s.name : `${s.name} · ${s.project}`, within: `${s.project} ${s.words}`, near: s.near, far: guess && !s.here }
+  const of = { id: `service:${service}`, ...placed(s), near: s.near, far: guess && !s.here }
   return [
     ...placesOf(
       s.kind.kind,
@@ -178,7 +185,8 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
 
 /** What none of these has, in the nearest service that has it: "dockerfile" where nothing is built. */
 function otherParts(these: ServiceHost[], all: ServiceHost[]): Line[] {
-  const what = (l: Line) => l.id.split(':').slice(2).join(':')
+  // The Overview of a bucket is another one than that of an app: its words tell them apart.
+  const what = (l: Line) => `${l.id.split(':').slice(2).join(':')} ${l.words}`
   const has = new Set(these.flatMap((s) => serviceParts(s, true).map(what)))
   const kinds = new Map<string, ServiceHost>()
   for (const s of [...all].sort((a, b) => b.near - a.near)) {
@@ -193,7 +201,7 @@ function volumeParts(w: World): Line[] {
   const volume = node?.volumes.find((v) => v.id === w.volumeId)
   if (!node || !volume || !w.projectId) return []
   const ofDatabase = node.service.kind === 'database'
-  const of = { id: `volume:${volume.id}`, where: volume.name, near: HERE }
+  const of = { id: `volume:${volume.id}`, where: volume.name, of: [volume.name], near: HERE }
   const href = (tab?: ServiceTab) => projectAddress(w.projectId!, { env: w.env, volume: volume.id, tab })
   const set = (tab: ServiceTab) => (e: Entry) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href(tab) })
   return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
@@ -202,7 +210,7 @@ function volumeParts(w: World): Line[] {
 function projectParts(p: Host, far: boolean, w: World): Line[] {
   const env = p.id === w.projectId ? w.env : undefined
   const line = (e: Entry, glyph: Glyph, path: string, near = p.near): Line =>
-    part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
+    part({ ...e, id: `project:${p.id}:${path}:${e.name}`, where: p.name, of: [p.name], icon: { glyph }, near, far, href: address(`/projects/${p.id}${path}`, { env }) })
   const { map, logs, health, settings } = PROJECT_PLACES
   const looks = roleIn(w.projects.find((x) => x.id === p.id), w) === 'viewer'
   const panes = (Object.keys(PROJECT) as ProjectPane[]).filter((pane) => pane !== 'variables' || !looks)
@@ -211,7 +219,8 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
     line(logs, 'logs', '/logs', p.near + PLACE),
     line(health, 'health', '/health', p.near + PLACE),
     line(settings, 'settings', '/settings/general', p.near + PLACE - 1),
-    ...panes.flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`))),
+    // Its own name comes before that of a service nobody named.
+    ...panes.flatMap((pane) => PROJECT[pane].map((e) => line(e, 'settings', `/settings/${pane}`, p.near + (pane === 'general' ? PLACE - 1 : 0)))),
   ]
 }
 
@@ -220,9 +229,10 @@ function projectParts(p: Host, far: boolean, w: World): Line[] {
  * ("postgres password"). When there is neither, the three that are nearest, as a guess.
  */
 function meant<T extends Host>(typed: string[], all: T[], open: string | undefined): { of: T[]; guess: boolean } {
+  const inFull = (name?: string) => (name && fold(name).split(' ').every((n) => typed.includes(n)) ? 1 : 0)
   const named = (h: T) => {
     const [name, words] = [fold(h.name), fold(h.words)]
-    return typed.reduce((n, t) => n + (t.length < 2 ? 0 : ` ${name} `.includes(` ${t} `) ? 3 : hasWord(name, t) ? 2 : hasWord(words, t) ? 1 : 0), 0)
+    return inFull(h.name) + inFull(h.project) + typed.reduce((n, t) => n + (t.length < 2 ? 0 : ` ${name} `.includes(` ${t} `) ? 3 : hasWord(name, t) ? 2 : hasWord(words, t) ? 1 : 0), 0)
   }
   const best = (typed.length < 2 ? [] : all)
     .map((h) => ({ h, n: named(h) }))
@@ -247,7 +257,8 @@ function pages(w: World): Line[] {
   ]
 }
 
-const newProject = page('page:new', 'New Project', 'create add deploy start template', 'add', '/new')
+const KINDS = 'service create database bucket function template postgres redis mysql mongodb'
+const newProject = page('page:new', 'New Project', `${KINDS} add deploy start`, 'add', '/new')
 /** The ways to begin that have a page of their own. */
 const beginnings = (w: World): Line[] => [
   newProject,
@@ -311,8 +322,7 @@ const doingsOf = (s: ServiceHost, guess: boolean, w: World): Line[] =>
       name: a.label,
       is: DOING[a.id],
       words: DOING_WORDS[a.id],
-      where: s.here ? s.name : `${s.name} · ${s.project}`,
-      within: s.project,
+      ...placed(s),
       icon: { drawn: a.icon },
       danger: a.danger,
       near: s.near + PLACE + 5,
@@ -336,6 +346,7 @@ const websites = (w: World): Line[] =>
           name: `Open ${openHost(d)}`,
           words: `visit website url address link ${openHost(d)} ${d.hostname}`,
           where: service.name,
+          of: [service.name],
           icon: { glyph: 'web' },
           href: domainHref(d),
           out: true,
@@ -367,7 +378,7 @@ function projectDoings(w: World): Line[] {
   return [
     ...changes,
     ...(changes.length ? [does('review', 'Review Changes…', 'diff pending compare discard', 'review', { do: 'review' }, more)] : []),
-    does('add', 'Add…', 'new service create database bucket function template image repository volume cron postgres redis mysql mongodb', 'add', { do: 'add' }, more),
+    does('add', 'Add…', `new ${KINDS} image repository volume cron`, 'add', { do: 'add' }, { ...more, is: 'new service' }),
     ...(cards ? [does('arrange', 'Arrange', 'tidy layout order cards map', 'arrange', { do: 'arrange' }, more)] : []),
     ...fit,
     ...(role === 'member' ? [] : [does('new-environment', 'New Environment…', 'create add staging branch copy', 'new-environment', { do: 'new-environment' }, more)]),
@@ -441,27 +452,56 @@ function environmentOf({ project, id, env }: Visit, w: World): { id: string; nam
 /** It is what is open, or the project that is in: a step back leads there anyway. */
 const isOpen = (line: Line, w: World) => [`project:${w.projectId}`, `service:${w.serviceId}`, `volume:${w.volumeId}`].includes(line.id) || line.href === w.path
 
-/** What fits what is typed, best first, and the services whose doings it asks about. */
-export function find(query: string, w: World): { lines: Line[]; ask: ServiceAt[] } {
+interface Found {
+  lines: Line[]
+  /** Enter may take the first one. */
+  ready: boolean
+  /** The services whose doings it asks about. */
+  ask: ServiceAt[]
+}
+
+/** Said to Search as one would say it to somebody: "logs of the api", "change password". */
+const ASIDE = new Set('open go to show see view find get me the my a an in of for on at from with change edit set configure manage how do i where is'.split(' '))
+
+/** What fits what is typed, best first. */
+export function find(query: string, w: World): Found {
   const typed = typedWords(query)
-  if (typed.length === 0) return { lines: [], ask: [] }
+  if (typed.length === 0) return { lines: [], ready: false, ask: [] }
+  const found = look(query, typed, w)
+  const said = typed.filter((t) => !ASIDE.has(t))
+  const taken = found.lines.length > 0 && fit(query, { ...found.lines[0], near: 0 }) >= CALLED
+  if (taken || said.length === 0 || said.length === typed.length) return found
+  const short = look(said.join(' '), said, w)
+  return short.lines.length > 0 ? short : found
+}
+
+function look(query: string, typed: string[], w: World): Found {
   const { lines, services } = things(w)
   const inServices = meant(typed, services, w.serviceId)
   const inProjects = meant(typed, w.projects.map((p) => ({ id: p.id, name: p.name, words: '', near: p.id === w.projectId ? AROUND : seen(w, 'project', p.id) / 4 })), w.projectId)
   const asks = typed.some((t) => t.length > 1 && hasWord(ASKS, t))
   const asked = (asks ? inServices.of.slice(0, 3) : inServices.of.filter((s) => s.id === w.serviceId)).filter((s) => !s.look)
-  return {
-    lines: rank(query, [
-      ...lines,
-      ...inServices.of.flatMap((s) => serviceParts(s, inServices.guess)),
-      ...otherParts(inServices.of, services),
-      ...volumeParts(w),
-      ...inProjects.of.flatMap((p) => projectParts(p, inProjects.guess, w)),
-      ...asked.flatMap((s) => doingsOf(s, inServices.guess, w)),
-      ...websites(w),
-      ...projectDoings(w),
-      ...always(w),
-    ]),
-    ask: asked.map((s) => s.at),
-  }
+  const found = rank(query, [
+    ...lines,
+    ...inServices.of.flatMap((s) => serviceParts(s, inServices.guess)),
+    ...otherParts(inServices.of, services),
+    ...volumeParts(w),
+    ...inProjects.of.flatMap((p) => projectParts(p, inProjects.guess, w)),
+    ...asked.flatMap((s) => doingsOf(s, inServices.guess, w)),
+    ...websites(w),
+    ...projectDoings(w),
+    ...always(w),
+  ])
+  return { lines: found, ready: clear(query, found[0], inServices.guess ? services : inServices.of, w), ask: asked.map((s) => s.at) }
+}
+
+/** "restart", and nothing says which: what is done at once is only ready when no other service fits as well. */
+function clear(query: string, first: Line | undefined, services: ServiceHost[], w: World): boolean {
+  if (first?.does?.do !== 'service' || first.name.endsWith('…')) return true
+  const { action, at } = first.does
+  const of = services.find((s) => s.id === at.serviceId)!
+  const fits = (s: ServiceHost) => fit(query, { ...first, ...placed(s), near: 0 })
+  // One that was not asked or has not answered yet may have it too.
+  const has = (s: ServiceHost) => !s.look && (w.doings[s.id]?.some((a) => a.id === action) ?? true)
+  return of.id === w.serviceId || !services.some((s) => s !== of && has(s) && (s.here || !of.here) && fits(s) === fits(of))
 }

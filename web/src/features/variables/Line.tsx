@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type AriaRole, type MouseEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
-import { unfold } from './rowElement'
+import { show, unfold } from './rowElement'
 
 /**
  * A line of a list of variables: a name, its value beside it (under it on a phone), and at the end
@@ -117,10 +117,18 @@ export function OnHover({ children }: { children: ReactNode }) {
   )
 }
 
-/** A line under a line: what is wrong with it, and the button that mends it. */
+/** A line under a line: what is wrong with it, and the button that mends it. A refusal answers what was just done, so it comes into view. */
 export function Note({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {
+  const note = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (tone === 'danger') show(note.current)
+  }, [tone])
   return (
-    <div role="status" className={cn('-mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-3 text-caption', tone === 'danger' ? 'text-danger' : 'text-warning')}>
+    <div
+      ref={note}
+      role="status"
+      className={cn('-mt-1 flex scroll-mb-(--foot) flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-3 text-caption', tone === 'danger' ? 'text-danger' : 'text-warning')}
+    >
       {children}
     </div>
   )

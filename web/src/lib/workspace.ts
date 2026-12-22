@@ -57,6 +57,13 @@ export function useIsProjectAdmin(projectId: UUID): boolean {
   return role === 'owner' || role === 'admin'
 }
 
+/** Whether the user may deploy in the project: everyone but its viewers. True until it has loaded. */
+export function useCanDeploy(projectId: UUID): boolean {
+  const project = useProject(projectId)
+  const { workspaces } = useWorkspace()
+  return workspaces.find((w) => w.id === project.data?.project.workspaceId)?.role !== 'viewer'
+}
+
 /** The repositories of the GitHub accounts the current workspace may use (ADR 0042). */
 export function githubReposQuery(workspace: UUID | undefined) {
   return queryOptions({

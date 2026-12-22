@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short } from './format'
+import { absoluteDate, absoluteTime, bytes, clockTime, cores, count, dayMonth, dayTime, duration, latency, monthYear, percent, relativeTime, short, stopwatch } from './format'
 import words from './words.json'
 
 // A local time, so the test reads the same in every time zone.
@@ -40,4 +40,8 @@ test('writes what is ahead, a share of a core, and what is missing', () => {
   expect(relativeTime(new Date(now + 26 * 3_600_000).toISOString(), now)).toBe('tomorrow')
   expect([cores(0), cores(0.004), cores(0.04), cores(1.5)]).toEqual(['0 vCPU', '<0.01 vCPU', '0.04 vCPU', '1.5 vCPU'])
   expect([relativeTime(undefined), bytes(null), percent(NaN)]).toEqual(['—', '—', '—'])
+})
+
+test('a clock that runs counts minutes, then hours', () => {
+  expect([0, 900, 42_000, 725_400, 3_725_000, -500].map(stopwatch)).toEqual(['0:00', '0:00', '0:42', '12:05', '1:02:05', '0:00'])
 })

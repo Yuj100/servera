@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { MarkLoader } from '@/app/Logo'
 import { projectRoute, type ProjectSearch } from '@/app/router'
 import { useWindowActions } from '@/app/windowActions'
@@ -54,15 +54,18 @@ export function ProjectPage() {
   const stage = useRef<HTMLDivElement>(null)
   const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
+  // Escape steps back: from a service to its map, from the map to all projects.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return
+    if (openKey) back()
+    else if (document.activeElement === document.body || stage.current?.contains(document.activeElement)) void navigate({ to: '/' })
+  })
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openKey && !isTypingTarget(e.target) && !overlayOpen()) back()
-    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [openKey, back])
+  }, [])
 
-  if (project.isError) {
+  if (project.isError && !project.data) {
     return (
       <PageError className="h-full" title="This project could not open" message={errorMessage(project.error)} onRetry={() => void project.refetch()} />
     )
@@ -70,19 +73,14 @@ export function ProjectPage() {
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <div
-        ref={stage}
-        className="absolute inset-0"
-        style={stageStyle()}
-        inert={!!openKey}
-      >
+      <div ref={stage} className="absolute inset-0" style={stageStyle()} inert={!!openKey}>
         {env && (
           <div className="pointer-events-none absolute top-16 right-3 left-3 z-20 flex flex-col items-stretch sm:right-auto sm:left-4 sm:items-start">
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />
           </div>
         )}
         {env && <PendingChangesBar projectId={projectId} environmentId={env.id} services={services} />}
-        {canvas.isError ? (
+        {canvas.isError && !canvas.data ? (
           <PageError className="h-full" message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
         ) : !canvas.data || !env ? (
           <MarkLoader label="Loading canvas" />
@@ -91,7 +89,8 @@ export function ProjectPage() {
             projectId={projectId}
             environmentId={env.id}
             services={services}
-            connections={canvas.data?.connections ?? []}
+            connections={canvas.data.connections}
+            openId={selected?.service.id ?? volumeOwner?.service.id}
             onOpen={openService}
             onOpenVolume={openVolume}
             onCreate={add}

@@ -265,7 +265,8 @@ histogram, grey, with errors in red. A line opens its detail beside the list; ex
 
 With one server, Servers opens that server. With more, a row each: its name, and CPU, memory and disk
 as meters; its state only when it is not simply online. Problems come first. **Add Server** ends the
-list. Meters are neutral and turn red only past 90 %, with the figure red too.
+list. A meter is neutral until something is wrong with what it measures; then it and its figure take the
+colour of that problem, amber or red. A busy processor is no problem, and stays grey.
 
 A server's page is its name and address, the three meters (choosing one draws its last day), and what
 runs on it with the memory each takes, the largest first. Its system, versions, private address and
@@ -293,8 +294,8 @@ same form: **General** (name, picture, Delete Project), **Variables** (shared on
 alone is folded under **Advanced** at the end of its pane; a value that differs from its default always
 shows.
 
-**Agents and Tokens** is one page because an agent is a token with a name: **Copy Prompt** sets up an
-agent, **Create Token** makes a key, and one list shows both with when each was last used.
+**Agents and Tokens** is one list because an agent is a token with a name: each with when it was last
+used, and at its end **New agent**, whose **Copy Prompt** sets one up, and **Create Token**.
 
 Every pane is built from the same few parts (`web/src/components/Pane.tsx`):
 

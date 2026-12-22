@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
+import { NotYours } from '@/components/NotYours'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuChoice, MenuChoices, MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -82,7 +83,7 @@ export function TerminalTab({ ctx, onClose }: { ctx: ServiceContext; onClose: ()
       }
     >
       {!allowed ? (
-        <EmptyState className="h-full" title="Viewers cannot open a terminal" />
+        <NotYours who="viewers" />
       ) : !session.of ? (
         <Off ctx={ctx} />
       ) : (

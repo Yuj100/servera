@@ -71,7 +71,7 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
       toast.success(`You left ${workspace.name}`)
     },
   })
-  const revoke = useMutation({
+  const withdraw = useMutation({
     mutationFn: (id: string) => api.revokeInvite(workspace.id, id),
     onSuccess: (_r, id) => withViewTransition(() => change((d) => ({ ...d, invites: d.invites?.filter((i) => i.id !== id) }))),
     onSettled: reload,
@@ -175,7 +175,15 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
               </Lead>
             }
             title={<Whole>{i.email}</Whole>}
-            value={inviteAgain.isPending && inviteAgain.variables.id === i.id ? 'Inviting again…' : <span className="max-sm:sr-only">Invited</span>}
+            value={
+              inviteAgain.isPending && inviteAgain.variables.id === i.id ? (
+                'Inviting again…'
+              ) : i.notMailed ? (
+                <span className="text-warning">Not mailed</span>
+              ) : (
+                <span className="max-sm:sr-only">Invited</span>
+              )
+            }
             menuLabel={`More for ${i.email}`}
             menu={
               <>
@@ -183,8 +191,8 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
                 <MenuItem icon={<Link2 />} disabled={isPrivate} onSelect={() => inviteAgain.mutate(i)}>
                   New Link
                 </MenuItem>
-                <MenuItem danger icon={<X />} onSelect={() => revoke.mutate(i.id)}>
-                  Revoke
+                <MenuItem danger icon={<X />} onSelect={() => withdraw.mutate(i.id)}>
+                  Withdraw
                 </MenuItem>
               </>
             }

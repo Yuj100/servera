@@ -1,7 +1,8 @@
 import type { LinkProps } from '@tanstack/react-router'
 import { projectSettingsRoute } from '@/app/router'
+import { NotYours } from '@/components/NotYours'
 import { SettingsFrame } from '@/components/Pane'
-import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { PROJECT_PANES, type ProjectPane } from '@/lib/places'
@@ -38,7 +39,7 @@ export function SettingsPage() {
       {/* The old Variables pane brings its own. */}
       {pane !== 'variables' && <h1 className="sr-only">{TITLES[pane]}</h1>}
       {pane === 'variables' && !deploys ? (
-        <EmptyState title="Variables are for people who deploy" description="Ask an admin of this workspace to let you." />
+        <NotYours who="viewers" />
       ) : (
         <PaneBody projectId={projectId} pane={pane} env={search.env} />
       )}

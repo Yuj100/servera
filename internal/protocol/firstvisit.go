@@ -35,6 +35,9 @@ type CheckPagesRequest struct {
 	Old   *CheckVersion `json:"old,omitempty"` // nil on the first deploy: only secrets are looked for
 	New   CheckVersion  `json:"new"`
 	Pages []CheckPage   `json:"pages"`
+	// Whose they are: what the pages ask their own public address for is found in its access log.
+	ServiceID     string `json:"serviceId,omitempty"`
+	EnvironmentID string `json:"environmentId,omitempty"`
 	// SecretNames are the variables whose values the control plane says are secret: sealed ones, and those
 	// that hold a database's password. PublicNames are the ones a person said are meant to be public.
 	SecretNames []string `json:"secretNames,omitempty"`

@@ -606,6 +606,7 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 		return nil, "The server" + name + " runs an older Servera: upgrade it to have deploys checked there.", nil
 	}
 	plan = &visitPlan{server: at}
+	plan.request.ServiceID, plan.request.EnvironmentID = sv.ID.String(), dep.EnvironmentID.String()
 	plan.request.New = protocol.CheckVersion{Container: now[at].Name, Network: networkName(dep.EnvironmentID)}
 	if w, ok := before[at]; ok && !alone {
 		plan.request.Old = &protocol.CheckVersion{Container: w.Name, Network: networkName(dep.EnvironmentID)}

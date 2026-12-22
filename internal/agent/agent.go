@@ -503,7 +503,7 @@ func (a *Agent) handleRequest(ctx context.Context, conn *wire.Conn, id string, r
 	case protocol.RequestCheckPages:
 		var p protocol.CheckPagesRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			data, err = a.runtime.CheckPages(ctx, p)
+			data, err = a.runtime.CheckPages(ctx, p, a.access)
 		}
 	case protocol.RequestLogs:
 		var p protocol.LogsRequest

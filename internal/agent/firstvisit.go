@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -37,7 +38,7 @@ type visitPace struct {
 	sure    time.Duration   // what did not work before this may still be an app that warms up
 	slow    time.Duration   // how long the version before may say nothing
 	alone   time.Duration   // how long a broken page's last look may take
-	printed time.Duration   // how long an app may take to print what went wrong after it answered
+	printed time.Duration   // how long an app may take to print what went wrong after it answered, and the edge to log a request
 	reading time.Duration   // how long reading the scripts may go on after the pages
 	all     time.Duration   // the end, whatever is still open: the control plane waits 30 seconds
 }
@@ -58,6 +59,9 @@ const (
 	visitLogPages    = 3   // broken pages whose log lines are fetched
 	visitLogLines    = 20  // lines of each
 	visitLineLength  = 500 // characters of a line
+	visitAsksAlike   = 3   // openings in a row in which a page asked its own address for the same thing
+	// visitLogDelay is how far the edge's clock for a request may be from the visit's.
+	visitLogDelay = 100 * time.Millisecond
 	// visitFrom stands for the visitor's address: one that is nobody's (RFC 5737).
 	visitFrom  = "192.0.2.1"
 	visitAgent = "Servera-Check"
@@ -77,10 +81,19 @@ type visited struct {
 	mu    sync.Mutex
 	heard time.Time // when it last answered
 	dead  bool      // it never answered, and was given up
+	// opened is when each address was opened, and until when it answered.
+	opened map[string][]span
+}
+
+type span struct{ from, to time.Time }
+
+// holds reports whether something happened while the page was open, or as good as.
+func (s span) holds(at time.Time) bool {
+	return !at.Before(s.from.Add(-visitLogDelay)) && !at.After(s.to.Add(visitLogDelay))
 }
 
 func newVisited(ip string) *visited {
-	return &visited{ip: ip, turns: make(chan struct{}, visitPagesAtOnce), client: &http.Client{
+	return &visited{ip: ip, opened: map[string][]span{}, turns: make(chan struct{}, visitPagesAtOnce), client: &http.Client{
 		// Straight to the container: no proxy of the agent's own surroundings, every request on a connection
 		// of its own (Go quietly repeats one that fails on a used connection), uncompressed unless the app insists.
 		Transport:     &http.Transport{DisableCompression: true, DisableKeepAlives: true, DialContext: (&net.Dialer{}).DialContext},
@@ -165,6 +178,11 @@ func (v *visited) open(ctx context.Context, p protocol.CheckPage, port int, path
 	}
 	resp, err := v.client.Do(req)
 	a := answer{at: time.Now(), took: time.Since(start)}
+	defer func() {
+		v.mu.Lock()
+		v.opened[p.Host+path] = append(v.opened[p.Host+path], span{start, time.Now()})
+		v.mu.Unlock()
+	}()
 	if err != nil && ctx.Err() != nil {
 		a.late, a.silent = true, v.silent(start)
 	}
@@ -230,6 +248,9 @@ type visit struct {
 	pace     visitPace
 	begun    time.Time
 	hide     func(string) string // the new version's secrets, in whatever leaves the agent as text
+	// refused are the requests to the service's own addresses that failed since then, whoever sent them; nil
+	// when they are not known here.
+	refused func(since time.Time) []protocol.HTTPLogEntry
 }
 
 func (v *visit) run(parent context.Context) (protocol.CheckPagesResult, error) {
@@ -386,14 +407,19 @@ func (v *visit) confirm(ctx context.Context, out *protocol.CheckPagesResult, now
 			page.Broken, page.Before, page.Note = false, a.status, "Does not work on the version before either."
 		}
 		cancel()
+		if page.Broken {
+			select {
+			case <-printed:
+			case <-ctx.Done():
+			}
+		}
+		if asks := v.asksItself(p); page.Broken && asks != "" {
+			page.Broken, page.Note = false, v.hide(fmt.Sprintf("Answers %d, but asks its own address for %s, and that still leads to the version before.", page.After, asks))
+		}
 		if !page.Broken || told == visitLogPages || v.new.log == nil {
 			continue
 		}
 		told++
-		select {
-		case <-printed:
-		case <-ctx.Done():
-		}
 		lines := v.new.log(ctx, from, time.Now())
 		if len(lines) == 0 {
 			lines = v.new.log(ctx, v.begun, time.Now()) // it was printed the first time only
@@ -406,6 +432,39 @@ func (v *visit) confirm(ctx context.Context, out *protocol.CheckPagesResult, now
 			page.Lines = append(page.Lines, l)
 		}
 	}
+}
+
+// asksItself is what a page asks the service's own public address for, when that fails: until the switch it
+// leads to the version before, which may not have it yet, so the page's error says nothing about the new
+// version. The edge does not know who asks. It is the page when the same request failed each of the last
+// times the page was opened, and never while no page was.
+func (v *visit) asksItself(p protocol.CheckPage) string {
+	if v.refused == nil {
+		return ""
+	}
+	v.new.mu.Lock()
+	defer v.new.mu.Unlock()
+	mine := v.new.opened[p.Host+p.Path]
+	if len(mine) < visitAsksAlike {
+		return ""
+	}
+	mine = mine[len(mine)-visitAsksAlike:]
+	failed := map[string][]time.Time{}
+	for _, e := range v.refused(v.begun) {
+		path, _, _ := strings.Cut(e.Path, "?")
+		failed[path] = append(failed[path], e.TS)
+	}
+	open := slices.Concat(slices.Collect(maps.Values(v.new.opened))...)
+	for _, path := range slices.Sorted(maps.Keys(failed)) {
+		during := func(s span) bool { return slices.ContainsFunc(failed[path], s.holds) }
+		others := func(at time.Time) bool {
+			return !slices.ContainsFunc(open, func(s span) bool { return s.holds(at) })
+		}
+		if !slices.ContainsFunc(mine, func(s span) bool { return !during(s) }) && !slices.ContainsFunc(failed[path], others) {
+			return path
+		}
+	}
+	return ""
 }
 
 // ---- what everybody can read ----------------------------------------------------------
@@ -566,8 +625,13 @@ func (v *visit) shownBefore(ctx context.Context, leaks []leak, before []answer) 
 // ---- the containers -------------------------------------------------------------------
 
 // CheckPages is a deploy's first visit, as the control plane asks for it.
-func (r *Runtime) CheckPages(ctx context.Context, req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+func (r *Runtime) CheckPages(ctx context.Context, req protocol.CheckPagesRequest, access *AccessLog) (protocol.CheckPagesResult, error) {
 	v := &visit{pages: req.Pages, secrets: req.SecretNames, public: req.PublicNames, pace: firstVisitPace}
+	if req.ServiceID != "" {
+		v.refused = func(since time.Time) []protocol.HTTPLogEntry {
+			return access.Logs(protocol.HTTPLogsRequest{ServiceID: req.ServiceID, EnvironmentID: req.EnvironmentID, Since: since, StatusMin: 400, Limit: accessRecentPerService})
+		}
+	}
 	var err error
 	if v.new, err = r.visited(ctx, req.New); err != nil {
 		return protocol.CheckPagesResult{}, fmt.Errorf("the new version: %w", err)

@@ -55,6 +55,10 @@ know, all visitors seem to have one address: then only `/` is opened.
   before was seen to show the very same value:
   `Not switched: STRIPE_SECRET_KEY can be read in /assets/app.js.`
 
+A page that asks its own public address for something, an API route for example, still reaches the
+version before, which may not have it yet. When that request fails each time the page is opened, the
+page's error holds nothing: the log says so, and the version goes live.
+
 When other services of the same environment are being deployed at that moment, a broken page waits for
 them and is opened once more: a site is often ready before the API that was pushed with it.
 
@@ -106,11 +110,8 @@ app printed, so an agent knows what to fix from its own call.
   address or a link, and plain words (`acme-store`, and a passphrase too) unless the variable's name says
   that it is a secret. They may stand in a page by chance.
 
-And it can be wrong about a good version in two cases, for which there is Deploy Anyway:
-
-- A page that asks its own public address for something only the new version has. That address still
-  leads to the version before. The private address of the service, or `localhost`, does not have this.
-- A version whose pages take longer than 20 seconds the first time they are opened.
+It can be wrong about a good version whose pages take longer than 20 seconds the first time they are
+opened. For that there is Deploy Anyway.
 
 A [health check](health-checks.md) says when a version is ready; this says whether it is as good as
 the one before.

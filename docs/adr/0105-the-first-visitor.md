@@ -99,7 +99,10 @@ visit waits for it, within its thirty seconds, instead of taking "nobody can say
 - Apps see a few more requests per deploy: up to ten pages, on both versions, and on the new one the
   scripts they load and the two files. An app that prints its requests shows them, from `Servera-Check`.
 - It cannot see what is behind a sign-in (it is not signed in), a page that answers 200 with an error in
-  it, and what breaks only under load. A page that asks its own public address reaches the version before,
-  and one that needs something only the new version has looks broken. The guide says so.
+  it, and what breaks only under load.
+- A page that asks its own public address reaches the version before, and one that needs something only the
+  new version has looks broken. The edge's log tells: the same request fails each time that page is opened,
+  and never else. Such a page holds nothing, so a page that asks itself for something neither version has
+  goes live too. Holding good versions back would cost the check its trust; that one is written in the log.
 - What the new version did before it was opened has happened: its pre-deploy command, changes it makes to
   tables when it starts. If they broke the version before, both fail and nothing is held.

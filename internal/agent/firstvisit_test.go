@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -194,6 +195,62 @@ func TestFirstVisit(t *testing.T) {
 			}
 			if len(got.Leaks) > 0 {
 				t.Errorf("leaks: %+v", got.Leaks)
+			}
+		})
+	}
+}
+
+// A page that asks its own public address for something reaches the version before: when that fails, it is
+// not the new version's fault. Whoever else is refused at that time is not taken for the page.
+func TestFirstVisitOfAPageThatAsksItself(t *testing.T) {
+	for _, c := range []struct {
+		title        string
+		asks, others bool // the page asks for /api/new; a visitor does too
+		broken       bool
+	}{
+		{"it does", true, false, false},
+		{"it does not", false, false, true},
+		{"a visitor asks for the same", true, true, true},
+		{"only a visitor asks", false, true, true},
+	} {
+		bubble(t, c.title, func(t *testing.T) {
+			var mu sync.Mutex
+			var log []protocol.HTTPLogEntry
+			refuse := func(path string) {
+				mu.Lock()
+				log = append(log, protocol.HTTPLogEntry{TS: time.Now(), Path: path, Status: 404})
+				mu.Unlock()
+			}
+			ok := says(200, "")
+			v := visitOf(t, site{"/": ok}, site{"/": func(w http.ResponseWriter, r *http.Request) {
+				if c.asks {
+					refuse("/api/new?at=" + time.Now().Format(time.RFC3339Nano))
+				}
+				says(500, "")(w, r)
+			}}, nil, "/")
+			v.refused = func(time.Time) []protocol.HTTPLogEntry {
+				mu.Lock()
+				defer mu.Unlock()
+				return slices.Clone(log)
+			}
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			go func() {
+				for tick := time.NewTicker(1700 * time.Millisecond); ; {
+					select {
+					case <-tick.C:
+						refuse("/wp-login.php")
+						if c.others {
+							refuse("/api/new")
+						}
+					case <-ctx.Done():
+						return
+					}
+				}
+			}()
+			p := v.must(t).Pages[0]
+			if p.Broken != c.broken || !p.Broken && p.Note != "Answers 500, but asks its own address for /api/new, and that still leads to the version before." {
+				t.Errorf("%+v", p)
 			}
 		})
 	}

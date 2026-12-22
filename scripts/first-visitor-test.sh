@@ -13,7 +13,7 @@
 #   fine     not held back: a slow page, one that is gone, one that needs a sign-in, one that says "error"
 #            with a 200
 #   cold     not held back: a version that is slow or answers 500 until it has warmed up, one that needs
-#            another service of the same push; the way back from a version that hangs waits for nothing
+#            another service of the same push, or itself at its public address; the way back from a version that hangs waits for nothing
 #   secrets  one that was always readable is told, not held; a new one is held, whatever its variable is
 #            called, when it replaces an old one, and when the version before is too slow to compare
 #   cli      servera up and redeploy: the sentence, the exit code; Deploy Anyway, which builds nothing; a
@@ -96,7 +96,7 @@ const s = require("http").createServer((q, r) => {
   if (p.throws) return error((p.says || "TypeError: total is undefined") + " (" + path + ")");
   if (Date.now() - born < pages.warming) return error("Error: still warming up");
   if (p.silent) return;
-  if (p.asks) return require("http").get(p.asks, a => { a.resume(); a.statusCode === 200 ? r.end("ok") : error("Error: the API answered " + a.statusCode); }).on("error", e => error("Error: " + e.message));
+  if (p.asks) return require("http").get(p.asks, {headers: p.host ? {host: p.host} : {}}, a => { a.resume(); a.statusCode === 200 ? r.end("ok") : error("Error: the API answered " + a.statusCode); }).on("error", e => error("Error: " + e.message));
   if (pages.cold && !seen[path]) { seen[path] = 1; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pages.cold); }
   if (p.session && !/session=/.test(q.headers.cookie || "")) { r.writeHead(302, {location: "/login"}); return r.end(); }
   setTimeout(() => { r.writeHead(200, {"content-type": p.type || html}); r.end(p.body || "<h1>" + path + "</h1>"); }, p.ms || 0);
@@ -384,6 +384,11 @@ if wanted cold; then
   deploy "$SHOP" good-asks-2 'p["/cart"]={"asks":"http://prices:8080/v2"}'
   passed "$DEP" "Waiting for prices, then looking again"
   ends "$APIDEP" active
+  unharmed
+
+  # The site's own public address leads to the version before until the switch.
+  deploy "$SHOP" good-asks-itself 'p["/v3"]={}; p["/cart"]={"asks":"http://servera-edge/v3","host":"'"$HOST"'"}'
+  passed "$DEP" "/cart answers 500, but asks its own address for /v3"
   unharmed
 
   BACK=$(site back "$NAME-back.localhost")

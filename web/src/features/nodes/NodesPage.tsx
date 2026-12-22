@@ -146,8 +146,7 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
           now.answers && phone ? (
             <>
               {now.word}
-              {/* The place at the end of the row is empty then. */}
-              <Figures use={use} className="mt-1 -mr-4" />
+              <Figures use={use} className="mt-1" />
             </>
           ) : (
             now.answers && now.word

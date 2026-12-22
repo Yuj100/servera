@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atMinute, backMs, covers, isBack, readClock, readSpan, roundName, roundTimes, spanName } from './range'
+import { atMinute, axisTimes, backMs, covers, isBack, readClock, readSpan, roundName, roundTimes, spanName } from './range'
 
 const at = (d: number, h: number, m = 0, s = 0) => new Date(2026, 11, d, h, m, s)
 const iso = (d: number, h: number, m = 0, s = 0) => at(d, h, m, s).toISOString()
@@ -68,5 +68,21 @@ describe('round times', () => {
     expect(names(at(15, 15), at(22, 15), 8)).toEqual(['16 Dec', '17 Dec', '18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec'])
     expect(names(at(15, 15), at(22, 15), 3)).toEqual(['17 Dec', '19 Dec', '21 Dec'])
     expect(names(at(8, 15), at(22, 15), 3)).toEqual(['12 Dec', '16 Dec', '20 Dec'])
+  })
+  it('leave out the noons between many days', () => {
+    expect(names(at(15, 15), at(22, 15), 16)).toEqual(['16 Dec', '17 Dec', '18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec'])
+    expect(names(at(20, 15), at(22, 15), 5)).toEqual(['21 Dec', '12:00', '22 Dec', '12:00'])
+  })
+  it('stand under their moment and inside the axis', () => {
+    const on = (from: Date, until: Date, width: number, room?: number) => axisTimes(from.getTime(), until.getTime(), width, room).map((a) => `${a.name} ${Math.round(a.x)}`)
+    expect(on(at(22, 7, 5), at(22, 8, 5), 360)).toEqual(['07:15 60', '07:30 150', '07:45 240', '08:00 330'])
+    expect(axisTimes(at(21, 8, 5).getTime(), at(22, 8, 5).getTime(), 2100).map((a) => a.name)).toEqual(['09:00', '12:00', '15:00', '18:00', '21:00', '22 Dec', '03:00', '06:00'])
+    // One at an end moves inside; before a chart there is room for the first.
+    expect(on(at(22, 7), at(22, 8), 360)).toEqual(['07:00 17', '07:30 180', '08:00 344'])
+    expect(on(at(22, 7), at(22, 8), 360, 52)[0]).toBe('07:00 0')
+    // One that would then touch the next makes way for it.
+    expect(on(at(22, 14, 2), at(22, 14, 2, 59), 336)).toEqual(['14:02:15 85', '14:02:30 171', '14:02:45 256'])
+    expect(on(at(22, 7), at(22, 7), 360)).toEqual([])
+    expect(on(at(22, 7), at(22, 8), 0)).toEqual([])
   })
 })

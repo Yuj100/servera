@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { Dot } from '@/components/Pane'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
-import { roundName, roundTimes, spanName, type Span } from './range'
+import { axisTimes, spanName, type Span } from './range'
 
 export interface Bar {
   /** When its step begins. */
@@ -44,7 +44,6 @@ export function Histogram({ bars, what, onPick, className }: { bars: Bar[] | und
   const max = Math.max(1, ...(bars ?? []).map((b) => b.total))
   const from = n ? Date.parse(bars![0].ts) : 0
   const until = from + n * step
-  const labels = n && width ? roundTimes(from, until, Math.max(2, Math.floor(width / 100))) : undefined
   const indexAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect()
     return Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)))
@@ -97,14 +96,11 @@ export function Histogram({ bars, what, onPick, className }: { bars: Bar[] | und
         })}
       </div>
       <div aria-hidden className="relative mt-1 h-4 text-micro leading-4 text-fg-subtle tabular-nums">
-        {labels?.at.map((t) => {
-          const x = ((t - from) / (until - from)) * width
-          return x < 24 || x > width - 24 ? null : (
-            <span key={t} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: x }}>
-              {roundName(t, labels.step)}
-            </span>
-          )
-        })}
+        {axisTimes(from, until, width).map(({ t, name, x }) => (
+          <span key={t} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: x }}>
+            {name}
+          </span>
+        ))}
       </div>
       {span && (
         <div

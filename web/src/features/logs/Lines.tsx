@@ -231,10 +231,12 @@ export function Lines({
     before += n
   }
   const today = new Date().toDateString()
+  const dated = days.length > 1 || (days.length === 1 && days[0].day !== today)
   const template = ['8ch', ...columns.map((c) => c.width), 'minmax(0,1fr)'].join(' ')
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1">
+    // It reaches over the gap above it, where the lines that leave at the top fade out.
+    <div className="relative -mt-3 min-h-0 min-w-0 flex-1">
       <div
         ref={box}
         role={onSelect ? 'listbox' : 'log'}
@@ -246,12 +248,12 @@ export function Lines({
         onClick={onClick}
         onKeyDown={onKeyDown}
         style={{ '--cols': template } as CSSProperties}
-        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
+        className="absolute inset-0 flex flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain font-mono text-caption leading-5 [--side:20px] [mask-image:linear-gradient(transparent_2px,black_12px)] [overflow-anchor:none] focus-visible:-outline-offset-3 sm:[--side:32px]"
       >
-        <div ref={content} className="mb-auto w-full shrink-0 pb-(--foot)">
+        <div ref={content} className={cn('mb-auto w-full shrink-0 pb-(--foot)', !dated && 'pt-3')}>
           {days.map((d) => (
             <div key={d.day} role={onSelect ? 'group' : undefined} aria-label={onSelect ? dayLabel(d.chunks[0].chunk.lines[0].ts) : undefined}>
-              {(days.length > 1 || d.day !== today) && (
+              {dated && (
                 <p
                   aria-hidden
                   className={cn(
@@ -320,7 +322,7 @@ function lastInSight(el: HTMLElement): string | undefined {
 
 /** A chunk of lines, `from` … `to` of them open. It is drawn again only when one of these changes. */
 const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { chunk: Chunk; from: number; to: number; pressable: boolean }) {
-  // The lines of one message answer to the pointer together.
+  // The lines of one message are one block, and answer to the pointer together.
   const messages: ReactElement[][] = []
   chunk.lines.forEach((l, i) => {
     const row = <LineRow key={l.key} line={l} mark={chunk.marks[i]} selected={i >= from && i <= to} pressable={pressable} {...look} />
@@ -333,7 +335,7 @@ const Lot = memo(function Lot({ chunk, from, to, pressable, ...look }: Look & { 
         rows.length === 1 ? (
           rows[0]
         ) : (
-          <div key={rows[0].key} role="presentation" className="group/message">
+          <div key={rows[0].key} role="presentation" className="group/message [&>:not(:last-child)]:pb-0">
             {rows}
           </div>
         ),
@@ -357,10 +359,12 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
       role={pressable ? 'option' : undefined}
       aria-selected={pressable ? selected && !goesOn : undefined}
       className={cn(
-        'group/line relative grid gap-x-4 px-(--side) py-0.5 [grid-template-columns:var(--cols)]',
+        'group/line relative grid gap-x-4 px-(--side) pb-0.5 [grid-template-columns:var(--cols)]',
+        // The lines of a message stand as close as one that is wrapped.
+        !goesOn && 'pt-0.5',
         // On a phone the message goes under the words before it, as wide as the screen.
-        columns.length > 0 && 'max-sm:block max-sm:py-1',
-        columns.length > 0 && told && 'max-sm:pt-0',
+        columns.length > 0 && 'max-sm:block max-sm:pb-1',
+        columns.length > 0 && (told ? 'max-sm:pt-0' : 'max-sm:pt-1'),
         pressable && 'cursor-default group-hover/message:bg-surface-2 hover:bg-surface-2',
         selected && 'bg-surface-2',
         'data-fails:before:absolute data-fails:before:inset-y-0 data-fails:before:left-[calc(var(--side)-14px)] data-fails:before:w-[3px] data-fails:before:bg-danger',
@@ -368,7 +372,15 @@ export function LineRow({ line: l, mark, selected, pressable, columns, wrap, bri
     >
       <span className={cn('contents', columns.length > 0 && (told ? 'max-sm:hidden' : 'max-sm:flex max-sm:gap-3'))}>
         {/* Several lines of one second say it once; pointing at one says it again. */}
-        <span className={cn('text-fg-subtle tabular-nums select-none', (goesOn || (sameTime && !selected)) && 'opacity-0 group-hover/line:opacity-100 max-sm:opacity-100')}>{clockTime(l.ts)}</span>
+        <span
+          className={cn(
+            'text-fg-subtle tabular-nums select-none',
+            (goesOn || (sameTime && !selected)) && 'opacity-0 group-hover/line:opacity-100',
+            columns.length > 0 && 'max-sm:opacity-100',
+          )}
+        >
+          {clockTime(l.ts)}
+        </span>
         {columns.map((c) => (
           <span key={c.id} className={cn('min-w-0 truncate text-fg-muted tabular-nums select-none', c.end && 'sm:text-right')}>
             {!goesOn && l.cells?.[c.id]}

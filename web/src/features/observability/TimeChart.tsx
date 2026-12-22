@@ -1,7 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { cn } from '@/lib/cn'
 import { px } from '@/lib/format'
-import { roundName, roundTimes } from '../logs/range'
+import { axisTimes } from '../logs/range'
 import { type Axis, axisOf, COLORS, nearest, runs, seriesColor, stepAt, stepName, type Unit } from './chart'
 import { useClock, usePointed } from './clock'
 
@@ -259,7 +259,6 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
 
 const Grid = memo(function Grid({ axis, width, height, from, until, bare }: { axis: Axis; width: number; height: number; from: number; until: number; bare: boolean }) {
   const [W, H] = [width - GUTTER, height - HEAD - FOOT]
-  const clock = until > from ? roundTimes(from, until, Math.max(2, Math.floor(W / 84))) : { at: [], step: 0 }
   return (
     <g className="fill-fg-subtle text-micro tabular-nums">
       {(bare ? axis.ticks.slice(0, 1) : axis.ticks).map((t) => {
@@ -276,16 +275,11 @@ const Grid = memo(function Grid({ axis, width, height, from, until, bare }: { ax
           </g>
         )
       })}
-      {clock.at.map((t) => {
-        const name = roundName(t, clock.step)
-        // The last one stands at the end of the axis rather than over it.
-        const x = Math.min(GUTTER + ((t - from) / (until - from)) * W, width - name.length * 3.3)
-        return (
-          <text key={t} x={px(x)} y={height - 5} textAnchor="middle">
-            {name}
-          </text>
-        )
-      })}
+      {axisTimes(from, until, W, GUTTER).map(({ t, name, x }) => (
+        <text key={t} x={px(GUTTER + x)} y={height - 5} textAnchor="middle">
+          {name}
+        </text>
+      ))}
     </g>
   )
 })

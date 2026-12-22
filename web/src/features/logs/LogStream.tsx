@@ -189,7 +189,7 @@ export function LogStream({
         {records.length > 0 && <Histogram bars={bars} what="line" onPick={(s) => go({ ...s, log: undefined }, true)} />}
       </div>
 
-      <div className="mt-2 flex min-h-0 flex-1">
+      <div className="mt-5 flex min-h-0 flex-1">
         {status === 'loading' ? (
           <LineShapes />
         ) : status === 'failed' ? (
@@ -251,7 +251,7 @@ export function LogStream({
 /** Lines on their way. */
 export function LineShapes() {
   return (
-    <div role="status" aria-label="Loading" className="flex-1 overflow-hidden px-5 py-1 animate-appear sm:px-8">
+    <div role="status" aria-label="Loading" className="flex-1 overflow-hidden px-5 animate-appear sm:px-8">
       {Array.from({ length: 12 }, (_, i) => (
         <div key={i} className="flex h-6 items-center gap-4">
           <Skeleton className="h-2.5 w-14 shrink-0" />

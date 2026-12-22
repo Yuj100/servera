@@ -9,11 +9,11 @@ const title = (rel) => readFileSync(join(content, rel), 'utf8').match(/^# (.+)$/
 
 // The guides in the order someone meets them; every guide is in exactly one group.
 const groups = [
-  ['Getting started', ['installation', 'your-own-computer', 'hetzner', 'new-project', 'template-sign-in', 'languages', 'import-from-railway', 'compose', 'local-development']],
-  ['Deploying', ['builds', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'github', 'git-servers', 'images']],
+  ['Getting started', ['installation', 'your-own-computer', 'hetzner', 'new-project', 'template-sign-in', 'drop-a-folder', 'languages', 'import-from-railway', 'compose', 'local-development']],
+  ['Deploying', ['builds', 'deployments', 'functions', 'variables', 'changes', 'config-as-code', 'cron-jobs', 'domains', 'tcp-proxy', 'previews', 'health-checks', 'github', 'git-servers', 'images']],
   ['Data', ['databases', 'database-passwords', 'volumes', 'buckets', 'backups', 'deleted', 'high-availability', 'disaster-recovery']],
-  ['Operating', ['needs', 'logs', 'http-logs', 'observability', 'alerts', 'servers', 'disks', 'moving-domains', 'upgrading']],
-  ['Accounts and teams', ['workspaces', 'sign-in', 'account-security', 'api-tokens']],
+  ['Operating', ['needs', 'search', 'logs', 'http-logs', 'observability', 'alerts', 'servers', 'disks', 'moving-domains', 'upgrading']],
+  ['Accounts and teams', ['workspaces', 'sign-in', 'account-security', 'phones', 'api-tokens']],
   ['CLI and AI agents', ['cli', 'mcp', 'agents']],
 ]
 const grouped = new Set(groups.flatMap(([, g]) => g))

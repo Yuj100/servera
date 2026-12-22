@@ -21,7 +21,7 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 
 1. **The token.**
 2. **The project.** A token that sees only one goes straight on.
-3. **What comes over**: the project's environments, services, databases and domains, all of them
+3. **What Comes Over**: the project's environments, services, databases and domains, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
    one that a service here already has cannot come again. Environments of pull requests start
@@ -33,8 +33,8 @@ changes DNS: Railway keeps serving the domains until you switch. After it:
 
 1. **Copy volume files** of apps by hand (see [What is not imported](#what-is-not-imported-the-plan-tells-you)).
 2. **Check** each service on its generated `*.<your base domain>` address.
-3. **Switch** in **Moving from Railway** on the project's map (below): the last copy and
-   the DNS change in one confirmed step, with Move Back.
+3. **Switch** in **Moving from Railway** on the project's map (below): the last copy and the DNS change
+   in one confirmed step, with Move Back.
 4. Keep the Railway project until you have verified everything, then remove it on Railway and
    **Finish** the move.
 
@@ -139,9 +139,8 @@ memory during the copy; it is never stored or logged. While the proxy exists (us
 the Railway database is reachable from the internet with its password.
 
 Every copy ends with a verification: the rows of each table (Postgres, partitions counted once; MySQL
-and MariaDB), the
-documents of each collection (MongoDB) or the keys (Redis), counted on Railway and here. The counts are
-in the database's deployment log and, on the map, in Moving from Railway. A source that is still being
+and MariaDB), the documents of each collection (MongoDB) or the keys (Redis), counted on Railway and
+here. The counts are in the database's deployment log and, on the map, in Moving from Railway. A source that is still being
 written to can differ by the writes made during the copy; pausing the apps for the switch avoids that.
 
 ### By hand, from a connection URL
@@ -262,8 +261,8 @@ A generated domain outside the main environment gets the environment's name:
 What comes over says "Uploaded with railway up: connect a repository after the import" under such a
 service. Everything else about it comes over: its variables, domains, health check, build settings
 (Dockerfile path, Railpack) and its databases with their data. On the map its card reads
-**There is nothing to deploy yet**, and Moving from Railway names it among the services that are not
-online until it has its code.
+**No source connected**, and Moving from Railway names it among the services that are not online until
+it has its code.
 
 Give it its code in one of three ways, then check it on its generated address as usual:
 

@@ -9,6 +9,8 @@ import { added, drawsItself, standard, titleOf } from './dashboard'
 type Saved = { blocks: DashboardBlock[] }
 /** How long Undo is offered, in ms: longer than a message is, since it is read and then decided on. */
 const OFFERED = 8000
+/** Begins the id of every message that offers a removed chart back. */
+const UNDO = 'undo-chart-'
 const ids = (blocks: DashboardBlock[]) => blocks.map((b) => b.id).join('\n')
 
 /**
@@ -59,7 +61,7 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     remove: (block: DashboardBlock) => {
       const before = read()?.blocks ?? []
       const at = shown(before).findIndex((b) => b.id === block.id)
-      const undo = `undo-${block.id}`
+      const undo = `${UNDO}${block.id}`
       change((now) => now.filter((b) => b.id !== block.id), undo)
       const after = ids(read()?.blocks ?? [])
       toast(`${titleOf(block)} removed`, {
@@ -74,6 +76,8 @@ export function useDashboard(projectId: UUID, envId: UUID, domains: boolean) {
     },
     reset: () => {
       const before = read()?.blocks ?? []
+      // What was removed from the arrangement that goes has no place to be put back in.
+      for (const { id } of toast.getToasts()) if (String(id).startsWith(UNDO)) toast.dismiss(id)
       put([], 'undo-default')
       toast('Default charts are back', { id: 'undo-default', duration: OFFERED, action: { label: 'Put Back', onClick: () => put(before) } })
     },

@@ -2,7 +2,6 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router'
@@ -17,6 +16,7 @@ import { CliLoginPage } from '@/features/auth/CliLoginPage'
 import { InvitePage } from '@/features/auth/InvitePage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { AppShell } from './AppShell'
+import { lazyRouteComponent } from './lazyRouteComponent'
 import { MarkLoader } from './Logo'
 import { NotFound, RouteError } from './RouteStates'
 import { queryClient } from './queryClient'

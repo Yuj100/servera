@@ -2558,6 +2558,18 @@ func (s *Store) FinishBackup(ctx context.Context, id uuid.UUID, status, detail, 
 	return err
 }
 
+// InterruptBackups closes what a control plane that stopped left open. A backup nobody recorded the
+// end of cannot be restored, so it failed; a test restore without an end tested nothing, and the
+// next one is due as if it had not been.
+func (s *Store) InterruptBackups(ctx context.Context) error {
+	if _, err := s.db.Exec(ctx, `UPDATE backups SET status='failed', finished_at=now(),
+		status_detail='Servera restarted while it was being made' WHERE status IN ('pending','running')`); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `DELETE FROM restore_drills WHERE status='running'`)
+	return err
+}
+
 func (s *Store) SetBackupRunning(ctx context.Context, id, nodeID uuid.UUID) error {
 	_, err := s.db.Exec(ctx, `UPDATE backups SET status='running', node_id=$2 WHERE id=$1`, id, nodeID)
 	return err

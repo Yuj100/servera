@@ -1,6 +1,11 @@
 package agent
 
 import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/servera-build/servera/internal/protocol"
@@ -25,6 +30,39 @@ func TestImportError(t *testing.T) {
 	want := `pg_dump: error: connection to server failed: FATAL:  password authentication failed for user "postgres"`
 	if got != want {
 		t.Errorf("got %q", got)
+	}
+}
+
+// MongoDB's tools log what they do; only the reason is worth keeping.
+func TestToolError(t *testing.T) {
+	const dump = "2026-12-22T09:30:53.742+0000\twriting `shop.orders` to `archive on stdout`\n2026-12-22T09:30:56.770+0000\tFailed: can't create session: lookup db.test: no such host\n"
+	for in, want := range map[string]string{
+		dump + "2026-12-22T09:30:56.980+0000\tFailed: stream or file does not appear to be a mongodump archive\n": "can't create session: lookup db.test: no such host",
+		"2026-12-22T09:30:57.036+0000\terror connecting to host: auth error\n":                                    "error connecting to host: auth error",
+		"pg_dump: error: a\nb\n": "pg_dump: error: a\nb",
+	} {
+		if got := toolError(in); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+// A dump the disk had no room for must not be taken for a backup.
+func TestRedisDump(t *testing.T) {
+	bin := t.TempDir()
+	cli := "#!/bin/sh\nprintf REDIS >\"$2\"\n[ -z \"$FULL\" ] || { echo syncing; echo 'Error writing data to file: No space left on device'; exit 1; }\n"
+	if err := os.WriteFile(filepath.Join(bin, "valkey-cli"), []byte(cli), 0o700); err != nil { //nolint:gosec // it has to be run
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if got, err := shell(t, nil, "", redisDumpScript); err != nil || got != "REDIS" {
+		t.Errorf("got %q (%v)", got, err)
+	}
+	t.Setenv("FULL", "yes")
+	got, err := shell(t, nil, "", redisDumpScript)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || got != "" || strings.TrimSpace(string(exit.Stderr)) != "Error writing data to file: No space left on device" {
+		t.Errorf("got %q (%v)", got, err)
 	}
 }
 

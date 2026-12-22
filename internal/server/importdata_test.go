@@ -35,6 +35,22 @@ func TestSourceURL(t *testing.T) {
 	}
 }
 
+func TestCheckSourceURL(t *testing.T) {
+	for engine, good := range map[string]string{"postgres": "postgres://u:p@h:5432/x", "mysql": "mysql://root:p@h", "mongo": "mongodb+srv://u:p@h", "redis": "rediss://:p@h:6379"} {
+		if err := checkSourceURL(engine, good); err != nil {
+			t.Errorf("%s: %q refused: %v", engine, good, err)
+		}
+		for _, bad := range []string{"", "h:5432", "https://h", "postgres:/h"} {
+			if checkSourceURL(engine, bad) == nil {
+				t.Errorf("%s: %q taken", engine, bad)
+			}
+		}
+	}
+	if err := checkSourceURL("postgres", "mysql://u:p@h/x"); err == nil || err.Error() != "the address must begin with postgresql://" {
+		t.Errorf("a MySQL address for PostgreSQL: %v", err)
+	}
+}
+
 func TestSourceURLMySQL(t *testing.T) {
 	got := sourceURL("mysql", map[string]string{"MYSQL_ROOT_PASSWORD": "p@ss/w:rd#1", "MYSQLUSER": "someone"}, "x.proxy.rlwy.net", 3306)
 	u, err := url.Parse(got)

@@ -1282,11 +1282,11 @@ func (s *Server) getService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sv)
 }
 
-// updateServiceRequest changes what it carries: an empty name or icon keeps the current one.
+// updateServiceRequest changes what it carries: an empty name keeps the current one.
 type updateServiceRequest struct {
 	serviceParams
 	Name    string   `json:"name,omitempty"`
-	Icon    string   `json:"icon,omitempty"`
+	Icon    *string  `json:"icon,omitempty" description:"A logo's or a template's icon. Empty goes back to the logo of what the service runs."`
 	CanvasX *float64 `json:"canvasX,omitempty"`
 	CanvasY *float64 `json:"canvasY,omitempty"`
 }

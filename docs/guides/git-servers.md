@@ -44,7 +44,7 @@ reaches them.
 | Commit statuses (`servera/<service> (<environment>)`) | `POST /statuses/:sha` | `POST /statuses/:sha` |
 | Changed files, for watch paths | the webhook; `GET /repository/compare` when checking | the webhook |
 | Previews | `GET /merge_requests`, merge request notes | `GET /pulls`, issue comments |
-| Wait for CI | `GET /repository/commits/:sha/statuses` | `GET /commits/:sha/status` |
+| Wait for checks | `GET /repository/commits/:sha/statuses` | `GET /commits/:sha/status` |
 
 Tokens are never written to disk or logs, and Servera removes them from any error it shows.
 
@@ -93,10 +93,10 @@ preview's links. A change request from a fork gets none. The token needs to writ
 on GitLab, repository write on Gitea and Forgejo); without it the commit statuses carry the links
 ([ADR 0045](../adr/0045-previews-and-ci-on-every-git-host.md)).
 
-## Wait for CI
+## Wait for checks
 
-Settings → Source → Branch → **Wait for CI** makes a push wait for the commit's CI before it deploys,
-as on GitHub ([how it decides](github.md#wait-for-ci)). Servera reads the commit's statuses:
+Settings → Source → **Wait for checks** makes a push wait for the commit's CI before it deploys, as on
+GitHub ([how it decides](github.md#wait-for-checks)). Servera reads the commit's statuses:
 
 - **GitLab:** every pipeline job and every status another CI posted. A job allowed to fail does not
   fail it; a manual or skipped job does not hold it.

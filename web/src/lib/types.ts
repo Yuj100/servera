@@ -146,6 +146,8 @@ export type WebhookDelivery = Schemas['WebhookDelivery']
 
 export type Monitor = Schemas['Monitor']
 
+export type MonitorList = Schemas['ListMonitorsResponse']
+
 export type PasswordRotation = Schemas['PasswordRotation']
 
 export type APIToken = Schemas['APIToken']

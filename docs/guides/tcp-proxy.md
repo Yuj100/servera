@@ -7,8 +7,8 @@ same variables.
 
 ## Create one
 
-Dashboard: service → Settings → **TCP proxy** → *Enable public access* (databases) or *Add TCP
-proxy* (other services, enter the port the service listens on).
+Dashboard: service → Settings → Networking → **Public access** (databases), or **Add Address → TCP
+Proxy…** (other services: enter the port the service listens on).
 
 ```bash
 servera tcp-proxy create -s Postgres            # databases: their own port by default
@@ -68,12 +68,12 @@ host name that clients can verify:
 node-postgres checks the certificate when the URL says `sslmode=require`, which works because the
 certificate is a real one. Postgres 17's direct TLS (`sslnegotiation=direct`) works too.
 
-**Require TLS** (service → Settings → Public network, or `servera tcp-proxy update`) refuses clients
+**Require TLS** (database → Settings → Networking, or `servera tcp-proxy update`) refuses clients
 that do not encrypt, with an error that says so: `this port requires TLS: connect with
 sslmode=require`. It is on for every proxy created since v0.1.0-rc.10. A proxy created earlier lets
-plaintext clients in until you turn it on, and the dashboard marks it with an open lock; turning it
-on also moves its `*_PUBLIC_URL` to the TLS form if you had not edited it, so update clients outside
-Servera that copied the old one.
+plaintext clients in until you turn it on, and the setting says so; turning it on also moves its
+`*_PUBLIC_URL` to the TLS form if you had not edited it, so update clients outside Servera that
+copied the old one.
 
 What to know:
 

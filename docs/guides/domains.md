@@ -3,12 +3,13 @@
 A web service gets a **generated** domain by itself: when an app's first deployment in an
 environment goes live and it answers HTTP on its port, it gets one, and its deploy log says so. A
 worker, a cron job or a service that answers nothing stays off the internet; a domain you remove is
-not given back. Otherwise **Generate Domain** on its overview, or in Settings → Networking, adds one,
-and templates and imports add their own. It is `<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named
-as its project (a project made from one repository), unless another service already has that name;
-outside production the environment follows (`-staging`). It works as soon as the service is deployed. The base domain itself can change, every generated name following it
-([Moving to another domain](moving-domains.md)).
-A **custom** domain (`api.example.com`) works once its DNS points at
+not given back. Otherwise **Generate Domain** on its overview, or **Add Address → Generated Domain**
+in Settings → Networking, adds one, and templates and imports add their own. It is
+`<service>-<project>.<base domain>`, or `<project>.<base domain>` for a service named as its project
+(a project made from one repository), unless another service already has that name; outside
+production the environment follows (`-staging`). It works as soon as the service is deployed. The
+base domain itself can change, every generated name following it ([Moving to another
+domain](moving-domains.md)). A **custom** domain (`api.example.com`) works once its DNS points at
 Servera; until then Servera says so, shows what the domain points at now, and gives the record to
 create.
 
@@ -19,13 +20,14 @@ the storage gateway, which every bucket's traffic goes through.
 
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
 right after it is added, then every 10 minutes until it is live, and every 6 hours after that. A
-domain that already points here and only waits for its certificate is looked at every minute in
-its first hour, so it shows as live soon after the certificate arrives.
-**Check Again** in the domain's **Set Up** panel looks right away.
+domain that already points here and only waits for its certificate is looked at every minute in its
+first hour, so it shows as live soon after the certificate arrives. **Set Up** beside a domain
+(**Details**, where nothing is to be set up) says what it waits for, and **Check Again** there looks
+right away.
 
 | State | Meaning | What to do |
 |---|---|---|
-| **Live** | DNS points here and the domain serves HTTPS with a valid certificate. The row shows when the certificate runs out; it renews by itself. | Nothing. |
+| **Live** | DNS points here and the domain serves HTTPS with a valid certificate. **DNS and Certificate** in its ⋯ menu says until when; it renews by itself. | Nothing. |
 | **Waiting for certificate** | DNS points here; the certificate is requested on the first HTTPS visit. | Open the domain once. |
 | **Points to Railway** (or another host) | DNS still points at another platform, which keeps serving it. Normal right after an import. | Switch the record when you are ready (below). |
 | **Points elsewhere** | DNS points at an address that is not this installation. | Check the record. |
@@ -71,13 +73,13 @@ When the domain's DNS is on Cloudflare, Servera can create the record itself
    arrive here yet, and the domains the token can edit that no service uses.
 2. **Per domain:** its Set Up panel says the domain is on Cloudflare. **Set Up with Cloudflare** shows
    the change record by record (what is there now, with its proxy state, and what it becomes);
-   **Apply Change** makes it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
+   **Apply** makes it. Records of other types on the same name (TXT, MX, CAA…) are left alone.
    New records are DNS only, so the certificate can be issued.
-3. **Move Back** removes what Servera created and restores the records it replaced, exactly. It
-   refuses if the records were edited in Cloudflare since, and says what changed.
-4. **Turn On Proxy** becomes available once the domain is Live. Set the zone's SSL/TLS mode to
-   **Full (strict)** in Cloudflare first; Servera then checks the domain through the proxy, and shows
-   it as Live while Cloudflare reaches this server.
+3. **Move Back…** in the domain's ⋯ menu removes what Servera created and restores the records it
+   replaced, exactly. It refuses if the records were edited in Cloudflare since, and says what changed.
+4. **Turn On Cloudflare Proxy…**, in the same menu, becomes available once the domain is Live. Set
+   the zone's SSL/TLS mode to **Full (strict)** in Cloudflare first; Servera then checks the domain
+   through the proxy, and shows it as Live while Cloudflare reaches this server.
 
 **From the CLI and AI agents.** `servera domain shop.example.com` and the MCP tool
 `generate-domain` set the records up in Cloudflare at once when the name has no address records
@@ -127,9 +129,9 @@ See [ADR 0061](../adr/0061-wildcard-domains.md).
 ## Only the team
 
 A pull request's preview, a staging site or an internal tool does not have to be open to the
-internet. The lock beside a domain makes it **Team only**: a visitor signs in to Servera first, and
-only people who can see the project (any role) get through. It applies at once, with no deploy, and
-the lock again opens it to everyone.
+internet. **Only This Project's Team** in a domain's ⋯ menu makes it **Team only**: a visitor signs
+in to Servera first, and only people who can see the project (any role) get through. It applies at
+once, with no deploy, and **Open to Everyone** takes it off.
 
 - A visitor who is not signed in is sent to Servera's sign-in page, then back to the page they asked
   for. Signing in lasts seven days on that domain; someone removed from the workspace is shut out
@@ -162,9 +164,10 @@ break for a few minutes.
 
 ## Rate limits
 
-The gauge beside a domain sets how many requests one visitor may make per second, minute or hour.
-Beyond it, the edge answers `429 Too Many Requests` before the request reaches the service (or the
-sign-in of a Team only domain). It applies at once, with no deploy; **Remove Limit** takes it off.
+**Rate Limit…** in a domain's ⋯ menu sets how many requests one visitor may make per second, minute
+or hour. Beyond it, the edge answers `429 Too Many Requests` before the request reaches the service
+(or the sign-in of a Team only domain). It applies at once, with no deploy; **Remove Limit** takes
+it off.
 
 - A visitor is an address. Behind Cloudflare's proxy (orange cloud), it is the visitor's own
   address, which Cloudflare passes on, not Cloudflare's; Servera believes that only from Cloudflare's

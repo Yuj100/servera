@@ -1,9 +1,9 @@
 # Cron jobs
 
-A service with a **cron schedule** (Settings → Deploy → Cron schedule) does not stay up: it runs its
-start command (or its image's own command) on the schedule, in UTC, and exits. A run that comes due
-while the last one still runs is skipped, never started over it. **Run Now** on its Overview runs it
-at once.
+A service with a **cron schedule** (Settings → Deploy → Advanced → **Cron schedule**) does not stay
+up: it runs its start command (or its image's own command) on the schedule, in UTC, and exits. A run
+that comes due while the last one still runs is skipped, never started over it. **Run Now** on its
+Overview runs it at once.
 
 **+ → Cron Job** makes one: a new function, a repository or an image, and when it runs. Say it in
 words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in cron's own five fields.

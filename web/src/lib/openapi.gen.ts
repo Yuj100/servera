@@ -4772,7 +4772,7 @@ export interface components {
             enabled?: boolean;
             /** @description A metric from the list monitors response. */
             metric: string;
-            /** @description Defaults to a name using the metric, comparison and threshold. */
+            /** @description Defaults to what it watches for, such as CPU above 80%. */
             name?: string;
             threshold: number;
         };
@@ -5955,6 +5955,8 @@ export interface components {
             path?: string;
         };
         ListMonitorsResponse: {
+            /** @description Whether anyone is told when one triggers: a webhook of the project, a notification channel or a phone. */
+            heard: boolean;
             metrics: {
                 [key: string]: string;
             };
@@ -7829,6 +7831,7 @@ export interface components {
         UpdateServiceRequest: {
             canvasX?: number;
             canvasY?: number;
+            /** @description A logo's or a template's icon. Empty goes back to the logo of what the service runs. */
             icon?: string;
             name?: string;
         };

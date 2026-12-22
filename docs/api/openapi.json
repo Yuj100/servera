@@ -16638,7 +16638,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Defaults to a name using the metric, comparison and threshold.",
+            "description": "Defaults to what it watches for, such as CPU above 80%.",
             "type": "string"
           },
           "threshold": {
@@ -20846,6 +20846,10 @@
       },
       "ListMonitorsResponse": {
         "properties": {
+          "heard": {
+            "description": "Whether anyone is told when one triggers: a webhook of the project, a notification channel or a phone.",
+            "type": "boolean"
+          },
           "metrics": {
             "additionalProperties": {
               "type": "string"
@@ -20861,7 +20865,8 @@
         },
         "required": [
           "monitors",
-          "metrics"
+          "metrics",
+          "heard"
         ],
         "type": "object"
       },
@@ -27416,6 +27421,7 @@
             "type": "number"
           },
           "icon": {
+            "description": "A logo's or a template's icon. Empty goes back to the logo of what the service runs.",
             "type": "string"
           },
           "name": {

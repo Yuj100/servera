@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { pluralize } from '@/lib/format'
 import { keys, meQuery } from '@/lib/queries'
 import type { DomainsState } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { AddressRow } from './AddressRow'
 import { CloudflareRow } from './CloudflareSection'
 import { AddressDialog } from './domains/AddressDialog'
@@ -37,9 +38,10 @@ export function DomainsSection() {
     refetchInterval: (q) => (q.state.data?.move ? 5000 : q.state.data?.previous ? 15_000 : false),
   })
   const isPrivate = useQuery(meQuery).data?.door === 'none'
+  const failure = useFailure(st)
 
-  if (st.isPending) return <SkeletonRows rows={3} />
-  if (st.isError) return <PageError error={st.error} onRetry={() => void st.refetch()} />
+  if (failure) return <PageError error={failure} onRetry={() => void st.refetch()} />
+  if (!st.data) return <SkeletonRows rows={3} />
   const d = st.data
 
   return (

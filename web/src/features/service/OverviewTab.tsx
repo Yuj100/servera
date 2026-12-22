@@ -40,8 +40,8 @@ import type { ServiceContext } from './ServicePage'
  */
 export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLogs: () => void }) {
   const { service, config, state } = ctx.node
-  // What is only worth doing is in the one list, not among what this service needs.
-  const attention = ctx.node.attention?.filter((a) => !a.idea)
+  // What is only worth doing is in the one list; but without a source this row is the only way on.
+  const attention = ctx.node.attention?.filter((a) => !a.idea || a.kind === 'source')
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
   const admin = useIsProjectAdmin(ctx.projectId)
@@ -54,7 +54,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         {(attention?.length ?? 0) > 0 && (
           <Group>
             {attention!.map((a) => {
-              const needs = { lead: <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
+              const needs = { lead: !a.idea && <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
               // What it misses comes back from here; everything else is mended where it is set.
               return a.deleted && admin ? (
                 <Row key={a.kind + a.title} {...needs}>

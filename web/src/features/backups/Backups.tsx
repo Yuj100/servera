@@ -17,10 +17,10 @@ import type { Backup } from '@/lib/types'
 import { BackupDialog, ImportDialog, TestsDialog } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
-import { List, rowsAtFirst } from './List'
+import { List } from './List'
 import { MomentDialog, type Ask } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
-import { firstStep, headline, isOwn, reach, troubleTime, whyNot } from './words'
+import { firstStep, headline, isOwn, reach, troubleTime, whyNot, rowsAtFirst } from './words'
 
 const DAILY = SCHEDULE_PRESETS[0].cron
 

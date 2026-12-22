@@ -11,16 +11,9 @@ import { keys } from '@/lib/queries'
 import type { Backup, RecoveryInfo } from '@/lib/types'
 import { reasonOf } from './reasons'
 import type { Subject } from './useProtection'
-import { inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './words'
+import { FIRST, inSentence, isOwn, isRunning, moment, startOf, triggerWord } from './words'
 
-const FIRST = 5
 const MORE = 20
-
-/** How many rows it opens with. */
-export const rowsAtFirst = (list: readonly Backup[]): number => {
-  const n = list.filter(isOwn).length
-  return n > FIRST ? FIRST + 1 : n
-}
 
 /** The backups, newest first: when, and how big. One that is not simply there says why. */
 export function List({

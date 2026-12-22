@@ -338,3 +338,12 @@ export function imported(r: ImportDBResult, engine: DatabaseEngine = 'postgres')
     doubt: [...doubts, ...(r.warnings ?? [])].join(' ') || undefined,
   }
 }
+
+/** How many backups the list opens with. */
+export const FIRST = 5
+
+/** How many rows that is, one more than it shows when there are others. */
+export const rowsAtFirst = (list: readonly Backup[]): number => {
+  const n = list.filter(isOwn).length
+  return n > FIRST ? FIRST + 1 : n
+}

@@ -201,7 +201,8 @@ export function useRevokeToken() {
   })
 }
 export const projectQuery = (id: UUID) => queryOptions({ queryKey: keys.project(id), queryFn: () => api.project(id) })
-export const useProject = (id: UUID) => useQuery(projectQuery(id))
+/** Without an id there is no project to ask for: a page that can stand outside of one passes ''. */
+export const useProject = (id: UUID) => useQuery({ ...projectQuery(id), enabled: !!id })
 
 /** The environment a project opens with: production, or else its first. */
 export const openingEnvironment = <E extends { slug: string }>(environments: E[]): E | undefined =>

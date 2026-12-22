@@ -127,7 +127,7 @@ field() { api GET "/deployments/$1" | python3 -c "import sys,json,datetime; d=js
 logs() { api GET "/deployments/$1/logs?format=json" | json '"\n".join(l["line"] for l in d["lines"])'; }
 ends() { # deployment status: waits for its end
   local st=""
-  for _ in $(seq 1 360); do
+  for _ in $(seq 1 1800); do # an app's image is a gigabyte, on whatever line this runs
     st=$(field "$1" 'd["status"]' 2>/dev/null || true) # Servera itself may be restarting
     case $st in
       "$2") return 0 ;;

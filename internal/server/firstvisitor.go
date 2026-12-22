@@ -335,7 +335,7 @@ var errVisitCutOff = errors.New("the server's agent went away")
 // askVisit has the agent open the pages. wanted is false when the deployment came to another end
 // meanwhile.
 func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan) (res protocol.CheckPagesResult, wanted bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, visitLimit)
+	limited, cancel := context.WithTimeout(ctx, visitLimit)
 	defer cancel()
 	type outcome struct {
 		protocol.Result
@@ -343,7 +343,7 @@ func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		r, err := d.srv.hub.Request(ctx, plan.server, protocol.RequestCheckPages, plan.request, nil)
+		r, err := d.srv.hub.Request(limited, plan.server, protocol.RequestCheckPages, plan.request, nil)
 		done <- outcome{r, err}
 	}()
 	look := time.NewTicker(500 * time.Millisecond)
@@ -352,11 +352,11 @@ func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan
 		select {
 		case o := <-done:
 			switch {
-			case errors.Is(o.err, ErrNodeOffline), o.err == nil && !o.OK && !d.srv.hub.Online(plan.server),
-				o.err == nil && (o.Error == protocol.AgentGone || o.Error == protocol.AgentRestarted):
-				return res, true, errVisitCutOff
-			case o.err != nil:
+			case errors.Is(o.err, context.DeadlineExceeded) && d.srv.hub.speaks(ctx, plan.server):
 				return res, true, o.err
+			case o.err != nil, !o.OK && !d.srv.hub.Online(plan.server), // it could not be sent, or nobody is there any more
+				o.Error == protocol.AgentGone, o.Error == protocol.AgentRestarted:
+				return res, true, errVisitCutOff
 			case !o.OK:
 				return res, true, errors.New(o.Error)
 			}
@@ -655,13 +655,45 @@ func (s *Server) planVisit(ctx context.Context, dep Deployment) (plan *visitPlan
 	return plan, "", err
 }
 
-// healthyContainers is one healthy container of a deployment on each connected server that has one.
+// presentLocked reports whether a server is there now: connected, and not silent, as one that lost its
+// power is before its connection is dropped. h.mu must be held.
+func (h *Hub) presentLocked(node uuid.UUID) bool {
+	if h.agents[node] == nil {
+		return false
+	}
+	_, heard := h.lastHeard[node]
+	return !heard || h.routableLocked(node) // connected, its first report on its way
+}
+
+// speaks waits for a server's next word: one that is there reports every 5 seconds. False when it is
+// gone, or was gone and is back.
+func (h *Hub) speaks(ctx context.Context, node uuid.UUID) bool {
+	asked := time.Now()
+	h.mu.RLock()
+	conn := h.agents[node]
+	h.mu.RUnlock()
+	for {
+		h.mu.RLock()
+		there, heard := h.presentLocked(node) && h.agents[node] == conn, h.lastHeard[node].After(asked)
+		h.mu.RUnlock()
+		if !there || heard {
+			return there
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// healthyContainers is one healthy container of a deployment on each server that is there and has one.
 func (h *Hub) healthyContainers(deployment uuid.UUID) map[uuid.UUID]protocol.WorkloadStatus {
 	out := map[uuid.UUID]protocol.WorkloadStatus{}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for node, st := range h.status {
-		if h.agents[node] == nil {
+		if !h.presentLocked(node) {
 			continue
 		}
 		for _, w := range st.Workloads {
@@ -700,7 +732,7 @@ func (h *Hub) unsettled(d Deployment) bool {
 			}
 			continue
 		}
-		if _, reported := h.status[node]; !reported || starting && time.Since(agent.connected) < moment {
+		if _, reported := h.status[node]; !reported || !h.presentLocked(node) || starting && time.Since(agent.connected) < moment {
 			return true
 		}
 	}

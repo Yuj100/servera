@@ -98,6 +98,7 @@ type visitAgent struct {
 	asked atomic.Int32
 	last  atomic.Pointer[protocol.CheckPagesRequest]
 	busy  atomic.Bool // with something else: it does not say that it did what it was told
+	mute  atomic.Bool // its server lost its power: the connection stays, and nothing comes
 	told  atomic.Pointer[protocol.DesiredState]
 	did   func(revision int64)
 }
@@ -129,6 +130,13 @@ func (f *visitFixture) agent(t *testing.T, boot string, features []string, pages
 		up = append(up, protocol.WorkloadStatus{Name: workloadName("web", d.ID, 0), DeploymentID: d.ID.String(), State: protocol.StateHealthy, IP: "10.9.0.2"})
 	}
 	send(protocol.TypeNodeStatus, "", protocol.NodeStatus{Workloads: up})
+	go func() { // it is heard every few seconds, without another report: a test may have changed the first
+		for t := time.NewTicker(2 * time.Second); ctx.Err() == nil && !a.mute.Load(); <-t.C {
+			if a.conn.Send(ctx, protocol.TypeLogs, "", []protocol.ShippedLog{}) != nil {
+				return
+			}
+		}
+	}()
 	a.did = func(revision int64) {
 		f.s.hub.mu.Lock() // in what it reported last, which a test may have changed
 		defer f.s.hub.mu.Unlock()
@@ -209,7 +217,7 @@ func (f *visitFixture) opened(path string, n int) protocol.PageCount {
 // watch runs the deployer's last step for the new version and returns both versions afterwards.
 func (f *visitFixture) watch(t *testing.T) (was, is Deployment) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	f.s.deployer.watch(ctx, f.new)
 	if ctx.Err() != nil {
@@ -559,6 +567,45 @@ func TestFirstVisitAgentRestarts(t *testing.T) {
 	<-done
 	if was.Status != StatusActive || is.Status != StatusFailed || is.StatusDetail != "Not switched: / answers nothing on the new version. Visitors still have the version before." {
 		t.Errorf("before %s, new %s: %s", was.Status, is.Status, is.StatusDetail)
+	}
+}
+
+// A server that loses its power closes no connection. That is not a visit that took too long: it is made
+// again when the server is back. One that is there and does not answer is not asked twice.
+func TestFirstVisitWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
+	for name, mute := range map[string]bool{"its server is silent": true, "it takes too long": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVisitFixture(t)
+			asked, back := make(chan struct{}), make(chan struct{})
+			a := f.agent(t, "1", withPageCheck, nil, func(protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+				close(asked)
+				return protocol.CheckPagesResult{}, errNoAnswer
+			})
+			go func() {
+				defer close(back)
+				<-asked
+				if !mute {
+					return
+				}
+				const late = 20 * time.Second // when the visit's time is up, the hub still counts it as connected
+				time.Sleep(late)
+				a.mute.Store(true)
+				time.Sleep(visitLimit - late + time.Second)
+				f.agent(t, "2", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
+					out, _ := same(req)
+					out.Pages[0].After, out.Pages[0].Broken = 500, true
+					return out, nil
+				})
+			}()
+			was, is := f.watch(t)
+			<-back
+			if mute && (was.Status != StatusActive || is.Status != StatusFailed || is.Check.Result != checkHeld) ||
+				!mute && (is.Status != StatusActive || is.Check.Why != "It took longer than 30 seconds.") {
+				t.Errorf("before %s, new %s, check %+v\n%s", was.Status, is.Status, is.Check, f.log(t))
+			}
+		})
 	}
 }
 

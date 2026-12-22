@@ -565,7 +565,7 @@ func NormalizeRepoURL(repo string) (string, error) {
 			return "", fmt.Errorf("source.repo %q is not a valid URL", repo)
 		}
 		if u.User != nil {
-			return "", fmt.Errorf("source.repo must not contain credentials: connect its Git server in Settings → Git instead")
+			return "", fmt.Errorf("source.repo must not contain credentials: connect its Git server in Settings → Sources instead")
 		}
 		if u.Scheme == "http" && !PrivateGitHost(u.Hostname()) {
 			return "", fmt.Errorf("source.repo %q: plain http:// is only for a Git server on a private network; use https://", repo)

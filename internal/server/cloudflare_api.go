@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ---- Settings → Cloudflare ----------------------------------------------------------------------
+// ---- Settings → Domains -------------------------------------------------------------------------
 
 type cloudflareStatus struct {
 	Connected bool     `json:"connected"`
@@ -181,7 +181,7 @@ type cfDomainCtx struct {
 	targets []cfRecord
 }
 
-var errNoCloudflare = errors.New("Cloudflare is not connected: add an API token in Settings → Cloudflare")
+var errNoCloudflare = errors.New("Cloudflare is not connected: add an API token in Settings → Domains")
 
 func badRequest(msg string) error { return validationError{errors.New(msg)} }
 

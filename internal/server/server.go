@@ -52,7 +52,7 @@ type Config struct {
 	// written to DataDir/setup-token while no user exists.
 	SetupToken string
 	// GitHubToken is a static fallback token for private repositories; the GitHub App
-	// (Settings → Git) is preferred.
+	// (Settings → Sources) is preferred.
 	GitHubToken string
 	// GitHubAPIURL replaces GitHub's API address (tests point it at a fake).
 	GitHubAPIURL string

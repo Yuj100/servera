@@ -635,7 +635,7 @@ func (s *Server) githubManifestCallback(w http.ResponseWriter, r *http.Request) 
 }
 
 // githubSetup is where GitHub sends the browser after the app was installed or changed. A change
-// made later on GitHub (repository access) carries no state and lands on Settings → Git.
+// made later on GitHub (repository access) carries no state and lands on Settings → Sources.
 func (s *Server) githubSetup(w http.ResponseWriter, r *http.Request) {
 	insts, _ := s.github.installations(r.Context(), true)
 	flow, ok := s.github.takeFlow(r.URL.Query().Get("state"))

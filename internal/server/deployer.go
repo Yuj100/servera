@@ -479,7 +479,7 @@ func (d *deployer) process(parent context.Context, dep Deployment) {
 		// Plain HTTP reaches the installation's own network: only through a Git server an
 		// administrator connected and gave this workspace, never to an address a member typed.
 		if strings.HasPrefix(repoURL, "http://") && cred.conn == nil {
-			d.fail(dep, fmt.Errorf("cannot build %s: a plain http:// repository builds only from a Git server connected in Settings → Git and given to this workspace", repoURL))
+			d.fail(dep, fmt.Errorf("cannot build %s: a plain http:// repository builds only from a Git server connected in Settings → Sources and given to this workspace", repoURL))
 			return
 		}
 		req := protocol.BuildRequest{

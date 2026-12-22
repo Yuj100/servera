@@ -276,7 +276,8 @@ picture as one. Binary values say what they are ("PNG image · 14 KB") instead o
 A text is changed with **Edit**. What a hash, list, set or sorted set holds is changed like a table's
 rows: press a value twice, or **Add Field**, **Add Item** or **Add Member**; the changes wait in blue,
 and **Apply** writes each key's at once or not at all. A list that somebody else changed meanwhile is
-left as it is. **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key** creates a text.
+left as it is. **Set Expiry…** and **Delete…** are in the key's menu, and **Add Key**
+creates a key of any of these types with its first part.
 
 ### Query
 
@@ -290,7 +291,7 @@ is said at its place in the text. A statement PostgreSQL runs only outside a tra
 DATABASE`, `VACUUM`, `CREATE INDEX CONCURRENTLY`) runs on its own when it is the only one. MySQL's
 `DELIMITER` is the client's command and does not run here.
 
-Queries are **read-only** unless **Allow Writes** is on: PostgreSQL refuses a change in a read-only
+Queries are **read-only** unless **Allow writes** is on: PostgreSQL refuses a change in a read-only
 transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, `SHOW`, `EXPLAIN`,
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a

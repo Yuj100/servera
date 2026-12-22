@@ -1,8 +1,9 @@
 # Health
 
 **Health** in a project shows how the services of the selected environment do over time: requests,
-response time, CPU and memory, a line per service, always live. Without a domain nobody requests
-anything, so such an environment has CPU and memory only. The range, 1 hour to 7 days, is for the
+response time, CPU and memory, a line per service, always live. A chart that nothing was
+measured for is left out: without a domain nobody requests anything, so such an environment has CPU
+and memory only. The range, 1 hour to 7 days, is for the
 whole page and stands in its address, so a link opens on the same one.
 
 - **Point at a chart**, or go through it with ← and →, for every value of that moment, highest
@@ -20,11 +21,11 @@ grey until their service is chosen.
 
 ## Other charts
 
-**Edit** in the page's ⋯ puts other things there, for everyone in the workspace who opens the
+**Edit** at the end of the page's bar puts other things there, for everyone in the workspace who opens the
 environment. **Add** has them all; drag one to where it belongs. The ⋯ of each has **Edit…** (its
 name, what it shows and for which services), **Full Width**, **Move Up**, **Move Down** and
-**Remove**. Every step is saved as it is made. **Default Charts** in the page's ⋯ puts the first four
-back.
+**Remove**. Every step is saved as it is made. **Default Charts**, there while editing,
+puts the first four back.
 
 | | What it shows | Source |
 |---|---|---|
@@ -42,9 +43,8 @@ back.
 What is counted (requests, data sent and received) is counted over each step of its chart, which
 says so beside its name: per minute for the last hour, per hour for 7 days.
 
-Requests are counted by the servers' proxies in memory: 24 hours of them, and none from before a
-server's agent restarted. A server that cannot be asked is named above the charts, since its
-requests are missing from them.
+Requests are counted by the servers' proxies, for 24 hours. A server that cannot be asked is named
+above the charts, since its requests are missing from them.
 
 ## API
 

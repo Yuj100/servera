@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/net/publicsuffix"
+
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // Domain checks: where a domain's DNS points and whether a certificate answers for it, so the
@@ -121,7 +123,9 @@ var knownHosts = []struct{ suffix, name string }{
 
 // domainChecker holds what a check needs; the Server builds one per run.
 type domainChecker struct {
-	lookup     resolver
+	lookup resolver
+	// near is the server's own resolver, which knows the names of the network it stands in.
+	near       resolver
 	baseDomain string
 	// ours are the installation's public addresses (servers' public endpoints and any set in
 	// SERVERA_PUBLIC_IPS).
@@ -135,7 +139,10 @@ type domainChecker struct {
 	// Cloudflare's addresses mean "here, through the proxy", not "somewhere unknown".
 	ownProxy func(host string) bool
 	local    func(host string) bool
-	now      func() time.Time
+	// ownCA: certificates are the edge's own, for a private network. Without it and without public
+	// certificates, something in front of the edge ends TLS, and its address may be any.
+	ownCA bool
+	now   func() time.Time
 }
 
 // dnsHost names the known DNS provider serving the zone the host is in: the nameservers of the
@@ -164,12 +171,12 @@ func (c domainChecker) check(ctx context.Context, host string) DomainDNS {
 	}
 	now := c.now()
 	res := DomainDNS{State: DNSUnchecked, Found: []string{}, CheckedAt: &now}
-	if c.local(host) {
-		res.State, res.Detail = DNSLocal, "Served on this network without a public certificate."
-		return res
-	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
+	if c.local(host) {
+		res.State, res.Detail = c.checkLocal(ctx, host)
+		return res
+	}
 	res.DNSHost = c.dnsHost(ctx, host)
 
 	cname, _ := c.lookup.LookupCNAME(ctx, host)
@@ -253,6 +260,46 @@ func (c domainChecker) check(ctx context.Context, host string) DomainDNS {
 	return res
 }
 
+// checkLocal is the check of a domain served without a public certificate. A name no DNS server is asked
+// for (app.localhost, nas.local, shop.lan) is not looked up: a computer on this network finds it in its
+// own way.
+func (c domainChecker) checkLocal(ctx context.Context, host string) (state, detail string) {
+	const served = "Served on this network without a public certificate."
+	if suffix, icann := publicsuffix.PublicSuffix(host); !icann && !strings.Contains(suffix, ".") {
+		return DNSLocal, served
+	}
+	gone, failed := false, error(nil)
+	for _, r := range []resolver{c.near, c.lookup} {
+		addrs, err := r.LookupIPAddr(ctx, host)
+		var dnsErr *net.DNSError
+		switch {
+		case err == nil && len(addrs) > 0:
+			if c.ownCA && !slices.ContainsFunc(addrs, c.reachesHere) {
+				return DNSElsewhere, "Points at addresses that are not this server's."
+			}
+			return DNSLocal, served
+		case err == nil, errors.As(err, &dnsErr) && dnsErr.IsNotFound:
+			gone = true
+		default:
+			failed = err
+		}
+	}
+	if !gone {
+		return DNSError, "The DNS lookup failed: " + failed.Error()
+	}
+	return DNSMissing, "There is no DNS record for this name yet."
+}
+
+// carrierNAT is 100.64.0.0/10, which private networks such as Tailscale's use too.
+var carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
+
+// reachesHere says whether an address can be this installation's when only its own network opens it.
+func (c domainChecker) reachesHere(a net.IPAddr) bool {
+	ip, ok := netip.AddrFromSlice(a.IP)
+	ip = ip.Unmap()
+	return ok && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || carrierNAT.Contains(ip) || slices.Contains(c.ours, ip))
+}
+
 func shortErr(err error) string {
 	s := err.Error()
 	if i := strings.LastIndex(s, ": "); i >= 0 && len(s)-i < 80 {
@@ -262,11 +309,12 @@ func shortErr(err error) string {
 }
 
 // httpsThroughProxy requests the domain over HTTPS without following redirects. Cloudflare answers
-// 520-530 when it cannot reach or verify the origin; anything else came from this server.
+// 520-530 when it cannot reach or verify the origin; anything else came from this server. The app is
+// not asked: the edge answers this path itself.
 func httpsThroughProxy(ctx context.Context, host string) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+protocol.DomainCheckPath, nil)
 	if err != nil {
 		return err
 	}
@@ -360,13 +408,20 @@ func (s *Server) publicAddrs(ctx context.Context) []netip.Addr {
 func (s *Server) newDomainChecker(ctx context.Context) domainChecker {
 	return domainChecker{
 		lookup:     publicResolver(s.cfg.DNSResolvers),
+		near:       net.DefaultResolver,
 		baseDomain: s.baseDomain(),
 		ours:       s.publicAddrs(ctx),
 		probe:      tlsProbe,
 		through:    httpsThroughProxy,
 		local:      func(host string) bool { return s.tlsMode(host) != "acme" },
+		ownCA:      s.cfg.TLSMode == "internal" && !s.cfg.DisableTLS,
 		now:        time.Now,
 	}
+}
+
+// ownProxy says that Servera itself put the domain behind Cloudflare's proxy.
+func (d Domain) ownProxy() bool {
+	return d.Cloudflare != nil && slices.ContainsFunc(d.Cloudflare.Created, func(r cfRecord) bool { return r.Proxied })
 }
 
 // checkDomain runs one check and stores it.
@@ -378,8 +433,7 @@ func (s *Server) checkDomain(ctx context.Context, d Domain) (Domain, error) {
 		d.DNS = s.checkTunnelDomain(ctx, d.Hostname, httpsThroughProxy)
 	} else {
 		c := s.newDomainChecker(ctx)
-		own := d.Cloudflare != nil && slices.ContainsFunc(d.Cloudflare.Created, func(r cfRecord) bool { return r.Proxied })
-		c.ownProxy = func(string) bool { return own }
+		c.ownProxy = func(string) bool { return d.ownProxy() }
 		d.DNS = c.check(ctx, d.Hostname)
 	}
 	if err := s.store.SaveDomainCheck(ctx, d.ID, d.DNS); err != nil {

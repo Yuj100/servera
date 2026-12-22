@@ -49,7 +49,9 @@ describe('a schedule in words', () => {
     const clock = `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`
     expect(scheduleWords('17 3 * * *', at('2026-12-22T00:00:00Z'))).toBe(`Every day at ${clock}`)
     expect(scheduleWords('17 */6 * * *')).toBe('Every 6 hours')
-    expect(scheduleWords('0 3 * * 1')).toBe('On 0 3 * * 1')
+    expect(scheduleWords('0 3 * * 1')).toBe('Mondays at 03:00 UTC')
+    expect(scheduleWords('@daily')).toBe('Daily at 00:00 UTC')
+    expect(scheduleWords('30 1,13 * * 1-5')).toBe('30 1,13 * * 1-5 UTC')
     expect(scheduleWords(undefined)).toBe('Off')
   })
 })

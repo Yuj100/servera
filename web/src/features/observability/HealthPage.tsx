@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Pencil, Plus, RotateCcw } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { projectHealthRoute } from '@/app/router'
@@ -10,16 +10,17 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { RANGES } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
-import { openingEnvironment, useCanvas, useProject } from '@/lib/queries'
+import { environmentAt, useCanvas, useProject } from '@/lib/queries'
 import type { CanvasService, DashboardBlock, Project, SeriesResult, UUID } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
+import { useLate } from '@/lib/useLate'
 import { useWorkspace } from '@/lib/workspace'
-import { More } from '../logs/Toolbar'
 import { ActivityFeed } from '../project/ActivityFeed'
+import { useInstead } from '../project/useInstead'
 import { Board } from './Board'
 import { HEIGHT } from './blocks'
 import { COLORS, slotsOf } from './chart'
@@ -38,12 +39,12 @@ export function HealthPage() {
   const navigate = useNavigate({ from: projectHealthRoute.fullPath })
   const project = useProject(projectId)
   const environments = project.data?.environments ?? []
-  const env = environments.find((e) => e.id === search.env) ?? openingEnvironment(environments)
+  const env = environmentAt(environments, search.env)
   const canvas = useCanvas(projectId, env?.id)
-  const failed = project.isError ? project : canvas.isError && !canvas.data ? canvas : undefined
-  if (failed) {
-    return <PageError className="h-full" title={failed === project ? 'This project could not open' : undefined} message={errorMessage(failed.error)} onRetry={() => void failed.refetch()} />
-  }
+  const instead = useInstead(projectId, search.env)
+  const failed = useFailure(canvas)
+  if (instead) return instead
+  if (failed) return <PageError className="h-full" error={failed} onRetry={() => canvas.refetch()} />
   if (!env || !project.data) return null
   const hours = RANGES.find((r) => `${r.hours}h` === search.from)?.hours ?? RANGES[0].hours
   return (
@@ -58,8 +59,10 @@ export function HealthPage() {
   )
 }
 
-/** How long the page waits for all of it to come at once before it shows what it has. */
+/** How long the page waits for its charts before it shows those it has, in ms. */
 const PATIENCE = 600
+/** How long it waits for what went wrong: that stands above the charts, and would push them down. */
+const LONGER = 4000
 
 function Health({ project, envId, services, hours, onHours }: { project: Project; envId: UUID; services: CanvasService[] | undefined; hours: number; onHours: (h: number) => void }) {
   const projectId = project.id
@@ -69,10 +72,10 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const [editing, setEditing] = useState(false)
   const [fresh, setFresh] = useFresh()
   const bar = useRef<HTMLDivElement>(null)
-  /** Ends the editing, and gives the focus back to the menu it began in. */
+  /** Ends the editing, and gives the focus back to the button it began with. */
   const stop = useCallback((byKey: boolean) => {
     flushSync(() => setEditing(false))
-    bar.current?.querySelector<HTMLElement>('[aria-haspopup=menu]')?.focus({ preventScroll: true, focusVisible: byKey })
+    bar.current?.querySelector<HTMLElement>('[data-edit]')?.focus({ preventScroll: true, focusVisible: byKey })
   }, [])
   const { workspaces } = useWorkspace()
   const role = workspaces.find((w) => w.id === project.workspaceId)?.role
@@ -103,11 +106,12 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const trouble = useFailures(view, domains, !!services)
 
   const known = !!services && !!blocks
-  const late = useAfter(PATIENCE, known)
+  const late = useLate(known, PATIENCE)
   const [ready, setReady] = useState(false)
-  if (!ready && known && (late || (lines.settled && trouble.settled))) setReady(true)
+  const later = useLate(known, LONGER)
+  if (!ready && known && (later || (trouble.settled && (late || lines.settled)))) setReady(true)
 
-  if (dashboard.error) return <PageError className="h-full" onRetry={dashboard.retry} />
+  if (dashboard.error) return <PageError className="h-full" title="The charts could not be read" error={dashboard.error} onRetry={dashboard.retry} />
   if (services?.length === 0) {
     return (
       <EmptyState
@@ -118,7 +122,9 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
     )
   }
 
-  const wrong = trouble.failures.length + trouble.silent.length > 0
+  const wrong = trouble.unread || trouble.failures.length + trouble.silent.length > 0
+  // The charts it chose itself stand only where they have something to draw; those a person put there stay.
+  const drawn = editing || dashboard.arranged ? blocks : blocks?.filter((b) => !lines.empty.includes(b.id))
   const names = ready && services && services.length > 1 && (
     <Legend services={services.filter((s) => lines.ids.includes(s.service.id)).map((s) => s.service)} chosen={chosen} onChoose={setChosen} slotOf={view.slotOf} clock={clock} />
   )
@@ -126,7 +132,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
     <ClockContext value={clock}>
       <Page width="wide">
         {editing && blocks ? (
-          <EditBar full={blocks.length >= 50} onAdd={(kind) => setFresh(dashboard.add(kind))} onDone={stop} />
+          <EditBar full={blocks.length >= 50} onAdd={(kind) => setFresh(dashboard.add(kind))} onReset={dashboard.arranged ? dashboard.reset : undefined} onDone={stop} />
         ) : (
           <div ref={bar} className="mb-5 flex min-h-9 items-start justify-between gap-x-6 gap-y-3 max-sm:flex-col-reverse">
             {/* The names stand right above the charts, so under what went wrong. */}
@@ -134,33 +140,28 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:justify-between">
               <Segmented label="Range" value={String(hours)} onChange={(h) => onHours(Number(h))} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
               {mayEdit && (
-                <More>
-                  <MenuItem icon={<Pencil />} disabled={!blocks} onSelect={() => setEditing(true)}>
-                    Edit
-                  </MenuItem>
-                  {dashboard.arranged && (
-                    <MenuItem icon={<RotateCcw />} onSelect={dashboard.reset}>
-                      Default Charts
-                    </MenuItem>
-                  )}
-                </More>
+                <Button data-edit disabled={!blocks} onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
               )}
             </div>
           </div>
         )}
-        {!ready || !blocks ? (
+        {!ready || !drawn ? (
           <Waiting />
         ) : (
           <>
             <div inert={editing} className={cn('transition-opacity duration-surface', editing && 'opacity-40')}>
-              <Trouble failures={trouble.failures} silent={trouble.silent} view={view}>
+              <Trouble trouble={trouble} view={view}>
                 {names && <div className="flex min-h-9 items-center pb-3">{names}</div>}
               </Trouble>
             </div>
             {lines.failed && !editing ? (
-              <PageError className="min-h-80" onRetry={lines.retry} />
+              <PageError className="min-h-80" title="The charts could not be read" error={lines.failed} onRetry={lines.retry} />
+            ) : drawn.length === 0 && !editing ? (
+              <p className="flex min-h-40 items-center justify-center text-body text-fg-muted">Nothing measured in this range</p>
             ) : (
-              <Board blocks={blocks} view={view} dashboard={dashboard} editing={editing} fresh={fresh} />
+              <Board blocks={drawn} view={view} dashboard={dashboard} editing={editing} fresh={fresh} />
             )}
             <div inert={editing} className={cn('mt-10 transition-opacity duration-surface', editing && 'opacity-40')}>
               <ActivityFeed projectId={projectId} envId={envId} names={view.names} />
@@ -173,26 +174,51 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
 }
 
 /** What stands above the blocks while they are arranged. */
-function EditBar({ full, onAdd, onDone }: { full: boolean; onAdd: (kind: DashboardBlock['kind']) => void; onDone: (byKey: boolean) => void }) {
+function EditBar({
+  full,
+  onAdd,
+  onReset,
+  onDone,
+}: {
+  full: boolean
+  onAdd: (kind: DashboardBlock['kind']) => void
+  /** Brings the first charts back; there is nothing to bring back while they stand. */
+  onReset?: () => void
+  onDone: (byKey: boolean) => void
+}) {
   const bar = useRef<HTMLDivElement>(null)
-  // What was focused, the menu this came from, is gone.
+  // What was focused, the button this came from, is gone.
   useEffect(() => bar.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) onDone(true)
+      if (e.key !== 'Escape' || isTypingTarget(e.target) || overlayOpen()) return
+      // Escape ends this first, and only then leaves the page.
+      e.stopImmediatePropagation()
+      onDone(true)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onDone])
   return (
-    <div ref={bar} role="toolbar" aria-label="Edit" tabIndex={-1} className="mb-5 flex min-h-9 items-center justify-end gap-2 outline-none">
+    <div ref={bar} role="toolbar" aria-label="Edit" tabIndex={-1} className="mb-5 flex min-h-9 flex-wrap items-center justify-end gap-2 outline-none">
+      {onReset && (
+        <Button
+          onClick={() => {
+            onReset()
+            // The button goes with what it did.
+            bar.current?.focus({ preventScroll: true })
+          }}
+        >
+          Default Charts
+        </Button>
+      )}
       <MenuRoot>
         <MenuTrigger asChild>
           <Button icon={<Plus className="size-4" />} disabled={full}>
             Add
           </Button>
         </MenuTrigger>
-        <MenuContent className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto">
+        <MenuContent>
           {KINDS.map((kind) => (
             <MenuItem key={kind} onSelect={() => onAdd(kind)}>
               {inMenu(nameOf({ kind }))}
@@ -223,15 +249,16 @@ function Waiting() {
   )
 }
 
-/** The services that have a line in one of the charts, whether all of these were read, and whether none could be. */
+/** The services that have a line in one of the charts, the charts without any, whether all of these were read, and whether none could be. */
 function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const qc = useQueryClient()
-  const charts = useMemo(() => blocks?.flatMap((b) => (isMetric(b.kind) ? [{ metric: b.kind, services: b.services?.length ? b.services : undefined }] : [])) ?? [], [blocks])
+  const charts = useMemo(() => blocks?.flatMap((b) => (isMetric(b.kind) ? [{ id: b.id, metric: b.kind, services: b.services?.length ? b.services : undefined }] : [])) ?? [], [blocks])
   const { hours, serviceOf } = view
   const combine = useCallback(
     (all: Array<UseQueryResult<SeriesResult>>) => ({
       settled: all.every((q) => !q.isPending),
-      failed: all.length > 0 && all.every((q) => q.isError && !q.data),
+      failed: all.length > 0 && all.every((q) => q.isError && !q.data) ? all[0].error : null,
+      empty: all.flatMap((q, i) => (q.data && !drawnOf(q.data, charts[i].metric, hours).series.length ? [charts[i].id] : [])),
       ids: [...new Set(all.flatMap((q, i) => (q.data ? drawnOf(q.data, charts[i].metric, hours).series.map((s) => serviceOf(s.id)) : [])))].sort(),
     }),
     [charts, hours, serviceOf],
@@ -239,18 +266,8 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const queries = charts.map((c) => seriesQuery(view, c.metric, c.services))
   const now = useQueries({ queries, combine })
   // While another range is read the ones of the last stay.
-  const [ids, setIds] = useState(now.ids)
-  if (now.settled && ids.join() !== now.ids.join()) setIds(now.ids)
-  return { ...now, ids: now.settled ? now.ids : ids, retry: () => queries.forEach((q) => void qc.refetchQueries({ queryKey: q.queryKey })) }
-}
-
-/** Whether something has been so for a while. */
-function useAfter(ms: number, on: boolean): boolean {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!on) return
-    const t = setTimeout(() => setDone(true), ms)
-    return () => clearTimeout(t)
-  }, [on, ms])
-  return done
+  const [last, setLast] = useState(now)
+  if (now.settled && (last.ids.join() !== now.ids.join() || last.empty.join() !== now.empty.join())) setLast(now)
+  const { ids, empty } = now.settled ? now : last
+  return { ...now, ids, empty, retry: () => queries.forEach((q) => void qc.refetchQueries({ queryKey: q.queryKey })) }
 }

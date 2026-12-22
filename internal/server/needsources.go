@@ -28,6 +28,11 @@ type needScope struct {
 	services map[uuid.UUID]Service
 	envs     map[uuid.UUID]needEnvironment
 	live     map[uuid.UUID]int // project: environments that are not a pull request's preview
+	// The servers that have a row because they do not answer, and by service and environment the one of
+	// them it is on: what follows from that is not a row of its own.
+	awayServers map[uuid.UUID]platformAlert
+	away        map[[2]uuid.UUID]uuid.UUID
+	unreached   map[uuid.UUID]map[uuid.UUID]bool // server: the services on it that visitors miss
 }
 
 type needEnvironment struct {
@@ -51,6 +56,18 @@ func (sc *needScope) where(env uuid.UUID) string {
 func (sc *needScope) counts(env uuid.UUID) bool {
 	e, ok := sc.envs[env]
 	return ok && !e.preview
+}
+
+func (sc *needScope) isAway(server uuid.UUID) bool {
+	_, ok := sc.awayServers[server]
+	return ok
+}
+
+// onAway reports whether a service is on a server that does not answer: its volume is there, or it runs
+// there, or it last did.
+func (sc *needScope) onAway(service, env uuid.UUID) bool {
+	_, ok := sc.away[[2]uuid.UUID{service, env}]
+	return ok
 }
 
 // service starts a row about a service: its kind, its place in the list and the screen it opens.
@@ -94,7 +111,45 @@ func (s *Server) needScope(ctx context.Context) (*needScope, error) {
 		}
 		return nil
 	})
-	return sc, err
+	if err != nil {
+		return nil, err
+	}
+	return sc, s.awayScope(ctx, sc)
+}
+
+// awayScope finds the servers that do not answer and the services on them.
+func (s *Server) awayScope(ctx context.Context, sc *needScope) error {
+	sc.awayServers, sc.away, sc.unreached = map[uuid.UUID]platformAlert{}, map[[2]uuid.UUID]uuid.UUID{}, map[uuid.UUID]map[uuid.UUID]bool{}
+	alerts, err := s.store.activeAlerts(ctx)
+	if err != nil {
+		return err
+	}
+	var ids []uuid.UUID
+	for _, a := range alerts {
+		key, ok := strings.CutSuffix(strings.TrimPrefix(a.Key, "node:"), ":offline")
+		if id, err := uuid.Parse(key); ok && err == nil {
+			sc.awayServers[id] = a
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, on_node.id FROM service_instances i
+		CROSS JOIN LATERAL (SELECT coalesce(
+			(SELECT node_id FROM volumes v WHERE v.service_id = i.service_id AND v.environment_id = i.environment_id AND v.deleted_at IS NULL AND v.node_id IS NOT NULL LIMIT 1),
+			(SELECT node_id FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.node_id IS NOT NULL
+				ORDER BY d.status = 'active' DESC, d.created_at DESC LIMIT 1)) AS id) on_node
+		WHERE on_node.id = ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	var service, env, node uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&service, &env, &node}, func() error {
+		sc.away[[2]uuid.UUID{service, env}] = node
+		return nil
+	})
+	return err
 }
 
 // lookForNeeds asks every source once.
@@ -138,9 +193,16 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		}
 		snap.services[n.ProjectID] = c
 		name := sc.services[n.ServiceID].Name
+		server, onAway := sc.away[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]
+		if onAway && n.State.Is != isStopped {
+			if sc.unreached[server] == nil {
+				sc.unreached[server] = map[uuid.UUID]bool{}
+			}
+			sc.unreached[server][n.ServiceID] = true
+		}
 		var row Need
 		switch {
-		case n.State.Is == isUnknown:
+		case n.State.Is == isUnknown, onAway && n.State.Is != isStopped:
 			k := place{n.ProjectID, n.EnvironmentID}
 			away[k] = append(away[k], name)
 			continue
@@ -148,9 +210,11 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			continue
 		case n.State.Is == isDown:
 			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
-			row.Detail = asSentence(firstSentence(n.Reason))
+			row.Detail = words.Plain(n.Reason)
+		case n.State.LastFailed && n.node != nil && sc.isAway(*n.node): // it went to a server that does not answer
+			continue
 		case n.State.LastFailed:
-			row = sc.service("deploy-failed", needWaiting, "The last deploy of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
+			row = sc.service("deploy-failed", needWaiting, "The last deployment of "+name+" failed", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = "The version before it is still online."
 		default:
 			continue
@@ -161,12 +225,12 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		snap.rows = append(snap.rows, row)
 	}
 	for k, names := range away {
-		title := names[0] + " cannot be reached"
+		title, detail := names[0]+" cannot be reached", "The server it runs on does not answer."
 		if len(names) > 1 {
-			title = words.Plural(len(names), "service", "services") + " cannot be reached"
+			title, detail = words.Plural(len(names), "service", "services")+" cannot be reached", "The server they run on does not answer."
 		}
 		p, e := k.project, k.env
-		snap.rows = append(snap.rows, Need{ID: "unreachable:" + e.String(), Rank: needBroken, Title: title, Detail: "The server they run on does not answer.",
+		snap.rows = append(snap.rows, Need{ID: "unreachable:" + e.String(), Rank: needBroken, Title: title, Detail: detail,
 			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
 	}
 	return nil
@@ -176,8 +240,72 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 // thirty days before it ends, so one this old means that renewing fails.
 const certSoon = 14 * 24 * time.Hour
 
-// addressNeeds: own domains that lead nowhere, or whose certificate is not renewed. The domain that
-// was reached once and is not any more is broken; one that never was waits to be set up.
+// addressLost is how long a domain that was live may fail its check before it is a row: one check in
+// ten minutes that does not get through is no news, two in a row are.
+const addressLost = 15 * time.Minute
+
+// addressTrouble says what is wrong with a domain, or an empty title. One that was live and is not any
+// more is broken; one that never was waits to be set up.
+func addressTrouble(d Domain, now time.Time) (rank, title, detail, label string) {
+	lost := d.ReachedAt != nil && d.DNS.CheckedAt != nil && d.DNS.CheckedAt.Sub(*d.ReachedAt) > addressLost
+	switch d.DNS.State {
+	case DNSLive:
+		if d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(now) < certSoon {
+			return needWaiting, d.Hostname + "'s certificate is not renewing",
+				"It ends " + d.DNS.CertExpiresAt.UTC().Format("2 January") + ". After that, browsers warn everyone who opens it.", "Open Domain"
+		}
+	case DNSMissing, DNSElsewhere:
+		switch {
+		case d.ReachedAt != nil && d.DNS.State == DNSMissing:
+			return needBroken, d.Hostname + " does not lead here any more", "Its DNS record was removed.", "Set Up"
+		case d.ReachedAt != nil:
+			return needBroken, d.Hostname + " does not lead here any more", "Its DNS record points somewhere else.", "Set Up"
+		case d.DNS.Provider != "":
+			return needWaiting, d.Hostname + " still points at " + d.DNS.Provider, "Create the DNS record shown in its settings.", "Set Up"
+		}
+		return needWaiting, d.Hostname + " does not lead here yet", "Create the DNS record shown in its settings.", "Set Up"
+	case DNSReady:
+		switch {
+		case lost:
+			return needBroken, d.Hostname + " does not answer any more", "It still leads here, but https to it does not get through.", "Open Domain"
+		case d.ReachedAt == nil && now.Sub(d.CreatedAt) > time.Hour:
+			return needWaiting, d.Hostname + " has no certificate yet", "It points here, but https does not work until one is issued.", "Open Domain"
+		}
+	case DNSProxied:
+		if d.ownProxy() && lost {
+			return needBroken, d.Hostname + " does not answer any more", "Cloudflare, which it goes through, cannot reach this server.", "Open Domain"
+		}
+	case DNSError:
+		if d.outOfTunnel() && lost {
+			return needBroken, d.Hostname + " does not answer any more", asSentence(d.DNS.Detail), "Open Domain"
+		}
+	}
+	return "", "", "", "" // working, still being looked at, or behind a proxy nobody can see through
+}
+
+// judged says whether a check can tell if a domain answers: not one nobody has looked at, one whose
+// lookup failed, one behind somebody's own proxy, or one still waiting for its first certificate.
+func (d Domain) judged(now time.Time) bool {
+	switch d.DNS.State {
+	case DNSLive, DNSMissing, DNSElsewhere:
+		return true
+	case DNSReady:
+		return d.ReachedAt != nil || now.Sub(d.CreatedAt) > time.Hour
+	case DNSProxied:
+		return d.ownProxy()
+	case DNSError:
+		return d.outOfTunnel()
+	}
+	return false
+}
+
+// outOfTunnel says that the Cloudflare tunnel does not route the domain (checkTunnelDomain); another
+// error is a lookup that failed, which says nothing about the domain.
+func (d Domain) outOfTunnel() bool {
+	return d.DNS.State == DNSError && d.DNS.Provider == "Cloudflare"
+}
+
+// addressNeeds: domains that lead nowhere, or whose certificate is not renewed.
 func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	rows, err := s.store.db.Query(ctx, `SELECT `+domainCols+` FROM domains`)
 	if err != nil {
@@ -187,44 +315,64 @@ func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSna
 	if err != nil {
 		return err
 	}
+	var given []Domain // by Servera, and not answering
 	for _, d := range domains {
-		if !sc.counts(d.EnvironmentID) || d.DNS.State == DNSLocal || d.DNS.CheckedAt == nil {
+		if !sc.counts(d.EnvironmentID) || d.DNS.CheckedAt == nil {
 			continue
 		}
-		snap.addresses = append(snap.addresses, addressSeen{project: sc.envs[d.EnvironmentID].project, live: d.DNS.State == DNSLive, at: *d.DNS.CheckedAt})
-		if d.Kind != "custom" {
+		if seen := (addressSeen{project: sc.envs[d.EnvironmentID].project, live: d.DNS.State == DNSLive, at: *d.DNS.CheckedAt}); d.judged(sc.now) {
+			snap.addresses = append(snap.addresses, seen)
+		} else if d.DNS.State == DNSError {
+			seen.unseen = true
+			snap.addresses = append(snap.addresses, seen)
+		}
+		rank, title, detail, label := addressTrouble(d, sc.now)
+		leads := d.DNS.State != DNSMissing && d.DNS.State != DNSElsewhere
+		if title == "" || leads && sc.onAway(d.ServiceID, d.EnvironmentID) {
 			continue
 		}
-		open := NeedAction{Label: "Open Domain", Tab: "settings", Section: "networking", Target: d.Hostname}
-		var title, detail, rank string
-		switch {
-		case d.DNS.State == DNSLive && d.DNS.CertExpiresAt != nil && d.DNS.CertExpiresAt.Sub(sc.now) < certSoon:
-			rank, title = needWaiting, d.Hostname+"'s certificate is not renewing"
-			detail = "It ends " + d.DNS.CertExpiresAt.UTC().Format("2 January") + ". After that, browsers warn everyone who opens it."
-		case d.DNS.State == DNSReady && sc.now.Sub(d.CreatedAt) > time.Hour:
-			rank, title = needWaiting, d.Hostname+" has no certificate yet"
-			detail = "It points here, but https does not work until one is issued."
-		case d.DNS.State == DNSMissing, d.DNS.State == DNSElsewhere:
-			rank, open.Label = needWaiting, "Set Up"
-			title = d.Hostname + " does not lead here yet"
-			detail = "Create the DNS record shown in its settings."
-			if d.DNS.CertExpiresAt != nil {
-				rank, title = needBroken, d.Hostname+" does not lead here any more"
-				detail = "Its DNS record was removed."
-				if d.DNS.State == DNSElsewhere {
-					detail = "Its DNS record points somewhere else."
-				}
-			} else if d.DNS.Provider != "" {
-				title = d.Hostname + " still points at " + d.DNS.Provider
-			}
-		default:
-			continue // working, still being looked at, or behind a proxy nobody can see through
+		if d.Kind == "generated" {
+			given = append(given, d)
+			continue
 		}
-		row := sc.service("domain", rank, title, d.ServiceID, d.EnvironmentID, open)
+		row := sc.service("domain", rank, title, d.ServiceID, d.EnvironmentID, NeedAction{Label: label, Tab: "settings", Section: "networking", Target: d.Hostname})
 		row.ID, row.Detail = "domain:"+d.ID.String(), detail
 		snap.rows = append(snap.rows, row)
 	}
+	s.givenAddressNeeds(sc, snap, given)
 	return nil
+}
+
+// givenAddressNeeds: addresses Servera gave that do not answer. They hang on one record, so they are one
+// row for those who keep the installation, and one a project for everybody else.
+func (s *Server) givenAddressNeeds(sc *needScope, snap *needsSnapshot, given []Domain) {
+	if len(given) == 0 {
+		return
+	}
+	about := func(ds []Domain) Need {
+		n := Need{Rank: needBroken, Title: ds[0].Hostname + " does not answer", Detail: "It leads here, but https to it does not get through."}
+		if len(ds) > 1 {
+			n.Title, n.Detail = words.Count(len(ds))+" addresses do not answer", "They lead here, but https to them does not get through."
+		}
+		if st := ds[0].DNS.State; st == DNSMissing || st == DNSElsewhere {
+			n.Detail = "The DNS record for *." + s.baseDomain() + " is missing or points somewhere else."
+		}
+		return n
+	}
+	all := about(given)
+	all.ID, all.adminOnly, all.Action = "addresses", true, NeedAction{Label: "Open Domains", Place: "settings", Section: "domains"}
+	snap.rows = append(snap.rows, all)
+	perProject := map[uuid.UUID][]Domain{}
+	for _, d := range given {
+		p := sc.envs[d.EnvironmentID].project
+		perProject[p] = append(perProject[p], d)
+	}
+	for p, ds := range perProject {
+		n := about(ds)
+		n.ID, n.Where, n.ProjectID, n.notAdmin = "addresses:"+p.String(), sc.projects[p].Name, &p, true
+		n.Action = NeedAction{Label: "Open Project", Place: "project", ProjectID: &p}
+		snap.rows = append(snap.rows, n)
+	}
 }
 
 const (
@@ -288,14 +436,14 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	rows, err := s.store.db.Query(ctx, `SELECT i.service_id, i.environment_id, sv.kind = 'database' AND sv.standby_of IS NULL, coalesce(i.config->'backup'->>'schedule', ''),
 		EXISTS (SELECT 1 FROM deployments d WHERE d.service_id = i.service_id AND d.environment_id = i.environment_id AND d.status = 'active'),
 		good.at, coalesce(last.status, ''), coalesce(last.status_detail, ''), last.at,
-		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at
+		drill.passed, coalesce(drill.status, ''), coalesce(drill.detail, ''), drill.at, drill.node_id
 		FROM service_instances i JOIN services sv ON sv.id = i.service_id AND sv.deleted_at IS NULL
 		LEFT JOIN LATERAL (SELECT max(coalesce(finished_at, created_at)) AS at FROM backups b
 			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status = 'succeeded') good ON true
 		LEFT JOIN LATERAL (SELECT status, status_detail, coalesce(finished_at, created_at) AS at FROM backups b
 			WHERE b.service_id = i.service_id AND b.environment_id = i.environment_id AND b.status IN ('succeeded', 'failed')
 			ORDER BY created_at DESC LIMIT 1) last ON true
-		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at,
+		LEFT JOIN LATERAL (SELECT status, detail, started_at AS at, (SELECT node_id FROM backups b WHERE b.id = r.backup_id) AS node_id,
 			(SELECT max(finished_at) FROM restore_drills g WHERE g.service_id = i.service_id AND g.environment_id = i.environment_id AND g.status = 'succeeded') AS passed
 			FROM restore_drills r WHERE r.service_id = i.service_id AND r.environment_id = i.environment_id AND r.status <> 'running'
 			ORDER BY started_at DESC LIMIT 1) drill ON true`)
@@ -307,7 +455,8 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 	var database, live bool
 	var schedule, last, lastDetail, drill, drillDetail string
 	var goodAt, lastAt, passedAt, drillAt *time.Time
-	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt}, func() error {
+	var drillNode *uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&service, &env, &database, &schedule, &live, &goodAt, &last, &lastDetail, &lastAt, &passedAt, &drill, &drillDetail, &drillAt, &drillNode}, func() error {
 		if !sc.counts(env) {
 			return nil
 		}
@@ -318,12 +467,15 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		}
 		b.newest, b.drill = later(b.newest, goodAt), later(b.drill, passedAt)
 		snap.backups[project] = b
+		if sc.onAway(service, env) {
+			return nil
+		}
 		name := sc.services[service].Name
 		open := NeedAction{Label: "Open Backups", Tab: "backups"}
 		switch {
 		case last == "failed":
 			row := sc.service("backup-failed", needWaiting, "The last backup of "+name+" failed", service, env, open)
-			row.Detail, row.Since = asSentence(firstSentence(lastDetail)), *lastAt
+			row.Detail, row.Since = words.Plain(lastDetail), *lastAt
 			snap.rows = append(snap.rows, row)
 		case schedule != "" && live && goodAt != nil:
 			// Two runs in a row that never happened: the scheduler, or the server, was not there.
@@ -335,7 +487,8 @@ func (s *Server) backupNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 		}
 		if drill == "failed" {
 			row := sc.service("drill-failed", needWaiting, "The last test restore of "+name+" failed", service, env, open)
-			row.Detail, row.Since = asSentence(firstSentence(drillDetail)), *drillAt
+			row.Detail, row.Since = words.Plain(drillDetail), *drillAt
+			row.notAdmin = drillNode != nil && sc.isAway(*drillNode) // the backup is on it: administrators see the server's row
 			snap.rows = append(snap.rows, row)
 		}
 		return nil
@@ -418,7 +571,7 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 		return err
 	}
 	for _, m := range monitors {
-		if !sc.counts(m.EnvironmentID) {
+		if !sc.counts(m.EnvironmentID) || sc.onAway(m.ServiceID, m.EnvironmentID) {
 			continue
 		}
 		row := sc.service("monitor", needWaiting, m.Name, m.ServiceID, m.EnvironmentID, NeedAction{Label: "Open Health", Place: "health"})
@@ -444,13 +597,13 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	var status, text string
 	var at time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&service, &env, &status, &text, &at}, func() error {
-		if status == cronFailed && sc.counts(env) {
+		if status == cronFailed && sc.counts(env) && !sc.onAway(service, env) {
 			// Its runs are on its first page.
 			row := sc.service("cron", needWaiting, "The last run of "+sc.services[service].Name+" failed", service, env, NeedAction{Label: "See Run"})
+			row.Detail, row.Since = words.Plain(text), at
 			if _, printed, ok := strings.Cut(text, lastPrinted); ok {
-				text = printed
+				row.Detail = asSentence(firstSentence(printed)) // the job's own words
 			}
-			row.Detail, row.Since = asSentence(firstSentence(text)), at
 			snap.rows = append(snap.rows, row)
 		}
 		return nil
@@ -482,9 +635,9 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	_, err = pgx.ForEachRow(rows, []any{&id, &project, &number, &text, &author, &at}, func() error {
 		if p, ok := sc.projects[project]; ok {
 			pid := project
-			snap.rows = append(snap.rows, Need{ID: "preview:" + id.String(), Rank: needWaiting, Title: fmt.Sprintf("Pull request #%d waits for your approval", number),
-				Detail: fmt.Sprintf("%s, by %s. Its code runs only after you allow it.", text, author), Where: p.Name, ProjectID: &pid, projectAdm: true,
-				Action: NeedAction{Label: "Review", Place: "previews", ProjectID: &pid}})
+			snap.rows = append(snap.rows, Need{ID: "preview:" + id.String(), Rank: needWaiting, Title: fmt.Sprintf("Pull request #%d is from a fork", number),
+				Detail: fmt.Sprintf("%s, by %s. Its code runs only when you run it.", text, author), Where: p.Name, ProjectID: &pid, projectAdm: true,
+				Action: NeedAction{Label: "Run…", Place: "previews", ProjectID: &pid}})
 		}
 		return nil
 	})
@@ -557,13 +710,16 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 	var out []Need
 	seen := map[string]int{}
 	for _, a := range n.Attention {
-		rank, label := needIdea, "Open Settings"
+		rank, label := needWaiting, "Open Settings"
+		if a.Idea {
+			rank = needIdea
+		}
 		title := a.Title
 		switch a.Kind {
 		case "domain":
 			continue // addressNeeds
 		case "variables":
-			rank, label = needWaiting, "Open Variables"
+			label = "Open Variables"
 			title += " in " + n.Service.Name
 		case "source":
 			title, label = n.Service.Name+" has nothing to run yet", "Connect"
@@ -573,7 +729,7 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 			case strings.HasSuffix(a.Title, "is available"):
 				title, label = n.Service.Name+" can be updated", "Update"
 			case strings.HasSuffix(a.Title, "no longer supported"):
-				title, rank = n.Service.Name+": "+a.Title, needWaiting
+				title = n.Service.Name + ": " + a.Title
 			case strings.HasPrefix(a.Title, "A rebuild"):
 				title = "The rebuild of " + n.Service.Name + " waits to be finished"
 			default:
@@ -628,11 +784,9 @@ func (s *Server) serverNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			return &snap.rows[len(snap.rows)-1]
 		}
 		key := "node:" + id.String() + ":"
-		if a, ok := alerts[key+"offline"]; ok {
-			var services int
-			_ = s.store.db.QueryRow(ctx, `SELECT count(DISTINCT service_id) FROM deployments WHERE node_id = $1 AND status = 'active'`, id).Scan(&services)
+		if a, ok := sc.awayServers[id]; ok {
 			detail := "Nothing runs on it."
-			if services > 0 {
+			if services := len(sc.unreached[id]); services > 0 {
 				detail = words.Plural(services, "service", "services") + " on it cannot be reached."
 			}
 			row("away", needBroken, n.Name+" does not answer", detail, "Open Server").Since = a.Since
@@ -792,7 +946,7 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 		if own[0].Offsite == "failed" {
 			title = "Servera's own backup does not reach your other storage"
 		}
-		add("own-backup", needWaiting, title, asSentence(firstSentence(own[0].Error)), "Open Backups", "backups", false).Since = own[0].CreatedAt
+		add("own-backup", needWaiting, title, words.Plain(own[0].Error), "Open Backups", "backups", false).Since = own[0].CreatedAt
 	}
 
 	channels, err := s.store.ListChannels(ctx)

@@ -26,6 +26,7 @@ import (
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/netguard"
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // ---- events ---------------------------------------------------------------------------------
@@ -66,19 +67,19 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentCrashed, "Deployments", "Crashed", "critical", "A running service stopped unexpectedly"},
 	{EventDeploymentOOMKilled, "Deployments", "Out of memory", "critical", "A replica was killed for using more memory than its limit (also sent as Crashed)"},
 	{EventDeploymentFailed, "Deployments", "Failed", "warning", "A build or deploy did not finish; the previous deployment keeps running"},
-	{EventDeploymentRestored, "Deployments", "Restored", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
+	{EventDeploymentRestored, "Deployments", "Put back", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
 	{EventDeploymentRecovered, "Deployments", "Recovered", "info", "A crashed service is healthy again"},
 	{EventDeploymentSucceeded, "Deployments", "Deployed", "info", "A new deployment is live"},
 	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began building"},
 	{EventDeploymentRemoved, "Deployments", "Stopped", "info", "Someone stopped a running deployment"},
 	{EventBackupFailed, "Backups", "Backup failed", "critical", "A scheduled or manual database backup failed"},
-	{EventDrillFailed, "Backups", "Restore drill failed", "warning", "A backup could not be restored in the weekly drill"},
+	{EventDrillFailed, "Backups", "Test restore failed", "warning", "The newest backup could not be restored in its weekly test"},
 	{EventRebuildFailed, "Databases", "Rebuild failed", "warning", "A database rebuild stopped; the database runs as before"},
 	{EventTakeover, "Databases", "Taken over", "critical", "A database's server was lost and its standby took over automatically"},
 	{EventRebuildSwitched, "Databases", "Rebuilt", "info", "A database runs on its rebuilt data, verified; the old data can be put back until it is finished"},
 	{EventCronFailed, "Deployments", "Cron run failed", "warning", "A cron job exited with an error, or could not start"},
-	{EventMonitorTriggered, "Monitors", "Triggered", "critical", "A monitor crossed its threshold"},
-	{EventMonitorResolved, "Monitors", "Resolved", "info", "A monitor is back within its threshold"},
+	{EventMonitorTriggered, "Alerts", "Alert raised", "critical", "What an alert watches crossed its limit"},
+	{EventMonitorResolved, "Alerts", "Alert cleared", "info", "What an alert watches is back within its limit"},
 }
 
 var allEvents = func() []string {
@@ -149,7 +150,11 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 			EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[typ]
 		ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
 		if detail != "" && typ != EventDeploymentSucceeded && typ != EventDeploymentStarted {
-			ev.Message += ": " + truncate(detail, 200)
+			said := detail
+			if typ == EventDeploymentFailed || typ == EventDeploymentCrashed {
+				said = words.Why(detail).String()
+			}
+			ev.Message += ": " + words.Cut(said, 200)
 		}
 		s.dispatch(ctx, ev)
 	}()
@@ -164,7 +169,7 @@ func (s *Server) emitBackupFailed(b Backup, detail string) {
 			return
 		}
 		ev.Backup = map[string]any{"id": b.ID, "kind": b.Kind, "trigger": b.Trigger, "detail": detail}
-		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(detail, 200))
+		ev.Message = fmt.Sprintf("Backup of %s (%s/%s) failed: %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(words.Why(detail).String(), 200))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -178,7 +183,7 @@ func (s *Server) emitRebuild(typ string, rb Rebuild, message string) {
 		if err != nil {
 			return
 		}
-		ev.Message = fmt.Sprintf("%s (%s/%s): %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, truncate(message, 300))
+		ev.Message = fmt.Sprintf("%s (%s/%s): %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, words.Cut(message, 300))
 		s.dispatch(ctx, ev)
 	}()
 }
@@ -458,7 +463,7 @@ func webhookBody(format string, ev *Event) []byte {
 	case "slack":
 		v = map[string]any{"text": text}
 	case "discord":
-		v = map[string]any{"content": truncate(text, 2000)}
+		v = map[string]any{"content": words.Cut(text, 2000)}
 	}
 	raw, _ := json.Marshal(v)
 	return raw
@@ -544,11 +549,13 @@ var reservedHeaders = map[string]bool{"host": true, "content-type": true, "conte
 // applyWebhookInput merges what the request changes into a webhook.
 func (s *Server) applyWebhookInput(ctx context.Context, w *Webhook, in webhookInput, projectID uuid.UUID) error {
 	if in.Name != nil {
-		name := strings.TrimSpace(*in.Name)
-		if len(name) > 80 {
-			return errors.New("name must be at most 80 characters")
+		w.Name = strings.TrimSpace(*in.Name)
+		if w.Name != "" { // it goes by its address then
+			var err error
+			if w.Name, err = givenName(w.Name, otherNameMax); err != nil {
+				return err
+			}
 		}
-		w.Name = name
 	}
 	if w.headers == nil {
 		w.headers = map[string]string{}
@@ -985,7 +992,10 @@ func (in monitorInput) apply(m *Monitor) error {
 		return errors.New("metric is required")
 	}
 	if name := strings.TrimSpace(in.Name); name != "" {
-		m.Name = name
+		var err error
+		if m.Name, err = givenName(name, otherNameMax); err != nil {
+			return err
+		}
 	} else if !named {
 		m.Name = monitorName(m.Metric, m.Comparison, m.Threshold)
 	}

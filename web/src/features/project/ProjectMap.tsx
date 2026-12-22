@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { cn } from '@/lib/cn'
-import { deploymentStatusInfo, isInProgress } from '@/lib/status'
+import { serviceWord } from '@/lib/status'
 import type { ProjectListItem, SourceConfig } from '@/lib/types'
 import { CARD_HEIGHT as CARD, CARD_WITH_VOLUME as WITH_VOLUME, layoutPositions, NODE_WIDTH } from './canvasLayout'
 import { anchors, stepPath, type Box } from './connectionPath'
@@ -97,10 +97,8 @@ function nameWidth(name: string, size: number) {
 }
 
 function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Box }) {
-  const failed = s.status === 'failed' || s.status === 'crashed'
-  const busy = isInProgress(s.status)
-  const off = !s.status || s.status === 'removed'
-  const state = !s.status ? 'Not deployed' : s.status === 'removed' ? 'Stopped' : deploymentStatusInfo(s.status).label
+  const { label: state, tone, busy } = serviceWord(s.state)
+  const off = !busy && (s.state.is === 'none' || s.state.is === 'stopped')
   // The part above the volume, where the canvas has the name; type and mark shrink with the card.
   const face = s.volume ? Math.round((box.h * CARD) / WITH_VOLUME) : box.h
   const beside = Math.min(16, Math.max(12, box.w * 0.15), face * 0.68)
@@ -114,10 +112,12 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
         params={{ projectId }}
         search={{ service: s.id }}
         aria-label={`Open ${s.name}, ${state}`}
+        // Tab goes from project to project, and a finger is too large for one of these: it opens the project.
+        tabIndex={-1}
         className={cn(
-          'pointer-events-auto absolute overflow-visible border bg-surface transition-[border-color,box-shadow] duration-surface',
+          'pointer-events-auto pointer-coarse:pointer-events-none absolute overflow-visible border bg-surface transition-[border-color,box-shadow] duration-surface',
           'shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_10px_-6px_rgb(0_0_0/0.25)] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--fg)_12%,transparent)]',
-          failed ? 'border-[color-mix(in_srgb,var(--danger)_65%,transparent)]' : busy ? 'border-[color-mix(in_srgb,var(--warning)_65%,transparent)]' : 'border-border-strong',
+          tone === 'danger' ? 'border-[color-mix(in_srgb,var(--danger)_65%,transparent)]' : busy ? 'border-[color-mix(in_srgb,var(--warning)_65%,transparent)]' : 'border-border-strong',
         )}
         style={{ left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: Math.max(5, Math.min(9, box.h * 0.24)) }}
       >
@@ -125,21 +125,18 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
           <span className={cn('inline-flex shrink-0', off && 'opacity-50 saturate-0')} style={{ width: icon, height: icon }}>
             <ServiceIcon
               service={{ kind: s.kind, template: s.template, icon: s.icon }}
-              source={{ type: s.sourceType, repo: s.repo } as SourceConfig}
+              source={{ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig}
               size="xs"
               className="!size-full [&_img]:!size-full [&_span]:!size-full [&_svg]:!size-full"
             />
           </span>
           {type && (
-            <span className={cn('leading-tight font-medium whitespace-nowrap', off ? 'text-fg-subtle' : failed ? 'text-danger' : 'text-fg')} style={{ fontSize: type }}>
+            <span className={cn('leading-tight font-medium whitespace-nowrap', off ? 'text-fg-subtle' : 'text-fg')} style={{ fontSize: type }}>
               {s.name}
             </span>
           )}
         </span>
         {s.volume && <span aria-hidden className="absolute inset-x-0 bottom-0 rounded-b-[inherit] border-t border-border bg-surface-2" style={{ height: box.h - face - 1 }} />}
-        {(failed || busy) && (
-          <span aria-hidden className={cn('absolute -top-[3px] -right-[3px] size-[7px] rounded-full shadow-[0_0_0_2px_var(--bg)]', failed ? 'bg-danger' : 'bg-warning animate-pulse-dot')} />
-        )}
       </Link>
     </Tooltip>
   )

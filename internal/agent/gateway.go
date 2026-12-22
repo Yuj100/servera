@@ -20,6 +20,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/servera-build/servera/internal/protocol"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // The function gateway (ADR 0067, phase 2). For each serverless function whose home is this server,
@@ -406,10 +407,7 @@ func (f *gwFunc) record(r *http.Request, status int, d time.Duration, cold bool,
 }
 
 func truncatePath(p string) string {
-	if len(p) > 200 {
-		return p[:200]
-	}
-	return p
+	return words.Cut(p, 200)
 }
 
 type statusRecorder struct {

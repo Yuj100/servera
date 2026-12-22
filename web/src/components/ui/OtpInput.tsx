@@ -18,7 +18,6 @@ export function OtpInput({
   autoFocus,
   length = 6,
   letters = false,
-  label = 'Code',
   describedBy,
 }: {
   id?: string
@@ -34,7 +33,6 @@ export function OtpInput({
   length?: number
   /** Letters and digits, in capitals, as a terminal shows them; otherwise digits only. */
   letters?: boolean
-  label?: string
   /** The element that says what is wrong with the code. */
   describedBy?: string
 }) {
@@ -69,7 +67,7 @@ export function OtpInput({
     <div className="relative">
       <input
         id={id}
-        aria-label={label}
+        aria-label="Code"
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? describedBy : undefined}
         aria-busy={busy || undefined}

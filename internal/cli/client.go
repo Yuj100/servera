@@ -118,7 +118,7 @@ func (e *APIError) Error() string { return e.Message }
 
 func NewClient(c *Config) (*Client, error) {
 	if c.URL == "" || c.Token == "" {
-		return nil, errors.New("not logged in: run `servera login`")
+		return nil, errors.New("you are not signed in: run `servera login`")
 	}
 	return &Client{URL: c.URL, Token: c.Token, HTTP: &http.Client{Timeout: 0}}, nil
 }
@@ -385,13 +385,22 @@ type NeedFact struct {
 	Fresh bool      `json:"fresh"`
 }
 
-// Needs returns nil from a server that does not keep the list yet.
-func (c *Client) Needs(ctx context.Context) *Needs {
+// errNoList is a Servera from before the one list (ADR 0101).
+var errNoList = errors.New("this Servera is older than the list of what needs you; update it, and `servera status` shows the list")
+
+// Needs reads the one list. An error is no answer to whether something needs a person: whoever asked is
+// told, never that all is fine.
+func (c *Client) Needs(ctx context.Context) (*Needs, error) {
 	var out Needs
-	if c.Do(ctx, http.MethodGet, "/needs", nil, &out) != nil || out.State == "" {
-		return nil
+	err := c.Do(ctx, http.MethodGet, "/needs", nil, &out)
+	var ae *APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+		return nil, errNoList
 	}
-	return &out
+	if err != nil {
+		return nil, fmt.Errorf("could not read what needs you: %w", err)
+	}
+	return &out, nil
 }
 
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {

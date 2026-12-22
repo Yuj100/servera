@@ -48,7 +48,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Unpairs a phone: its token stops working at once. */
+        /** @description Signs a phone out: its token stops working at once. */
         delete: operations["revokeDevice"];
         options?: never;
         head?: never;
@@ -1697,6 +1697,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The project's move from Railway; null for a project that was not imported from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -3592,7 +3593,7 @@ export interface paths {
         };
         get: operations["getUpgrade"];
         put?: never;
-        /** @description Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startUpgrade"];
         delete?: never;
         options?: never;
@@ -3626,7 +3627,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password. */
+        /** @description Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password. */
         post: operations["startNodeUpgrades"];
         delete?: never;
         options?: never;
@@ -4146,6 +4147,8 @@ export interface components {
         };
         Attention: {
             detail?: string;
+            /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
+            idea?: boolean;
             kind: string;
             section?: string;
             tab: string;
@@ -5145,6 +5148,8 @@ export interface components {
             /** Format: date-time */
             keptUntil: string;
             kind: components["schemas"]["DeletedKind"];
+            /** @description Of a service: what its icon is chosen by. */
+            mark?: components["schemas"]["ServiceMark"];
             name: string;
             project: string;
             /** Format: uuid */
@@ -6415,6 +6420,7 @@ export interface components {
             environmentId: string;
             environmentName: string;
             healthy: number;
+            image?: string;
             memoryBytes: number;
             /** Format: uuid */
             projectId: string;
@@ -6453,6 +6459,7 @@ export interface components {
             environmentName: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             mountPath: string;
             name: string;
             /** Format: uuid */
@@ -7153,6 +7160,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             own: string[];
@@ -7506,6 +7514,11 @@ export interface components {
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
         };
+        ServiceMark: {
+            icon: string;
+            kind: string;
+            template: string;
+        };
         ServicePreview: {
             /** Format: date-time */
             at?: string;
@@ -7516,6 +7529,7 @@ export interface components {
             icon: string;
             /** Format: uuid */
             id: string;
+            image?: string;
             kind: string;
             name: string;
             repo?: string;
@@ -11931,7 +11945,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Migration"];
+                    "application/json": components["schemas"]["Migration"] | null;
                 };
             };
             default: {

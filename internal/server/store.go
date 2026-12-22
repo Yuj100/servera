@@ -356,6 +356,8 @@ type Domain struct {
 	// DNS is where the domain's DNS was last found to point and whether a certificate
 	// answered (domaincheck.go). Routing does not depend on it.
 	DNS DomainDNS `json:"dns"`
+	// ReachedAt is when a check last found it live.
+	ReachedAt *time.Time `json:"-"`
 	// Records are the DNS records to create for it, filled in by the API.
 	Records []DNSRecord `json:"records,omitempty"`
 	// Cloudflare is set once the domain was set up through Cloudflare's API (ADR 0023).
@@ -796,6 +798,8 @@ type ServicePreview struct {
 	SourceType string    `json:"sourceType"`
 	// Repo is a repository source's address, so the card shows its provider's mark (ADR 0044).
 	Repo string `json:"repo,omitempty"`
+	// Image is what a service made from an image runs, for that image's logo.
+	Image string `json:"image,omitempty"`
 	// State is how it is in the environment the project opens with, else in the first that has it.
 	State ServiceState `json:"state"`
 	// Status is the state as a deployment's status, for apps from before State.
@@ -821,13 +825,13 @@ type VolumePreview struct {
 func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePreview {
 	out := map[uuid.UUID][]ServicePreview{}
 	rows, err := s.db.Query(ctx, `SELECT sv.project_id, sv.id, sv.name, sv.kind, sv.template, sv.icon,
-		coalesce(src.type, ''), coalesce(src.repo, ''),
+		coalesce(src.type, ''), coalesce(src.repo, ''), coalesce(src.image, ''),
 		sv.canvas_x, sv.canvas_y,
 		coalesce((SELECT json_agg(json_build_object('id', v.id, 'name', v.name, 'environmentId', v.environment_id) ORDER BY v.created_at)
 			FROM volumes v WHERE v.service_id=sv.id AND v.deleted_at IS NULL), '[]')
 		FROM services sv
-		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo
-			FROM service_instances si WHERE si.service_id=sv.id LIMIT 1) src ON true
+		LEFT JOIN LATERAL (SELECT si.config->'source'->>'type' AS type, si.config->'source'->>'repo' AS repo, si.config->'source'->>'image' AS image
+			FROM service_instances si JOIN environments e ON e.id=si.environment_id WHERE si.service_id=sv.id ORDER BY e.created_at LIMIT 1) src ON true
 		WHERE sv.deleted_at IS NULL ORDER BY sv.created_at`)
 	if err != nil {
 		return out
@@ -836,7 +840,7 @@ func (s *Store) ProjectPreviews(ctx context.Context) map[uuid.UUID][]ServicePrev
 	for rows.Next() {
 		var id uuid.UUID
 		var p ServicePreview
-		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
+		if rows.Scan(&id, &p.ID, &p.Name, &p.Kind, &p.Template, &p.Icon, &p.SourceType, &p.Repo, &p.Image, &p.CanvasX, &p.CanvasY, &p.Volumes) == nil {
 			p.Volume = len(p.Volumes) > 0
 			out[id] = append(out[id], p)
 		}
@@ -1614,12 +1618,12 @@ func (s *Store) SetVolumeNode(ctx context.Context, id, nodeID uuid.UUID) error {
 // ---- domains ------------------------------------------------------------------------
 
 const domainCols = `id,service_id,environment_id,hostname,kind,target_port,status,status_detail,created_at,
-	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit,COALESCE(previous_hostname,'')`
+	dns_state,dns_detail,dns_found,dns_provider,dns_checked_at,cert_expires_at,cf_state,protected,rate_limit,COALESCE(previous_hostname,''),reached_at`
 
 func scanDomain(r pgx.Row) (Domain, error) {
 	var d Domain
 	err := r.Scan(&d.ID, &d.ServiceID, &d.EnvironmentID, &d.Hostname, &d.Kind, &d.TargetPort, &d.Status, &d.StatusDetail, &d.CreatedAt,
-		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit, &d.PreviousHostname)
+		&d.DNS.State, &d.DNS.Detail, &d.DNS.Found, &d.DNS.Provider, &d.DNS.CheckedAt, &d.DNS.CertExpiresAt, &d.Cloudflare, &d.Protected, &d.RateLimit, &d.PreviousHostname, &d.ReachedAt)
 	if d.DNS.Found == nil {
 		d.DNS.Found = []string{}
 	}
@@ -1632,10 +1636,10 @@ func (s *Store) SaveDomainCloudflare(ctx context.Context, id uuid.UUID, c *Domai
 	return err
 }
 
-// SaveDomainCheck stores what a DNS and certificate check found.
+// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last was live.
 func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) error {
 	_, err := s.db.Exec(ctx, `UPDATE domains SET dns_state=$2, dns_detail=$3, dns_found=$4, dns_provider=$5, dns_checked_at=$6,
-		cert_expires_at=$7 WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
+		cert_expires_at=$7, reached_at=CASE WHEN $2='live' THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
 	return err
 }
 
@@ -1691,6 +1695,13 @@ func (s *Store) EnvironmentsDomains(ctx context.Context, envIDs []uuid.UUID) (ma
 func (s *Store) CreateDomain(ctx context.Context, serviceID, envID uuid.UUID, host, kind string, port *int) (Domain, error) {
 	return scanDomain(s.db.QueryRow(ctx, `INSERT INTO domains (id,service_id,environment_id,hostname,kind,target_port,status)
 		VALUES ($1,$2,$3,lower($4),$5,$6,'active') RETURNING `+domainCols, ids.New(), serviceID, envID, host, kind, port))
+}
+
+// ProjectSlugTaken says whether another project was made with the slug.
+func (s *Store) ProjectSlugTaken(ctx context.Context, slug string, projectID uuid.UUID) bool {
+	var taken bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE slug=$1 AND id<>$2 AND deleted_at IS NULL)`, slug, projectID).Scan(&taken)
+	return err != nil || taken // unsure: as taken, so its own slug is used
 }
 
 // HostnameTakenByOther says whether another service has the hostname, in any environment.
@@ -2017,11 +2028,23 @@ func (s *Store) DeploymentEnv(ctx context.Context, id uuid.UUID) (map[string]str
 	return env, nil
 }
 
-// ClaimQueuedDeployment atomically moves the oldest queued deployment to building.
-func (s *Store) ClaimQueuedDeployment(ctx context.Context) (Deployment, error) {
+// buildingSources are the kinds of source an image is made from; the rest is there already.
+var buildingSources = []string{model.SourceRepo, model.SourceCode, "upload"}
+
+// builds says whether a deployment makes an image before it starts; buildsSQL is the same question
+// to the database. One that repeats another's image builds only when nobody has that image any more.
+func (d Deployment) builds() bool {
+	return d.Source.ReuseOf == "" && (d.Source.Upload != "" || slices.Contains(buildingSources, d.Config.Source.Type))
+}
+
+const buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code')))`
+
+// ClaimQueuedDeployment atomically moves the oldest queued deployment to building: of all of them, or
+// with builds false of those that build nothing.
+func (s *Store) ClaimQueuedDeployment(ctx context.Context, builds bool) (Deployment, error) {
 	return scanDeployment(s.db.QueryRow(ctx, `UPDATE deployments SET status='building', status_detail='', build_started_at=now(), updated_at=now()
-		WHERE id = (SELECT id FROM deployments WHERE status='queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING `+deploymentCols))
+		WHERE id = (SELECT id FROM deployments WHERE status='queued' AND ($1 OR NOT `+buildsSQL+`) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+		RETURNING `+deploymentCols, builds))
 }
 
 // SetMovingDetail says what a move does now (ADR 0090); false when it is not moving any more.

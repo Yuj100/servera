@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Group } from '@/components/Pane'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { Unread } from '@/features/settings/Unread'
+import { Unread } from '@/components/Unread'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
@@ -41,7 +41,7 @@ export function AgentsPage() {
   if (failure)
     return (
       <Group>
-        <Unread title="Agents and tokens" error={failure} busy={tokens.isFetching} onRetry={tokens.refetch} />
+        <Unread title="Agents and tokens" error={failure} onRetry={tokens.refetch} />
       </Group>
     )
   if (!tokens.data) return <SkeletonRows rows={lastTime} mark />

@@ -50,7 +50,7 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
   const kept = qc.getQueryData<{ keepHours: number }>(keys.deleted)?.keepHours !== 0
   toast(message, {
     id: `deleted-${d.id}`,
-    duration: 10_000,
+    duration: 20_000,
     action: kept
       ? {
           label: 'Put Back',
@@ -63,8 +63,11 @@ export function sayDeleted(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>, mes
 /** What was deleted after everything seen so far: what lay in something that came back is listed again, but is old. */
 export const deletedSince = (items: Deleted[], seen: number) => items.filter((d) => Date.parse(d.deletedAt) > seen)
 
+/** Where the news of something is worth a message: on the list of projects, and in its own. */
+export const concerns = (d: Pick<Deleted, 'projectId'>, path: string) => path === '/' || path.split('/')[2] === d.projectId
+
 /** Says when someone else, or an agent holding a token, deletes something while this page is open. */
-export function useDeletedNews() {
+export function useDeletedNews(path: string) {
   const items = useDeleted().data?.items
   const putBack = usePutBack()
   const seen = useRef<number | null>(null)
@@ -74,9 +77,9 @@ export function useDeletedNews() {
     seen.current = Math.max(before ?? 0, ...items.map((d) => Date.parse(d.deletedAt)))
     if (before === null) return // what was there when the page opened is not news
     for (const d of deletedSince(items, before)) {
-      if (own.has(d.id)) continue
+      if (own.has(d.id) || !concerns(d, path)) continue
       const what = d.kind === 'project' ? d.name : `${d.name} in ${d.project}`
-      toast(`${what} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 20_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
+      toast(`${what} was deleted${deletedBy(d)}`, { id: `deleted-${d.id}`, duration: 10_000, action: { label: 'Put Back', onClick: () => putBack.mutate(d) } })
     }
-  }, [items, putBack])
+  }, [items, putBack, path])
 }

@@ -1,0 +1,111 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/words"
+)
+
+// brokenOff names the work under way that a restart of Servera breaks off: it is carried out by the
+// control plane and does not go on afterwards, as a deploy does. An update waits for it (ADR 0104).
+func (s *Server) brokenOff(ctx context.Context) ([]string, error) {
+	out := s.restores.running(ctx, s.store)
+	// A backup that says it runs since yesterday was left behind by a restart: it does not.
+	rows, err := s.store.db.Query(ctx, `
+		SELECT 'the restore of ' || sv.name FROM bucket_instances b JOIN services sv ON sv.id = b.service_id WHERE b.restore_state = 'running'
+		UNION ALL SELECT 'the rebuild of ' || sv.name FROM rebuilds r JOIN services sv ON sv.id = r.service_id WHERE r.status = 'running'
+		UNION ALL SELECT 'the move of ' || sv.name || ' to another server' FROM deployments d JOIN services sv ON sv.id = d.service_id WHERE d.status = 'moving'
+		UNION ALL SELECT 'the backup of ' || sv.name FROM backups b JOIN services sv ON sv.id = b.service_id
+			WHERE b.status IN ('pending', 'running') AND b.created_at > now() - interval '1 day'`)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.store.UnfinishedMigrations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range projects {
+		m, err := s.store.ProjectMigration(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if m != nil && m.busy() {
+			out = append(out, "the move of "+m.RailwayProjectName+" from Railway")
+		}
+	}
+	return append(out, stored...), nil
+}
+
+// busy: data is being copied from Railway, or the domains are being switched.
+func (m *Migration) busy() bool {
+	for _, e := range m.Environments {
+		if e.Cutover != nil && (e.Cutover.State == "running" || e.Cutover.State == "moving-back") {
+			return true
+		}
+		for _, c := range e.Copies {
+			if c.State == "running" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// running names the restores under way.
+func (rs *restores) running(ctx context.Context, store *Store) []string {
+	rs.mu.Lock()
+	kinds := map[uuid.UUID]string{}
+	for key, st := range rs.by {
+		service, _, _ := strings.Cut(key, "/")
+		if id, err := uuid.Parse(service); err == nil && st.FinishedAt == nil {
+			kinds[id] = st.Kind
+		}
+	}
+	rs.mu.Unlock()
+	var out []string
+	for id, kind := range kinds {
+		name := "a database"
+		if sv, err := store.GetService(ctx, id); err == nil {
+			name = sv.Name
+		}
+		if kind == "import" {
+			out = append(out, "the import into "+name)
+		} else {
+			out = append(out, "the restore of "+name)
+		}
+	}
+	return out
+}
+
+// updateWaits is why an update does not start now, or "".
+func updateWaits(under []string) string {
+	switch len(under) {
+	case 0:
+		return ""
+	case 1:
+		return sentence(under[0]) + " is still running, and an update would break it off. Try again when it has finished."
+	}
+	return sentence(under[0]) + " and " + words.Count(len(under)-1) + " more are still running, and an update would break them off. Try again when they have finished."
+}
+
+// waitsForWork answers a person who starts an update now with what it would break off.
+func (s *Server) waitsForWork(w http.ResponseWriter, r *http.Request) bool {
+	under, err := s.brokenOff(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return true
+	}
+	if len(under) > 0 {
+		writeError(w, http.StatusConflict, updateWaits(under))
+	}
+	return len(under) > 0
+}

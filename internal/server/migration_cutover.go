@@ -244,7 +244,7 @@ func (j *cutoverJob) update(fn func(co *Cutover)) {
 		return nil
 	})
 	if err != nil {
-		j.s.log.Warn("migration: record the cutover", "project", j.projectID, "err", err)
+		j.s.log.Warn("migration: record the switch", "project", j.projectID, "err", err)
 	}
 }
 

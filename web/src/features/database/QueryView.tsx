@@ -9,6 +9,7 @@ import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
 import { MenuChoice, MenuChoices, MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
+import { searchRow } from '@/components/ui/SearchField'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { copyText } from '@/lib/clipboard'
@@ -26,7 +27,6 @@ import { DataGrid } from './DataGrid'
 import { DocumentPage } from './DocumentPage'
 import { DocumentGrid, DocumentItems, DocumentTree } from './DocumentViews'
 import type { EditorHandle, Mark } from './Editor'
-import { FindField } from './FindField'
 import { listKeys } from './listKeys'
 import { parseJSON, queryHistory, remember, statusWords } from './format'
 import { spanOf, type GridHandle, type GridRow, type Spot } from './grid'
@@ -65,7 +65,7 @@ interface Shown {
 
 /**
  * Query: a statement, a mongosh expression or a Redis command, and what it answers. The database
- * itself refuses a change until Allow Writes is on; then the editor is outlined in blue.
+ * itself refuses a change until Allow writes is on; then the editor is outlined in blue.
  */
 export function QueryView({
   of,
@@ -186,9 +186,9 @@ export function QueryView({
                   setWrite(on)
                   if (problem?.writes) setProblem(undefined)
                 }}
-                label="Allow Writes"
+                label="Allow writes"
               />
-              Allow Writes
+              Allow writes
             </label>
           )}
           {databases.length > 1 && (
@@ -252,7 +252,7 @@ export function QueryView({
         <p className="px-12 pt-4 text-caption break-words whitespace-pre-line animate-fade-in max-md:px-7">
           <span className="text-danger">{problem.text}</span>
           {(problem.more ?? problem.writes) && (
-            <span className="block text-fg-muted">{problem.more ?? (canEdit ? 'Turn on Allow Writes to run it.' : 'Only an admin of the project can change data.')}</span>
+            <span className="block text-fg-muted">{problem.more ?? (canEdit ? 'Turn on Allow writes to run it.' : 'Only an admin of the project can change data.')}</span>
           )}
         </p>
       )}
@@ -328,13 +328,11 @@ function Before({ history, onChoose }: { history: string[]; onChoose: (query: st
           <History className="size-[18px]" />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[460px]" onKeyDown={(e) => listKeys(e, '[data-query]')}>
+      <PopoverContent align="end" className="flex w-[460px] flex-col" onKeyDown={(e) => listKeys(e, '[data-query]')}>
         {history.length > MANY && (
-          <div className="p-3 pb-1">
-            <FindField label="Find a query" value={text} onChange={setText} />
-          </div>
+          <input aria-label="Search queries" placeholder="Search" spellCheck={false} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} className={searchRow} />
         )}
-        <div className="max-h-[min(420px,60vh)] overflow-y-auto overscroll-contain p-1.5">
+        <div className="max-h-[420px] min-h-0 overflow-y-auto overscroll-contain p-1.5">
           {history
             .filter((q) => q.toLowerCase().includes(wanted))
             .map((q) => (

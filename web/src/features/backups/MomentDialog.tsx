@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Input, Select } from '@/components/ui/Input'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn'
 import { clockTime, dayLabel, relativeTime } from '@/lib/format'
 import { still } from '@/lib/motion'
 import type { Backup } from '@/lib/types'
+import { useNow } from '@/lib/useNow'
 import { clockOf, dayOf, daysIn, firstMoment, happenings, momentOf, momentOfLine, stepAt, timeline, wholeSeconds, type Happening, type Line } from './moments'
 import type { useDeployed } from './useProtection'
 import { inSentence, type Reach } from './words'
@@ -39,18 +40,9 @@ export function MomentDialog({ open, onClose, name, reach, list, deployed, onRes
   )
 }
 
-/** Now, read again every few seconds: what is said beside it stays true while the dialog is open. */
-function useClock() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 5000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
-
 function Picker({ from, to, list, deployed, onCancel, onRestore }: { from: string; to?: string; list: readonly Backup[]; deployed: Deployed; onCancel: () => void; onRestore: (iso: string) => void }) {
-  const now = useClock()
+  // What is said beside it stays true while the dialog is open.
+  const now = useNow(5000)
   const span = useMemo(() => wholeSeconds(from, to ? Date.parse(to) : now), [from, to, now])
   const around = useMemo(() => happenings(deployed.services, list, span), [deployed.services, list, span])
   // Until one is chosen, it is the one before the last change, as soon as that is known.
@@ -246,7 +238,8 @@ const closes = (l: Line | undefined) => !l || 'label' in l || 'gap' in l
 
 function said(h: Happening): string {
   if (h.kind === 'deploy') return h.failed ? `${h.service} failed to deploy` : `${h.service} deployed`
-  return { restore: 'Restored', import: 'Data imported', backup: 'Backup' }[h.kind]
+  // Known from the backup made before it, not how it ended.
+  return { restore: 'Restore started', import: 'Import started', backup: 'Backup' }[h.kind]
 }
 
 const Loading = () => (

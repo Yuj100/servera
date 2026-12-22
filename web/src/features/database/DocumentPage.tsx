@@ -34,7 +34,7 @@ export function DocumentPage({
   title: ReactNode
   /** Undefined while it is on its way, and for a new one. */
   doc?: MongoDocument
-  failed?: { message: string; onRetry: () => void }
+  failed?: { error: unknown; onRetry: () => void }
   /** The text of a new document. */
   start?: string
   /** It was opened to be written: when that is done it closes. */
@@ -150,6 +150,8 @@ export function DocumentPage({
                 label="Document"
                 language="mongo"
                 start={text}
+                // Before the first field, or where it goes in a new one.
+                caret={4}
                 fill
                 mark={mark}
                 onChange={(t) => {
@@ -173,7 +175,7 @@ export function DocumentPage({
       <ConfirmDialog
         open={!!asking}
         onOpenChange={() => setAsking(undefined)}
-        title="Discard what you wrote?"
+        title="Discard What You Wrote?"
         confirmLabel="Discard"
         danger
         onConfirm={() => {

@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Phones paired with an installation (ADR 0075). The dashboard shows a QR code holding the
@@ -182,13 +184,13 @@ func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again in a minute")
 		return
 	}
-	name := strings.TrimSpace(truncate(in.Name, 80))
+	name := strings.TrimSpace(words.Cut(in.Name, 80))
 	if name == "" {
 		name = "Phone"
 	}
 	tok, hash := newToken(tokenPrefix)
 	userID, deviceID, err := s.store.pairDevice(r.Context(), hashToken(strings.ToLower(strings.TrimSpace(in.Code))), hash, tok[:8],
-		name, strings.TrimSpace(truncate(in.Model, 80)))
+		name, strings.TrimSpace(words.Cut(in.Model, 80)))
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "this pairing code is unknown, expired or already used; show a new one in the dashboard")
 		return

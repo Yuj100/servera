@@ -15,6 +15,7 @@ import { MapContext } from './mapContext'
 import { cardTowards, isArrow, readingOrder } from './mapKeys'
 import { Distance, RefitOnResize, Zoom } from './MapControls'
 import { CardMenu, GroundMenu, type Asked } from './MapMenus'
+import { offerMap } from './mapOnScreen'
 import { AWAY, distanceOf, fitting, glide } from './mapView'
 import { PulseContext, usePulses } from './pulse'
 import { ServiceCard, type ServiceNodeType } from './ServiceCard'
@@ -58,8 +59,14 @@ export function ProjectCanvas({
   const [menuOpen, setMenuOpen] = useState(false)
   // The same object at every drawing: React Flow takes a new one for what a move under way should do.
   const [atFirst] = useState(fitting)
-  const showAll = (ms = 280) => void flow.current?.fitView({ ...fitting(), duration: glide(ms) })
+  const showAll = useCallback((ms = 280) => void flow.current?.fitView({ ...fitting(), duration: glide(ms) }), [])
   const arrange = useArrange(projectId, environmentId, map, () => showAll(440))
+  const mayArrange = mayChange && services.length > 1
+  const { mutate: arrangeNow } = arrange
+  useEffect(() => {
+    if (openId || services.length === 0) return
+    return offerMap({ showAll, arrange: mayArrange ? () => arrangeNow() : undefined })
+  }, [openId, services.length, mayArrange, arrangeNow, showAll])
 
   const edges = useMemo<ConnectionEdgeType[]>(() => {
     const names = new Map(services.map((s) => [s.service.id, s.service.name]))
@@ -121,10 +128,11 @@ export function ProjectCanvas({
       const next = [...new Set([...were.keys(), ...now.keys()])].flatMap((id) => now.get(id) ?? [])
       return next.length === prev.length && next.every((n, i) => n === prev[i]) ? prev : next
     })
-    // One that was added somewhere else is brought into view.
+    // One that was added somewhere else is brought into view. The first one was nowhere before: it is just there.
+    const first = before?.size === 0
     const added = before ? services.filter((s) => !before.has(s.service.id)).map((s) => places.get(s.service.id)!) : []
-    if (added.length > 0 && added.some((p) => !inView(p, flow.current, map.current))) {
-      requestAnimationFrame(() => void flow.current?.fitView({ ...fitting(), duration: map.current?.closest('[inert]') ? 0 : glide(440) }))
+    if (added.length > 0 && (first || added.some((p) => !inView(p, flow.current, map.current)))) {
+      requestAnimationFrame(() => void flow.current?.fitView({ ...fitting(), duration: first || map.current?.closest('[inert]') ? 0 : glide(440) }))
     }
   }, [services, places, setNodes])
 
@@ -313,7 +321,8 @@ export function ProjectCanvas({
               <Background variant={BackgroundVariant.Dots} gap={GRID} size={1.5} color="var(--canvas-dot)" />
               <Distance onChange={tellDistance} />
               <RefitOnResize map={map} />
-              {services.length > 0 && <Zoom />}
+              {/* It lies on the window, not on the map: it does not come closer with it. */}
+              {services.length > 0 && !openId && <Zoom />}
             </ReactFlow>
             {services.length === 0 && <EmptyProject projectId={projectId} environmentId={environmentId} />}
           </div>
@@ -326,7 +335,7 @@ export function ProjectCanvas({
               <GroundMenu
                 {...menu}
                 onAdd={mayChange ? onCreate : undefined}
-                onArrange={mayChange && services.length > 1 && !arrange.isPending ? () => arrange.mutate() : undefined}
+                onArrange={mayArrange && !arrange.isPending ? () => arrange.mutate() : undefined}
                 onShowAll={services.length > 0 ? () => showAll() : undefined}
               />
             ))}

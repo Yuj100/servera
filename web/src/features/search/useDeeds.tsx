@@ -6,13 +6,13 @@ import { NewWorkspaceDialog } from '@/app/NewWorkspaceDialog'
 import { useSignOut } from '@/app/useSignOut'
 import { useWindowActions } from '@/app/windowActions'
 import { NewEnvironmentDialog } from '@/features/project/EnvironmentSwitcher'
+import { mapOnScreen } from '@/features/project/mapOnScreen'
 import { ReviewChangesDialog } from '@/features/project/ReviewChangesDialog'
 import { SyncEnvironmentDialog } from '@/features/project/SyncEnvironmentDialog'
 import { keys, openingEnvironment, projectQuery, useDeployChanges } from '@/lib/queries'
 import { setTheme } from '@/lib/theme'
 import { setCurrentWorkspace } from '@/lib/workspace'
 import type { Deed } from './lines'
-import { showEverything, useArrange } from './map'
 import { DoToService } from './ServiceDoings'
 
 type Asking = 'review' | 'new-environment' | 'sync' | 'new-workspace'
@@ -36,7 +36,6 @@ export function useDeeds(projectId: string | undefined, env: string | undefined)
   const environments = project.data?.environments ?? []
   const environment = environments.find((e) => e.id === env) ?? openingEnvironment(environments)
   const deploy = useDeployChanges(projectId ?? '', environment?.id ?? '')
-  const arrange = useArrange(projectId ?? '', environment?.id ?? '')
 
   const act = (deed: Deed) => {
     switch (deed.do) {
@@ -65,9 +64,9 @@ export function useDeeds(projectId: string | undefined, env: string | undefined)
       case 'deleted':
         return window.recentlyDeleted()
       case 'arrange':
-        return arrange.mutate()
+        return mapOnScreen()?.arrange?.()
       case 'fit':
-        return showEverything()?.click()
+        return mapOnScreen()?.showAll()
       case 'sign-out':
         return signOut()
       case 'again':

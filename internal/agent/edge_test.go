@@ -179,3 +179,22 @@ func TestEdgeBehindTunnel(t *testing.T) {
 		t.Error("redirect without a tunnel")
 	}
 }
+
+// A domain check is answered by the edge itself, before a sleeping app is woken, a visitor is sent to
+// sign in or an app is asked; only on names that lead somewhere.
+func TestEdgeAnswersDomainChecks(t *testing.T) {
+	e := NewEdge("unix:///run/servera-edge/admin.sock", "", "http://servera-agent:9090/ask")
+	cfg := e.render([]protocol.Route{
+		{Host: "sleepy.example.com", TLS: "acme", Asleep: true, ServiceID: "s", EnvironmentID: "e"},
+		{Host: "*.example.com", TLS: "acme", Upstreams: []string{"web:80"}, AuthURL: "https://panel.example.com/api/edge/check"},
+	})
+	servers := cfg["apps"].(obj)["http"].(obj)["servers"].(obj)
+	first := servers["https"].(obj)["routes"].([]obj)[0]
+	raw, _ := json.Marshal(first)
+	if want := `{"handle":[{"handler":"static_response","headers":{"Cache-Control":["no-store"]},"status_code":204}],"match":[{"host":["sleepy.example.com","*.example.com"],"path":["` + protocol.DomainCheckPath + `"]}],"terminal":true}`; string(raw) != want {
+		t.Errorf("the first route is %s\nwant %s", raw, want)
+	}
+	if raw, _ = json.Marshal(servers["http"]); strings.Contains(string(raw), protocol.DomainCheckPath) {
+		t.Error("checks are answered where nothing is served")
+	}
+}

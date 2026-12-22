@@ -190,7 +190,7 @@ func upForPeople(ctx context.Context, tg *target, dir, message string, honourIgn
 		return err
 	}
 	if final.Status != "active" {
-		why := final.StatusDetail
+		why := words.Why(final.StatusDetail).String()
 		if why == "" {
 			why = "The deployment ended " + final.Status + "."
 		}

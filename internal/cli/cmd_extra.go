@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/servera-build/servera/internal/cli/tui"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Commands that complete the Railway CLI surface: delete, cron list, templates search,
@@ -76,15 +77,11 @@ func cronListCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(out)
 		}
-		if len(out) == 0 {
-			fmt.Println("No cron services in", tg.env.Name)
-			return nil
-		}
-		rows := [][]string{{dim("SERVICE"), dim("SCHEDULE (UTC)"), dim("COMMAND"), dim("STATUS")}}
+		rows := [][]string{{dim("SERVICE"), dim("SCHEDULE (UTC)"), dim("COMMAND"), dim("LAST RUN")}}
 		for _, r := range out {
-			rows = append(rows, []string{r.Service, r.Schedule, truncate(r.Command, 50), statusColor(r.Status)})
+			rows = append(rows, []string{r.Service, r.Schedule, words.Cut(r.Command, 50), stateWord(r.Status)})
 		}
-		table(rows)
+		listed(rows, "No cron services in "+tg.env.Name)
 		return nil
 	}}
 	addTargetFlags(c, &t, false)
@@ -94,7 +91,7 @@ func cronListCmd() *cobra.Command {
 
 func templatesSearchCmd() *cobra.Command {
 	var asJSON bool
-	c := &cobra.Command{Use: "search [QUERY]", Short: "Search templates", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: "search [QUERY]", Short: "Search templates", Args: takes(0, 1, ""), RunE: func(cmd *cobra.Command, args []string) error {
 		cl, err := apiClient()
 		if err != nil {
 			return err
@@ -119,7 +116,11 @@ func templatesSearchCmd() *cobra.Command {
 		}
 		rows := [][]string{{dim("TEMPLATE"), dim("NAME"), dim("DESCRIPTION")}}
 		for _, t := range out {
-			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), truncate(fmt.Sprint(t["description"]), 60)})
+			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), words.Cut(fmt.Sprint(t["description"]), 60)})
+		}
+		if len(out) == 0 {
+			fmt.Printf("No template matches %q\n", args[0])
+			return nil
 		}
 		table(rows)
 		fmt.Println(dim("Deploy one with: servera deploy -t <template>"))
@@ -132,7 +133,7 @@ func templatesSearchCmd() *cobra.Command {
 func domainStatusCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON bool
-	c := &cobra.Command{Use: "status DOMAIN", Short: "Check DNS and certificate status of a domain", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	c := &cobra.Command{Use: "status DOMAIN", Short: "Check DNS and certificate status of a domain", Args: which("servera domain list"), RunE: func(cmd *cobra.Command, args []string) error {
 		res, err := domainStatusCheck(cmd.Context(), t, args[0])
 		if err != nil {
 			return err
@@ -188,7 +189,7 @@ func apiCmd() *cobra.Command {
 		Use:   "api METHOD PATH [JSON_BODY]",
 		Short: "Call the Servera API with your token, e.g. `servera api GET /projects`",
 		Long:  "PATH is relative to /api/v1. Use - as JSON_BODY to read the body from stdin. The response is printed as returned.",
-		Args:  cobra.RangeArgs(2, 3),
+		Args:  takes(2, 3, "which method and path?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := apiClient()
 			if err != nil {
@@ -417,7 +418,7 @@ func tcpProxyCmd() *cobra.Command {
 		return nil
 	}}
 	create.Flags().IntVar(&port, "port", 0, "Application port inside the service (default: the database's port)")
-	del := &cobra.Command{Use: "delete [PUBLIC_PORT|ID]", Aliases: []string{"rm", "remove"}, Short: "Delete a TCP proxy", Args: cobra.MaximumNArgs(1),
+	del := &cobra.Command{Use: "delete [PUBLIC_PORT|ID]", Aliases: []string{"rm", "remove"}, Short: "Delete a TCP proxy", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tg, err := resolve(cmd.Context(), t, true)
 			if err != nil {
@@ -439,7 +440,7 @@ func tcpProxyCmd() *cobra.Command {
 		}}
 	del.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation")
 	var requireTLS bool
-	update := &cobra.Command{Use: "update [PUBLIC_PORT|ID] --require-tls=true|false", Short: "Require TLS on a database's TCP proxy, or let plaintext clients in", Args: cobra.MaximumNArgs(1),
+	update := &cobra.Command{Use: "update [PUBLIC_PORT|ID] --require-tls=true|false", Short: "Require TLS on a database's TCP proxy, or let plaintext clients in", Args: takes(0, 1, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !cmd.Flags().Changed("require-tls") {
 				return errors.New("pass --require-tls=true or --require-tls=false")

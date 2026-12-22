@@ -29,7 +29,10 @@ window the owner sets, on the same path. Services already update their image in 
 4. **The same path as the button**: the upgrader container, the backup before, back by itself when
    the new version does not start, then the other servers one at a time. It waits while a deploy
    runs, while an upgrade is under way and while its own server's agent is away, and looks again
-   every five minutes while the window is open.
+   every five minutes while the window is open. It also waits for what a restart would break off,
+   which does not go on afterwards as a deploy does: a backup, a restore, an import, a point-in-time
+   recovery, the rebuild of a database, a service on its way to another server and a move from
+   Railway. The button refuses during those, and says which one it is.
 5. **Each release is tried once.** One that failed is not tried again the next night: Settings →
    Updates and Projects say that it failed and why, and Try Again is a person's button. The next
    release of the series gets its own try. Turning it off and on again forgets the failed one.

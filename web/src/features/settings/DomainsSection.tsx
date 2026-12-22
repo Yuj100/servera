@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Group } from '@/components/Pane'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { pluralize } from '@/lib/format'
 import { keys, meQuery } from '@/lib/queries'
 import type { DomainsState } from '@/lib/types'
@@ -39,7 +39,7 @@ export function DomainsSection() {
   const isPrivate = useQuery(meQuery).data?.door === 'none'
 
   if (st.isPending) return <SkeletonRows rows={3} />
-  if (st.isError) return <PageError message={errorMessage(st.error)} onRetry={() => void st.refetch()} />
+  if (st.isError) return <PageError error={st.error} onRetry={() => void st.refetch()} />
   const d = st.data
 
   return (

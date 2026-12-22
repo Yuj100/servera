@@ -87,7 +87,25 @@ function Data({ ctx, engine }: { ctx: ServiceContext; engine: DatabaseEngine }) 
   }
   const last = sql && place.last ? `select * from ${place.last.replace(/^public\./, '')} limit 100` : undefined
   return (
-    <DataFrame views={<Segmented label="View" value={view} onChange={(v) => go({ view: v, open: v === 'browse' ? place.last : undefined })} options={VIEWS} />}>
+    <DataFrame
+      views={<Segmented label="View" value={view} onChange={(v) => go({ view: v, open: v === 'browse' ? place.last : undefined })} options={VIEWS} />}
+      bar={
+        engine !== 'mongo' && (
+          <HeldChanges
+            serviceId={service.id}
+            envId={envId}
+            held={held}
+            what={sql ? 'table' : 'key'}
+            write={async (id, t) => {
+              if (sql) return (await api.dbApplyRows(service.id, envId, id, toChanges(t))).applied
+              await api.dbWriteKey(service.id, envId, toKeyWrite(id, t))
+              return countEdits(t)
+            }}
+            raised={pendingChanges(ctx.node).any}
+          />
+        )
+      }
+    >
       {opened.includes('browse') && (
         <Activity mode={view === 'browse' ? 'visible' : 'hidden'}>
           {sql ? (
@@ -108,20 +126,6 @@ function Data({ ctx, engine }: { ctx: ServiceContext; engine: DatabaseEngine }) 
         <Activity mode={view === 'health' ? 'visible' : 'hidden'}>
           <HealthView ctx={ctx} engine={engine} canEdit={canEdit} place={place} onQuery={query} />
         </Activity>
-      )}
-      {engine !== 'mongo' && (
-        <HeldChanges
-          serviceId={service.id}
-          envId={envId}
-          held={held}
-          what={sql ? 'table' : 'key'}
-          write={async (id, t) => {
-            if (sql) return (await api.dbApplyRows(service.id, envId, id, toChanges(t))).applied
-            await api.dbWriteKey(service.id, envId, toKeyWrite(id, t))
-            return countEdits(t)
-          }}
-          raised={pendingChanges(ctx.node).any}
-        />
       )}
     </DataFrame>
   )

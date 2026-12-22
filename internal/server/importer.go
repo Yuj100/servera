@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -339,7 +340,7 @@ func (p *ImportPlan) writeChecklists() {
 	}
 	p.Checklist = []string{}
 	if repos {
-		p.Checklist = append(p.Checklist, "Private GitHub repositories need the GitHub App or SERVERA_GITHUB_TOKEN before the first build.")
+		p.Checklist = append(p.Checklist, "Connect GitHub in Settings → Sources before the first build of a private repository.")
 	}
 }
 
@@ -875,8 +876,9 @@ func (s *Server) importedHost(p Project, env Environment, main bool, sv Service)
 
 // generatedHost is a service's generated domain in an environment: <service>-<project>, with
 // -<environment> outside the main one. A service named as its project (a project made from one
-// repository) gets <project> alone, unless another service already has that name. It gives the same
-// answer before and after the domain is created.
+// repository) gets <project> alone, unless another service already has that name. The project is
+// called by its present name (hostSlug). It gives the same answer before and after the domain is
+// created.
 func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env Environment, main bool) string {
 	label := func(name string) string {
 		if !main {
@@ -887,18 +889,40 @@ func (s *Server) generatedHost(ctx context.Context, sv Service, p Project, env E
 		}
 		return name + "." + s.baseDomain()
 	}
-	long := label(sv.Slug + "-" + p.Slug)
+	taken := func(host string) bool { return s.store != nil && s.store.HostnameTakenByOther(ctx, host, sv.ID) }
+	project := s.hostSlug(ctx, p)
+	if sv.Slug == p.Slug || sv.Slug == project {
+		if short := label(project); !s.names().own(short) && !taken(short) {
+			return short
+		}
+	}
+	long := label(sv.Slug + "-" + project)
 	if s.names().own(long) {
 		// The dashboard's own name, or the one it is moving to: never a service's.
-		long = label(sv.Slug + "-" + p.Slug + "-app")
+		long = label(sv.Slug + "-" + project + "-app")
 	}
-	if sv.Slug != p.Slug {
-		return long
-	}
-	if short := label(p.Slug); !s.names().own(short) && (s.store == nil || !s.store.HostnameTakenByOther(ctx, short, sv.ID)) {
-		return short
+	// A project that was renamed may have given it away before this one had its name.
+	for i := 2; i < 10 && taken(long); i++ {
+		long = label(fmt.Sprintf("%s-%s-%d", sv.Slug, project, i))
 	}
 	return long
+}
+
+var numbered = regexp.MustCompile(`-\d+$`)
+
+// hostSlug is what a project is called in the addresses made for it: its present name, so that one
+// that was renamed does not show its first name to visitors. The slug it was made with stays where
+// the name is no longer free: another project was made with it, or its own slug is that name with a
+// number (names are handed out by the slug across every workspace, ADR 0042).
+func (s *Server) hostSlug(ctx context.Context, p Project) string {
+	name := model.Slugify(p.Name)
+	if p.Name == "" || name == p.Slug || name == numbered.ReplaceAllString(p.Slug, "") {
+		return p.Slug
+	}
+	if s.store != nil && s.store.ProjectSlugTaken(ctx, name, p.ID) {
+		return p.Slug
+	}
+	return name
 }
 
 // pointAtServera rewrites variables that name a Railway-generated domain of a service in the same

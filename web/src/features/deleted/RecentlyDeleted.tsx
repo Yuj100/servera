@@ -1,17 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Box, Ellipsis, FolderKanban, HardDrive, Layers, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { ServiceIcon } from '@/components/ServiceIcon'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
-import { api, errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
+import { api } from '@/lib/api'
 import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
 import { bytes, relativeTime, shortDate } from '@/lib/format'
+import { DOUBLE_CLICK } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Deleted } from '@/lib/types'
 
@@ -46,6 +47,8 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
   // With the last one gone from it, the list has nothing left to do.
   const gone = () => items.length < 2 && onOpenChange(false)
   const putBack = usePutBack()
+  // The next one takes the place of the one put back: the second half of a double click is not for it.
+  const pressed = useRef(-DOUBLE_CLICK)
   const end = useMutation({
     mutationFn: (d: Deleted) => api.deleteForGood(d.id),
     onSuccess: (_r, d) => {
@@ -60,7 +63,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       <DialogRoot open={open && !asking} onOpenChange={onOpenChange}>
         <DialogContent title="Recently Deleted" size="lg">
           {list.isError ? (
-            <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
+            <PageError title="What was deleted could not be read" error={list.error} onRetry={list.refetch} className="py-8" />
           ) : items.length === 0 ? (
             <p className="text-body text-fg-muted">{list.isSuccess && 'Nothing to put back'}</p>
           ) : (
@@ -70,10 +73,15 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
                   key={d.id}
                   item={d}
                   named={!project}
+                  twin={items.some((o) => o !== d && o.kind === d.kind && o.name === d.name && o.projectId === d.projectId)}
                   left={Date.parse(d.keptUntil) - list.dataUpdatedAt}
                   busy={putBack.isPending && putBack.variables.id === d.id}
                   disabled={putBack.isPending}
-                  onPutBack={() => putBack.mutate(d, { onSuccess: gone })}
+                  onPutBack={(at) => {
+                    if (at - pressed.current < DOUBLE_CLICK) return
+                    pressed.current = at
+                    putBack.mutate(d, { onSuccess: gone })
+                  }}
                   onEnd={() => {
                     setEnding(d)
                     setAsking(true)
@@ -87,7 +95,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Delete ${ending?.name} for good?`}
+        title={`Delete ${ending?.name} for Good?`}
         description="Its data is removed now and cannot be brought back. Backups stay."
         confirmLabel="Delete for Good"
         confirmText={ending?.name}
@@ -101,20 +109,39 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
 
 const DAY = 86_400_000
 
-function Row({ item, named, left, busy, disabled, onPutBack, onEnd }: { item: Deleted; named: boolean; left: number; busy: boolean; disabled: boolean; onPutBack: () => void; onEnd: () => void }) {
+function Row({
+  item,
+  named,
+  twin,
+  left,
+  busy,
+  disabled,
+  onPutBack,
+  onEnd,
+}: {
+  item: Deleted
+  named: boolean
+  /** Another one of the same name was deleted here too: when tells them apart. */
+  twin: boolean
+  left: number
+  busy: boolean
+  disabled: boolean
+  onPutBack: (at: number) => void
+  onEnd: () => void
+}) {
   const { icon: Icon, word } = KINDS[item.kind]
-  const near = left < 3 * DAY
+  const where = [named && item.kind !== 'project' && item.project, twin && relativeTime(item.deletedAt)].filter(Boolean).join(', ')
   return (
-    <li className="flex h-13 items-center gap-3">
-      <Icon className="size-5 shrink-0 stroke-[1.75] text-fg-muted" aria-label={word} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
+    <li className="flex min-h-13 items-center gap-3 max-sm:min-h-15">
+      <span className="grid w-6 shrink-0 place-items-center">{item.mark ? <ServiceIcon service={item.mark} size="sm" /> : <Icon className="size-5 stroke-[1.75] text-fg-muted" aria-hidden />}</span>
+      <span className="sr-only">{word}</span>
+      <span className="flex min-w-0 flex-1 max-sm:flex-col sm:items-baseline sm:gap-2.5">
         <span className="truncate text-body font-medium">{item.name}</span>
-        {/* A phone has room for one more word, and when it goes is the one that matters. */}
-        {named && item.kind !== 'project' && <span className={cn('min-w-0 shrink-[3] truncate text-caption text-fg-subtle', near && 'max-sm:hidden')}>{item.project}</span>}
+        {where && <span className="min-w-0 truncate text-caption text-fg-subtle sm:shrink-[3]">{where}</span>}
       </span>
       {/* When it goes is worth a word only once it is near. */}
-      {near && <span className="shrink-0 text-caption text-warning">{left < DAY ? 'Last day' : `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`}</span>}
-      <Button size="sm" loading={busy} disabled={disabled} onClick={onPutBack}>
+      {left < 3 * DAY && <span className="shrink-0 text-caption text-warning">{left < DAY ? 'Last day' : `${Math.floor(left / DAY)} ${left < 2 * DAY ? 'day' : 'days'} left`}</span>}
+      <Button size="sm" loading={busy} disabled={disabled} onClick={(e) => onPutBack(e.timeStamp)}>
         Put Back
       </Button>
       <MenuRoot>

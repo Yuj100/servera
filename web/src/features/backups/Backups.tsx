@@ -1,22 +1,24 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Archive, DatabaseZap, FlaskConical, History } from 'lucide-react'
+import { DatabaseZap, FlaskConical, History } from 'lucide-react'
+import { BackUpIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { ErrorState } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage } from '@/lib/api'
 import { SCHEDULE_PRESETS } from '@/lib/backupSchedule'
 import { useIsAdmin } from '@/lib/queries'
+import { sentence } from '@/lib/sentence'
 import { BackupDialog, ImportDialog, TestsDialog, type Ask } from './Dialogs'
 import { Head } from './Head'
 import { Keeping } from './Keeping'
 import { List } from './List'
 import { MomentDialog } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
-import { firstStep, headline, isOwn, reach, sentence, troubleTime } from './words'
+import { firstStep, headline, isOwn, reach, troubleTime } from './words'
 
 const DAILY = SCHEDULE_PRESETS[0].cron
 
@@ -85,7 +87,7 @@ export function Backups({ subject }: { subject: Subject }) {
   if (backups.isError && !backups.data) {
     return (
       <Page>
-        <ErrorState message={sentence(errorMessage(backups.error))} onRetry={() => void backups.refetch()} />
+        <PageError title="The backups could not be read" error={backups.error} onRetry={backups.refetch} />
       </Page>
     )
   }
@@ -108,7 +110,7 @@ export function Backups({ subject }: { subject: Subject }) {
                   </MenuItem>
                 )}
                 {lead !== 'backup' && (
-                  <MenuItem icon={<Archive />} disabled={!running || busy || !!doing} hint={stopped} onSelect={() => take()}>
+                  <MenuItem icon={<BackUpIcon />} disabled={!running || busy || !!doing} hint={stopped} onSelect={() => take()}>
                     Back Up Now
                   </MenuItem>
                 )}

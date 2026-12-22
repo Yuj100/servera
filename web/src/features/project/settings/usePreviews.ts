@@ -21,12 +21,6 @@ export function useSetPreviews(projectId: UUID, { silent = false } = {}) {
   return useMutation({ mutationFn: (s: PreviewSettings) => api.setPreviews(projectId, s), meta: { silent }, onSuccess: taken })
 }
 
-/** Looks at the pull requests now. */
-export function useSyncPreviews(projectId: UUID) {
-  const taken = useTaken(projectId)
-  return useMutation({ mutationFn: () => api.syncPreviews(projectId), onSuccess: taken })
-}
-
 /** Lets a fork's pull request run at the commit that was shown, never "whatever is newest" (ADR 0059). */
 export function useApprovePreview(projectId: UUID) {
   const taken = useTaken(projectId)

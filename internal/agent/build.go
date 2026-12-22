@@ -364,7 +364,7 @@ func gitCheckout(ctx context.Context, dir string, req protocol.BuildRequest, log
 		msg := err.Error()
 		switch {
 		case strings.Contains(msg, "could not read Username"), strings.Contains(msg, "Authentication failed"), strings.Contains(msg, "Repository not found"):
-			return "", "", gitAuthor{}, fmt.Errorf("cannot access %s: the repository is private or does not exist. Give Servera read access (SERVERA_GITHUB_TOKEN) and redeploy", redactURL(req.RepoURL))
+			return "", "", gitAuthor{}, fmt.Errorf("cannot access %s: the repository is private or does not exist. Connect the account that can read it in Settings → Sources, then deploy again", redactURL(req.RepoURL))
 		case strings.Contains(msg, "couldn't find remote ref"):
 			return "", "", gitAuthor{}, fmt.Errorf("branch, tag or commit %q not found in %s", ref, redactURL(req.RepoURL))
 		}

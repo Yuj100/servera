@@ -9,7 +9,7 @@ export function ReferenceMark({ service, className }: { service: ReferenceScope 
   return (
     <ServiceIcon
       service={{ kind: service.kind as never, template: service.template, icon: service.icon }}
-      source={{ type: service.sourceType, repo: service.repo } as SourceConfig}
+      source={{ type: service.sourceType, repo: service.repo, image: service.image } as SourceConfig}
       size="xs"
       className={className}
     />

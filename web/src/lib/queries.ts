@@ -1,6 +1,6 @@
 // Query keys and TanStack Query hooks for every API resource.
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isApiError } from './api'
+import { api } from './api'
 import { withStarted } from './pending'
 import { withViewTransition } from './motion'
 import type { APIToken, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
@@ -75,7 +75,6 @@ export const keys = {
   allReferences: ['references'] as const,
   references: (projectId: UUID, envId: UUID) => ['references', projectId, envId] as const,
   allServices: ['service'] as const,
-  service: (id: UUID) => ['service', id] as const,
   serviceScoped: (id: UUID, envId: UUID) => ['service', id, envId] as const,
   config: (id: UUID, envId: UUID) => ['service', id, envId, 'config'] as const,
   variables: (id: UUID, envId: UUID) => ['service', id, envId, 'variables'] as const,
@@ -119,7 +118,6 @@ export const keys = {
   backupOverview: ['settings', 'backup-overview'] as const,
   backupCoverage: ['settings', 'backup-coverage'] as const,
   controlPlaneBackups: ['settings', 'control-plane-backups'] as const,
-  recoveryKey: ['settings', 'recovery-key'] as const,
   notifications: ['settings', 'notifications'] as const,
   /** Who a Telegram bot is and the chats it can write to: by a pasted token, or a saved channel's. */
   telegramLookup: (botToken: string, channelId?: UUID) => ['settings', 'notifications', 'telegram', botToken, channelId ?? ''] as const,
@@ -208,18 +206,23 @@ export const useProject = (id: UUID) => useQuery({ ...projectQuery(id), enabled:
 export const openingEnvironment = <E extends { slug: string }>(environments: E[]): E | undefined =>
   environments.find((e) => e.slug === 'production') ?? environments[0]
 
+/** The environment an address names, or the opening one when it names none. One that is gone is not replaced by another. */
+export const environmentAt = <E extends { id: string; slug: string }>(environments: E[], id: string | undefined): E | undefined =>
+  id ? environments.find((e) => e.id === id) : openingEnvironment(environments)
+
 export const canvasQuery = (projectId: UUID, envId: UUID) =>
   queryOptions({ queryKey: keys.canvas(projectId, envId), queryFn: () => api.canvas(projectId, envId) })
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
   useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
-/** The project's move from Railway, if it has one; polled while a copy or the cutover runs. */
+/** The project's move from Railway, or null: only a project that was imported has one. Polled, more often while a copy or the switch runs. */
 export const useMigration = (projectId: UUID) =>
   useQuery({
     queryKey: keys.migration(projectId),
-    queryFn: () => api.migration(projectId).catch((e: unknown) => (isApiError(e) && e.status === 404 ? null : Promise.reject(e))),
+    queryFn: () => api.migration(projectId),
     refetchInterval: (q) => {
       const m = q.state.data
+      if (m === null || m?.finishedAt) return false
       const busy = m?.environments.some(
         (e) => e.copies.some((c) => c.state === 'running') || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
       )

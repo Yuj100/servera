@@ -30,7 +30,8 @@ export function App() {
           theme="system"
           toastOptions={{
             classNames: {
-              toast: '!bg-surface !border-0 !text-fg !shadow-float !rounded-card !text-body',
+              // Over an open dialog too, a message can be pressed.
+              toast: 'pointer-events-auto !bg-surface !border-0 !text-fg !shadow-float !rounded-card !text-body',
               actionButton: '!h-8 !rounded-full !px-3.5 !text-caption !font-medium !bg-surface-3 !text-fg',
               description: '!text-fg-muted',
               error: '!text-danger',

@@ -811,6 +811,7 @@
 }
 .map-state[data-phase='live'] .map-dot {
   scale: 0;
+  background: var(--live);
   transition: scale 120ms 560ms ease-in;
 }
 .map-state[data-phase='gone'] .map-check {
@@ -823,6 +824,7 @@
   }
   .map-state[data-phase='live'] .map-dot {
     scale: 1;
+    background: var(--success);
   }
 }
 

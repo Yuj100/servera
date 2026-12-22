@@ -78,7 +78,7 @@ export function Row({
   to?: LinkProps
   onPress?: () => void
   open?: boolean
-  /** It says what is wrong, which is read to its end: nothing of it is cut, and on a phone its button goes under the words, in line with them. */
+  /** It is read to its end, as what is wrong is: nothing of its title is cut, and on a phone its button goes under the words, in line with them. */
   whole?: boolean
   className?: string
 }) {

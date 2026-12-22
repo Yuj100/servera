@@ -198,7 +198,7 @@ export function Variables({
   const seal = (key: string) =>
     ask({
       title: `Seal ${key}?`,
-      description: 'Nobody can read it again, only replace it. Deployments still get it, copies of the environment do not.',
+      description: 'Nobody can read it again. Deployments still get it.',
       confirmLabel: 'Seal',
       about: key,
       yes: () => edit({ seal: [key] }).finally(() => follow(() => rowOf(key))),

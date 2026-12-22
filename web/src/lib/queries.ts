@@ -15,6 +15,8 @@ export const keys = {
   /** Who opened the invitation. Not `me`: a 401 here means nobody is signed in, and the app drops `me` on a 401. */
   invitationAccount: (token: string) => ['invitation', token, 'me'] as const,
   signInOptions: ['sign-in', 'options'] as const,
+  /** Who opens the sign-in page. Not `me`, for the same reason as `invitationAccount`. */
+  signedIn: ['sign-in', 'me'] as const,
   signInSettings: ['sign-in', 'settings'] as const,
   version: ['system', 'version'] as const,
   upgrade: ['system', 'upgrade'] as const,

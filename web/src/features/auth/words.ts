@@ -1,0 +1,55 @@
+import { errorMessage, isApiError } from '@/lib/api'
+
+export const MIN_PASSWORD = 12
+
+/** What went wrong, and the field it stands under; without one it stands under the form. */
+export interface Trouble {
+  field?: 'token' | 'name' | 'email' | 'password' | 'code'
+  text: string
+}
+
+/** Nobody answered, or only what stands in front of Servera did. */
+export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
+
+/** "too many attempts" as a sentence: "Too many attempts." */
+export function sentence(text: string) {
+  const t = text.trim()
+  if (!t) return 'Something went wrong.'
+  return t[0].toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? '' : '.')
+}
+
+const AWAY = 'Cannot reach Servera. Try again in a moment.'
+const patience = (message: string) => (message.includes('15 minutes') ? 'Too many tries for this account. Try again in 15 minutes.' : 'Too many tries. Try again in a minute.')
+
+/** The server's answer to a form of the entrance, in words, at the field it is about. */
+export function troubleOf(err: unknown): Trouble {
+  if (isAway(err)) return { text: AWAY }
+  const text = errorMessage(err)
+  if (!isApiError(err)) return { text: sentence(text) }
+  const says = (part: string) => text.includes(part)
+  if (err.status === 429) return { text: patience(text) }
+  if (says('email or password')) return { field: 'password', text: 'The email or the password is not right.' }
+  if (says('disabled')) return { field: 'email', text: 'This account is disabled. Ask your administrator.' }
+  if (says('identity provider')) return { text: 'Only administrators sign in with a password here. Use the button below.' }
+  if (says('setup token')) return { field: 'token', text: 'This is not the token the installer printed.' }
+  if (says('the code is not right')) return { field: 'code', text: 'This code is not right.' }
+  if (says('unknown')) return { field: 'code', text: 'This code is not right, or it has expired.' }
+  if (says('enter your name')) return { field: 'name', text: 'Enter your name.' }
+  if (says('password')) return { field: 'password', text: `Use at least ${MIN_PASSWORD} characters.` }
+  return { text: sentence(text) }
+}
+
+const address = (pattern: RegExp) => (v: string) => (pattern.test(v.trim()) ? undefined : v.trim() ? 'This is not an email address.' : 'Enter your email.')
+/** An account that an identity provider made may have an address without a dot. */
+export const checkEmail = address(/^[^@\s]+@[^@\s]+$/)
+/** What the server asks of a new account (`emailRe`). */
+export const checkNewEmail = address(/^[^@\s]+@[^@\s]+\.[^@\s]+$/)
+export const checkPassword = (v: string) => (v ? undefined : 'Enter your password.')
+export const checkNewPassword = (v: string) => (v.length >= MIN_PASSWORD ? undefined : `Use at least ${MIN_PASSWORD} characters.`)
+export const checkName = (v: string) => (v.trim() ? undefined : 'Enter your name.')
+
+/** A code of the command line as the server keeps it: ABCD-EFGH, however it was typed. */
+export function terminalCode(typed: string) {
+  const bare = typed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+  return bare.length > 4 ? `${bare.slice(0, 4)}-${bare.slice(4)}` : bare
+}

@@ -30,7 +30,7 @@ Authenticator, Authy, Bitwarden, Microsoft Authenticator…).
    at hand; they are shown only now. Keep them in a password manager or on paper, not on the server.
 
 Turning it on signs out every other browser. From then on, signing in asks for the code after the
-password; six digits sign in without a click. **Use a recovery code** takes one of the ten instead.
+password; six digits sign in without a click. **Use a Recovery Code** takes one of the ten instead.
 A code works once, and wrong codes count toward the account's sign-in limit (20 failures in
 15 minutes) like wrong passwords.
 

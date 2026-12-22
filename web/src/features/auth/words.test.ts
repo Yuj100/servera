@@ -1,0 +1,54 @@
+import { expect, test } from 'vitest'
+import { ApiError } from '@/lib/api'
+import { checkEmail, checkNewEmail, checkNewPassword, isAway, sentence, terminalCode, troubleOf } from './words'
+
+test("the server's refusals stand at the field they are about", () => {
+  const at = (status: number, message: string) => troubleOf(new ApiError(status, message))
+  // Word for word as internal/server says them.
+  expect(at(401, 'email or password is incorrect')).toEqual({ field: 'password', text: 'The email or the password is not right.' })
+  expect(at(403, "this account is disabled; ask the installation's administrator").field).toBe('email')
+  expect(at(403, 'a valid setup token is required: the installer prints it, and it is SERVERA_SETUP_TOKEN in /opt/servera/.env').field).toBe('token')
+  expect(at(401, 'the code is not right: use the current code from your authenticator app, or a recovery code').field).toBe('code')
+  expect(at(404, 'this login code is unknown or expired').field).toBe('code')
+  expect(at(404, 'this login code is unknown, expired or already used').field).toBe('code')
+  expect(at(422, 'enter your name').field).toBe('name')
+  expect(at(422, 'a password of at least 12 characters is required').field).toBe('password')
+})
+
+test('what no field is about stands under the form', () => {
+  const at = (status: number, message: string) => troubleOf(new ApiError(status, message))
+  expect(at(403, 'this installation signs in through its identity provider: use the button above').field).toBeUndefined()
+  expect(at(429, 'too many failed sign-ins for this account; try again in 15 minutes').text).toContain('15 minutes')
+  expect(at(429, 'too many attempts, try again in a minute').text).toContain('a minute')
+  expect(at(500, 'the database did not answer in time')).toEqual({ text: 'The database did not answer in time.' })
+  expect(at(502, 'Request failed (502)').text).toBe('Cannot reach Servera. Try again in a moment.')
+  expect(troubleOf(new Error('allow cookies'))).toEqual({ text: 'Allow cookies.' })
+})
+
+test('only silence counts as away', () => {
+  expect([0, 502, 503, 504].every((status) => isAway(new ApiError(status, '')))).toBe(true)
+  expect(isAway(new ApiError(500, 'the database did not answer in time'))).toBe(false)
+  expect(isAway(new Error('Cannot read properties of undefined'))).toBe(false)
+})
+
+test('messages become sentences', () => {
+  expect(sentence('too many attempts')).toBe('Too many attempts.')
+  expect(sentence('Try again?')).toBe('Try again?')
+  expect(sentence(' ')).toBe('Something went wrong.')
+})
+
+test('a new account needs what the server asks for, signing in only an address', () => {
+  expect(checkNewEmail('alex@acme.example')).toBeUndefined()
+  expect(checkNewEmail('alex@acme')).toBe('This is not an email address.')
+  expect(checkEmail('alex@acme')).toBeUndefined()
+  expect(checkEmail('alex')).toBe('This is not an email address.')
+  expect(checkEmail(' ')).toBe('Enter your email.')
+  expect(checkNewPassword('elevenchars')).toBeDefined()
+  expect(checkNewPassword('twelve chars')).toBeUndefined()
+})
+
+test('a terminal code is one, however it was typed', () => {
+  expect(terminalCode('bcdfghjk')).toBe('BCDF-GHJK')
+  expect(terminalCode(' BCDF - ghjk ')).toBe('BCDF-GHJK')
+  expect(terminalCode('bcdf')).toBe('BCDF')
+})

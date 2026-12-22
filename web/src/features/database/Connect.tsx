@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
 import { errorMessage } from '@/lib/api'
 import { useVariables } from '@/lib/queries'
+import { useFailure } from '@/lib/useFailure'
 import { useCanDeploy } from '@/lib/workspace'
 import type { ServiceContext } from '../service/ServicePage'
 import { aroundPassword, isKnown, waysTo, type Way } from './connection'
@@ -47,7 +48,8 @@ export function ConnectionString({ ctx, otherwise }: { ctx: ServiceContext; othe
   const allowed = useCanDeploy(ctx.projectId)
   const mine = allowed && isKnown(service) && state?.is !== 'none'
   const vars = useVariables(service.id, ctx.environment.id, mine)
-  if (!mine || (vars.isError && !vars.data)) return otherwise
+  const failure = useFailure(vars)
+  if (!mine || failure) return otherwise
   const way = vars.data && waysTo(service, vars.data).findLast((w) => w.id !== 'pooled')
   const text = way && (way.url ?? `${way.host}:${way.port}`)
   return (

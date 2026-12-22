@@ -77,8 +77,8 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
     },
   })
   return (
-    <DialogForm submit="Add" disabled={!path.trim()} wrong={!!checkMountPath(path.trim())} onDone={onDone} onSubmit={() => add.mutateAsync()}>
-      <TextField label="Mount path" mono placeholder="/data" value={path} onChange={setPath} check={checkMountPath} />
+    <DialogForm submit="Add" onDone={onDone} onSubmit={() => add.mutateAsync()}>
+      <TextField label="Mount path" mono placeholder="/data" value={path} onChange={setPath} check={checkMountPath} wants="Enter a folder, like /data" />
     </DialogForm>
   )
 }

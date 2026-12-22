@@ -10,6 +10,7 @@ import { ServiceIcon } from '@/components/ServiceIcon'
 import { BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { IconButton } from '@/components/ui/IconButton'
 import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
@@ -104,12 +105,9 @@ export function ImportRailwayPage() {
   if (at === 'project') return <Projects projects={projects!} onBack={back} onChoose={choose} />
   return (
     <Question title="Move from Railway" line="Your apps keep running there until you switch" narrow onBack={toAdd}>
-      <form
+      <Form
         className="flex flex-col gap-6"
-        onSubmit={(e) => {
-          e.preventDefault()
-          list.mutate(token.trim())
-        }}
+        onSend={() => list.mutate(token.trim())}
       >
         <TokenField
           value={token}
@@ -121,10 +119,10 @@ export function ImportRailwayPage() {
           note="Kept encrypted, and forgotten when the move is finished"
           autoFocus={!window.matchMedia('(pointer: coarse)').matches}
         />
-        <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending} disabled={!token.trim()}>
+        <Button type="submit" variant="primary" size="lg" className="w-full" loading={list.isPending}>
           Continue
         </Button>
-      </form>
+      </Form>
     </Question>
   )
 }
@@ -156,16 +154,16 @@ function Question({
   return (
     <div className="relative h-full">
       <div className="h-full overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full max-w-[600px] px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]">
-          <header className="relative flex min-h-9 items-center justify-center px-10">
-            <BackArrow onBack={onBack} className="absolute left-0 -ml-2" />
-            <h1 ref={heading} tabIndex={-1} className="min-w-0 text-center text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
+        <div className={cn('mx-auto w-full px-5 pt-8 pb-(--foot) sm:px-8 sm:pt-[9vh]', narrow ? 'max-w-[464px]' : 'max-w-[600px]')}>
+          <header className="flex min-h-9 items-center gap-1">
+            <BackArrow onBack={onBack} className="-ml-2.5" />
+            <h1 ref={heading} tabIndex={-1} className="min-w-0 flex-1 text-heading leading-tight font-semibold tracking-[-0.025em] text-balance outline-none">
               {title}
             </h1>
-            {action && <span className="absolute right-0 -mr-2">{action}</span>}
+            {action && <span className="-mr-2">{action}</span>}
           </header>
-          {line && <p className="mt-2 text-center text-lead text-balance text-fg-muted">{line}</p>}
-          <div className={cn('mt-8 animate-rise', narrow && 'mx-auto max-w-[340px]')}>{children}</div>
+          {line && <p className="mt-2 text-lead text-balance text-fg-muted">{line}</p>}
+          <div className="mt-8 animate-rise">{children}</div>
         </div>
       </div>
       {foot}

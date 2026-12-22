@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input, Select, Switch } from '@/components/ui/Input'
 import { MenuCheckItem, MenuContent, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Segmented } from '@/components/ui/Tabs'
@@ -133,7 +133,7 @@ function BlockForm({ block, services, onSave, onCancel }: { block: DashboardBloc
         <Input id={`${id}-description`} value={description} placeholder="Optional" maxLength={500} autoComplete="off" onChange={(e) => setDescription(e.target.value)} />
       </Field>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
+        <DialogCancel onClick={onCancel} />
         <Button type="submit" variant="primary">
           Save
         </Button>

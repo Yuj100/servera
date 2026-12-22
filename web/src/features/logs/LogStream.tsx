@@ -280,9 +280,9 @@ function Nothing({ searched, chosen, go }: { searched: boolean; chosen: boolean;
 }
 
 /** The server did not answer, or the search is not one it can read. */
-export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: () => void; onClear?: () => void }) {
+export function Failed({ error, onRetry, onClear }: { error: unknown; onRetry: () => unknown; onClear?: () => void }) {
   if (onClear && isApiError(error) && error.status >= 400 && error.status < 500) {
-    return <EmptyState className="flex-1 pb-48" title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
+    return <EmptyState page title="This search cannot be read" description={errorMessage(error)} action={<Button onClick={onClear}>Clear Search</Button>} />
   }
-  return <PageError className="flex-1 pb-(--foot)" error={error} onRetry={onRetry} />
+  return <PageError page error={error} onRetry={onRetry} />
 }

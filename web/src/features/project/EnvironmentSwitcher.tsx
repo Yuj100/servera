@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
 import { keys } from '@/lib/queries'
@@ -57,15 +58,12 @@ function NewEnvironmentForm({
     },
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        create.mutate()
-      }}
+      onSend={() => create.mutate()}
     >
-      <Field label="Name" htmlFor="env-name">
-        <Input id="env-name" autoFocus required placeholder="staging" value={name} onChange={(e) => setName(e.target.value)} />
+      <Field label="Name" htmlFor="env-name" wants={!name.trim() && 'Enter a name'}>
+        <Input id="env-name" autoFocus placeholder="staging" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field
         label="Copy from"
@@ -83,11 +81,11 @@ function NewEnvironmentForm({
       </Field>
       {create.isError && <Problems says={[errorMessage(create.error)]} />}
       <DialogFooter>
-        <Button onClick={onDone}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+        <DialogCancel onClick={onDone} />
+        <Button type="submit" variant="primary" loading={create.isPending}>
           Create
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

@@ -16,6 +16,7 @@ import { useFresh, withViewTransition } from '@/lib/motion'
 import type { ProjectGroup } from '@/lib/places'
 import { keys, useIsAdmin } from '@/lib/queries'
 import type { Monitor, MonitorList } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useIsProjectAdmin } from '@/lib/workspace'
 import { alertSpan, alertText, givenName, isWindowed, METRICS, metricText } from './alertWords'
 import { checkAmount, wholeNumber } from './checks'
@@ -32,6 +33,7 @@ export function Alerts() {
   const key = keys.monitors(service.id, env)
   const monitors = useQuery({ queryKey: key, queryFn: () => api.monitors(service.id, env), refetchInterval: 60_000 })
   const { data } = monitors
+  const failure = useFailure(monitors)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Monitor>()
   const [fresh, markFresh] = useFresh(2400)
@@ -58,10 +60,10 @@ export function Alerts() {
       toast('Alert deleted', { duration: 10_000, action: { label: 'Put Back', onClick: () => putBack.mutate(m) } })
     },
   })
-  if (monitors.isLoadingError)
+  if (failure)
     return (
       <Group>
-        <Unread title="Alerts" error={monitors.error} onRetry={monitors.refetch} />
+        <Unread title="Alerts" error={failure} onRetry={monitors.refetch} />
       </Group>
     )
   if (!data) return <SkeletonRows rows={1} />
@@ -174,8 +176,6 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
   return (
     <DialogForm
       submit={alert ? 'Save' : 'Add'}
-      disabled={!threshold}
-      wrong={!!check(threshold) || !!checkMinutes(minutes)}
       onDone={onDone}
       onSubmit={async () => {
         const input = { metric, comparison, threshold: Number(threshold), durationMinutes: Number(minutes || 5) }
@@ -209,7 +209,7 @@ function AlertForm({ alert, list, onSaved, onDone }: { alert: Monitor | undefine
             <option value="below">Below</option>
           </Select>
         </Field>
-        <NumberField label="Threshold" kind="decimal" value={threshold} onChange={setThreshold} check={check} unit={known?.unit} hint={now && `Now ${now}`} />
+        <NumberField label="Threshold" kind="decimal" value={threshold} onChange={setThreshold} check={check} wants="Enter a number" unit={known?.unit} hint={now && `Now ${now}`} />
         <NumberField label={isWindowed(metric) ? 'Within' : 'For'} value={minutes} onChange={setMinutes} check={checkMinutes} unit="min" placeholder="5" />
       </div>
     </DialogForm>

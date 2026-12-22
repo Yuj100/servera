@@ -31,6 +31,9 @@ export function DataFrame({ views, bar, children }: { views: ReactNode; bar?: Re
   )
 }
 
+/** What is said instead of a view stands in the middle of the page, not of what is under the line of views. */
+export const overLine = '-top-15!'
+
 /** Controls in the line above, beside the views. */
 export function TopLine({ children }: { children: ReactNode }) {
   const { line } = useContext(Places)

@@ -2,12 +2,12 @@ import { DialogOverlay } from './DialogOverlay'
 import * as RD from '@radix-ui/react-dialog'
 import { FocusBefore } from './FocusBefore'
 import { X } from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { cn } from '@/lib/cn'
 import { giveFocusBack } from '@/lib/focus'
+import { Button, type ButtonProps } from './Button'
 
 export const DialogRoot = RD.Root
-export const DialogClose = RD.Close
 
 /** What lies behind everything that asks for an answer: the page, dimmed. */
 export const overlayClass =
@@ -21,17 +21,16 @@ export function DialogContent({
   description,
   children,
   className,
-  hideClose,
   size = 'md',
 }: {
   title: ReactNode
   description?: ReactNode
   children: ReactNode
   className?: string
-  hideClose?: boolean
   size?: 'md' | 'lg' | 'xl'
 }) {
   const before = useRef<HTMLElement | null>(null)
+  const [ways, setWays] = useState(0)
   return (
     <RD.Portal>
       <DialogOverlay className={overlayClass} />
@@ -76,7 +75,7 @@ export function DialogContent({
             <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] wrap-anywhere text-fg">{title}</RD.Title>
             {description && <RD.Description className="mt-1.5 text-body leading-relaxed text-pretty text-fg-muted">{description}</RD.Description>}
           </div>
-          {!hideClose && (
+          {ways === 0 && (
             <RD.Close
               aria-label="Close"
               className="touch -mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
@@ -86,10 +85,38 @@ export function DialogContent({
           )}
         </div>
         {/* What gets the focus is scrolled clear of the foot that lies over it. */}
-        <div className="min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
+        <div className="min-h-0 flex-1 scroll-py-24 overflow-y-auto px-5 pb-5 sm:px-6 sm:pb-6">
+          <Ways value={setWays}>{children}</Ways>
+        </div>
       </RD.Content>
     </RD.Portal>
   )
+}
+
+/** How many buttons of a dialog leave it: with one, its corner has none. */
+const Ways = createContext<Dispatch<SetStateAction<number>> | undefined>(undefined)
+
+/**
+ * The button that leaves a dialog without doing anything: Cancel, or what it is called there. A dialog
+ * that has it draws no cross, since two ways out side by side only ask which one is meant.
+ */
+export function DialogCancel({ onClick, children = 'Cancel', ...rest }: ButtonProps) {
+  const ways = useContext(Ways)
+  useLayoutEffect(() => {
+    ways?.((n) => n + 1)
+    return () => ways?.((n) => n - 1)
+  }, [ways])
+  const button = (
+    <Button onClick={onClick} {...rest}>
+      {children}
+    </Button>
+  )
+  return onClick ? button : <RD.Close asChild>{button}</RD.Close>
+}
+
+/** The first button of a form that is a dialog in one place, where it leaves it, and a step of one in another. */
+export function DialogBack({ label, onClick }: { label: 'Back' | 'Cancel'; onClick: () => void }) {
+  return label === 'Cancel' ? <DialogCancel onClick={onClick} /> : <Button onClick={onClick}>{label}</Button>
 }
 
 /**

@@ -6,6 +6,7 @@ import { CheckboxMark } from '@/components/ui/Checkbox'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form, Wanted } from '@/components/ui/Form'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -128,12 +129,7 @@ function Body({
 
   return (
     <>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit()
-        }}
-      >
+      <Form onSend={submit}>
         <div className="flex flex-col gap-7">
           {review.services.map((s) => (
             <Part
@@ -177,6 +173,7 @@ function Body({
           <DialogFooter
             over={
               <>
+                <Wanted wants={chosen.length === 0 && 'Choose what to deploy'} />
                 <Problems says={back.problems.length > 0 ? back.problems : deploy.problems} />
                 {note !== undefined && (
                   <div className="animate-expand">
@@ -198,12 +195,12 @@ function Body({
                 Add Note
               </Button>
             )}
-            <Button type="submit" variant="primary" disabled={chosen.length === 0} loading={deploy.isPending}>
+            <Button type="submit" variant="primary" loading={deploy.isPending}>
               Deploy
             </Button>
           </DialogFooter>
         )}
-      </form>
+      </Form>
       {/* Outside the form: its own answer is not a Deploy. */}
       <ConfirmDialog
         open={discarding}

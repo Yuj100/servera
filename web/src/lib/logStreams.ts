@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { streamUrls } from './api'
 import { useSignIns } from './session'
+import { openStream } from './stream'
 import type { Deployment, DeploymentLogLine, UUID } from './types'
 
 const MAX_LINES = 10_000
@@ -52,33 +53,33 @@ export function useDeploymentLogs(deploymentId: UUID | null): DeploymentLogsResu
     const update = (fn: (v: DeploymentLogsResult) => DeploymentLogsResult) =>
       setData((prev) => ({ key, value: fn(prev.key === key ? prev.value : initial) }))
     let lastSeq = 0
-    let ended = false
-    const es = new EventSource(streamUrls.deploymentLogs(deploymentId), { withCredentials: true })
-    es.onopen = () => update((v) => ({ ...v, state: 'live' }))
-    es.addEventListener('logs', (e) => {
-      const batch = parse<DeploymentLogLine[]>(e)
-      if (!batch?.length) return
-      // The stream restarts from the beginning after a reconnect; skip what we already have.
-      const fresh = batch.filter((l) => l.seq > lastSeq).map((l) => ({ ...l, line: stripAnsi(l.line) }))
-      if (!fresh.length) return
-      lastSeq = fresh[fresh.length - 1].seq
-      update((v) => ({ ...v, lines: cap(v.lines.concat(fresh)) }))
-    })
-    es.addEventListener('deployment', (e) => {
-      const d = parse<Deployment>(e)
-      if (d) update((v) => ({ ...v, deployment: d }))
-    })
-    es.addEventListener('end', () => {
-      ended = true
-      es.close()
-      update((v) => ({ ...v, state: 'ended' }))
-    })
-    es.onerror = () => {
-      if (ended) return
-      const state: StreamState = es.readyState === EventSource.CLOSED ? 'error' : 'reconnecting'
-      update((v) => ({ ...v, state }))
-    }
-    return () => es.close()
+    const stop = openStream(
+      streamUrls.deploymentLogs(deploymentId),
+      (es) => {
+        es.addEventListener('logs', (e) => {
+          const batch = parse<DeploymentLogLine[]>(e)
+          if (!batch?.length) return
+          // The stream restarts from the beginning after a reconnect; skip what we already have.
+          const fresh = batch.filter((l) => l.seq > lastSeq).map((l) => ({ ...l, line: stripAnsi(l.line) }))
+          if (!fresh.length) return
+          lastSeq = fresh[fresh.length - 1].seq
+          update((v) => ({ ...v, lines: cap(v.lines.concat(fresh)) }))
+        })
+        es.addEventListener('deployment', (e) => {
+          const d = parse<Deployment>(e)
+          if (d) update((v) => ({ ...v, deployment: d }))
+        })
+        es.addEventListener('end', () => {
+          stop()
+          update((v) => ({ ...v, state: 'ended' }))
+        })
+      },
+      {
+        open: () => update((v) => ({ ...v, state: 'live' })),
+        broken: (refused) => update((v) => ({ ...v, state: refused ? 'error' : 'reconnecting' })),
+      },
+    )
+    return stop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 

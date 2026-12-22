@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogFooter } from '@/components/ui/Dialog'
+import { DialogBack, DialogFooter } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
 import { Segmented } from '@/components/ui/Tabs'
@@ -20,7 +21,6 @@ export function ChannelForm({
   channel,
   settings,
   target,
-  ready,
   backLabel,
   onBack,
   onSaved,
@@ -32,9 +32,7 @@ export function ChannelForm({
   settings: NotificationSettings
   /** Where it goes. On a change, only what is new. */
   target: Target
-  /** Enough is typed to try it. */
-  ready: boolean
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: (channel: NotificationChannel, secret?: string) => void
   children: ReactNode
@@ -78,10 +76,9 @@ export function ChannelForm({
     </Field>
   )
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
+      onSend={() => {
         if (channel && Object.keys(input).length === 0) onBack()
         else run(reaches ? 'test' : 'plain')
       }}
@@ -106,16 +103,16 @@ export function ChannelForm({
       </fieldset>
       {problem && <ProblemNote problem={problem.is} raw={problem.raw} />}
       <DialogFooter>
-        <Button onClick={onBack}>{backLabel}</Button>
+        <DialogBack label={backLabel} onClick={onBack} />
         {problem?.raw && (
           <Button disabled={tested.busy} onClick={() => run('anyway')}>
             {channel ? 'Save Anyway' : 'Add Anyway'}
           </Button>
         )}
-        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Delivered" loading={tested.busy} disabled={!ready}>
+        <DoneButton type="submit" variant="primary" done={tested.arrived} doneLabel="Delivered" loading={tested.busy}>
           {channel ? (reaches ? 'Test and Save' : 'Save') : 'Test and Add'}
         </DoneButton>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

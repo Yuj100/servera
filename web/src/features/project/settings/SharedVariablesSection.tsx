@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useEnvironmentChanges, usePatchSharedVariables, useSharedVariables } from '@/lib/queries'
 import type { Environment, VariableChange } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import type { VariableList } from '../../variables/model'
 import { Variables } from '../../variables/Variables'
 
@@ -23,6 +24,7 @@ export function SharedVariablesSection({ projectId, initial: environment }: { pr
   const { refetch: refetchChanges } = changes
   const settled = useCallback(() => Promise.all([refetch({ cancelRefetch: false }), refetchChanges({ cancelRefetch: false })]), [refetch, refetchChanges])
 
+  const failure = useFailure(q)
   return (
     <>
       <h1 className="sr-only">Variables</h1>
@@ -30,8 +32,8 @@ export function SharedVariablesSection({ projectId, initial: environment }: { pr
         key={environment.id}
         scope={{ projectId, environmentId: environment.id }}
         list={list}
-        error={q.error}
-        onRetry={() => void q.refetch()}
+        error={failure}
+        onRetry={() => q.refetch()}
         deployed={false}
         send={send}
         settled={settled}

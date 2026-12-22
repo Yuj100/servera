@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/Button'
 import { CheckboxMark } from '@/components/ui/Checkbox'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { CopyField } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form, Wanted } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { Steps } from '@/components/ui/Steps'
 import { api, errorMessage } from '@/lib/api'
@@ -104,16 +105,13 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
   const renames = check?.valid ? (check.renames?.length ?? 0) : 0
   const takes = renames > 0 && <span className="animate-fade-in">{pluralize(renames, 'service address changes', 'service addresses change')} too</span>
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (check?.valid) stage.mutate()
-      }}
+      onSend={() => (changes ? stage.mutate() : onCancel())}
     >
       {each ? (
         <>
-          <Field label="Dashboard" htmlFor="domain-panel" error={problem('panel')}>
+          <Field label="Dashboard" htmlFor="domain-panel" wants={problem('panel') || (!own.panel.trim() && 'Enter a name')} error={problem('panel')}>
             <Input
               id="domain-panel"
               value={own.panel}
@@ -129,7 +127,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
             <p aria-live="polite" className="absolute top-px right-0 text-caption text-fg-muted">
               {takes}
             </p>
-            <Field label="New services" htmlFor="domain-base" error={problem('base')}>
+            <Field label="New services" htmlFor="domain-base" wants={problem('base') || (!own.base.trim() && 'Enter a name')} error={problem('base')}>
               <div className="relative">
                 <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-body text-fg-subtle">
                   *.
@@ -151,7 +149,7 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
         </>
       ) : (
         <>
-          <Field label="Domain" htmlFor="domain-own" error={problem('panel') ?? problem('base')}>
+          <Field label="Domain" htmlFor="domain-own" wants={problem('panel') || problem('base') || (!domain.trim() && 'Enter a domain')} error={problem('panel') ?? problem('base')}>
             <Input
               id="domain-own"
               value={domain}
@@ -200,12 +198,12 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
           )
         }
       >
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!check?.valid} loading={stage.isPending}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="primary" loading={stage.isPending}>
           Continue
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -228,7 +226,7 @@ function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) 
         ))}
       </ul>
       <DialogFooter aside={<CancelMove onCancelled={onClose} />}>
-        <Button onClick={onClose}>Close</Button>
+        <DialogCancel onClick={onClose}>Close</DialogCancel>
       </DialogFooter>
     </div>
   )
@@ -321,12 +319,9 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
     },
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        commit.mutate()
-      }}
+      onSend={() => commit.mutate()}
     >
       {m.error && <ErrorState message={sentence(m.error)} />}
       <Steps>
@@ -346,19 +341,21 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
             {d.signInProviders === 1 ? 'Your sign-in provider has' : 'Your sign-in providers have'} to know the new address first. For SAML, the entity ID and the addresses are under {url}/api/v1/auth/saml/.
           </p>
           <CopyField value={`${url}/api/v1/auth/sso/callback`} label="Copy the redirect address" />
-          <button type="button" role="checkbox" aria-checked={told} onClick={() => setTold(!told)} className="-my-2 flex items-center gap-2.5 self-start rounded-xs py-2 text-left text-body">
-            <CheckboxMark checked={told} />I added it
-          </button>
+          <Wanted wants={!told && 'Add it there first'}>
+            <button type="button" role="checkbox" aria-checked={told} onClick={() => setTold(!told)} className="-my-2 flex items-center gap-2.5 self-start rounded-xs py-2 text-left text-body">
+              <CheckboxMark checked={told} />I added it
+            </button>
+          </Wanted>
         </div>
       )}
       <Identity value={id} onChange={setId} />
       {commit.error && <ErrorState message={errorMessage(commit.error)} />}
       <DialogFooter aside={<CancelMove onCancelled={onClose} />}>
-        <Button onClick={onClose}>Not Now</Button>
-        <Button type="submit" variant="primary" disabled={!id.password || (tellFirst && !told)} loading={commit.isPending || (commit.isSuccess && panelMoves)}>
+        <DialogCancel onClick={onClose}>Not Now</DialogCancel>
+        <Button type="submit" variant="primary" loading={commit.isPending || (commit.isSuccess && panelMoves)}>
           Move
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

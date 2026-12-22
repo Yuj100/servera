@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { PickList, Tick } from '@/components/ui/PickList'
 import { Ext } from '@/components/ui/Steps'
@@ -43,14 +44,11 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
   })
   const http = base.startsWith('http://')
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        create.mutate()
-      }}
+      onSend={() => create.mutate()}
     >
-      <Field label="Address" htmlFor="git-base" hint={http ? 'Without HTTPS the token travels unprotected: only for a server on your own network.' : undefined}>
+      <Field label="Address" htmlFor="git-base" wants={!base && 'Enter its address'} hint={http ? 'Without HTTPS the token travels unprotected: only for a server on your own network.' : undefined}>
         <Input id="git-base" inputMode="url" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder={token.example} value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
       <TokenField kind={kind} base={base} value={secret} onChange={setSecret} invalid={!!create.error} />
@@ -66,18 +64,18 @@ export function ServerForm({ kind, onBack, onAdded }: { kind: ServerKind; onBack
       {create.error && <ErrorState message={errorMessage(create.error)} />}
       <DialogFooter>
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" loading={create.isPending} disabled={!base || !secret.trim()}>
+        <Button type="submit" variant="primary" loading={create.isPending}>
           Connect
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
 function TokenField({ kind, base, value, onChange, invalid }: { kind: ServerKind; /** The server's address, where the token is made. */ base: string; value: string; onChange: (v: string) => void; invalid: boolean }) {
   const { page, needs } = TOKEN[kind]
   return (
-    <Field label="Access token" htmlFor="git-token" hint={<>{base ? <Ext href={base + page}>Create one</Ext> : 'Create one there'} {needs}.</>}>
+    <Field label="Access token" htmlFor="git-token" wants={!value.trim() && 'Paste the token'} hint={<>{base ? <Ext href={base + page}>Create one</Ext> : 'Create one there'} {needs}.</>}>
       <Input id="git-token" type="password" autoComplete="off" spellCheck={false} value={value} aria-invalid={invalid} onChange={(e) => onChange(e.target.value)} />
     </Field>
   )
@@ -100,22 +98,16 @@ export function ReplaceToken({ server, open, onOpenChange, onSaved }: { server: 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent title={<span className="break-words">Replace Token for {serverAddress(server.baseUrl)}</span>}>
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            replace.mutate()
-          }}
-        >
+        <Form className="flex flex-col gap-5" onSend={() => replace.mutate()}>
           <TokenField kind={server.flavor ?? server.kind} base={server.baseUrl} value={secret} onChange={setSecret} invalid={!!replace.error} />
           {replace.error && <ErrorState message={errorMessage(replace.error)} />}
           <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={replace.isPending} disabled={!secret.trim()}>
+            <DialogCancel />
+            <Button type="submit" variant="primary" loading={replace.isPending}>
               Replace
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )

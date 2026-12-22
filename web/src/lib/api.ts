@@ -1,6 +1,7 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
   AccountPasskeys,
@@ -179,12 +180,18 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
     body = JSON.stringify(opts.body)
   }
   let res: Response
+  // Only a question is expected to be answered at once.
+  const heard = method === 'GET' ? waiting() : undefined
   try {
     res = await fetch(buildUrl(path, opts.query), { method, headers, body, credentials: 'include' })
   } catch {
+    unanswered()
     throw new ApiError(0, AWAY)
+  } finally {
+    heard?.()
   }
   opts.answered?.(res.headers)
+  if (!isSilence(res.status)) answered()
   if (res.status === 204) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
@@ -196,10 +203,10 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
     }
   }
   if (!res.ok) {
-    const msg =
-      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-        ? data.error
-        : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
+    const said = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : undefined
+    // Servera itself says these too, about a server or a service of its own that is away.
+    if (isSilence(res.status)) (said === undefined ? unanswered : answered)()
+    const msg = said ?? (isSilence(res.status) ? AWAY : NO_ANSWER)
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) {
       const who = method === 'GET' && path === '/me'

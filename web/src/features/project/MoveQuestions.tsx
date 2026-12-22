@@ -36,7 +36,6 @@ export function CopyQuestion({ open, onOpenChange, onDone, projectId, m, env }: 
         5,
       )} here. A backup is taken first.`}
       confirmLabel="Copy"
-      disabled={!m.hasToken && !token.trim()}
       loading={copy.isPending}
       onConfirm={() => copy.mutate({ token: token.trim() || undefined })}
     >
@@ -67,7 +66,6 @@ export function MoveBackQuestion({ open, onOpenChange, onDone, projectId, m, env
         .filter(Boolean)
         .join(' ')}
       confirmLabel="Move Back"
-      disabled={needsToken && !token.trim()}
       loading={back.isPending}
       onConfirm={() => back.mutate(undefined)}
     >

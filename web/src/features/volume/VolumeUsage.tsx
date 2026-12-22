@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import type { CanvasService, Volume } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { inSentence } from '../backups/words'
 import { firstIn, nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
@@ -28,6 +29,7 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
     queryFn: () => api.observability(projectId, envId, 'disk', `${hours}h`, [node.service.id]),
     refetchInterval: 60_000,
   })
+  const failure = useFailure(series)
   const usage = usageOf(series.data?.times ?? [], series.data?.series.find((s) => s.id === volume.id)?.values ?? [], volume.usedBytes)
   const used = usage.points.at(-1)?.v ?? volume.usedBytes
   const measured = used > 0 || usage.points.length > 0
@@ -43,12 +45,12 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
       <StateLine tone={full || (measured ? 'success' : 'neutral')} aside={full && <span className={WORDS[full]}>{server!.name} is almost full</span>}>
         <span className="tabular-nums">{measured ? `${bytes(used)} used` : 'Not measured yet'}</span>
       </StateLine>
-      {(measured || series.isError) && (
+      {(measured || failure) && (
         <section className="pane overflow-hidden" aria-label="Usage over time">
           <Chart
             usage={usage}
-            loading={series.isPending}
-            error={series.data ? null : series.error}
+            loading={series.isPending && !failure}
+            error={failure}
             onRetry={series.refetch}
             from={Date.parse(series.data?.times?.[0] ?? '')}
             to={Date.parse(series.data?.times?.at(-1) ?? '')}

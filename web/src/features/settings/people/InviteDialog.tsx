@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DoneButton } from '@/components/ui/DoneButton'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
@@ -39,7 +40,6 @@ export function InviteDialog({
     // Left while the invitation was made, it comes back with the link.
     <DialogRoot open={open || (!!sent && !seen)} onOpenChange={(o) => !o && close()}>
       <DialogContent
-        hideClose={!!sent}
         title={sent ? 'Invitation Link' : `Invite to ${workspace.name}`}
         description={
           sent && (
@@ -71,7 +71,7 @@ function Link({ url, onDone }: { url: string; onDone: () => void }) {
     <>
       <Input readOnly aria-label="Invitation link" value={url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-ellipsis" />
       <DialogFooter>
-        <Button onClick={onDone}>Done</Button>
+        <DialogCancel onClick={onDone}>Done</DialogCancel>
         <DoneButton variant="primary" done={copied} doneLabel="Copied" onClick={copy}>
           Copy Link
         </DoneButton>
@@ -96,16 +96,12 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
   // What is wrong with the address stands under it.
   const about = /valid email|already a member/.test(why)
   return (
-    <form
-      noValidate
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (email.trim()) invite.mutate()
-      }}
+      onSend={() => invite.mutate()}
     >
       <div className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_132px]">
-        <Field label="Email" htmlFor="invite-email" error={about && why}>
+        <Field label="Email" htmlFor="invite-email" error={about && why} wants={!email.trim() && 'Enter an address'}>
           <Input
             id="invite-email"
             type="email"
@@ -137,11 +133,11 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
       </div>
       <FormError error={!about && invite.error} />
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={invite.isPending} disabled={!email.trim()}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="primary" loading={invite.isPending}>
           Invite
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

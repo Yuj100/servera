@@ -2,10 +2,11 @@ import { useMutation } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
+import { Form } from '@/components/ui/Form'
 import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Input'
 import { Pick, PickList } from '@/components/ui/PickList'
 import { ProblemNote } from '@/components/ui/ProblemNote'
@@ -13,7 +14,7 @@ import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
 import type { BackupTarget, SFTPHostKey } from '@/lib/types'
-import { addressOf, draftOf, endpointOf, hasSecret, isReady, isUnusual, movesFrom, needsTrust, targetOf, withProvider, type Draft } from './draft'
+import { addressOf, draftOf, endpointOf, hasSecret, isUnusual, movesFrom, needsTrust, targetOf, withProvider, type Draft } from './draft'
 import { answerOf, speaksPlain, storageProblem } from './problems'
 import { ProviderMark } from './ProviderMark'
 import { PROVIDERS, providerByID, s3Endpoint, storageBoxUser, type ProviderID } from './providers'
@@ -144,12 +145,9 @@ export function DestinationDialog({
               </PickList>
             </div>
           ) : step === 'details' ? (
-            <form
+            <Form
               className="flex flex-col gap-5"
-              onSubmit={(e) => {
-                e.preventDefault()
-                submit()
-              }}
+              onSend={submit}
             >
               {current && (
                 <Field label="Storage" htmlFor="dest-provider">
@@ -187,20 +185,17 @@ export function DestinationDialog({
                     Back
                   </Button>
                 )}
-                {current && <Button onClick={() => onOpenChange(false)}>Cancel</Button>}
-                <DoneButton type="submit" variant="primary" loading={busy} done={works} doneLabel="It Works" disabled={!isReady(d, current)}>
+                {current && <DialogCancel onClick={() => onOpenChange(false)} />}
+                <DoneButton type="submit" variant="primary" loading={busy} done={works} doneLabel="It Works">
                   {!current ? 'Connect' : same ? 'Test' : 'Save'}
                 </DoneButton>
               </DialogFooter>
-            </form>
+            </Form>
           ) : (
             offered && (
-              <form
+              <Form
                 className="flex flex-col gap-5"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  trust()
-                }}
+                onSend={trust}
               >
                 <div>
                   <p className="font-mono text-body break-all">{offered.fingerprint}</p>
@@ -216,7 +211,7 @@ export function DestinationDialog({
                     Trust
                   </Button>
                 </DialogFooter>
-              </form>
+              </Form>
             )
           )}
         </DialogStep>
@@ -238,7 +233,7 @@ const KEEPS = 'Leave it empty to keep the saved one.'
 function Server({ d, stored, edit }: Fields) {
   const box = d.provider === 'hetzner'
   const host = (
-    <Field label="Host" htmlFor="dest-host" hint={box && !stored ? 'Its SSH Support has to be on in Hetzner’s console.' : undefined} className="min-w-0 flex-1">
+    <Field label="Host" htmlFor="dest-host" wants={!d.host.trim() && 'Enter the host'} hint={box && !stored ? 'Its SSH Support has to be on in Hetzner’s console.' : undefined} className="min-w-0 flex-1">
       <Input
         id="dest-host"
         {...plain}
@@ -265,16 +260,16 @@ function Server({ d, stored, edit }: Fields) {
           </Field>
         </div>
       )}
-      <Field label="Username" htmlFor="dest-user">
+      <Field label="Username" htmlFor="dest-user" wants={!d.user.trim() && 'Enter the username'}>
         <Input id="dest-user" {...plain} value={d.user} onChange={(e) => edit({ user: e.target.value })} />
       </Field>
       <div className="relative">
         {d.auth === 'password' ? (
-          <Field label="Password" htmlFor="dest-password" hint={stored ? KEEPS : undefined}>
+          <Field label="Password" htmlFor="dest-password" wants={!stored && !d.password.trim() && 'Enter the password'} hint={stored ? KEEPS : undefined}>
             <Input id="dest-password" type="password" autoComplete="new-password" placeholder={stored ? 'Unchanged' : undefined} value={d.password} onChange={(e) => edit({ password: e.target.value })} />
           </Field>
         ) : (
-          <Field label="Private key" htmlFor="dest-key" hint={stored ? KEEPS : 'OpenSSH or PEM, without a passphrase.'}>
+          <Field label="Private key" htmlFor="dest-key" wants={!stored && !d.privateKey.trim() && 'Paste the key'} hint={stored ? KEEPS : 'OpenSSH or PEM, without a passphrase.'}>
             <Textarea id="dest-key" rows={4} {...plain} className="font-mono text-caption" placeholder={stored ? 'Unchanged' : '-----BEGIN OPENSSH PRIVATE KEY-----'} value={d.privateKey} onChange={(e) => edit({ privateKey: e.target.value })} />
           </Field>
         )}
@@ -292,21 +287,21 @@ function Bucket({ d, stored, edit }: Fields) {
   return (
     <>
       {d.provider === 's3' ? (
-        <Field label="Endpoint" htmlFor="dest-endpoint">
+        <Field label="Endpoint" htmlFor="dest-endpoint" wants={!d.where.trim() && 'Enter the endpoint'}>
           <Input id="dest-endpoint" {...plain} placeholder="s3.example.com" value={d.where} onChange={(e) => edit(endpointOf(e.target.value))} />
         </Field>
       ) : (
-        <Field label={d.provider === 'r2' ? 'Account ID' : 'Region'} htmlFor="dest-where" hint={d.where.trim() ? <span className="break-all">{s3Endpoint(d.provider, d.where)}</span> : undefined}>
+        <Field label={d.provider === 'r2' ? 'Account ID' : 'Region'} htmlFor="dest-where" wants={!d.where.trim() && (d.provider === 'r2' ? 'Enter the ID' : 'Enter the region')} hint={d.where.trim() ? <span className="break-all">{s3Endpoint(d.provider, d.where)}</span> : undefined}>
           <Input id="dest-where" {...plain} placeholder={EXAMPLE[d.provider]} value={d.where} onChange={(e) => edit({ where: e.target.value })} />
         </Field>
       )}
-      <Field label="Bucket" htmlFor="dest-bucket">
+      <Field label="Bucket" htmlFor="dest-bucket" wants={!d.bucket.trim() && 'Enter the bucket'}>
         <Input id="dest-bucket" {...plain} value={d.bucket} onChange={(e) => edit({ bucket: e.target.value })} />
       </Field>
-      <Field label="Access key" htmlFor="dest-access">
+      <Field label="Access key" htmlFor="dest-access" wants={!d.accessKey.trim() && 'Enter the access key'}>
         <Input id="dest-access" {...plain} value={d.accessKey} onChange={(e) => edit({ accessKey: e.target.value })} />
       </Field>
-      <Field label="Secret key" htmlFor="dest-secret" hint={stored ? KEEPS : undefined}>
+      <Field label="Secret key" htmlFor="dest-secret" wants={!stored && !d.secretKey.trim() && 'Enter the secret key'} hint={stored ? KEEPS : undefined}>
         <Input id="dest-secret" type="password" autoComplete="new-password" placeholder={stored ? 'Unchanged' : undefined} value={d.secretKey} onChange={(e) => edit({ secretKey: e.target.value })} />
       </Field>
     </>

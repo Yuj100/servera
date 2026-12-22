@@ -77,6 +77,13 @@ How to write an entry:
   can be done to a service; on the ground it opens Arrange and Show Everything. The arrow keys go from
   card to card, and Enter comes closer.
 - Domains are checked every ten minutes instead of every six hours.
+- **Logs are the lines and little else**, as wide as the window, the same in a project and in a service.
+  They follow by themselves and stay where you read. A line opens beside them with what came before
+  and after it, a stack trace opens as one, and a drag over the bars goes into a span of time.
+  **Download…** takes the whole search. ([guide](docs/guides/logs.md))
+- **Observability is now Health, and draws itself**: requests, response time, CPU and memory with a line
+  per service, what fails above them, and who changed what below. What you arranged there yourself is
+  kept; **Edit** in its ⋯ changes it. ([guide](docs/guides/observability.md))
 - Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
@@ -107,6 +114,10 @@ How to write an entry:
   stopping the service.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
+- **Healthy lines in red.** Whatever a program wrote to its error output counted as an error, and many
+  write everything there. A line now has the level it gives itself, wherever errors are shown,
+  searched or counted. Plain lines that are already kept are corrected once.
+  ([guide](docs/guides/logs.md#levels))
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,
   and it then failed because the move had no source to start from. It now runs the same image on the
   new server, copied there while it still runs, and settings you changed but did not deploy stay

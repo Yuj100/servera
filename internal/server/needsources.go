@@ -388,21 +388,25 @@ const (
 	requestsNeedNodes = 5 * time.Second
 )
 
-// requestNeeds: services that answer visitors with errors. It asks every server for its counts; one
-// that runs an older version, without them, is left out.
+// nodeTraffic is what a server last counted, and when.
+type nodeTraffic struct {
+	at   time.Time
+	list []protocol.HTTPSummary
+}
+
+// requestNeeds: services that answer visitors with errors. It asks every connected server for its
+// counts. For one that does not answer, or runs a version without them, what it said last stands for a
+// few minutes; then nobody knows how its requests go, and the list says so.
 func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	ctx, cancel := context.WithTimeout(ctx, requestsNeedNodes)
 	defer cancel()
+	online := s.hub.OnlineNodes()
 	answers, _ := s.askAllNodes(ctx, protocol.RequestHTTPSummary, protocol.HTTPSummaryRequest{Since: sc.now.Add(-time.Hour), RecentSince: sc.now.Add(-recentRequests)})
+	s.needs.traffic, snap.trafficAt, snap.trafficUnread = trafficNow(sc.now, online, answers, s.needs.traffic)
 	type target struct{ service, env uuid.UUID }
 	sums := map[target]protocol.HTTPSummary{}
-	for _, raw := range answers {
-		var list []protocol.HTTPSummary
-		if json.Unmarshal(raw, &list) != nil {
-			continue
-		}
-		snap.trafficAt = sc.now
-		for _, h := range list {
+	for _, node := range s.needs.traffic {
+		for _, h := range node.list {
 			sid, err1 := uuid.Parse(h.ServiceID)
 			eid, err2 := uuid.Parse(h.EnvironmentID)
 			if err1 != nil || err2 != nil || !sc.counts(eid) {
@@ -427,6 +431,28 @@ func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		snap.rows = append(snap.rows, row)
 	}
 	return nil
+}
+
+// trafficNow takes the servers' answers over what they said before. at is the age of the oldest count
+// among them; unread says that one of them has none that is recent enough.
+func trafficNow(now time.Time, online []uuid.UUID, answers map[uuid.UUID]json.RawMessage, before map[uuid.UUID]nodeTraffic) (known map[uuid.UUID]nodeTraffic, at time.Time, unread bool) {
+	known = map[uuid.UUID]nodeTraffic{}
+	for _, id := range online {
+		var list []protocol.HTTPSummary
+		have, ok := before[id]
+		if raw, answered := answers[id]; answered && json.Unmarshal(raw, &list) == nil {
+			have, ok = nodeTraffic{now, list}, true
+		}
+		if !ok || now.Sub(have.at) > recentRequests {
+			unread = true
+			continue
+		}
+		known[id] = have
+		if at.IsZero() || have.at.Before(at) {
+			at = have.at
+		}
+	}
+	return known, at, unread
 }
 
 func addSummary(a, b protocol.HTTPSummary) protocol.HTTPSummary {
@@ -689,27 +715,38 @@ func (s *Server) attentionNeeds(ctx context.Context, sc *needScope, snap *needsS
 		have, ok := s.needs.attention[id]
 		s.needs.mu.Unlock()
 		if !ok || dirty[id] || sc.now.Sub(have.at) > attentionEvery {
-			have = projectAttention{at: sc.now}
-			for env, e := range sc.envs {
-				if e.project != id || e.preview {
-					continue
-				}
-				list, _, _, err := s.environmentServices(ctx, p, env)
-				if err != nil {
-					s.log.Warn("needs: read a project's settings", "project", id, "err", err)
-					continue
-				}
-				for _, n := range list {
-					have.rows = append(have.rows, attentionRows(sc, n, env)...)
-				}
+			fresh, err := s.readAttention(ctx, sc, p)
+			if err != nil {
+				// What was true before still stands, and it is read again the next time.
+				s.log.Warn("needs: read a project's settings", "project", id, "err", err)
+				s.needs.touch(id)
+			} else {
+				have = fresh
+				s.needs.mu.Lock()
+				s.needs.attention[id] = have
+				s.needs.mu.Unlock()
 			}
-			s.needs.mu.Lock()
-			s.needs.attention[id] = have
-			s.needs.mu.Unlock()
 		}
 		snap.rows = append(snap.rows, have.rows...)
 	}
 	return nil
+}
+
+func (s *Server) readAttention(ctx context.Context, sc *needScope, p Project) (projectAttention, error) {
+	out := projectAttention{at: sc.now}
+	for env, e := range sc.envs {
+		if e.project != p.ID || e.preview {
+			continue
+		}
+		list, _, _, err := s.environmentServices(ctx, p, env)
+		if err != nil {
+			return out, err
+		}
+		for _, n := range list {
+			out.rows = append(out.rows, attentionRows(sc, n, env)...)
+		}
+	}
+	return out, nil
 }
 
 func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {

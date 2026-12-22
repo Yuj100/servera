@@ -373,3 +373,41 @@ func TestNeedsAPI(t *testing.T) {
 		t.Errorf("hiding what is not there: %d, want 404", code)
 	}
 }
+
+// Settings that cannot be read leave the list as it was, and are read again the next time.
+func TestNeedsKeepWhatCannotBeRead(t *testing.T) {
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	f.exec(t, `UPDATE nodes SET status='online'`)
+	if err := f.store.UpsertVariables(ctx, f.project.ID, f.env.ID, &f.service.ID, map[string]string{"LOST": "${{nowhere.URL}}"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() int {
+		t.Helper()
+		sc, err := f.s.needScope(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := &needsSnapshot{}
+		if err := f.s.attentionNeeds(ctx, sc, snap); err != nil {
+			t.Fatal(err)
+		}
+		return len(snap.rows)
+	}
+	want := rows()
+	if want == 0 {
+		t.Fatal("a variable that leads nowhere is no row")
+	}
+	f.exec(t, `ALTER TABLE variables RENAME TO variables_away`)
+	f.s.needs.touch(f.project.ID)
+	for range 2 {
+		if got := rows(); got != want {
+			t.Errorf("%d rows while the settings cannot be read, want the %d from before", got, want)
+		}
+	}
+	f.exec(t, `ALTER TABLE variables_away RENAME TO variables`)
+	f.exec(t, `DELETE FROM variables`)
+	if got := rows(); got != want-1 {
+		t.Errorf("%d rows once they can be read again, want %d", got, want-1)
+	}
+}

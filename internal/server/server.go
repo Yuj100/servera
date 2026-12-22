@@ -253,6 +253,11 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.bootstrapNode(ctx); err != nil {
 		return err
 	}
+	if nodes, err := s.store.ListNodes(ctx); err != nil {
+		s.log.Warn("read which servers were gone already", "err", err)
+	} else {
+		s.hub.markGone(nodes)
+	}
 	// A run or a backup this control plane started before it stopped has no end to hear any more.
 	if err := s.store.InterruptCronRuns(ctx); err != nil {
 		s.log.Warn("close interrupted cron runs", "err", err)

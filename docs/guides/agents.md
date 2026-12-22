@@ -9,7 +9,7 @@ everything it does is what that person could do, and shows in the dashboard like
 
 ## The fastest way: one prompt
 
-**Copy Prompt** copies this, and you paste it into your agent:
+**Copy Prompt**, beside **New agent** at the end of the list, copies this, and you paste it into your agent:
 
 ```text
 Set up Servera for this project and deploy it:
@@ -22,12 +22,12 @@ Ask me before deleting anything.
 
 The agent installs the CLI, starts the sign-in and waits for you to approve it in the dashboard
 (the sign-in code is typed there, never carried by a link), registers the MCP server, and does the
-rest. The page says when it has signed in, and the agent is in the list below under its own name:
+rest. The page says when it has signed in, and the agent is in the list under its own name:
 "Claude Code on <hostname>".
 
 ## By hand
 
-**Set Up by Hand** has these commands for each agent, the same with a token, and the note for
+**Set Up by Hand…**, in the ⋯ menu beside it, has these commands for each agent, the same with a token, and the note for
 `AGENTS.md`.
 
 ```bash

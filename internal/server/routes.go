@@ -223,7 +223,7 @@ var serviceRoutes = []route{
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/credentials", Access: accessAdmin,
 		Request: serviceEnvParams{}, Response: resetBucketCredentialsResponse{}, Handler: (*Server).resetBucketCredentials},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/mirror", Access: accessAdmin,
-		Request: serviceEnvParams{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
+		Request: mirrorBucketRequest{}, Response: mirrorStats{}, Handler: (*Server).mirrorBucketNow},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/bucket/restore", Access: accessAdmin,
 		Request: serviceEnvParams{}, Status: http.StatusAccepted, Handler: (*Server).restoreBucketNow},
 

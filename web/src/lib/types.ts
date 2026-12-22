@@ -155,6 +155,8 @@ export type NotificationChannel = Schemas['NotificationChannel']
 export type ChannelProblem = Schemas['ChannelProblem']
 
 export type TelegramChat = Schemas['TelegramChat']
+/** Who a bot is and which chats it can write to. */
+export type TelegramLookup = Schemas['TelegramLookup']
 
 export type NotificationSettings = Schemas['NotificationSettings']
 

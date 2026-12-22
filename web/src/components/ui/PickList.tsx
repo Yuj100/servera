@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { chooseByArrow, tabStop } from '@/lib/arrows'
 import { cn } from '@/lib/cn'
-import { CheckboxMark } from './Checkbox'
+import { CheckboxMark, RadioMark } from './Checkbox'
 import { Spinner } from './Spinner'
 
 /** Which of several things to add: one list on the dialog's own surface, each a line that leads on. */
@@ -17,6 +18,32 @@ export function PickList({ label, heading, children }: { label: string; /** Show
         {children}
       </ul>
     </section>
+  )
+}
+
+/** The same list where one line is chosen: a long one scrolls by itself, so what follows it stays near. */
+export function OptionList({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value?: string
+  onChange: (value: string) => void
+  options: ReadonlyArray<{ value: string; title: string; /** In grey at the end: what it is. */ kind?: string }>
+}) {
+  const values = options.map((o) => o.value)
+  return (
+    <div role="radiogroup" aria-label={label} onKeyDown={chooseByArrow} className="-mx-3 flex max-h-[284px] flex-col overflow-y-auto">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={tabStop(values, value, o.value)} onClick={() => onChange(o.value)} className={cn(line, 'shrink-0 focus-visible:-outline-offset-2')}>
+          <RadioMark checked={o.value === value} />
+          <span className="min-w-0 flex-1 truncate text-body font-medium">{o.title}</span>
+          {o.kind && <span className="shrink-0 text-body text-fg-muted">{o.kind}</span>}
+        </button>
+      ))}
+    </div>
   )
 }
 

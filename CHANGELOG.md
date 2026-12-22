@@ -52,6 +52,10 @@ How to write an entry:
 - Messages say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
+- A new notification channel is told what goes wrong and when it works again, not every deployment that
+  goes well. **Everything** adds those. ([guide](docs/guides/alerts.md))
+- The email server is tried before it is saved, and an answer such as "Google refused the sign-in" says
+  what to do.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
   an agent with a member's token.
 

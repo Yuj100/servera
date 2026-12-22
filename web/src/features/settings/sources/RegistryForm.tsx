@@ -121,15 +121,7 @@ export function RegistryForm({
       <Field
         label={signIn?.token ?? 'Password or Token'}
         htmlFor="rg-token"
-        hint={
-          registry ? (
-            <>
-              Leave it empty to keep the saved one.{signIn && <> {signIn.hint}</>}
-            </>
-          ) : (
-            signIn?.hint
-          )
-        }
+        hint={signIn?.hint}
       >
         <Input id="rg-token" type="password" autoComplete="new-password" placeholder={registry ? 'Unchanged' : undefined} value={password} onChange={edit(setPassword)} />
       </Field>

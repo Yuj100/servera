@@ -11,12 +11,13 @@ import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { plainError } from '@/lib/format'
+import { plainError, pluralize } from '@/lib/format'
 import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
-import { ChannelDialog } from './notifications/ChannelDialog'
+import { AddChannel, EditChannel } from './notifications/ChannelDialog'
 import { ChannelMark } from './notifications/ChannelMark'
+import { inOneLine, scopeOf } from './notifications/kinds'
 import { SmtpDialog } from './notifications/SmtpDialog'
 
 const key = keys.notifications
@@ -47,6 +48,15 @@ export function NotificationsSection() {
   const d = data.data
 
   const add = () => openDialog(null)
+  const form = {
+    open: dialog.open,
+    onOpenChange: (open: boolean) => setDialog((x) => ({ ...x, open })),
+    settings: d,
+    onSaved: (c: NotificationChannel) => {
+      markFresh(c.id)
+      refresh()
+    },
+  }
   return (
     <Groups>
       <Group>
@@ -73,20 +83,8 @@ export function NotificationsSection() {
         <Row title="Email Server" value={d.smtp.configured ? `${d.smtp.host}:${d.smtp.port}` : 'Not set up'} onPress={() => setSmtpOpen(true)} />
       </Group>
 
-      <ChannelDialog
-        key={dialog.n}
-        open={dialog.open}
-        onOpenChange={(open) => setDialog((x) => ({ ...x, open }))}
-        channel={dialog.channel}
-        eventCount={d.events.length}
-        platformEvents={d.platformEvents}
-        smtpReady={d.smtp.configured}
-        onSaved={(c) => {
-          markFresh(c.id)
-          refresh()
-        }}
-      />
-      <SmtpDialog key={JSON.stringify(d.smtp)} open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} onSaved={refresh} />
+      {dialog.channel ? <EditChannel key={dialog.n} {...form} channel={dialog.channel} /> : <AddChannel key={dialog.n} {...form} />}
+      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} onSaved={refresh} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -117,7 +115,7 @@ function ChannelRow({
   onEdit: () => void
   onDelete: () => void
 }) {
-  const everything = c.events.length >= d.events.length
+  const scope = scopeOf(c.events, d)
   const update = useMutation({
     mutationFn: (input: Parameters<typeof api.updateNotificationChannel>[1]) => api.updateNotificationChannel(c.id, input),
     onSuccess: onChanged,
@@ -138,7 +136,7 @@ function ChannelRow({
         title={c.name}
         note={c.enabled && c.lastError ? problemLine(c) : undefined}
         tone="danger"
-        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !c.enabled ? 'Paused' : everything ? undefined : 'Servers only'}
+        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !c.enabled ? 'Paused' : { problems: undefined, all: 'Everything', servers: 'Servers only', some: pluralize(c.events.length, 'event') }[scope]}
         menuLabel={`More for ${c.name}`}
         menu={
           <>
@@ -164,6 +162,5 @@ function ChannelRow({
 
 /** A failing channel's problem in one line: what went wrong, then what to do. */
 function problemLine(c: NotificationChannel): string {
-  if (!c.lastProblem) return plainError(c.lastError)
-  return c.lastProblem.fix ? `${c.lastProblem.summary}. ${c.lastProblem.fix}` : c.lastProblem.summary
+  return c.lastProblem ? inOneLine(c.lastProblem) : plainError(c.lastError)
 }

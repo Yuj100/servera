@@ -103,12 +103,11 @@ The MCP tool `deploy-directory` with `new: true` does the same: the agent reads 
 you, and calls it again with `variables` or `without` ([MCP](mcp.md)). Through the API it is
 `POST /plans` and `POST /plans/{planID}/apply`; `service` names the service it is a new version of.
 
-## On the Mac app
+## In the apps
 
-Servera for Mac still reads the folder itself
-([ADR 0083](../adr/0083-deploy-a-dropped-folder-from-the-mac.md)). Three things differ:
+Servera for Mac takes a folder anywhere in its window and shows the same dialog. A folder dropped on a
+**project's card** is added to that project. On an iPhone or iPad, **Add → Folder** opens Files: choose a
+folder or a .zip there.
 
-- A folder dropped on a **project's card** is added to that project.
-- A clone of a repository that Servera can build from offers to build from there, deployed again on every
-  push. **Source → This folder** uploads the files on the Mac instead.
-- What was made stays when a later step fails, and **Try Again** goes on from that step.
+An installation older than this ability cannot plan a folder. The Mac app then reads it by itself, as before
+([ADR 0083](../adr/0083-deploy-a-dropped-folder-from-the-mac.md)), and the iPhone shows no **Folder**.

@@ -1170,7 +1170,7 @@ func (s *Server) onNodeStatus(nodeID uuid.UUID, st protocol.NodeStatus) {
 		}
 		rows, err := s.store.db.Query(ctx, `UPDATE deployments SET status=CASE WHEN $2 THEN 'crashed' ELSE 'active' END,
 			status_detail=CASE WHEN $2 THEN $3 ELSE '' END, updated_at=now()
-			WHERE id=$1 AND ((status='active' AND $2) OR (status='crashed' AND NOT $2)) RETURNING `+deploymentCols, id, crashed, crashDetail(ws))
+			WHERE id=$1 AND ((status='active' AND $2) OR (status='crashed' AND NOT $2)) RETURNING `+deploymentCols, id, crashed, storable(crashDetail(ws)))
 		if err != nil {
 			s.log.Error("update deployment health", "err", err)
 			continue

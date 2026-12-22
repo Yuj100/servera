@@ -152,6 +152,8 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A program that prints a zero byte no longer leaves things unfinished:** a deployment that never ended, a
+  cron run that ran for ever, and logs of other services that were lost with the line.
 - **A bucket was Online on the map also when its storage did not answer.** It says Cannot reach then, and the
   list of what needs you has it.
 - **`servera logs` marks what the dashboard marks,** as an error or a warning, and keeps a stack trace whole

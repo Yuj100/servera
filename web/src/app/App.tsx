@@ -24,6 +24,8 @@ export function App() {
         <RouterProvider router={router} />
         <Toaster
           position="bottom-right"
+          offset={{ bottom: 'var(--toasts)' }}
+          mobileOffset={{ bottom: 'var(--toasts)' }}
           theme="system"
           toastOptions={{
             classNames: {

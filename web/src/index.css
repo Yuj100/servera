@@ -261,6 +261,7 @@
   --animate-slide-out: slide-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-closer: closer 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-sink: sink 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-confetti: confetti 900ms cubic-bezier(0.16, 0.8, 0.3, 1) forwards;
   --animate-check-draw: check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-label-in: label-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -415,6 +416,9 @@
   from { transform: translateY(6px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes sink {
+  to { transform: translateY(6px); opacity: 0; }
+}
 
 @layer base {
   html,
@@ -424,13 +428,25 @@
   /* The app fills the visible screen, not the one behind the browser's bars: on a phone the
      address bar comes and goes, and a folding phone changes size while it is open, so the layout
      follows the dynamic viewport and never scrolls sideways (ADR 0049). */
-  /* What the end of a page clears: air, and on a phone the places that float there. */
+  /* What the end of a page clears: air, and on a phone the places that float there, and the pill of
+     what waits for a deploy over them (changesPill.ts). Toasts come down as far as these allow. */
   :root {
     --foot: 96px;
+    --toasts: 24px;
+  }
+  @media (max-width: 64rem) {
+    :root:has(.changes-pill) {
+      --toasts: 80px;
+    }
   }
   @media (max-width: 47.99rem) {
     :root {
       --foot: calc(88px + env(safe-area-inset-bottom));
+      --toasts: calc(72px + env(safe-area-inset-bottom));
+    }
+    :root:has(.changes-pill) {
+      --foot: calc(144px + env(safe-area-inset-bottom));
+      --toasts: calc(128px + env(safe-area-inset-bottom));
     }
   }
   #root {

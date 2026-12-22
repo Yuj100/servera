@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { MarkLoader } from '@/app/Logo'
 import { projectRoute, type ProjectSearch } from '@/app/router'
 import { useWindowActions } from '@/app/windowActions'
@@ -14,8 +14,8 @@ import { ServicePage } from '../service/ServicePage'
 import { VolumePage } from '../volume/VolumePage'
 import { Approach } from './Approach'
 import { MigrationPanel } from './MigrationPanel'
-import { PendingChangesBar } from './PendingChangesBar'
 import { ProjectCanvas } from './ProjectCanvas'
+import { WaitingChanges } from './WaitingChanges'
 
 export function ProjectPage() {
   const { projectId } = projectRoute.useParams()
@@ -51,6 +51,11 @@ export function ProjectPage() {
   const back = useCallback(() => go({}), [go])
   const openService = useCallback((id: string, tab?: ServiceTab) => go({ service: id, tab }), [go])
   const openVolume = useCallback((id: string) => go({ volume: id }), [go])
+  // A service that does not run has nothing to compare with, so its changes are known only from here:
+  // the service that was edited, until it is deployed.
+  const idle = selected && !selected.next && (!selected.deployment || selected.deployment.status === 'removed') ? selected.service.id : undefined
+  const [edited, setEdited] = useState<string>()
+  if (edited && selected?.service.id === edited && !idle) setEdited(undefined)
   const stage = useRef<HTMLDivElement>(null)
   const openKey = volume ? `volume:${volume.id}` : selected ? `service:${selected.service.id}` : undefined
 
@@ -79,7 +84,6 @@ export function ProjectPage() {
             <MigrationPanel projectId={projectId} environment={env} services={services} onSelect={openService} />
           </div>
         )}
-        {env && <PendingChangesBar projectId={projectId} environmentId={env.id} services={services} />}
         {canvas.isError && !canvas.data ? (
           <PageError className="h-full" message={errorMessage(canvas.error)} onRetry={() => void canvas.refetch()} />
         ) : !canvas.data || !env ? (
@@ -124,10 +128,23 @@ export function ProjectPage() {
             deploymentId={search.deployment}
             onDeploymentChange={(id) => set({ deployment: id }, !id)}
             onClose={back}
+            onEdited={() => setEdited(idle)}
             onSelectService={openService}
           />
         ) : null}
       </Approach>
+
+      {env && (
+        <WaitingChanges
+          projectId={projectId}
+          environmentId={env.id}
+          services={services}
+          service={selected}
+          edited={!!idle && edited === idle}
+          hidden={!!volume || (!!selected && (!!search.terminal || !!search.deployment))}
+          onDeployed={selected && (selected.service.kind === 'bucket' ? undefined : () => set({ tab: 'deployments' }))}
+        />
+      )}
     </div>
   )
 }

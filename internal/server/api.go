@@ -1696,7 +1696,7 @@ func (s *Server) enqueueDeploymentIn(ctx context.Context, serviceID, envID uuid.
 
 // sourceToDeploy is what a new deployment of a service's settings builds from, where the settings
 // alone do not say it: a fork's approved commit, or the last upload of a service without a
-// connected source. Empty when they do.
+// connected source; and what a function's files change. Empty when they do.
 func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID, cfg model.ServiceConfig) (DeploymentSource, error) {
 	// A fork's preview builds only the commit a project admin approved, whoever presses Deploy
 	// (ADR 0059): its branch is the change request's ref, whose head may be anything since.
@@ -1706,6 +1706,9 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 			return DeploymentSource{}, validationError{errors.New("this preview runs a pull request from a fork: approve its commit in the project's Previews settings")}
 		}
 		return DeploymentSource{Repo: cfg.Source.Repo, Branch: cfg.Source.Branch, Commit: sha}, nil
+	}
+	if cfg.Source.Bundle != "" {
+		return DeploymentSource{Message: s.codeMessage(ctx, serviceID, envID, cfg.Source.Bundle)}, nil
 	}
 	if cfg.Source.Type != "" {
 		return DeploymentSource{}, nil

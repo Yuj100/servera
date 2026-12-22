@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 import { serviceWord } from '@/lib/status'
 import type { ProjectListItem, SourceConfig } from '@/lib/types'
 import { CARD_HEIGHT as CARD, CARD_WITH_VOLUME as WITH_VOLUME, layoutPositions, NODE_WIDTH } from './canvasLayout'
-import { anchors, stepPath, type Box } from './connectionPath'
+import { roundedPath, route, type Box } from './connectionPath'
 
 type Preview = NonNullable<ProjectListItem['preview']>[number]
 
@@ -49,7 +49,7 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
       service: b.s,
       box: { x: Math.round(dx + (b.x - left) * scale), y: Math.round(dy + (b.y - top) * scale), w: Math.round(b.w * scale), h: Math.round(b.h * scale) },
     }))
-    // The canvas's own geometry, then made small: a line leaves a card where it does there.
+    // The canvas's own geometry, then made small: a line leaves a card where it does there, and goes the same way.
     const byId = new Map(boxes.map((b) => [b.s.id, b]))
     const px = (x: number) => Math.round(dx + (x - left) * scale) + 0.5
     const py = (y: number) => Math.round(dy + (y - top) * scale) + 0.5
@@ -57,10 +57,12 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
       const from = byId.get(c.from)
       const to = byId.get(c.to)
       if (!from || !to) return []
-      const a = anchors(from, to, 0)
-      return [stepPath({ ...a, sx: px(a.sx), sy: py(a.sy), tx: px(a.tx), ty: py(a.ty) }, 4)]
+      const { points } = route(from, to, boxes.filter((b) => b !== from && b !== to), 0)
+      return [roundedPath(points.map((p) => ({ x: px(p.x), y: py(p.y) })), 4)]
     })
-    return { nodes, lines, scale }
+    // Every card has its name, or none has: one name among many marks would look like the one that matters.
+    const type = TYPE.find((t) => nodes.every(({ service, box }) => box.w >= faceOf(service, box).beside + t / 2 + Math.ceil(nameWidth(service.name, t)) + 10))
+    return { nodes, lines, type }
   }, [size, services, connections])
 
   return (
@@ -73,7 +75,7 @@ export function ProjectMap({ projectId, services, connections }: { projectId: st
             ))}
           </svg>
           {map.nodes.map(({ service: s, box }) => (
-            <MapNode key={s.id} projectId={projectId} s={s} box={box} />
+            <MapNode key={s.id} projectId={projectId} s={s} box={box} type={map.type} />
           ))}
         </>
       )}
@@ -96,14 +98,16 @@ function nameWidth(name: string, size: number) {
   return ink.measureText(name).width
 }
 
-function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Box }) {
+/** The part of a card above its volume, where the canvas has the name, and the size of a mark beside a name: both shrink with it. */
+function faceOf(s: Preview, box: Box) {
+  const face = s.volume ? Math.round((box.h * CARD) / WITH_VOLUME) : box.h
+  return { face, beside: Math.min(16, Math.max(12, box.w * 0.15), face * 0.68) }
+}
+
+function MapNode({ projectId, s, box, type }: { projectId: string; s: Preview; box: Box; /** How large names are written; none: the marks alone. */ type?: number }) {
   const { label: state, tone, busy } = serviceWord(s.state)
   const off = !busy && (s.state.is === 'none' || s.state.is === 'stopped')
-  // The part above the volume, where the canvas has the name; type and mark shrink with the card.
-  const face = s.volume ? Math.round((box.h * CARD) / WITH_VOLUME) : box.h
-  const beside = Math.min(16, Math.max(12, box.w * 0.15), face * 0.68)
-  // A name is there whole or not at all: "postg…" says less than the mark alone.
-  const type = TYPE.find((t) => box.w >= beside + t / 2 + Math.ceil(nameWidth(s.name, t)) + 10)
+  const { face, beside } = faceOf(s, box)
   const icon = type ? beside : Math.min(20, box.w * 0.6, face * 0.68)
   return (
     <Tooltip content={`${s.name} · ${state}`}>

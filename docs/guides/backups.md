@@ -118,7 +118,7 @@ The key that opens the copies is made by Servera and stored encrypted with `SERV
 Settings → Backups → Recovery kit → **Save…** → **Download** gives one text file with the recovery key,
 where `SERVERA_SECRET_KEY` is, where the copies are, and a link to the steps. Keep it somewhere that
 does not depend on the server (a password manager), then press **I've Saved It**; the row then says when
-(revealing the key, and saying it is saved, are written to the audit log). With the key you can open any
+(revealing the key, and saying it is saved, are written to the Activity Log). With the key you can open any
 copy with the standard `age` tool, even without Servera:
 
 ```bash

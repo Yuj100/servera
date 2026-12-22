@@ -94,7 +94,7 @@ A switch runs on the server (closing the browser does not stop it), and the pane
 step. If anything fails before the domains are live (a copy, a DNS change, a certificate that does not
 come within 10 minutes), Servera puts everything back: the replaced records, the Railway apps
 running. A proxy that Cloudflare does not turn back on is only said: the domain works without it.
-Each step is in the audit log.
+Each step is in the Activity Log.
 
 **Move Back…** after a switch restores the records Servera replaced and starts the Railway apps again.
 What was written on Servera since stays here; it is not copied back to Railway.

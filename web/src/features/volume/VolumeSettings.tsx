@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
@@ -59,7 +58,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
           {running && volume.nodeId ? (
             <Row title={<span className="text-fg-muted">Delete Volume…</span>} value={`Stop ${service.name} first`} />
           ) : (
-            <ActionRow danger icon={<Trash2 />} onPress={() => setOpen('delete')}>
+            <ActionRow danger onPress={() => setOpen('delete')}>
               Delete Volume…
             </ActionRow>
           )}

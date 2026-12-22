@@ -5434,6 +5434,8 @@ export interface components {
             path: string;
         };
         GitTreeResponse: {
+            /** @description The folders that hold an app of their own, in path order; an empty string is the root. */
+            apps: string[];
             commit: string;
             folders: components["schemas"]["GitTreeFolder"][];
             truncated: boolean;
@@ -5460,6 +5462,10 @@ export interface components {
             permissionsUrl: string;
             public?: boolean;
             slug: string;
+        };
+        GithubInstallLinkRequest: {
+            /** @description The page to return to: new (the page that adds a project) or settings. */
+            returnTo?: string;
         };
         GithubInstallLinkResponse: {
             url: string;
@@ -9410,7 +9416,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GithubInstallLinkRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

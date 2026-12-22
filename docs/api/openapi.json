@@ -1984,6 +1984,15 @@
       "post": {
         "description": "Where to install the GitHub App on another account; the installation it makes is approved for workspaces with all accounts.",
         "operationId": "githubInstallLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GithubInstallLinkRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "",
@@ -19129,6 +19138,13 @@
       },
       "GitTreeResponse": {
         "properties": {
+          "apps": {
+            "description": "The folders that hold an app of their own, in path order; an empty string is the root.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "commit": {
             "type": "string"
           },
@@ -19145,6 +19161,7 @@
         "required": [
           "commit",
           "folders",
+          "apps",
           "truncated"
         ],
         "type": "object"
@@ -19237,6 +19254,15 @@
           "permissionsUrl",
           "advancedUrl"
         ],
+        "type": "object"
+      },
+      "GithubInstallLinkRequest": {
+        "properties": {
+          "returnTo": {
+            "description": "The page to return to: new (the page that adds a project) or settings.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "GithubInstallLinkResponse": {

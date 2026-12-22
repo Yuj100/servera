@@ -637,7 +637,8 @@ export const api = {
     }),
   githubDisconnect: () => request<void>('DELETE', '/github'),
   /** Where to install the app on another account; that installation comes back approved. */
-  githubInstallLink: () => request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install'),
+  githubInstallLink: (returnTo?: 'new' | 'settings') =>
+    request<Schemas['GithubInstallLinkResponse']>('POST', '/github/install', { body: { returnTo } satisfies Schemas['GithubInstallLinkRequest'] }),
   /** Lets workspaces with all accounts use an account that installed the app by itself. */
   githubApprove: (account: string) => request<void>('POST', '/github/approve', { body: { account } }),
   // The GitHub accounts a workspace was given (ADR 0042): its repositories, and a repository's branches.

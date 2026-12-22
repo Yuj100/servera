@@ -16,6 +16,7 @@ import { HomeBar } from './HomeBar'
 import { ProjectBar } from './ProjectBar'
 import type { ProjectSearch } from './router'
 import { ShortcutsDialog } from './ShortcutsDialog'
+import { SignInAgain } from './SignInAgain'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
 // A page waits for neither, but Search is read along with it: it gets the first letter typed after ⌘K.
@@ -152,6 +153,7 @@ export function AppShell() {
       )}
       <ShortcutsDialog {...bind('shortcuts')} />
       <RecentlyDeletedDialog {...bind('deleted')} />
+      <SignInAgain />
     </WindowActionsContext.Provider>
   )
 }

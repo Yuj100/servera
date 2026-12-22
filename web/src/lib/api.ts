@@ -151,10 +151,14 @@ function buildUrl(path: string, query?: Query): string {
   return qs ? `${url}?${qs}` : url
 }
 
-let unauthorizedHandler: (() => void) | null = null
+type Unauthorized = (asked: { who: boolean }) => Promise<boolean>
+let unauthorizedHandler: Unauthorized | null = null
 
-/** Registers a callback for 401 responses (the session expired or was revoked). */
-export function onUnauthorized(fn: () => void) {
+/**
+ * Registers what a 401 leads to (the session expired or was revoked); true once the same person has signed in
+ * again. `who`: the question was who is signed in, which has its answer.
+ */
+export function onUnauthorized(fn: Unauthorized) {
   unauthorizedHandler = fn
 }
 
@@ -191,7 +195,12 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
         ? data.error
         : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
-    if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) unauthorizedHandler()
+    if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) {
+      const who = method === 'GET' && path === '/me'
+      const back = unauthorizedHandler({ who })
+      // The server did nothing yet: what was asked for is asked again, and nobody has to do it twice.
+      if (!who && (await back)) return request(method, path, opts)
+    }
     throw new ApiError(res.status, msg, code)
   }
   return data as T

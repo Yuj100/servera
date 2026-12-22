@@ -12,7 +12,10 @@ afterEach(() => {
 const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
 
 test('a browser that keeps no cookies is told so, and nobody is taken for signed in', async () => {
-  onUnauthorized(forgetMe)
+  onUnauthorized(async () => {
+    forgetMe()
+    return false
+  })
   answer(401, { error: 'not signed in' })
   await expect(readMe(queryClient)).rejects.toThrow('Allow cookies for this address.')
   await vi.waitFor(() => expect(queryClient.getQueryState(keys.me)).toBeUndefined())

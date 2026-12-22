@@ -1,6 +1,6 @@
 import { cn } from '@/lib/cn'
 
-/** One option of a radio group shown as a card: a title, a line of explanation, an optional badge. */
+/** One option of a radio group that needs a line to tell it from the next; the chosen one is outlined. */
 export function Choice({
   on,
   onSelect,
@@ -12,7 +12,7 @@ export function Choice({
   on: boolean
   onSelect: () => void
   title: string
-  text: string
+  text?: string
   badge?: string
   disabled?: boolean
 }) {
@@ -24,29 +24,15 @@ export function Choice({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        'flex flex-col items-start gap-1 rounded-card px-4 py-3.5 text-left transition-[background-color,box-shadow] disabled:opacity-50',
-        // The unchosen option is a card of its own on any background: the surface colour and a
-        // hairline, so the two read as a choice, not as one chosen card and a blank.
-        on
-          ? 'bg-accent-soft shadow-[inset_0_0_0_1.5px_var(--accent)]'
-          : 'bg-surface shadow-[inset_0_0_0_1px_var(--border-strong)] hover:shadow-[inset_0_0_0_1px_var(--fg-subtle)]',
+        'flex flex-col items-start gap-1 rounded-card bg-surface-2 px-4 py-3.5 text-left transition-shadow disabled:opacity-50',
+        on ? 'shadow-[inset_0_0_0_1.5px_var(--fg)]' : 'hover:shadow-[inset_0_0_0_1.5px_var(--border-strong)]',
       )}
     >
-      <span className="flex w-full items-center gap-2.5">
-        {/* A radio's mark: hollow when not chosen, filled when it is. */}
-        <span
-          aria-hidden
-          className={cn(
-            'grid size-[18px] shrink-0 place-items-center rounded-full transition-colors',
-            on ? 'bg-accent' : 'shadow-[inset_0_0_0_1.5px_var(--fg-subtle)]',
-          )}
-        >
-          {on && <span className="size-[7px] rounded-full bg-accent-fg" />}
-        </span>
+      <span className="flex w-full items-baseline justify-between gap-2.5">
         <span className="text-body font-semibold">{title}</span>
-        {badge && <span className="text-micro font-medium text-fg-muted">{badge}</span>}
+        {badge && <span className="text-caption text-fg-muted">{badge}</span>}
       </span>
-      <span className={cn('pl-[28px] text-caption leading-snug', on ? 'text-fg-muted' : 'text-fg-subtle')}>{text}</span>
+      {text && <span className="text-caption leading-snug text-fg-muted">{text}</span>}
     </button>
   )
 }

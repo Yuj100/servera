@@ -43,7 +43,6 @@ export function PgData({ serviceId, envId, canEdit }: { serviceId: string; envId
   if (list.length === 0) {
     return (
       <EmptyState
-        icon={<Table2 />}
         title="No tables yet"
         description="Tables your app creates show here. Create one from Query, or let the app's migrations run."
       />
@@ -198,7 +197,7 @@ function Rows({ serviceId, envId, table, canEdit, meta }: { serviceId: string; e
         <div className="ml-auto flex items-center gap-1.5">
           <FilterButton columns={p?.columns ?? []} onAdd={(f) => { setFilters((x) => [...x, f]); go(0) }} />
           {editable && (
-            <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setOpen('new')}>
+            <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setOpen('new')}>
               Row
             </Button>
           )}
@@ -355,7 +354,7 @@ function FilterButton({ columns, onAdd }: { columns: DBColumn[]; onAdd: (f: DBFi
   return (
     <PopoverRoot open={openPop} onOpenChange={setOpenPop}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" icon={<Filter className="size-3.5" />} disabled={columns.length === 0}>
+        <Button size="sm" icon={<Filter className="size-3.5" />} disabled={columns.length === 0}>
           Filter
         </Button>
       </PopoverTrigger>

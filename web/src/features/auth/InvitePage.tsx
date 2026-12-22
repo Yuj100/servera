@@ -55,7 +55,7 @@ export function InvitePage({ token }: { token: string }) {
     const why = { accepted: 'It has already been used.', revoked: 'It was revoked.', expired: 'It has expired.' }[inv.state]
     return (
       <AuthLayout title="This invitation is no longer valid" subtitle={`${why} Ask whoever invited you for a new one.`}>
-        <Button variant="outline" className="h-10 w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined } })}>
+        <Button className="h-10 w-full" onClick={() => void navigate({ to: '/login', search: { redirect: undefined } })}>
           Sign In
         </Button>
       </AuthLayout>
@@ -82,7 +82,7 @@ export function InvitePage({ token }: { token: string }) {
                 You are signed in as <span className="font-medium text-fg">{user.email}</span>. Sign out to join as {inv.email}.
               </p>
               <Button
-                variant="outline"
+               
                 className="h-10 w-full"
                 onClick={async () => {
                   forgetSignInProvider()

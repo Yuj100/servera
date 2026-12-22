@@ -69,7 +69,7 @@ export function ConfirmDialog({
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">
               <div>
-                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.01em] text-fg">
+                <RD.Title className="flex items-center gap-2 text-title leading-snug font-semibold tracking-[-0.015em] text-fg">
                   {warning && <TriangleAlert className="size-[18px] shrink-0 text-danger" aria-hidden />}
                   {title}
                 </RD.Title>
@@ -89,8 +89,8 @@ export function ConfirmDialog({
                 </label>
               )}
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-border bg-surface-2 px-5 py-4 sm:px-6">
-              <Button variant="ghost" onClick={() => change(false)}>
+            <div className="flex items-center justify-end gap-2 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
+              <Button onClick={() => change(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ok} loading={loading}>

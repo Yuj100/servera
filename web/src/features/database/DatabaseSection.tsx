@@ -193,7 +193,7 @@ export function ExtensionsSetting({ ctx }: { ctx: ServiceContext }) {
         running &&
         isOwner &&
         exts.isSuccess && (
-          <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setPicker({ ...CLOSED, open: true })}>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setPicker({ ...CLOSED, open: true })}>
             Add Extension
           </Button>
         )
@@ -324,7 +324,7 @@ function ExtensionPicker({
     ) : (
       <Button
         size="sm"
-        variant="outline"
+       
         icon={<Download className="size-3.5" />}
         loading={installing === e.name}
         disabled={!!installing && installing !== e.name}

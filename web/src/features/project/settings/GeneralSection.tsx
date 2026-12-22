@@ -140,7 +140,7 @@ function MoveProject({ project }: { project: Project }) {
               </option>
             ))}
           </Select>
-          <Button variant="outline" disabled={!to} onClick={() => setConfirm(true)}>
+          <Button disabled={!to} onClick={() => setConfirm(true)}>
             Move
           </Button>
         </div>

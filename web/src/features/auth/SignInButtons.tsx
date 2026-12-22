@@ -25,7 +25,7 @@ export function SignInButtons({ redirect, verb = 'Continue', auto = false }: { r
       {providers.map((p) => (
         <Button
           key={p.id}
-          variant="outline"
+         
           className="h-10 w-full text-lead"
           icon={p.kind === 'github' ? <GitHubMark className="size-4" /> : <KeyRound className="size-4" />}
           onClick={() => {

@@ -129,7 +129,7 @@ export function MonitorsSection({ ctx }: { ctx: ServiceContext }) {
             </form>
           ) : (
             <div>
-              <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
+              <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
                 Monitor
               </Button>
             </div>

@@ -337,7 +337,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
       <div className="mt-4 flex items-center gap-2">
         <Button
           size="sm"
-          variant="outline"
+         
           className="bg-transparent"
           icon={copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           onClick={copy}
@@ -346,7 +346,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         </Button>
         <Button
           size="sm"
-          variant="outline"
+         
           className="bg-transparent"
           icon={<Download className="size-3.5" />}
           onClick={() => {

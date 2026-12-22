@@ -88,7 +88,7 @@ export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
         d &&
         !busy &&
         !switched && (
-          <Button size="sm" variant="outline" icon={<RefreshCw className="size-3.5" />} onClick={() => setOpen(true)}>
+          <Button size="sm" icon={<RefreshCw className="size-3.5" />} onClick={() => setOpen(true)}>
             Rebuild…
           </Button>
         )
@@ -132,7 +132,7 @@ export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
                   detail="restarts for a few seconds"
                   action={
                     isOwner && (
-                      <Button size="sm" variant="outline" loading={update.isPending} onClick={() => update.mutate()}>
+                      <Button size="sm" loading={update.isPending} onClick={() => update.mutate()}>
                         Update
                       </Button>
                     )
@@ -158,10 +158,10 @@ export function VersionSetting({ ctx }: { ctx: ServiceContext }) {
               </div>
               {isOwner && (
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setConfirm('rollback')}>
+                  <Button size="sm" onClick={() => setConfirm('rollback')}>
                     Roll Back
                   </Button>
-                  <Button size="sm" variant="outline" icon={<Check className="size-3.5" />} onClick={() => setConfirm('finish')}>
+                  <Button size="sm" icon={<Check className="size-3.5" />} onClick={() => setConfirm('finish')}>
                     Finish
                   </Button>
                 </div>

@@ -1,4 +1,3 @@
-import { Database } from 'lucide-react'
 import { useState } from 'react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/components/ui/Tabs'
@@ -27,14 +26,14 @@ export function DatabaseTab({ ctx }: { ctx: ServiceContext }) {
   if (!engine) {
     return (
       <div className="px-4 sm:px-7 pt-8">
-        <EmptyState icon={<Database />} title="This database cannot be browsed here" description="Use the console instead: servera connect." />
+        <EmptyState title="This database cannot be browsed here" description="Use the console instead: servera connect." />
       </div>
     )
   }
   if (deployment?.status !== 'active') {
     return (
       <div className="px-4 sm:px-7 pt-8">
-        <EmptyState icon={<Database />} title="The database is not running" description="Deploy it, and its data shows here." />
+        <EmptyState title="The database is not running" description="Deploy it, and its data shows here." />
       </div>
     )
   }

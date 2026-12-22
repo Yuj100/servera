@@ -71,18 +71,3 @@ export function Segmented<T extends string>({
     </div>
   )
 }
-
-/** Underlined tabs: the parts of one thing, or the places of a page. The line travels to the next. */
-export function UnderlineTabs({ children, label, className }: { children: ReactNode; label: string; className?: string }) {
-  const row = useMarker<HTMLElement>()
-  return (
-    <nav ref={row} aria-label={label} className={cn('relative flex items-stretch gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-6', className)}>
-      {children}
-      <span data-marker aria-hidden className="absolute bottom-0 left-0 h-0.5 rounded-full bg-fg duration-surface" />
-    </nav>
-  )
-}
-
-/** What a link or a button in UnderlineTabs looks like; it says it is current with aria-current="page". */
-export const underlineTab =
-  'flex h-11 shrink-0 items-center gap-1.5 text-lead font-medium whitespace-nowrap text-fg-muted transition-colors hover:text-fg aria-[current=page]:text-fg'

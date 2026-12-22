@@ -438,7 +438,7 @@ function FunctionSourceSettings({ draft }: { draft: Draft }) {
             {rt?.name ?? c.source.runtime} {version(c.source.runtimeVersion)}
           </span>
           {rt && c.source.runtimeVersion && rt.version !== c.source.runtimeVersion && (
-            <Button size="sm" variant="outline" className="bg-transparent" onClick={() => set('source', { runtimeVersion: rt.version })}>
+            <Button size="sm" className="bg-transparent" onClick={() => set('source', { runtimeVersion: rt.version })}>
               Use {version(rt.version)}
             </Button>
           )}
@@ -619,7 +619,7 @@ function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServiceContext
             <IconButton label={isRepo ? 'Change repository' : 'Change image'} onClick={startEditing}>
               <Pencil className="size-4" />
             </IconButton>
-            <Button size="sm" variant="outline" className="bg-transparent" onClick={() => setDisconnect(true)}>
+            <Button size="sm" className="bg-transparent" onClick={() => setDisconnect(true)}>
               Disconnect
             </Button>
           </div>
@@ -657,7 +657,7 @@ function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServiceContext
                 <p className={cn('min-w-0 flex-1 text-lead', !c.source.autoDeploy && 'text-fg-muted')}>
                   {c.source.autoDeploy ? `Deploys when ${c.source.branch || 'the branch'} is pushed` : 'Deploys only when you deploy it'}
                 </p>
-                <Button size="sm" variant="outline" className="bg-transparent" onClick={() => set('source', { autoDeploy: !c.source.autoDeploy })}>
+                <Button size="sm" className="bg-transparent" onClick={() => set('source', { autoDeploy: !c.source.autoDeploy })}>
                   {c.source.autoDeploy ? 'Disable' : 'Enable'}
                 </Button>
               </div>
@@ -671,7 +671,7 @@ function RepoOrImageSettings({ draft, ctx }: { draft: Draft; ctx: ServiceContext
                     </p>
                     {c.source.waitForCI && <p className="mt-0.5 text-caption text-fg-muted">A push whose checks fail is skipped.</p>}
                   </div>
-                  <Button size="sm" variant="outline" className="bg-transparent" onClick={() => set('source', { waitForCI: !c.source.waitForCI })}>
+                  <Button size="sm" className="bg-transparent" onClick={() => set('source', { waitForCI: !c.source.waitForCI })}>
                     {c.source.waitForCI ? 'Stop Waiting' : 'Wait for CI'}
                   </Button>
                 </div>
@@ -908,7 +908,7 @@ function PublicNetworking({ ctx }: { ctx: ServiceContext }) {
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
-            variant="outline"
+           
             icon={<Sparkles className="size-3.5" />}
             loading={createDomain.isPending}
             disabled={hasGenerated}
@@ -917,10 +917,10 @@ function PublicNetworking({ ctx }: { ctx: ServiceContext }) {
           >
             Generate Domain
           </Button>
-          <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setForm('domain')}>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setForm('domain')}>
             Custom Domain
           </Button>
-          <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setForm('tcp')}>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setForm('tcp')}>
             TCP Proxy
           </Button>
         </div>
@@ -1002,7 +1002,7 @@ function TCPProxies({ ctx }: { ctx: ServiceContext }) {
           </div>
         ) : (
           <div>
-            <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} loading={create.isPending} onClick={() => create.mutate()}>
+            <Button size="sm" icon={<Plus className="size-3.5" />} loading={create.isPending} onClick={() => create.mutate()}>
               TCP Proxy
             </Button>
           </div>
@@ -1419,7 +1419,7 @@ function VolumeSettings({ ctx }: { ctx: ServiceContext }) {
         </form>
       ) : (
         <div>
-          <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
             Volume
           </Button>
         </div>
@@ -1500,7 +1500,7 @@ function PasswordSetting({ ctx }: { ctx: ServiceContext }) {
       description="A new password, applied in the database and in every service that uses it."
       keywords="rotate credentials reset"
       action={
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)} disabled={r?.status === 'running' || ctx.node.deployment?.status !== 'active'}>
+        <Button size="sm" onClick={() => setOpen(true)} disabled={r?.status === 'running' || ctx.node.deployment?.status !== 'active'}>
           Reset Password
         </Button>
       }

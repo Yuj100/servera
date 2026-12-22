@@ -99,7 +99,7 @@ function Findings({ items, canEdit, busy, onAction }: { items: DBFinding[]; canE
             {f.detail && <p className="mt-0.5 line-clamp-3 text-caption leading-snug break-words text-fg-muted">{f.detail}</p>}
           </div>
           {f.action && canEdit && (
-            <Button size="sm" variant="outline" loading={busy === f.action} onClick={() => onAction(f.action!)}>
+            <Button size="sm" loading={busy === f.action} onClick={() => onAction(f.action!)}>
               {actionLabel(f.action)}
             </Button>
           )}
@@ -196,7 +196,7 @@ function PgDetails({ h, canEdit, onVacuum }: { h: PGHealth; canEdit: boolean; on
                     <td className="px-2 py-2 whitespace-nowrap text-fg-muted">{t.lastVacuum ? relativeTime(t.lastVacuum) : 'Never'}</td>
                     <td className="px-3 py-1.5 text-right">
                       {canEdit && bloated && (
-                        <Button size="xs" variant="outline" onClick={() => onVacuum(`${t.schema}.${t.name}`)}>
+                        <Button size="xs" onClick={() => onVacuum(`${t.schema}.${t.name}`)}>
                           Vacuum
                         </Button>
                       )}

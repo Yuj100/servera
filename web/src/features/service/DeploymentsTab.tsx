@@ -249,7 +249,6 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
     return (
       <div className="px-4 sm:px-7 pt-6">
         <EmptyState
-          icon={<Rocket className="size-5" />}
           title="No deployments yet"
           description={ctx.node.config.source.type ? undefined : 'Connect a repository or an image in Settings first.'}
           action={

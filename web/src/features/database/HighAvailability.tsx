@@ -106,7 +106,7 @@ export function HighAvailabilitySetting({ ctx }: { ctx: ServiceContext }) {
       keywords="standby replica failover high availability ha"
       action={
         isOwner && s && !has ? (
-          <Button size="sm" variant="outline" icon={<ShieldCheck className="size-3.5" />} loading={add.isPending} disabled={!s.canAdd} title={s.reason} onClick={() => add.mutate()}>
+          <Button size="sm" icon={<ShieldCheck className="size-3.5" />} loading={add.isPending} disabled={!s.canAdd} title={s.reason} onClick={() => add.mutate()}>
             Add Standby
           </Button>
         ) : undefined

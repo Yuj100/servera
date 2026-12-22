@@ -63,7 +63,7 @@ export function ImageUpdate({ ctx }: { ctx: ServiceContext }) {
       title={`A newer image: ${change}`}
       detail={`found ${relativeTime(update.foundAt)}${auto ? ` · applied by itself ${auto === 'now' ? 'within minutes' : `from ${auto}`}` : ''}`}
       action={
-        <Button size="sm" variant="outline" loading={apply.isPending && !isDatabase} onClick={() => (isDatabase ? setConfirm(true) : apply.mutate())}>
+        <Button size="sm" loading={apply.isPending && !isDatabase} onClick={() => (isDatabase ? setConfirm(true) : apply.mutate())}>
           Update
         </Button>
       }

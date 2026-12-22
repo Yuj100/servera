@@ -99,7 +99,7 @@ export function RedisVersionSetting({ ctx }: { ctx: ServiceContext }) {
               {isOwner && (
                 <Button
                   size="sm"
-                  variant="outline"
+                 
                   loading={update.isPending}
                   onClick={() => update.mutate()}
                 >

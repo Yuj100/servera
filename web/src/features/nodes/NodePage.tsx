@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Server } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { serverRoute } from '@/app/router'
@@ -36,7 +36,6 @@ export function NodePage() {
     return (
       <div className="mx-auto max-w-[1240px] px-4 sm:px-8 lg:px-10 pt-6 sm:pt-10">
         <EmptyState
-          icon={<Server />}
           title="Managed by the administrator"
           description="The installation's administrator manages its servers. Your projects run on them as before."
         />
@@ -62,7 +61,7 @@ export function NodePage() {
           </div>
         ) : !node ? (
           <div className="mt-16">
-            <EmptyState icon={<Server className="size-5" />} title="This server is not here" description="It may have been removed." />
+            <EmptyState title="This server is not here" description="It may have been removed." />
           </div>
         ) : (
           <NodeView node={node} onRemoved={() => void navigate({ to: '/servers' })} />

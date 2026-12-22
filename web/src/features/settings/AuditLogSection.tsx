@@ -110,7 +110,7 @@ export function AuditLogSection({ workspace }: { workspace: Workspace }) {
             </Section>
           ))}
           {log.hasNextPage && (
-            <Button variant="outline" className="self-start" loading={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
+            <Button className="self-start" loading={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
               Show Older
             </Button>
           )}

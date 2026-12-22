@@ -212,7 +212,7 @@ export function GitHubSection() {
                       </div>
                       {!i.approved && (
                         <Tooltip content="It installed the app on its own. Workspaces with every account use it once approved.">
-                          <Button size="sm" variant="outline" loading={approve.isPending && approve.variables === i.account} onClick={() => approve.mutate(i.account)}>
+                          <Button size="sm" loading={approve.isPending && approve.variables === i.account} onClick={() => approve.mutate(i.account)}>
                             Approve
                           </Button>
                         </Tooltip>

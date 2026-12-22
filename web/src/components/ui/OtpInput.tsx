@@ -44,8 +44,8 @@ export function OtpInput({
           invalid
             ? 'shadow-[inset_0_0_0_1.5px_var(--danger)]'
             : on
-              ? 'shadow-[inset_0_0_0_1.5px_var(--fg),0_0_0_4px_color-mix(in_srgb,var(--fg)_10%,transparent)]'
-              : 'shadow-[inset_0_0_0_1px_var(--border-strong)]',
+              ? 'shadow-[inset_0_0_0_1.5px_var(--fg)]'
+              : '',
           disabled && 'opacity-60',
         )}
       >

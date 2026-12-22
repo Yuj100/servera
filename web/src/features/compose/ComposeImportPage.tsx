@@ -184,7 +184,7 @@ export function ComposeImportPage() {
                 className="font-mono text-caption"
                 autoFocus
               />
-              <Button type="submit" variant="outline" icon={<Link2 className="size-3.5" />} loading={fetchURL.isPending} disabled={!url.trim()}>
+              <Button type="submit" icon={<Link2 className="size-3.5" />} loading={fetchURL.isPending} disabled={!url.trim()}>
                 Fetch
               </Button>
             </form>
@@ -450,7 +450,7 @@ function Variables({
                 className="h-8 font-mono text-caption"
               />
               {v.secret && (
-                <Button variant="outline" size="sm" className="h-8" aria-label={`Generate ${v.name}`} title="Generate a random secret" onClick={() => onGenerate([v.name])}>
+                <Button size="sm" className="h-8" aria-label={`Generate ${v.name}`} title="Generate a random secret" onClick={() => onGenerate([v.name])}>
                   <Wand2 className="size-3.5" />
                 </Button>
               )}
@@ -510,7 +510,7 @@ function EmptyPreview({ loading, onExample }: { loading: boolean; onExample: () 
           with backups. Nothing is created until you import.
         </p>
         {!loading && (
-          <Button variant="outline" className="mt-5" onClick={onExample}>
+          <Button className="mt-5" onClick={onExample}>
             Try an Example
           </Button>
         )}

@@ -15,7 +15,7 @@ export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: s
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [problem.summary])
   return (
-    <div ref={ref} role="alert" className="flex flex-col gap-1.5 rounded-control bg-danger-soft px-3.5 py-3">
+    <div ref={ref} role="alert" className="flex flex-col gap-1.5">
       <p className="text-body font-medium text-danger">{problem.summary.charAt(0).toUpperCase() + problem.summary.slice(1)}</p>
       {problem.fix && <p className="text-body text-fg">{problem.fix}</p>}
       {raw && raw !== problem.summary && <ErrorDetails text={raw} label="What it answered" />}

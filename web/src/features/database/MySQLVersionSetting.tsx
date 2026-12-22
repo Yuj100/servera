@@ -69,7 +69,7 @@ export function MySQLVersionSetting({ ctx }: { ctx: ServiceContext }) {
                 <span className="text-fg-muted">An upgrade in place, with a backup first.</span>
               </p>
               {isOwner && (
-                <Button size="sm" variant="outline" onClick={() => setTarget(d.upgrades[0])}>
+                <Button size="sm" onClick={() => setTarget(d.upgrades[0])}>
                   Upgrade…
                 </Button>
               )}

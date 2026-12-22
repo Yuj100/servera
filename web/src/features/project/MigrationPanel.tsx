@@ -454,7 +454,7 @@ function SwitchStep({
             </Button>
           )}
           {canMoveBack && (
-            <Button size="sm" variant="outline" onClick={() => setConfirmBack(true)}>
+            <Button size="sm" onClick={() => setConfirmBack(true)}>
               Move Back
             </Button>
           )}

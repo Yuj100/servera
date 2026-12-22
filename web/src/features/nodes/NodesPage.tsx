@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Plus, Server } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { listClass, PageHeader, Section, StatusLine } from '@/components/OldPane'
 import { Button } from '@/components/ui/Button'
@@ -35,7 +35,6 @@ export function NodesPage() {
       <div className="mx-auto max-w-[1240px] px-4 sm:px-8 lg:px-10 pt-6 sm:pt-10">
         <PageHeader title="Servers" summary={SUMMARY} />
         <EmptyState
-          icon={<Server />}
           title="Managed by the administrator"
           description="The installation's administrator manages its servers. Your projects run on them as before."
         />
@@ -56,7 +55,6 @@ export function NodesPage() {
           <ErrorState message={errorMessage(nodes.error)} onRetry={() => void nodes.refetch()} />
         ) : list.length === 0 ? (
           <EmptyState
-            icon={<Server className="size-5" />}
             title="No servers yet"
             description="Add a server and run the command it shows on a fresh Ubuntu machine."
             action={

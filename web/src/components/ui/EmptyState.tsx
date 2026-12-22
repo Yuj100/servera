@@ -4,13 +4,11 @@ import { Button } from './Button'
 
 /** What a place is for, and the first thing to do there (experience.md, "Writing"). */
 export function EmptyState({
-  icon,
   title,
   description,
   action,
   className,
 }: {
-  icon?: ReactNode
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
@@ -18,7 +16,6 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-16 text-center animate-rise', className)}>
-      {icon && <div className="mb-4 text-fg-subtle [&>svg]:size-7 [&>svg]:stroke-[1.5]">{icon}</div>}
       <h3 className="text-title font-semibold tracking-[-0.01em]">{title}</h3>
       {description && <p className="mt-1.5 max-w-sm text-body leading-relaxed text-fg-muted">{description}</p>}
       {action && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{action}</div>}
@@ -26,15 +23,10 @@ export function EmptyState({
   )
 }
 
-/** A list with nothing in it, inside a page that has more to show: one quiet line. */
-export function EmptyRow({ children }: { children: ReactNode }) {
-  return <p className="py-3 text-body text-fg-subtle">{children}</p>
-}
-
 /** Something in a form or a dialog went wrong. */
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="rounded-control bg-danger-soft px-3 py-2.5 text-body whitespace-pre-line text-danger">
+    <div role="alert" className="text-body whitespace-pre-line text-danger">
       {message}
       {onRetry && (
         <button type="button" onClick={onRetry} className="ml-2 font-medium underline underline-offset-2">

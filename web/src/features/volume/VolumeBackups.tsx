@@ -228,7 +228,7 @@ function BackupRow({ b, canRestore, onRestore }: { b: Backup; canRestore: boolea
         </Tooltip>
       ) : null}
       {canRestore && (
-        <Button size="sm" variant="outline" className="bg-transparent" icon={<ArchiveRestore className="size-3.5" />} disabled={b.status !== 'succeeded'} onClick={onRestore}>
+        <Button size="sm" className="bg-transparent" icon={<ArchiveRestore className="size-3.5" />} disabled={b.status !== 'succeeded'} onClick={onRestore}>
           Restore
         </Button>
       )}

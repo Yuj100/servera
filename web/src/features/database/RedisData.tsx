@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -84,7 +84,7 @@ export function RedisData({ serviceId, envId, canEdit }: { serviceId: string; en
           Find
         </Button>
         {canEdit && (
-          <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setOpen('new')}>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setOpen('new')}>
             Key
           </Button>
         )}
@@ -102,7 +102,7 @@ export function RedisData({ serviceId, envId, canEdit }: { serviceId: string; en
       ) : found.isPending ? (
         <SkeletonRows rows={10} />
       ) : all.length === 0 && !found.hasNextPage ? (
-        <EmptyState icon={<KeyRound />} title={pattern === '*' ? 'No keys yet' : 'No key matches'} description={pattern === '*' ? 'Keys your app writes show here.' : 'Try a broader pattern, like user:*.'} />
+        <EmptyState title={pattern === '*' ? 'No keys yet' : 'No key matches'} description={pattern === '*' ? 'Keys your app writes show here.' : 'Try a broader pattern, like user:*.'} />
       ) : (
         <div className="min-h-0 flex-1 overflow-auto rounded-card bg-surface-2/40 shadow-[inset_0_0_0_1px_var(--border)]">
           <table className="w-full border-separate border-spacing-0 text-caption">
@@ -329,7 +329,7 @@ function KeySheet({
               aria-label="Expires after, in seconds; empty never expires"
               className="h-7 w-20 rounded-control bg-surface-2 px-2 text-caption outline-none focus:ring-2 focus:ring-accent/40"
             />
-            <Button size="sm" variant="outline" type="submit" disabled={!ttl && d.ttl < 0}>
+            <Button size="sm" type="submit" disabled={!ttl && d.ttl < 0}>
               {ttl || d.ttl < 0 ? 'Set Expiry' : 'Never Expire'}
             </Button>
           </form>

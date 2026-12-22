@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileJson, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -39,7 +39,6 @@ export function MongoData({ serviceId, envId, canEdit }: { serviceId: string; en
   if (list.length === 0) {
     return (
       <EmptyState
-        icon={<FileJson />}
         title="No collections yet"
         description="Collections show here once the app writes its first document. MongoDB creates a database and a collection on the first insert."
       />
@@ -88,7 +87,7 @@ function Documents({ serviceId, envId, table, canEdit, meta }: { serviceId: stri
         )}
         {meta?.kind === 'view' && <span className="text-caption text-fg-subtle">read-only view</span>}
         {editable && (
-          <Button size="sm" variant="outline" className="ml-auto" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
+          <Button size="sm" className="ml-auto" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>
             Document
           </Button>
         )}
@@ -279,7 +278,7 @@ export function DocumentCard({
       ) : (
         <div className="flex items-center gap-3 px-4 py-3 text-caption text-fg-muted">
           Too large to list ({Math.round((tooLarge ?? 0) / 1024)} KB).
-          <Button size="xs" variant="outline" loading={load.isPending} onClick={() => load.mutate()}>
+          <Button size="xs" loading={load.isPending} onClick={() => load.mutate()}>
             Open
           </Button>
         </div>

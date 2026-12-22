@@ -12,7 +12,7 @@ export const overlayClass =
   'fixed inset-0 z-50 bg-overlay backdrop-blur-[6px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in'
 /** The surface of a dialog, a question, the palette: opaque, with the deepest shadow. */
 export const sheetClass =
-  'overflow-hidden rounded-dialog bg-surface shadow-sheet data-[state=closed]:animate-scale-out data-[state=open]:animate-scale-in focus:outline-none'
+  'over overflow-hidden rounded-dialog bg-surface shadow-sheet data-[state=closed]:animate-scale-out data-[state=open]:animate-scale-in focus:outline-none'
 
 export function DialogContent({
   title,
@@ -45,8 +45,7 @@ export function DialogContent({
         }}
         tabIndex={-1}
         className={cn(
-          // One dialog for the whole app: a hairline and a deep shadow lift it off the dimmed page;
-          // a header (title, a line of what it is for), the body, and a footer bar for the actions.
+          // One dialog for the whole app: its title, what it asks for, and its actions at the end.
           // On a phone it sits near the top and takes the screen's width, so the keyboard never covers
           // the field being typed in (ADR 0049).
           'fixed top-3 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col sm:top-[12vh] sm:max-h-[80dvh] sm:w-[calc(100vw-2rem)]',
@@ -57,7 +56,7 @@ export function DialogContent({
       >
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
-            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.01em] text-fg">{title}</RD.Title>
+            <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>
             {description ? (
               <RD.Description className="mt-1.5 text-body leading-relaxed text-fg-muted">{description}</RD.Description>
             ) : (
@@ -67,7 +66,7 @@ export function DialogContent({
           {!hideClose && (
             <RD.Close
               aria-label="Close"
-              className="-mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-control text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="-mt-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <X className="size-5 stroke-[1.75]" />
             </RD.Close>
@@ -79,10 +78,10 @@ export function DialogContent({
   )
 }
 
-/** The dialog's actions: a bar across its foot, a hairline above, the main action on the right. */
+/** The dialog's actions, at its foot whatever its length: the main one on the right. */
 export function DialogFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-6 -mb-5 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-2 px-5 py-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 [&_button]:h-9 [&_button]:px-4">
+    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
       {children}
     </div>
   )

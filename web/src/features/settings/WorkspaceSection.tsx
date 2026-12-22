@@ -79,7 +79,7 @@ function LogoRow({ workspace }: { workspace: Workspace }) {
           Remove
         </Button>
       )}
-      <Button variant="outline" loading={upload.isPending} onClick={() => input.current?.click()}>
+      <Button loading={upload.isPending} onClick={() => input.current?.click()}>
         {workspace.logo ? 'Replace Logo' : 'Upload Logo'}
       </Button>
       <input

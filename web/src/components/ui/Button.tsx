@@ -31,7 +31,7 @@ const sizes: Record<Size, string> = {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -40,6 +40,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      onClick={(e) => {
+        // The second half of a double click can come before the page knows that the first one sent the
+        // form: a token would be made twice.
+        if (type === 'submit' && e.detail > 1) e.preventDefault()
+        else onClick?.(e)
+      }}
       className={cn(
         'inline-flex shrink-0 select-none items-center justify-center rounded-full font-medium whitespace-nowrap transition-[background-color,color,scale] duration-press',
         // A main button that cannot be pressed goes quiet: black at half strength would be the heaviest

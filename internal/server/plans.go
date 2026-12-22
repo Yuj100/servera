@@ -762,11 +762,16 @@ type uploadedService struct {
 	Folder  *FolderSource // of its last upload; nil when Servera did not plan that one
 }
 
+// lastUpload is the last upload deployed of a service, and the folder it is a version of. A deployment that
+// repeated it before the folder was carried along does not say so itself: the one that brought it does.
+const lastUpload = `SELECT (SELECT f.source->'folder' FROM deployments f WHERE f.service_id=d.service_id AND f.source->>'upload'=d.source->>'upload' AND f.source ? 'folder' LIMIT 1) AS folder
+	FROM deployments d WHERE d.service_id=%s AND d.environment_id=$2 AND coalesce(d.source->>'upload','')<>'' ORDER BY d.created_at DESC LIMIT 1`
+
 // UploadedServices are the apps of an environment that run what was sent to them.
 func (s *Store) UploadedServices(ctx context.Context, projectID, envID uuid.UUID) ([]uploadedService, error) {
-	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug, coalesce(i.config->'source'->>'rootDir',''), d.source->'folder' FROM services sv
+	rows, err := s.db.Query(ctx, `SELECT sv.id, sv.name, sv.slug, coalesce(i.config->'source'->>'rootDir',''), d.folder FROM services sv
 		JOIN service_instances i ON i.service_id=sv.id AND i.environment_id=$2
-		JOIN LATERAL (SELECT source FROM deployments WHERE service_id=sv.id AND environment_id=$2 AND coalesce(source->>'upload','')<>'' ORDER BY created_at DESC LIMIT 1) d ON true
+		JOIN LATERAL (`+fmt.Sprintf(lastUpload, "sv.id")+`) d ON true
 		WHERE sv.project_id=$1 AND sv.deleted_at IS NULL AND sv.kind='app' AND coalesce(i.config->'source'->>'type','')='' ORDER BY sv.created_at`, projectID, envID)
 	if err != nil {
 		return nil, err
@@ -777,8 +782,7 @@ func (s *Store) UploadedServices(ctx context.Context, projectID, envID uuid.UUID
 // FolderOf is the folder a service's last upload is a version of; an empty one when that is not known.
 func (s *Store) FolderOf(ctx context.Context, serviceID, envID uuid.UUID) (out FolderSource, err error) {
 	var f *FolderSource
-	err = mapErr(s.db.QueryRow(ctx, `SELECT source->'folder' FROM deployments WHERE service_id=$1 AND environment_id=$2 AND coalesce(source->>'upload','')<>''
-		ORDER BY created_at DESC LIMIT 1`, serviceID, envID).Scan(&f))
+	err = mapErr(s.db.QueryRow(ctx, fmt.Sprintf(lastUpload, "$1"), serviceID, envID).Scan(&f))
 	if errors.Is(err, ErrNotFound) {
 		return out, nil
 	}
@@ -788,11 +792,12 @@ func (s *Store) FolderOf(ctx context.Context, serviceID, envID uuid.UUID) (out F
 	return out, err
 }
 
-// ProjectOfFolder is the workspace's project that a person's folder of this name went to last.
+// ProjectOfFolder is the workspace's project that a person's folder of this name went to last. What was only
+// deployed again since, by a changed variable or a move, does not count: nobody sent the folder there.
 func (s *Store) ProjectOfFolder(ctx context.Context, ws, user uuid.UUID, name string) (Project, error) {
 	return scanProject(s.db.QueryRow(ctx, `SELECT `+projectCols+` FROM projects WHERE id = (SELECT p.id FROM deployments d
 		JOIN services sv ON sv.id=d.service_id AND sv.deleted_at IS NULL JOIN projects p ON p.id=sv.project_id AND p.deleted_at IS NULL
-		WHERE p.workspace_id=$1 AND d.source->'folder'->>'by'=$2 AND d.source->'folder'->>'name'=$3 ORDER BY d.created_at DESC LIMIT 1)`, ws, user.String(), name))
+		WHERE p.workspace_id=$1 AND d.source->'folder'->>'by'=$2 AND d.source->'folder'->>'name'=$3 AND d.trigger='cli' ORDER BY d.created_at DESC LIMIT 1)`, ws, user.String(), name))
 }
 
 // prunePlans forgets the plans whose hour is over, and removes every folder that belongs to none:

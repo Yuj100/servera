@@ -98,7 +98,7 @@ func (d *deployer) imageToRun(ctx context.Context, dep Deployment, sv Service, r
 
 // repeatSource is the source of a deployment that repeats old: the same commit, upload or image.
 func repeatSource(old Deployment) DeploymentSource {
-	src := DeploymentSource{Commit: old.Source.Commit, Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Message: old.Source.Message}
+	src := DeploymentSource{Commit: old.Source.Commit, Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Folder: old.Source.Folder, Message: old.Source.Message}
 	if name, digest := splitImage(old.Image); digest != "" {
 		src.Image, src.Digest = name, digest
 	}

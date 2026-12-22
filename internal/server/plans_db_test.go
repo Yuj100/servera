@@ -605,6 +605,75 @@ func TestWhoseFolderItIs(t *testing.T) {
 	}
 }
 
+// What was deployed again without a drop is still the folder's: after a changed variable, a version put back
+// and a project that came back from Recently Deleted.
+func TestAFolderIsKnownAfterEveryDeployment(t *testing.T) {
+	t.Parallel()
+	f := newPlanFixture(t)
+	folder := packed(t, "shop", map[string]string{"package.json": `{"scripts":{"start":"node i.js"}}`, "i.js": "1", ".env.example": "RESEND_API_KEY=\n"})
+	var made appliedPlan
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=shop", folder).ID, applyPlanRequest{Without: []string{"RESEND_API_KEY"}}, &made); code != http.StatusCreated {
+		t.Fatalf("apply: %d", code)
+	}
+	app, first := made.Services[0], made.Deployments[0]
+	known := func(after string) {
+		t.Helper()
+		again := f.plan(t, f.owner, "?name=shop", folder)
+		if again.Update == nil || again.Update.Services["shop"] != app.ID {
+			t.Errorf("after %s the folder is a new project: %+v", after, again.Update)
+		} else if len(again.Update.Ask) != 0 {
+			t.Errorf("after %s it is asked again for what it goes without: %v", after, again.Update.Ask)
+		}
+	}
+	live := func(d Deployment) {
+		t.Helper()
+		f.exec(t, `UPDATE deployments SET status='removed' WHERE status='active'`)
+		f.exec(t, `UPDATE deployments SET status='active', live_at=now(), image='servera/x:1' WHERE id=$1`, d.ID)
+	}
+	live(first)
+	env := "?environment=" + made.Environment.ID.String()
+	var d Deployment
+	if code := f.call(t, f.owner, "/services/"+app.ID.String()+"/deployments"+env, nil, "application/json", &d); code >= 300 {
+		t.Fatalf("deploy: %d", code)
+	}
+	known("a changed variable")
+	live(d)
+	if code := f.call(t, f.owner, "/deployments/"+first.ID.String()+"/redeploy?rollback=true", nil, "application/json", &d); code >= 300 {
+		t.Fatalf("put back: %d", code)
+	}
+	known("a version put back")
+	live(d)
+	user := f.user(t, f.owner)
+	if err := f.store.SoftDeleteProject(t.Context(), app.ProjectID, &deletion{Kind: deletedProject, Subject: app.ProjectID, Name: "shop", ProjectID: app.ProjectID, By: &user, ActorKind: "session", Keep: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if u := f.plan(t, f.owner, "?name=shop", folder).Update; u != nil {
+		t.Errorf("a deleted project gets a new version: %+v", u)
+	}
+	if _, err := f.store.Restore(t.Context(), app.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	f.s.finishRestores(t.Context())
+	if n := f.count(t, `SELECT count(*) FROM deployments WHERE trigger='undelete' AND source ? 'folder'`); n != 1 {
+		t.Errorf("%d deployments started it again", n)
+	}
+	known("the project came back")
+	// One deployed before the folder was carried along.
+	f.exec(t, `UPDATE deployments SET source=source-'folder' WHERE trigger<>'cli'`)
+	known("a deployment that does not name it")
+
+	// The same folder as a second project: a deployment of the first does not make that the folder's again.
+	var second appliedPlan
+	if code := f.apply(t, f.owner, f.plan(t, f.owner, "?name=shop", folder).ID, applyPlanRequest{Without: []string{"RESEND_API_KEY"}}, &second); code != http.StatusCreated {
+		t.Fatalf("a second project: %d", code)
+	}
+	if code := f.call(t, f.owner, "/services/"+app.ID.String()+"/deployments"+env, nil, "application/json", nil); code >= 300 {
+		t.Fatalf("deploy: %d", code)
+	}
+	app = second.Services[0]
+	known("a deployment of the project it went to before")
+}
+
 // A service that is named gets the new version, whatever the folder is called.
 func TestAFolderForOneService(t *testing.T) {
 	t.Parallel()

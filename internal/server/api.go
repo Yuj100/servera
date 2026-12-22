@@ -1880,7 +1880,7 @@ func (s *Server) sourceToDeploy(ctx context.Context, serviceID, envID uuid.UUID,
 	deps, _ := s.store.ListDeployments(ctx, serviceID, envID, 20)
 	for _, old := range deps {
 		if old.Source.Upload != "" {
-			return DeploymentSource{Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Message: old.Source.Message}, nil
+			return DeploymentSource{Upload: old.Source.Upload, UploadSHA256: old.Source.UploadSHA256, Folder: old.Source.Folder, Message: old.Source.Message}, nil
 		}
 	}
 	return DeploymentSource{}, validationError{errors.New("connect a repository or an image, or upload code with `servera up`, before deploying")}

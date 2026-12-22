@@ -17,7 +17,7 @@ export function SecondStep({ challenge, email, onSignedIn, onBack }: { challenge
   }
   /** The password's answer is good for five minutes: after that the first step has to be done again. */
   const ranOut = (err: unknown) => {
-    if (!errorMessage(err).includes('the sign-in expired')) return false
+    if (!/the sign-in expired/i.test(errorMessage(err))) return false
     onBack('That took a while. Enter your password again.')
     return true
   }

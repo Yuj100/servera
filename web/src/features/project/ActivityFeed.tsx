@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { UUID } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
 import { Unfold } from '../observability/Unfold'
 import { type Happening, happening, listed } from './activity'
@@ -31,12 +32,13 @@ export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; env
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ entries }) => (entries.length < PAGE ? undefined : entries.at(-1)!.at),
   })
+  const failure = useFailure(q)
   const all = useMemo(() => q.data?.pages.flatMap((p) => p.entries.flatMap((e) => happening(e, names) ?? [])) ?? [], [q.data, names])
   const more = () => {
     setShown(shown + MORE)
     if (shown + MORE > all.length && q.hasNextPage) void q.fetchNextPage()
   }
-  if (q.isPending) {
+  if (q.isPending && !failure) {
     return (
       <div>
         <div className="h-[42px]" />
@@ -48,9 +50,7 @@ export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; env
   if (q.data && all.length === 0 && !q.hasNextPage) return null
   return (
     <Group title="Activity">
-      {q.isError && !q.data && (
-        <Unread title="Activity" error={q.error} onRetry={q.refetch} />
-      )}
+      {failure && <Unread title="Activity" error={failure} onRetry={q.refetch} />}
       {all.slice(0, shown).map((h) => (
         <Line key={h.id} h={h} now={now} at={(service, deployment) => ({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service, tab: 'deployments', deployment } })} />
       ))}

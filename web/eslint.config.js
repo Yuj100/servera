@@ -28,6 +28,14 @@ export default tseslint.config(
       'servera/no-arbitrary-size': 'error',
       'servera/no-own-format': 'error',
       'servera/title-case': 'error',
+      // Asked again, a query without an answer is no longer failed: the page would blink between its error and its waiting shape.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "LogicalExpression[operator='&&'][left.property.name='isError'][right.operator='!'], LogicalExpression[operator='&&'][left.name='error'][right.operator='!'][right.argument.name='data']",
+          message: 'Use useFailure (lib/useFailure.ts): it keeps the error while the query is asked again.',
+        },
+      ],
     },
   },
 )

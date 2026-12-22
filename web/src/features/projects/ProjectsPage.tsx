@@ -143,7 +143,7 @@ function Note({ note }: { note: ProjectNote }) {
           <span className={note.tone === 'danger' ? 'text-danger' : note.tone === 'warning' ? 'text-warning' : 'text-fg-muted'}>{note.text}</span>
         </span>
       )}
-      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', !note.text && 'ml-auto', dot[note.tone], note.busy && 'animate-pulse-dot')} />
+      <span aria-hidden className={cn('is-now size-2 shrink-0 rounded-full', !note.text && 'ml-auto', dot[note.tone], note.busy && 'animate-pulse-dot')} />
     </>
   )
 }

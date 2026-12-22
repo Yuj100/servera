@@ -137,7 +137,7 @@ function ServerRow({ node: n, told, phone, fresh }: { node: ClusterNode; told: T
     <div style={{ viewTransitionName: `server-${n.id}` }} className={cn(fresh && 'animate-row-fresh')}>
       <Row
         to={{ to: '/servers/$serverId', params: { serverId: n.id } }}
-        lead={<Dot tone={now.tone} label={now.word ? undefined : 'Online'} className={cn(now.busy && 'animate-pulse-dot')} />}
+        lead={<Dot tone={now.tone} label={now.word ? undefined : 'Online'} className={cn('is-now', now.busy && 'animate-pulse-dot')} />}
         title={n.name}
         note={
           now.answers && phone ? (

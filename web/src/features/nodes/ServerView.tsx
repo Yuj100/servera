@@ -80,7 +80,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
       <Groups>
         <header className="flex items-center gap-3.5">
           {many && <BackArrow label="All servers" to={{ to: '/servers' }} className="-mr-1.5 -ml-2.5" />}
-          <span role="img" aria-label={now.word ?? 'Online'} title={now.word ?? 'Online'} className={cn('size-3 shrink-0 rounded-full', toneBg[now.tone === 'change' ? 'neutral' : now.tone], now.busy && 'animate-pulse-dot')} />
+          <span role="img" aria-label={now.word ?? 'Online'} title={now.word ?? 'Online'} className={cn('is-now size-3 shrink-0 rounded-full', toneBg[now.tone === 'change' ? 'neutral' : now.tone], now.busy && 'animate-pulse-dot')} />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
             <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em] break-words">{n.name}</h1>
             {now.busy ? <span className="text-lead text-fg-muted">{now.word}</span> : <Address node={n} />}

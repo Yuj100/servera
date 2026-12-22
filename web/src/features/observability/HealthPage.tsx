@@ -260,6 +260,7 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
     (all: Array<UseQueryResult<SeriesResult>>) => ({
       settled: all.every((q) => !q.isPending),
       none: all.every((q) => !q.data),
+      // eslint-disable-next-line no-restricted-syntax -- kept by `lost`
       failed: all.length > 0 && all.every((q) => q.isError && !q.data) ? all[0].error : null,
       empty: all.flatMap((q, i) => (q.data && !drawnOf(q.data, charts[i].metric, hours).series.length ? [charts[i].id] : [])),
       ids: [...new Set(all.flatMap((q, i) => (q.data ? drawnOf(q.data, charts[i].metric, hours).series.map((s) => serviceOf(s.id)) : [])))].sort(),

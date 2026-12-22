@@ -13,7 +13,7 @@ import { keys, meQuery } from '@/lib/queries'
 import { serves } from '@/lib/status'
 import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
-import { useNow } from '@/lib/useNow'
+import { useRunning } from '@/lib/useNow'
 import { Joints } from '../database/Joints'
 import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
@@ -39,7 +39,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
   const older = useQuery({ queryKey: keys.olderCronRuns(service.id, envId), queryFn: () => api.cronRuns(service.id, envId), enabled: all })
   const failure = useFailure(newest)
   const data = newest.data
-  const now = useNow(data?.runs.some((r) => r.status === 'running') ? 1000 : 10_000)
+  const now = useRunning(data?.runs.some((r) => r.status === 'running') ? 1000 : 10_000)
   // Once for each look at the newest, and not again after a failure.
   const stale = !older.isFetching && !older.isError && older.dataUpdatedAt < newest.dataUpdatedAt
   const apart = stale && !!data && !!older.data && fellApart(data.runs, older.data.runs)

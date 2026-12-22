@@ -115,7 +115,7 @@ function MapNode({ projectId, s, box }: { projectId: string; s: Preview; box: Bo
         // Tab goes from project to project, and a finger is too large for one of these: it opens the project.
         tabIndex={-1}
         className={cn(
-          'pointer-events-auto pointer-coarse:pointer-events-none absolute overflow-visible border bg-surface transition-[border-color,box-shadow] duration-surface',
+          'is-now-edge pointer-events-auto pointer-coarse:pointer-events-none absolute overflow-visible border bg-surface transition-[border-color,box-shadow] duration-surface',
           'shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_10px_-6px_rgb(0_0_0/0.25)] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--fg)_12%,transparent)]',
           tone === 'danger' ? 'border-[color-mix(in_srgb,var(--danger)_65%,transparent)]' : busy ? 'border-[color-mix(in_srgb,var(--warning)_65%,transparent)]' : 'border-border-strong',
         )}

@@ -43,13 +43,14 @@ export function Backups({ subject }: { subject: Subject }) {
   const [moment, setMoment] = useState<Ask | null>(null)
   const [backup, setBackup] = useState<Backup | null>(null)
   const failure = useFailure(backups)
+  const noRecovery = useFailure(recovery)
 
   // One that had no backups yet has no list to wait for.
   const lastTime = useRowsLastTime(`backups.${service.id}.${subject.envId}`, backups.data && rowsAtFirst(state.list), 0)
 
   const supports = service.database
   const can = reach(state)
-  const says = backups.data && (recovery.data || recovery.isError) ? headline(state) : undefined
+  const says = backups.data && (recovery.data || noRecovery) ? headline(state) : undefined
   const deployed = useDeployed(subject, !!can.from && may.admin)
 
   const beside = !!can.from && !!supports?.pointInTimeRecovery
@@ -145,7 +146,7 @@ export function Backups({ subject }: { subject: Subject }) {
         ) : (
           lastTime > 0 && <SkeletonRows rows={lastTime} />
         )}
-        <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={recovery.isError && !recovery.data ? sentence(errorMessage(recovery.error)) : null} member={may.member} />
+        <Keeping subject={subject} saving={saving} recovery={recovery.data} recoveryError={noRecovery ? sentence(errorMessage(noRecovery)) : null} member={may.member} />
       </Groups>
       <MomentDialog ask={moment} onClose={() => setMoment(null)} subject={subject} reach={can} list={state.list} deployed={deployed} onBeside={p.toMoment} onOver={p.toBackup} />
       <BackupDialog backup={backup} onClose={() => setBackup(null)} subject={subject} list={state.list} onRestore={p.toBackup} />

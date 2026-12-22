@@ -144,6 +144,7 @@
   --surface-3: #e8e8ed;
   --field: #f5f5f7;
   --pane: #f5f5f7;
+  --fg-subtle: #68686d;
 }
 .pane {
   --surface: #202022;
@@ -162,6 +163,27 @@
   --field: #ffffff;
   --surface-2: #e9e9ee;
   --surface-3: #dedee4;
+}
+
+/* Nobody answers (lib/answers.ts): what was read before says nothing about how things are now, so
+   whatever says that is grey and stands still (ADR 0101). */
+[data-away] {
+  & .is-now {
+    background-color: var(--fg-subtle);
+    animation: none;
+  }
+  & .is-now-edge {
+    border-color: var(--border-strong);
+  }
+  & .map .map-face {
+    --rim: var(--border) !important;
+  }
+  & .deploy-ring {
+    filter: grayscale(1);
+  }
+  & .deploy-light {
+    animation-play-state: paused;
+  }
 }
 
 @theme inline {

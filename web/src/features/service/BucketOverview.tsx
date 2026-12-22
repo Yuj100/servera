@@ -77,7 +77,7 @@ function State({ ctx, tone, busy, children, aside, action }: { ctx: ServiceConte
   return (
     <header className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-4">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', toneBg[tone], busy && 'animate-pulse-dot')} />
+        <span aria-hidden className={cn('is-now size-3 shrink-0 rounded-full', toneBg[tone], busy && 'animate-pulse-dot')} />
         <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em]">
           {children}
           {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}

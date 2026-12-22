@@ -4,6 +4,7 @@ import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { useVisits } from '@/features/search/visits'
+import { useAway } from '@/lib/answers'
 import { isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
@@ -51,6 +52,11 @@ export function AppShell() {
   const servers = pathname.startsWith('/servers')
   const { env: environmentId, service, volume, tab } = search as ProjectSearch
   useLiveChanges()
+  const away = useAway()
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-away', away)
+    return () => document.documentElement.removeAttribute('data-away')
+  }, [away])
   useDeletedNews(pathname)
   useJoinedNote()
   useVisits()

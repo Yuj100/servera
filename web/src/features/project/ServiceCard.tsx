@@ -3,6 +3,7 @@ import { HardDrive } from 'lucide-react'
 import { memo, useContext, useEffect, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ServiceIcon } from '@/components/ServiceIcon'
 import { DrawnCheck } from '@/components/ui/DoneButton'
+import { useAway } from '@/lib/answers'
 import { cn } from '@/lib/cn'
 import { stopwatch } from '@/lib/format'
 import { serves, serviceWord, toneBg } from '@/lib/status'
@@ -88,7 +89,7 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
           </span>
         </span>
         <span title={word.label} className="map-state" data-phase={moment?.phase}>
-          <span className={cn('map-dot', word.busy ? 'bg-work' : toneBg[word.tone], word.tone === 'success' && 'is-well')} />
+          <span className={cn('map-dot is-now', word.busy ? 'bg-work' : toneBg[word.tone], word.tone === 'success' && 'is-well')} />
           {(moment?.phase === 'live' || moment?.phase === 'gone') && <DrawnCheck className="map-check" />}
         </span>
         {serves(item.state) && <ServicePulse id={service.id} />}
@@ -115,9 +116,11 @@ export const ServiceCard = memo(function ServiceCard({ data: { item } }: NodePro
 function Clock({ since }: { since: string }) {
   const start = Date.parse(since)
   const [now, setNow] = useState(() => Date.now())
+  const away = useAway()
   useEffect(() => {
+    if (away) return
     const t = setTimeout(() => setNow(Date.now()), 1000 - (Math.max(0, Date.now() - start) % 1000) + 8)
     return () => clearTimeout(t)
-  }, [now, start])
+  }, [now, start, away])
   return <span className="tabular-nums"> · {stopwatch(now - start)}</span>
 }

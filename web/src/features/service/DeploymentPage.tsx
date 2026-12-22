@@ -25,7 +25,7 @@ import { stayInField } from '@/lib/platform'
 import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
-import { useNow } from '@/lib/useNow'
+import { useNow, useRunning } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
 import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
@@ -219,7 +219,7 @@ function download(name: string, text: string) {
 function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[]; main: ReactNode; facts: ReactNode; children: ReactNode }) {
   const word = wordOf(d)
   const problem = problemOf(d)
-  const now = useNow(word.busy ? 1000 : 30_000)
+  const now = useRunning(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)
   const tone = problem ? 'danger' : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)

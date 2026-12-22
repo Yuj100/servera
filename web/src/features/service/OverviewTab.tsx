@@ -8,6 +8,7 @@ import { Dot, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { Trend } from '@/components/ui/Trend'
+import { lastAnswer, useAway } from '@/lib/answers'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { describeSchedule } from '@/lib/cron'
@@ -19,7 +20,8 @@ import { keys, useNodes, useTCPProxies, useVariables } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
-import { useNow } from '@/lib/useNow'
+import { useNow, useRunning } from '@/lib/useNow'
+import { serviceWords } from '@/lib/words'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { ConnectButton, ConnectionString } from '../database/Connect'
 import { RestoredFrom } from '../database/RestoredFrom'
@@ -90,7 +92,7 @@ const Held = ({ since }: { since: string | null | undefined }) => (since ? <span
 
 /** How far the deployment on its way is: what it waits for or found, else its running clock. */
 function Under({ d }: { d: Deployment }) {
-  const now = useNow(1000)
+  const now = useRunning(1000)
   if (silentPort(d)) {
     return (
       <Link to="." search={(prev) => ({ ...prev, tab: 'settings', section: 'networking' })} className="hover:text-fg hover:underline">
@@ -99,6 +101,12 @@ function Under({ d }: { d: Deployment }) {
     )
   }
   return waitsFor(d) || (d.buildStartedAt ? stopwatch(now - runningSince(d)) : null)
+}
+
+/** Servera itself does not answer: since when nobody can say how it is. */
+function LastHeard() {
+  const now = useNow(5000)
+  return `Servera last answered ${relativeTime(new Date(lastAnswer()).toISOString(), now)}`
 }
 
 /** Its server does not answer, so nobody can say how it is: since when, on the way to that server. */
@@ -119,12 +127,14 @@ function Head({ ctx }: { ctx: ServiceContext }) {
   const { actions, dialogs } = useServiceActions(ctx.projectId, ctx.environment.id, ctx.node)
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const running = useFunctionActivity(service.id, ctx.environment.id, serverless).data?.running ?? 0
-  const word = serviceWord(state)
+  const away = useAway()
+  const word = away ? serviceWords.unknown : serviceWord(state)
   const going = next ?? (d && isInProgress(d.status) ? d : undefined)
   const schedule = config.deploy.cronSchedule
   const button = actions.find((a) => a.button)
   const more = actions.filter((a) => a !== button)
   const aside = () => {
+    if (away) return <LastHeard />
     if (word.busy) return going && <Under d={going} />
     if (state?.is === 'unknown') return <LastAnswer nodeId={d?.nodeId} />
     if (schedule && serves(state)) return describeSchedule(schedule)
@@ -139,7 +149,7 @@ function Head({ ctx }: { ctx: ServiceContext }) {
       {/* As wide as its longest word, so that a narrow screen puts the button under it, not over it. */}
       <div className="flex min-w-min flex-1 gap-3.5">
         <span aria-hidden className="flex h-9 items-center">
-          <span className={cn('size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
+          <span className={cn('is-now size-3 rounded-full', toneBg[word.tone], word.busy && 'animate-pulse-dot')} />
         </span>
         <h1 className="flex min-h-9 min-w-0 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
           <span role="status">{word.label}</span>

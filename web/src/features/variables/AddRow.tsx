@@ -169,7 +169,7 @@ export function AddRow({
           />
         }
         end={
-          <Button variant="primary" disabled={!name || !!why} onClick={add}>
+          <Button variant="primary" disabled={!name || !!why} onClick={add} className="max-sm:-mr-3">
             Add
           </Button>
         }

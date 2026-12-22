@@ -89,7 +89,7 @@ export function VariableRow({
     <Line
       id={v.key}
       fresh={fresh}
-      tight={cell?.what !== 'value'}
+      tight={!cell}
       onPress={cell ? undefined : () => onOpen({ what: 'value' })}
       name={
         cell?.what === 'name' ? (

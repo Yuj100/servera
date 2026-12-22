@@ -13,7 +13,8 @@ that service alone.
   `Not set → /health`;
 - a **volume** that was added since, with its mount path, because only a deploy mounts it. Putting it
   back removes it;
-- a **variable** by name, added, edited or removed (values are never shown here);
+- a **variable** by name, added, edited or removed. Its values are never shown here, but one that leads to
+  another service says where it led and leads: `PostgreSQL → PostgreSQL (22 Dec, 11:56)`;
 - a **shared** variable the same way, once for all the services that use it;
 - who made the changes and when, as the [Activity Log](workspaces.md#activity-log) recorded it.
 

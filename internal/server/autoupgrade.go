@@ -173,44 +173,57 @@ func (s *Server) runAutoUpgrades(ctx context.Context) {
 // upgrade under way, the server's agent away, the image list out of reach) is looked at again a few
 // minutes later.
 func (s *Server) upgradeIfDue(ctx context.Context, now time.Time) error {
+	run, err := s.planIfDue(ctx, now)
+	if err != nil || run == nil {
+		return err
+	}
+	return run()
+}
+
+// planIfDue keeps the plan of an upgrade that is due and gives back what starts it, which can take
+// minutes: the agent pulls an image first.
+func (s *Server) planIfDue(ctx context.Context, now time.Time) (func() error, error) {
 	s.autoUp.Lock()
 	defer s.autoUp.Unlock()
 	var a autoUpgrade
 	if err := s.store.GetSetting(ctx, autoUpgradeKey, &a); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return nil
+			return nil, nil
 		}
-		return err
+		return nil, err
 	}
 	if a.Window == nil || !a.Window.Contains(now) {
-		return nil
+		return nil, nil
 	}
 	rel, asks := s.nextOfSeries()
 	if rel == nil || asks || rel.Version == a.Tried || s.upgradeUnderWay(ctx) {
-		return nil
+		return nil, nil
 	}
 	if n, err := s.store.DeploysInProgress(ctx); err != nil || n > 0 {
-		return err
+		return nil, err
 	}
 	if under, err := s.brokenOff(ctx); err != nil || len(under) > 0 {
-		return err
+		return nil, err
 	}
 	cp, online := s.controlPlaneNode(ctx)
 	if !online || !s.hub.hasFeature(cp, protocol.FeatureUpgrader) {
-		return nil
+		return nil, nil
 	}
 	server, agent, err := s.releaseImages(ctx, rel)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a.Tried = rel.Version
 	if err := s.store.SetSetting(ctx, autoUpgradeKey, a); err != nil {
-		return err
+		return nil, err
 	}
 	s.store.Audit(ctx, nil, nil, "system", "system.upgrade", "system", nil, map[string]any{"from": s.cfg.Version, "to": rel.Version, "auto": true})
 	s.log.Info("updating by itself", "from", s.cfg.Version, "to", rel.Version)
-	if err := s.runUpgrader(ctx, cp, s.beginPlan(ctx, rel, true), server, agent); err != nil {
-		return fmt.Errorf("start the upgrade to %s: %w", rel.Version, err)
-	}
-	return nil
+	plan := s.beginPlan(ctx, rel, true)
+	return func() error {
+		if err := s.runUpgrader(ctx, cp, plan, server, agent); err != nil {
+			return fmt.Errorf("start the upgrade to %s: %w", rel.Version, err)
+		}
+		return nil
+	}, nil
 }

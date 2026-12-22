@@ -35,7 +35,7 @@ export function InviteDialog({
         description={
           sent && (
             <>
-              {sent.emailed && 'Emailed again. '}It works for 7 days, and only for <span className="break-all">{sent.invite.email}</span>.
+              {sent.emailed && 'Emailed again. '}It works for 7 days, and only for <span className="break-words">{sent.invite.email}</span>.
             </>
           )
         }
@@ -76,11 +76,11 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
         if (email.trim()) invite.mutate()
       }}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_132px] gap-x-3 gap-y-2">
+      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_132px]">
         <Field label="Email" htmlFor="invite-email">
           <Input id="invite-email" type="email" required autoComplete="off" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Role" htmlFor="invite-role">
+        <Field label="Role" htmlFor="invite-role" className="max-sm:mt-3">
           <Select id="invite-role" aria-describedby="invite-role-hint" value={role} onChange={(e) => setRole(e.target.value as Role)}>
             {roles.map((r) => (
               <option key={r.role} value={r.role}>
@@ -89,7 +89,7 @@ function InviteForm({ workspace, onSent, onCancel }: { workspace: Workspace; onS
             ))}
           </Select>
         </Field>
-        <p id="invite-role-hint" className="col-span-2 text-caption text-fg-subtle">
+        <p id="invite-role-hint" className="text-caption text-fg-subtle sm:col-span-2">
           {roles.find((r) => r.role === role)?.hint}
         </p>
       </div>

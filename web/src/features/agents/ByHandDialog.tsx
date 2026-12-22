@@ -45,7 +45,7 @@ function Commands({ id, agent, onPick }: { id: string; agent?: Agent; onPick: (i
       <CodeBlock
         tabs={<CodeTabs tabs={WAYS} value={way} onChange={setWay} />}
         code={way === 'file' ? agentsFile(origin) : way === 'token' ? setUpWithToken(origin, agent) : setUpCommands(origin, agent)}
-        wrap={way === 'file'}
+        wrap
       />
       {way !== 'file' && (agent ? <p className="text-caption text-fg-muted">{agent.where}</p> : <CodeBlock title="Its MCP settings" code={MCP_SETTINGS} />)}
     </div>

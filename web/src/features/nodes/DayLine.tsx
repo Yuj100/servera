@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn'
 import { bytes, clockTime, cores, dayTime, percent, px, RANGES } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { ClusterNode } from '@/lib/types'
-import { clockMarks, drawn, moments, pieces, scaleTop, usualStep, type Moment } from './day'
+import { clockMarks, drawn, moments, nearest, pieces, scaleTop, usualStep, type Moment } from './day'
 import { MEASURES, usage, type Measure } from './node'
 
 const CHOICES = RANGES.filter((r) => r.hours !== 6).map((r) => ({ value: `${r.hours}h`, label: r.label, hours: r.hours, says: r.name.toLowerCase() }))
@@ -47,7 +47,8 @@ const then = (n: ClusterNode, measure: Measure, m: Moment, hours: number): [stri
  */
 export function DayLine({ node: n, measure, answers }: { node: ClusterNode; measure: Measure; answers: boolean }) {
   const [range, setRange] = useState('24h')
-  const [at, setAt] = useState<Moment | null>(null)
+  /** Where it is pointed at, as a share of its width. */
+  const [over, setOver] = useState<number | null>(null)
   const { hours, says } = CHOICES.find((c) => c.value === range)!
   const history = useQuery({ queryKey: keys.nodeMetrics(n.id, range), queryFn: () => api.nodeMetrics(n.id, range), refetchInterval: 60_000 })
   const list = moments(history.data?.points ?? [], measure)
@@ -58,11 +59,11 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
   const top = scaleTop(list, bytesOf(n, measure))
   const label = MEASURES.find((m) => m.id === measure)!.label
   const peak = list.reduce((m, p) => Math.max(m, p.value), 0)
+  const at = over == null ? undefined : nearest(list, from + over * (to - from))
   // A mouse over it, or a finger that presses it or goes along it.
   const point = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    const t = from + ((e.clientX - r.left) / r.width) * (to - from)
-    setAt(list.reduce<Moment | null>((best, m) => (!best || Math.abs(m.at - t) < Math.abs(best.at - t) ? m : best), null))
+    setOver((e.clientX - r.left) / r.width)
   }
   return (
     <div className="px-5 pt-4 pb-4">
@@ -85,7 +86,7 @@ export function DayLine({ node: n, measure, answers }: { node: ClusterNode; meas
           aria-label={list.length ? `${label}, ${says}: up to ${amount(n, measure, peak)}` : `${label}, ${says}: nothing measured`}
           onPointerDown={point}
           onPointerMove={point}
-          onPointerLeave={() => setAt(null)}
+          onPointerLeave={() => setOver(null)}
         >
           {(list.length > 0 || history.isPending ? [1, 0.5, 0] : [0]).map((s) => (
             <line key={s} x1={0} x2={W} y1={y(s, 1)} y2={y(s, 1)} stroke="var(--border)" vectorEffect="non-scaling-stroke" />

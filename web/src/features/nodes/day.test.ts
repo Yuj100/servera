@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bytes } from '@/lib/format'
 import type { MetricPoint } from '@/lib/types'
-import { clockMarks, drawn, moments, pieces, scaleTop, usualStep } from './day'
+import { clockMarks, drawn, moments, nearest, pieces, scaleTop, usualStep } from './day'
 
 const MINUTE = 60_000
 const start = new Date(2026, 11, 22, 3, 10).getTime()
@@ -30,6 +30,11 @@ describe('a measure over time', () => {
     expect(drawn(at(40, 45, 50), 5, 5, 90)).toEqual([5, 90])
     expect(drawn([], 0, 5, 23)).toEqual([5, 23])
     expect(drawn(at(6), 0, 5, 23)).toEqual([5, 23])
+  })
+  it('is read at its closest moment', () => {
+    const list = [0, 1, 5].map((at) => ({ at, value: 0 }))
+    expect([-3, 0.4, 0.6, 2.9, 3.1, 99].map((t) => nearest(list, t)?.at)).toEqual([0, 0, 1, 1, 5, 5])
+    expect(nearest([], 1)).toBeUndefined()
   })
   it('takes a round scale that leaves its peak some room', () => {
     const top = (value: number) => scaleTop([{ at: 0, value }])

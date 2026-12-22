@@ -54,7 +54,8 @@ plugged in yet: plugging it in copies the line that installs Servera.
   out in both (`lie`, `even`, `slopes` and `thread`): change them together.
 - **`home.js`** has one loop that runs only while something moves. A cable that is plugged in swings
   about its drawn curve; one that is pulled is a rope. The ways are plays, one at a time: a new one
-  ends the one before and makes everything well again first.
+  ends the one before and makes everything well again first. If nobody touches the page, the first
+  plug slips twice and falls after 18 seconds, so that a reader who only looks sees an answer too.
 - With reduced motion nothing flies or swings, there are no visitors, and the words still change.
   Everything works by keyboard, and what happens is told to a screen reader in one sentence.
 

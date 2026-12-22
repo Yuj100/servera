@@ -81,7 +81,7 @@
   --bg:#000;--pane:#0b0b0c;--surface:#161617;--surface-2:#161617;--surface-3:#1c1c1e;
   --border:rgb(255 255 255/.07);--border-strong:rgb(255 255 255/.12);
   --fg:#98989d;--muted:#7c7c81;--subtle:#7c7c81;--accent:#2c2c2e;--on-accent:#aeaeb2;
-  --grain:rgb(255 255 255/.05);--edge:rgb(255 255 255/.14);--shade:transparent;--material:rgb(0 0 0/.72);
+  --grain:rgb(255 255 255/.05);--edge:rgb(255 255 255/.14);--shade:transparent;
 }
 body{transition:background-color .1s}
 
@@ -142,13 +142,13 @@ body{transition:background-color .1s}
 .ask button:active{transform:scale(.97)}
 
 /* the pill at the foot, where the cables come from: the ways to break it, or the line to install */
-.pill{position:absolute;z-index:8;left:calc(var(--u)*var(--lx));top:calc(var(--u)*var(--ly));width:calc(var(--u)*var(--lw));height:calc(var(--u)*var(--lh));border-radius:calc(var(--u)*36);background:var(--accent);color:var(--on-accent)}
-.ways,.line{position:absolute;inset:0;display:flex;align-items:center;padding:calc(var(--u)*6);transition:opacity .3s,visibility 0s .3s}
+.pill{position:absolute;z-index:8;left:50%;top:calc(var(--u)*var(--ly));width:calc(var(--u)*var(--lw));min-width:max-content;transform:translateX(-50%);height:calc(var(--u)*var(--lh));border-radius:calc(var(--u)*36);background:var(--accent);color:var(--on-accent)}
+.ways,.line{height:100%;display:flex;align-items:center;padding:calc(var(--u)*6);transition:opacity .3s,visibility 0s .3s}
 .ways button{position:relative;flex:auto;height:100%;padding:0 calc(var(--u)*12);border:0;border-radius:99px;background:none;font-size:max(12px,calc(var(--u)*var(--word)));font-weight:500;letter-spacing:-.01em;white-space:nowrap;cursor:pointer;transition:background-color .2s}
 .ways button:hover{background:rgb(128 128 128/.3)}
 .ways span+span{display:none}
 .ways .done::before{content:"";display:inline-block;width:calc(var(--u)*8);height:calc(var(--u)*8);margin-right:calc(var(--u)*8);border-radius:50%;background:#30d158;vertical-align:.06em}
-.line{justify-content:space-between;gap:calc(var(--u)*12);padding-left:calc(var(--u)*24)}
+.line{position:absolute;inset:0;justify-content:space-between;gap:calc(var(--u)*12);padding-left:calc(var(--u)*24)}
 .line code{font:500 calc(var(--u)*var(--code))/1.45 var(--mono);letter-spacing:-.01em;white-space:nowrap;cursor:text;user-select:all;-webkit-user-select:all}
 .line code span{display:inline-block}
 .line button{flex:none;height:100%;max-height:calc(var(--u)*60);padding:0 calc(var(--u)*22);border:0;border-radius:99px;background:var(--on-accent);color:var(--accent);font-size:calc(var(--u)*16);font-weight:600;cursor:pointer;transition:transform .16s var(--ease)}
@@ -170,13 +170,13 @@ body{transition:background-color .1s}
 :is(.else,.days) a:hover{text-decoration-color:var(--fg)}
 
 /* between the two: what Servera does when nothing breaks */
-.days{max-width:1240px;margin:0 auto;padding:clamp(88px,18vh,200px) 28px clamp(72px,14vh,160px)}
+.days{width:min(100% - 56px,max(84vw,880px));margin:0 auto;padding:clamp(88px,18vh,220px) 0 clamp(72px,14vh,180px)}
 .days+.days{padding-top:0}
-.days h2{font-size:clamp(44px,6.6vw,120px);line-height:1;font-weight:700;letter-spacing:-.05em}
-.days dl{margin:clamp(36px,5vw,80px) 0 0}
-.days dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:6px 32px;align-items:baseline;padding:clamp(18px,1.9vw,30px) 0;border-top:1px solid var(--border)}
-.days dt{font:600 clamp(23px,2.1vw,36px)/1.2 var(--display);letter-spacing:-.032em}
-.days dd{margin:0;font-size:clamp(17px,1.35vw,23px);line-height:1.5;max-width:31em;letter-spacing:-.011em;color:var(--muted);text-wrap:pretty}
+.days :is(h2,dt){font:700 clamp(38px,4.1vw,104px)/1.1 var(--display);letter-spacing:-.05em}
+.days h2{color:var(--muted)}
+.days dl{margin:0}
+.days dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:4px 40px;align-items:baseline;margin-top:clamp(18px,1.7vw,44px)}
+.days dd{margin:0 0 -1.45em;font-size:clamp(17px,1.2vw,30px);line-height:1.45;letter-spacing:-.011em;color:var(--muted);text-wrap:balance}
 
 /* An upright window: the shop above, its two databases side by side below. */
 @media (max-aspect-ratio:1/1){
@@ -192,11 +192,14 @@ body{transition:background-color .1s}
   .still.wide{display:none}
   .still.tall{display:block}
 }
+@media (max-width:900px){
+  .days dl>div{grid-template-columns:1fr;margin-top:clamp(24px,3.6vw,34px)}
+  .days dd{margin:0}
+}
 @media (max-width:600px){
   .voice{padding-top:min(3svh,28px)}
   .voice p{height:4.2em;margin:min(1.4svh,12px) auto min(1.6svh,14px);max-width:23em;font-size:17px;line-height:1.4;text-wrap:balance}
-  .days{padding-inline:20px}
-  .days dl>div{grid-template-columns:1fr}
+  .days{width:calc(100% - 40px)}
   .last .voice p{height:2.8em}
 }
 @container (max-width:600px){

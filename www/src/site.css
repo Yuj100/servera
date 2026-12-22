@@ -4,7 +4,7 @@
   --border:rgb(0 0 0/.08);--border-strong:rgb(0 0 0/.14);
   --fg:#1d1d1f;--muted:#58585d;--subtle:#6e6e73;--accent:#000;--on-accent:#fff;
   --success:#248a3d;--warning:#a65f00;--danger:#d70015;--glow:#ff9f0a;
-  --grain:rgb(0 0 0/.1);--edge:rgb(0 0 0/.3);--shade:rgb(0 0 0/.2);--material:rgb(255 255 255/.9);
+  --grain:rgb(0 0 0/.1);--edge:rgb(0 0 0/.3);--shade:rgb(0 0 0/.2);
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",system-ui,sans-serif;
   --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Variable",system-ui,sans-serif;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,monospace;
@@ -17,7 +17,7 @@
   --border:rgb(255 255 255/.09);--border-strong:rgb(255 255 255/.16);
   --fg:#f5f5f7;--muted:#aeaeb2;--subtle:#8e8e93;--accent:#fff;--on-accent:#000;
   --success:#30d158;--warning:#ff9f0a;--danger:#ff453a;
-  --grain:rgb(255 255 255/.1);--edge:rgb(255 255 255/.32);--shade:rgb(0 0 0/.8);--material:rgb(0 0 0/.86);
+  --grain:rgb(255 255 255/.1);--edge:rgb(255 255 255/.32);--shade:rgb(0 0 0/.8);
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:56px}
@@ -35,9 +35,9 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 :focus{outline:none}
 :focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:8px}
 
-/* the bar: the mark, two links, one button */
-#nav{position:sticky;top:0;z-index:20;transition:background-color .3s}
-#nav.scrolled{background:var(--material);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+/* the bar: the mark, two links, one button. What passes under it fades into the ground. */
+#nav{position:sticky;top:0;z-index:20}
+#nav::before{content:"";position:absolute;inset:0 0 -20px;z-index:-1;background:linear-gradient(var(--bg) 60%,transparent);pointer-events:none}
 #nav .wrap{display:flex;align-items:center;gap:26px;height:56px;max-width:none}
 .brand{display:flex;align-items:center;gap:9px;margin-right:auto;font:600 17px var(--display);letter-spacing:-.03em}
 .brand svg{width:26px;height:26px}

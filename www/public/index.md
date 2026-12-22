@@ -17,12 +17,12 @@ Servera runs your apps and databases on servers you own, proves every week that 
 
 ## On quiet days
 
-- **It deploys.** From GitHub, GitLab, Gitea, Forgejo or any Git address. From an image, a Compose file, a folder, or one of [79 templates](https://servera.build/templates/).
-- **It tries your backups.** Every week it restores your database backups in a test, and counts what came back.
-- **It goes back in time.** Postgres, MySQL and MariaDB return to any second of the past seven days, beside the live one.
-- **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its data. And back, until you say it is done.
-- **It is where you are.** In the browser, on the Mac, on the iPhone, in a terminal, and over MCP for [your agents](https://docs.servera.build/guides/agents).
-- **It costs nothing.** No meter, no paid tier. Single sign-on, previews and backups are in the same free product, under Apache 2.0.
+- **It deploys.** Any Git repository, image, folder or Compose file, or one of [79 templates](https://servera.build/templates/).
+- **It tries your backups.** Every week it restores each database in a test, and counts what came back.
+- **It goes back in time.** Postgres, MySQL and MariaDB, to any second of the past seven days.
+- **It moves you in.** A whole project [from Railway](https://docs.servera.build/guides/import-from-railway), with its databases and a way back.
+- **It is where you are.** Browser, Mac, iPhone, terminal. And MCP for [your agents](https://docs.servera.build/guides/agents).
+- **It costs nothing.** No meter, no paid tier. Even single sign-on is free.
 
 ## Templates (79)
 

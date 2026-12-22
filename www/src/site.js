@@ -1,8 +1,6 @@
 // servera.build: what every page shares. Each part runs only where the page has it.
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-addEventListener('scroll', () => document.getElementById('nav')?.classList.toggle('scrolled', scrollY > 8), { passive: true });
-
 // Copy: the word turns for a moment. Where the browser does not allow it the text is selected
 // instead, ready for the reader's own keys.
 $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {

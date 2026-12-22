@@ -168,6 +168,8 @@ you, and a way back for a week from every delete.
 - **A bucket said Online while its storage did not answer.** It says that it cannot be reached, or that the
   storage no longer has it, and the list of what needs you leads to it. ([guide](docs/guides/buckets.md))
 - **Shared variables that a service receives** are named in the service's own list too, in its last row.
+- **A bucket that could not be created** says why, instead of Creating for ever.
+- **A cancelled or skipped deployment** no longer hides why the one before it failed, or how to start a stopped service.
 - **An image's update window** no longer stays behind when the service gets another source.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now

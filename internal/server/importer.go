@@ -913,10 +913,12 @@ var numbered = regexp.MustCompile(`-\d+$`)
 // hostSlug is what a project is called in the addresses made for it: its present name, so that one
 // that was renamed does not show its first name to visitors. The slug it was made with stays where
 // the name is no longer free: another project was made with it, or its own slug is that name with a
-// number (names are handed out by the slug across every workspace, ADR 0042).
+// number (names are handed out by the slug across every workspace, ADR 0042). It stays too where the
+// name has no letter an address can carry: Slugify calls every such one "service".
 func (s *Server) hostSlug(ctx context.Context, p Project) string {
 	name := model.Slugify(p.Name)
-	if p.Name == "" || name == p.Slug || name == numbered.ReplaceAllString(p.Slug, "") {
+	nameless := name == "service" && !strings.Contains(strings.ToLower(p.Name), name)
+	if nameless || name == p.Slug || name == numbered.ReplaceAllString(p.Slug, "") {
 		return p.Slug
 	}
 	if s.store != nil && s.store.ProjectSlugTaken(ctx, name, p.ID) {

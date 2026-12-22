@@ -99,23 +99,28 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   }, [])
 
   const open = (id: UUID) => void navigate({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service: id } })
-  const theirs = async () =>
-    (await qc.fetchQuery({ queryKey: keys.recovery(service.id, envId), queryFn: () => api.recovery(service.id, envId) }).catch(() => undefined))?.restore
+  // Asked anew: an answer already on its way may be from before it ended.
+  const theirs = async () => {
+    const queryKey = keys.recovery(service.id, envId)
+    await qc.cancelQueries({ queryKey })
+    return (await qc.fetchQuery({ queryKey, queryFn: () => api.recovery(service.id, envId), staleTime: 0 }).catch(() => undefined))?.restore
+  }
 
   const restore = useMutation({
     mutationFn: (ask: Asked) => ask.run(),
     meta: { silent: true },
     onSuccess: (say) => say(),
-    onError: async (err, { before }) => {
+    onError: async (err, { before, state }) => {
+      const what = state.kind === 'import' ? `The import into ${name}` : `The restore of ${name}`
       const now = await theirs()
       const known = now && now.startedAt !== before ? now : undefined
       if (known && !known.finishedAt && wasCut(err)) {
         setFollowed(known.startedAt)
-        if (!here.current) toast.message(`${name} is still being restored`, { description: 'Its Backups say how it goes.' })
+        if (!here.current) toast.message(`${what} is still running`, { description: 'Its Backups say how it goes.' })
         return
       }
       // On its page, the top says that it failed and why.
-      if (!here.current || !known?.error) toast.error(`${name} was not restored: ${errorMessage(err)}`)
+      if (!here.current || !known?.error) toast.error(`${what} failed: ${errorMessage(err)}`)
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.backups(service.id, envId) })
@@ -128,10 +133,10 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   useEffect(() => {
     if (!over || !server || told.current === followed) return
     told.current = followed
-    if (!server.error) toast.success(ended(server, name))
+    if (!server.error) toast.success(ended(server, name, service))
     void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })
     void qc.invalidateQueries({ queryKey: keys.backups(service.id, envId) })
-  }, [over, followed, server, name, qc, projectId, envId, service.id])
+  }, [over, followed, server, name, qc, projectId, envId, service])
 
   const start = (kind: Restore['kind'], to: string | undefined, run: Asked['run']) => {
     restore.mutate({ state: { kind, to, startedAt: new Date().toISOString() }, before: server?.startedAt, run })
@@ -155,8 +160,10 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
         const db = await api.pointInTimeRestore(service.id, envId, { targetTime: iso, name: `${service.name} (${dayTime(iso)})` })
         await qc.refetchQueries({ queryKey: keys.canvas(projectId, envId) })
         return () => {
-          if (here.current) open(db.id)
-          else toast.success(`${db.name} is ready`, { action: { label: 'Open', onClick: () => open(db.id) } })
+          if (here.current) return open(db.id)
+          const action = { label: 'Open', onClick: () => open(db.id) }
+          if (startsLast(service)) toast.message(`${db.name} is starting`, { action })
+          else toast.success(`${db.name} is ready`, { action })
         }
       }),
     fromUrl: (url: string) =>
@@ -170,7 +177,11 @@ function useRestoring({ projectId, envId, service, name }: Subject, server: Rest
   }
 }
 
-const ended = (r: Restore, name: string) => (r.kind === 'import' ? `The data is in ${name}` : r.kind === 'backup' && r.to ? `${name} is back to ${inSentence(r.to)}` : 'The new database is ready')
+/** A PostgreSQL restored to a moment replays its log as it starts, after the server has answered. */
+const startsLast = (s: Service) => s.database?.engine === 'postgres'
+
+const ended = (r: Restore, name: string, s: Service) =>
+  r.kind === 'import' ? `The data is in ${name}` : r.kind === 'backup' && r.to ? `${name} is back to ${inSentence(r.to)}` : startsLast(s) ? 'The new database is starting' : 'The new database is ready'
 
 /** Everything a page of backups knows, and what can be done from it. */
 export function useProtection(s: Subject) {

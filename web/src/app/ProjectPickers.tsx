@@ -90,8 +90,8 @@ export function ServicePicker({
     <>
       {volume ? <HardDrive className="size-4 shrink-0 text-fg-muted" /> : <ServiceIcon service={current.service} source={current.config.source} size="xs" />}
       <span className="min-w-0 text-left">
-        <span className={cn('block truncate', environment && 'max-lg:leading-tight')}>{name}</span>
-        {environment && <Under environment={environment} className="lg:hidden" />}
+        <span className={cn('block truncate', environment && 'max-xl:leading-tight')}>{name}</span>
+        {environment && <Under environment={environment} className="xl:hidden" />}
       </span>
     </>
   )
@@ -171,7 +171,7 @@ export function EnvironmentPicker({ projectId, environments, current, quiet }: {
           {preview ? (
             <>
               #{preview.number}
-              <span className="max-lg:hidden"> {preview.title}</span>
+              <span className="max-xl:hidden"> {preview.title}</span>
             </>
           ) : (
             current.name

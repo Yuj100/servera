@@ -127,7 +127,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 - **On a phone** the places float at the foot of the window, where the thumb is, and everywhere but at
   home an arrow back stands in the logo's place. There is room for one name: an environment that is not
   the usual one then stands small under it, and the project's menu holds the environments too. On a
-  tablet the places give up the middle, so that the names before them are whole.
+  tablet the places give up the middle, so that the names before them are whole. Below 1280 px a service's
+  path leaves the environment out in the same way, and a pull request is its number.
 - **A page has no title of its own**: the bar names it.
 - **An address that leads to something deleted** says what is not here and has one button to what is: the
   map, the environment the project opens on, all projects. It never shows another thing in its place.

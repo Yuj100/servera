@@ -10,7 +10,6 @@ import { AccountSection } from './AccountSection'
 import { ApiTokensSection } from './ApiTokensSection'
 import { AuditLogSection } from './AuditLogSection'
 import { BackupsPane } from './backups/BackupsPane'
-import { CloudflareSection } from './CloudflareSection'
 import { DomainsSection } from './DomainsSection'
 import { GitHubSection } from './GitHubSection'
 import { MembersSection } from './MembersSection'
@@ -114,12 +113,7 @@ function PaneBody({ pane, visible }: { pane: SettingsPane; visible: SettingsPane
     case 'backups':
       return <BackupsPane />
     case 'domains':
-      return (
-        <div className="flex flex-col gap-10">
-          <DomainsSection />
-          <CloudflareSection />
-        </div>
-      )
+      return <DomainsSection />
     case 'sources':
       return (
         <div className="flex flex-col gap-10">

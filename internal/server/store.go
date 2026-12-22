@@ -1905,6 +1905,15 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, id uuid.UUID, status De
 	return err
 }
 
+// FailDeployment marks a deployment failed, unless it was cancelled or replaced. It reports whether
+// the deployment failed.
+func (s *Store) FailDeployment(ctx context.Context, id uuid.UUID, detail string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status=$2, status_detail=$3, updated_at=now(), finished_at=now(),
+		build_finished_at = CASE WHEN status='building' THEN now() ELSE build_finished_at END
+		WHERE id=$1 AND status <> ALL($4)`, id, StatusFailed, detail, []DeploymentStatus{StatusCancelled, StatusRemoved})
+	return tag.RowsAffected() > 0, err
+}
+
 // SetDeploymentReplicaNodes records where each replica runs; nil keeps them all on the
 // deployment's node.
 func (s *Store) SetDeploymentReplicaNodes(ctx context.Context, id uuid.UUID, nodes []uuid.UUID) error {

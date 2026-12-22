@@ -110,6 +110,9 @@ describe('a reason', () => {
 
   it('is what the app said last, where it said something', () => {
     expect(reasonOf({ statusDetail: 'deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set' })).toBe('Error: DATABASE_URL is not set')
+    const silent = 'deployment failed: not healthy before timeout: health check /: Get "http://srv-web-0:3000/": dial tcp 10.0.0.9:3000: connect: connection refused; it last printed: '
+    expect(reasonOf({ statusDetail: silent + '[notice] 7#7: start worker process 54' })).toBe('Nothing answers on port 3000')
+    expect(reasonOf({ statusDetail: silent + 'Error: REDIS_URL is not set' })).toBe('Error: REDIS_URL is not set')
     expect(reasonOf(undefined)).toBe('')
   })
 })

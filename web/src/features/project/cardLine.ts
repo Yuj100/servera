@@ -57,11 +57,15 @@ const meanings: Array<[RegExp, string]> = [
   [/^not responding\b.*/, 'It stopped answering its health check'],
 ]
 
+const complains = /error|exception|fail|fatal|panic|missing|cannot|can't|could not|unable|denied|refused|invalid|not (?:found|set|defined)/i
+
 /** Why a deployment failed, short enough for a card: the app's own last words, else what happened, or '' when nobody said. */
 export function reasonOf(d: Partial<Pick<Deployment, 'statusDetail'>> | null | undefined): string {
   const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
-  if (printed) return firstSentence(printed)
   const said = firstSentence(what)
+  // An app that listens elsewhere is well by its own account: its last words count when they complain.
+  const silent = /^not healthy before timeout: (?:port \d+|health check .*connection refused)/.test(what)
+  if (printed && (!silent || complains.test(printed))) return firstSentence(printed)
   const meaning = meanings.find(([words]) => words.test(said))
   return meaning ? said.replace(...meaning) : said.charAt(0).toUpperCase() + said.slice(1)
 }

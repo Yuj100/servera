@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
@@ -14,7 +14,6 @@ import { serves } from '@/lib/status'
 import type { CronRun } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { useCanDeploy } from '@/lib/workspace'
 import { Joints } from '../database/Joints'
 import { fellApart, nextLook, printed, runWords } from './runs'
 import type { ServiceContext } from './ServicePage'
@@ -90,7 +89,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
       )}
       {runs.map((r) => {
         const fresh = !!there && !there.has(r.id) && Date.parse(r.startedAt) > now - 60_000
-        return <RunRow key={r.id} ctx={ctx} run={r} now={now} fresh={fresh} mine={r.trigger === 'manual' && r.triggeredBy === me} />
+        return <RunRow key={r.id} run={r} now={now} fresh={fresh} mine={r.trigger === 'manual' && r.triggeredBy === me} />
       })}
       {data.runs.length > FIRST && !older.data && (
         <ShowMore older onPress={() => setAll(true)} busy={older.isFetching} />
@@ -103,7 +102,7 @@ export function CronRuns({ ctx }: { ctx: ServiceContext }) {
 const plain = 'pr-12!'
 
 /** `mine`: this person started it, so one that begins while they look is open. */
-function RunRow({ ctx, run: r, now, fresh, mine }: { ctx: ServiceContext; run: CronRun; now: number; fresh: boolean; mine: boolean }) {
+function RunRow({ run: r, now, fresh, mine }: { run: CronRun; now: number; fresh: boolean; mine: boolean }) {
   // One that never started has nothing to show.
   const folds = r.status !== 'skipped'
   const [open, setOpen] = useState(folds && fresh && mine)
@@ -128,19 +127,13 @@ function RunRow({ ctx, run: r, now, fresh, mine }: { ctx: ServiceContext; run: C
         }
         {...(folds ? { open, onPress: () => setOpen((o) => !o) } : { className: plain })}
       />
-      {open && <Printed ctx={ctx} run={r} mine={mine} />}
+      {open && <Printed run={r} mine={mine} />}
     </div>
   )
 }
 
-function Printed({ ctx, run: r, mine }: { ctx: ServiceContext; run: CronRun; mine: boolean }) {
+function Printed({ run: r, mine }: { run: CronRun; mine: boolean }) {
   const navigate = useNavigate()
-  const qc = useQueryClient()
-  const mayStop = useCanDeploy(ctx.projectId) && r.status === 'running'
-  const stop = useMutation({
-    mutationFn: () => api.stopCron(r.serviceId, r.environmentId),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.cronRuns(r.serviceId, r.environmentId) }),
-  })
   const box = useRef<HTMLPreElement>(null)
   const [follow, setFollow] = useState(true)
   const { text, cut } = printed(stripAnsi(r.output))
@@ -155,11 +148,6 @@ function Printed({ ctx, run: r, mine }: { ctx: ServiceContext; run: CronRun; min
         {cut && r.deploymentId && (
           <Button variant="ghost" size="xs" onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, deployment: r.deploymentId }) })}>
             Show All
-          </Button>
-        )}
-        {mayStop && (
-          <Button size="xs" loading={stop.isPending} onClick={() => stop.mutate()}>
-            Stop
           </Button>
         )}
         {text && <CopyButton value={text} label="Copy Output" />}

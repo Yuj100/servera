@@ -45,6 +45,11 @@ How to write an entry:
   ([guide](docs/guides/upgrading.md#let-servera-update-itself))
 - **A pulse on every service.** Its card shows the last hour as a line and what it does now, in
   requests a minute or CPU.
+- **Alerts can be edited**, and are named by what they watch for ("CPU above 80%") when you give them no
+  name. A service's alerts say so when nobody would hear one: no webhook, no channel and no phone.
+  ([guide](docs/guides/alerts.md))
+- **Another image for a database**, such as your own build with other extensions: in the menu of its
+  image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
 
 ### Changed
 
@@ -84,6 +89,11 @@ How to write an entry:
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
 - **Images of deleted services** stayed on the server for good. They go with the service now.
+- **A service's icon** can go back to the logo of what it runs. Once you had chosen one, there was only
+  another to choose.
+- **Setting the overlap of a deploy to 0**, or letting a function scale to zero, was not counted as a
+  change: nothing said that it waited for a deploy, and Discard left it.
+- A service that moves to another server says so from the first step, not only once its data is copied.
 - **The installer stopping at its first question on Ubuntu 26.04.** With `curl … | sudo bash`, Ubuntu's
   new `sudo` froze the installer after the first answer. It now goes on to the next one.
 - **Moving a project that was dropped as a folder and has a volume.** It stopped, its data was copied,

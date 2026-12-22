@@ -1127,7 +1127,7 @@ func (s *Server) backRun(ctx context.Context, l DataLoss, live, copied *dbTarget
 		}
 	}, &res)
 	switch {
-	case errors.Is(err, ErrNodeOffline), err != nil && slices.Contains([]string{"agent disconnected", "the agent restarted"}, err.Error()):
+	case errors.Is(err, ErrNodeOffline), err != nil && slices.Contains([]string{protocol.AgentGone, protocol.AgentRestarted}, err.Error()):
 		return notes, errors.New("the connection to the server was lost in the middle")
 	case err != nil:
 		return notes, err

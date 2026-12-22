@@ -202,7 +202,7 @@ var failures = []failureRule{
 	said(`^pull (\S+): `, func(m []string) Failure { return Failure{Title: "The image " + imageName(m[1]) + " cannot be pulled"} }),
 
 	// What broke between two of Servera's own parts.
-	said(`(?i)^(?:agent disconnected|context canceled|failed to write (?:JSON message|msg|frame))`, always("The connection to its server broke off", "")),
+	said(`(?i)^(?:agent disconnected|the agent restarted|context canceled|failed to write (?:JSON message|msg|frame))`, always("The connection to its server broke off", "")),
 }
 
 func pullLimit(registry string) Failure {
@@ -235,7 +235,7 @@ func repoName(url string) string {
 var usual = []failureRule{
 	said(`(?i)out of memory|(?:code|status) 137\b`, always("It ran out of memory", "")),
 	said(`(?i)no space left|disk (?:is )?full`, always("The disk is full", "")),
-	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|agent disconnected`, always("Its server does not answer", "")),
+	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|agent disconnected|the agent restarted`, always("Its server does not answer", "")),
 	said(`(?i)no (?:other )?(?:schedulable |online )?(?:node|server) (?:is )?online`, always("No server is online for it", "")),
 	said(`(?i)become healthy`, always("Its health check did not pass", "")),
 	said(`(?i)no such (?:container|service)|is not running`, always("It was not running", "")),

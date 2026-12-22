@@ -1179,6 +1179,12 @@ type PITRResult struct {
 	Reached *time.Time `json:"reached,omitempty"`
 }
 
+// What a request ends with whose agent went away in the middle of it: how far the work came, nobody knows.
+const (
+	AgentGone      = "agent disconnected"
+	AgentRestarted = "the agent restarted"
+)
+
 // Result ends a request.
 type Result struct {
 	OK    bool            `json:"ok"`

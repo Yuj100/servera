@@ -715,6 +715,10 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	res := protocol.Result{OK: err == nil}
 	if err != nil {
 		res.Error = err.Error()
+		// It is being stopped, and what that broke off says nothing about the work itself.
+		if a.runCtx != nil && a.runCtx.Err() != nil {
+			res.Error = protocol.AgentRestarted
+		}
 	}
 	if data != nil {
 		res.Data, _ = json.Marshal(data)

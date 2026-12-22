@@ -345,7 +345,7 @@ func (d *deployer) askVisit(ctx context.Context, dep Deployment, plan *visitPlan
 		case o := <-done:
 			switch {
 			case errors.Is(o.err, ErrNodeOffline), o.err == nil && !o.OK && !d.srv.hub.Online(plan.server),
-				o.err == nil && (o.Error == "agent disconnected" || o.Error == "the agent restarted"):
+				o.err == nil && (o.Error == protocol.AgentGone || o.Error == protocol.AgentRestarted):
 				return res, true, errVisitCutOff
 			case o.err != nil:
 				return res, true, o.err

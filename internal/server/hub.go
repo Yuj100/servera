@@ -216,7 +216,7 @@ func (h *Hub) adoptLocked(nodeID uuid.UUID, ac *agentConn) {
 func (ac *agentConn) adopt(id string, p *pendingRequest, boot string) {
 	if boot != ac.boot {
 		select {
-		case p.done <- protocol.Result{Error: "the agent restarted"}:
+		case p.done <- protocol.Result{Error: protocol.AgentRestarted}:
 		default:
 		}
 		return
@@ -298,7 +298,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 		}
 	}
 	ac.mu.Unlock()
-	ac.failAll("agent disconnected") // streams and interactive sessions end with the connection
+	ac.failAll(protocol.AgentGone) // streams and interactive sessions end with the connection
 	if len(pending) == 0 {
 		return
 	}
@@ -337,7 +337,7 @@ func (h *Hub) orphan(nodeID uuid.UUID, ac *agentConn) {
 		h.mu.Unlock()
 		for _, p := range expired {
 			select {
-			case p.done <- protocol.Result{Error: "agent disconnected"}:
+			case p.done <- protocol.Result{Error: protocol.AgentGone}:
 			default:
 			}
 		}

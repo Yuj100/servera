@@ -93,3 +93,50 @@ func TestKnownJobs(t *testing.T) {
 		t.Fatalf("known jobs = %v", got)
 	}
 }
+
+// What stopping the agent broke off is told as that, so the control plane asks again; its own failure
+// stays its own.
+func TestAStoppedAgentSaysSo(t *testing.T) {
+	got := make(chan protocol.Result, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		for c := wire.New(ws); ; {
+			env, err := c.Recv(r.Context())
+			if err != nil {
+				return
+			}
+			var res protocol.Result
+			_ = json.Unmarshal(env.Data, &res)
+			got <- res
+		}
+	}))
+	defer srv.Close()
+	ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := wire.New(ws)
+	run, stop := context.WithCancel(t.Context())
+	a := &Agent{log: slog.New(slog.DiscardHandler), runCtx: run, requests: map[string]context.CancelFunc{}, finished: map[string]keptResult{}}
+	ask := func() string {
+		ctx, cancel := a.begin(run, "r")
+		a.handleRequest(ctx, cancel, conn, "r", protocol.Request{Kind: "nothing it knows"})
+		select {
+		case res := <-got:
+			return res.Error
+		case <-time.After(3 * time.Second):
+			t.Fatal("no answer")
+			return ""
+		}
+	}
+	if e := ask(); e == protocol.AgentRestarted || e == "" {
+		t.Errorf("a failure of its own is told as %q", e)
+	}
+	stop()
+	if e := ask(); e != protocol.AgentRestarted {
+		t.Errorf("a stopped agent says %q", e)
+	}
+}

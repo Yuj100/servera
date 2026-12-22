@@ -56,7 +56,7 @@ func TestBackupIsWhole(t *testing.T) {
 	const sha = "84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882"
 	for _, c := range []struct{ location, sha, want string }{
 		{"a.dump", sha, ""},
-		{"a.dump", strings.Repeat("0", 64), "the backup's file is damaged: its checksum does not match"},
+		{"a.dump", strings.Repeat("0", 64), "the backup's file on this server is damaged, and no copy of it is kept elsewhere"},
 		{"gone.dump", sha, "the backup's file is not on this server, and no copy of it is kept elsewhere"},
 	} {
 		path, done, err := localOrOffsite(t.Context(), dir, c.location, c.sha, nil)

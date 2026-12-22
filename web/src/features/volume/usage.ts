@@ -9,7 +9,8 @@ export interface Usage {
   growth?: number
 }
 
-export function usageOf(times: readonly string[], values: ReadonlyArray<number | null>): Usage {
+/** The values are averages over a step; `newest` is the last measurement itself, which the line ends with. */
+export function usageOf(times: readonly string[], values: ReadonlyArray<number | null>, newest?: number): Usage {
   const runs: Usage['runs'] = []
   let open = false
   times.forEach((iso, i) => {
@@ -23,7 +24,14 @@ export function usageOf(times: readonly string[], values: ReadonlyArray<number |
     runs[runs.length - 1].push({ t: Date.parse(iso), v })
   })
   const points = runs.flat()
+  if (newest !== undefined && points.length) points[points.length - 1].v = newest
   return { points, runs, growth: points.length > 1 ? points[points.length - 1].v - points[0].v : undefined }
+}
+
+/** When it was measured first, where that is not the start of the range. A step may begin before the volume was made. */
+export function firstIn(points: Usage['points'], from: number, to: number, made: number): number | undefined {
+  if (!points.length || points[0].t - from <= (to - from) * 0.05) return undefined
+  return Math.max(points[0].t, made)
 }
 
 const STEPS = [1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 500, 600, 800, 1024]

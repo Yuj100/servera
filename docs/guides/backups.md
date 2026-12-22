@@ -29,8 +29,8 @@ database beside this one; this one is not changed. Without point-in-time recover
 and puts that one back in place, after backing up what is there now.
 
 The backups follow, newest first. Behind ⋯ on a row: **Restore…**, **Download** (the file of the
-engine's own tool, from the server or decrypted from its copy elsewhere) and **Delete…** (here and
-elsewhere). All three need a project admin.
+engine's own tool, from the server or decrypted from its copy elsewhere; the time in its name is UTC) and
+**Delete…** (here and elsewhere). All three need a project admin.
 
 Then how it is backed up, a line each, saved as you change it: **Back up**, **Keep for**,
 **Point-in-time recovery**, **Test a restore**, and **Copies elsewhere**, which leads to the
@@ -49,8 +49,9 @@ An app's volume has the same page ([volumes](volumes.md#backups)).
 | MongoDB | `mongodump --archive --gzip` | in place |
 | Redis (Valkey) | RDB snapshot | by hand, from the downloaded file |
 
-Every backup has a SHA-256 checksum. A restore refuses a file whose checksum does not match, and a
-download of one fails instead of ending with a wrong file.
+Every backup has a SHA-256 checksum. A restore does not use a file whose checksum does not match: it takes
+the copy elsewhere, and fails when there is none or that one is damaged too. A download of a damaged file
+fails instead of ending with a wrong one.
 
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
 says how it ends. A new database whose data could not be brought is removed again.

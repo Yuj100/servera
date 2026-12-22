@@ -125,7 +125,7 @@ func backupFileName(sv Service, b Backup) string {
 	if _, rest, ok := strings.Cut(path.Base(b.Location), "."); ok {
 		ext = "." + rest
 	}
-	return fmt.Sprintf("%s-%s%s", sv.Slug, b.CreatedAt.UTC().Format("2006-01-02-1504"), ext)
+	return fmt.Sprintf("%s-%s%s", sv.Slug, b.CreatedAt.UTC().Format("2006-01-02-1504Z"), ext)
 }
 
 // openBackup opens a backup's file and reads its beginning, so that what cannot be read is known

@@ -63,7 +63,7 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 		err = cerr
 	}
 	if err == nil && wantSHA != "" && hex.EncodeToString(h.Sum(nil)) != wantSHA {
-		err = errors.New("the copy elsewhere is damaged: its checksum does not match")
+		err = errors.New("its checksum does not match")
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
@@ -76,21 +76,22 @@ func fetchOffsite(ctx context.Context, backupDir string, ref protocol.OffsiteRef
 // matches its checksum, else a verified download of the off-site copy.
 func localOrOffsite(ctx context.Context, backupDir, location, sha string, ref *protocol.OffsiteRef) (string, func(), error) {
 	local := filepath.Join(backupDir, filepath.Clean("/"+location))
+	why := "the backup's file is not on this server"
 	if location != "" {
 		err := verifyChecksum(local, sha)
 		if err == nil {
 			return local, func() {}, nil
 		}
-		if ref == nil && !errors.Is(err, os.ErrNotExist) {
-			return "", nil, err
+		if !errors.Is(err, os.ErrNotExist) {
+			why = err.Error()
 		}
 	}
 	if ref == nil {
-		return "", nil, errors.New("the backup's file is not on this server, and no copy of it is kept elsewhere")
+		return "", nil, errors.New(why + ", and no copy of it is kept elsewhere")
 	}
 	tmp, err := fetchOffsite(ctx, backupDir, *ref, sha)
 	if err != nil {
-		return "", nil, err
+		return "", nil, fmt.Errorf("%s, and its copy elsewhere could not be read: %w", why, err)
 	}
 	return tmp, func() { os.Remove(tmp) }, nil
 }

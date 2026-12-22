@@ -104,7 +104,7 @@ func TestOffsiteFileGoesBack(t *testing.T) {
 
 func TestBackupFileName(t *testing.T) {
 	b := Backup{CreatedAt: time.Date(2026, 12, 22, 3, 17, 2, 0, time.UTC), Location: "e/s/20261222T031702Z-" + uuid.NewString() + ".sql.gz"}
-	if got := backupFileName(Service{Slug: "orders"}, b); got != "orders-2026-12-22-0317.sql.gz" {
+	if got := backupFileName(Service{Slug: "orders"}, b); got != "orders-2026-12-22-0317Z.sql.gz" {
 		t.Fatal(got)
 	}
 }

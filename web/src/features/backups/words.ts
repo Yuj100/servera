@@ -3,7 +3,7 @@ import type { Tone } from '@/components/Pane'
 import { nextRun } from '@/lib/backupSchedule'
 import { clockTime, count, dayInWords, dayLabel, pluralize, relativeTime } from '@/lib/format'
 import type { Backup, BackupConfig, DatabaseEngine, ImportDBResult, RecoveryInfo, RestoreDrill } from '@/lib/types'
-import { storageReason } from '../settings/backups/problems'
+import { storageReason, withoutFiles } from '../settings/backups/problems'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -76,28 +76,29 @@ export interface Protection {
  */
 export function troubles({ list, recovery, drills }: Pick<Protection, 'list' | 'recovery' | 'drills'>, now = Date.now()): Trouble[] {
   const out: Trouble[] = []
+  const said = (error: string) => sentence(withoutFiles(error))
   // A restore somebody asked for: news for a day, not a state that lasts.
   const restore = recovery?.restore
   if (restore?.error && restore.finishedAt && now - Date.parse(restore.finishedAt) < DAY) {
-    out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason: restore.error })
+    out.push({ id: 'restore', words: restore.kind === 'import' ? 'The last import failed' : 'The last restore failed', since: restore.finishedAt, reason: said(restore.error) })
   }
   const own = list.filter(isOwn)
   const newest = own.find((b) => !isRunning(b))
-  if (newest?.status === 'failed') out.push({ id: 'backup', words: 'The last backup failed', since: newest.createdAt, reason: newest.statusDetail })
+  if (newest?.status === 'failed') out.push({ id: 'backup', words: 'The last backup failed', since: newest.createdAt, reason: said(newest.statusDetail) })
   const log = recovery?.binlog
-  if (log?.enabled && log.error) out.push({ id: 'changes', words: 'Changes are not being copied', since: log.shippedAt ?? undefined, reason: log.error })
+  if (log?.enabled && log.error) out.push({ id: 'changes', words: 'Changes are not being copied', since: log.shippedAt ?? undefined, reason: said(log.error) })
   const base = list.find((b) => b.kind === 'base' && !isRunning(b))
-  if (recovery?.pitr && base?.status === 'failed') out.push({ id: 'base', words: 'The last full copy failed', since: base.createdAt, reason: base.statusDetail })
+  if (recovery?.pitr && base?.status === 'failed') out.push({ id: 'base', words: 'The last full copy failed', since: base.createdAt, reason: said(base.statusDetail) })
   const test = drills?.find((d) => d.status !== 'running')
-  if (test?.status === 'failed') out.push({ id: 'test', words: 'The last test restore failed', since: test.finishedAt ?? test.startedAt, reason: test.detail })
+  if (test?.status === 'failed') out.push({ id: 'test', words: 'The last test restore failed', since: test.finishedAt ?? test.startedAt, reason: said(test.detail) })
   if (recovery?.offsite) {
     const wal = recovery.walShipping
     const good = own.find((b) => b.status === 'succeeded')
     if (good?.offsiteStatus === 'failed') {
       const copied = own.find((b) => b.offsiteStatus === 'uploaded')
-      out.push({ id: 'copy', words: 'Copies elsewhere are failing', since: copied?.offsiteAt ?? undefined, reason: storageReason(good.offsiteDetail) })
+      out.push({ id: 'copy', words: 'Copies elsewhere are failing', since: copied?.offsiteAt ?? undefined, reason: sentence(storageReason(good.offsiteDetail)) })
     } else if (wal?.lastError) {
-      out.push({ id: 'log', words: 'Changes are not copied elsewhere', since: wal.lastShippedAt ?? undefined, reason: storageReason(wal.lastError) })
+      out.push({ id: 'log', words: 'Changes are not copied elsewhere', since: wal.lastShippedAt ?? undefined, reason: sentence(storageReason(wal.lastError)) })
     }
   }
   return out
@@ -151,6 +152,9 @@ export interface Headline {
 /** What goes on failing, rather than having failed once. */
 const LASTING: ReadonlySet<Trouble['id']> = new Set(['changes', 'copy', 'log'])
 
+/** "3 hr ago", or of what goes on failing "since today, 04:17": the last time it worked. */
+export const troubleTime = (t: Trouble, now = Date.now()): string | undefined => t.since && (LASTING.has(t.id) ? `since ${inSentence(t.since, now)}` : when(t.since, now))
+
 /** The first thing a page of backups says. Never better than it is: only what was made, tested or copied counts. */
 export function headline(p: Protection, now = Date.now()): Headline {
   const { list, recovery, drills, config, running } = p
@@ -181,7 +185,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
     return {
       tone: 'danger',
       title: trouble.words,
-      aside: trouble.since && (LASTING.has(trouble.id) ? `since ${inSentence(trouble.since, now)}` : when(trouble.since, now)),
+      aside: troubleTime(trouble, now),
       trouble,
       facts: [stillFact(trouble, p, can, now)],
       more,

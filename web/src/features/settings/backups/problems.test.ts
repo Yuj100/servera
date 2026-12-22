@@ -15,7 +15,8 @@ test('what storages answer, as Go and S3 write it', () => {
   expect(says('s3 put x: The request signature we calculated does not match the signature you provided. Check your key and signing method.')).toBe('The secret key is not the one of this access key')
   expect(says('s3 put x: Access Denied.')).toBe('The key may not use this bucket')
   expect(says("s3 put x: The authorization header is malformed; the region 'eu-west-1' is wrong; expecting 'eu-central-1'")).toBe('The bucket is in eu-central-1')
-  expect(says('s3 put x: 503 Slow Down')).toBeUndefined()
+  expect(says('s3 put x: Please reduce your request rate.')).toBe('It is too busy right now')
+  expect(says('s3 put x: 507 Insufficient Storage')).toBeUndefined()
 })
 
 test('the answer without the words before it', () => {
@@ -28,7 +29,8 @@ test('the reason alone, where nothing before it names the storage', () => {
   expect(storageReason('connect box:22: i/o timeout')).toBe('The storage does not answer. Check the address, and that it lets this server in.')
   expect(storageReason('s3 put x: The specified bucket does not exist')).toBe('There is no bucket with this name. Create it there first, or check its name and region.')
   expect(storageReason('x509: certificate has expired')).toMatch(/^The storage’s certificate is not valid\. /)
-  expect(storageReason('503 Slow Down')).toBe('503 Slow Down')
-  expect(storageReason('upload 00000001000000000000003E: s3 put wal/e/s/00000001000000000000003E: Please reduce your request rate.')).toBe('Please reduce your request rate.')
+  expect(storageReason('s3 put x: Please reduce your request rate.')).toBe('The storage is too busy right now.')
+  expect(storageReason('507 Insufficient Storage')).toBe('507 Insufficient Storage')
+  expect(storageReason('upload 00000001000000000000003E: s3 put wal/e/s/00000001000000000000003E: 507 Insufficient Storage')).toBe('507 Insufficient Storage')
   expect(storageReason('binlog.000002: sftp write: connection lost')).toBe('sftp write: connection lost')
 })

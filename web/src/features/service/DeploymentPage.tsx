@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -12,6 +13,7 @@ import { Input } from '@/components/ui/Input'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { api, errorMessage, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { sourceOf } from '@/lib/deploymentSource'
@@ -19,7 +21,7 @@ import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
-import { useDeployments } from '@/lib/queries'
+import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
@@ -52,7 +54,10 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
-  const d = newer(streamed, list.data?.find((x) => x.id === deploymentId))
+  const known = newer(streamed, list.data?.find((x) => x.id === deploymentId))
+  // A stream that is refused does not say why.
+  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: !known && (state === 'error' || state === 'ended'), retry: false })
+  const d = known ?? alone.data?.deployment
   const person = usePeople(ctx.projectId, d ? [d] : [])
   const actions = useDeploymentActions(ctx, (started) => onOpen(started.id))
   const log = useRef<DeploymentLogHandle>(null)
@@ -72,7 +77,12 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
   if (!d) {
     return (
       <Closer title="" onClose={onClose}>
-        {(state === 'error' || state === 'ended') && <PageError title="This deployment could not be read" onRetry={onRetry} className="h-full" />}
+        {alone.error &&
+          (isApiError(alone.error) && alone.error.status === 404 ? (
+            <PageError title="There is no such deployment" className="h-full" />
+          ) : (
+            <PageError title="This deployment could not be read" message={errorMessage(alone.error)} onRetry={onRetry} className="h-full" />
+          ))}
       </Closer>
     )
   }
@@ -205,11 +215,11 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       </span>
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
-          <h3 className="min-w-0 flex-1 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className="inline-block animate-label-in">
+          <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
+            <span key={says} role="status" className="animate-label-in">
               {says}
             </span>
-            {aside && <span className="ml-3 text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
+            {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
           </h3>
           <span className="contents sm:hidden">{main}</span>
         </div>

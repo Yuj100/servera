@@ -133,7 +133,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 	case ref != nil:
 		online := s.hub.OnlineNodes()
 		if len(online) == 0 {
-			return nil, errors.New("no node is online")
+			return nil, errors.New("no server is online")
 		}
 		nodeID = online[0]
 	default:

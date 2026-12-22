@@ -1639,15 +1639,13 @@ func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) 
 	return err
 }
 
-// DomainsToCheck returns the domains whose check is due: never checked, not working yet
-// (every 10 minutes), or working (every 6 hours, to notice a DNS move or a lapsed certificate).
+// DomainsToCheck returns the domains whose check is due: never checked, or ten minutes ago.
 func (s *Store) DomainsToCheck(ctx context.Context) ([]Domain, error) {
 	// A new domain that points here waits only for its certificate, which usually comes within a
 	// minute: it is looked at every minute in its first hour, so it shows as live soon after.
 	rows, err := s.db.Query(ctx, `SELECT `+domainCols+` FROM domains WHERE dns_checked_at IS NULL
 		OR (dns_state = 'ready' AND created_at > now() - interval '1 hour' AND dns_checked_at < now() - interval '45 seconds')
-		OR (dns_state <> 'live' AND dns_checked_at < now() - interval '10 minutes')
-		OR (dns_state = 'live' AND dns_checked_at < now() - interval '10 minutes')
+		OR dns_checked_at < now() - interval '10 minutes'
 		ORDER BY dns_checked_at NULLS FIRST LIMIT 50`)
 	if err != nil {
 		return nil, err

@@ -22,12 +22,11 @@ How to write an entry:
   publish. Servera for Mac uses it to run your projects on the Mac itself, without a server.
   ([guide](docs/guides/your-own-computer.md#servera-on-a-mac-without-a-server))
 - `install.sh --node-name` names the server.
-
 - **Put back what was deleted.** Projects, environments, services and volumes are kept for a week,
   with their data, domains and ports. The message after a delete has **Put Back**; later there is
   **Recently Deleted** on the Projects page, `servera restore` and an agent tool. Only a person can
   delete for good, never an API token. ([guide](docs/guides/deleted.md))
-- **Projects you recognise by their shape.** A project's card is a small map of its canvas: its
+- **Projects you recognise by their shape.** A project's card is a small picture of its map: its
   services where you put them, the lines between them, and what failed in red. Opening a project
   comes closer to the same picture.
 - **Watch a deploy on the map.** A light travels around the card of a service that builds, and the time
@@ -85,7 +84,7 @@ How to write an entry:
 - **Observability is now Health, and draws itself**: requests, response time, CPU and memory with a line
   per service, what fails above them, and who changed what below. What you arranged there yourself is
   kept; **Edit** in its ⋯ changes it. ([guide](docs/guides/observability.md))
-- Messages say "server" instead of "node", and sizes and times are written one way everywhere.
+- Messages and guides say "server" instead of "node", and sizes and times are written one way everywhere.
 - Deleting no longer asks you to type the name, because it can be put back. With `SERVERA_KEEP_DELETED=0s`
   nothing is kept, and it asks again.
 - A new notification channel is told what goes wrong and when it works again, not every deployment that
@@ -1006,7 +1005,7 @@ SAML, group mapping and SCIM.
   whether it takes an import from a URL and point-in-time recovery, so a client need not know each
   template ([guide](docs/guides/api-tokens.md#api-reference)).
 - **The outbound address, said.** A server's page notes that its apps reach the internet from its
-  public address, and the [multi-node guide](docs/guides/multi-node.md#outbound-address) says how to
+  public address, and the [guide to several servers](docs/guides/servers.md#outbound-address) says how to
   keep one for an API that accepts only known addresses.
 
 ### Fixed
@@ -1070,7 +1069,7 @@ SAML, group mapping and SCIM.
   the new Cron run failed alert ([guide](docs/guides/cron-jobs.md), [ADR 0055](docs/adr/0055-cron-runs.md)).
 - **Audit log.** Settings → Audit log lists every change made in the workspace, newest first, by whom
   and to what, with filters by category and person; the installation's administrator can add the
-  installation's own entries ([guide](docs/guides/workspaces.md#audit-log), [ADR 0054](docs/adr/0054-audit-log.md)).
+  installation's own entries ([guide](docs/guides/workspaces.md#activity-log), [ADR 0054](docs/adr/0054-audit-log.md)).
 - **Automatic image updates.** Under a service's image, **Update automatically** takes a newer image of
   its tag by itself inside the days and hours you choose; a database is checked first, as with Update.
   Each new image is tried once ([images guide](docs/guides/images.md#update-automatically),

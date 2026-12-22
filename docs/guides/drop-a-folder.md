@@ -5,7 +5,7 @@ Drag a project's folder, or a `.zip` of it, from Finder onto the Mac app:
 - onto the **Projects** page, anywhere: a new project, named after the folder;
 - onto a **project card** on that page: added to that project's production environment (or its
   first);
-- onto a **project's canvas**: added to the environment in view. A single Compose file
+- onto a **project's map**: added to the environment in view. A single Compose file
   (`.yml`/`.yaml`) dropped there is imported as before ([Compose](compose.md)).
 
 While you drag, a target rises at the bottom of the window and reaches toward the pointer; a card
@@ -67,7 +67,7 @@ An upload may be up to 1 GB; larger folders are refused before anything is creat
 - **While creating**: each step shows; if one fails, what was created stays, and **Retry** carries
   on from the failed step.
 - **While building**: the project opens as it does after any deploy, with the failed deploy, its
-  log and its diagnosis on the canvas.
+  log and its diagnosis on the map.
 
 A project from a folder does not redeploy by itself: drop the folder again, run `servera up` in it
 ([CLI](cli.md)), or connect a repository to the service later.

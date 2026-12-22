@@ -7,7 +7,7 @@ one is out ([ADR 0029](../adr/0029-pinned-images-and-version-catalog.md)).
 
 ## One exact image per deployment
 
-When a deployment of an image starts, the node pulls the tag and Servera records the image's
+When a deployment of an image starts, the server pulls the tag and Servera records the image's
 digest: the deployment log says `Using image mysql:9.7, now sha256:b0007ee20ed1`, and the service's
 image setting says which digest it runs. Everything of that deployment runs exactly that image:
 its replicas on every server, restarts, a move to another server, its cron runs and pre-deploy

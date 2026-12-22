@@ -1,6 +1,6 @@
 # Local development
 
-The local stack is a complete single-node Servera running on Docker: the same images and the
+The local stack is a complete Servera on one server, running on Docker: the same images and the
 same code paths as production, with `*.localhost` domains instead of real ones.
 
 ## Requirements
@@ -22,7 +22,7 @@ never be committed), builds the dashboard and the images, and starts:
 |---|---|
 | `servera-db` | control-plane PostgreSQL |
 | `servera-server` | API + dashboard, `http://localhost:8080` |
-| `servera-agent` | node agent for the local node (`local`) |
+| `servera-agent` | agent of the one server (`local`) |
 | `servera-edge` | Caddy on ports 80/443 |
 | `servera-buildkit` | image builds |
 

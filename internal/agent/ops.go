@@ -42,7 +42,7 @@ func (r *Runtime) StreamLogs(ctx context.Context, req protocol.LogsRequest, send
 		return err
 	}
 	if len(res.Items) == 0 {
-		return errors.New("no containers for this deployment on the node")
+		return errors.New("no containers for this deployment on the server")
 	}
 	tail := "200"
 	if req.Tail > 0 {

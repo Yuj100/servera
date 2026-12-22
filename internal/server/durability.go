@@ -1154,7 +1154,7 @@ func (s *Server) ownBackupNode(ctx context.Context) (uuid.UUID, bool) {
 func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
 	node, ok := s.ownBackupNode(ctx)
 	if !ok {
-		return nil, errors.New("no node online")
+		return nil, errors.New("no server is online")
 	}
 	now := time.Now().UTC()
 	name := now.Format("20060102T150405Z") + "-" + uuid.NewString() + ".dump"

@@ -379,15 +379,15 @@ func TestUnreachableSeedSaysWhy(t *testing.T) {
 	if err := f.s.unreachableSeed(ctx, onB, b.ID); err != nil {
 		t.Errorf("restoring on the backup's own server: %v", err)
 	}
-	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, and the database started on another server; there is no off-site copy" {
+	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, and the database started on another server; no copy of it is kept elsewhere" {
 		t.Errorf("database on another server: %v", err)
 	}
 	online(a.ID)
-	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, which is offline, and there is no off-site copy" {
+	if err := f.s.unreachableSeed(ctx, onB, a.ID); err == nil || err.Error() != "its backup is on node-b, which is offline, and no copy of it is kept elsewhere" {
 		t.Errorf("backup's server offline: %v", err)
 	}
 	online(a.ID, h.ID)
-	if err := f.s.unreachableSeed(ctx, onH, a.ID); err == nil || err.Error() != "its backup is on node-h, which takes no new services, and there is no off-site copy" {
+	if err := f.s.unreachableSeed(ctx, onH, a.ID); err == nil || err.Error() != "its backup is on node-h, which takes no new services, and no copy of it is kept elsewhere" {
 		t.Errorf("backup's server behind a router: %v", err)
 	}
 }

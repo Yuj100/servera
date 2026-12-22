@@ -9,25 +9,26 @@ import { cn } from '@/lib/cn'
 import { bytes, clockTime, dayTime, px, RANGES } from '@/lib/format'
 import { keys, useNodes } from '@/lib/queries'
 import type { CanvasService, Volume } from '@/lib/types'
-import { sentence } from '../backups/words'
-import { nearest, roundSize, tight, usageOf, type Usage } from './usage'
+import { inSentence, sentence } from '../backups/words'
+import { firstIn, nearest, roundSize, tight, usageOf, type Usage } from './usage'
 
-const DAY = 86_400_000
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
 const WORDS = { warning: 'text-warning', danger: 'text-danger' }
-/** Growth below this is not worth a number. */
-const LITTLE = 1 << 20
 
 /** How full a volume is, how it grew, and the disk it stands on: the space it can grow into. */
 export function VolumeUsage({ projectId, envId, node, volume }: { projectId: string; envId: string; node: CanvasService; volume: Volume }) {
-  const [hours, setHours] = useState<(typeof RANGES)[number]['hours']>(168)
+  // A week, or for a volume younger than that the shortest range that holds all of its life.
+  const [hours, setHours] = useState<(typeof RANGES)[number]['hours']>(() => RANGES.find((r) => Date.now() - Date.parse(volume.createdAt) < r.hours * HOUR)?.hours ?? 168)
   const range = RANGES.find((r) => r.hours === hours)!
   const series = useQuery({
     queryKey: keys.volumeUsage(projectId, envId, node.service.id, `${hours}h`),
     queryFn: () => api.observability(projectId, envId, 'disk', `${hours}h`, [node.service.id]),
     refetchInterval: 60_000,
   })
-  const usage = usageOf(series.data?.times ?? [], series.data?.series.find((s) => s.id === volume.id)?.values ?? [])
+  const usage = usageOf(series.data?.times ?? [], series.data?.series.find((s) => s.id === volume.id)?.values ?? [], volume.usedBytes)
   const used = usage.points.at(-1)?.v ?? volume.usedBytes
+  const measured = used > 0 || usage.points.length > 0
 
   const nodes = useNodes(30_000)
   const server = nodes.data?.find((n) => n.id === volume.nodeId)
@@ -38,9 +39,9 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
   return (
     <Groups>
       <h1 className="flex items-center gap-3.5 text-heading leading-tight font-semibold tracking-[-0.025em]">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full === 'danger' ? 'bg-danger' : full ? 'bg-warning' : used ? 'bg-success' : 'bg-fg-subtle')} />
+        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full === 'danger' ? 'bg-danger' : full ? 'bg-warning' : measured ? 'bg-success' : 'bg-fg-subtle')} />
         <span className="min-w-0 tabular-nums">
-          {used ? `${bytes(used)} used` : 'Not measured yet'}
+          {measured ? `${bytes(used)} used` : 'Not measured yet'}
           {full && <span className={cn('ml-3 text-lead font-normal tracking-normal', WORDS[full])}>{server!.name} is almost full</span>}
         </span>
       </h1>
@@ -53,6 +54,7 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
           from={Date.parse(series.data?.times?.[0] ?? '')}
           to={Date.parse(series.data?.times?.at(-1) ?? '')}
           name={range.name}
+          made={Date.parse(volume.createdAt)}
         >
           <Segmented label="Time range" value={String(hours)} onChange={(v) => setHours(Number(v) as typeof hours)} options={RANGES.map((r) => ({ value: String(r.hours), label: r.label }))} />
         </Chart>
@@ -66,7 +68,7 @@ const H = 200
 const TOP = 26
 
 /** The line of a volume, from nothing to a round size: what is missing in it was not measured. */
-function Chart({ usage, loading, error, onRetry, from, to, name, children }: { usage: Usage; loading: boolean; error: string | null; onRetry: () => void; from: number; to: number; name: string; children: React.ReactNode }) {
+function Chart({ usage, loading, error, onRetry, from, to, name, made, children }: { usage: Usage; loading: boolean; error: string | null; onRetry: () => void; from: number; to: number; name: string; made: number; children: React.ReactNode }) {
   const { points, runs, growth } = usage
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
@@ -88,10 +90,11 @@ function Chart({ usage, loading, error, onRetry, from, to, name, children }: { u
   const y = (v: number) => H - (v / top) * (H - TOP)
   const line = (run: Usage['points']) => run.map((p, i) => `${i ? 'L' : 'M'}${px(x(p.t))},${px(y(p.v))}`).join(' ')
   const on = drawn && at !== null ? points[at] : undefined
-  // It says since when, where it was not measured from the start.
-  const late = points.length > 0 && points[0].t - from > (to - from) * 0.05
-  const span = late ? `since ${time(points[0].t)}` : `in the ${name.toLowerCase()}`
-  const grew = growth === undefined ? undefined : Math.abs(growth) < LITTLE ? `No change ${span}` : `${growth > 0 ? '+' : '−'}${bytes(Math.abs(growth))} ${span}`
+  const first = firstIn(points, from, to, made)
+  const since = first === undefined ? undefined : inSentence(new Date(first).toISOString())
+  const span = since ? `since ${since}` : `in the ${name.toLowerCase()}`
+  const grown = Math.round(growth ?? 0)
+  const grew = growth === undefined ? undefined : grown === 0 ? `No change ${span}` : `${grown > 0 ? '+' : '−'}${bytes(Math.abs(grown))} ${span}`
 
   return (
     <>
@@ -104,7 +107,7 @@ function Chart({ usage, loading, error, onRetry, from, to, name, children }: { u
           ) : loading ? (
             <Skeleton className="mt-1 h-3 w-44 animate-appear" />
           ) : (
-            (grew ?? (points.length === 1 ? `Measured first at ${time(points[0].t)}` : error ? '' : 'Measured every few minutes while the server is online'))
+            (grew ?? (points.length === 1 ? `First measured ${since ?? time(points[0].t)}` : error ? '' : 'Measured every few minutes while the server is online'))
           )}
         </div>
         {children}

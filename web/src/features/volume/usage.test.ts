@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearest, roundSize, tight, usageOf } from './usage'
+import { firstIn, nearest, roundSize, tight, usageOf } from './usage'
 
 const at = (m: number) => new Date(Date.UTC(2026, 11, 22, 10, m)).toISOString()
 const GB = 1024 ** 3
@@ -14,6 +14,22 @@ describe('the usage of a volume', () => {
   it('does not grow by one measurement', () => {
     expect(usageOf([at(0), at(1)], [null, 7]).growth).toBeUndefined()
     expect(usageOf([], []).points).toEqual([])
+  })
+  it('ends with the last measurement, not with the average around it', () => {
+    const u = usageOf([at(0), at(1), at(2)], [10, 14, null], 20)
+    expect(u.points.map((p) => p.v)).toEqual([10, 20])
+    expect(u.runs[0][1].v).toBe(20)
+    expect(u.growth).toBe(10)
+    expect(usageOf([at(0), at(1)], [10, 4], 0).growth).toBe(-10)
+    expect(usageOf([at(0)], [null], 20).points).toEqual([])
+  })
+  it('says from when, where it was not measured from the start', () => {
+    const t = (m: number) => Date.parse(at(m))
+    const { points } = usageOf([at(20), at(40)], [1, 2])
+    expect(firstIn(points, t(0), t(40), t(-60))).toBe(t(20))
+    expect(firstIn(points, t(0), t(40), t(23))).toBe(t(23))
+    expect(firstIn(points, t(19), t(40), t(-60))).toBeUndefined()
+    expect(firstIn([], t(0), t(40), t(0))).toBeUndefined()
   })
   it('stands under a round size', () => {
     expect(roundSize(3.4 * GB)).toBe(4 * GB)

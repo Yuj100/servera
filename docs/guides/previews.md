@@ -61,7 +61,7 @@ a link to it in the menu of its name), copied from the base environment:
 - every other service (databases, images, services of other repositories) runs as in the base
   environment;
 - **databases start empty, with new passwords.** Run migrations and seed data as a pre-deploy
-  command (Settings → Deploy), which the preview runs before it starts, or
+  command (Settings → Running), which the preview runs before it starts, or
   [start them from a backup](#starting-databases-from-a-backup);
 - a service with a domain in the base environment gets a generated one,
   `<service>-<project>-pr-42.<apps domain>`; custom domains are not copied;

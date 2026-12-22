@@ -92,9 +92,11 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId?: 
                     ))}
                   </Select>
                 </Field>
-                <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
-                  {hint}
-                </p>
+                {access.length > 1 && (
+                  <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
+                    {hint}
+                  </p>
+                )}
               </div>
               {!projectId && <ProjectAccess projects={projects} value={only} onChange={setOnly} />}
               <FormError error={create.error} />

@@ -83,10 +83,39 @@ type gwInstance struct {
 	ip       string
 	state    string
 	inflight int
+	shells   int // terminals and commands a person has open in it
 	lastUsed time.Time
 	since    time.Time // when it last started answering
 	// stoppedByGateway: the gateway removed its container as idle; the reconcile loop leaves it.
 	stoppedByGateway bool
+}
+
+// busy: a request is on its way through it, or somebody has a shell open in it.
+func (in *gwInstance) busy() bool { return in.inflight > 0 || in.shells > 0 }
+
+// hold keeps an instance awake while a person works in it; the function it returns lets go. A shell in
+// a paused container answers nothing, and says nothing either. A container the gateway does not run
+// needs no hold.
+func (g *gateway) hold(name string) (release func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, f := range g.fns {
+		f.mu.Lock()
+		for _, in := range f.insts {
+			if in.name == name {
+				in.shells++
+				f.mu.Unlock()
+				return func() {
+					f.mu.Lock()
+					defer f.mu.Unlock()
+					in.shells--
+					in.lastUsed = time.Now()
+				}
+			}
+		}
+		f.mu.Unlock()
+	}
+	return func() {}
 }
 
 func newGateway(rt *Runtime, log *slog.Logger) *gateway {
@@ -481,10 +510,10 @@ func (f *gwFunc) idleOnce(ctx context.Context) {
 			continue // just started: its deployment is told it runs before it may idle
 		}
 		switch {
-		case in.state == instanceRunning && in.inflight == 0 && f.spec.PauseAfter > 0 && idle >= time.Duration(f.spec.PauseAfter)*time.Second:
+		case in.state == instanceRunning && !in.busy() && f.spec.PauseAfter > 0 && idle >= time.Duration(f.spec.PauseAfter)*time.Second:
 			in.state = instanceStarting // busy changing; acquire waits
 			acts = append(acts, act{in, true})
-		case (in.state == instancePaused || in.state == instanceRunning && in.inflight == 0 && f.spec.PauseAfter <= 0) &&
+		case (in.state == instancePaused || in.state == instanceRunning && !in.busy() && f.spec.PauseAfter <= 0) &&
 			idle >= time.Duration(max(f.spec.StopAfter, f.spec.PauseAfter))*time.Second:
 			in.state = instanceStarting
 			acts = append(acts, act{in, false})

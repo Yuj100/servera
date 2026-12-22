@@ -266,6 +266,8 @@ type Deployment struct {
 	// ChangeSetID and ChangeMessage: the reviewed changes it deployed, and their note (ADR 0056).
 	ChangeSetID   *uuid.UUID `json:"changeSetId,omitempty"`
 	ChangeMessage string     `json:"changeMessage,omitempty"`
+	// Changes is filled where deployments are listed or read one by one.
+	Changes *DeploymentChanges `json:"changes,omitempty" description:"What it changed, against the deployment before it; absent for the first one, and where deployments are not listed."`
 }
 
 // NodeOf is the node replica i runs on.
@@ -358,7 +360,7 @@ type Domain struct {
 	// DNS is where the domain's DNS was last found to point and whether a certificate
 	// answered (domaincheck.go). Routing does not depend on it.
 	DNS DomainDNS `json:"dns"`
-	// ReachedAt is when a check last found it live.
+	// ReachedAt is when a check last found that it leads here, with everything in place.
 	ReachedAt *time.Time `json:"-"`
 	// Records are the DNS records to create for it, filled in by the API.
 	Records []DNSRecord `json:"records,omitempty"`
@@ -1640,10 +1642,10 @@ func (s *Store) SaveDomainCloudflare(ctx context.Context, id uuid.UUID, c *Domai
 	return err
 }
 
-// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last was live.
+// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last led here.
 func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) error {
 	_, err := s.db.Exec(ctx, `UPDATE domains SET dns_state=$2, dns_detail=$3, dns_found=$4, dns_provider=$5, dns_checked_at=$6,
-		cert_expires_at=$7, reached_at=CASE WHEN $2='live' THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
+		cert_expires_at=$7, reached_at=CASE WHEN $2 IN ('live','local') THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
 	return err
 }
 
@@ -1830,8 +1832,15 @@ func (s *Store) GetDeployment(ctx context.Context, id uuid.UUID) (Deployment, er
 }
 
 func (s *Store) ListDeployments(ctx context.Context, serviceID, envID uuid.UUID, limit int) ([]Deployment, error) {
+	return s.DeploymentsBefore(ctx, serviceID, envID, nil, limit)
+}
+
+// DeploymentsBefore are a service's deployments older than one of them, newest first; from the newest
+// without one.
+func (s *Store) DeploymentsBefore(ctx context.Context, serviceID, envID uuid.UUID, before *uuid.UUID, limit int) ([]Deployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+deploymentCols+` FROM deployments WHERE service_id=$1 AND environment_id=$2
-		ORDER BY created_at DESC LIMIT $3`, serviceID, envID, limit)
+		AND ($4::uuid IS NULL OR (created_at, id) < (SELECT created_at, id FROM deployments WHERE id=$4))
+		ORDER BY created_at DESC, id DESC LIMIT $3`, serviceID, envID, limit, before)
 	if err != nil {
 		return nil, err
 	}
@@ -2053,7 +2062,13 @@ func (s *Store) ClaimQueuedDeployment(ctx context.Context, builds bool) (Deploym
 
 // SetMovingDetail says what a move does now (ADR 0090); false when it is not moving any more.
 func (s *Store) SetMovingDetail(ctx context.Context, id uuid.UUID, detail string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$2, updated_at=now() WHERE id=$1 AND status='moving'`, id, detail)
+	return s.SetProgressDetail(ctx, id, StatusMoving, detail)
+}
+
+// SetProgressDetail says what a deployment waits for or has found while it stays in the state it is
+// in; false when it has left that state. SetDeploymentStatus would start its clock again.
+func (s *Store) SetProgressDetail(ctx context.Context, id uuid.UUID, status DeploymentStatus, detail string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$3, updated_at=now() WHERE id=$1 AND status=$2`, id, status, detail)
 	return tag.RowsAffected() == 1, err
 }
 

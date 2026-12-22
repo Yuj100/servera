@@ -102,7 +102,7 @@ export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNod
         ) : (
           <>
             <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
-            <Meters node={n} answers={now.answers} away={away} found={wrong} chosen={chosen} choose={choose} />
+            {!away && <Meters node={n} answers={now.answers} found={wrong} chosen={chosen} choose={choose} />}
             <Takes
               node={n}
               contents={contents.data}
@@ -244,25 +244,8 @@ function useFreeSpace(n: ClusterNode): FreeSpace {
 
 // ---- how full it is ---------------------------------------------------------------------------
 
-/**
- * The three meters; the one that is chosen opens its last day under them. Of one that is away only
- * that day is left to see, so the meters are their names.
- */
-function Meters({
-  node: n,
-  answers,
-  away,
-  found,
-  chosen,
-  choose,
-}: {
-  node: ClusterNode
-  answers: boolean
-  away: boolean
-  found: Trouble[]
-  chosen: Measure | null
-  choose: (m: Measure | null) => void
-}) {
+/** The three meters; the one that is chosen opens its last day under them. */
+function Meters({ node: n, answers, found, chosen, choose }: { node: ClusterNode; answers: boolean; found: Trouble[]; chosen: Measure | null; choose: (m: Measure | null) => void }) {
   const now = usage(n)
   // The day that closes stays until it is gone.
   const [last, setLast] = useState<Measure>('cpu')
@@ -281,16 +264,12 @@ function Meters({
               type="button"
               aria-pressed={chosen === m.id}
               onClick={() => choose(chosen === m.id ? null : m.id)}
-              className={cn('px-5 text-left transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-2 max-sm:px-4', away ? 'h-[52px]' : 'pt-4 pb-5')}
+              className="px-5 pt-4 pb-5 text-left transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-2 max-sm:px-4"
             >
               <span className={cn('block transition-opacity duration-surface', chosen && chosen !== m.id && 'opacity-50')}>
-                <span className={cn('block text-fg-muted', away ? 'text-body' : 'text-caption')}>{m.label}</span>
-                {!away && (
-                  <>
-                    <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', tone && inTone[tone])}>{share(value)}</span>
-                    <Meter value={value} tone={tone} className="mt-3 h-1.5" />
-                  </>
-                )}
+                <span className="block text-caption text-fg-muted">{m.label}</span>
+                <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', tone && inTone[tone])}>{share(value)}</span>
+                <Meter value={value} tone={tone} className="mt-3 h-1.5" />
               </span>
             </button>
           )

@@ -30,7 +30,7 @@ func TestRunningOutput(t *testing.T) {
 	sv, env := ids.New(), ids.New()
 	out := newTailBuffer(100)
 	out.WriteLine("1 of 3")
-	s.cronRunning.Store(cronKey(sv, env), out)
+	s.cronRunning.Store(cronKey(sv, env), &cronJob{out: out})
 	runs := []CronRun{
 		{ServiceID: sv, EnvironmentID: env, Status: cronRunning},
 		{ServiceID: sv, EnvironmentID: env, Status: cronSucceeded, Output: "3 of 3"},

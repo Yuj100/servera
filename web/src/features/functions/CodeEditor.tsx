@@ -79,7 +79,7 @@ export function CodeEditor({
         language(p),
         base,
         search({ top: true, createPanel: findPanel }),
-        EditorView.contentAttributes.of({ 'aria-label': p, ...(readOnly && { tabindex: '0' }) }),
+        EditorView.contentAttributes.of({ 'aria-label': p, ...(readOnly ? { tabindex: '0' } : { 'aria-description': LEAVE }) }),
         readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : highlightActiveLineGutter(),
         // On a phone a line goes on below instead of out of the screen.
         window.matchMedia('(max-width: 47.99rem)').matches ? EditorView.lineWrapping : [],
@@ -97,6 +97,10 @@ export function CodeEditor({
     if (!host.current) return
     const v = new EditorView({ parent: host.current, state: stateFor(path, value) })
     view.current = v
+    // The page may still be coming up, larger with each frame: once it is there the lines are measured
+    // again, or their numbers would stand beside other lines.
+    const comes = document.getAnimations().filter((a) => a.effect instanceof KeyframeEffect && a.effect.target?.contains(v.dom) && a.effect.getComputedTiming().endTime !== Infinity)
+    void Promise.allSettled([document.fonts.ready, ...comes.map((a) => a.finished)]).then(() => view.current === v && v.requestMeasure())
     return () => {
       v.destroy()
       view.current = null
@@ -149,6 +153,9 @@ export function CodeEditor({
     </div>
   )
 }
+
+/** Said to who cannot see that Tab indents. */
+const LEAVE = 'Escape, then Tab, leaves the editor'
 
 /** Marks a change the editor did not make: the file as saved, shown again. */
 const external = Annotation.define<boolean>()

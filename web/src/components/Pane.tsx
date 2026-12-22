@@ -7,6 +7,7 @@ import { MenuContent, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { useCurrentShown } from '@/components/ui/useCurrentShown'
 import { cn } from '@/lib/cn'
 import { initialsOf } from '@/lib/initials'
+import { toneBg } from '@/lib/status'
 
 /*
  * What pages are built from (experience.md, "Settings"): a page is groups, a group is one grey pane
@@ -81,7 +82,7 @@ export function Row({
   const body = (
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
-      {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three; on a phone the value then stands under the title, which is what is read. */}
+      {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three (one that is `data-whole` is never cut); on a phone the value then stands under the title, which is what is read. */}
       <span className={cn('min-w-0 flex-1', value != null && 'flex items-baseline justify-between gap-x-4 max-sm:flex-wrap sm:items-center')}>
         <span className={cn('min-w-0', value == null ? 'block' : 'max-w-max flex-2 max-sm:contents')}>
           <span className="block max-w-full truncate text-body font-medium max-sm:line-clamp-2 max-sm:break-words max-sm:whitespace-normal">{title}</span>
@@ -91,7 +92,7 @@ export function Row({
             </span>
           )}
         </span>
-        {value != null && <span className="max-w-full truncate text-body text-fg-muted tabular-nums empty:hidden sm:ml-auto sm:max-w-max sm:min-w-0 sm:flex-3">{value}</span>}
+        {value != null && <span className="max-w-full truncate text-body text-fg-muted tabular-nums empty:hidden sm:ml-auto sm:max-w-max sm:min-w-0 sm:flex-3 sm:has-data-whole:flex-none">{value}</span>}
       </span>
     </>
   )
@@ -246,7 +247,7 @@ export function SettingsFrame({
   return (
     // After each navigation the router scrolls an element to where it was before, found by this name: a new
     // pane is another element to it, and the one that Back leads to is the same again.
-    <div ref={page} data-scroll-restoration-id={pane} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
+    <div ref={page} data-scroll-restoration-id={pane} className="h-full scroll-pb-(--foot) overflow-y-auto overscroll-contain scrollbar-gutter-stable">
       <div className="mx-auto flex w-full max-w-[976px] flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14">
         <nav
           ref={list}
@@ -261,7 +262,7 @@ export function SettingsFrame({
               activeOptions={{ exact: true }}
               aria-current={i.current ? 'page' : undefined}
               className={cn(
-                'flex h-9 shrink-0 items-center rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors',
+                'flex h-9 shrink-0 items-center rounded-full px-3.5 text-body font-medium whitespace-nowrap transition-colors [@media(pointer:coarse)_and_(min-height:32rem)]:h-11',
                 i.current ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
               )}
             >
@@ -290,17 +291,9 @@ export function BackHeader({ title, to, action }: { title: ReactNode; to: LinkPr
 
 export type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'change'
 
-const dot: Record<Tone, string> = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
-  neutral: 'bg-fg-subtle',
-  change: 'bg-change',
-}
-
 /** The small dot that says how a row is. Give it a label where no word beside it says the same. */
 export function Dot({ tone, label, className }: { tone: Tone; label?: string; className?: string }) {
-  return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} title={label} className={cn('size-2 shrink-0 rounded-full', dot[tone], className)} />
+  return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} title={label} className={cn('size-2 shrink-0 rounded-full', toneBg[tone], className)} />
 }
 
 /**

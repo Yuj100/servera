@@ -185,7 +185,6 @@ func TestDeletedComesBack(t *testing.T) {
 	}
 }
 
-// Its name, domain and port may have gone to another service meanwhile; its data still comes back.
 // Someone presses Put Back and closes the tab: it starts all the same, and the Activity Log knows.
 func TestDeletedComesBackWithoutItsBrowser(t *testing.T) {
 	t.Parallel()
@@ -217,6 +216,7 @@ func TestDeletedComesBackWithoutItsBrowser(t *testing.T) {
 	}
 }
 
+// Its name, domain and port may have gone to another service meanwhile; its data still comes back.
 func TestDeletedComesBackBesideAnother(t *testing.T) {
 	t.Parallel()
 	f := newKeptFixture(t)

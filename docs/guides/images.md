@@ -98,7 +98,7 @@ Through the API: `GET`, `POST /api/v1/workspaces/{id}/registries`, `PATCH` and `
 ## How it runs
 
 A service runs its image's own command, as its image's user, in its image's working directory, with
-Docker's 64 MB of shared memory. Settings → Deploy changes each, the last three under **Advanced**:
+Docker's 64 MB of shared memory. Settings → Running changes each, the last three under **Advanced**:
 
 - **Start command** replaces the command, run with `sh -c`.
 - **User** runs it as another user: a name or UID, with an optional `:group` (`1000:1000`,

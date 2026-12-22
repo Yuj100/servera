@@ -6,6 +6,7 @@ x-servera:
   category: Content
   website: https://directus.io
   license: BSL-1.1
+  signIn: { userVariable: ADMIN_EMAIL, passwordVariable: ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 services:

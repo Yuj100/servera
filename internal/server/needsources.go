@@ -184,8 +184,9 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		if !sc.counts(n.EnvironmentID) || n.State.Is == isNone {
 			continue
 		}
+		server, onAway := sc.away[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]
 		c := snap.services[n.ProjectID]
-		if n.State.serves() {
+		if n.State.serves() && !onAway {
 			c[0]++
 		}
 		if n.State.Is != isStopped {
@@ -193,7 +194,6 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		}
 		snap.services[n.ProjectID] = c
 		name := sc.services[n.ServiceID].Name
-		server, onAway := sc.away[[2]uuid.UUID{n.ServiceID, n.EnvironmentID}]
 		if onAway && n.State.Is != isStopped {
 			if sc.unreached[server] == nil {
 				sc.unreached[server] = map[uuid.UUID]bool{}
@@ -327,6 +327,12 @@ func (s *Server) addressNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			snap.addresses = append(snap.addresses, seen)
 		}
 		rank, title, detail, label := addressTrouble(d, sc.now)
+		if label == "Set Up" && s.tlsMode(d.Hostname) != "acme" { // its settings show no record to create: this network's DNS is somebody's own
+			label = "Open Domain"
+			if rank == needWaiting {
+				detail = d.DNS.Detail
+			}
+		}
 		leads := d.DNS.State != DNSMissing && d.DNS.State != DNSElsewhere
 		if title == "" || leads && sc.onAway(d.ServiceID, d.EnvironmentID) {
 			continue
@@ -413,7 +419,7 @@ func (s *Server) requestNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			continue
 		}
 		name := sc.services[k.service].Name
-		if name == "" {
+		if name == "" || sc.onAway(k.service, k.env) {
 			continue
 		}
 		row := sc.service("requests", needBroken, "Requests to "+name+" fail", k.service, k.env, NeedAction{Label: "See Requests", Tab: "logs", Section: "http", Target: "5xx"})
@@ -721,6 +727,9 @@ func attentionRows(sc *needScope, n canvasService, env uuid.UUID) []Need {
 		case "variables":
 			label = "Open Variables"
 			title += " in " + n.Service.Name
+			if a.Deleted != nil {
+				title = n.Service.Name + " uses " + a.Deleted.Name + ", which was deleted"
+			}
 		case "source":
 			title, label = n.Service.Name+" has nothing to run yet", "Connect"
 		case "database":

@@ -175,7 +175,7 @@ function WebhookRow({
               </MenuItem>
             )}
             <MenuItem icon={<ListChecks />} onSelect={onLook}>
-              Deliveries…
+              Deliveries
             </MenuItem>
             {admin && (
               <>

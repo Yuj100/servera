@@ -24,7 +24,7 @@ export function LogsTab({ ctx }: { ctx: ServiceContext }) {
     <Segmented
       label="Show"
       value={requests === undefined ? 'output' : 'requests'}
-      onChange={(v) => set({ target: v === 'requests' ? 'http' : undefined, q: undefined, from: undefined, until: undefined, log: undefined })}
+      onChange={(v) => set({ target: v === 'requests' ? 'http' : undefined, q: undefined, from: undefined, until: undefined, log: undefined, request: undefined })}
       options={[
         { value: 'output', label: 'Output' },
         { value: 'requests', label: 'Requests' },
@@ -38,7 +38,9 @@ export function LogsTab({ ctx }: { ctx: ServiceContext }) {
         {...shared}
         q={search.q ?? requests}
         onSearch={(q) => set({ target: 'http', q: q || undefined })}
-        onLine={(log) => set({ target: undefined, q: undefined, log }, true)}
+        open={search.request}
+        onOpen={(key) => set({ target: 'http', q: search.q ?? (requests || undefined), request: key ?? undefined }, key !== null && !search.request)}
+        onLine={(log) => set({ target: undefined, q: undefined, request: undefined, log }, true)}
       />
     )
   }

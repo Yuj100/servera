@@ -13,6 +13,7 @@ x-servera:
   category: Design
   website: https://penpot.app
   license: MPL-2.0
+  signIn: { userVariable: PENPOT_ADMIN_EMAIL, passwordVariable: PENPOT_ADMIN_PASSWORD }
   icon: { color: "var(--fg)" }
 
 # The flags the frontend, backend and exporter share. Registration is off: only the profile made
@@ -36,6 +37,9 @@ services:
       PENPOT_PUBLIC_URI: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
       PENPOT_BACKEND_URI: http://backend:6060
       PENPOT_EXPORTER_URI: http://exporter:6061
+      # nginx does not read these: its Overview shows who to sign in as.
+      PENPOT_ADMIN_EMAIL: ${PENPOT_ADMIN_EMAIL:-admin@example.com}
+      PENPOT_ADMIN_PASSWORD: ${PENPOT_ADMIN_PASSWORD}
     # The image's entrypoint writes nginx's configuration and then runs this. Penpot's nginx looks
     # the backend and the exporter up once, when it starts: it would not start before them, and
     # would keep a redeployed backend's old address. Passing each request on by a URL that holds

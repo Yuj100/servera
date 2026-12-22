@@ -1,9 +1,10 @@
 # First sign-in to each template
 
 Most templates make their first admin when they start, with a generated password in the app's
-**Variables**, so no setup page is ever open to strangers. Where the first person to sign up becomes
-the admin instead, sign up right after deploying. How templates start is in
-[Starting a project](new-project.md#templates).
+**Variables**, so no setup page is ever open to strangers. As
+long as they are there, the service's Overview has a row **First sign-in** with the user, the page and
+the password to copy. Where the first person to sign up becomes the admin instead, sign up right after
+deploying. How templates start is in [Starting a project](new-project.md#templates).
 
 | Template | First sign-in |
 | --- | --- |

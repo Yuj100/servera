@@ -8,6 +8,7 @@ x-servera:
   category: Productivity
   website: https://snipeitapp.com
   license: AGPL-3.0
+  signIn: { userVariable: SNIPEIT_ADMIN_USER, passwordVariable: SNIPEIT_ADMIN_PASSWORD }
   icon: { color: "#853693" }
 
 services:

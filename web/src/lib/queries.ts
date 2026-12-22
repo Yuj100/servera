@@ -82,6 +82,8 @@ export const keys = {
   deployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments'] as const,
   /** As many as the server gives, for whoever looks further back. */
   olderDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'older'] as const,
+  /** All of them, page by page. */
+  pastDeployments: (id: UUID, envId: UUID) => ['service', id, envId, 'deployments', 'past'] as const,
   domains: (id: UUID, envId: UUID) => ['service', id, envId, 'domains'] as const,
   tcpProxies: (id: UUID, envId: UUID) => ['service', id, envId, 'tcp-proxies'] as const,
   volumeUsage: (projectId: UUID, envId: UUID, serviceId: UUID, since: string) => ['volume-usage', projectId, envId, serviceId, since] as const,

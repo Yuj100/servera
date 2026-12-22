@@ -60,9 +60,15 @@ function Path({ r, refs, selfId, className }: { r: Reference; refs: References |
   const gone = refs && missing(refs, selfId, r)
   return (
     <>
-      <span className="whitespace-nowrap">
-        <Mark r={r} refs={refs} selfId={selfId} className="mr-1.5 inline-flex -translate-y-px align-middle" />
-        {r.scope && <span className={gone === 'service' ? 'text-warning' : 'text-fg-muted'}>{r.scope}.</span>}
+      {/* The mark stays with the name, and a name that is longer than the line gives way for the variable's. */}
+      <span className="inline-flex max-w-full items-center align-bottom">
+        <Mark r={r} refs={refs} selfId={selfId} className="mr-1.5 inline-flex shrink-0" />
+        {r.scope && (
+          <>
+            <span className={cn('truncate', gone === 'service' ? 'text-warning' : 'text-fg-muted')}>{r.scope}</span>
+            <span className={gone === 'service' ? 'text-warning' : 'text-fg-muted'}>.</span>
+          </>
+        )}
       </span>
       {r.scope && <wbr />}
       <span className={cn(gone ? 'text-warning' : 'text-fg', className)}>

@@ -42,22 +42,24 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const inside = !!node || coming
   const volume = node?.volumes.find((v) => v.id === search.volume)
   const open = volume?.name ?? node?.service.name
-  // Variables hold secrets: whoever only looks is not shown them.
   const deploys = useCanDeploy(projectId)
-  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code').filter((p) => p.id !== 'variables' || deploys) : []
-  const current = node ? openPlace(places, search.tab) : undefined
+  const places = volume ? volumePlaces(node!.service.kind === 'database') : node ? servicePlaces(node.service, node.config.source.type === 'code', deploys) : []
+  // An address may ask for one that is not offered: the page says why, and no other one is marked.
+  const all = node && !volume ? servicePlaces(node.service, node.config.source.type === 'code') : places
+  const current = node ? openPlace(all, search.tab) : undefined
 
   // The first place of a thing is the thing itself; a pane of its settings has a name of its own.
   const where = () => {
     if (!node) return place === 'map' ? undefined : place === 'settings' ? PROJECT_PANE_NAMES[projectPane(shown.pathname.split('/')[4])] : PLACES[place]
     if (search.terminal) return 'Terminal'
+    if (search.deployment) return 'Deployment'
     if (current === 'settings' && !volume && node.service.kind !== 'bucket') {
       const { pane } = settingPlace(node.service.kind, search.section, search.target)
       return settingPanes(node.service.kind).find((p) => p.id === pane)?.label
     }
-    return current === places[0].id ? undefined : places.find((p) => p.id === current)?.label
+    return current === places[0].id ? undefined : all.find((p) => p.id === current)?.label
   }
-  usePageTitle(...(name ? [where(), open ?? (place === 'settings' ? PLACES.settings : undefined), name] : []))
+  usePageTitle(...(name ? [where(), open ?? (place === 'settings' ? PLACES.settings : undefined), name] : project.isError ? ['Project'] : []))
 
   // Escape steps back, wherever in the project: from a service to its map, from there to all projects.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -129,7 +131,8 @@ export function ProjectBar({ projectId }: { projectId: string }) {
         )
       }
       places={
-        coming ? undefined : node ? (
+        // The one place there is needs no word.
+        coming || (node && places.length < 2) ? undefined : node ? (
           places.map((p) => (
             <Link
               key={p.id}

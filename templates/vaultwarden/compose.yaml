@@ -6,6 +6,7 @@ x-servera:
   category: Security
   website: https://github.com/dani-garcia/vaultwarden
   license: AGPL-3.0
+  signIn: { passwordVariable: ADMIN_TOKEN, path: /admin }
   icon: { color: "var(--fg)" }
 
 services:

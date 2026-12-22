@@ -113,7 +113,7 @@ function Addresses() {
       </MenuItem>
       {!names.some((d) => d.kind === 'generated') && (
         <MenuItem icon={<Sparkles />} onSelect={() => generate.mutate()}>
-          Generated Domain
+          Generate Domain
         </MenuItem>
       )}
       <MenuItem icon={<EthernetPort />} onSelect={() => setAdding('tcp')}>
@@ -233,7 +233,8 @@ function DomainForm({ has, onAdded, onDone }: { has: string[]; onAdded: (d: Doma
   return (
     <DialogForm
       submit="Add"
-      disabled={!hostname || !!wrong || !!checkPort(port)}
+      disabled={!hostname}
+      wrong={!!wrong || !!checkPort(port)}
       onDone={onDone}
       onSubmit={async () => onAdded(await add())}
     >
@@ -247,7 +248,7 @@ function PortForm({ onAdded, onDone }: { onAdded: (p: TCPProxy) => void; onDone:
   const { ctx } = useSettings()
   const [port, setPort] = useState('')
   return (
-    <DialogForm submit="Add" disabled={!port || !!checkPort(port)} onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
+    <DialogForm submit="Add" disabled={!port} wrong={!!checkPort(port)} onDone={onDone} onSubmit={async () => onAdded(await api.createTCPProxy(ctx.node.service.id, ctx.environment.id, Number(port)))}>
       <NumberField label="Port of the service" value={port} onChange={setPort} check={checkPort} placeholder="5432" />
     </DialogForm>
   )

@@ -23,6 +23,7 @@ const SAYS: Record<string, Says> = {
   'deployment.cancel': 'cancelled a deployment of {t}',
   'changes.deploy': (d) => `deployed the changes of ${pluralize(number(d.services), 'service')} in {t}`,
   'cron.run': 'started a run of {t}',
+  'cron.stop': 'stopped a run of {t}',
 
   'service.create': 'created {service}',
   'service.update': (d) => `renamed a service to ${text(d.name) || '{t}'}`,
@@ -193,6 +194,7 @@ const SAYS: Record<string, Says> = {
   'control_plane.backup': 'backed up Servera itself',
   'system.upgrade': (d) => `updated Servera to ${text(d.to)}`,
   'system.upgrade_nodes': (d) => `updated the servers to ${text(d.to)}`,
+  'system.auto_upgrade': (d) => (d.on ? 'let Servera update itself' : 'stopped Servera from updating itself'),
   'system.image_gc': 'cleaned up unused images',
   'system.volume_gc': 'cleaned up unused volumes',
   'installation.domains.stage': (d) => `prepared a move to ${text(d.panel)}`,

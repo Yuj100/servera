@@ -9,6 +9,7 @@ x-servera:
   category: AI
   website: https://www.litellm.ai
   license: MIT
+  signIn: { userVariable: UI_USERNAME, passwordVariable: UI_PASSWORD, path: /ui }
   icon: { color: "#6da7da" }
 
 services:

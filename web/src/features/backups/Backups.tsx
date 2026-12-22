@@ -85,8 +85,9 @@ export function Backups({ subject }: { subject: Subject }) {
         Backup Settings
       </Button>
     ),
+    // Nothing has to be done here, so nothing stands out.
     restore: (
-      <Button variant="primary" disabled={!!doing || !!away} onClick={restore}>
+      <Button disabled={!!doing || !!away} onClick={restore}>
         Restore…
       </Button>
     ),

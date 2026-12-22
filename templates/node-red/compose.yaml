@@ -8,6 +8,7 @@ x-servera:
   category: Automation
   website: https://nodered.org
   license: Apache-2.0
+  signIn: { userVariable: NODE_RED_ADMIN_USER, passwordVariable: NODE_RED_ADMIN_PASSWORD }
   icon: { color: "#8f0000" }
 
 services:

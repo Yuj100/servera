@@ -44,7 +44,7 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
       <PopoverTrigger
         aria-label={pending ? 'Checking how things are' : `${word.label}. Show the list`}
         className={cn(
-          'flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:gap-2 sm:px-3',
+          'touch flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-body font-medium transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2 sm:h-8 sm:gap-2 sm:px-3',
           trouble ? 'text-fg' : 'text-fg-muted hover:text-fg data-[state=open]:text-fg',
           className,
         )}
@@ -52,14 +52,14 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
         <StatusDot info={{ ...word, busy: pending }} className="transition-colors" />
         {pending ? (
           // The room its word will take, so that nothing beside it moves.
-          <span aria-hidden className="invisible hidden whitespace-nowrap sm:inline">
+          <span aria-hidden className={cn('invisible whitespace-nowrap', roomy)}>
             All fine
           </span>
         ) : (
-          <span key={word.label} className={cn('whitespace-nowrap tabular-nums animate-label-in', !trouble && 'hidden sm:inline')}>
-            {/* On a phone the dot says that all is well; a number says how many need someone. */}
-            {trouble && <span className="sm:hidden">{needs.data?.count}</span>}
-            <span className="hidden sm:inline">{word.label}</span>
+          <span key={word.label} className={cn('whitespace-nowrap tabular-nums animate-label-in', !trouble && roomy)}>
+            {/* Without room the dot says that all is well; a number says how many need someone. */}
+            {trouble && <span className="sm:hidden md:max-lg:inline">{needs.data?.count}</span>}
+            <span className={roomy}>{word.label}</span>
           </span>
         )}
       </PopoverTrigger>
@@ -82,6 +82,9 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
     </PopoverRoot>
   )
 }
+
+/** On a phone there is no room for the word, nor between the places and the edge of a tablet held upright: the name of what is open is the last to give way. */
+const roomy = 'hidden sm:inline md:max-lg:hidden'
 
 function List({ list, projectId, onLeave }: { list: NeedsList; projectId?: string; onLeave: () => void }) {
   const qc = useQueryClient()

@@ -68,9 +68,9 @@ export function List({
         const word = triggerWord(b)
         const running = isRunning(b)
         const failed = b.status === 'failed'
-        // Its reason is told once: at the top of the page, or by the row above that failed for the same.
-        const above = own[i - 1]
-        const [note, tone] = noteOf(b, copied, (leading && b === newest) || (above?.status === 'failed' && reasonOf(above.statusDetail) === reasonOf(b.statusDetail)))
+        // Its reason is told once: at the top of the page, or by a row above that failed for the same.
+        const told = (leading && b === newest) || own.slice(0, i).some((a) => a.status === 'failed' && reasonOf(a.statusDetail) === reasonOf(b.statusDetail))
+        const [note, tone] = noteOf(b, copied, told)
         return (
           <Row
             key={b.id}

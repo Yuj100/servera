@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { useNodes } from '@/lib/queries'
 import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress } from '@/lib/status'
+import { useCovered } from '@/lib/useCovered'
 import { useCanDeploy } from '@/lib/workspace'
 import { changesPill } from '../project/changesPill'
 import { useServiceActions } from './serviceActions'
@@ -37,6 +38,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
   // Why the last one ended: it stays while the next one is on its way.
   const [end, setEnd] = useState<{ why: End; blank: boolean } | null>(null)
   const screen = useRef<HTMLDivElement>(null)
+  const covered = useCovered()
   if (running && !session.of) setSession({ ...session, of: running.id })
 
   const start = (to: Partial<Pick<typeof session, 'mode' | 'replica'>> = {}) => {
@@ -91,7 +93,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
         <Off ctx={ctx} />
       ) : (
         <div ref={screen} className="relative h-full" data-escape={state === 'live' || undefined}>
-          <div className={cn('h-full pl-4 max-md:pb-(--foot) sm:pl-15', end ? 'pb-(--foot)' : 'md:pb-3')}>
+          <div className={cn('h-full pl-5 sm:pl-15', end ? 'pb-(--foot)' : 'max-md:pb-(--foot) md:pb-3 pointer-coarse:max-md:has-[textarea:focus]:pb-[max(4px,env(safe-area-inset-bottom))]')} style={{ paddingBottom: covered || undefined }}>
             <Loaded>
               <Suspense>
                 <TerminalView
@@ -110,6 +112,7 @@ export function TerminalTab({ ctx, atOnce, onClose }: { ctx: ServiceContext; atO
                     setEnd({ why, blank })
                   }}
                   onAgain={again}
+                  onLeave={onClose}
                 />
               </Suspense>
             </Loaded>

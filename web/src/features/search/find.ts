@@ -173,8 +173,7 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   return [
     ...placesOf(
       s.kind.kind,
-      // Variables hold secrets: whoever only looks does not see them.
-      servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code').filter((p) => p.id !== 'variables' || !s.look),
+      servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code', !s.look),
       of,
       (tab) => projectAddress(projectId, { env, service, tab }),
     ),
@@ -205,7 +204,7 @@ function volumeParts(w: World): Line[] {
   const of = { id: `volume:${volume.id}`, where: volume.name, of: [volume.name], near: HERE }
   const href = (tab?: ServiceTab) => projectAddress(w.projectId!, { env: w.env, volume: volume.id, tab })
   const set = (tab: ServiceTab) => (e: Entry) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href(tab) })
-  return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
+  return [...placesOf('volume', volumePlaces(ofDatabase), of, href), ...(ofDatabase ? [] : [...VOLUME.map(set('settings')), ...VOLUME_BACKUPS.map(set('backups'))])]
 }
 
 function projectParts(p: Host, far: boolean, w: World): Line[] {
@@ -308,6 +307,7 @@ const DOING_WORDS: Record<ServiceAction['id'], string> = {
   redeploy: 'deploy restart again rebuild',
   run: 'cron job trigger execute',
   wake: 'start sleeping',
+  cancel: 'stop abort build',
   terminal: 'shell ssh console bash exec command line',
   stop: 'pause shut down turn off',
   delete: 'remove destroy',

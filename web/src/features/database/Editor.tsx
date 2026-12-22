@@ -102,7 +102,7 @@ export default function Editor({
           languageOf(language),
           base,
           hint ? placeholder(hint) : [],
-          EditorView.contentAttributes.of({ 'aria-label': label }),
+          EditorView.contentAttributes.of({ 'aria-label': label, 'aria-description': 'Escape, then Tab, leaves the editor' }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) latest.current.onChange(u.state.doc.toString())
             if (u.selectionSet || u.docChanged) {

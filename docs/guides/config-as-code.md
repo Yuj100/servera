@@ -106,7 +106,7 @@ that come from the file are not shown as unsaved changes of the service: they be
 
 ### Cron services
 
-A service with a cron schedule (`deploy.cronSchedule`, Settings → Deploy, or **+ → Cron Job**, which
+A service with a cron schedule (`deploy.cronSchedule`, Settings → Running, or **+ → Cron Job**, which
 sets up a repository, an image or a new function with its schedule) behaves as on Railway:
 
 - no container runs between runs; each run starts a fresh one and ends when the command exits (at

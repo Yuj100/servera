@@ -29,7 +29,8 @@ function LimitForm({ d, onDone }: { d: Domain; onDone: () => void }) {
   const set = useDomainChange((limit: { requests: number; windowSeconds: number }) => api.setDomainRateLimit(d.id, limit), { silent: true })
   return (
     <DialogForm
-      disabled={!requests || !!check(requests)}
+      disabled={!requests}
+      wrong={!!check(requests)}
       onDone={onDone}
       onSubmit={() => set.mutateAsync({ requests: Number(requests), windowSeconds: per })}
       removal={d.rateLimit ? { label: 'Remove Limit', run: () => set.mutateAsync({ requests: 0, windowSeconds: 0 }) } : undefined}

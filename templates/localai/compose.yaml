@@ -11,6 +11,7 @@ x-servera:
   category: AI
   website: https://localai.io
   license: MIT
+  signIn: { passwordVariable: LOCALAI_API_KEY }
   icon: { color: "var(--fg)" }
 
 services:

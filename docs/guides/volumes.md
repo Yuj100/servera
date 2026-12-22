@@ -2,19 +2,19 @@
 
 A volume is storage that survives deploys and restarts: a database's data, or what an app writes to
 a directory such as `/data`. A database gets one when it is created; an app gets one from Settings →
-Storage → Add Volume, with the path to mount it at.
+Scale → **Volume**, with the path to mount it at.
 
 ## The volume's page
 
-The strip under a service's card on the map, and the row in its Settings → Storage, open the volume's
+The strip under a service's card on the map, and the row in its Settings → Scale, open the volume's
 page:
 
 - **Usage**: how much it holds, and how that grew over the last hour, 6 hours, day or week. Below, the
   disk it stands on: this volume, everything else on it, and what is free.
 - **Backups** (an app's volume): when it was backed up last, its backups, **Restore…**, and how it is
   backed up (below). A database's volume is backed up as the database, in the database's own Backups.
-- **Settings**: where it is mounted and in which service, the server that keeps it with **Move…** to
-  another one, and **Delete Volume…**.
+- **Settings** (an app's volume): where it is mounted and in which service, the server that keeps it with **Move…** to
+  another one, and **Delete Volume…**. A database moves with its volume, from its own Settings.
 
 ## Backups
 

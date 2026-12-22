@@ -171,6 +171,58 @@ func TestRetiredTemplates(t *testing.T) {
 	}
 }
 
+// The Overview of a template's app shows who to sign in as the first time, so what the template says
+// of it is on that app, and a template that makes an account says so.
+func TestTemplatesSaySignIn(t *testing.T) {
+	account := regexp.MustCompile(`(ADMIN|ROOT|SUPERUSER|INITIALLOGIN)\w*PASS`)
+	list, _ := loadedStacks()
+	for _, st := range list {
+		plan, err := planStack(context.Background(), st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.SignIn == nil {
+			for _, sv := range plan.Services {
+				for k := range sv.Variables {
+					if !sv.Managed && account.MatchString(k) {
+						t.Errorf("%s/%s: %s looks like an account's password; name it under signIn", st.Key, sv.Name, k)
+					}
+				}
+			}
+			continue
+		}
+		app := plan.Services[slices.IndexFunc(plan.Services, func(s compose.Service) bool { return s.Name == st.Services[0].Ref })]
+		if app.Variables[st.SignIn.PasswordVariable] == "" {
+			t.Errorf("%s: the app people open (%s) has no variable %q for its password", st.Key, app.Name, st.SignIn.PasswordVariable)
+		}
+		if v := st.SignIn.UserVariable; v != "" && app.Variables[v] == "" {
+			t.Errorf("%s: the app people open (%s) has no variable %q for its user", st.Key, app.Name, v)
+		}
+		if p := st.SignIn.Path; p != "" && !strings.HasPrefix(p, "/") {
+			t.Errorf("%s: the path %q starts with a slash", st.Key, p)
+		}
+	}
+}
+
+func TestFirstSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		name, icon string
+		vars       map[string]string
+		want       bool
+	}{
+		{"has its password", "umami", map[string]string{"UMAMI_ADMIN_PASSWORD": "x"}, true},
+		{"its password was taken away", "umami", map[string]string{}, false},
+		{"another service of the template", "chatwoot", map[string]string{"RAILS_ENV": "production"}, false},
+		{"its user was taken away", "chatwoot", map[string]string{"CHATWOOT_ADMIN_PASSWORD": "x"}, false},
+		{"a template without an account", "n8n", map[string]string{"UMAMI_ADMIN_PASSWORD": "x"}, false},
+		{"not from a template", "", map[string]string{"ADMIN_PASSWORD": "x"}, false},
+	} {
+		if got := firstSignIn(tc.icon, tc.vars); (got != nil) != tc.want {
+			t.Errorf("%s: %+v", tc.name, got)
+		}
+	}
+}
+
 // What the first templates created before ADR 0040 they still create: the same databases, the
 // same apps, and the connections and own URL references that were Servera references before.
 func TestTemplatesKeepTheirWiring(t *testing.T) {

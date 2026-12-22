@@ -1,11 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { Page } from '@/components/Page'
 import { openPlace, volumePlaces, type ServiceTab } from '@/lib/places'
 import type { CanvasService, Environment, Volume } from '@/lib/types'
-import { Backups } from '../backups/Backups'
 import { Head } from '../backups/Head'
 import { useRuns } from '../backups/useProtection'
 import { VolumeSettings } from './VolumeSettings'
 import { VolumeUsage } from './VolumeUsage'
+
+const Backups = lazy(() => import('../backups/Backups').then((m) => ({ default: m.Backups })))
 
 /** A volume, up close, opened from the strip under its service's card. */
 export function VolumePage({ projectId, environment, node, volume, tab, onClose, onOpenService }: { projectId: string; environment: Environment; node: CanvasService; volume: Volume; tab: ServiceTab | undefined; onClose: () => void; onOpenService: () => void }) {
@@ -23,7 +25,11 @@ export function VolumePage({ projectId, environment, node, volume, tab, onClose,
         </Page>
       )
     }
-    return <Backups subject={{ projectId, envId: environment.id, service, config, name: volume.name, isVolume: true, ...runs, markPending: () => {} }} />
+    return (
+      <Suspense>
+        <Backups subject={{ projectId, envId: environment.id, service, config, name: volume.name, isVolume: true, ...runs, markPending: () => {} }} />
+      </Suspense>
+    )
   }
   return <Page>{place === 'settings' ? <VolumeSettings {...at} onDeleted={onClose} onOpenService={onOpenService} /> : <VolumeUsage {...at} />}</Page>
 }

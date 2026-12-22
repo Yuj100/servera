@@ -119,7 +119,7 @@ func templatesSearchCmd() *cobra.Command {
 			rows = append(rows, []string{fmt.Sprint(t["key"]), fmt.Sprint(t["name"]), words.Cut(fmt.Sprint(t["description"]), 60)})
 		}
 		if len(out) == 0 {
-			fmt.Printf("No template matches %q\n", args[0])
+			fmt.Printf("No template matches %q\n", query)
 			return nil
 		}
 		table(rows)

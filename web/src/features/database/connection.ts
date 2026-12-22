@@ -66,10 +66,9 @@ export function waysTo(service: Service, { resolved: v }: ServiceVariables): Way
   if (!own.url && password) own.url = `${kind.scheme}://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${own.host}:${own.port}${database ? `/${database}` : ''}`
   const ways = [own]
   const pooled = v[`${kind.prefix}_POOL_URL`]
-  if (pooled) {
-    const at = new URL(pooled)
-    ways.push(way('pooled', `${kind.prefix}_POOL_URL`, at.hostname, at.port))
-  }
+  // Not read as a URL: the password stands in it as it is, with whatever it holds.
+  const at = /@([^@:/]+):(\d+)(?:\/[^@]*)?$/.exec(pooled ?? '')
+  if (at) ways.push(way('pooled', `${kind.prefix}_POOL_URL`, at[1], at[2]))
   if (v.SERVERA_TCP_PROXY_DOMAIN && v.SERVERA_TCP_PROXY_PORT) ways.push(way('public', `${kind.prefix}_PUBLIC_URL`, v.SERVERA_TCP_PROXY_DOMAIN, v.SERVERA_TCP_PROXY_PORT))
   return ways
 }

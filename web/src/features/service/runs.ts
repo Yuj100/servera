@@ -12,6 +12,8 @@ export function runWords(r: CronRun): { title: string; note?: string } {
       return { title: 'Running' }
     case 'skipped':
       return { title: 'Skipped', note: 'The one before it was still running' }
+    case 'stopped':
+      return { title: `Stopped after ${took()}` }
     case 'failed':
       // Without an exit code it never ran to an end, and what the server knows says more than a time.
       if (r.exitCode == null) return { title: 'Failed', note: r.detail ? capital(r.detail) : undefined }

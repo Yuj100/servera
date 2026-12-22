@@ -36,6 +36,8 @@ How to write an entry:
   row says since when, and leads to where it is fixed; it leaves by itself. `servera status` shows it, in
   any folder, and `servera open 2` opens the second one. Agents get it from `get-status`.
   ([guide](docs/guides/needs.md))
+- **Stop a cron run that hangs.** Open the run on the service's Overview and press **Stop**, or use
+  `servera cron stop`. The schedule goes on. ([guide](docs/guides/cron-jobs.md))
 - **Your visitors see a page, not an empty window.** When an app does not answer, its server is offline
   or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
   opens the app by itself as soon as it answers.
@@ -51,6 +53,12 @@ How to write an entry:
   ([guide](docs/guides/alerts.md))
 - **Another image for a database**, such as your own build with other extensions: in the menu of its
   image, under Settings → Database. ([guide](docs/guides/databases.md#custom-images))
+
+- **Who to sign in as** after a template was deployed: the service's Overview has the first user, the page
+  and the password to copy, while its variables hold them.
+- **The terminal on a phone** has a row with Escape, Tab, Control and the arrows, so what runs can be
+  stopped and vi can be left. A screen reader can read its lines, Control, Shift and Escape together
+  leave it, and a service that sleeps stays awake while it is open.
 
 ### Changed
 
@@ -70,6 +78,9 @@ How to write an entry:
   broken. It says "Online · last deploy failed". A crashed pull-request preview no longer makes its
   project look broken either.
 - A service you stop after a failed deploy says Stopped, not Down, and Start brings back what ran.
+- **A deployment is called by what it changed** where its code is the one that ran before: "Port 9999",
+  "GREETING added". A failure is red only until something newer is live, and one that is queued says what
+  it waits for. ([guide](docs/guides/deployments.md))
 - **What waits for a deploy is one pill**, the same on the map and in a service: "2 changes", Review,
   Deploy. Review shows what runs now beside what will, and puts back a single change.
   ([guide](docs/guides/changes.md))
@@ -115,7 +126,7 @@ How to write an entry:
   words, and an empty list says how to fill it. `servera server list` is the name of `node list`, and
   `servera put-back` that of `restore`; the old names still work, and `--json` is unchanged.
 - **Reasons in words.** The list, the messages and the command line said what Docker or `pg_dump` had
-  answered. They say "The database was not running on its server" now; the raw line is in the log.
+  answered. They say "It was not running on its server" now; the raw line is in the log.
 - An installation's own update waits for a build, a backup or a move that it would break off.
 - The dashboard and its data are sent compressed: a first visit loads a third of what it did.
 - Crawlers and monitors are told when to come back to an app that is away (`Retry-After`).
@@ -178,6 +189,15 @@ How to write an entry:
 - A move is refused before anything stops when the target has no room for the data.
 - **Two environments of a project with one name.** The CLI and agents only ever found the first. A name
   that is taken is refused now, for a new environment and for a renamed one.
+- **A deployment that waited six minutes for a wrong port** and then said only that it was not ready. It now
+  says what its health check meets while it waits, and why it failed. A tag that does not exist and
+  Docker Hub's pull limit have a sentence of their own.
+- **A failure that was put back** went on needing you. It is over once its change is gone.
+- **The database of an app that was deleted**: its app was offered another app's database. It now has **Put
+  Back** where the variable misses it.
+- **Figures nobody knew read 0** on a service's Overview. They are a dash, and the charts leave a gap
+  where nothing was measured.
+- **Older deployments could not be reached** beyond the first hundred.
 - The page of an offline server no longer lists what already runs on another.
 - **An environment whose database cannot be backed up can be deleted**, as a project and a service can: the
   dialog says why and asks once more. The other databases are still backed up.

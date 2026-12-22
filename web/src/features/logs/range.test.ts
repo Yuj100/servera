@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atMinute, axisTimes, backMs, covers, isBack, offered, readClock, readSpan, roundName, roundTimes, spanName } from './range'
+import { atMinute, axisTimes, backMs, covers, isBack, offered, readClock, readSpan, roundName, roundTimes, spanName, stepOf } from './range'
 
 const at = (d: number, h: number, m = 0, s = 0) => new Date(2026, 11, d, h, m, s)
 const iso = (d: number, h: number, m = 0, s = 0) => at(d, h, m, s).toISOString()
@@ -94,5 +94,15 @@ describe('round times', () => {
     expect(on(at(22, 14, 2), at(22, 14, 2, 59), 336)).toEqual(['14:02:15 85', '14:02:30 171', '14:02:45 256'])
     expect(on(at(22, 7), at(22, 7), 360)).toEqual([])
     expect(on(at(22, 7), at(22, 8), 0)).toEqual([])
+  })
+})
+
+describe('the keys of a calendar', () => {
+  it('go a day, a week or a month, and to the ends of a week that begins on Monday', () => {
+    expect(stepOf('ArrowDown', 3)).toEqual({ days: 7 })
+    expect(stepOf('Home', 6)).toEqual({ days: -6 })
+    expect(stepOf('End', 6)).toEqual({ days: 0 })
+    expect(stepOf('PageUp', 0)).toEqual({ months: -1 })
+    expect(stepOf('Enter', 0)).toBeUndefined()
   })
 })

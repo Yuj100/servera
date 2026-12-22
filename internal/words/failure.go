@@ -75,7 +75,7 @@ func ended(title string) func([]string) Failure {
 const (
 	printed = `(?:; it last printed: ((?s:.+)))?`
 	notUp   = `^(?:deployment failed: )?not healthy before timeout: `
-	notRun  = "The database was not running on its server"
+	notRun  = "It was not running on its server"
 )
 
 // failures are the sentences that the control plane, the agent and the tools under them end with, and
@@ -141,6 +141,9 @@ var failures = []failureRule{
 	said(notUp+`health check (\S+) returned (\d+)`+printed, func(m []string) Failure {
 		return Failure{Title: "It never passed its health check", Detail: m[1] + " answered " + m[2] + ".", Line: m[3]}
 	}),
+	said(notUp+`health check \S+ [^;]*:(\d+): connect: connection refused`+printed, func(m []string) Failure {
+		return Failure{Title: "Nothing answers on port " + m[1], Line: m[2]}
+	}),
 	said(notUp+`health check (\S+?):? ((?s:.*?))`+printed+`$`, func(m []string) Failure {
 		f := Failure{Title: "Nothing answered at " + m[1], Detail: why(m[2]), Line: m[3]}
 		if low := strings.ToLower(m[2]); strings.Contains(low, "refused") {
@@ -166,7 +169,7 @@ var failures = []failureRule{
 
 	// Backups and test restores.
 	said(`(?i)no such container|container \S+ is (?:not running|restarting)`, always(notRun, "")),
-	said(`(?i)container \S+ is paused`, always("The database was paused on its server", "")),
+	said(`(?i)container \S+ is paused`, always("It was paused on its server", "")),
 	said(`(?i)^dump exited with code \d+: .*(?:when trying to connect|connection to server at \S+ port \d+ failed: (?:connection refused|could not connect))`, always("The database did not take the connection", "")),
 	said(`^(?:dump|restore) exited with code 137\b`, always("It ran out of memory", "")),
 	said(`^dump exited with code \d+: ((?s:.*\S))`, func(m []string) Failure { return Failure{Title: "The database could not be read", Line: m[1]} }),
@@ -214,14 +217,16 @@ func repoName(url string) string {
 // usual are answers that come from many places. They are looked for where no rule knows the whole of it.
 var usual = []failureRule{
 	said(`(?i)out of memory|(?:code|status) 137\b`, always("It ran out of memory", "")),
-	said(`(?i)no space left|disk (?:is )?full`, always("The disk of its server is full", "")),
-	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|no (?:node|server) (?:is )?online|agent disconnected`, always("Its server does not answer", "")),
+	said(`(?i)no space left|disk (?:is )?full`, always("The disk is full", "")),
+	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|agent disconnected`, always("Its server does not answer", "")),
+	said(`(?i)no (?:other )?(?:schedulable |online )?(?:node|server) (?:is )?online`, always("No server is online for it", "")),
+	said(`(?i)become healthy`, always("Its health check did not pass", "")),
 	said(`(?i)no such (?:container|service)|is not running`, always("It was not running", "")),
 	said(`(?i)i/o timeout|deadline exceeded|timed out`, always("It took too long", "")),
 	said(`(?i)password authentication failed|access denied for user`, always("Its password was not accepted", "")),
-	said(`(?i)backup.*damaged|checksum`, always("The backup's file is damaged", "")),
-	said(`(?i)no such file|not on this server`, always("The backup's file is not there", "")),
-	said(`(?i)^(?:the )?container (?:exited|stopped)`, always("It stopped by itself", "")),
+	said(`(?i)backup.*(?:damaged|checksum)|its checksum does not match`, always("The backup's file is damaged", "")),
+	said(`(?i)backup.*(?:no such file|not on this server)`, always("The backup's file is not there", "")),
+	said(`(?i)^(?:(?:the )?container )?(?:exited|stopped)\b`, always("It stopped by itself", "")),
 }
 
 func find(rules []failureRule, raw string) (Failure, bool) {

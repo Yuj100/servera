@@ -59,7 +59,7 @@ export function Bar({
             <Link
               to="/"
               aria-label="All projects"
-              className={cn('flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', (!!back || !!nearest) && (roomy === 'lg' ? 'max-lg:hidden' : 'max-md:hidden'))}
+              className={cn('touch flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2', (!!back || !!nearest) && (roomy === 'lg' ? 'max-lg:hidden' : 'max-md:hidden'))}
             >
               <Logo withText={false} />
             </Link>
@@ -85,7 +85,7 @@ export function Bar({
       {/* On a phone the places stand where the thumb is. */}
       {places && (
         <div className="at-foot pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-2 md:hidden">
-          <div className="pointer-events-auto max-w-full rounded-full bg-material p-1 shadow-float backdrop-blur-xl backdrop-saturate-150">
+          <div className="pointer-events-auto max-w-full rounded-full bg-material px-1 py-0.5 shadow-float backdrop-blur-xl backdrop-saturate-150">
             <Places label={label} className="overflow-x-auto rounded-full px-px fade-more [scrollbar-width:none]">
               {places}
             </Places>
@@ -116,7 +116,7 @@ function Places({ children, label, className }: { children: ReactNode; label: st
   }, [row])
   return (
     <nav ref={row} aria-label={label} className={cn('relative isolate flex items-center', className)}>
-      <span data-marker aria-hidden className="absolute inset-y-0.5 left-0 -z-10 rounded-full bg-surface-2 duration-panel ease-out-soft max-md:bg-surface-3" />
+      <span data-marker aria-hidden className="absolute inset-y-0.5 left-0 -z-10 rounded-full bg-surface-2 duration-panel ease-out-soft max-md:inset-y-1 max-md:bg-surface-3" />
       {children}
     </nav>
   )

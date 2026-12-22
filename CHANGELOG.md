@@ -161,6 +161,9 @@ you, and a way back for a week from every delete.
 
 ### Fixed
 
+- **A service that stayed down after a move broke off.** When its server was away for more than five minutes,
+  nothing started it again, and the move said that it ran. It starts now as soon as that server is back. The
+  same goes for what was stopped for a deployment that failed.
 - **A server that was cut off for a moment no longer holds up the others.** A job sent to it at that moment
   reached nobody and was waited for: up to ten minutes for the archive that recovery to a moment needs, for
   every database, and a build stood still. It is now sent again as soon as the server is back.

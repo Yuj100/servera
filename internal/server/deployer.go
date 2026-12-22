@@ -103,7 +103,10 @@ func (d *deployer) kick() {
 
 // waitingFor begins a status detail that names what a deployment waits for; the dashboard and the apps
 // read the names after it.
-const waitingFor = "Waiting for "
+const (
+	waitingFor       = "Waiting for "
+	waitingForServer = waitingFor + "a server to come online"
+)
 
 // sayWhyQueued tells what queued deployments wait for: the builds under way, when there are as many as
 // may be. One that builds nothing waits for none of them, and with room for one more nothing has to be said.
@@ -268,7 +271,7 @@ func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *build
 	logged := false
 	for {
 		node, err := d.srv.placeService(ctx, dep.ServiceID, dep.EnvironmentID)
-		if err == nil || !errors.Is(err, errNoNodeOnline) || time.Now().After(deadline) {
+		if err == nil || !errors.Is(err, errNoNodeOnline) || time.Now().After(deadline) && !bringsBack(dep) {
 			if logged {
 				_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, "")
 			}
@@ -276,7 +279,7 @@ func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *build
 		}
 		if !logged {
 			d.logf(dep.ID, "deploy", "Waiting for a server to come online (%s)", err)
-			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingFor+"a server to come online")
+			_, _ = d.srv.store.SetProgressDetail(ctx, dep.ID, StatusBuilding, waitingForServer)
 			logged = true
 			slot.release()
 		}
@@ -289,7 +292,16 @@ func (d *deployer) placeWaiting(ctx context.Context, dep Deployment, slot *build
 }
 
 // placementWait is how long a deployment waits for an offline server before it fails.
-const placementWait = 5 * time.Minute
+var placementWait = 5 * time.Minute
+
+// bringsBack says whether Servera itself starts a service it had stopped with this deployment. Nothing
+// else would start it once its server is back, so it waits for as long as that takes.
+func bringsBack(dep Deployment) bool {
+	if dep.Trigger == "rollback" {
+		return dep.Source.PutBack == "" // the old data of a rebuild, not an old version a person chose
+	}
+	return slices.Contains([]string{"restore", "move-rollback", "rebuild", "failover"}, dep.Trigger)
+}
 
 // databaseWait is how long an app's deployment waits for the databases it references to go live.
 const databaseWait = 10 * time.Minute
@@ -495,7 +507,7 @@ func (d *deployer) brokeOff(ctx context.Context, dep Deployment, stream, late st
 // process takes a deployment from the queue to live or failed. slot is its place among the builds,
 // which it gives back once its image is there.
 func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSlot) {
-	ctx, cancel := context.WithTimeout(parent, 60*time.Minute)
+	ctx, cancel := context.WithCancel(parent)
 	d.mu.Lock()
 	d.running[dep.ID] = cancel
 	d.mu.Unlock()
@@ -530,6 +542,8 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 		d.fail(dep, err)
 		return
 	}
+	ctx, late := context.WithTimeout(ctx, 60*time.Minute)
+	defer late()
 	dep.NodeID = &nodeID
 	_ = d.srv.store.SetDeploymentNode(ctx, dep.ID, nodeID)
 	d.srv.reportStatus(dep, "pending", "Building")

@@ -314,7 +314,6 @@ func TestFirstVisitFindsSecrets(t *testing.T) {
 		"the code, new": {protocol.Leak{Name: ".git", Path: "/.git/config"}, StatusFailed, "✖ Not switched: the source code can be read in /.git. Visitors"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			f := newVisitFixture(t)
 			f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
 				out, _ := same(req)
@@ -369,7 +368,6 @@ func TestFirstVisitThatCannotBeMade(t *testing.T) {
 		}, "The version before did not answer."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			f := newVisitFixture(t)
 			f.agent(t, "1", c.features, nil, c.answer)
 			was, is := f.watch(t)
@@ -416,7 +414,6 @@ func TestFirstVisitDoesNotApply(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			f := newVisitFixture(t)
 			a := f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
 				out, _ := same(req)
@@ -557,7 +554,6 @@ func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
 		"its server is gone for hours":   {protocol.StateHealthy, 0, time.Hour, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			f := newVisitFixture(t)
 			f.agent(t, "1", withPageCheck, nil, func(req protocol.CheckPagesRequest) (protocol.CheckPagesResult, error) {
 				out, _ := same(req)

@@ -7,15 +7,21 @@
 #
 #   good     good versions go live, and how much longer that takes than without the check
 #   broken   held back: a page that throws, one that never answers, a key in a script, a .env and a .git
-#            everybody can read; each with its sentence, its page, both answers and what the app printed
+#            everybody can read; each with its sentence, its page, both answers and what the app printed,
+#            without the key in it
 #   busy     the agent, and Servera itself, restart while a broken version's pages are opened; a cancel
 #   fine     not held back: a slow page, one that is gone, one that needs a sign-in, one that says "error"
 #            with a 200
+#   cold     not held back: a version that is slow or answers 500 until it has warmed up, one that needs
+#            another service of the same push; the way back from a version that hangs waits for nothing
+#   secrets  one that was always readable is told, not held; a new one is held, whatever its variable is
+#            called, when it replaces an old one, and when the version before is too slow to compare
 #   cli      servera up and redeploy: the sentence, the exit code; Deploy Anyway, which builds nothing; a
 #            page that is broken on both versions
 #   public   a key that is meant to be public
 #   old      an agent from before the feature (OLD_AGENT_IMAGE and COMPOSE set): deploys go on and say so
-#   apps     real apps, from examples/ and from templates, deployed twice: none is held back
+#   apps     real apps, from examples/ and from templates, deployed twice, and two releases of one with
+#            pages, a sign-in and a database: none is held back
 #
 # Usage: make build-cli && scripts/first-visitor-test.sh
 #        ONLY="broken busy" …                        # some of the steps
@@ -28,9 +34,10 @@ EMAIL=${SERVERA_EMAIL:-admin@example.com}
 PASSWORD=${SERVERA_PASSWORD:-correct-horse-battery}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${SERVERA_CLI:-$ROOT/bin/servera}
-ONLY=${ONLY:-good broken busy fine cli public old apps}
+ONLY=${ONLY:-good broken busy fine cold secrets cli public old apps}
 EXAMPLES=${EXAMPLES-node python static}
 TEMPLATES=${TEMPLATES-excalidraw umami}
+RELEASES=${RELEASES-ghcr.io/umami-software/umami:3.3.0 ghcr.io/umami-software/umami:3}
 ROUNDS=${ROUNDS:-5} # good deploys measured with the check, and as many without it
 IMAGE=node:22-alpine
 WORK=$(mktemp -d)
@@ -78,16 +85,23 @@ trap cleanup EXIT
 # ---- the app ------------------------------------------------------------------------------
 
 # A site whose pages are its start command's last argument, so that every version is another deployment.
-APP='const [v, pages] = [process.argv[1], JSON.parse(process.argv[2])], html = "text/html; charset=utf-8";
+# Beside the pages: cold, how long the first opening of each keeps the whole app; warming, how long it
+# answers 500 after its start; late, how long it takes to listen.
+APP='const [v, pages] = [process.argv[1], JSON.parse(process.argv[2])], html = "text/html; charset=utf-8", born = Date.now(), seen = {};
 const s = require("http").createServer((q, r) => {
   const path = q.url.split("?")[0], p = pages[path];
   r.setHeader("x-version", v);
   if (!p) { r.writeHead(404, {"content-type": html}); return r.end("<h1>Not found</h1>"); }
-  if (p.throws) { console.error("TypeError: total is undefined (" + path + ")"); r.writeHead(500, {"content-type": html}); return r.end("<h1>Error</h1>"); }
+  const error = (says) => { console.error(says); r.writeHead(500, {"content-type": html}); r.end("<h1>Error</h1>"); };
+  if (p.throws) return error((p.says || "TypeError: total is undefined") + " (" + path + ")");
+  if (Date.now() - born < pages.warming) return error("Error: still warming up");
   if (p.silent) return;
+  if (p.asks) return require("http").get(p.asks, a => { a.resume(); a.statusCode === 200 ? r.end("ok") : error("Error: the API answered " + a.statusCode); }).on("error", e => error("Error: " + e.message));
+  if (pages.cold && !seen[path]) { seen[path] = 1; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pages.cold); }
   if (p.session && !/session=/.test(q.headers.cookie || "")) { r.writeHead(302, {location: "/login"}); return r.end(); }
   setTimeout(() => { r.writeHead(200, {"content-type": p.type || html}); r.end(p.body || "<h1>" + path + "</h1>"); }, p.ms || 0);
-}).listen(8080, () => console.log("version " + v + " listens"));
+});
+setTimeout(() => s.listen(8080, () => console.log("version " + v + " listens")), pages.late || 0);
 process.on("SIGTERM", () => s.close(() => process.exit(0)));'
 
 config() { # service, the change in Python on d
@@ -154,7 +168,8 @@ visitor() { # name, site, every ms, pages…
   docker run -d --name "$NAME-visitor-$1" --network servera-system --init "$IMAGE" node -e "$VISIT" "${@:2}" >/dev/null
 }
 # Nobody was sent to a version that was held back, and nobody was sent away. WANTED: a version that was
-# held back and then deployed anyway.
+# held back and then deployed anyway. A page that asks another service (good-asks) can fail while that
+# one is switched, check or no check: a private connection that is open just then is cut.
 unharmed() {
   local c
   for c in $(visitors); do docker logs "$c" 2>/dev/null | sed "s/^/${c##*-} /"; done | python3 -c '
@@ -165,7 +180,7 @@ most = lambda rs: ", ".join("%d× %s %s %s" % (n, *k) for k, n in collections.Co
 bad = [r for r in rows if r[4].startswith("bad") and r[4] != wanted]
 if bad: sys.exit("%d answers came from a version that was held back: %s" % (len(bad), most(bad)))
 still = [r for r in rows if r[0] == "still" and (r[3] != "200" or r[2] - r[1] > 3000)]
-odd = [r for r in rows if r[0] != "still" and r[3] not in ("200", "404")]
+odd = [r for r in rows if r[0] != "still" and r[3] not in ("200", "404") and not (r[4].startswith("good-asks") and r[5] == "/cart")]
 own = [r for r in odd if not any(r[1] < s[2] + 10000 and s[1] < r[2] + 10000 for s in still)]
 if own: sys.exit("%d requests went wrong: %s" % (len(own), most(own)))
 print("visitors: %d answers so far, none from a version that was held back, " % (len(rows) - len(odd)) +
@@ -257,13 +272,19 @@ if wanted broken; then
   becomes "  its containers are gone" "" container "$DEP"
   state() { api GET "/projects/$P/canvas?environment=$ENV" | json '[(s["state"]["is"],s["state"].get("lastFailed"),s["state"].get("lastHeld")) for s in d["services"] if s["service"]["name"]=="shop"][0]'; }
   becomes "  the service is online, its last deploy was held back" "('online', True, True)" state
-  need() { api GET /needs | json '[(r["title"],r["detail"],r["action"]["label"]) for r in d["rows"] if r.get("projectId")=="'"$P"'" or "shop" in r["title"]]'; }
-  becomes "  one row in what needs someone" "[('The last deploy of shop was held back', '/checkout answers 500 on the new version. Visitors still have the version before.', 'Open')]" need
+  need() { api GET /needs | json '[(r["title"],r["detail"],r["action"]["label"]) for r in d["rows"] if r["action"].get("projectId")=="'"$P"'"]'; }
+  becomes "  one row in what needs someone" "[('The last deployment of shop was held back', '/checkout answers 500 on the new version. Visitors still have the version before.', 'See Why')]" need
   unharmed
 
   deploy "$SHOP" bad-silent 'p["/cart"]={"silent":True}'
   held "$DEP" "/cart answers nothing on the new version"
   echo "  known $(field "$DEP" '"%.1f" % (at("finishedAt")-at("createdAt"))') s after the click"
+
+  # What a program prints can hold anything: a zero byte, which Postgres takes in no text, and a key.
+  deploy "$SHOP" bad-prints 'p["/checkout"]={"throws":True,"says":"Error: \0 refused '"$KEY"'"}'
+  held "$DEP" "/checkout answers 500 on the new version"
+  expect "  what it printed, with the key's name in its place" "$(field "$DEP" '[p["lines"][0] for p in c["pages"] if p.get("broken")][0]')" 'Error:  refused ${STRIPE_SECRET_KEY} (/checkout)'
+  PRINTED=$DEP
 
   deploy "$SHOP" bad-many 'p["/"]={"throws":True}; p["/cart"]={"throws":True}; p["/checkout"]={"throws":True}'
   held "$DEP" "/ answers 500 on the new version, and 2 other pages are broken too"
@@ -272,12 +293,14 @@ if wanted broken; then
   held "$DEP" "$SENTENCE"
   KEYED=$DEP
   # The settings have this test's start command, with the key in it: they are not looked at.
-  { field "$DEP" 'json.dumps([c, d["statusDetail"]])'; logs "$DEP"
-    docker exec servera-db psql -U servera -Atc "SELECT page_check, status_detail FROM deployments WHERE id='$DEP'"
+  { for d in "$DEP" "$PRINTED"; do
+      field "$d" 'json.dumps([c, d["statusDetail"]])'; logs "$d"
+      docker exec servera-db psql -U servera -Atc "SELECT page_check, status_detail FROM deployments WHERE id='$d'"
+    done
     docker logs servera-server 2>&1; docker logs servera-agent 2>&1; } >"$WORK/said"
   expect "  the key itself is nowhere: not in the answer, the log, the database or what Servera prints" "$(grep -cF "$KEY" "$WORK/said" || true)" 0
 
-  deploy "$SHOP" bad-env 'p["/.env"]={"type":"text/plain","body":"NODE_ENV=production\nSTRIPE_SECRET_KEY='"$KEY"'\n"}'
+  deploy "$SHOP" bad-env 'p["/.env"]={"body":"NODE_ENV=production\nSTRIPE_SECRET_KEY='"$KEY"'\n"}'
   held "$DEP" "STRIPE_SECRET_KEY can be read in /.env"
 
   deploy "$SHOP" bad-git 'p["/.git/config"]={"type":"text/plain","body":"[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://example.com/shop.git\n"}'
@@ -303,6 +326,13 @@ if wanted busy; then
   ok "the agent restarted while it opened the pages"
   held "$DEP" "/checkout answers 500 on the new version"
 
+  deploy "$SHOP" bad-quiet 'p={path: {"silent": True} for path in p}'
+  sleep 6
+  docker restart -t 0 servera-agent >/dev/null
+  ok "the agent restarted while it waited for a version that answers nothing"
+  ends "$DEP" failed
+  holds "  held back all the same" "$(field "$DEP" 'd["statusDetail"]')" "answers nothing on the new version"
+
   deploy "$SHOP" bad-server 'p["/checkout"]={"throws":True}'
   opened
   docker restart -t 0 servera-server >/dev/null
@@ -320,16 +350,84 @@ fi
 # ---------------------------------------------------------------------------------------------
 if wanted fine; then
   step "Good versions that look a little broken are not held back"
-  deploy "$SHOP" good-slow 'p["/slow"]={"ms":4000}'
+  deploy "$SHOP" good-slow 'p["/slow"]={"ms":7000}'
   passed "$DEP" "Opened 5 pages on both versions: the same"
   for i in 1 2 3; do visitor "slow$i" "$HOST" 1500 /slow; done # three addresses, as with every page
   sleep 14
-  deploy "$SHOP" good-changed 'p["/slow"]={"ms":4000}; del p["/old"]; p["/cart"]={"body":"<h1>An error occurred</h1>"}'
+  deploy "$SHOP" good-changed 'p["/slow"]={"ms":7000}; del p["/old"]; p["/cart"]={"body":"<h1>An error occurred</h1>"}'
   passed "$DEP" "/old not found now"
+  holds "  its line counts what was not compared" "$(logs "$DEP")" "Opened 5 pages on both versions: /old not found now. Not compared for want of time: 1"
   expect "  the slow one was not compared, the gone one is a note, one that says error is as good as any" \
     "$(field "$DEP" 'sorted((p["path"],p["before"],p["after"],p.get("note","")) for p in c["pages"] if p["path"] in ("/slow","/old","/cart"))')" \
-    "[('/cart', 200, 200, ''), ('/old', 200, 404, 'Not found now.'), ('/slow', 0, 0, 'Takes too long to compare.')]"
+    "[('/cart', 200, 200, ''), ('/old', 200, 404, 'Not found now.'), ('/slow', 0, 200, 'Not compared: the version before took too long.')]"
   unharmed
+fi
+
+# ---------------------------------------------------------------------------------------------
+if wanted cold; then
+  step "Good versions that are slow to start, and the way back from a bad one"
+  # One request at a time, and a second for the first opening of each page, as many a framework does.
+  deploy "$SHOP" good-cold 'p["cold"]=1000'
+  passed "$DEP" "on both versions: the same"
+  deploy "$SHOP" good-warming 'p["warming"]=8000'
+  passed "$DEP" "answered 500 at first"
+  sleep 12 # until it serves, and has warmed up for whoever opens it
+  API=$(api POST "/projects/$P/services" "{\"name\":\"prices\",\"source\":{\"type\":\"image\",\"image\":\"$IMAGE\"}}" | json 'd["id"]')
+  config "$API" 'd["networking"]["port"]=8080'
+  deploy "$API" good-api-1
+  ends "$DEP" active
+  deploy "$SHOP" good-asks 'p["/cart"]={"asks":"http://prices:8080/checkout"}'
+  passed "$DEP" "on both versions: the same"
+  # A push to a repository of both: the site is ready long before the API it needs.
+  deploy "$API" good-api-2 'p["/v2"]={}; p["late"]=25000'
+  APIDEP=$DEP
+  deploy "$SHOP" good-asks-2 'p["/cart"]={"asks":"http://prices:8080/v2"}'
+  passed "$DEP" "Waiting for prices, then looking again"
+  ends "$APIDEP" active
+  unharmed
+
+  BACK=$(site back "$NAME-back.localhost")
+  deploy "$BACK" good-1
+  ends "$DEP" active
+  GOOD=$DEP
+  config "$BACK" 'd["deploy"]["pageCheck"]=False'
+  deploy "$BACK" hangs 'p={path: {"silent": True} for path in p}'
+  ends "$DEP" active
+  DEP=$(api POST "/deployments/$GOOD/redeploy?rollback=true" | json 'd["id"]')
+  ends "$DEP" active
+  expect "back to a version that was live: nothing is opened first" "$(field "$DEP" 'c["why"],c["pages"]')" "It was live before. []"
+  TOOK=$(field "$DEP" '"%.1f" % (at("liveAt")-at("createdAt"))')
+  python3 -c "import sys; sys.exit(float('$TOOK') > 10)" || fail "the way back from a version that hangs took $TOOK s"
+  ok "  live after $TOOK s"
+fi
+
+# ---------------------------------------------------------------------------------------------
+if wanted secrets; then
+  step "Secrets everybody can read"
+  VAULT=$(site vault "$NAME-vault.localhost")
+  vary() { api PATCH "/services/$VAULT/variables?environment=$ENV" "$1" >/dev/null; }
+  random() { python3 -c 'import secrets; print(secrets.token_urlsafe(30))'; }
+  shows() { echo 'p["/"]={"ms":'"${2:-0}"',"body":"<script src=/app.js></script>"}; p["/app.js"]={"type":"text/javascript","body":"window.k=\"'"$1"'\""}'; }
+  rows() { api GET /needs | json '[(r["title"],r["detail"]) for r in d["rows"] if r["action"].get("projectId")=="'"$P"'" and "vault" in r["title"]]'; }
+  leaks() { field "$DEP" '[(l["name"],l.get("before",False)) for l in c.get("leaks",[])]'; }
+  OLD=$(random) NEW=$(random) MAIL=$(random)
+  vary "{\"set\":{\"SIGNING_KEY\":\"$OLD\"}}"
+  deploy "$VAULT" always "$(shows "$OLD")"
+  ends "$DEP" active
+  becomes "readable from the first version on: it is live, and there is a row" "[('vault shows everybody a secret', 'SIGNING_KEY can be read in /app.js.')]" rows
+  holds "  and a line in its log" "$(logs "$DEP")" "warning: SIGNING_KEY can be read in /app.js"
+  deploy "$VAULT" still "$(shows "$OLD")"
+  ends "$DEP" active
+  expect "the next version shows it too: nothing is held back for it" "$(leaks)" "[('SIGNING_KEY', True)]"
+  vary "{\"set\":{\"SIGNING_KEY\":\"$NEW\"}}"
+  deploy "$VAULT" bad-replaced "$(shows "$NEW")"
+  held "$DEP" "SIGNING_KEY can be read in /app.js"
+  deploy "$VAULT" fixed "$(shows nothing 6000)"
+  ends "$DEP" active
+  becomes "a version without it: the row is gone" "[]" rows
+  vary "{\"set\":{\"EMAIL_ID\":\"$MAIL\"},\"seal\":[\"EMAIL_ID\"]}"
+  deploy "$VAULT" bad-sealed "$(shows "$MAIL")"
+  held "$DEP" "EMAIL_ID can be read in /app.js" # sealed is secret enough; and the front page before took 6 s
 fi
 
 # ---------------------------------------------------------------------------------------------
@@ -360,7 +458,9 @@ DOCKER
   expect "servera up of a broken one: the exit code" "$(code up bad-1 '{"/":{"throws":true}}')" 1
   expect "  its last lines" "$(tail -2 "$WORK/up")" "✖ Not switched: / answers 500 on the new version. Visitors still have the version before.
 Deploy it all the same: servera redeploy --anyway"
+  expect "  the sentence stands there once" "$(grep -c "Not switched" "$WORK/up")" 1
   holds "  and what the app printed" "$(cat "$WORK/up")" "TypeError: total is undefined (/)"
+  holds "  the list says so" "$("$CLI" deployment list "${AT[@]}" | sed -n 2p)" "Held back"
   again() { "$CLI" redeploy "${AT[@]}" --yes --json >"$WORK/redeploy" 2>/dev/null; }
   expect "servera redeploy --json of it: the exit code, and the page with both answers" \
     "$(code again) $(json '[(p["path"],p["before"],p["after"]) for p in d["check"]["pages"] if p.get("broken")]' <"$WORK/redeploy")" "1 [('/', 200, 500)]"
@@ -445,6 +545,22 @@ if wanted apps && [ -n "$EXAMPLES$TEMPLATES" ]; then
       ok "template $key, $name: $(field "$DEP" 'c.get("result", "live, and nothing to compare: it has a volume")' </dev/null) $(logs "$DEP" </dev/null | grep Opened || true)"
     done <"$WORK/apps"
   done
+  # Umami again, with people on its pages: another release, and back to the newest.
+  if [ -n "$RELEASES" ] && [ "${key:-}" = umami ]; then
+    read -r id name <"$WORK/apps"
+    ENV=$TE
+    SITE=$(api GET "/services/$id/domains?environment=$TE" | json 'd[0]["hostname"]')
+    for i in 1 2 3; do visitor "umami$i" "$SITE" 500 / /login /dashboard /websites /api/heartbeat /script.js; done
+    sleep 20
+    for image in $RELEASES; do
+      config "$id" 'd["source"]["image"]=sys.argv[1]' "$image"
+      DEP=$(api POST "/services/$id/deployments?environment=$TE" | json 'd["id"]')
+      ends "$DEP" active
+      N=$(field "$DEP" 'sum(1 for p in c["pages"] if p["before"] and p["after"])')
+      [ "$N" -ge 4 ] || fail "only $N pages of umami were compared: $(logs "$DEP" | grep Opened)"
+      ok "$name ${image##*:}: $(logs "$DEP" | grep Opened)"
+    done
+  fi
 fi
 
 printf '\n\033[1;32mThe first visitor of every deploy was Servera.\033[0m\n'

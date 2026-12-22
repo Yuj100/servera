@@ -394,6 +394,7 @@ func TestFirstVisitDoesNotApply(t *testing.T) {
 		"the version before crashed": func(t *testing.T, f *visitFixture) {
 			f.s.hub.mu.Lock()
 			for node, st := range f.s.hub.status {
+				st.Workloads = slices.Clone(st.Workloads) // a report is read without the lock and never changed
 				for i := range st.Workloads {
 					if st.Workloads[i].DeploymentID == f.old.ID.String() {
 						st.Workloads[i].State = protocol.StateExited

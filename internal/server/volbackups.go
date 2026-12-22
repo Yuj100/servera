@@ -37,13 +37,10 @@ func withVolumeBackups(cfg model.ServiceConfig, kind string) model.ServiceConfig
 
 // enableVolumeBackups is withVolumeBackups for a service that exists, in one environment.
 func (s *Server) enableVolumeBackups(ctx context.Context, sv Service, envID uuid.UUID) {
-	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
-	if err != nil {
-		return
-	}
-	if cfg := withVolumeBackups(inst.Config, sv.Kind); cfg.Backup != inst.Config.Backup {
-		_ = s.store.UpdateInstanceConfig(ctx, sv.ID, envID, cfg)
-	}
+	_, _ = s.store.ChangeInstanceConfig(ctx, sv.ID, envID, func(cfg *model.ServiceConfig) error {
+		*cfg = withVolumeBackups(*cfg, sv.Kind)
+		return nil
+	})
 }
 
 // serviceVolume is the service's volume in an environment, once it exists on a server.

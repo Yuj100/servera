@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1432,6 +1433,36 @@ func (s *Store) UpdateInstanceConfig(ctx context.Context, serviceID, envID uuid.
 		return ErrNotFound
 	}
 	return err
+}
+
+// ChangeInstanceConfig changes some of a service's settings and leaves the rest as they are at that
+// moment: it reads, changes and saves them in one go, so that two changes at once both stay. It
+// returns the settings as saved; an error from change saves nothing.
+func (s *Store) ChangeInstanceConfig(ctx context.Context, serviceID, envID uuid.UUID, change func(*model.ServiceConfig) error) (model.ServiceConfig, error) {
+	var cfg model.ServiceConfig
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var raw []byte
+		if err := tx.QueryRow(ctx, `SELECT config FROM service_instances WHERE service_id=$1 AND environment_id=$2 FOR UPDATE`, serviceID, envID).Scan(&raw); err != nil {
+			return mapErr(err)
+		}
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return err
+		}
+		before, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if err := change(&cfg); err != nil {
+			return err
+		}
+		next, err := json.Marshal(cfg)
+		if err != nil || bytes.Equal(before, next) {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE service_instances SET config=$3, updated_at=now() WHERE service_id=$1 AND environment_id=$2`, serviceID, envID, next)
+		return err
+	})
+	return cfg, err
 }
 
 func (s *Store) SetInstanceNode(ctx context.Context, serviceID, envID, nodeID uuid.UUID) error {

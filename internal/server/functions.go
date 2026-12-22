@@ -263,7 +263,11 @@ func (s *Server) putFunctionCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	src := cfg.Source
+	if cfg, err = s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(cfg *model.ServiceConfig) error {
+		cfg.Source = src
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}

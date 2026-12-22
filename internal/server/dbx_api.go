@@ -226,7 +226,7 @@ func (s *Server) dbApplyRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in dbApplyRowsRequest
-	if err := decode(r, &in); err != nil {
+	if err := decodeData(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -259,7 +259,7 @@ func (s *Server) dbQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in dbQueryRequest
-	if err := decode(r, &in); err != nil {
+	if err := decodeData(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -452,7 +452,7 @@ func (s *Server) dbWriteKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in dbWriteKeyRequest
-	if err := decode(r, &in); err != nil {
+	if err := decodeData(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -549,7 +549,7 @@ func (s *Server) dbWriteDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in dbWriteDocumentRequest
-	if err := decode(r, &in); err != nil {
+	if err := decodeData(r, &in); err != nil {
 		s.fail(w, err)
 		return
 	}

@@ -68,6 +68,9 @@ func (s *Server) collectVolumes(ctx context.Context) []VolumeGCOutcome {
 	if _, err := s.store.ExpireDeletions(ctx); err != nil {
 		s.log.Warn("volume gc: expired deletions", "err", err)
 	}
+	if err := s.store.ForgetOver(ctx); err != nil {
+		s.log.Warn("volume gc: forget what is over", "err", err)
+	}
 	// Older previous data first (ADR 0076): from then on it is a deleted volume like any other.
 	if n, err := s.store.SupersedePreviousData(ctx); err != nil {
 		s.log.Warn("volume gc: older previous data", "err", err)

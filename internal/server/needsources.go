@@ -684,13 +684,17 @@ func (s *Server) watchNeeds(ctx context.Context, sc *needScope, snap *needsSnaps
 	return err
 }
 
+func mirrorDetail(a protocol.RAIDArray) string {
+	return fmt.Sprintf("%s runs on %d of %d disks: the next one that fails takes the data with it.", a.Name, a.Active, a.Devices)
+}
+
 // metricText writes a monitor's value with its unit.
 func metricText(metric string, v float64) string {
 	switch metric {
 	case "cpu_percent":
 		return fmt.Sprintf("%.0f%% CPU", v)
 	case "memory_mb":
-		return fmt.Sprintf("%.0f MB of memory", v)
+		return words.Bytes(v*(1<<20)) + " of memory"
 	case "memory_percent":
 		return fmt.Sprintf("%.0f%% of its memory", v)
 	case "restarts":
@@ -698,9 +702,9 @@ func metricText(metric string, v float64) string {
 	case "http_error_rate":
 		return fmt.Sprintf("%.1f%% failed requests", v)
 	case "http_p95_ms":
-		return fmt.Sprintf("%.0f ms for 95%% of requests", v)
+		return words.Latency(v) + " for 95% of requests"
 	}
-	return fmt.Sprintf("%.0f requests a minute", v)
+	return words.Count(int(math.Round(v))) + " requests a minute"
 }
 
 // attentionNeeds: what a service's settings say needs someone (attention.go). Reading them opens a
@@ -858,7 +862,7 @@ func (s *Server) serverNeeds(ctx context.Context, sc *needScope, snap *needsSnap
 			}
 			for _, ar := range st.Capacity.Storage.Arrays {
 				if a, ok := alerts[key+"raid:"+ar.Name]; ok {
-					r := row("raid", needWaiting, "A mirrored disk of "+n.Name+" is missing", fmt.Sprintf("%s runs on %d of %d disks: the next one that fails takes the data with it.", ar.Name, ar.Active, ar.Devices), "Open Server")
+					r := row("raid", needWaiting, "A mirrored disk of "+n.Name+" is missing", mirrorDetail(ar), "Open Server")
 					r.ID, r.Since = r.ID+":"+ar.Name, a.Since
 				}
 			}

@@ -56,13 +56,6 @@ type route struct {
 	Handler   func(*Server, http.ResponseWriter, *http.Request)
 }
 
-func (rt route) status() int {
-	if rt.Status == 0 {
-		return http.StatusOK
-	}
-	return rt.Status
-}
-
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
 	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes,
@@ -87,9 +80,10 @@ var serviceRoutes = []route{
 
 	// Service config.
 	{Method: http.MethodGet, Path: "/services/{serviceID}/config", Access: accessViewer,
-		Request: serviceEnvParams{}, Response: model.ServiceConfig{}, Handler: (*Server).getConfig},
+		Description: "The header X-Servera-Settings names these settings, to be sent back when they are saved.",
+		Request:     serviceEnvParams{}, Response: model.ServiceConfig{}, Handler: (*Server).getConfig},
 	{Method: http.MethodPut, Path: "/services/{serviceID}/config", Access: accessMember,
-		Description: "Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups.",
+		Description: "Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups. Saves all settings. Send back the header X-Servera-Settings they were read with, and what somebody else changed since is not undone: the answer is then 412.",
 		Request:     putConfigRequest{}, Response: model.ServiceConfig{}, Handler: (*Server).putConfig},
 
 	// Functions (ADR 0067).

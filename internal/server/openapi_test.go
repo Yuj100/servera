@@ -347,3 +347,10 @@ func TestOpenAPILogos(t *testing.T) {
 		}
 	}
 }
+
+func (rt route) status() int {
+	if rt.Status == 0 {
+		return http.StatusOK
+	}
+	return rt.Status
+}

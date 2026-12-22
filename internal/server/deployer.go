@@ -658,6 +658,10 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 			env["PORT"] = strconv.Itoa(insp.ExposedPorts[0])
 			d.logf(dep.ID, "build", "Image exposes port %d; routing traffic there (set a port in settings to override)", insp.ExposedPorts[0])
 		}
+		if err := d.keepImageData(ctx, dep, sv, cfg, nodeID, insp.Volumes); err != nil {
+			d.fail(dep, fmt.Errorf("make a volume for the image's data: %w", err))
+			return
+		}
 	case model.SourceCode:
 		if !d.deployFunction(ctx, &dep, cfg, sv, nodeID) {
 			return
@@ -860,8 +864,12 @@ var (
 	// aroundErrorRe: lines that have such a word and do not say why: the code that throws, the steps
 	// of a trace, and what the tool that started the program adds.
 	aroundErrorRe = regexp.MustCompile("(?i)^(throw |raise |at |file \"|note: |goroutine |make(\\[\\d+\\])?: \\*\\*\\*|(elifecycle\\s+|error:? |lifecycle )*(command|script) .*(failed|exited))")
-	npmPrefixRe   = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
-	lineTimeRe    = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
+	// propertyRe: a property Node prints under an error ("input: 'undefined'", "errno: -111,"), which
+	// can hold such a word and never says why. One that names an error itself is kept.
+	propertyRe   = regexp.MustCompile(`^\[?[A-Za-z_$][\w$]*\]?: ('.*'|".*"|` + "`.*`" + `|-?\d+|undefined|null|true|false|\[.*|\{.*)[,\s}\]]*$`)
+	tellingKeyRe = regexp.MustCompile(`(?i)^\[?(\w*error|err|message|msg|reason|cause|detail|fatal|panic)\]?:`)
+	npmPrefixRe  = regexp.MustCompile(`(?i)^npm (err!|error)\s*`)
+	lineTimeRe   = regexp.MustCompile(`^\[?\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d(:\d\d)?[\d.,]*( ?(Z|[+-]\d\d:?\d\d))?\]?\s+`)
 )
 
 // tellingLine is the line of a program's last output that most likely says why it stopped: the
@@ -874,7 +882,7 @@ func tellingLine(lines []string) string {
 		l := strings.TrimSpace(strings.ReplaceAll(ansiRe.ReplaceAllString(lines[i], ""), "\t", " "))
 		l = lineTimeRe.ReplaceAllString(l, "")
 		l, wrong := structuredMessage(npmPrefixRe.ReplaceAllString(l, ""))
-		if !strings.ContainsFunc(l, unicode.IsLetter) {
+		if !strings.ContainsFunc(l, unicode.IsLetter) || propertyRe.MatchString(l) && !tellingKeyRe.MatchString(l) {
 			continue
 		}
 		if (wrong || errorWordRe.MatchString(l)) && !aroundErrorRe.MatchString(l) {

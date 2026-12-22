@@ -187,14 +187,6 @@ func (s *Server) fetchReleases(ctx context.Context) ([]Release, error) {
 	return out, nil
 }
 
-// fetchLatestRelease is the newest release this installation can move to: final releases, and
-// pre-releases too when it runs one (a release candidate is offered the next candidate). nil when
-// none is published yet.
-func (s *Server) fetchLatestRelease(ctx context.Context) (*Release, error) {
-	best, _, err := s.fetchChannel(ctx)
-	return best, err
-}
-
 // fetchChannel is the newest release this installation can move to and every release of its
 // channel: final releases, and pre-releases too when it runs one.
 func (s *Server) fetchChannel(ctx context.Context) (*Release, []Release, error) {

@@ -458,10 +458,10 @@ export function usePatchSharedVariables(projectId: UUID, envId: UUID, { silent =
   })
 }
 
-export function usePutConfig(projectId: UUID, serviceId: UUID, envId: UUID) {
+export function useChangeConfig(projectId: UUID, serviceId: UUID, envId: UUID) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (cfg: ServiceConfig) => api.putConfig(serviceId, envId, cfg),
+    mutationFn: (change: (now: ServiceConfig) => ServiceConfig) => api.changeConfig(serviceId, envId, change),
     onSuccess: (cfg) => {
       qc.setQueryData(keys.config(serviceId, envId), cfg)
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })

@@ -162,7 +162,7 @@ export function onUnauthorized(fn: Unauthorized) {
   unauthorizedHandler = fn
 }
 
-async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+async function request<T>(method: Method, path: string, opts: { body?: unknown; query?: Query; blob?: Blob; headers?: Record<string, string>; answered?: (headers: Headers) => void } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   let body: string | Blob | undefined
   if (opts.blob) {
@@ -179,6 +179,7 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
   } catch {
     throw new ApiError(0, AWAY)
   }
+  opts.answered?.(res.headers)
   if (res.status === 204) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
@@ -207,6 +208,9 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
 }
 
 const env = (environmentId: UUID) => ({ environment: environmentId })
+
+/** Names the state of a service's settings they were read in. */
+const SETTINGS_HEADER = 'X-Servera-Settings'
 
 export const api = {
   // setup & auth
@@ -457,8 +461,27 @@ export const api = {
   wakeService: (id: UUID, environmentId: UUID) => request<void>('POST', `/services/${id}/wake`, { query: env(environmentId) }),
   putPooling: (id: UUID, environmentId: UUID, pooling: Schemas['PoolingConfig']) =>
     request<Schemas['PoolingConfig']>('PUT', `/services/${id}/pooling`, { query: env(environmentId), body: pooling }),
-  putConfig: (id: UUID, environmentId: UUID, config: Schemas['PutConfigRequest']) =>
-    request<ServiceConfig>('PUT', `/services/${id}/config`, { query: env(environmentId), body: config }),
+  /**
+   * Changes a service's settings. They are saved whole, so when somebody changed another one in the
+   * meantime (412), they are read and changed again: nothing of theirs is undone.
+   */
+  changeConfig: async (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => {
+    const path = `/services/${id}/config`
+    const query = env(environmentId)
+    for (;;) {
+      let state: string | null = null
+      const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
+      try {
+        return await request<ServiceConfig>('PUT', path, {
+          query,
+          body: change(now) satisfies Schemas['PutConfigRequest'],
+          headers: state ? { [SETTINGS_HEADER]: state } : undefined,
+        })
+      } catch (err) {
+        if (!isApiError(err) || err.status !== 412) throw err
+      }
+    }
+  },
   variables: (id: UUID, environmentId: UUID) =>
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>

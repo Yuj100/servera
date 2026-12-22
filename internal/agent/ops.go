@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"github.com/distribution/reference"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -875,6 +877,9 @@ func (r *Runtime) InspectImage(ctx context.Context, ref string, pull bool, auth 
 		}
 	}
 	sort.Ints(res.ExposedPorts)
+	if insp.Config != nil {
+		res.Volumes = slices.Sorted(maps.Keys(insp.Config.Volumes))
+	}
 	return res, nil
 }
 

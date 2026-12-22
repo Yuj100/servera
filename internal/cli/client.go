@@ -5,11 +5,13 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -110,7 +112,9 @@ type Client struct {
 }
 
 type APIError struct {
-	Status  int
+	Status int
+	// Code names the error where a client tells it apart (final_backup_failed).
+	Code    string
 	Message string
 }
 
@@ -123,10 +127,13 @@ func NewClient(c *Config) (*Client, error) {
 	return &Client{URL: c.URL, Token: c.Token, HTTP: &http.Client{Timeout: 0}}, nil
 }
 
-func (c *Client) req(ctx context.Context, method, path string, body io.Reader, contentType string) (*http.Response, error) {
+func (c *Client) req(ctx context.Context, method, path string, body io.Reader, contentType string, headers ...http.Header) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.URL+"/api/v1"+path, body)
 	if err != nil {
 		return nil, err
+	}
+	for _, h := range headers {
+		maps.Copy(req.Header, h)
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -140,26 +147,71 @@ func (c *Client) req(ctx context.Context, method, path string, body io.Reader, c
 
 // Do sends a JSON request and decodes a JSON response into out (if not nil).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
+	var raw []byte
 	ct := ""
 	if in != nil {
-		raw, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if raw, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body, ct = bytes.NewReader(raw), "application/json"
+		ct = "application/json"
 	}
+	return c.once(ctx, method, path, raw, ct, nil, out)
+}
+
+// settingsHeader names the state of a service's settings they were read in. A server from before it
+// sends none.
+const settingsHeader = "X-Servera-Settings"
+
+// changeConfig changes some of a service's settings, given as an RFC 7386 merge patch. The server takes
+// all of them at once, so when somebody changed another one in the meantime, they are read and changed
+// again: nothing of theirs is undone.
+func (c *Client) changeConfig(ctx context.Context, service, envQuery string, patch any) (map[string]any, error) {
+	path := "/services/" + service + "/config" + envQuery
+	for {
+		var cfg, out map[string]any
+		var state string
+		if err := c.once(ctx, http.MethodGet, path, nil, "", &state, &cfg); err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(mergePatch(cfg, patch))
+		if err != nil {
+			return nil, err
+		}
+		err = c.once(ctx, http.MethodPut, path, raw, "application/json", &state, &out)
+		if ae := (*APIError)(nil); errors.As(err, &ae) && ae.Status == http.StatusPreconditionFailed {
+			continue
+		}
+		return out, err
+	}
+}
+
+// once sends a request once. With state, a read of a service's settings learns which state they are in,
+// and a change says which it was made from.
+func (c *Client) once(ctx context.Context, method, path string, body []byte, contentType string, state *string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	resp, err := c.req(ctx, method, path, body, ct)
+	var r io.Reader
+	if contentType != "" {
+		r = bytes.NewReader(body)
+	}
+	h := http.Header{}
+	if state != nil && *state != "" {
+		h.Set(settingsHeader, *state)
+	}
+	resp, err := c.req(ctx, method, path, r, contentType, h)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	if state != nil && method == http.MethodGet {
+		*state = resp.Header.Get(settingsHeader)
+	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
@@ -168,7 +220,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error += " (run `servera login`)"
 		}
-		return &APIError{Status: resp.StatusCode, Message: e.Error}
+		return &APIError{Status: resp.StatusCode, Code: e.Code, Message: e.Error}
 	}
 	if out != nil && len(raw) > 0 {
 		return json.Unmarshal(raw, out)
@@ -432,12 +484,26 @@ func (c *Client) ResolveProject(ctx context.Context, ref string) (Project, error
 	if err != nil {
 		return Project{}, err
 	}
+	var named []Project
 	for _, p := range ps {
-		if p.ID == ref || strings.EqualFold(p.Name, ref) {
+		if p.ID == ref {
 			return p, nil
 		}
+		if strings.EqualFold(p.Name, ref) {
+			named = append(named, p)
+		}
 	}
-	return Project{}, fmt.Errorf("project %q not found", ref)
+	switch len(named) {
+	case 0:
+		return Project{}, fmt.Errorf("project %q not found", ref)
+	case 1:
+		return named[0], nil
+	}
+	ids := make([]string, len(named))
+	for i, p := range named {
+		ids[i] = p.ID
+	}
+	return Project{}, fmt.Errorf("%d projects are called %s; pass the ID of the one you mean: %s", len(named), named[0].Name, strings.Join(ids, ", "))
 }
 
 // ResolveEnvironment finds an environment by id or name; empty ref means production (or the first).
@@ -465,16 +531,45 @@ func (c *Client) ResolveEnvironment(ctx context.Context, projectID, ref string) 
 	return Environment{}, fmt.Errorf("environment %q not found", ref)
 }
 
+// pickService finds a service by id, name or slug; nil when none is called so. When several answer to it
+// the wrong one could be stopped or deleted, so it is taken only when one of them has both the name and
+// the slug.
+func pickService(svcs []CanvasService, ref string) (*CanvasService, error) {
+	var match []*CanvasService
+	for i := range svcs {
+		s := &svcs[i]
+		name, slug := strings.EqualFold(s.Service.Name, ref), strings.EqualFold(s.Service.Slug, ref)
+		if s.Service.ID == ref || name && slug {
+			return s, nil
+		}
+		if name || slug {
+			match = append(match, s)
+		}
+	}
+	switch len(match) {
+	case 0:
+		return nil, nil
+	case 1:
+		return match[0], nil
+	}
+	said := make([]string, len(match))
+	for i, s := range match {
+		said[i] = fmt.Sprintf("%s (called %s)", s.Service.ID, s.Service.Name)
+		if !strings.EqualFold(s.Service.Slug, ref) {
+			said[i] = fmt.Sprintf("%s (called %s)", s.Service.Slug, s.Service.Name)
+		}
+	}
+	return nil, fmt.Errorf("%d services answer to %s; name the one you mean: %s", len(match), ref, strings.Join(said, ", "))
+}
+
 // ResolveService finds a service by id, name or slug in a project environment.
 func (c *Client) ResolveService(ctx context.Context, projectID, envID, ref string) (CanvasService, error) {
 	svcs, err := c.Canvas(ctx, projectID, envID)
 	if err != nil {
 		return CanvasService{}, err
 	}
-	for _, s := range svcs {
-		if s.Service.ID == ref || strings.EqualFold(s.Service.Name, ref) || strings.EqualFold(s.Service.Slug, ref) {
-			return s, nil
-		}
+	if s, err := pickService(svcs, ref); s != nil || err != nil {
+		return *cmp.Or(s, &CanvasService{}), err
 	}
 	names := make([]string, 0, len(svcs))
 	for _, s := range svcs {

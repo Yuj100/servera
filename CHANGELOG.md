@@ -29,6 +29,9 @@ you, and a way back for a week from every delete.
   **Same as yours**. The tokens you have stay as they are.
 - **A new notification channel is told only of problems.** The deployments that go well come with
   **Everything**. The channels you have stay as they are.
+- **An app from an image that declares its data folder gets a volume there** with its next deployment, when
+  it never had one. The volume is empty. What the container holds now is not in it: copy out what you need
+  first (`servera service files download`).
 
 ### Added
 
@@ -81,6 +84,14 @@ you, and a way back for a week from every delete.
 - **A terminal you can use on a phone.** A row above the keyboard has Escape, Tab, Control and the arrows.
   A screen reader can read its lines, and a service that sleeps stays awake while it is open.
 
+- **An image brings its volume along.** An image that says where it keeps its data, such as Uptime Kuma,
+  gets a volume there with its next deployment, backed up like any other. Until now every deployment
+  emptied it. ([guide](docs/guides/volumes.md))
+- **A name after a command** is the service it is about: `servera restart api`, also for `down`,
+  `redeploy`, `service delete` and `project delete`. The first characters of an ID are enough.
+- `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
+  up, as the dashboard can.
+
 ### Changed
 
 - **Settings have one form.** Servera's own have seven panes, and a project's and a service's look the
@@ -115,12 +126,23 @@ you, and a way back for a week from every delete.
   the sign-in" says what to do.
 - **`servera redeploy` waits until the deployment is live.** It exits with 1 when it is not, and
   `--detach` returns at once. The agent tools that deploy wait too, for up to 50 seconds.
+- `servera templates` lists what the dashboard offers, apps and databases, with the command that adds it.
+  Its `--json` has other field names than before.
 - **The command line, the messages and the guides speak as the dashboard does.** A deployment is Live, not
   `active`, a server is no node, and a failure says "It was not running on its server" instead of what
   Docker answered. Old command names still work, and `--json` is unchanged.
 
 ### Fixed
 
+- **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
+  expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **Two services of a project with one name.** The command line and agents took the first. A name that is
+  taken is refused, and between two that share one already you are asked which.
+- **Two people changing the settings of one service at once** undid each other's change without a word.
+- **A container that Docker could not start** made its deployment wait for minutes and then blamed the
+  app's health. It fails at once and says what Docker said.
+- **An app without an address** when it needed a while before it answered for the first time.
+- **Put back, but not started,** when Servera itself restarted at that moment.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new one by itself.

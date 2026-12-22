@@ -211,7 +211,7 @@ func TestPhoneNotifications(t *testing.T) {
 	if !ok || crash.Title != "Crashed · api" || crash.Severity != "critical" || *crash.Project != mine.ID || *crash.Service != svc || *crash.Environment != env.ID {
 		t.Fatalf("crash: %+v", crash)
 	}
-	if node, ok := byBody["node down"]; !ok || node.Title != "Offline · fra1" || node.Node != "n1" {
+	if node, ok := byBody["node down"]; !ok || node.Title != "Does not answer · fra1" || node.Node != "n1" {
 		t.Fatalf("node: %+v", node)
 	}
 

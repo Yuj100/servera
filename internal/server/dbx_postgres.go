@@ -711,7 +711,7 @@ func pgFindings(h *PGHealth) []Finding {
 			Detail: "Autovacuum is not keeping up with freezing old rows.", Action: "vacuum"})
 	}
 	for _, q := range h.LongQueries {
-		out = append(out, Finding{Level: "warning", Title: fmt.Sprintf("A query has been running for %s", humanSeconds(q.Seconds)),
+		out = append(out, Finding{Level: "warning", Title: fmt.Sprintf("A query has been running for %s", words.Duration(time.Duration(q.Seconds)*time.Second)),
 			Detail: q.Query, Action: fmt.Sprintf("cancel:%d", q.PID)})
 	}
 	if c := h.Connections; c.IdleInTransaction > 0 {
@@ -773,16 +773,6 @@ func firstN(s []string, n int) []string {
 		return s
 	}
 	return append(append([]string{}, s[:n]...), fmt.Sprintf("and %d more", len(s)-n))
-}
-
-func humanSeconds(s int64) string {
-	switch {
-	case s < 120:
-		return fmt.Sprintf("%d seconds", s)
-	case s < 7200:
-		return fmt.Sprintf("%d minutes", s/60)
-	}
-	return fmt.Sprintf("%d hours", s/3600)
 }
 
 // ---- actions and extensions -----------------------------------------------------------------------

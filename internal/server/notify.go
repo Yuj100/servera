@@ -313,7 +313,7 @@ func (s *Server) sendChannel(ctx context.Context, c NotificationChannel, ev *Eve
 		}
 		return nil
 	case "telegram":
-		return s.sendTelegram(ctx, &c, text)
+		return s.sendTelegram(ctx, &c, chatText(ev))
 	case "email":
 		var st smtpSettings
 		ok, err := s.loadSealed(ctx, settingSMTP, &st)
@@ -423,9 +423,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 		pm.mu.Unlock()
 		key := "node:" + n.ID.String() + ":offline"
 		if off && time.Since(since) >= offlineAfter {
-			s.setPlatformAlert(ctx, key, true, EventNodeOffline, fmt.Sprintf("🔴 %s is offline: it has not answered for %s. Services on it may be down.", n.Name, time.Since(since).Round(time.Second)), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeOffline, fmt.Sprintf("%s does not answer: nothing was heard from it for %s. Services on it may be down.", n.Name, words.Duration(time.Since(since))), &n)
 		} else if online {
-			s.setPlatformAlert(ctx, key, false, EventNodeOnline, fmt.Sprintf("🟢 %s is back online.", n.Name), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeOnline, n.Name+" answers again.", &n)
 		}
 		st, ok := s.hub.NodeStatus(n.ID)
 		if !online || !ok {
@@ -438,9 +438,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 			key := "node:" + n.ID.String() + ":disk"
 			const gb = 1 << 30
 			if pct < diskLowPct || c.DiskFree < 5*gb {
-				s.setPlatformAlert(ctx, key, true, EventNodeDiskLow, fmt.Sprintf("🔴 %s is running out of disk: %.1f%% free (%s of %s). Backups, builds and databases fail when it is full.", n.Name, pct, words.Bytes(float64(c.DiskFree)), words.Bytes(float64(c.DiskBytes))), &n)
+				s.setPlatformAlert(ctx, key, true, EventNodeDiskLow, fmt.Sprintf("The disk of %s is almost full: %s of %s left. Backups, builds and databases fail when it is full.", n.Name, words.Bytes(float64(c.DiskFree)), words.Bytes(float64(c.DiskBytes))), &n)
 			} else if pct > diskLowPct*1.5 && c.DiskFree > 7.5*gb {
-				s.setPlatformAlert(ctx, key, false, EventNodeDiskOK, fmt.Sprintf("🟢 Disk space on %s is fine again: %.1f%% free.", n.Name, pct), &n)
+				s.setPlatformAlert(ctx, key, false, EventNodeDiskOK, fmt.Sprintf("The disk of %s has room again: %s left.", n.Name, words.Bytes(float64(c.DiskFree))), &n)
 			}
 		}
 		// Memory: above 95% for 10 consecutive minutes; clear below 90% twice.
@@ -461,9 +461,9 @@ func (s *Server) checkPlatform(ctx context.Context) {
 			high, okCount := pm.memoryHigh[n.ID], pm.memoryOK[n.ID]
 			pm.mu.Unlock()
 			if high >= need {
-				s.setPlatformAlert(ctx, key, true, EventNodeMemoryHigh, fmt.Sprintf("🔴 %s has used %.0f%% of its memory for %d minutes; the kernel may start killing containers.", n.Name, pct, need), &n)
+				s.setPlatformAlert(ctx, key, true, EventNodeMemoryHigh, fmt.Sprintf("%s is short of memory: %.0f%% of it used for %d min. Apps are stopped when it runs out.", n.Name, pct, need), &n)
 			} else if okCount >= 2 {
-				s.setPlatformAlert(ctx, key, false, EventNodeMemoryOK, fmt.Sprintf("🟢 Memory on %s is back to %.0f%%.", n.Name, pct), &n)
+				s.setPlatformAlert(ctx, key, false, EventNodeMemoryOK, fmt.Sprintf("%s has memory again: %.0f%% of it used.", n.Name, pct), &n)
 			}
 		}
 		if c.Storage != nil {
@@ -479,13 +479,13 @@ func (s *Server) checkStorage(ctx context.Context, n Node, h *protocol.StorageHe
 	for _, a := range h.Arrays {
 		key := "node:" + n.ID.String() + ":raid:" + a.Name
 		if a.Degraded() {
-			sync := ""
+			detail := mirrorDetail(a)
 			if a.Sync != "" {
-				sync = " (" + a.Sync + ")"
+				detail += " It is being filled again: " + a.Sync + "."
 			}
-			s.setPlatformAlert(ctx, key, true, EventNodeRAIDDegraded, fmt.Sprintf("🔴 RAID array %s on %s is degraded: %d of %d disks active%s. Its data now lives on fewer disks than it should; replace the failed disk before another one fails.", a.Name, n.Name, a.Active, a.Devices, sync), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeRAIDDegraded, fmt.Sprintf("A mirrored disk of %s is missing: %s", n.Name, detail), &n)
 		} else {
-			s.setPlatformAlert(ctx, key, false, EventNodeRAIDOK, fmt.Sprintf("🟢 RAID array %s on %s has all %d disks again.", a.Name, n.Name, a.Devices), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeRAIDOK, fmt.Sprintf("The mirrored disks of %s are complete again: %s runs on all %d.", n.Name, a.Name, a.Devices), &n)
 		}
 	}
 	for _, d := range h.Disks {
@@ -495,9 +495,9 @@ func (s *Server) checkStorage(ctx context.Context, n Node, h *protocol.StorageHe
 			name += " (" + d.Model + ")"
 		}
 		if !d.Passed || d.Problem != "" {
-			s.setPlatformAlert(ctx, key, true, EventNodeDiskFailing, fmt.Sprintf("🔴 Disk %s on %s shows signs of failing: %s. Check that backups are current and plan to replace it.", name, n.Name, d.Problem), &n)
+			s.setPlatformAlert(ctx, key, true, EventNodeDiskFailing, fmt.Sprintf("A disk in %s shows signs of failing: %s Check that its backups are new, and replace it.", n.Name, asSentence(name+": "+d.Problem)), &n)
 		} else {
-			s.setPlatformAlert(ctx, key, false, EventNodeDiskHealthy, fmt.Sprintf("🟢 Disk %s on %s reports healthy again.", name, n.Name), &n)
+			s.setPlatformAlert(ctx, key, false, EventNodeDiskHealthy, fmt.Sprintf("A disk in %s is healthy again: %s.", n.Name, name), &n)
 		}
 	}
 }

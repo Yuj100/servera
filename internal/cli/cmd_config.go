@@ -273,13 +273,8 @@ func plan(ctx context.Context, live *liveEnv, doc iacDoc, prune bool) []iacActio
 					detail = "initial settings"
 				}
 				actions = append(actions, iacAction{Service: name, Kind: "update-config", Detail: detail, deploy: true, apply: func(ctx context.Context) error {
-					id := svcID()
-					var liveCfg map[string]any
-					p := "/services/" + id + "/config" + tg.envQ()
-					if err := tg.client.Do(ctx, http.MethodGet, p, nil, &liveCfg); err != nil {
-						return err
-					}
-					return tg.client.Do(ctx, http.MethodPut, p, mergePatch(liveCfg, normalize(patch)), nil)
+					_, err := tg.client.changeConfig(ctx, svcID(), tg.envQ(), normalize(patch))
+					return err
 				}})
 			}
 		}

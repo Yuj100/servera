@@ -5,14 +5,11 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,42 +65,13 @@ func VolumeReceiveMain(ctx context.Context, listen, token, dir string, replace b
 			return err
 		}
 	}
-	ln, err := net.Listen("tcp", listen)
-	if err != nil {
-		return err
-	}
-	defer ln.Close()
-	if tl, ok := ln.(*net.TCPListener); ok {
-		_ = tl.SetDeadline(time.Now().Add(10 * time.Minute))
-	}
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			return fmt.Errorf("no sender connected: %w", err)
-		}
-		br := bufio.NewReader(conn)
-		_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-		hello, err := br.ReadString('\n')
-		got := strings.TrimSpace(strings.TrimPrefix(hello, transferMagic))
-		if err != nil || !strings.HasPrefix(hello, transferMagic) || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-			fmt.Fprint(conn, "ERR unauthorized\n")
-			conn.Close()
-			continue // ignore strangers, keep waiting for the real sender
-		}
-		_ = conn.SetReadDeadline(time.Time{})
+	return acceptOne(listen, transferMagic, token, 1, func(br *bufio.Reader, _ []string) (*transferResult, error) {
 		res, err := receiveTar(br, dir)
 		if err != nil {
 			_ = emptyDir(dir)
-			fmt.Fprintf(conn, "ERR %s\n", err)
-			conn.Close()
-			return err
 		}
-		fmt.Fprintf(conn, "OK %s %d\n", res.SHA256, res.Bytes)
-		conn.Close()
-		out, _ := json.Marshal(res)
-		fmt.Println(string(out))
-		return nil
-	}
+		return res, err
+	})
 }
 
 func receiveTar(br *bufio.Reader, dir string) (*transferResult, error) {
@@ -199,24 +167,15 @@ func emptyDir(dir string) error {
 
 // VolumeSendMain streams dir as a tar archive to the receiver and waits for its verdict.
 func VolumeSendMain(ctx context.Context, to, token, dir string) error {
-	var conn net.Conn
-	var err error
-	for i := 0; i < 60; i++ { // the receiver may still be starting
-		conn, err = (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", to)
-		if err == nil {
-			break
-		}
-		time.Sleep(time.Second)
-	}
+	conn, err := dialReceiver(ctx, to)
 	if err != nil {
-		return fmt.Errorf("connect to receiver: %w", err)
+		return err
 	}
 	defer conn.Close()
 	bw := bufio.NewWriterSize(conn, 1<<20)
 	fmt.Fprintf(bw, "%s%s\n", transferMagic, token)
 
-	h := sha256.New()
-	cw := &countingHashWriter{w: bw, h: h}
+	cw := &countingHashWriter{w: bw, h: sha256.New()}
 	tw := tar.NewWriter(cw)
 	// What there is to send, for the progress lines: the files' bytes, as the archive carries them
 	// (its headers add a little).
@@ -286,32 +245,7 @@ func VolumeSendMain(ctx context.Context, to, token, dir string) error {
 	if err != nil {
 		return fmt.Errorf("archive volume: %w", err)
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	fmt.Fprintf(bw, "\nSHA256 %s %d\n", sum, cw.n)
-	if err := bw.Flush(); err != nil {
-		return err
-	}
-	if tc, ok := conn.(*net.TCPConn); ok {
-		_ = tc.CloseWrite()
-	}
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Minute))
-	reply, err := bufio.NewReader(conn).ReadString('\n')
-	if err != nil {
-		return fmt.Errorf("receiver did not confirm: %w", err)
-	}
-	reply = strings.TrimSpace(reply)
-	if !strings.HasPrefix(reply, "OK ") {
-		return fmt.Errorf("receiver rejected the transfer: %s", strings.TrimPrefix(reply, "ERR "))
-	}
-	var gotSum string
-	var gotN int64
-	_, _ = fmt.Sscanf(reply, "OK %s %d", &gotSum, &gotN)
-	if gotSum != sum || gotN != cw.n {
-		return errors.New("receiver confirmed a different checksum")
-	}
-	out, _ := json.Marshal(transferResult{Bytes: cw.n, SHA256: sum})
-	fmt.Println(string(out))
-	return nil
+	return finishSend(conn, bw, cw)
 }
 
 type countingHashWriter struct {

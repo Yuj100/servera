@@ -169,8 +169,28 @@ func (s *Store) ExpireDeletions(ctx context.Context) (int64, error) {
 	return tag.RowsAffected(), err
 }
 
+// ForgetOver removes what nothing needs any more: rows of the one list that are not hidden any longer,
+// and deletions that are over, once no server or bucket holds data of theirs. What such a one recorded,
+// its domains and ports, goes at once.
+func (s *Store) ForgetOver(ctx context.Context) error {
+	for _, q := range []string{
+		`DELETE FROM need_snoozes WHERE until <= now()`,
+		`UPDATE deletions SET domains='[]', tcp_proxies='[]' WHERE (restored_at IS NOT NULL OR gone_at IS NOT NULL) AND (domains <> '[]' OR tcp_proxies <> '[]')`,
+		`DELETE FROM deletions d WHERE (gone_at IS NOT NULL OR restored_at IS NOT NULL AND live = '{}')
+			AND NOT EXISTS (SELECT 1 FROM volumes v WHERE v.deletion_id=d.id AND v.node_id IS NOT NULL AND v.purged_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM bucket_instances b JOIN services sv ON sv.id=b.service_id JOIN environments e ON e.id=b.environment_id
+				JOIN projects p ON p.id=sv.project_id WHERE d.id IN (sv.deletion_id, e.deletion_id, p.deletion_id))`,
+	} {
+		if _, err := s.db.Exec(ctx, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // restored is what came back.
 type restored struct {
+	id            uuid.UUID // the deletion's
 	Kind          deletedKind
 	Name          string
 	ProjectID     uuid.UUID
@@ -218,7 +238,10 @@ func (s *Store) Restore(ctx context.Context, subject uuid.UUID) (restored, error
 		}); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE deletions SET restored_at=now() WHERE id=$1`, id)
+		// live stays until those deployments are queued again: a server that stops before finishes it at
+		// its start (finishRestores).
+		out.id = id
+		_, err = tx.Exec(ctx, `UPDATE deletions SET restored_at=now(), live=$2 WHERE id=$1`, id, append([]uuid.UUID{}, out.Live...))
 		return err
 	})
 	return out, err
@@ -248,8 +271,15 @@ func (o *restored) reviveSubject(ctx context.Context, tx pgx.Tx, id, subject uui
 		if err != nil {
 			return err
 		}
-		name := o.Name + strings.ReplaceAll(strings.TrimPrefix(next, slug), "-", " ") // postgres 2
-		if next != slug {
+		name := o.Name
+		if table == "services" { // another may have been given its name and has a slug of its own
+			if name, err = freeServiceName(ctx, tx, parent, name); err != nil {
+				return err
+			}
+		} else {
+			name += strings.ReplaceAll(strings.TrimPrefix(next, slug), "-", " ") // Shop 2
+		}
+		if name != o.Name {
 			o.Notes = append(o.Notes, fmt.Sprintf("Another %s is called %s now, so this one came back as %s.", o.Kind, o.Name, name))
 		}
 		_, err = tx.Exec(ctx, `UPDATE `+table+` SET deleted_at=NULL, deletion_id=NULL, slug=$2, name=$3 WHERE id=$1`, subject, next, name)
@@ -539,16 +569,41 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("restore: bucket keys", "err", err)
 		out.Notes = append(out.Notes, "A bucket could not get its keys back yet; Servera tries again within the hour.")
 	}
-	out.Starting = s.startAgain(r.Context(), back.Live, principal(r.Context()).UserID)
+	out.Starting = s.startAgain(r.Context(), back.id, back.Live, &principal(r.Context()).UserID)
 	s.kickGitHooks()
 	s.audit(r, &back.ProjectID, string(back.Kind)+".restore", string(back.Kind), &d.ID, map[string]any{"name": back.Name, "notes": back.Notes})
 	s.hub.PushAll(r.Context())
 	writeJSON(w, http.StatusOK, out)
 }
 
-// startAgain runs the deployments that were live again: the same image and settings, databases
-// first.
-func (s *Server) startAgain(ctx context.Context, live []uuid.UUID, by uuid.UUID) int {
+// finishRestores starts what a restore brought back and did not come to start before Servera stopped.
+func (s *Server) finishRestores(ctx context.Context) {
+	rows, err := s.store.db.Query(ctx, `SELECT id, live FROM deletions WHERE restored_at IS NOT NULL AND live <> '{}'`)
+	if err != nil {
+		s.log.Warn("restores to finish", "err", err)
+		return
+	}
+	type half struct {
+		ID   uuid.UUID
+		Live []uuid.UUID
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[half])
+	if err != nil || len(list) == 0 {
+		return
+	}
+	if err := s.reviveBuckets(ctx); err != nil {
+		s.log.Warn("restore: bucket keys", "err", err)
+	}
+	for _, h := range list {
+		if n := s.startAgain(ctx, h.ID, h.Live, nil); n > 0 {
+			s.log.Info("started what was put back before the restart", "services", n)
+		}
+	}
+}
+
+// startAgain runs the deployments that were live again: the same image and settings, databases first. A
+// service that was deployed since it came back is left alone.
+func (s *Server) startAgain(ctx context.Context, deletion uuid.UUID, live []uuid.UUID, by *uuid.UUID) int {
 	type again struct {
 		dep      Deployment
 		database bool
@@ -566,6 +621,11 @@ func (s *Server) startAgain(ctx context.Context, live []uuid.UUID, by uuid.UUID)
 		if _, err := s.store.GetEnvironment(ctx, dep.EnvironmentID); err != nil {
 			continue
 		}
+		var since bool
+		if err := s.store.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM deployments d JOIN deletions x ON x.id=$3
+			WHERE d.service_id=$1 AND d.environment_id=$2 AND d.created_at > x.restored_at)`, dep.ServiceID, dep.EnvironmentID, deletion).Scan(&since); err != nil || since {
+			continue
+		}
 		list = append(list, again{dep, sv.Kind == "database"})
 	}
 	slices.SortStableFunc(list, func(a, b again) int {
@@ -577,12 +637,13 @@ func (s *Server) startAgain(ctx context.Context, live []uuid.UUID, by uuid.UUID)
 		}
 		return 1
 	})
-	started := 0
+	started, all := 0, true
 	for _, a := range list {
-		d := Deployment{ServiceID: a.dep.ServiceID, EnvironmentID: a.dep.EnvironmentID, NodeID: a.dep.NodeID, Trigger: "undelete", TriggeredBy: &by,
+		d := Deployment{ServiceID: a.dep.ServiceID, EnvironmentID: a.dep.EnvironmentID, NodeID: a.dep.NodeID, Trigger: "undelete", TriggeredBy: by,
 			Config: a.dep.Config, Source: sameImageSource(a.dep)}
 		if err := s.store.CreateDeployment(ctx, &d); err != nil {
 			s.log.Error("restore: start again", "deployment", a.dep.ID, "err", err)
+			all = false
 			continue
 		}
 		_ = s.store.SetDeploymentSettings(ctx, d.ID, a.dep.Settings)
@@ -590,6 +651,11 @@ func (s *Server) startAgain(ctx context.Context, live []uuid.UUID, by uuid.UUID)
 	}
 	if started > 0 {
 		s.deployer.kick()
+	}
+	if all {
+		if _, err := s.store.db.Exec(ctx, `UPDATE deletions SET live='{}' WHERE id=$1`, deletion); err != nil {
+			s.log.Warn("restore: record what started", "err", err)
+		}
 	}
 	return started
 }

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { dayTime } from '@/lib/format'
 import { useFlash } from '@/lib/motion'
-import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, usePutConfig, useRecovery } from '@/lib/queries'
+import { keys, useBackups, useCanvas, useCreateBackup, useNodes, useProject, useChangeConfig, useRecovery } from '@/lib/queries'
 import type { Backup, BackupConfig, CanvasService, ClusterNode, Deployment, RecoveryInfo, RestoreDrill, Service, ServiceConfig, UUID } from '@/lib/types'
 import { serves } from '@/lib/status'
 import { useIsProjectAdmin, useWorkspace } from '@/lib/workspace'
@@ -268,7 +268,7 @@ export function useDeployed({ projectId, envId, service }: Subject, enabled: boo
 
 /** Changes one thing about how it is backed up. It applies at once, and its row says so. */
 export function useSaveBackup({ projectId, envId, service, config }: Subject) {
-  const put = usePutConfig(projectId, service.id, envId)
+  const put = useChangeConfig(projectId, service.id, envId)
   const qc = useQueryClient()
   const [on, flash] = useFlash()
   const [draft, setDraft] = useState<Partial<BackupConfig>>({})
@@ -286,7 +286,7 @@ export function useSaveBackup({ projectId, envId, service, config }: Subject) {
     save: (key: keyof BackupConfig, patch: Partial<BackupConfig>, then?: () => void) => {
       setDraft((d) => ({ ...d, ...patch }))
       setLast(key)
-      put.mutate(normalize({ ...config, backup: { ...backup, ...patch } }), {
+      put.mutate((now) => normalize({ ...now, backup: { ...now.backup, ...patch } }), {
         onSuccess: () => {
           flash()
           void qc.invalidateQueries({ queryKey: keys.recovery(service.id, envId) })

@@ -1,10 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -69,6 +73,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "you do not have permission for this action")
 	case errors.Is(err, ErrNodeOffline):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, errStale):
+		writeError(w, http.StatusPreconditionFailed, err.Error())
 	default:
 		var ve validationError
 		if errors.As(err, &ve) {
@@ -106,12 +112,41 @@ var errForbidden = errors.New("forbidden")
 var errOthersImage = errors.New("this image was built by Servera for another service; deploy that service's source instead")
 
 func decode(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<20))
+	var raw bytes.Buffer
+	if err := decodeAny(r, v, &raw); err != nil {
+		return err
+	}
+	if hasZeroByte(raw.Bytes()) {
+		return validationError{errors.New("the text has a zero byte in it, which nothing here can keep: copy it again as plain text")}
+	}
+	return nil
+}
+
+// decodeData is decode for what goes into somebody's own database, which may hold any byte.
+func decodeData(r *http.Request, v any) error { return decodeAny(r, v, io.Discard) }
+
+func decodeAny(r *http.Request, v any, seen io.Writer) error {
+	dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(nil, r.Body, 4<<20), seen))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return validationError{fmt.Errorf("invalid request body: %w", err)}
 	}
 	return nil
+}
+
+// hasZeroByte says whether a string in valid JSON has \u0000 in it. PostgreSQL's text cannot hold it, and
+// neither can a variable of a container.
+func hasZeroByte(raw []byte) bool {
+	for i := 0; i < len(raw)-5; i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		if string(raw[i+1:i+6]) == "u0000" {
+			return true
+		}
+		i++ // what is escaped is no beginning of another one
+	}
+	return false
 }
 
 func chiParam(r *http.Request, name string) string { return chi.URLParam(r, name) }
@@ -1242,6 +1277,12 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if strings.TrimSpace(in.Name) != "" { // a name nobody chose is made free instead
+		if err := s.serviceNameFree(r.Context(), p.ID, uuid.Nil, ns.Name); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	if in.NodeID != nil {
 		if _, err := s.chosenNode(r, *in.NodeID); err != nil {
 			s.fail(w, err)
@@ -1355,7 +1396,10 @@ func (s *Server) updateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Name = strings.TrimSpace(in.Name); in.Name != "" {
-		if in.Name, err = givenName(in.Name, serviceNameMax); err != nil {
+		if in.Name, err = givenName(in.Name, serviceNameMax); err == nil {
+			err = s.serviceNameFree(r.Context(), sv.ProjectID, sv.ID, in.Name)
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -1452,8 +1496,27 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	w.Header().Set(settingsHeader, configTag(inst.Config))
 	writeJSON(w, http.StatusOK, inst.Config)
 }
+
+// settingsHeader names one state of a service's settings. Who saves all of them sends it back, and does
+// not undo what somebody else changed in between. Not an ETag: a proxy that compresses rewrites those.
+const settingsHeader = "X-Servera-Settings"
+
+func configTag(cfg model.ServiceConfig) string {
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16])
+}
+
+func stale(r *http.Request, cfg model.ServiceConfig) bool {
+	tag := r.Header.Get(settingsHeader)
+	return tag != "" && tag != configTag(cfg)
+}
+
+// errStale is a change made from settings that are not the current ones any more (412).
+var errStale = errors.New("somebody changed these settings in the meantime: read them again")
 
 type putConfigRequest struct {
 	serviceEnvParams
@@ -1496,7 +1559,13 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "connection pooling is for Postgres databases")
 		return
 	}
-	if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
+	if _, err := s.store.ChangeInstanceConfig(r.Context(), sv.ID, env.ID, func(now *model.ServiceConfig) error {
+		if stale(r, *now) {
+			return errStale
+		}
+		*now = cfg
+		return nil
+	}); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -2174,6 +2243,18 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := s.store.CreateDomain(r.Context(), sv.ID, env.ID, host, kind, in.TargetPort)
+	if errors.Is(err, ErrConflict) {
+		if has, _ := s.store.ListDomains(r.Context(), sv.ID, env.ID); slices.ContainsFunc(has, func(d Domain) bool { return strings.EqualFold(d.Hostname, host) }) {
+			writeError(w, http.StatusConflict, "This service has it already.")
+			return
+		}
+		if !s.store.HostnameTakenByOther(r.Context(), host, sv.ID) {
+			writeError(w, http.StatusConflict, "This service has it already, in another environment.")
+			return
+		}
+		writeError(w, http.StatusConflict, "Another service has it already.")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -2251,7 +2332,7 @@ func (s *Server) createVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasPrefix(in.MountPath, "/") || strings.Contains(in.MountPath, "..") || in.MountPath == "/" {
-		writeError(w, http.StatusUnprocessableEntity, "mountPath must be an absolute path")
+		writeError(w, http.StatusUnprocessableEntity, "the folder starts with a slash: /data")
 		return
 	}
 	existing, _ := s.store.ServiceVolumes(r.Context(), sv.ID, env.ID)

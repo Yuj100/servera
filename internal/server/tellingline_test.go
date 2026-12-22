@@ -21,6 +21,11 @@ func TestTellingLine(t *testing.T) {
 		{[]string{"Traceback (most recent call last):", `  File "/app/report.py", line 33, in main`, `psycopg.errors.UndefinedTable: relation "orders" does not exist`, "LINE 1: select * from orders", "                      ^"}, `psycopg.errors.UndefinedTable: relation "orders" does not exist`},
 		{[]string{"TypeError: fetch failed", "    at node:internal/deps/undici/undici:13502:13 {", "  [cause]: Error: connect ECONNREFUSED 10.0.0.4:5432", "    errno: -111", "  }", "}"}, "Error: connect ECONNREFUSED 10.0.0.4:5432"},
 		{[]string{"thread 'main' panicked at src/main.rs:2:5:", "the list is empty", "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"}, "thread 'main' panicked at src/main.rs:2:5: the list is empty"},
+		// What Node prints of an error under it is not why.
+		{[]string{"TypeError: Invalid URL", "    at new URL (node:internal/url:797:36)", "  code: 'ERR_INVALID_URL',", "  input: 'undefined'", "}", "", "Node.js v22.14.0"}, "TypeError: Invalid URL"},
+		{[]string{"Error: connect ECONNREFUSED 10.0.0.4:5432", "  errno: -111,", "  code: 'ECONNREFUSED',", "  syscall: 'connect',", "  address: 'cannot',"}, "Error: connect ECONNREFUSED 10.0.0.4:5432"},
+		{[]string{"starting", `error: "relation does not exist"`}, `error: "relation does not exist"`},
+		{[]string{"[cause]: 'missing key'"}, "'missing key'"},
 		// What npm adds is not why; what it says itself is.
 		{[]string{"Error: no bucket", "npm error Lifecycle script `report` failed with error:", "npm error code 1", "npm error path /app"}, "Error: no bucket"},
 		{[]string{`npm error Missing script: "start"`, "npm error", "npm error To see a list of scripts, run:", "npm error   npm run", "npm error A complete log of this run can be found in: /root/.npm/_logs/x.log"}, `Missing script: "start"`},

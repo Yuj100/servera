@@ -1339,6 +1339,9 @@ func (s *Store) CreateService(ctx context.Context, ns NewService) (Service, erro
 			return err
 		}
 		sv.Slug = slug
+		if sv.Name, err = freeServiceName(ctx, tx, ns.ProjectID, sv.Name); err != nil {
+			return err
+		}
 		if sv.CanvasX == 0 && sv.CanvasY == 0 && !ns.Placed {
 			// Place new cards on the next free slot of a 4-column grid.
 			var n int

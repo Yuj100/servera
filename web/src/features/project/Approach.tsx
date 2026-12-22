@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { still } from '@/lib/motion'
+import { useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { DOUBLE_CLICK, still } from '@/lib/motion'
 
 const COME = { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' as const }
 const LEAVE = { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both' as const }
@@ -34,6 +34,7 @@ export function Approach({
   const page = useRef<HTMLDivElement>(null)
   const was = useRef(openKey)
   const moving = useRef<{ key: string; stop: () => void } | null>(null)
+  const came = useRef(-DOUBLE_CLICK)
 
   useLayoutEffect(() => {
     const from = was.current
@@ -43,6 +44,7 @@ export function Approach({
     const card = cardOf(key)
     if (!openKey) card?.focus({ preventScroll: true })
     else if (!from || document.activeElement === document.body) page.current?.focus({ preventScroll: true })
+    if (openKey && !from) came.current = performance.now()
     const gone = () => setHeld({ key: undefined, node: null })
     const parts = box.current && ground.current && page.current && stage.current && { box: box.current, ground: ground.current, page: page.current, stage: stage.current }
     if (!parts || still()) {
@@ -120,10 +122,16 @@ export function Approach({
   }, [openKey, stage])
 
   if (!held.key) return null
+  // The second half of a double click on the card is not meant for what lies there now.
+  const early = (e: SyntheticEvent) => {
+    if (e.timeStamp - came.current > DOUBLE_CLICK) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
   return (
     <div ref={box} inert={!openKey} className={openKey ? 'absolute inset-0 z-20' : 'pointer-events-none absolute inset-0 z-20'}>
       <div ref={ground} aria-hidden className="absolute top-0 left-0 size-full bg-bg shadow-sheet" />
-      <div ref={page} tabIndex={-1} className="absolute inset-0 pt-14 outline-none">
+      <div ref={page} tabIndex={-1} onPointerDownCapture={early} onClickCapture={early} className="absolute inset-0 pt-14 outline-none">
         {held.node}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay'
 import * as RD from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -31,7 +32,7 @@ export function DialogContent({
 }) {
   return (
     <RD.Portal>
-      <RD.Overlay className={overlayClass} />
+      <DialogOverlay className={overlayClass} />
       <RD.Content
         onOpenAutoFocus={(e) => {
           // Focus the first form field rather than the close button in the header.

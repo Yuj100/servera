@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { Button } from './Button'
 import { overlayClass, sheetClass } from './Dialog'
+import { DialogOverlay } from './DialogOverlay'
 import { Input } from './Input'
 
 /**
@@ -47,7 +48,7 @@ export function ConfirmDialog({
   return (
     <RD.Root open={open} onOpenChange={change}>
       <RD.Portal>
-        <RD.Overlay className={overlayClass} />
+        <DialogOverlay className={overlayClass} />
         <RD.Content
           className={cn(
             'fixed top-[max(0.75rem,10dvh)] left-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-[440px] -translate-x-1/2 sm:top-[22vh] sm:w-[calc(100vw-2rem)]',

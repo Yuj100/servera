@@ -56,7 +56,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
       {/* A database keeps its data on it: the two are deleted together, in its own Settings. */}
       {admin && service.kind !== 'database' && (
         <Group>
-          {running ? (
+          {running && volume.nodeId ? (
             <Row title={<span className="text-fg-muted">Delete Volume…</span>} value={`Stop ${service.name} first`} />
           ) : (
             <ActionRow danger icon={<Trash2 />} onPress={() => setOpen('delete')}>
@@ -88,7 +88,7 @@ function DeleteDialog({ open, onClose, envId, node: { service }, volume, onDelet
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title={`Delete ${volume.name}?`}
-      description={`${service.name} starts without what it stored at ${volume.mountPath}. ${back.says}`}
+      description={`${volume.nodeId ? `${service.name} starts without what it stored at ${volume.mountPath}.` : 'Nothing is stored on it yet.'} ${back.says}`}
       confirmLabel="Delete"
       confirmText={back.confirmText}
       danger

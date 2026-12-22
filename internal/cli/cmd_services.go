@@ -757,7 +757,7 @@ func volumeCmd() *cobra.Command {
 	}}
 	add.Flags().StringVarP(&mount, "mount-path", "m", "", "Mount path inside the container")
 	_ = add.MarkFlagRequired("mount-path")
-	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (the service must be stopped)", RunE: func(cmd *cobra.Command, _ []string) error {
+	del := &cobra.Command{Use: "delete", Aliases: []string{"remove", "rm"}, Short: "Delete a volume (stop the service that runs with it first)", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
 			return err

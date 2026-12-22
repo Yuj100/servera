@@ -2,20 +2,38 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/Tooltip'
-import { onUnauthorized } from '@/lib/api'
+import { api, isApiError, onUnauthorized } from '@/lib/api'
+import { endSession, hasSessionEnded, isPageOpen } from '@/lib/session'
 import { forgetMe, queryClient } from './queryClient'
 import { router } from './router'
 
 /** The pages that let someone in ask who is signed in, and say themselves what a 401 means there (ADR 0043). */
 const DOOR = /^\/(login|setup|invite)(\/|$)/
+const atDoor = () => DOOR.test(router.state.location.pathname)
 
-// A 401 anywhere else means the session ended: drop cached data and go to the login page.
-onUnauthorized(() => {
-  forgetMe()
-  const { pathname, href } = router.state.location
-  if (!DOOR.test(pathname)) {
-    void router.navigate({ to: '/login', search: { redirect: href === '/' ? undefined : href } })
+let asking: Promise<boolean> | undefined
+/** Whether nobody is signed in any more: a 401 may be about one request alone, and signing in again would not help it. */
+const isOver = () =>
+  (asking ??= api
+    .me()
+    .then(
+      () => false,
+      (err: unknown) => isApiError(err) && err.status === 401,
+    )
+    .finally(() => (asking = undefined)))
+
+// A 401 anywhere else means the session ended. An open page stays, and the sign-in comes over it; with none
+// open yet, it is the sign-in page.
+onUnauthorized(async ({ who }) => {
+  if (isPageOpen() && !atDoor()) {
+    if (!who && !hasSessionEnded() && !(await isOver())) return false
+    // Whoever signed out meanwhile is on the way to the door.
+    if (isPageOpen() && !atDoor()) return endSession()
   }
+  forgetMe()
+  const { href } = router.state.location
+  if (!atDoor()) void router.navigate({ to: '/login', search: { redirect: href === '/' ? undefined : href } })
+  return false
 })
 
 export function App() {

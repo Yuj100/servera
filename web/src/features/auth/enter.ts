@@ -9,7 +9,7 @@ const PATIENCE = 800
 
 /** Reads who has just signed in, for the page behind the door. */
 export const readMe = (qc: QueryClient) =>
-  qc.fetchQuery(meQuery).catch((err: unknown) => {
+  qc.fetchQuery({ ...meQuery, staleTime: 0 }).catch((err: unknown) => {
     if (isApiError(err) && err.status === 401) throw new Error('Your browser did not keep you signed\u00a0in. Allow cookies for this address.')
     throw err
   })

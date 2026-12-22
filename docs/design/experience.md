@@ -357,6 +357,13 @@ first screen is Add: "Put your first app online". Nothing asks for something the
 answer yet. What an installation should have (a copy of the backups elsewhere, a channel, the
 recovery kit) comes as rows of the one list, once there is something to lose.
 
+### When the session ends
+
+The page stays, with everything typed on it. The sign-in comes over the whole window, says "Your session
+ended" and has the email already. Once the same person is back, the page is as it was and what they had
+pressed is done; what was half typed waits in its field, not saved. For anybody else the page is new.
+Nothing typed is written to the browser's storage.
+
 ### Ship
 
 Add, one choice, and it deploys. Its page opens on the deployment, where the build streams. The

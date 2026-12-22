@@ -1,7 +1,8 @@
 import * as RD from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { FocusBefore } from './FocusBefore'
 
 export const DialogRoot = RD.Root
 export const DialogTrigger = RD.Trigger
@@ -29,11 +30,13 @@ export function DialogContent({
   hideClose?: boolean
   size?: 'md' | 'lg' | 'xl'
 }) {
+  const before = useRef<HTMLElement | null>(null)
   return (
     <RD.Portal>
       <RD.Overlay className={overlayClass} />
       <RD.Content
         onOpenAutoFocus={(e) => {
+          before.current = document.activeElement as HTMLElement | null
           // Focus the first form field rather than the close button in the header.
           const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
             'input:not([type=hidden]):not([disabled]):not([readonly]), textarea:not([disabled]), select:not([disabled])',
@@ -42,6 +45,12 @@ export function DialogContent({
           // Without a field, the dialog itself takes focus: no ring on Cancel or the close button
           // the moment it opens, and Tab still reaches them.
           ;(field ?? (e.currentTarget as HTMLElement | null))?.focus()
+        }}
+        // Radix gives the focus back to a trigger; most dialogs here are opened without one.
+        onCloseAutoFocus={(e) => {
+          if (!before.current?.isConnected || before.current === document.body) return
+          e.preventDefault()
+          before.current.focus({ preventScroll: true })
         }}
         tabIndex={-1}
         className={cn(
@@ -54,6 +63,7 @@ export function DialogContent({
           className,
         )}
       >
+        <FocusBefore note={(el) => (before.current = el)} />
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5">
           <div className="min-w-0">
             <RD.Title className="text-title leading-snug font-semibold tracking-[-0.015em] text-fg">{title}</RD.Title>

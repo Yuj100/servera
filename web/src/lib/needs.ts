@@ -1,5 +1,6 @@
 // The one state and the one list of what needs a person (ADR 0101): what the bar says, and what its
 // list shows.
+import { atTime } from './format'
 import type { Need, NeedFact, NeedsList } from './types'
 import { needsWord, type Word } from './words'
 
@@ -23,6 +24,9 @@ export const suggestion = (list: NeedsList): Need | undefined => (list.state ===
 
 /** What makes "All fine" true. How much traffic there is does not, unless that cannot be told. */
 export const proof = (list: NeedsList): NeedFact[] => list.facts.filter((f) => f.id !== 'requests' || !f.fresh)
+
+/** The sentence, and for one event its time: "14 tables disappeared from postgres at 14:02". */
+export const needTitle = (row: Need, now?: number): string => (row.at ? `${row.title} ${atTime(row.at, now, row.atAbout)}` : row.title)
 
 /** What it is in; the open project need not be named. */
 export const needWhere = (row: Need, projectId?: string): string | undefined =>

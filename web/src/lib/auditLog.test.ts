@@ -27,6 +27,12 @@ describe('auditSentence', () => {
     expect(says('service.delete', 'api', { name: 'api', with: 'db' })).toBe('deleted the service api with db')
   })
 
+  it('says that tables disappeared, and what became of them', () => {
+    expect(says('database.tables_gone', 'postgres', { title: '14 tables disappeared from postgres' })).toBe('noticed that 14 tables disappeared from postgres')
+    expect(says('database.tables_gone', 'postgres', { title: 'The table users in postgres was emptied' })).toBe('noticed that the table users in postgres was emptied')
+    expect(says('database.bring_back', 'postgres')).toBe('brought the lost tables back into postgres')
+  })
+
   it('names the provider that people sign in with; entries from before it was kept say less', () => {
     expect(says('signin.scim.token.delete', undefined, { provider: 'Okta' })).toBe('turned off SCIM for Okta')
     expect(says('signin.scim.token.delete', undefined, { id: 'p1' })).toBe('turned off SCIM')

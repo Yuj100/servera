@@ -10,7 +10,7 @@ import { api } from '@/lib/api'
 import { whyUnread } from '@/lib/away'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
-import { needPath, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
+import { needPath, needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
 import { keys, useNeeds } from '@/lib/queries'
 import type { Need, NeedFact, NeedsList } from '@/lib/types'
 import { cutRow } from './cutRow'
@@ -172,7 +172,7 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
               title={idea ? need.detail : undefined}
               className={cn('outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:shadow-[inset_0_0_0_2px_var(--ring)]', !idea && 'font-medium')}
             >
-              {need.title}
+              {needTitle(need)}
             </a>
             {where && (
               <span id={about} className="ml-2 text-fg-subtle">

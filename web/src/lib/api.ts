@@ -20,6 +20,7 @@ import type {
   SeriesResult,
   ServiceChanges,
   Backup,
+  BackPlan,
   BackupAccepted,
   BackedUp,
   BackupOverview,
@@ -78,6 +79,7 @@ import type {
   RedisKeyDetail,
   Migration,
   CutoverPlan,
+  DataLoss,
   RecoveryInfo,
   References,
   RecoveryKey,
@@ -678,6 +680,15 @@ export const api = {
     request<Service>('POST', `/services/${id}/pitr`, { query: env(environmentId), body: input }),
   /** Points the services that use the database this one was restored from to this one; it waits for their deployment. */
   useInstead: (id: UUID, environmentId: UUID) => request<Schemas['Repointed']>('POST', `/services/${id}/use-instead`, { query: env(environmentId) }),
+  /** Tables that disappeared from the databases of an environment, newest first. */
+  losses: (projectId: UUID, environment: UUID) => request<DataLoss[]>('GET', `/projects/${projectId}/losses`, { query: env(environment) }),
+  /** Opens them again in a copy beside the database, in the background. */
+  reopenLoss: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/reopen`),
+  /** What bringing them back would do. */
+  backPlan: (id: UUID) => request<BackPlan>('GET', `/losses/${id}/bring-back`),
+  /** Copies them from the copy into the live database, in the background. */
+  bringBack: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/bring-back`),
+  dismissLoss: (id: UUID) => request<DataLoss>('POST', `/losses/${id}/dismiss`),
   restoreBackup: (backupId: UUID) => request<void>('POST', `/backups/${backupId}/restore`),
   /** Deletes the backup here and its copy elsewhere. */
   deleteBackup: (backupId: UUID) => request<void>('DELETE', `/backups/${backupId}`),

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
+import { needTitle, needWhere, proof, quietLine, stateWord, suggestion, troubles } from './needs'
 import type { Need, NeedFact, NeedsList } from './types'
 
 const row = (id: string, rank: Need['rank'], projectId?: string) => ({ id, rank, projectId, title: id }) as Need
@@ -33,6 +33,15 @@ test('speaks of traffic only when it cannot be told', () => {
   const fact = (id: NeedFact['id'], fresh: boolean): NeedFact => ({ id, fresh, text: id, at: '' })
   expect(proof(list('fine', [], [fact('services', true), fact('requests', true), fact('disks', true)])).map((f) => f.id)).toEqual(['services', 'disks'])
   expect(proof(list('unknown', [], [fact('requests', false)])).map((f) => f.id)).toEqual(['requests'])
+})
+
+test('says when one thing happened, in the reader’s own time', () => {
+  const at = new Date(2026, 11, 22, 14, 2, 11).toISOString()
+  const now = new Date(at).getTime() + 240_000
+  const gone = { ...row('14 tables disappeared from postgres', 'broken'), at }
+  expect(needTitle(gone, now)).toBe('14 tables disappeared from postgres at\u00a014:02')
+  expect(needTitle({ ...gone, atAbout: true }, now)).toBe('14 tables disappeared from postgres around\u00a014:02')
+  expect(needTitle(row('api is down', 'broken'), now)).toBe('api is down')
 })
 
 test('says why and where on one line', () => {

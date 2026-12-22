@@ -219,6 +219,13 @@ export function dayInWords(iso: string, now: number = Date.now()): string {
   return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(day.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })
 }
 
+/** When something happened, after what happened: "at 14:02", "yesterday at 14:02", "on 12 December at 14:02". */
+export function atTime(iso: string, now: number = Date.now(), about = false): string {
+  const day = dayInWords(iso, now)
+  const time = `${about ? 'around' : 'at'}\u00a0${clockTime(iso, { seconds: false })}`
+  return day === 'today' ? time : `${day === 'yesterday' ? day : `on ${day}`} ${time}`
+}
+
 /** The spans a chart or a list can show, and what they are called: on a control, and in a sentence. */
 export const RANGES = [
   { hours: 1, label: '1 hr', name: 'Last hour' },

@@ -25,6 +25,7 @@ import { useNow, useRunning } from '@/lib/useNow'
 import { serviceWords } from '@/lib/words'
 import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { ConnectButton, ConnectionString } from '../database/Connect'
+import { LostTables } from '../database/LostTables'
 import { RestoredFrom } from '../database/RestoredFrom'
 import { FunctionRequests } from '../functions/FunctionActivity'
 import { ActionsMenu } from './ActionsMenu'
@@ -78,6 +79,7 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
             })}
           </Group>
         )}
+        {service.database?.engine === 'postgres' && <LostTables ctx={ctx} />}
         {service.restoredFrom && <RestoredFrom ctx={ctx} />}
         {service.kind === 'database' ? <ConnectionString ctx={ctx} otherwise={<Reach ctx={ctx} />} /> : <Reach ctx={ctx} />}
         {/* Nothing measures the runs of a cron job, and between them there is nothing to measure. */}

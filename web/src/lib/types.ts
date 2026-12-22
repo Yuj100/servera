@@ -174,6 +174,10 @@ export type BackupAccepted = Schemas['PendingResponse']
 
 export type RecoveryInfo = Schemas['RecoveryInfo']
 
+/** Tables whose rows disappeared from a database, the copy they are open in, and their way back (ADR 0107). */
+export type DataLoss = Schemas['DataLoss']
+export type BackPlan = Schemas['BackPlan']
+
 // ---- off-site backup target (internal/offsite/offsite.go) ----
 
 /** Placeholder the API returns for stored secrets; sending it back keeps the stored value. */

@@ -114,6 +114,8 @@ export const keys = {
   redisKey: (id: UUID, envId: UUID, hex: string | undefined) => ['service', id, envId, 'db', 'key', hex] as const,
   backups: (id: UUID, envId: UUID) => ['service', id, envId, 'backups'] as const,
   recovery: (id: UUID, envId: UUID) => ['service', id, envId, 'recovery'] as const,
+  losses: (projectId: UUID, envId: UUID) => ['losses', projectId, envId] as const,
+  backPlan: (projectId: UUID, id: UUID) => ['back-plan', projectId, id] as const,
   drills: (id: UUID, envId: UUID) => ['service', id, envId, 'drills'] as const,
   passwordRotation: (id: UUID, envId: UUID) => ['service', id, envId, 'password-rotation'] as const,
   bucket: (id: UUID, envId: UUID) => ['service', id, envId, 'bucket'] as const,
@@ -281,6 +283,15 @@ export const useRecovery = (id: UUID, envId: UUID, enabled = true) =>
     queryFn: () => api.recovery(id, envId),
     enabled,
     refetchInterval: (q) => (q.state.data?.restore && !q.state.data.restore.finishedAt ? 2000 : 15_000),
+  })
+
+/** Tables that disappeared, of the whole environment: a database and the copy of it show the same one. */
+export const useLosses = (projectId: UUID, envId: UUID, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.losses(projectId, envId),
+    queryFn: () => api.losses(projectId, envId),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.some((l) => l.copy?.state === 'preparing' || l.bringBack?.state === 'running') ? 2000 : false),
   })
 
 export const useBackupTarget = () =>

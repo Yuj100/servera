@@ -16,6 +16,7 @@ interface Sv {
   source?: string
   repo?: string
   volume?: string
+  is?: string
 }
 
 const project = (name: string, services: Sv[], more: Partial<ProjectListItem> = {}) =>
@@ -34,6 +35,7 @@ const project = (name: string, services: Sv[], more: Partial<ProjectListItem> = 
       icon: '',
       sourceType: s.source ?? 'repo',
       repo: s.repo,
+      state: { is: s.is ?? 'online' },
       volumes: s.volume ? [{ id: `v-${s.volume}`, name: s.volume, environmentId: PROD }] : undefined,
     })),
     ...more,
@@ -56,7 +58,7 @@ const environment = (id: string, slug: string) => ({ id, slug, name: slug }) as 
 const node = (name: string, more: Partial<CanvasService> = {}) =>
   ({
     service: { id: `storefront/${name}`, name, kind: 'app', template: '' },
-    config: { source: { type: 'repo' } },
+    config: { source: { type: 'repo' }, deploy: {} },
     state: { is: 'online' },
     deployment: { status: 'active', config: {} },
     domains: [],
@@ -180,6 +182,31 @@ describe('settings', () => {
     expect(top('password', home, 2)).toEqual(['Password · You', 'Passwords · Sign-In'])
     const services = find('s', { ...home, projects: [shop, project('search-tools', [{ name: 'search' }])] }).lines
     expect(services.findIndex((l) => l.name === 'search')).toBeLessThan(services.findIndex((l) => l.part && l.where?.includes('·')))
+  })
+
+  test('are those that mean something for what it is', () => {
+    const jobs = project('jobs', [{ name: 'nightly', is: 'scheduled' }, { name: 'resize', source: 'code' }, { name: 'uploads', kind: 'bucket', template: 'bucket' }])
+    const elsewhere: World = { ...home, projects: [jobs] }
+    // A schedule runs one at a time, and a function that comes with its requests needs no number.
+    expect(top('nightly replicas', elsewhere)).toEqual([])
+    expect(top('resize replicas', elsewhere)).toEqual([])
+    expect(top('resize scale to zero', elsewhere)).toEqual(['Scale to zero · resize · jobs'])
+    expect(top('uploads endpoint', elsewhere)).toEqual(['Overview · uploads · jobs'])
+
+    // Of the open project more is known: this function keeps running.
+    const always = { service: { id: 'jobs/resize', name: 'resize', kind: 'app', template: '' }, config: { source: { type: 'code', mode: 'worker' }, deploy: {} } } as never
+    const open: World = { ...elsewhere, projectId: 'p-jobs', environments: [environment(PROD, 'production')], services: [node('resize', always)] }
+    expect(top('resize replicas', open)).toEqual(['Replicas · resize'])
+    expect(top('resize scale to zero', open)).toEqual([])
+  })
+
+  test('of a volume are its own, and those of its backups unless a database makes them', () => {
+    const of = (service: string): World => ({ ...map, map: false, volumeId: 'v1', services: [node('api'), node(service, { volumes: [{ id: 'v1', name: 'uploads' }] } as never)] })
+    expect(top('mount', of('web'))).toEqual(['Mount path · uploads'])
+    expect(first('retention', of('web'))).toMatchObject({ name: 'Keep backups for', where: 'uploads', href: '/projects/p-storefront?volume=v1&tab=backups' })
+    const database = of('postgres')
+    database.services[1] = { ...database.services[1], service: { ...database.services[1].service, kind: 'database', template: 'postgres' } }
+    expect(top('retention', database, 9)).not.toContain('Keep backups for · uploads')
   })
 
   test('are only offered to those who may open them', () => {

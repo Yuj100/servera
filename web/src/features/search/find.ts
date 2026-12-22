@@ -11,7 +11,7 @@ import type { CanvasService, EnvironmentSummary, ProjectListItem, SourceConfig }
 import type { ServiceAction } from '../service/serviceActions'
 import { address, projectAddress, type Deed, type Glyph, type Line, type ServiceAt, type World } from './lines'
 import { fold, hasWord, rank, typedWords } from './rank'
-import { INSTALLATION, mayOpen, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, type Entry, type Kind } from './settings'
+import { BUCKET_WORDS, INSTALLATION, mayOpen, PLACE_WORDS, PROJECT, PROJECT_PLACES, SERVICE, VOLUME, VOLUME_BACKUPS, VOLUME_WORDS, type Entry, type Kind } from './settings'
 import type { Visit } from './visits'
 
 /** How near a line is when two fit what is typed just as well: what is open, what is around it, then the whole installation. */
@@ -62,7 +62,15 @@ const TEMPLATE_WORDS: Record<string, string> = {
   bucket: 's3 object storage files',
 }
 
-const kindOf = (k: Kind) => (k.kind === 'database' || k.kind === 'bucket' ? k.kind : k.source === 'code' ? 'function' : undefined)
+const called = (k: Kind) => (k.kind === 'database' || k.kind === 'bucket' ? k.kind : k.source === 'code' ? 'function' : undefined)
+/** Of a service in another project it is not known whether its function keeps running: most do not. */
+function kindOf(s: NonNullable<ProjectListItem['preview']>[number], live?: CanvasService): Kind {
+  const { source, deploy } = live?.config ?? {}
+  const code = s.sourceType === 'code'
+  const cron = live ? !!deploy?.cronSchedule : s.state.is === 'scheduled'
+  const worker = code && source?.mode === 'worker'
+  return { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf, cron, worker, serverless: code && !cron && !worker && (!live || !!deploy?.scale) }
+}
 const wordsFor = (k: Kind, repo?: string) =>
   [k.template, TEMPLATE_WORDS[k.template], k.kind === 'database' && 'db', repo?.replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '')].filter(Boolean).join(' ')
 
@@ -104,7 +112,7 @@ function things(w: World) {
     }
     for (const s of p.preview ?? []) {
       const live = open ? w.services.find((x) => x.service.id === s.id) : undefined
-      const kind: Kind = { kind: s.kind, template: s.template, source: s.sourceType, standby: !!live?.service.standbyOf }
+      const kind = kindOf(s, live)
       const name = live?.service.name ?? s.name
       const last = seen(w, 'service', s.id)
       const words = wordsFor(kind, s.repo)
@@ -113,8 +121,8 @@ function things(w: World) {
       lines.push({
         id: `service:${s.id}`,
         name,
-        is: kindOf(kind),
-        words: `${words} ${kindOf(kind) ?? ''}`,
+        is: called(kind),
+        words: `${words} ${called(kind) ?? ''}`,
         ...place,
         icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo } as SourceConfig) },
         href: projectAddress(p.id, { env, service: s.id }),
@@ -146,8 +154,8 @@ function things(w: World) {
 
 type Of = Pick<Line, 'id' | 'where' | 'within' | 'far'> & { near: number }
 
-const placesOf = (places: Place<ServiceTab>[], { id, near, ...of }: Of, href: (tab?: ServiceTab) => string): Line[] =>
-  places.map((p, i) => part({ ...of, id: `${id}:${p.id}`, name: p.label, words: PLACE_WORDS[p.id], icon: { glyph: p.id }, near: near + PLACE - i / 10, href: href(i ? p.id : undefined) }))
+const placesOf = (places: Place<ServiceTab>[], { id, near, ...of }: Of, href: (tab?: ServiceTab) => string, first = PLACE_WORDS.overview): Line[] =>
+  places.map((p, i) => part({ ...of, id: `${id}:${p.id}`, name: p.label, words: i ? PLACE_WORDS[p.id] : first, icon: { glyph: p.id }, near: near + PLACE - i / 10, href: href(i ? p.id : undefined) }))
 
 function serviceParts(s: ServiceHost, guess: boolean): Line[] {
   const { projectId, serviceId: service, env } = s.at
@@ -158,6 +166,7 @@ function serviceParts(s: ServiceHost, guess: boolean): Line[] {
       servicePlaces({ kind: s.kind.kind, standbyOf: s.kind.standby ? 'its database' : null }, s.kind.source === 'code').filter((p) => p.id !== 'variables' || !s.look),
       of,
       (tab) => projectAddress(projectId, { env, service, tab }),
+      s.kind.kind === 'bucket' ? BUCKET_WORDS : undefined,
     ),
     ...SERVICE.filter((e) => e.fits(s.kind)).map((e) =>
       part({ ...of, id: `${of.id}:${e.section}:${e.name}`, name: e.name, words: e.words, icon: { glyph: 'settings' }, href: projectAddress(projectId, { env, service, tab: 'settings', section: e.section, target: e.target }) }),
@@ -169,12 +178,11 @@ function volumeParts(w: World): Line[] {
   const node = w.services.find((s) => s.volumes.some((v) => v.id === w.volumeId))
   const volume = node?.volumes.find((v) => v.id === w.volumeId)
   if (!node || !volume || !w.projectId) return []
+  const ofDatabase = node.service.kind === 'database'
   const of = { id: `volume:${volume.id}`, where: volume.name, near: HERE }
   const href = (tab?: ServiceTab) => projectAddress(w.projectId!, { env: w.env, volume: volume.id, tab })
-  return [
-    ...placesOf(volumePlaces(node.service.kind === 'database'), of, href),
-    ...VOLUME.map((e) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href('settings') })),
-  ]
+  const set = (tab: ServiceTab) => (e: Entry) => part({ ...of, ...e, id: `${of.id}:${e.name}`, icon: { glyph: 'settings' }, href: href(tab) })
+  return [...placesOf(volumePlaces(ofDatabase), of, href, VOLUME_WORDS), ...VOLUME.map(set('settings')), ...(ofDatabase ? [] : VOLUME_BACKUPS.map(set('backups')))]
 }
 
 function projectParts(p: Host, far: boolean, w: World): Line[] {

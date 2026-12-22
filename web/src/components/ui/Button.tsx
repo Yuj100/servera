@@ -31,7 +31,7 @@ const sizes: Record<Size, string> = {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, onClick, type = 'button', ...rest },
   ref,
 ) {
   return (
@@ -40,6 +40,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      // What takes time is done once: a quick answer would leave it open for the second half of a double click.
+      onClick={loading === undefined ? onClick : (e) => e.detail < 2 && onClick?.(e)}
       className={cn(
         'inline-flex shrink-0 select-none items-center justify-center rounded-full font-medium whitespace-nowrap transition-[background-color,color,scale] duration-press',
         // A main button that cannot be pressed goes quiet: black at half strength would be the heaviest

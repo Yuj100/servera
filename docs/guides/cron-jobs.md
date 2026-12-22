@@ -5,8 +5,11 @@ up: it runs its start command (or its image's own command) on the schedule, in U
 that comes due while the last one still runs is skipped, never started over it. **Run Now** on its
 Overview runs it at once.
 
-**+ → Cron Job** makes one: a new function, a repository or an image, and when it runs. Say it in
-words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in cron's own five fields.
+**+ → Cron Job** makes one: a new function, a repository or an image, for an image the command it
+runs, and when. Say when in words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in
+cron's own five fields. An hour in words is your own; Servera keeps it as the UTC it is today, so where
+clocks change it moves by an hour with them. An hour in cron's fields is UTC, and so is one in words
+with `utc` after it.
 
 ## Runs
 
@@ -28,5 +31,6 @@ A failed run sends the **Cron run failed** alert (`cron.failed`) to the notifica
 webhooks that receive failed deployments ([alerts](alerts.md)).
 
 Through the API: `cronSchedule` in the request that creates a service makes it a cron job from the start,
-`GET /api/v1/services/{id}/cron-runs?environment=…` lists its runs, with `limit` for the newest few, and
+and `startCommand` says what it runs. `GET /api/v1/services/{id}/cron-runs?environment=…` lists its
+runs, with `limit` for the newest few, and
 `POST /api/v1/services/{id}/cron/stop?environment=…` (`servera cron stop`) stops the one that runs.

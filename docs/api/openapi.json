@@ -17086,6 +17086,10 @@
           "source": {
             "$ref": "#/components/schemas/SourceConfig"
           },
+          "startCommand": {
+            "description": "What an app runs instead of its image's own command.",
+            "type": "string"
+          },
           "starter": {
             "description": "Without files, the runtime's starter to begin from: http (the default), webhook or cron.",
             "enum": [

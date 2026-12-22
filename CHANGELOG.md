@@ -68,6 +68,8 @@ you, and a way back for a week from every delete.
   monitors are told when to come back. ([guide](docs/guides/domains.md#when-the-app-does-not-answer))
 - **Stop a cron run that hangs.** While a job runs, **Run Now** is **Stop Run**; `servera cron stop` does the
   same. The schedule goes on. ([guide](docs/guides/cron-jobs.md))
+- **A cron job in your own time.** **+ → Cron Job** reads `weekdays at 8` by your own clock, and asks
+  for the command when what runs is an image. ([guide](docs/guides/cron-jobs.md))
 - **Alerts can be edited.** One without a name is called by what it watches for ("CPU above 80%"), and a
   service says so when nobody would hear its alerts. `servera alert` is the new name of
   `servera monitor`, which still works. ([guide](docs/guides/alerts.md))

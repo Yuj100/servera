@@ -139,6 +139,9 @@ you, and a way back for a week from every delete.
 
 ### Fixed
 
+- **No visitor's request is lost to a deploy.** Each time the edge loaded its routes, with every deploy
+  and every domain, a busy server dropped a few requests that had just arrived. The edge image goes to
+  `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
 - **Two services of a project with one name.** The command line and agents took the first. A name that is

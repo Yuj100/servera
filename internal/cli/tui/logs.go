@@ -16,7 +16,7 @@ import (
 type Log struct {
 	TS      time.Time
 	Service string
-	Stream  string
+	Level   string // debug, info, warn or error, as the server read it from the line
 	Line    string
 }
 
@@ -40,14 +40,12 @@ var (
 	pgPrefix    = regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? \w+ \[\d+\] (LOG|ERROR|WARNING|FATAL|PANIC|DETAIL|HINT|STATEMENT|NOTICE|INFO):\s+`)
 	redisPrefix = regexp.MustCompile(`^\d+:[XCSM] \d+ \w+ \d{4} \d\d:\d\d:\d\d\.\d+ ([.\-*#]) `)
 	tag         = regexp.MustCompile(`(?i)^\[(error|warn|warning|info|debug)\]\s*`)
-	errWord     = regexp.MustCompile(`(?i)^(\[?(error|err|fatal|panic)\]?[: ]|\w*(error|exception):)|\b(ERROR|FATAL|PANIC)\b|\bE(CONNREFUSED|CONNRESET|ADDRINUSE|NOTFOUND|TIMEDOUT|ACCES|HOSTUNREACH|PIPE)\b`)
-	warnWord    = regexp.MustCompile(`(?i)^\[?(warn|warning)\]?[: ]|\b(WARN|WARNING)\b`)
 	continued   = regexp.MustCompile(`^\s+(at |\.\.\.|File ")|^\s{4,}\S`)
 )
 
-// Parse reads what a line says: its level (error, warn, debug or ""), its message and, for JSON
-// lines, the rest of its fields. Stderr alone is not an error: many programs log everything there.
-func Parse(line string) (level, msg string, fields []Field) {
+// Parse reads what a line says: its message without what the time and level columns say already, and,
+// for JSON lines, the rest of its fields.
+func Parse(line string) (msg string, fields []Field) {
 	t := strings.TrimSpace(line)
 	if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
 		var m map[string]any
@@ -61,11 +59,11 @@ func Parse(line string) (level, msg string, fields []Field) {
 				}
 				return ""
 			}
-			level = normLevel(pick("level", "lvl", "severity", "log.level"))
+			pick("level", "lvl", "severity", "log.level")
 			msg = pick("msg", "message", "event")
 			pick("time", "ts", "timestamp", "@timestamp")
 			if msg == "" {
-				return level, line, nil
+				return line, nil
 			}
 			keys := make([]string, 0, len(m))
 			for k := range m {
@@ -76,41 +74,15 @@ func Parse(line string) (level, msg string, fields []Field) {
 				v, _ := json.Marshal(m[k])
 				fields = append(fields, Field{k, strings.Trim(string(v), `"`)})
 			}
-			return level, msg, fields
+			return msg, fields
 		}
 	}
-	if m := pgPrefix.FindStringSubmatch(line); m != nil {
-		return normLevel(m[2]), line[len(m[0]):], nil
-	}
-	if m := redisPrefix.FindStringSubmatch(line); m != nil {
-		lv := ""
-		if m[1] == "#" {
-			lv = "warn"
+	for _, said := range []*regexp.Regexp{pgPrefix, redisPrefix, tag} {
+		if at := said.FindStringIndex(line); at != nil {
+			return line[at[1]:], nil
 		}
-		return lv, line[len(m[0]):], nil
 	}
-	if m := tag.FindStringSubmatch(line); m != nil { // "[warn] …": the level column says it
-		return normLevel(m[1]), line[len(m[0]):], nil
-	}
-	switch {
-	case errWord.MatchString(line):
-		level = "error"
-	case warnWord.MatchString(line):
-		level = "warn"
-	}
-	return level, line, nil
-}
-
-func normLevel(s string) string {
-	switch strings.ToLower(s) {
-	case "error", "err", "fatal", "panic", "critical", "crit", "50", "60":
-		return "error"
-	case "warn", "warning", "40":
-		return "warn"
-	case "debug", "trace", "10", "20":
-		return "debug"
-	}
-	return ""
+	return line, nil
 }
 
 // Continued is a line that belongs to the one before it (a stack frame).
@@ -142,9 +114,9 @@ func LogLine(l Log, serviceWidth, width int) string {
 		head += strings.Repeat(" ", levelWidth)
 		return head + clip(Subtle.Render(strings.TrimSpace(l.Line)), width-lipgloss.Width(head))
 	}
-	level, msg, fields := Parse(l.Line)
+	msg, fields := Parse(l.Line)
 	var body string
-	switch level {
+	switch l.Level {
 	case "error":
 		body = Title.Render(msg)
 	case "debug":
@@ -159,7 +131,7 @@ func LogLine(l Log, serviceWidth, width int) string {
 		}
 		body += "  " + strings.Join(kv, " ")
 	}
-	head += levelMark(level)
+	head += levelMark(l.Level)
 	return head + clip(body, width-lipgloss.Width(head))
 }
 

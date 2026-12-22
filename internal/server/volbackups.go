@@ -64,39 +64,72 @@ func (s *Server) volumesToBackUp(ctx context.Context, serviceID, envID uuid.UUID
 	return vols, nil
 }
 
-// runVolumeBackups backs up every volume of a service, one after the other, or only the one asked for.
-// One that fails keeps none of the others from being made; it is the one that is returned.
-func (s *Server) runVolumeBackups(ctx context.Context, sv Service, envID uuid.UUID, only *uuid.UUID, trigger string) (Backup, error) {
+// beginVolumeBackups puts a backup of every volume of a service on record, or only of the one asked for,
+// and then makes them one after the other. One that fails keeps none of the others from being made; it is
+// the one that is returned.
+func (s *Server) beginVolumeBackups(ctx context.Context, sv Service, envID uuid.UUID, only *uuid.UUID, trigger string) (*startedBackup, error) {
 	vols, err := s.volumesToBackUp(ctx, sv.ID, envID, only)
+	if err != nil {
+		return nil, err
+	}
+	of := func(v Volume, err error) error {
+		if err != nil && len(vols) > 1 {
+			return fmt.Errorf("%s: %w", v.Name, err)
+		}
+		return err
+	}
+	sb := &startedBackup{}
+	var backups []Backup
+	var begun []Volume
+	var refused error
+	for _, v := range vols {
+		b, err := s.beginVolumeBackup(ctx, sv, v, envID, trigger)
+		if err != nil {
+			refused = errors.Join(refused, of(v, err))
+			continue
+		}
+		sb.made, backups, begun = append(sb.made, b.ID), append(backups, b), append(begun, v)
+	}
+	if len(backups) == 0 {
+		return nil, refused
+	}
+	sb.finish = func(ctx context.Context) (Backup, error) {
+		var first Backup
+		var failed error
+		for i, b := range backups {
+			b, err := s.makeVolumeBackup(ctx, sv, begun[i], b)
+			if i == 0 || (failed == nil && err != nil) {
+				first = b
+			}
+			failed = errors.Join(failed, of(begun[i], err))
+		}
+		return first, errors.Join(refused, failed)
+	}
+	return sb, nil
+}
+
+// runVolumeBackup backs up one volume.
+func (s *Server) runVolumeBackup(ctx context.Context, sv Service, v Volume, envID uuid.UUID, trigger string) (Backup, error) {
+	b, err := s.beginVolumeBackup(ctx, sv, v, envID, trigger)
 	if err != nil {
 		return Backup{}, err
 	}
-	var first Backup
-	var failed error
-	for i, v := range vols {
-		b, err := s.runVolumeBackup(ctx, sv, v, envID, trigger)
-		if err != nil && len(vols) > 1 {
-			err = fmt.Errorf("%s: %w", v.Name, err)
-		}
-		if i == 0 || (failed == nil && err != nil) {
-			first = b
-		}
-		failed = errors.Join(failed, err)
-	}
-	return first, failed
+	return s.makeVolumeBackup(ctx, sv, v, b)
 }
 
-// runVolumeBackup archives one volume on the server that keeps it.
-func (s *Server) runVolumeBackup(ctx context.Context, sv Service, v Volume, envID uuid.UUID, trigger string) (Backup, error) {
+func (s *Server) beginVolumeBackup(ctx context.Context, sv Service, v Volume, envID uuid.UUID, trigger string) (Backup, error) {
 	if !s.hub.Online(*v.NodeID) {
 		return Backup{}, errors.New("the server that keeps the volume is offline")
 	}
+	return s.store.CreateVolumeBackup(ctx, v, sv.ID, envID, trigger)
+}
+
+// makeVolumeBackup archives one volume on the server that keeps it.
+func (s *Server) makeVolumeBackup(ctx context.Context, sv Service, v Volume, b Backup) (Backup, error) {
+	envID := b.EnvironmentID
 	inst, err := s.store.GetInstance(ctx, sv.ID, envID)
 	if err != nil {
-		return Backup{}, err
-	}
-	b, err := s.store.CreateVolumeBackup(ctx, v, sv.ID, envID, trigger)
-	if err != nil {
+		_ = s.store.FinishBackup(context.WithoutCancel(ctx), b.ID, "failed", err.Error(), "", "", 0)
 		return b, err
 	}
 	_ = s.store.SetBackupRunning(ctx, b.ID, *v.NodeID)

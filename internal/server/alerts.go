@@ -71,7 +71,7 @@ var eventCatalog = []EventInfo{
 	{EventDeploymentRestored, "Deployments", "Put back", "warning", "A deployment of a service with a volume failed after its previous one stopped; the previous one is running again"},
 	{EventDeploymentRecovered, "Deployments", "Recovered", "info", "A crashed service is healthy again"},
 	{EventDeploymentSucceeded, "Deployments", "Deployed", "info", "A new deployment is live"},
-	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began building"},
+	{EventDeploymentStarted, "Deployments", "Started", "info", "A deployment began"},
 	{EventDeploymentRemoved, "Deployments", "Stopped", "info", "Someone stopped a running deployment"},
 	{EventBackupFailed, "Backups", "Backup failed", "critical", "A scheduled or manual database backup failed"},
 	{EventDrillFailed, "Backups", "Test restore failed", "warning", "The newest backup could not be restored in its weekly test"},
@@ -147,7 +147,7 @@ func (s *Server) emitDeployment(dep Deployment, typ, detail string) {
 		}
 		ev.Deployment = map[string]any{"id": dep.ID, "detail": detail, "commit": dep.Source.Commit, "trigger": dep.Trigger}
 		verb := map[string]string{EventDeploymentSucceeded: "deployed", EventDeploymentFailed: "failed to deploy",
-			EventDeploymentCrashed: "crashed", EventDeploymentRecovered: "recovered", EventDeploymentStarted: "started building",
+			EventDeploymentCrashed: "crashed", EventDeploymentRecovered: "recovered", EventDeploymentStarted: "started deploying",
 			EventDeploymentOOMKilled: "ran out of memory", EventDeploymentRemoved: "was stopped"}[typ]
 		ev.Message = fmt.Sprintf("%s (%s/%s) %s", ev.Service.Name, ev.Project.Name, ev.Environment.Name, verb)
 		if detail != "" && typ != EventDeploymentSucceeded && typ != EventDeploymentStarted {

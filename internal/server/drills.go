@@ -65,14 +65,29 @@ var (
 
 // runRestoreDrill drills the latest successful logical backup of a database and records it.
 func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID, trigger string) (RestoreDrill, error) {
+	run, err := s.beginRestoreDrill(serviceID, envID, trigger)
+	if err != nil {
+		return RestoreDrill{}, err
+	}
+	return run(ctx, ids.New())
+}
+
+// beginRestoreDrill refuses a second test restore of a database; what it returns runs this one, under
+// the id given.
+func (s *Server) beginRestoreDrill(serviceID, envID uuid.UUID, trigger string) (func(context.Context, uuid.UUID) (RestoreDrill, error), error) {
 	key := serviceID.String() + "/" + envID.String()
 	if _, busy := drillLocks.LoadOrStore(key, true); busy {
-		return RestoreDrill{}, errors.New("a test restore of this database is already running")
+		return nil, errors.New("a test restore of this database is already running")
 	}
-	defer drillLocks.Delete(key)
-	drillSlots <- struct{}{}
-	defer func() { <-drillSlots }()
+	return func(ctx context.Context, id uuid.UUID) (RestoreDrill, error) {
+		defer drillLocks.Delete(key)
+		drillSlots <- struct{}{}
+		defer func() { <-drillSlots }()
+		return s.restoreDrill(ctx, id, serviceID, envID, trigger)
+	}, nil
+}
 
+func (s *Server) restoreDrill(ctx context.Context, id, serviceID, envID uuid.UUID, trigger string) (RestoreDrill, error) {
 	sv, err := s.store.GetService(ctx, serviceID)
 	if err != nil {
 		return RestoreDrill{}, err
@@ -92,7 +107,7 @@ func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID
 			break
 		}
 	}
-	d := RestoreDrill{ID: ids.New(), ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, Status: "running", StartedAt: time.Now().UTC()}
+	d := RestoreDrill{ID: id, ServiceID: serviceID, EnvironmentID: envID, Trigger: trigger, Status: "running", StartedAt: time.Now().UTC()}
 	if backup != nil {
 		d.BackupID = &backup.ID
 	}
@@ -227,7 +242,8 @@ func (s *Server) listDrills(w http.ResponseWriter, r *http.Request) {
 }
 
 type drillAccepted struct {
-	Status string `json:"status" enum:"running"`
+	Status string    `json:"status" enum:"running"`
+	ID     uuid.UUID `json:"id" description:"The test restore; it is listed once it has begun."`
 }
 
 // POST /services/{id}/backups/drills?environment=&wait=true
@@ -241,13 +257,19 @@ func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "test restores are for databases")
 		return
 	}
-	s.audit(r, &sv.ProjectID, "backup.drill", "service", &sv.ID, nil)
-	if r.URL.Query().Get("wait") != "true" {
-		go func() { _, _ = s.runRestoreDrill(context.Background(), sv.ID, env.ID, "manual") }()
-		writeJSON(w, http.StatusAccepted, drillAccepted{Status: "running"})
+	run, err := s.beginRestoreDrill(sv.ID, env.ID, "manual")
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	d, err := s.runRestoreDrill(context.WithoutCancel(r.Context()), sv.ID, env.ID, "manual")
+	s.audit(r, &sv.ProjectID, "backup.drill", "service", &sv.ID, nil)
+	ctx, id := context.WithoutCancel(r.Context()), ids.New()
+	if r.URL.Query().Get("wait") != "true" {
+		go func() { _, _ = run(ctx, id) }()
+		writeJSON(w, http.StatusAccepted, drillAccepted{Status: "running", ID: id})
+		return
+	}
+	d, err := run(ctx, id)
 	if err != nil && d.ID == uuid.Nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

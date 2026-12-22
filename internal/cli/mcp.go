@@ -1073,12 +1073,8 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p := "/services/" + tg.service.Service.ID + "/backups"
-		if in.Base {
-			p = "/services/" + tg.service.Service.ID + "/base-backups"
-		}
-		var b map[string]any
-		return b, tg.client.Do(ctx, http.MethodPost, p+q("environment", tg.env.ID, "wait", "true"), nil, &b)
+		made, err := backUp(ctx, tg, in.Base)
+		return idsOf(made, func(b backedUp) map[string]any { return b.whole }), err
 	})
 
 	type restoreIn struct {
@@ -1089,16 +1085,15 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		return "restored " + in.BackupID, cl.Do(ctx, http.MethodPost, "/backups/"+in.BackupID+"/restore", nil, nil)
+		return "restored " + in.BackupID, restoreBackup(ctx, cl, in.BackupID)
 	}, destructive)
 
-	tool(s, "run-restore-drill", "Test restore: a database's newest backup into a throwaway container (from the off-site copy when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
+	tool(s, "run-restore-drill", "Test restore: a database's newest backup into a throwaway container (from the copy kept elsewhere when there is one), verify it and report tables/rows. Production data is not touched.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
 		if err != nil {
 			return nil, err
 		}
-		var out map[string]any
-		return out, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/backups/drills"+q("environment", tg.env.ID, "wait", "true"), nil, &out)
+		return testRestore(ctx, tg)
 	})
 	tool(s, "list-restore-drills", "The test restores of a database and what each found.", func(ctx context.Context, in serviceIn) (any, error) {
 		tg, err := resolve(ctx, in.flags(), true)
@@ -1151,8 +1146,7 @@ func NewMCPServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		var sv Service
-		return sv, tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/pitr"+tg.envQ(), map[string]string{"targetTime": ts.UTC().Format(time.RFC3339)}, &sv)
+		return restoreMoment(ctx, tg, ts)
 	})
 
 	// ---- cron, metrics, exec ----

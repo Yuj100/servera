@@ -126,6 +126,9 @@ func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": backupFileName(sv, b)}))
 	w.Header().Set("Cache-Control", "no-store")
+	if b.SHA256 != "" {
+		w.Header().Set("X-Content-SHA256", b.SHA256) // for who puts it together from pieces
+	}
 	http.ServeContent(w, r, "", b.CreatedAt, f)
 }
 

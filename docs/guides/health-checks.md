@@ -35,6 +35,9 @@ A replica that is restarted counts in its restarts, and its deployment says why.
 out leave it unresponsive, as with Never. Like the other deploy settings, a change to the health
 check takes effect with the next deployment.
 
+The policy is about an app that stops by itself. When its server restarts, what ran there runs again,
+with On failure also when the app closed cleanly; with Never it stays stopped.
+
 Databases are not checked this way: a database with a standby is watched by automatic takeover
 ([high availability](high-availability.md)).
 

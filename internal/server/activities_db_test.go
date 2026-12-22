@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/netguard"
 )
 
@@ -117,6 +118,10 @@ func TestLiveActivity(t *testing.T) {
 	s.updateLiveActivities(ctx)
 	if last := sent()[len(sent())-1]; last["state"].(map[string]any)["phase"] != "building" || last["event"] != "update" {
 		t.Fatalf("building %v", last)
+	}
+	image := Deployment{Status: StatusBuilding, Config: model.ServiceConfig{Source: model.SourceConfig{Type: model.SourceImage}}}
+	if got := deploymentActivityState(image).Phase; got != "deploying" {
+		t.Errorf("an image that is fetched is said to be %s", got)
 	}
 	if err := store.SetDeploymentStatus(ctx, dep.ID, StatusActive, ""); err != nil {
 		t.Fatal(err)

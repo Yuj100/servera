@@ -95,9 +95,12 @@ func TestBucketFollowsItsStorage(t *testing.T) {
 	f := newKeptFixture(t)
 	ctx := t.Context()
 	f.s.platform = newPlatformMonitor()
-	has, answers := `[{"id":"b1"},{"id":"b2"}]`, true
+	has, answers, refuses := `[{"id":"b1"},{"id":"b2"}]`, true, false
 	garage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if !answers {
+		switch {
+		case refuses:
+			w.WriteHeader(http.StatusForbidden)
+		case !answers:
 			w.WriteHeader(http.StatusBadGateway)
 		}
 		_, _ = io.WriteString(w, has)
@@ -159,6 +162,11 @@ func TestBucketFollowsItsStorage(t *testing.T) {
 	f.s.platform.storageAway = time.Now().Add(-lostAfter)
 	f.s.checkBuckets(ctx)
 	check("without an answer", isUnknown, "Uploads cannot be reached. The storage it is in does not answer.", "service")
+
+	refuses = true
+	f.s.checkBuckets(ctx)
+	check("refused, which is an answer", isOnline, "", "")
+	refuses = false
 
 	answers, has = true, `[{"id":"b2"}]`
 	f.s.checkBuckets(ctx)

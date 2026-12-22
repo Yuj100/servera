@@ -396,7 +396,7 @@ func printServiceLog(l LogLine, service string, width int, asJSON bool) {
 	}
 	if forPeople() {
 		logDay.Do(func() { tui.WithDay(l.TS) }) // lines come oldest first
-		show(tui.LogLine(tui.Log{TS: l.TS, Service: service, Stream: l.Stream, Line: l.Line}, width, 0))
+		show(tui.LogLine(tui.Log{TS: l.TS, Service: service, Level: l.Level, Line: l.Line}, width, 0))
 		return
 	}
 	if service != "" {
@@ -1144,7 +1144,7 @@ func connectCmd() *cobra.Command {
 func backupCmd() *cobra.Command {
 	var t targetFlags
 	var asJSON, base, yes bool
-	c := &cobra.Command{Use: "backup", Aliases: []string{"backups"}, Short: "List, create and restore database backups"}
+	c := &cobra.Command{Use: "backup", Aliases: []string{"backups"}, Short: "List, make, restore and download backups"}
 	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List backups", RunE: func(cmd *cobra.Command, _ []string) error {
 		tg, err := resolve(cmd.Context(), t, true)
 		if err != nil {
@@ -1175,48 +1175,35 @@ func backupCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		path := "/services/" + tg.service.Service.ID + "/backups"
-		if base {
-			path = "/services/" + tg.service.Service.ID + "/base-backups"
+		made, err := backUp(cmd.Context(), tg, base)
+		if asJSON && len(made) > 0 {
+			shown := made[0]
+			for _, b := range made {
+				if b.Status == "failed" {
+					shown = b
+					break
+				}
+			}
+			return errors.Join(printJSON(shown.whole), err)
 		}
-		var b map[string]any
-		if err := tg.client.Do(cmd.Context(), http.MethodPost, path+q("environment", tg.env.ID, "wait", "true"), nil, &b); err != nil {
-			return err
+		for _, b := range made {
+			if b.Status != "failed" {
+				fmt.Printf("Backed up, %s: %s\n", words.Bytes(b.SizeBytes), b.ID)
+			}
 		}
-		if asJSON {
-			return printJSON(b)
-		}
-		size, _ := b["sizeBytes"].(float64)
-		fmt.Printf("Backed up, %s: %s\n", words.Bytes(size), b["id"])
-		return nil
+		return err
 	}}
 	create.Flags().BoolVar(&base, "base", false, "Physical base backup for point-in-time recovery (Postgres)")
 	restore := &cobra.Command{Use: "restore BACKUP_ID", Short: "Restore a backup into the database (a safety backup is taken first)", Args: which("servera backup list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := LoadConfig()
-			if err != nil {
-				return err
-			}
-			cl, err := NewClient(cfg)
-			if err != nil {
-				return err
-			}
-			id, err := wholeID(args[0], "backup", "servera backup list", func() ([]string, error) {
-				tg, err := resolve(cmd.Context(), t, true)
-				if err != nil {
-					return nil, err
-				}
-				var bs []struct{ ID string }
-				err = cl.Do(cmd.Context(), http.MethodGet, "/services/"+tg.service.Service.ID+"/backups"+tg.envQ(), nil, &bs)
-				return idsOf(bs, func(b struct{ ID string }) string { return b.ID }), err
-			})
+			cl, id, err := backupNamed(cmd.Context(), t, args[0])
 			if err != nil {
 				return err
 			}
 			if err := confirm("Replace the database contents with backup "+id+"?", yes); err != nil {
 				return err
 			}
-			if err := cl.Do(cmd.Context(), http.MethodPost, "/backups/"+id+"/restore", nil, nil); err != nil {
+			if err := restoreBackup(cmd.Context(), cl, id); err != nil {
 				return err
 			}
 			fmt.Println("Restored", id)
@@ -1234,8 +1221,8 @@ func backupCmd() *cobra.Command {
 			return err
 		}
 		fmt.Fprintln(os.Stderr, "Restoring the newest backup into a throwaway database …")
-		var d map[string]any
-		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/backups/drills"+q("environment", tg.env.ID, "wait", "true"), nil, &d); err != nil {
+		d, err := testRestore(cmd.Context(), tg)
+		if err != nil {
 			return err
 		}
 		if asJSON {
@@ -1276,7 +1263,9 @@ func backupCmd() *cobra.Command {
 		addTargetFlags(sc, &t, true)
 		sc.Flags().BoolVar(&asJSON, "json", false, "Output in JSON format")
 	}
-	c.AddCommand(list, create, restore, drill, drills)
+	download := backupDownloadCmd(&t)
+	addTargetFlags(download, &t, true)
+	c.AddCommand(list, create, restore, download, drill, drills)
 	return c
 }
 
@@ -1306,11 +1295,11 @@ func postgresCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var sv Service
-		if err := tg.client.Do(cmd.Context(), http.MethodPost, "/services/"+tg.service.Service.ID+"/pitr"+tg.envQ(), map[string]string{"targetTime": ts.UTC().Format(time.RFC3339)}, &sv); err != nil {
+		sv, err := restoreMoment(cmd.Context(), tg, ts)
+		if err != nil {
 			return err
 		}
-		fmt.Printf("Restoring into new service %s (deploying)\n", bold(sv.Name))
+		fmt.Printf("Restored into a new service: %s\n", bold(sv.Name))
 		return nil
 	}}
 	addTargetFlags(pitr, &t, true)

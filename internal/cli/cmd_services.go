@@ -387,7 +387,11 @@ func deploymentCmd() *cobra.Command {
 			} else if d.Source.Upload != "" {
 				src = "upload " + words.Cut(d.Source.Message, 40)
 			}
-			status := stateWord(d.Status)
+			state := d.Status
+			if state == "building" && d.Config != nil && d.Config.Source.Type == "image" && d.Source.Upload == "" {
+				state = "deploying" // it is fetched, not built
+			}
+			status := stateWord(state)
 			if heldBack(d) {
 				status = inColor(words.Word{Label: "Held back", Tone: "warning"})
 			}

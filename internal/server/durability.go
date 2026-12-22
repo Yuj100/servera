@@ -111,29 +111,52 @@ func (s *Server) runBackup(ctx context.Context, serviceID, envID uuid.UUID, trig
 }
 
 func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, kind, trigger string) (Backup, error) {
-	sv, err := s.store.GetService(ctx, serviceID)
+	sb, err := s.beginBackup(ctx, serviceID, envID, kind, trigger)
 	if err != nil {
 		return Backup{}, err
+	}
+	return sb.finish(ctx)
+}
+
+// startedBackup is a backup that is on record and still has to be made: whoever asked for it knows its
+// id at once, and need not hold a request open until it is there.
+type startedBackup struct {
+	made   []uuid.UUID
+	finish func(ctx context.Context) (Backup, error)
+}
+
+func (s *Server) beginBackup(ctx context.Context, serviceID, envID uuid.UUID, kind, trigger string) (*startedBackup, error) {
+	sv, err := s.store.GetService(ctx, serviceID)
+	if err != nil {
+		return nil, err
 	}
 	engine := engineOf(sv.Template)
 	if engine == "" {
 		// An app: its volumes are what is backed up (ADR 0035).
-		return s.runVolumeBackups(ctx, sv, envID, nil, trigger)
+		return s.beginVolumeBackups(ctx, sv, envID, nil, trigger)
 	}
 	if kind == "base" {
 		if engine != "postgres" {
-			return Backup{}, errors.New("base backups are available for Postgres")
+			return nil, errors.New("base backups are available for Postgres")
 		}
 		engine = "postgres-base"
 	}
 	dep, err := s.store.ActiveDeployment(ctx, serviceID, envID)
 	if err != nil || dep.NodeID == nil {
-		return Backup{}, errors.New("the database is not running")
+		return nil, errors.New("the database is not running")
 	}
 	b, err := s.store.CreateBackup(ctx, serviceID, envID, kind, trigger)
 	if err != nil {
-		return b, err
+		return nil, err
 	}
+	return &startedBackup{made: []uuid.UUID{b.ID}, finish: func(ctx context.Context) (Backup, error) {
+		return s.makeBackup(ctx, sv, b, dep, engine)
+	}}, nil
+}
+
+// makeBackup makes the backup b of a database, which is on record already.
+func (s *Server) makeBackup(ctx context.Context, sv Service, b Backup, dep Deployment, engine string) (Backup, error) {
+	serviceID, envID := b.ServiceID, b.EnvironmentID
 	_ = s.store.SetBackupRunning(ctx, b.ID, *dep.NodeID)
 	failed := func(err error) (Backup, error) {
 		err = errors.New(backupFailure(err.Error()))
@@ -165,7 +188,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 		// Where the dump stands in the binary log: replaying starts there (ADR 0036).
 		_ = s.store.SetBackupBinlog(context.Background(), b.ID, res.BinlogFile, res.BinlogPos)
 	}
-	if kind == "base" {
+	if b.Kind == "base" {
 		// The cluster it belongs to: point-in-time recovery reads it with this image and this WAL.
 		_ = s.store.SetBackupCluster(context.Background(), b.ID, dep.Image, pgDataOf(env), s.store.WALPrefix(context.Background(), serviceID, envID))
 	}
@@ -1027,17 +1050,29 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "base backups are available for Postgres")
 		return
 	}
-	s.audit(r, &sv.ProjectID, "backup.base.create", "service", &sv.ID, nil)
-	if r.URL.Query().Get("wait") != "true" {
-		go func() {
-			if _, err := s.runBackupKind(context.Background(), sv.ID, env.ID, "base", "manual"); err != nil {
-				s.log.Warn("base backup failed", "service", sv.ID, "err", err)
-			}
-		}()
-		writeJSON(w, http.StatusAccepted, pendingResponse{Status: "pending"})
+	sb, err := s.beginBackup(r.Context(), sv.ID, env.ID, "base", "manual")
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	b, err := s.runBackupKind(r.Context(), sv.ID, env.ID, "base", "manual")
+	s.audit(r, &sv.ProjectID, "backup.base.create", "service", &sv.ID, nil)
+	s.answerBackup(w, r, sv, sb)
+}
+
+// answerBackup makes a backup that was asked for and says which it is, at once or with wait=true when
+// it is there. It is made to its end either way: who asked can leave, and a proxy can give up waiting.
+func (s *Server) answerBackup(w http.ResponseWriter, r *http.Request, sv Service, sb *startedBackup) {
+	ctx := context.WithoutCancel(r.Context())
+	if r.URL.Query().Get("wait") != "true" {
+		go func() {
+			if _, err := sb.finish(ctx); err != nil {
+				s.log.Warn("manual backup failed", "service", sv.ID, "err", err)
+			}
+		}()
+		writeJSON(w, http.StatusAccepted, startedBackupResponse{Status: "pending", Backups: sb.made})
+		return
+	}
+	b, err := sb.finish(ctx)
 	if err != nil && b.ID == uuid.Nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
@@ -1047,6 +1082,7 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 
 type pitrRequest struct {
 	serviceEnvParams
+	Wait       *bool     `query:"wait" json:"-" description:"Set to false to be answered at once: the service's recovery says how the restore goes."`
 	TargetTime time.Time `json:"targetTime"`
 	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the target time in UTC, then the source's name."`
 }
@@ -1079,7 +1115,7 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 	uid := principal(r.Context()).UserID
 	s.audit(r, &sv.ProjectID, "database.pitr", "service", &sv.ID, map[string]string{"targetTime": in.TargetTime.UTC().Format(time.RFC3339)})
 	var nsv Service
-	err = s.restores.run(r.Context(), sv.ID, env.ID, "moment", &in.TargetTime, func(ctx context.Context) (err error) {
+	do := func(ctx context.Context) (err error) {
 		if nsv, err = s.pointInTimeRestore(ctx, sv, env.ID, in.TargetTime, in.Name, &uid); err != nil && nsv.ID != uuid.Nil {
 			// Its data did not come: beside the database, it would be taken for the restored one.
 			if derr := s.store.SoftDeleteService(ctx, nsv.ID, nil); derr != nil {
@@ -1087,9 +1123,15 @@ func (s *Server) pitr(w http.ResponseWriter, r *http.Request) {
 			}
 			s.announceService(ctx)
 		}
+		if err == nil {
+			s.restores.made(sv.ID, env.ID, nsv.ID)
+		}
 		return err
-	})
-	if err != nil {
+	}
+	if s.startsRestore(w, r, sv.ID, env.ID, "moment", &in.TargetTime, do) {
+		return
+	}
+	if err = s.restores.run(r.Context(), sv.ID, env.ID, "moment", &in.TargetTime, do); err != nil {
 		var ve validationError
 		if errors.As(err, &ve) {
 			s.fail(w, err)

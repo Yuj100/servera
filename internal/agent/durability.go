@@ -362,14 +362,22 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 		return nil, err
 	}
 	defer cleanup()
+	need, err := archiveNeeds(basePath)
+	if err != nil {
+		return nil, fmt.Errorf("the base backup cannot be read: %w", err)
+	}
+	room, err := r.roomFor(ctx, created.ID, req.MountPath, need)
+	if err != nil {
+		return nil, err
+	}
 	bf, err := os.Open(basePath)
 	if err != nil {
 		return nil, err
 	}
-	err = sh(`tar xzf - -C "$1"`, bf, req.PGData)
+	err = sh(`tar xzf - -C "$1"`, room.reader(bf), req.PGData)
 	bf.Close()
 	if err != nil {
-		return nil, fmt.Errorf("extract base backup: %w", err)
+		return nil, room.or(fmt.Errorf("extract base backup: %w", err))
 	}
 
 	// 2. If the source is running, make sure the WAL covering the target is archived:
@@ -475,7 +483,7 @@ func (r *Runtime) PreparePITR(ctx context.Context, backupDir string, req protoco
 			}
 			logf("system", away.Error())
 		} else {
-			logf("system", fmt.Sprintf("Fetched %d WAL files from off-site storage", n))
+			logf("system", fmt.Sprintf("Fetched %d WAL files from the storage elsewhere", n))
 		}
 		look() // after a failure too: the files that arrived before it are replayed like any other
 	}

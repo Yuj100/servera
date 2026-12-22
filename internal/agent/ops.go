@@ -388,13 +388,18 @@ func (r *Runtime) Restore(ctx context.Context, backupDir string, req protocol.Re
 		return err
 	}
 	defer f.Close()
-	var stderr strings.Builder
-	code, err := r.execIn(ctx, req.Container, cmd, f, io.Discard, &stderr)
+	room, err := r.roomFor(ctx, req.Container, dataDirs[req.Engine], fileSize(f))
 	if err != nil {
 		return err
 	}
+	room.parts = req.Engine != "postgres"
+	var stderr strings.Builder
+	code, err := r.execIn(ctx, req.Container, cmd, room.reader(f), io.Discard, &stderr)
+	if err != nil {
+		return room.or(err)
+	}
 	if code != 0 {
-		return fmt.Errorf("restore exited with code %d: %s", code, toolError(stderr.String()))
+		return room.or(fmt.Errorf("restore exited with code %d: %s", code, toolError(stderr.String())))
 	}
 	return nil
 }

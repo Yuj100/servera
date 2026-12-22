@@ -405,7 +405,7 @@ func askBucketRestore(s *Server, r *http.Request) (*question, error) {
 	if _, err := s.store.GetBucketInstance(r.Context(), sv.ID, env.ID); err != nil {
 		return nil, err
 	}
-	return s.overwrites(r.Context(), sv, *env, routeAccess(r), "restore the off-site copy over %s", "Files changed since the copy go back to how they were")
+	return s.overwrites(r.Context(), sv, *env, routeAccess(r), "restore the copy kept elsewhere over %s", "Files changed since the copy go back to how they were")
 }
 
 // askBucketMirror: a bucket copied "as it is" although it is empty, or half restored, takes what is

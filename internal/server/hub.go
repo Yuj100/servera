@@ -787,6 +787,10 @@ func addressSignature(st protocol.NodeStatus) string {
 	for _, w := range st.Workloads {
 		parts = append(parts, w.Name+"="+w.IP+"/"+w.State)
 	}
+	// Where the agent answers for its functions: a restarted one can have another address there.
+	for network, ip := range st.NetworkAddrs {
+		parts = append(parts, network+"="+ip)
+	}
 	sort.Strings(parts)
 	return strings.Join(parts, ",")
 }

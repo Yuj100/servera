@@ -97,6 +97,7 @@ you, and a way back for a week from every delete.
   emptied it. ([guide](docs/guides/volumes.md))
 - **A name after a command** is the service it is about: `servera restart api`, also for `down`,
   `redeploy`, `service delete` and `project delete`. The first characters of an ID are enough.
+- `servera backup download` writes a backup's file, and takes a broken connection up where it broke.
 - `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
   up, as the dashboard can.
 - **A new token for a Git server**, before the old one expires: **Replace Token…** in its menu under
@@ -154,6 +155,21 @@ you, and a way back for a week from every delete.
   and every domain, a busy server dropped a few requests that had just arrived.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A program that prints a zero byte no longer leaves things unfinished:** a deployment that never ended, a
+  cron run that ran for ever, and logs of other services that were lost with the line.
+- **`servera logs` marks what the dashboard marks,** as an error or a warning, and keeps a stack trace whole
+  when another service wrote in between. `--json` says the level of each line.
+- **An app that closes well stayed down after its server was restarted,** when its restart policy was On
+  failure: Docker starts only what ended with an error. It comes back with its server now. A job that had done
+  its work is no longer called crashed after a restart, and a web app that ended by itself is no longer called
+  online.
+- **A function answered 502 for minutes after an update of its server,** until another service's image had
+  been pulled, and one that slept meanwhile did not wake.
+- **A restore could fill the server's disk**, and with it stop every database there; so could the weekly test
+  restore. Now one that does not fit is refused, and one that turns out larger is stopped in time.
+- **A large backup made from the command line** was broken off after ten minutes, or when a proxy gave up
+  waiting, and one that failed was said to be "Backed up". Backups, restores and test restores now go on
+  by themselves, and the command says how they ended.
 - **Two services of a project with one name.** The command line and agents took the first. A name that is
   taken is refused, and between two that share one already you are asked which.
 - **A container that Docker could not start** made its deployment wait for minutes and then blamed the

@@ -234,8 +234,14 @@ check "app answers" "Hostname" "$APP"
 data_kept "after the rollback"
 
 step "upgrade.sh --check"
-vmsh "docker tag $REG-agent:$V2 $REG-agent:latest"
-check "--check reports the newest version and changes nothing" "up to date" "/opt/servera/upgrade.sh --check --no-pull"
+# From a release feed of the test's own: GitHub's would name the newest release there is.
+vmsh "cp /opt/servera/.env /tmp/env.check
+  printf '[{\"tag_name\":\"%s\",\"prerelease\":true}]' $V2 >/tmp/check.json; echo SERVERA_RELEASES_URL=file:///tmp/check.json >>/opt/servera/.env"
+check "--check reports the newest version and changes nothing" "up to date" "/opt/servera/upgrade.sh --check"
+# Without a feed, from the registry's latest image.
+vmsh "docker tag $REG-agent:$V2 $REG-agent:latest; sed -i 's|^SERVERA_RELEASES_URL=.*|SERVERA_RELEASES_URL=file:///nowhere|' /opt/servera/.env"
+check "and from the registry where the feed is out of reach" "up to date" "/opt/servera/upgrade.sh --check --no-pull"
+vmsh "cat /tmp/env.check >/opt/servera/.env; rm /tmp/env.check /tmp/check.json"
 
 step "The Upgrade button: a registry and a release feed in the VM"
 # GHCR and GitHub's release feed, played by a registry on :5000 and a static feed on :8099.
@@ -300,7 +306,14 @@ step "Upgrade $V4 → $V5 with the button: it never becomes healthy"
 feed "$V5"
 login
 check "the next release is found" "\"$V5\"" "$API/system/version/check -X POST"
-vmsh "$API/system/upgrade -d '{\"version\":\"$V5\",\"password\":\"path-test-password-123\"}'" >/dev/null || fail "start $V5"
+# The one before is closed a few seconds after the page says it succeeded: only that is waited for.
+for i in $(seq 1 20); do
+  OUT=$(vmsh "${API/-fsSk/-sSk}/system/upgrade -d '{\"version\":\"$V5\",\"password\":\"path-test-password-123\"}'")
+  grep -q "already running" <<<"$OUT" || break
+  [ "$i" -lt 20 ] || fail "the update to $V4 is never closed: $OUT"
+  sleep 3
+done
+[ -z "$OUT" ] && ok "$V5 starts, at try $i" || fail "start $V5: $OUT"
 R=$(wait_upgrade "$V5")
 case "$R" in "rolled-back $V5"*) ok "the dashboard reads: went back ($R)" ;; *) vmsh "cat /var/lib/servera/upgrade/upgrade.log" | tail -30; fail "no rollback: $R" ;; esac
 check "control plane back on $V4" "\"$V4\"" "curl -fsS http://127.0.0.1:8080/healthz"

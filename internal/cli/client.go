@@ -356,6 +356,11 @@ type Deployment struct {
 		Image   string `json:"image"`
 		Upload  string `json:"upload"`
 	} `json:"source"`
+	Config *struct {
+		Source struct {
+			Type string `json:"type"`
+		} `json:"source"`
+	} `json:"config,omitempty"`
 	// Check is what its first visit saw (ADR 0105); nil from an older Servera, and where there was
 	// nothing to compare.
 	Check *DeploymentCheck `json:"check,omitempty"`
@@ -429,6 +434,7 @@ type CanvasService struct {
 type LogLine struct {
 	TS     time.Time `json:"ts"`
 	Stream string    `json:"stream"`
+	Level  string    `json:"level,omitempty"`
 	Line   string    `json:"line"`
 	Source string    `json:"source,omitempty"`
 }

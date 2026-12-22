@@ -115,3 +115,29 @@ func TestPutConfigRefusesStaleSettings(t *testing.T) {
 		t.Errorf("a client that names no state answers %d", got)
 	}
 }
+
+// The hours an image may update itself in go with the image: the next one does not take them over.
+func TestAnImagesUpdateWindowGoesWithIt(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	call := f.signedIn(t)
+	ctx := t.Context()
+	put := func(source string) *model.UpdateWindow {
+		t.Helper()
+		if got := call(ctx, "PUT", "/services/"+f.service.ID.String()+"/config?environment="+f.env.ID.String(), `{"source":`+source+`}`); got.Code != 200 {
+			t.Fatalf("%s answers %d: %s", source, got.Code, got.Body)
+		}
+		inst, err := f.store.GetInstance(ctx, f.service.ID, f.env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inst.Config.Source.AutoUpdate
+	}
+	const window = `"autoUpdate":{"startHour":3,"endHour":5}`
+	if w := put(`{"type":"image","image":"nginx:1",` + window + `}`); w == nil || w.StartHour != 3 {
+		t.Fatalf("the image's window: %+v", w)
+	}
+	if w := put(`{"type":"","image":"",` + window + `}`); w != nil {
+		t.Errorf("without the image the window stays: %+v", w)
+	}
+}

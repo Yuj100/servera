@@ -180,7 +180,7 @@ func (s *Store) StartCronRun(ctx context.Context, run CronRun) (CronRun, error) 
 // FinishCronRun records how a run ended.
 func (s *Store) FinishCronRun(ctx context.Context, run CronRun) error {
 	_, err := s.db.Exec(ctx, `UPDATE cron_runs SET status = $2, exit_code = $3, detail = $4, output = $5, finished_at = now() WHERE id = $1`,
-		run.ID, run.Status, run.ExitCode, run.Detail, strings.ToValidUTF8(run.Output, "�"))
+		run.ID, run.Status, run.ExitCode, storable(run.Detail), storable(run.Output))
 	return err
 }
 

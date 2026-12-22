@@ -1977,7 +1977,7 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, id uuid.UUID, status De
 		build_finished_at = CASE WHEN status='building' AND $2<>'building' THEN now() ELSE build_finished_at END,
 		started_at = CASE WHEN $2='deploying' THEN now() ELSE started_at END,
 		finished_at = CASE WHEN $2 = ANY($4) THEN now() ELSE finished_at END
-		WHERE id=$1`, id, status, detail, endedStatuses())
+		WHERE id=$1`, id, status, storable(detail), endedStatuses())
 	return err
 }
 
@@ -1987,7 +1987,7 @@ func (s *Store) SetDeploymentCheck(ctx context.Context, id uuid.UUID, c Deployme
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2, updated_at=now() WHERE id=$1`, id, raw)
+	_, err = s.db.Exec(ctx, `UPDATE deployments SET page_check=$2, updated_at=now() WHERE id=$1`, id, storableJSON(raw))
 	return err
 }
 
@@ -1999,7 +1999,7 @@ func (s *Store) HoldDeployment(ctx context.Context, id uuid.UUID, detail string,
 		return false, err
 	}
 	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status='failed', status_detail=$2, page_check=$3, finished_at=now(), updated_at=now()
-		WHERE id=$1 AND status='deploying'`, id, detail, raw)
+		WHERE id=$1 AND status='deploying'`, id, storable(detail), storableJSON(raw))
 	return tag.RowsAffected() == 1, err
 }
 
@@ -2008,7 +2008,7 @@ func (s *Store) HoldDeployment(ctx context.Context, id uuid.UUID, detail string,
 func (s *Store) FailDeployment(ctx context.Context, id uuid.UUID, detail string) (bool, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status=$2, status_detail=$3, updated_at=now(), finished_at=now(),
 		build_finished_at = CASE WHEN status='building' THEN now() ELSE build_finished_at END
-		WHERE id=$1 AND status <> ALL($4)`, id, StatusFailed, detail, []DeploymentStatus{StatusCancelled, StatusRemoved})
+		WHERE id=$1 AND status <> ALL($4)`, id, StatusFailed, storable(detail), []DeploymentStatus{StatusCancelled, StatusRemoved})
 	return tag.RowsAffected() > 0, err
 }
 
@@ -2177,7 +2177,7 @@ func (s *Store) SetMovingDetail(ctx context.Context, id uuid.UUID, detail string
 // SetProgressDetail says what a deployment waits for or has found while it stays in the state it is
 // in; false when it has left that state. SetDeploymentStatus would start its clock again.
 func (s *Store) SetProgressDetail(ctx context.Context, id uuid.UUID, status DeploymentStatus, detail string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$3, updated_at=now() WHERE id=$1 AND status=$2`, id, status, detail)
+	tag, err := s.db.Exec(ctx, `UPDATE deployments SET status_detail=$3, updated_at=now() WHERE id=$1 AND status=$2`, id, status, storable(detail))
 	return tag.RowsAffected() == 1, err
 }
 
@@ -2371,6 +2371,32 @@ func (s *Store) SupersedeQueued(ctx context.Context, d Deployment) ([]uuid.UUID,
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
+// storable is what a program printed as Postgres can hold it: without zero bytes, and valid UTF-8. One it
+// refuses would leave what it is part of where it was: a deployment that never ends, a run that never stops.
+func storable(s string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "�")
+}
+
+// storableJSON is storable for JSON, where a zero byte is written \u0000.
+func storableJSON(raw []byte) []byte {
+	if !hasZeroByte(raw) {
+		return raw
+	}
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == '\\' && i+1 < len(raw) {
+			if bytes.HasPrefix(raw[i+1:], []byte("u0000")) {
+				i += 5
+				continue
+			}
+			out = append(out, raw[i]) // what is escaped is no beginning of another one
+			i++
+		}
+		out = append(out, raw[i])
+	}
+	return out
+}
+
 func (s *Store) AppendLogs(ctx context.Context, deploymentID uuid.UUID, stream string, lines []LogLine) error {
 	if len(lines) == 0 {
 		return nil
@@ -2381,7 +2407,7 @@ func (s *Store) AppendLogs(ctx context.Context, deploymentID uuid.UUID, stream s
 	}
 	rows := make([][]any, len(lines))
 	for i, l := range lines {
-		rows[i] = []any{deploymentID, next + int64(i), l.TS, stream, l.Line}
+		rows[i] = []any{deploymentID, next + int64(i), l.TS, stream, storable(l.Line)}
 	}
 	_, err := s.db.CopyFrom(ctx, pgx.Identifier{"deployment_logs"}, []string{"deployment_id", "seq", "ts", "stream", "line"}, pgx.CopyFromRows(rows))
 	return err
@@ -2715,6 +2741,7 @@ func (s *Store) GetWALShipping(ctx context.Context, serviceID, envID uuid.UUID) 
 }
 
 func (s *Store) FinishBackup(ctx context.Context, id uuid.UUID, status, detail, location, sha string, size int64) error {
+	detail = storable(detail)
 	_, err := s.db.Exec(ctx, `UPDATE backups SET status=$2, status_detail=$3, location=$4, sha256=$5, size_bytes=$6, finished_at=now() WHERE id=$1`,
 		id, status, detail, location, sha, size)
 	return err

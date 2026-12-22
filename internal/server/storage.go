@@ -603,6 +603,10 @@ func (s *Server) checkBuckets(ctx context.Context) {
 	pm := s.platform
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	if no := (garageError{}); errors.As(err, &no) && no.status < http.StatusInternalServerError {
+		pm.storageAway = time.Time{} // it refuses, and that is an answer: what is in the buckets is still served
+		return
+	}
 	if err != nil {
 		if pm.storageAway.IsZero() {
 			s.log.Warn("buckets: the storage does not answer", "err", err)

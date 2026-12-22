@@ -679,9 +679,21 @@
     },
     "/backups/{backupID}/restore": {
       "post": {
-        "description": "Restores the backup in place. A logical database restore takes a safety backup first.",
+        "description": "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes.",
         "operationId": "restore",
         "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "schema": {
+              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+              "type": [
+                "null",
+                "boolean"
+              ]
+            }
+          },
           {
             "name": "backupID",
             "in": "path",
@@ -699,6 +711,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
                 }
               }
             }
@@ -7580,7 +7602,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PendingResponse"
+                  "$ref": "#/components/schemas/StartedBackupResponse"
                 }
               }
             }
@@ -7766,7 +7788,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PendingResponse"
+                  "$ref": "#/components/schemas/StartedBackupResponse"
                 }
               }
             }
@@ -10837,7 +10859,7 @@
     },
     "/services/{serviceID}/pitr": {
       "post": {
-        "description": "Restores a database into a new service at the requested time.",
+        "description": "Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made.",
         "operationId": "pitr",
         "parameters": [
           {
@@ -10847,6 +10869,18 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "schema": {
+              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+              "type": [
+                "null",
+                "boolean"
+              ]
             }
           },
           {
@@ -10886,6 +10920,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
                 }
               }
             }
@@ -20189,6 +20233,11 @@
       },
       "DrillAccepted": {
         "properties": {
+          "id": {
+            "description": "The test restore; it is listed once it has begun.",
+            "format": "uuid",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "running"
@@ -20197,7 +20246,8 @@
           }
         },
         "required": [
-          "status"
+          "status",
+          "id"
         ],
         "type": "object"
       },
@@ -26711,6 +26761,30 @@
         ],
         "type": "object"
       },
+      "RestoreStarted": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "serviceId",
+          "environmentId"
+        ],
+        "type": "object"
+      },
       "RestoreState": {
         "properties": {
           "error": {
@@ -26732,6 +26806,11 @@
           "reached": {
             "description": "The last change the new database holds then, when that is known.",
             "format": "date-time",
+            "type": "string"
+          },
+          "serviceId": {
+            "description": "The new database a restore to a moment made, once it is there.",
+            "format": "uuid",
             "type": "string"
           },
           "short": {
@@ -28571,6 +28650,29 @@
         "required": [
           "version",
           "password"
+        ],
+        "type": "object"
+      },
+      "StartedBackupResponse": {
+        "properties": {
+          "backups": {
+            "description": "The backups being made: one, or one for each volume of an app. The service's list says how each goes.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "backups"
         ],
         "type": "object"
       },

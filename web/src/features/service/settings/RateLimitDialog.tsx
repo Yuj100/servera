@@ -29,14 +29,12 @@ function LimitForm({ d, onDone }: { d: Domain; onDone: () => void }) {
   const set = useDomainChange((limit: { requests: number; windowSeconds: number }) => api.setDomainRateLimit(d.id, limit), { silent: true })
   return (
     <DialogForm
-      disabled={!requests}
-      wrong={!!check(requests)}
       onDone={onDone}
       onSubmit={() => set.mutateAsync({ requests: Number(requests), windowSeconds: per })}
       removal={d.rateLimit ? { label: 'Remove Limit', run: () => set.mutateAsync({ requests: 0, windowSeconds: 0 }) } : undefined}
     >
       <div className="grid grid-cols-2 items-start gap-3">
-        <NumberField label="Requests" value={requests} onChange={setRequests} check={check} />
+        <NumberField label="Requests" value={requests} onChange={setRequests} check={check} wants="Enter a number" />
         <Field label="Per" htmlFor="limit-per">
           <Select id="limit-per" value={per} onChange={(e) => setPer(Number(e.target.value))}>
             {windows.map((w) => (

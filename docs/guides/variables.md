@@ -6,6 +6,12 @@ receives, are under **Variables** in the project's Settings and work the same wa
 with the same name as a shared one wins. Changes apply on the next deploy:
 [review and deploy them](changes.md) together, with a note.
 
+### Shared variables and databases
+
+Shared variables are for apps. A database does not receive one whose name makes a program run other code:
+`PATH`, `HOME`, `LD_PRELOAD`, `NODE_OPTIONS`, `PYTHONPATH`, `BASH_ENV` and the like, and names that end in `_ARGS`
+or `_EXTRA_FLAGS`. Set it on the database itself when it needs one; an agent [asks first](ask-first.md).
+
 ## Edit them
 
 Values are hidden. Press one to see it and to change it where it stands: Enter, or leaving the
@@ -82,7 +88,8 @@ waited for, and none longer than ten minutes.
 the value can use, what suits the variable's name first (another `DATABASE_URL` for `DATABASE_URL`),
 then the databases' addresses, the services' private names and the shared variables, and then the
 rest. Keep typing to narrow it (`pgs` finds Postgres, `dburl` finds `DATABASE_URL`), move with the
-arrow keys, and insert with Enter or Tab; Escape closes the list.
+arrow keys, and insert with Enter or Tab; Escape closes the list. On a touch screen a button at the end
+of the field opens the same list.
 
 ## What Servera provides
 

@@ -4,9 +4,10 @@ A volume is storage that survives deploys and restarts: a database's data, or wh
 a directory such as `/data`. A database gets one when it is created; an app gets one from Settings →
 Scale → **Volume**, with the path to mount it at.
 
-An image that declares where it keeps its data (`VOLUME /app/data` in its Dockerfile) brings the volume
-along: a service of one replica that never had a volume gets it with its next deployment, and the
-deployment's log says so. Delete the volume if the app needs none; it is not made again.
+An app added from an image that declares where it keeps its data (`VOLUME /app/data` in its Dockerfile)
+gets the volume by itself: with its next deployment, when it runs one replica and never had a volume.
+The deployment's log says so. Delete the volume if the app needs none; it is not made again. An image that
+declares several folders brings one for each, and [each is backed up](#backups).
 
 ## The volume's page
 
@@ -66,7 +67,8 @@ more room, free space on that server or move the service to a server with more (
 
 A volume stays on the server it was created on. With more than one server, moving its service
 (Settings → Scale → Server) copies the volume to the new server over the encrypted mesh, checked
-before the service starts there ([Several servers](servers.md)).
+before the service starts there ([Several servers](servers.md)). A service with more than one volume
+stays where it is. Before the first deploy there is nothing to copy, and the server is only chosen.
 
 ## Deleting a volume
 

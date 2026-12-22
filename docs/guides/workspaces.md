@@ -8,15 +8,17 @@ work on it together, one per team or client ([ADR 0042](../adr/0042-workspaces.m
 
 ## Switching, making, renaming
 
-While you are alone in your only workspace, nothing names it. Once there is a second workspace, another
-person or an invitation, its name stands in the bar and is a menu:
+While you are alone in your only workspace, nothing names it. Once someone else is in it, its name stands
+in the bar. With a second workspace or an invitation the name is a menu:
 
 - **Join …**, when someone invited you to theirs;
 - the workspaces you are in; pick one to switch to it. Inside a project they are in the menu of your
   account;
-- **People** opens Settings → People: who is in it, its name and its logo;
 - **New Workspace…** (the installation's administrator) makes one, which you own, and switches to it;
-  tick the GitHub accounts its members may deploy from. It is also in Search (⌘K).
+  tick the GitHub accounts its members may deploy from. With one workspace it is in Search (⌘K) and in
+  the ⋯ menu of the workspace in Settings → People.
+
+Who is in it, its name and its logo are in **Settings → People**.
 
 An empty workspace you own can be deleted in Settings → People; your last one stays.
 
@@ -25,7 +27,7 @@ name stands alone. Any image the browser can open works: it is cropped to its ce
 256×256 PNG. The API takes a square PNG or JPEG of at most 256 KiB (`PUT
 /api/v1/workspaces/{id}/logo`), never SVG, which can carry script.
 
-A **project** can have a picture the same way: Project → Settings → General → **Picture**, for its
+A **project** can have an icon the same way: Project → Settings → General → **Icon**, for its
 admins and owners (`PUT /api/v1/projects/{id}/logo`). It is shown next to the project's name
 everywhere: on Projects, in the bar and in search. Without one, the name stands alone.
 
@@ -117,7 +119,8 @@ and deploys it, and the MCP server's `list-workspaces` tool lists yours. The API
 **Settings → People → Activity Log** lists every change made in the workspace, newest first: who did
 what, to which service or setting, in which project, and when
 ([ADR 0054](../adr/0054-audit-log.md)). Owners and admins see it. What an agent or a script did
-stands under the name of its [token](api-tokens.md). **Filter** narrows it by person and by kind
+stands under the name of its [token](api-tokens.md), and what [waited for a yes](ask-first.md) is there
+with its answer. **Filter** narrows it by person and by kind
 (services, deployments, variables, domains, databases…); an entry opens to what it recorded: names
 and settings, never secret values. For the installation's administrator, its own entries are in the
 same list: sign-ins, servers, settings and upgrades.

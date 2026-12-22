@@ -36,7 +36,8 @@ sign-in to the installation's settings. The change stream, the two live log stre
 WebSocket are outside the document.
 
 Each operation's `x-servera-access` gives the minimum project or workspace role, or one of
-`public`, `signed-in` and `instance-admin`. Check the description for additional requirements, such
+`public`, `signed-in` and `instance-admin`. `x-servera-asks` marks those that may wait for a person's yes
+([Ask first](ask-first.md)). Check the description for additional requirements, such
 as a workspace member role to create a project, the admin role in both workspaces to move one, or
 instance administrator access to enable writes in a database query.
 
@@ -53,6 +54,12 @@ the service's `template`: they can depend on more than the engine, and a standby
 | `--role member` | deploy: change settings and variables, deploy, restart, scale, run commands in containers (and so read and change the data of the project's databases) |
 | `--role admin` | also delete services and environments, manage webhooks, restore backups, rotate passwords |
 | `--expires-in N` | the token stops working after N days |
+
+A new token also **asks first**: what would lose data or open it to strangers waits for a person's yes
+([Ask first](ask-first.md)). A token that only deploys apps never meets a question. For a script that, say,
+restores a backup every night, a person turns it off: **Stop Asking…** in the token's ⋯ menu
+(`PATCH /tokens/{id}` with `{"asks": false}`, or `POST /tokens` with it, from a signed-in session or a paired
+app). Tokens made before this existed do not ask, and the list says so; **Ask First** is in the same menu.
 
 The role is a ceiling: a token never has more rights than its user. A token with any restriction
 also cannot create projects or move them between workspaces, manage workspaces or see their
@@ -75,12 +82,13 @@ Recommendations:
 
 - **CI deploying one project:** `--project <it> --role member --expires-in 365`.
 - **AI agents:** `--project <the ones it works on> --role member`; give `admin` only when the agent
-  must delete things, and keep its client's confirmations for destructive tools on.
+  must delete things. Leave asking on.
 - **Monitoring scripts:** `--role viewer`.
 
-Tokens created by `servera login` are unrestricted, named "CLI on <hostname>", or after the agent that
-ran it ("Claude Code on <hostname>"), and revoked by `servera logout` (use `--keep-token` to only
-forget it locally). Every token that is made or revoked is in the
+Tokens created by `servera login` [ask first](ask-first.md), are named "CLI on <hostname>", or after the
+agent that ran it ("Claude Code on <hostname>"), and are revoked by `servera logout` (use `--keep-token`
+to only forget it locally). They have all your rights, unless the page that approved them limited them to
+one project, for 30 days. Every token that is made or revoked is in the
 [Activity Log](workspaces.md#activity-log), and so is which token made a change.
 
 ## Errors
@@ -97,4 +105,6 @@ a client tells apart by more than the status, and it does not change; branch on 
 
 | Code | Status | When |
 |---|---|---|
+| `needs_approval` | 409 | A person has to allow it first. `approval` says what is asked: `{"id", "what", "facts", "expiresAt", "url"}`. Nothing was done; the same call passes once after the yes. |
+| `approval_refused` | 403 | A person refused it a moment ago. |
 | `final_backup_failed` | 409 | Deleting a project, an environment or a database service stopped because a database's final backup failed. Nothing was deleted. Each can be deleted anyway by sending the delete again with `"skipFinalBackup": true`. |

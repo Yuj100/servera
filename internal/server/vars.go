@@ -256,6 +256,11 @@ func (s *Server) envResolverSealed(ctx context.Context, projectID, envID uuid.UU
 			}
 		}
 		for k, v := range shared {
+			// Shared variables are meant for apps. One that would run something in a database (PATH,
+			// NODE_OPTIONS) does not reach it: there it is set on the database itself (ADR 0108).
+			if self.Kind == "database" && runsFromVariables.MatchString(k) {
+				continue
+			}
 			out[k] = v
 		}
 		for k, v := range perService[serviceID] {

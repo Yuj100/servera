@@ -4,6 +4,7 @@ import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { useVisits } from '@/features/search/visits'
+import { useAway } from '@/lib/answers'
 import { isApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
@@ -14,6 +15,7 @@ import { isTypingTarget } from '@/lib/platform'
 import { useProject } from '@/lib/queries'
 import { useShown } from './useShown'
 import { HomeBar } from './HomeBar'
+import { MarkLoader } from './Logo'
 import { ProjectBar } from './ProjectBar'
 import type { ProjectSearch } from './router'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -27,6 +29,8 @@ const readAdd = () => import('@/features/add/AddDialog')
 const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 
 const DropFolder = lazy(() => import('@/features/add/drop/DropFolder').then((m) => ({ default: m.DropFolder })))
+// What was called is on its way: on a slow line its code is read first.
+const coming = <MarkLoader className="pointer-events-none fixed inset-0 z-50 animate-appear" />
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 const withLayer = (l: Layer) => (opened: Layer[]) => (opened.includes(l) ? opened : [...opened, l])
@@ -55,6 +59,11 @@ export function AppShell() {
   const servers = pathname.startsWith('/servers')
   const { env: environmentId, service, volume, tab } = search as ProjectSearch
   useLiveChanges()
+  const away = useAway()
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-away', away)
+    return () => document.documentElement.removeAttribute('data-away')
+  }, [away])
   useDeletedNews(pathname)
   useJoinedNote()
   useVisits()
@@ -153,17 +162,17 @@ export function AppShell() {
         </main>
         <WindowDrop projectId={projectId} onDrop={take} />
       </div>
-      <Suspense>
+      <Suspense fallback={layer === 'search' && coming}>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
       </Suspense>
       {projectId && opened.includes('add') && (
         // Its own, and new with it: neither Search nor the way to a project waits for it.
-        <Suspense>
+        <Suspense fallback={layer === 'add' && coming}>
           <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />
         </Suspense>
       )}
       {folder && (
-        <Suspense>
+        <Suspense fallback={coming}>
           <DropFolder given={folder} projectId={projectId} environmentId={environmentId} />
         </Suspense>
       )}

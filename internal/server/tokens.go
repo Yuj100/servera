@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -28,12 +28,15 @@ type APIToken struct {
 	CreatedAt  time.Time   `json:"createdAt"`
 	LastUsedAt *time.Time  `json:"lastUsedAt"`
 	ExpiresAt  *time.Time  `json:"expiresAt"`
+	// Asks: what would lose data or open it to strangers waits for a person's yes (ADR 0108).
+	Asks bool `json:"asks" description:"What would lose data or open it to strangers waits for a person's yes. False for tokens from before this existed, until a person turns it on."`
 }
 
 // TokenScope is the narrowing of a token; the zero value means none.
 type TokenScope struct {
 	TokenID     uuid.UUID
 	Name        string      // what the log says did it: an agent, a script, a paired app
+	Asks        bool        // asks a person first (ADR 0108)
 	Role        string      // "" = no ceiling
 	Projects    []uuid.UUID // nil = all
 	Device      bool        // a paired app's token (ADR 0075)
@@ -62,7 +65,7 @@ func (s *Store) APITokenScope(ctx context.Context, hash []byte) (uuid.UUID, *Tok
 	err := s.db.QueryRow(ctx, `UPDATE api_tokens SET last_used_at=now() WHERE token_hash=$1
 		AND (expires_at IS NULL OR expires_at > now())
 		AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=api_tokens.user_id AND u.disabled_at IS NOT NULL)
-		RETURNING user_id, id, name, role, project_ids, kind, confirmed_at`, hash).Scan(&uid, &sc.TokenID, &sc.Name, &role, &sc.Projects, &kind, &sc.ConfirmedAt)
+		RETURNING user_id, id, name, asks, role, project_ids, kind, confirmed_at`, hash).Scan(&uid, &sc.TokenID, &sc.Name, &sc.Asks, &role, &sc.Projects, &kind, &sc.ConfirmedAt)
 	if role != nil {
 		sc.Role = *role
 	}
@@ -70,21 +73,21 @@ func (s *Store) APITokenScope(ctx context.Context, hash []byte) (uuid.UUID, *Tok
 	return uid, sc, mapErr(err)
 }
 
-func (s *Store) CreateScopedToken(ctx context.Context, userID uuid.UUID, name string, hash []byte, prefix string, role *string, projects []uuid.UUID, expires *time.Time) (uuid.UUID, error) {
+func (s *Store) CreateScopedToken(ctx context.Context, userID uuid.UUID, name string, hash []byte, prefix string, role *string, projects []uuid.UUID, expires *time.Time, asks bool) (uuid.UUID, error) {
 	id := uuid.Must(uuid.NewV7())
-	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens (id,user_id,name,token_hash,prefix,role,project_ids,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		id, userID, name, hash, prefix, role, projects, expires)
+	_, err := s.db.Exec(ctx, `INSERT INTO api_tokens (id,user_id,name,token_hash,prefix,role,project_ids,expires_at,asks) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		id, userID, name, hash, prefix, role, projects, expires, asks)
 	return id, err
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID uuid.UUID) ([]APIToken, error) {
-	rows, err := s.db.Query(ctx, `SELECT id,name,prefix,role,project_ids,created_at,last_used_at,expires_at FROM api_tokens WHERE user_id=$1 AND kind='api' ORDER BY created_at DESC`, userID)
+	rows, err := s.db.Query(ctx, `SELECT id,name,prefix,role,project_ids,created_at,last_used_at,expires_at,asks FROM api_tokens WHERE user_id=$1 AND kind='api' ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (APIToken, error) {
 		var t APIToken
-		return t, r.Scan(&t.ID, &t.Name, &t.Prefix, &t.Role, &t.Projects, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt)
+		return t, r.Scan(&t.ID, &t.Name, &t.Prefix, &t.Role, &t.Projects, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt, &t.Asks)
 	})
 }
 
@@ -101,9 +104,11 @@ type createTokenRequest struct {
 	Role          string   `json:"role,omitempty" enum:"viewer,member,admin," description:"Maximum project role. Empty uses the user's role."`
 	Projects      []string `json:"projects,omitempty" description:"Project IDs, names or slugs. Empty allows all the user's projects."`
 	ExpiresInDays int      `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" description:"Zero means the token never expires."`
+	Asks          *bool    `json:"asks,omitempty" description:"Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app."`
 }
 
 type createTokenResponse struct {
+	Asks      bool        `json:"asks"`
 	ExpiresAt *time.Time  `json:"expiresAt"`
 	ID        uuid.UUID   `json:"id"`
 	Projects  []uuid.UUID `json:"projects"`
@@ -120,6 +125,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	var in createTokenRequest
 	if err := decode(r, &in); err != nil {
 		s.fail(w, err)
+		return
+	}
+	asks := in.Asks == nil || *in.Asks
+	if !asks && !s.personTurnsOff(w, r) {
 		return
 	}
 	var err error
@@ -170,14 +179,13 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	}
 	expires = s.capProviderToken(r, expires)
 	tok, hash := newToken(tokenPrefix)
-	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, in.Name, hash, tok[:8], role, projects, expires)
+	id, err := s.store.CreateScopedToken(r.Context(), p.UserID, in.Name, hash, tok[:8], role, projects, expires, asks)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id,
-		p.byToken(map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays}))
-	writeJSON(w, http.StatusCreated, createTokenResponse{ID: id, Token: tok, Role: role, Projects: projects, ExpiresAt: expires})
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.create", "api_token", &id, map[string]any{"name": in.Name, "role": in.Role, "projects": projects, "expiresInDays": in.ExpiresInDays, "asks": asks})
+	writeJSON(w, http.StatusCreated, createTokenResponse{Asks: asks, ID: id, Token: tok, Role: role, Projects: projects, ExpiresAt: expires})
 }
 
 func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) {
@@ -215,8 +223,68 @@ func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.revoke", "api_token", &id, p.byToken(map[string]string{"name": name}))
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.revoke", "api_token", &id, map[string]string{"name": name})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type updateTokenRequest struct {
+	tokenParams
+	Asks *bool `json:"asks" description:"Whether what would lose data or open it to strangers waits for a person's yes."`
+}
+
+// personTurnsOff refuses an API token that would stop another from asking: whoever has to ask could
+// make itself one that does not (ADR 0108).
+func (s *Server) personTurnsOff(w http.ResponseWriter, r *http.Request) bool {
+	p := principal(r.Context())
+	if p.Kind == "session" || p.device() {
+		return true
+	}
+	writeError(w, http.StatusForbidden, "only a person can make a token that does not ask, in the dashboard or a paired app")
+	return false
+}
+
+// PATCH /tokens/{tokenID}: whether a token asks a person first.
+func (s *Server) updateToken(w http.ResponseWriter, r *http.Request) {
+	if !s.personTurnsOff(w, r) {
+		return
+	}
+	p := principal(r.Context())
+	id, err := uuidParam(r, "tokenID")
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var in updateTokenRequest
+	if err := decode(r, &in); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if in.Asks == nil {
+		writeError(w, http.StatusUnprocessableEntity, "nothing to change")
+		return
+	}
+	var name string
+	err = s.store.db.QueryRow(r.Context(), `UPDATE api_tokens SET asks=$3 WHERE id=$1 AND user_id=$2 AND kind='api' RETURNING name`, id, p.UserID, *in.Asks).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.store.Audit(r.Context(), nil, &p.UserID, p.actorKind(), "token.update", "api_token", &id, map[string]any{"name": name, "asks": *in.Asks})
+	ts, err := s.store.ListAPITokens(r.Context(), p.UserID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, t := range ts {
+		if t.ID == id {
+			writeJSON(w, http.StatusOK, t)
+			return
+		}
+	}
+	s.fail(w, ErrNotFound)
 }
 
 type currentSessionResponse struct {
@@ -224,6 +292,7 @@ type currentSessionResponse struct {
 }
 
 type currentAPITokenResponse struct {
+	Asks     bool        `json:"asks"`
 	ID       uuid.UUID   `json:"id"`
 	Kind     string      `json:"kind" enum:"token"`
 	Projects []uuid.UUID `json:"projects"`
@@ -243,7 +312,7 @@ func (s *Server) currentToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, currentSessionResponse{Kind: p.Kind})
 		return
 	}
-	writeJSON(w, http.StatusOK, currentAPITokenResponse{Kind: p.Kind, ID: p.Scope.TokenID, Role: p.Scope.Role, Projects: p.Scope.Projects})
+	writeJSON(w, http.StatusOK, currentAPITokenResponse{Asks: p.asks(), Kind: p.Kind, ID: p.Scope.TokenID, Role: p.Scope.Role, Projects: p.Scope.Projects})
 }
 
 // denyRestricted refuses tokens limited to projects or a role on installation-level endpoints
@@ -297,27 +366,6 @@ func (p *Principal) actorKind() string {
 	}
 	return p.Kind
 }
-
-// byToken adds to what an entry records the name of the token it was made with. It is recorded
-// rather than looked up: a token is gone once it is revoked, and the log still says what it did.
-func (p *Principal) byToken(data any) any {
-	if p.Scope == nil || p.Scope.Name == "" {
-		return data
-	}
-	var out map[string]json.RawMessage
-	raw, err := json.Marshal(data)
-	if err != nil || json.Unmarshal(raw, &out) != nil {
-		return data // not an object: nowhere to add it
-	}
-	if out == nil { // an entry with nothing else to say
-		out = map[string]json.RawMessage{}
-	}
-	out[byTokenKey], _ = json.Marshal(p.Scope.Name)
-	return out
-}
-
-// byTokenKey is where an entry's data keeps the name; reading the log takes it out again.
-const byTokenKey = "byToken"
 
 // confirmed reports whether the request may use the most sensitive settings: from the dashboard,
 // or from a paired app that confirmed the account's password within confirmWindow.

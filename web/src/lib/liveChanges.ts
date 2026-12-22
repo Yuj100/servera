@@ -3,7 +3,9 @@
 // the queries that touch them are refreshed, in one batch when several arrive together.
 import { useQueryClient, type Query } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { nobodyAnswers, onAnswering } from './answers'
 import { streamUrls } from './api'
+import { openStream } from './stream'
 
 interface LiveChange {
   project?: string
@@ -19,20 +21,28 @@ const installationKeys: Record<string, string[]> = {
   system: ['system'],
   notification_channel: ['settings'],
   needs: ['needs'],
+  approval: ['approvals', 'needs'],
 }
+
+/** What never changes while a page is open (the templates, a file that was read) is not read again. */
+const ages = (q: Query) => !q.observers.some((o) => o.options.staleTime === Infinity)
 
 export function useLiveChanges() {
   const qc = useQueryClient()
   useEffect(() => {
-    let es: EventSource | null = null
-    let retry: ReturnType<typeof setTimeout> | undefined
     let flush: ReturnType<typeof setTimeout> | undefined
     let pending: LiveChange[] = []
-    let closed = false
+    let missedUntil = 0
 
     const refresh = () => {
       const batch = pending
       pending = []
+      if (missedUntil) {
+        const until = missedUntil
+        missedUntil = 0
+        void qc.invalidateQueries({ predicate: (q) => ages(q) && q.state.dataUpdatedAt < until })
+      }
+      if (batch.length === 0) return
       const ids = new Set<string>()
       const roots = new Set<string>(['projects', 'deleted'])
       for (const c of batch) {
@@ -54,33 +64,34 @@ export function useLiveChanges() {
       })
     }
 
-    const connect = () => {
-      if (closed) return
-      es = new EventSource(streamUrls.changes(), { withCredentials: true })
-      es.addEventListener('change', (e) => {
-        try {
-          pending.push(JSON.parse((e as MessageEvent<string>).data) as LiveChange)
-        } catch {
-          return
-        }
-        clearTimeout(flush)
-        flush = setTimeout(refresh, 250)
-      })
-      es.onerror = () => {
-        // The browser reconnects on its own unless the server refused the stream (signed out, an
-        // older server without it): then try again later, quietly.
-        if (es?.readyState === EventSource.CLOSED) {
-          es.close()
-          retry = setTimeout(connect, 15_000)
-        }
-      }
-    }
-    connect()
-    return () => {
-      closed = true
-      clearTimeout(retry)
+    const soon = () => {
       clearTimeout(flush)
-      es?.close()
+      flush = setTimeout(refresh, 250)
+    }
+    // What changed while nothing was heard is not told afterwards: everything read before that is read again.
+    const catchUp = (until: number) => {
+      missedUntil = until
+      soon()
+    }
+
+    const end = openStream(
+      streamUrls.changes(),
+      (es) =>
+        es.addEventListener('change', (e) => {
+          try {
+            pending.push(JSON.parse((e as MessageEvent<string>).data) as LiveChange)
+          } catch {
+            return
+          }
+          soon()
+        }),
+      { open: (until) => until && catchUp(until) },
+    )
+    const stopHearing = onAnswering(() => !nobodyAnswers() && catchUp(Date.now()))
+    return () => {
+      end()
+      stopHearing()
+      clearTimeout(flush)
     }
   }, [qc])
 }

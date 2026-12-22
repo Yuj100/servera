@@ -1,6 +1,7 @@
 // The only module that talks to the Servera HTTP API. Everything else goes through
 // the typed functions exported here (usually via the TanStack Query hooks in queries.ts).
 import type { components, operations } from './openapi.gen'
+import { answered, isSilence, unanswered, waiting } from './answers'
 import { sentence } from './sentence'
 import type {
   AccountSecurity,
@@ -92,7 +93,7 @@ import type {
   GitHubStatus,
   BucketInfo, VersionInfo, UpgradeInfo, UpdateWindow, Stack, CloudflareStatus, CloudflarePlan, StandbyStatus,
   DomainsState, DomainCheck } from './types'
-import { saved } from './saving'
+import { saved, saving } from './saving'
 
 type Schemas = components['schemas']
 
@@ -177,12 +178,18 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
     body = JSON.stringify(opts.body)
   }
   let res: Response
+  // Only a question is expected to be answered at once.
+  const heard = method === 'GET' ? waiting() : undefined
   try {
     res = await fetch(buildUrl(path, opts.query), { method, headers, body, credentials: 'include' })
   } catch {
+    unanswered()
     throw new ApiError(0, AWAY)
+  } finally {
+    heard?.()
   }
   opts.answered?.(res.headers)
+  if (!isSilence(res.status)) answered()
   if (res.status === 204) return undefined as T
   const text = await res.text()
   let data: unknown = undefined
@@ -194,10 +201,10 @@ async function request<T>(method: Method, path: string, opts: { body?: unknown; 
     }
   }
   if (!res.ok) {
-    const msg =
-      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-        ? data.error
-        : [502, 503, 504].includes(res.status) ? AWAY : NO_ANSWER
+    const said = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : undefined
+    // Servera itself says these too, about a server or a service of its own that is away.
+    if (isSilence(res.status)) (said === undefined ? unanswered : answered)()
+    const msg = said ?? (isSilence(res.status) ? AWAY : NO_ANSWER)
     const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     if (res.status === 401 && !path.startsWith('/auth/') && unauthorizedHandler) {
       const who = method === 'GET' && path === '/me'
@@ -263,6 +270,11 @@ export const api = {
     }),
   cliLoginApprove: (input: Schemas['CliLoginApproveRequest']) =>
     request<void>('POST', '/cli/login/approve', { body: input }),
+
+  // what an API token asks a person first (ADR 0108)
+  approvals: () => request<Schemas['Approval'][]>('GET', '/approvals'),
+  approval: (id: UUID) => request<Schemas['Approval']>('GET', `/approvals/${id}`),
+  answerApproval: (id: UUID, allow: boolean) => request<Schemas['Approval']>('POST', `/approvals/${id}/${allow ? 'allow' : 'refuse'}`),
 
   // catalog
   templates: () => request<Template[]>('GET', '/templates'),
@@ -352,7 +364,7 @@ export const api = {
   sharedVariables: (projectId: UUID, environmentId: UUID) =>
     request<SharedVariables>('GET', `/projects/${projectId}/shared-variables`, { query: env(environmentId) }),
   patchSharedVariables: (projectId: UUID, environmentId: UUID, patch: Schemas['PatchSharedVariablesRequest']) =>
-    request<void>('PATCH', `/projects/${projectId}/shared-variables`, { query: env(environmentId), body: patch }),
+    saving(request<void>('PATCH', `/projects/${projectId}/shared-variables`, { query: env(environmentId), body: patch })),
 
   // services
   references: (projectId: UUID, environmentId: UUID) =>
@@ -468,35 +480,21 @@ export const api = {
    * Changes a service's settings. They are saved whole, so when somebody changed another one in the
    * meantime (412), they are read and changed again: nothing of theirs is undone.
    */
-  changeConfig: async (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => {
-    const path = `/services/${id}/config`
-    const query = env(environmentId)
-    for (;;) {
-      let state: string | null = null
-      const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
-      try {
-        return await request<ServiceConfig>('PUT', path, {
-          query,
-          body: change(now) satisfies Schemas['PutConfigRequest'],
-          headers: state ? { [SETTINGS_HEADER]: state } : undefined,
-        })
-      } catch (err) {
-        if (!isApiError(err) || err.status !== 412) throw err
-      }
-    }
-  },
+  changeConfig: (id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> => saving(changeConfig(id, environmentId, change)),
   variables: (id: UUID, environmentId: UUID) =>
     request<ServiceVariables>('GET', `/services/${id}/variables`, { query: env(environmentId) }),
   patchVariables: (id: UUID, environmentId: UUID, patch: VariablesPatch) =>
-    request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch }),
+    saving(request<void>('PATCH', `/services/${id}/variables`, { query: env(environmentId), body: patch })),
   /** Whether a variable is meant to be public, in every environment: then no deployment is held back for it (ADR 0105). */
   setPublicVariable: (id: UUID, name: string, isPublic = true) =>
     request<Schemas['PublicVariables']>('POST', `/services/${id}/public-variables`, { body: { name, public: isPublic } satisfies Schemas['PublicVariableRequest'] }),
   /** Newest first; `before` a deployment, those that came before it. */
   deployments: (id: UUID, environmentId: UUID, limit = 30, before?: UUID) =>
     request<Deployment[]>('GET', `/services/${id}/deployments`, { query: { ...env(environmentId), limit, before } }),
-  deploy: (id: UUID, environmentId: UUID) =>
-    request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) }),
+  deploy: async (id: UUID, environmentId: UUID) => {
+    await saved()
+    return request<Deployment>('POST', `/services/${id}/deployments`, { query: env(environmentId) })
+  },
   domains: (id: UUID, environmentId: UUID) =>
     request<Domain[]>('GET', `/services/${id}/domains`, { query: env(environmentId) }),
   createDomain: (id: UUID, environmentId: UUID, input: Schemas['CreateDomainRequest']) =>
@@ -610,6 +608,8 @@ export const api = {
   tokens: () => request<APIToken[]>('GET', '/tokens'),
   createToken: (input: Schemas['CreateTokenRequest']) =>
     request<Schemas['CreateTokenResponse']>('POST', '/tokens', { body: input }),
+  /** Whether what would lose data or open it to strangers waits for a yes (ADR 0108). */
+  updateToken: (id: UUID, input: Schemas['UpdateTokenRequest']) => request<APIToken>('PATCH', `/tokens/${id}`, { body: input }),
   deleteToken: (id: UUID) => request<void>('DELETE', `/tokens/${id}`),
   drills: (id: UUID, environmentId: UUID) =>
     request<RestoreDrill[]>('GET', `/services/${id}/backups/drills`, { query: env(environmentId) }),
@@ -645,10 +645,12 @@ export const api = {
   updateTCPProxy: (proxyId: UUID, body: Schemas['UpdateTCPProxyRequest']) => request<TCPProxy>('PATCH', `/tcp-proxies/${proxyId}`, { body }),
   deleteTCPProxy: (proxyId: UUID) => request<void>('DELETE', `/tcp-proxies/${proxyId}`),
   createVolume: (id: UUID, environmentId: UUID, mountPath: string) =>
-    request<Volume>('POST', `/services/${id}/volumes`, {
-      query: env(environmentId),
-      body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
-    }),
+    saving(
+      request<Volume>('POST', `/services/${id}/volumes`, {
+        query: env(environmentId),
+        body: { mountPath } satisfies Schemas['CreateVolumeRequest'],
+      }),
+    ),
   deleteVolume: (id: UUID, environmentId: UUID, volumeId: UUID) =>
     request<void>('DELETE', `/services/${id}/volumes/${volumeId}`, { query: env(environmentId) }),
   backups: (id: UUID, environmentId: UUID) =>
@@ -837,9 +839,30 @@ export const api = {
   // deployments
   deployment: (id: UUID) => request<DeploymentDetail>('GET', `/deployments/${id}`),
   /** `rollback`: with the settings it had. `unchecked`: as it is, without opening its pages first (ADR 0105). */
-  redeploy: (id: UUID, how: { rollback?: true; unchecked?: true } = {}) =>
-    request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: how }),
+  redeploy: async (id: UUID, how: { rollback?: true; unchecked?: true } = {}) => {
+    await saved()
+    return request<Deployment>('POST', `/deployments/${id}/redeploy`, { query: how })
+  },
   cancelDeployment: (id: UUID) => request<void>('POST', `/deployments/${id}/cancel`),
+}
+
+/** Reads the settings, changes them and writes them back; again on the newest, when somebody else wrote meanwhile. */
+async function changeConfig(id: UUID, environmentId: UUID, change: (now: ServiceConfig) => ServiceConfig): Promise<ServiceConfig> {
+  const path = `/services/${id}/config`
+  const query = env(environmentId)
+  for (;;) {
+    let state: string | null = null
+    const now = await request<ServiceConfig>('GET', path, { query, answered: (h) => (state = h.get(SETTINGS_HEADER)) })
+    try {
+      return await request<ServiceConfig>('PUT', path, {
+        query,
+        body: change(now) satisfies Schemas['PutConfigRequest'],
+        headers: state ? { [SETTINGS_HEADER]: state } : undefined,
+      })
+    } catch (err) {
+      if (!isApiError(err) || err.status !== 412) throw err
+    }
+  }
 }
 
 /** URLs for server-sent event streams (consumed with EventSource, see sse.ts). */

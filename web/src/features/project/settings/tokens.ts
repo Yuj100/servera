@@ -61,6 +61,13 @@ export function factsOf(t: TokenRow): string[] {
   ]
 }
 
+/** One that does what would lose data or open it to strangers without a yes (ADR 0108). One that only reads has nothing to ask. */
+export const doesNotAsk = (t: APIToken) => !t.asks && t.role !== 'viewer'
+
+/** What is to be known of one without opening its menu: it ends soon, or it does not ask. One that ended has nothing more to say. */
+export const noteOf = (t: { state: TokenRow['state']; expiresAt: string | null; doesNotAsk: boolean }) =>
+  t.state !== 'expired' && [t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`, t.doesNotAsk && 'Does Not Ask'].filter(Boolean).join(' · ')
+
 /** The ways to use a new token: as it is, in a shell, in an agent's settings (its MCP server). */
 export function waysToUse(token: string, address: string): Record<'token' | 'shell' | 'agent', string> {
   const env = { SERVERA_URL: address, SERVERA_TOKEN: token }

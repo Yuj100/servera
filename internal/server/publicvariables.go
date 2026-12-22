@@ -25,7 +25,7 @@ type PublicVariables struct {
 }
 
 var publicVariableRoutes = []route{
-	{Method: http.MethodPost, Path: "/services/{serviceID}/public-variables", Access: accessMember,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/public-variables", Access: accessMember, Ask: askPublicVariable,
 		Description: "Says that a variable is meant to be public, in every environment: the check of new versions no longer holds a deployment back because everybody can read it.",
 		Request:     publicVariableRequest{}, Response: PublicVariables{}, Handler: (*Server).setPublicVariable},
 }

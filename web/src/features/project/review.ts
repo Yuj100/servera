@@ -1,4 +1,4 @@
-import { changeCount, settingIsCode, settingLabel, settingValue } from '@/lib/changes'
+import { changeCount, settingIsCode, settingLabel, settingValue, unsetValue } from '@/lib/changes'
 import { wholeReference } from '@/lib/references'
 import type { CanvasService, EnvironmentChanges, VariableChange } from '@/lib/types'
 
@@ -9,8 +9,8 @@ export interface ReviewRow {
   /** A variable: its name is code, and its values are secrets, so only what happened to it is said, or where it leads. */
   variable?: boolean
   word?: string
-  /** A setting, or what a reference leads to: what runs now, and what will. Null is not set. */
-  values?: { now: string | null; next: string | null; code: boolean }
+  /** A setting, or what a reference leads to: what runs now, and what will. Null is left alone, which comes to `unset`. */
+  values?: { now: string | null; next: string | null; unset?: string; code: boolean }
   by?: string
   at?: string
   /** What takes it back. Without it, only another edit does. */
@@ -63,7 +63,7 @@ export function reviewOf(changes: EnvironmentChanges['services'], named: Named[]
         id: `setting:${f.path}`,
         name: settingLabel(f.path),
         // A function's code is known here by its fingerprint only.
-        ...(f.path === 'source.bundle' ? { word: words.edited } : { values: { now: settingValue(f.path, f.from), next: settingValue(f.path, f.to), code: settingIsCode(f.path) } }),
+        ...(f.path === 'source.bundle' ? { word: words.edited } : { values: { now: settingValue(f.path, f.from), next: settingValue(f.path, f.to), unset: unsetValue(f.path), code: settingIsCode(f.path) } }),
         by: f.by,
         at: f.at,
         undo: { paths: [f.path] },

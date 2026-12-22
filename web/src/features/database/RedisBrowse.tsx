@@ -9,7 +9,8 @@ import { count } from '@/lib/format'
 import { useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { RedisKey } from '@/lib/types'
-import { BackLine, Reload, Split, TopLine } from './DataFrame'
+import { useFailure } from '@/lib/useFailure'
+import { BackLine, overLine, Reload, Split, TopLine } from './DataFrame'
 import type { HeldEdits } from './held'
 import { KeyList } from './KeyList'
 import { listKeys } from './listKeys'
@@ -42,6 +43,7 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
     getNextPageParam: (last) => (last.cursor === '0' ? undefined : last.cursor),
     placeholderData: keepPreviousData,
   })
+  const failure = useFailure(found)
   const { data, hasNextPage, isFetching, fetchNextPage } = found
   const all = useMemo(() => (data ? inOrder([...new Map(data.pages.flatMap((p) => p.keys).map((k) => [k.hex, k])).values()]) : NONE), [data])
   const total = data?.pages.at(-1)?.total ?? 0
@@ -74,7 +76,7 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
   }
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
 
-  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" error={found.error} message={refusal(found.error)} onRetry={() => void found.refetch()} />
+  if (failure) return <PageError page className={overLine} error={failure} message={refusal(failure)} onRetry={() => found.refetch()} />
   const n = pattern === '*' ? total : all.length
   const words = n > 0 && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
   return (

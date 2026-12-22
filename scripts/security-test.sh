@@ -55,7 +55,7 @@ trap cleanup EXIT
 
 [ -x "$CLI" ] || fail "build the CLI first: make build-cli"
 api POST /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null || fail "login"
-TOKEN_JSON=$(api POST /tokens '{"name":"build-security-test","expiresInDays":1}')
+TOKEN_JSON=$(api POST /tokens '{"name":"build-security-test","expiresInDays":1,"asks":false}')
 TOKEN_ID=$(echo "$TOKEN_JSON" | json 'd["id"]')
 SERVERA_TOKEN=$(echo "$TOKEN_JSON" | json 'd["token"]')
 export SERVERA_URL=$URL SERVERA_TOKEN

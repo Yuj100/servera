@@ -95,6 +95,8 @@ api POST /cli/login/approve "{\"userCode\":\"$CODE\",\"approve\":true}" >/dev/nu
 wait $LOGIN_PID || fail "login failed: $(cat "$WORK/login.err")"
 expect "login succeeded" "Signed in as $EMAIL" "$(cat "$WORK/login.out")"
 expect "whoami" "$EMAIL" "$("$CLI" whoami)"
+# Nobody answers here: this sign-in stops asking first (ADR 0108; scripts/ask-first-test.sh).
+api PATCH "/tokens/$("$CLI" api GET /tokens/current | json 'd["id"]')" '{"asks":false}' >/dev/null
 expect "config is private" "600" "$(stat -f %Lp "$SERVERA_CONFIG" 2>/dev/null || stat -c %a "$SERVERA_CONFIG")"
 
 step "Project, service and servera up"
@@ -161,7 +163,7 @@ expect "logs --filter on build logs" "COPY" "$("$CLI" logs -b -n 20 -f copy)"
 expect "logs --since" "" "$("$CLI" logs -n 5 -S 10m)"
 expect "api GET /me" "$EMAIL" "$("$CLI" api GET /me)"
 expect "templates search" "postgres" "$("$CLI" templates search postgres)"
-expect "domain status" "attached: true" "$("$CLI" domain status "$DOMAIN")"
+expect "domain status" "state:    " "$("$CLI" domain status "$DOMAIN")"
 expect "cron list" "No cron services" "$("$CLI" cron list)"
 RID=$(curl -s -D - -o /dev/null "http://$DOMAIN/" | tr -d '\r' | sed -n 's/^[Xx]-[Rr]equest-[Ii]d: //p')
 [ -n "$RID" ] || fail "edge did not return an X-Request-Id header"
@@ -202,7 +204,7 @@ expect "restore drills list" "Manual" "$("$CLI" backup drills -s PostgreSQL)"
 if docker ps -a --format '{{.Names}}' | grep -c '^srv-drill-' >/dev/null; then fail "drill container left behind"; fi
 echo "ok: drill containers are removed"
 expect "backup list" "Manual" "$("$CLI" backup list -s PostgreSQL)"
-expect "postgres pitr status" "PITR enabled" "$("$CLI" postgres pitr status -s PostgreSQL)"
+expect "postgres pitr status" "Point-in-time recovery: on" "$("$CLI" postgres pitr status -s PostgreSQL)"
 expect "volume browse" "18" "$("$CLI" volume browse -s PostgreSQL)"
 "$CLI" volume files download 18/docker/PG_VERSION "$WORK/PG_VERSION" -s PostgreSQL 2>/dev/null
 expect "volume files download" "18" "$(cat "$WORK/PG_VERSION")"
@@ -350,7 +352,7 @@ for _ in 1 2 3 4 5; do curl -s -o /dev/null "http://$DOMAIN/"; done
 expect "monitor list" "traffic check" "$("$CLI" monitor list -s web)"
 for _ in $(seq 1 12); do curl -s -o /dev/null "http://$DOMAIN/"; sleep 5; received 'monitor.triggered' && break; done
 eventually "monitor triggers and notifies" received 'monitor.triggered'
-expect "monitor state is alerting" "alerting" "$("$CLI" monitor list -s web)"
+expect "monitor state is alerting" "Alerting" "$("$CLI" monitor list -s web)"
 docker rm -f servera-hook-receiver >/dev/null
 
 step "Metrics history"

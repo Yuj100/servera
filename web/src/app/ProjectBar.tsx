@@ -1,7 +1,6 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useEffectEvent } from 'react'
-import { settingPanes, settingPlace } from '@/features/service/settings/panes'
 import { cn } from '@/lib/cn'
 import { openPlace, PROJECT_PANE_NAMES, projectPane, servicePlaces, volumePlaces } from '@/lib/places'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
@@ -48,15 +47,11 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const all = node && !volume ? servicePlaces(node.service, node.config.source.type === 'code') : places
   const current = node ? openPlace(all, search.tab) : undefined
 
-  // The first place of a thing is the thing itself; a pane of its settings has a name of its own.
+  // The first place of a thing is the thing itself.
   const where = () => {
     if (!node) return place === 'map' ? undefined : place === 'settings' ? PROJECT_PANE_NAMES[projectPane(shown.pathname.split('/')[4])] : PLACES[place]
     if (search.terminal) return 'Terminal'
     if (search.deployment) return 'Deployment'
-    if (current === 'settings' && !volume && node.service.kind !== 'bucket') {
-      const { pane } = settingPlace(node.service.kind, search.section, search.target)
-      return settingPanes(node.service.kind).find((p) => p.id === pane)?.label
-    }
     return current === places[0].id ? undefined : all.find((p) => p.id === current)?.label
   }
   usePageTitle(...(name ? [where(), open ?? (place === 'settings' ? PLACES.settings : undefined), name] : project.isError ? ['Project'] : []))
@@ -102,11 +97,12 @@ export function ProjectBar({ projectId }: { projectId: string }) {
                 <span className="truncate">{name}</span>
               </Link>
             ) : (
-              <ProjectPicker projectId={projectId} name={name} />
+              <ProjectPicker projectId={projectId} name={name} environments={environments} environment={env} />
             )}
-            {/* One environment needs no name: it is the project. */}
+            {/* One environment needs no name: it is the project. On a phone it is in the project's menu. The title of a
+                pull request gives way before the names around it. */}
             {env && several && (
-              <span className={inside ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
+              <span className={cn('hidden items-center', inside ? 'xl:flex' : 'sm:flex', env.preview ? 'min-w-20 shrink-[9999]' : 'min-w-0')}>
                 <PathStep />
                 <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>

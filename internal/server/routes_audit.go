@@ -57,8 +57,11 @@ type AuditEntry struct {
 type AuditActor struct {
 	ID   *uuid.UUID `json:"id,omitempty"`
 	Kind string     `json:"kind" description:"session or user (the dashboard), device (a paired app), token (a user's API token) or system."`
-	// Token is the name of the token or the app it was done with: which agent or script it was.
-	Token string `json:"token,omitempty"`
+	// Token is the name of the token or the app it was done with, as it was then: it may be revoked since.
+	Token   string     `json:"token,omitempty"`
+	TokenID *uuid.UUID `json:"tokenId,omitempty"`
+	// Agent is what the token's holder said it is, such as Claude Code (ADR 0108): its own word, not checked.
+	Agent string `json:"agent,omitempty" description:"What the token's holder said it is, such as Claude Code. Not checked."`
 	Name  string `json:"name,omitempty"`
 	Email string `json:"email,omitempty"`
 	// Avatar is the person's picture, for a user or their token; empty without one (ADR 0084).
@@ -158,7 +161,8 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 	rows, err := s.db.Query(ctx, `SELECT a.id, a.created_at, a.actor_kind, a.actor_id, coalesce(u.name, ''), coalesce(u.email, ''), u.avatar_updated_at,
 			a.action, a.target_kind, a.target_id, a.data,
 			coalesce(sv.name, dsv.name, p.name, e.name, n.name, w.name, ''), coalesce(nullif(tu.name, ''), tu.email, i.email, ''),
-			coalesce(sp.id, dp.id, p.id, ep.id), coalesce(sp.name, dp.name, p.name, ep.name, '')
+			coalesce(sp.id, dp.id, p.id, ep.id, qp.id), coalesce(sp.name, dp.name, p.name, ep.name, qp.name, ''),
+			a.token_id, coalesce(a.token_name, ''), coalesce(a.agent_name, '')
 		FROM audit_log a
 		LEFT JOIN users u ON u.id = a.actor_id
 		LEFT JOIN services sv ON a.target_kind = 'service' AND sv.id = a.target_id
@@ -174,6 +178,8 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		LEFT JOIN users tu ON tu.id = CASE WHEN a.target_kind = 'user' THEN a.target_id
 			WHEN a.action IN ('workspace.member.role', 'workspace.member.remove') THEN (a.data->>'user')::uuid END
 		LEFT JOIN workspace_invites i ON i.id = CASE WHEN a.action = 'workspace.invite.revoke' THEN (a.data->>'invite')::uuid END
+		LEFT JOIN approvals q ON a.target_kind = 'approval' AND q.id = a.target_id
+		LEFT JOIN projects qp ON qp.id = q.project_id
 		WHERE (a.workspace_id = $1 OR ($2 AND a.workspace_id IS NULL))
 			AND ($3::timestamptz IS NULL OR (a.created_at, a.id) < ($3, $4))
 			AND ($5::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest($5::text[]) c WHERE a.action = c OR starts_with(a.action, c || '.')))
@@ -190,10 +196,9 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 		var data []byte
 		var avatar *time.Time
 		if err := rows.Scan(&e.ID, &e.At, &e.Actor.Kind, &e.Actor.ID, &e.Actor.Name, &e.Actor.Email, &avatar, &e.Action, &e.TargetKind, &e.TargetID,
-			&data, &e.TargetName, &e.Person, &e.ProjectID, &e.Project); err != nil {
+			&data, &e.TargetName, &e.Person, &e.ProjectID, &e.Project, &e.Actor.TokenID, &e.Actor.Token, &e.Actor.Agent); err != nil {
 			return nil, err
 		}
-		e.Actor.Token, data = takeToken(data)
 		if avatar != nil && e.Actor.ID != nil {
 			e.Actor.Avatar = userAvatarURL(*e.Actor.ID, *avatar)
 		}
@@ -206,18 +211,6 @@ func (s *Store) AuditEntries(ctx context.Context, ws uuid.UUID, installation boo
 	return out, rows.Err()
 }
 
-// takeToken splits what byToken added from the rest of an entry's data.
-func takeToken(data []byte) (name string, rest []byte) {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(data, &m) != nil || m[byTokenKey] == nil {
-		return "", data
-	}
-	_ = json.Unmarshal(m[byTokenKey], &name)
-	delete(m, byTokenKey)
-	rest, _ = json.Marshal(m)
-	return name, rest
-}
-
 // auditDataName is the name an entry recorded itself, for what has no table to look it up in (a
 // domain, a token) or no longer has a row.
 func auditDataName(data []byte) string {
@@ -225,7 +218,7 @@ func auditDataName(data []byte) string {
 	if json.Unmarshal(data, &m) != nil {
 		return ""
 	}
-	for _, k := range []string{"name", "hostname", "registry", "email", "image"} {
+	for _, k := range []string{"name", "hostname", "registry", "email", "image", "what"} {
 		if v, ok := m[k].(string); ok && v != "" {
 			return v
 		}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form, Wanted } from '@/components/ui/Form'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { bytes, duration } from '@/lib/format'
 import type { Backup, DatabaseEngine, RestoreDrill } from '@/lib/types'
@@ -44,12 +45,7 @@ function FromList({ subject, list, first, onCancel, onRestore }: { subject: Subj
   const chosen = good.find((b) => b.id === id) ?? first
   const can = subject.running || subject.isVolume
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        onRestore(chosen)
-      }}
-    >
+    <Form onSend={() => onRestore(chosen)}>
       <Field label="To the backup from" htmlFor="restore-from">
         <Select id="restore-from" value={chosen.id} onChange={(e) => setId(e.target.value)}>
           {good.map((b) => (
@@ -59,14 +55,14 @@ function FromList({ subject, list, first, onCancel, onRestore }: { subject: Subj
           ))}
         </Select>
       </Field>
-      <p className="mt-4 text-body leading-relaxed text-fg-muted">{can ? consequence(subject) : `Start ${subject.name} first: a backup is put back into a database that runs.`}</p>
+      <div className="mt-4">{can ? <p className="text-body leading-relaxed text-fg-muted">{consequence(subject)}</p> : <Wanted wants={`Start ${subject.name} first: a backup is put back into a database that runs.`} />}</div>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="danger" disabled={!can}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="danger">
           Restore
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -149,9 +145,8 @@ function ImportForm({ subject, onCancel, onImport }: { subject: Subject; onCance
   const mariadb = subject.service.template === 'mariadb'
   const { address, railway } = SOURCES[engine]
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
+    <Form
+      onSend={() => {
         const problem = addressProblem(url.trim(), engine, mariadb ? undefined : railway)
         setWrong(problem)
         if (!problem) onImport(url.trim())
@@ -162,6 +157,7 @@ function ImportForm({ subject, onCancel, onImport }: { subject: Subject; onCance
         htmlFor="import-url"
         hint={!mariadb ? `On Railway it is the variable ${railway}. It is used once and not kept.` : 'It is used once and not kept.'}
         error={wrong}
+        wants={!url.trim() && 'Paste the address'}
       >
         <Input
           id="import-url"
@@ -178,11 +174,11 @@ function ImportForm({ subject, onCancel, onImport }: { subject: Subject; onCance
         />
       </Field>
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="danger" disabled={!url.trim()}>
+        <DialogCancel onClick={onCancel} />
+        <Button type="submit" variant="danger">
           Import
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }

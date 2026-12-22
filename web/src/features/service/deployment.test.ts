@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
-import { asideOf, brokenNow, canGoAnyway, imageName, meantPublic, problemOf, reachOf, reasonOf, sameSettings, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
+import { asideOf, brokenNow, byWhom, canGoAnyway, imageName, meantPublic, problemOf, reachOf, reasonOf, runsWith, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
 
 const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
@@ -54,11 +54,12 @@ describe('what was deployed', () => {
     expect(title({ settings: [set('networking.port', 9999)] })).toBe('Port 9999')
     expect(title({ settings: [set('deploy.startCommand', null)], variables: [{ key: 'GREETING', change: 'added' }] })).toBe('Start command removed, GREETING added')
     expect(title({ settings: [set('deploy.startCommand', `node ${'x'.repeat(40)}`)] })).toBe('Start command changed')
+    expect(title({ settings: [set('deploy.replicas', null), set('deploy.resources.memoryMB', null)] })).toBe('Replicas 1, Memory limit removed')
     expect(title({ settings: [set('source.branch', 'next'), set('deploy.replicas', 3)], variables: [{ key: 'A', change: 'removed' }] })).toBe('Branch: next and 2 more')
     // The image is the title where it is what changed, and a commit where there is another one.
     expect(title({ settings: [set('source.image', 'acme/api:2.1'), set('networking.port', 80)] })).toBe('acme/api:2.1')
     expect(title({ code: true }, { source: { commit: '3f2c1abdeadbeef', message: 'Fix' } })).toBe('Fix')
-    expect(title({}, { trigger: 'redeploy' })).toBe('Redeployed')
+    expect(title({}, { trigger: 'redeploy' })).toBe('Redeploy')
     expect(title({ code: true }, { trigger: 'manual', source: { message: 'Function code' }, config: config({ source: { type: 'code', autoDeploy: false } }) })).toBe('Code changed')
     expect(title({ settings: [set('networking.port', 80)] }, { changeMessage: 'Back to 80' })).toBe('Back to 80')
   })
@@ -66,8 +67,17 @@ describe('what was deployed', () => {
   test('who deployed it, where nothing names it', () => {
     const code = { trigger: 'manual', config: config({ source: { type: 'code', autoDeploy: false } }) }
     expect(titleOf(deployment({ ...code, source: { message: 'index.ts +3 −1' } }), 'you')).toBe('index.ts +3 −1')
-    expect(titleOf(deployment({ ...code, source: { message: 'Function code' } }), 'Grace')).toBe('Deployed by Grace')
-    expect(titleOf(deployment({ ...code, source: {} }), undefined)).toBe('Deployed')
+    expect(titleOf(deployment({ ...code, source: { message: 'Function code' } }), 'Grace')).toBe('Deployment by Grace')
+    expect(titleOf(deployment({ ...code, source: {} }), undefined)).toBe('Deployment')
+  })
+
+  test('the one it puts back, however often', () => {
+    const [first, second] = [deployment({ id: 'a', changeMessage: 'More memory' }), deployment({ id: 'b', trigger: 'rollback', source: { commit: '3f2c1ab', putBack: 'a' } })]
+    const again = deployment({ id: 'c', trigger: 'rollback', source: { commit: '3f2c1ab', message: 'Fix the total', putBack: 'b' } })
+    expect(titleOf(second, 'you', [second, first])).toBe('Put back: More memory')
+    expect(titleOf(again, 'you', [again, second, first])).toBe('Put back: More memory')
+    // One that is no longer in the list is told by its code.
+    expect(titleOf(again, 'you', [again])).toBe('Put back: Fix the total')
   })
 
   test('an image without its registry and digest', () => {
@@ -86,6 +96,8 @@ describe('what was deployed', () => {
     expect(whoOf(deployment({ trigger: 'rollback', triggeredBy: 'u2' }), 'Grace')).toBe('Put back by Grace')
     expect(whoOf(deployment({ trigger: 'manual', triggeredBy: 'u1' }), undefined)).toBe('Deployed')
     expect(whoOf(deployment({ trigger: 'config' }), undefined)).toBe('After a settings change')
+    expect(['you', 'Grace', undefined].map((who) => byWhom(deployment({ trigger: 'manual', triggeredBy: 'u1' }), who))).toEqual(['', 'Deployed by Grace', ''])
+    expect(byWhom(deployment({ trigger: 'image-update' }), undefined)).not.toBe('')
   })
 })
 
@@ -131,8 +143,20 @@ describe('why it failed', () => {
     expect(says('pre-deploy command exited with code 1; it last printed: ERROR: relation "orders" already exists')).toEqual(['The pre-deploy command failed', 'ERROR: relation "orders" already exists', 'deploy'])
     expect(says('pre-deploy command exited with code 2')).toEqual(['The pre-deploy command failed', 'Exit code 2.', 'deploy'])
     expect(says('deployment failed: container exited with code 127')).toEqual(['It stopped while starting', 'Exit code 127.', 'deploy'])
+    expect(says('deployment failed: the container could not start: unable to find user app')).toEqual(['The container could not start', 'Unable to find user app.', undefined])
     expect(says('deployment failed: the container crashed 3 times while starting; check the deploy logs')).toEqual(['It keeps stopping while it starts', '3 times in a row.', undefined])
     expect(says('deployment failed: container was killed: out of memory')).toEqual(['It ran out of memory', undefined, 'scale'])
+  })
+
+  test('an image that ends at once, or has no shell', () => {
+    const image = (deploy: Partial<ServiceConfig['deploy']> = {}) => ({ config: config({ source: { type: 'image', autoDeploy: false, image: 'acme/tool' }, deploy: { resources: {}, ...deploy } }) })
+    const zero = 'deployment failed: container exited with code 0'
+    expect(problemOf(failed(zero, image()))).toMatchObject({ title: 'It finished at once', detail: 'Nothing in this image keeps running.', fix: { label: 'Set Start Command', target: 'deploy.startCommand' } })
+    expect(problemOf(failed(zero, image({ startCommand: 'true' })))).toMatchObject({ detail: 'Nothing in it keeps running.', fix: { label: 'Change Start Command' } })
+    expect(says(zero, { config: config({ source: { type: 'code', autoDeploy: false } }) })[2]).toBe('code')
+    const tini = '[FATAL tini (7)] exec /bin/sh failed: No such file or directory'
+    expect(problemOf(failed(`deployment failed: container exited with code 127; it last printed: ${tini}`, image({ startCommand: 'serve' })))).toEqual({ title: 'This image has no shell, so it cannot run a start command', fix: { label: 'Change Start Command', tab: 'settings', section: 'deploy', target: 'deploy.startCommand' } })
+    expect(says(`pre-deploy command exited with code 127; it last printed: ${tini}`)[0]).toBe('This image has no shell, so it cannot run a pre-deploy command')
   })
 
   test('a password the registry does not take', () => {
@@ -151,6 +175,10 @@ describe('why it failed', () => {
   test('a port that never answered, with what the app printed', () => {
     const p = problemOf(failed('deployment failed: not healthy before timeout: port 9999 is not accepting connections; it last printed: Listening on :80'))
     expect(p).toMatchObject({ title: 'Nothing answers on port 9999', line: 'Listening on :80', fix: { section: 'networking' } })
+  })
+
+  test('a port nothing answers on, while it listens on another', () => {
+    expect(problemOf(failed('deployment failed: not healthy before timeout: port 8080 is not accepting connections; it listens on 9000, 9001'))).toMatchObject({ title: 'Nothing answers on port 8080', detail: 'It listens on 9000, 9001.', fix: { label: 'Use Port 9000', port: 9000 } })
   })
 
   test('is over once something newer was live', () => {
@@ -319,8 +347,14 @@ test('its settings, and where today differs', () => {
     { name: 'Start command', value: 'node a.js' },
     { name: 'Port', value: '8080', now: '3000' },
     { name: 'Replicas', value: '2', now: '1' },
-    { name: 'Memory limit', value: '1 GB', now: 'not set' },
+    { name: 'Memory limit', value: '1 GB', now: 'no limit' },
     { name: 'Restart policy', value: 'On failure', now: 'Always' },
   ])
-  expect([sameSettings(deployment({ config: then }), now), sameSettings(deployment({ config: then }), then)]).toEqual([false, true])
+})
+
+test('what it runs with: a saved change is not deployed yet', () => {
+  const [saved, deployed] = [config({ deploy: { resources: {}, cronSchedule: '0 * * * *' } }), config()]
+  expect(runsWith({ config: saved, deployment: deployment({ config: deployed }) })).toBe(deployed)
+  expect(runsWith({ config: saved, deployment: deployment({ config: deployed, status: 'removed' }) })).toBe(saved)
+  expect(runsWith({ config: saved, deployment: null })).toBe(saved)
 })

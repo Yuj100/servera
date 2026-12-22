@@ -222,7 +222,7 @@ func (s *Server) edgeSignin(w http.ResponseWriter, r *http.Request) {
 }
 
 var domainRoutes = []route{
-	{Method: http.MethodPatch, Path: "/domains/{domainID}", Access: accessMember,
+	{Method: http.MethodPatch, Path: "/domains/{domainID}", Access: accessMember, Ask: askPatchDomain,
 		Description: "Changes a domain: protected puts it behind sign-in, open only to people who can see its project; rateLimit caps each client address's requests, and requests 0 removes the cap.",
 		Request:     patchDomainRequest{}, Response: Domain{}, Handler: (*Server).patchDomain},
 }

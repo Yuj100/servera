@@ -1,4 +1,4 @@
-import { settingIsCode, settingLabel, settingValue } from '@/lib/changes'
+import { settingIsCode, settingLabel, settingValue, unsetValue } from '@/lib/changes'
 import type { EnvComparison, EnvSyncRequest, Environment } from '@/lib/types'
 
 /** Something two environments have differently, as Sync lists it. */
@@ -10,8 +10,8 @@ export interface Difference {
   key?: string
   /** What copying does, where there are no values to show: variables are secrets. */
   word?: string
-  /** A setting: what this environment has, and what it would get. Null is not set. */
-  values?: { now: string | null; next: string | null; code: boolean }
+  /** A setting: what this environment has, and what it would get. Null is left alone, which comes to `unset`. */
+  values?: { now: string | null; next: string | null; unset: string; code: boolean }
   /** Its value cannot be read, so it cannot be copied either. */
   sealed?: boolean
   /** Copied unless it is left out. */
@@ -41,7 +41,7 @@ export function partsOf({ services, shared }: EnvComparison): Part[] {
           name: settingLabel(d.path),
           path: d.path,
           // A function's code is known here by its fingerprint only.
-          ...(d.path === 'source.bundle' ? { word: words.changed } : { values: { now: settingValue(d.path, d.to), next: settingValue(d.path, d.from), code: settingIsCode(d.path) } }),
+          ...(d.path === 'source.bundle' ? { word: words.changed } : { values: { now: settingValue(d.path, d.to), next: settingValue(d.path, d.from), unset: unsetValue(d.path), code: settingIsCode(d.path) } }),
           suggested: d.suggested,
         })),
         ...variables(s.serviceId, s.variables),

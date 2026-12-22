@@ -138,17 +138,15 @@ func (c *Client) req(ctx context.Context, method, path string, body io.Reader, c
 	for _, h := range headers {
 		maps.Copy(req.Header, h)
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
+	c.sign(ctx, req.Header)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("User-Agent", "servera-cli")
 	return c.HTTP.Do(req)
 }
 
-// Do sends a JSON request and decodes a JSON response into out (if not nil).
+// Do sends a JSON request and decodes a JSON response into out (if not nil). A call that needs a
+// person's yes waits for it and is then sent again as it was (ADR 0108).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var raw []byte
 	ct := ""
@@ -159,7 +157,15 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		ct = "application/json"
 	}
-	return c.once(ctx, method, path, raw, ct, nil, out)
+	for {
+		held, err := c.once(ctx, method, path, raw, ct, nil, out)
+		if held == "" {
+			return err
+		}
+		if err := c.waitForYes(ctx, held); err != nil {
+			return err
+		}
+	}
 }
 
 // settingsHeader names the state of a service's settings they were read in. A server from before it
@@ -167,31 +173,38 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 const settingsHeader = "X-Servera-Settings"
 
 // changeConfig changes some of a service's settings, given as an RFC 7386 merge patch. The server takes
-// all of them at once, so when somebody changed another one in the meantime, they are read and changed
-// again: nothing of theirs is undone.
+// all of them at once, so when somebody changed another one in the meantime (a yes can take minutes),
+// they are read and changed again: nothing of theirs is undone.
 func (c *Client) changeConfig(ctx context.Context, service, envQuery string, patch any) (map[string]any, error) {
 	path := "/services/" + service + "/config" + envQuery
 	for {
 		var cfg, out map[string]any
 		var state string
-		if err := c.once(ctx, http.MethodGet, path, nil, "", &state, &cfg); err != nil {
+		if _, err := c.once(ctx, http.MethodGet, path, nil, "", &state, &cfg); err != nil {
 			return nil, err
 		}
 		raw, err := json.Marshal(mergePatch(cfg, patch))
 		if err != nil {
 			return nil, err
 		}
-		err = c.once(ctx, http.MethodPut, path, raw, "application/json", &state, &out)
-		if ae := (*APIError)(nil); errors.As(err, &ae) && ae.Status == http.StatusPreconditionFailed {
-			continue
+		for {
+			held, err := c.once(ctx, http.MethodPut, path, raw, "application/json", &state, &out)
+			if held == "" {
+				if ae := (*APIError)(nil); errors.As(err, &ae) && ae.Status == http.StatusPreconditionFailed {
+					break
+				}
+				return out, err
+			}
+			if err := c.waitForYes(ctx, held); err != nil {
+				return nil, err
+			}
 		}
-		return out, err
 	}
 }
 
-// once sends a request once. With state, a read of a service's settings learns which state they are in,
-// and a change says which it was made from.
-func (c *Client) once(ctx context.Context, method, path string, body []byte, contentType string, state *string, out any) error {
+// once sends a request once. held names the question when it waits for a person instead. With state,
+// a read of a service's settings learns which state they are in, and a change says which it was made from.
+func (c *Client) once(ctx context.Context, method, path string, body []byte, contentType string, state *string, out any) (held string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	var r io.Reader
@@ -204,12 +217,21 @@ func (c *Client) once(ctx context.Context, method, path string, body []byte, con
 	}
 	resp, err := c.req(ctx, method, path, r, contentType, h)
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer resp.Body.Close()
 	if state != nil && method == http.MethodGet {
 		*state = resp.Header.Get(settingsHeader)
 	}
+	if held = heldFor(resp); held != "" {
+		resp.Body.Close()
+		return held, nil
+	}
+	return "", readJSON(resp, out)
+}
+
+// readJSON takes an answer: its JSON into out, or the server's words as an APIError.
+func readJSON(resp *http.Response, out any) error {
+	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if resp.StatusCode >= 300 {
 		var e struct {

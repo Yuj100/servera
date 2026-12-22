@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Select } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
@@ -80,9 +80,7 @@ export function PreviewSettingsDialog({ projectId, bases, previews, open, onClos
           </div>
           {save.error && <ErrorState message={errorMessage(save.error)} />}
           <DialogFooter>
-            <Button onClick={onClose}>
-              Cancel
-            </Button>
+            <DialogCancel onClick={onClose} />
             <Button type="submit" variant="primary" loading={save.isPending}>
               Save
             </Button>

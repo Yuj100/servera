@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
 )
@@ -22,7 +23,7 @@ var envSyncRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/environments/compare", Access: accessViewer,
 		Description: "What differs between two environments: each service's settings with both values, and variables by name.",
 		Request:     envCompareRequest{}, Response: envComparison{}, Handler: (*Server).compareEnvironments},
-	{Method: http.MethodPost, Path: "/projects/{projectID}/environments/sync", Access: accessMember,
+	{Method: http.MethodPost, Path: "/projects/{projectID}/environments/sync", Access: accessMember, Ask: askSync,
 		Description: "Copies the chosen settings and variables of one environment into another. Nothing is deployed.",
 		Request:     envSyncRequest{}, Response: envSyncResponse{}, Handler: (*Server).syncEnvironments},
 }
@@ -252,19 +253,9 @@ func (s *Server) syncEnvironments(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, validationError{errors.New("choose something to copy")})
 		return
 	}
-	for _, x := range writes {
-		if x.config != nil {
-			if err := s.store.UpdateInstanceConfig(r.Context(), *x.serviceID, to, *x.config); err != nil {
-				s.fail(w, err)
-				return
-			}
-		}
-		if len(x.set)+len(x.remove) > 0 {
-			if err := s.store.UpsertVariables(r.Context(), p.ID, to, x.serviceID, x.set, x.remove); err != nil {
-				s.fail(w, err)
-				return
-			}
-		}
+	if err := s.store.syncEnvironment(r.Context(), p.ID, to, writes); err != nil {
+		s.fail(w, err)
+		return
 	}
 	s.audit(r, &p.ID, "environment.sync", "environment", &to, map[string]any{"from": from, "services": in.Services, "shared": in.Shared})
 	writeJSON(w, http.StatusOK, envSyncResponse{Copied: copied})
@@ -274,9 +265,27 @@ func (s *Server) syncEnvironments(w http.ResponseWriter, r *http.Request) {
 // variables) when it names none.
 type syncWrite struct {
 	serviceID *uuid.UUID
-	config    *model.ServiceConfig
+	config    func(*model.ServiceConfig) error // the settings to copy; nil for none
 	set       map[string]string
 	remove    []string
+}
+
+// syncEnvironment saves a sync in one transaction: production never has half of it. The settings that
+// were not chosen stay what they are at that moment.
+func (s *Store) syncEnvironment(ctx context.Context, projectID, to uuid.UUID, writes []syncWrite) error {
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		for _, x := range writes {
+			if x.config != nil {
+				if _, err := changeInstanceConfig(ctx, tx, *x.serviceID, to, x.config); err != nil {
+					return err
+				}
+			}
+			if err := s.upsertVariables(ctx, tx, projectID, to, x.serviceID, x.set, x.remove, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // syncWrites checks everything that was chosen and returns what to save, so that a sync that cannot
@@ -302,17 +311,25 @@ func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in e
 			if err != nil {
 				return nil, 0, err
 			}
-			cfg := ti.Config
 			for _, path := range item.Paths {
 				if !slices.ContainsFunc(c.Settings, func(d SettingDiff) bool { return d.Path == path }) {
 					return nil, 0, notDifferent(c.Name, path)
 				}
-				if cfg, err = restoreSetting(cfg, fi.Config, path); err != nil {
-					return nil, 0, err
-				}
 			}
-			if err := cfg.Validate(); err != nil {
-				return nil, 0, validationError{errors.New(c.Name + ": " + err.Error())}
+			x.config = func(cfg *model.ServiceConfig) (err error) {
+				for _, path := range item.Paths {
+					if *cfg, err = restoreSetting(*cfg, fi.Config, path); err != nil {
+						return err
+					}
+				}
+				if err := cfg.Validate(); err != nil {
+					return validationError{errors.New(c.Name + ": " + err.Error())}
+				}
+				return nil
+			}
+			cfg := ti.Config
+			if err := x.config(&cfg); err != nil {
+				return nil, 0, err
 			}
 			sv, err := s.store.GetService(ctx, c.ServiceID)
 			if err != nil {
@@ -321,7 +338,6 @@ func (s *Server) syncWrites(r *http.Request, cmp envComparison, fv envVars, in e
 			if err := s.mayConfigure(r, sv, ti.Config, cfg); err != nil {
 				return nil, 0, err
 			}
-			x.config = &cfg
 		}
 		if x.set, x.remove, err = syncVariables(c.Name, c.Variables, fv.own[c.ServiceID], item.Keys); err != nil {
 			return nil, 0, err

@@ -11,6 +11,7 @@ import { bytes, count, percent, short } from '@/lib/format'
 import { keys } from '@/lib/queries'
 import type { DashboardBlock, ObsMetric } from '@/lib/types'
 import { useAgain } from '@/lib/useAgain'
+import { useFailure } from '@/lib/useFailure'
 import { LineRow } from '../logs/Lines'
 import { type Column, type Line, lineOf, markOf } from '../logs/line'
 import { COLUMNS, requestLine } from '../logs/request'
@@ -97,6 +98,7 @@ function MetricBody({ metric, services, title, view }: { metric: ObsMetric; serv
   const m = METRICS[metric]
   const { hours, slotOf, serviceOf, chosen } = view
   const q = useSeries(view, metric, services)
+  const failure = useFailure(q)
   // Until a new range has come the picture of the old one stays, over the time it covers.
   const [covers, setCovers] = useState(hours)
   if (!q.isPlaceholderData && covers !== hours) setCovers(hours)
@@ -109,7 +111,7 @@ function MetricBody({ metric, services, title, view }: { metric: ObsMetric; serv
     })
     return { ...d, series: shown }
   }, [q.data, metric, covers, slotOf, serviceOf, chosen])
-  if (q.isError && !q.data) return <Silent error={q.error} onRetry={q.refetch} />
+  if (failure) return <Silent error={failure} onRetry={q.refetch} />
   return (
     <TimeChart
       label={title}
@@ -146,8 +148,9 @@ function Online({ view }: { view: View }) {
 /** What the environment uses now, and moved in the range. */
 function UsageBody({ view }: { view: View }) {
   const q = useUsage(view)
+  const failure = useFailure(q)
   const u = q.data
-  if (q.isError && !u) return <Silent error={q.error} onRetry={q.refetch} />
+  if (failure) return <Silent error={failure} onRetry={q.refetch} />
   const figures: Array<[string, string | undefined]> = [
     ['CPU', u && percent(u.cpu * 100)],
     ['Memory', u && bytes(u.memoryBytes)],
@@ -254,13 +257,14 @@ function LinesBody({
   empty,
   to,
 }: {
-  q: { isPending: boolean; isError: boolean; error: unknown; isPlaceholderData: boolean; refetch: () => unknown }
+  q: { data: unknown; error: unknown; isPlaceholderData: boolean; refetch: () => unknown }
   lines: Line[] | undefined
   columns: Column[]
   empty: string
   to: (l: Line) => LinkProps
 }) {
-  if (q.isError && !lines) return <Silent error={q.error} onRetry={q.refetch} />
+  const failure = useFailure(q)
+  if (failure) return <Silent error={failure} onRetry={q.refetch} />
   const template = ['8ch', ...columns.map((c) => c.width), 'minmax(0,1fr)'].join(' ')
   let mark = 0
   return (

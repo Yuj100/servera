@@ -619,6 +619,11 @@ type WorkloadStatus struct {
 	NetRxBytes uint64 `json:"netRxBytes,omitempty"`
 	NetTxBytes uint64 `json:"netTxBytes,omitempty"`
 	IP         string `json:"ip,omitempty"` // address on its environment network
+	// SilentPort is the port requests go to while nothing there accepts them, although the workload is
+	// healthy: it got its address after it was live. Listening are the ports it does listen on, where its
+	// image lets the agent look. Older agents leave both empty.
+	SilentPort int   `json:"silentPort,omitempty"`
+	Listening  []int `json:"listening,omitempty"`
 }
 
 // Event is a notable change observed by the agent.
@@ -1275,6 +1280,9 @@ type ExecTTYRequest struct {
 	TTY       bool     `json:"tty"`
 	Cols      uint     `json:"cols,omitempty"`
 	Rows      uint     `json:"rows,omitempty"`
+	// LeaveNothing: whatever the command started ends with the session, also in the background (ADR
+	// 0108). An agent from before this only lets go of the command.
+	LeaveNothing bool `json:"leaveNothing,omitempty"`
 }
 
 // Input is stdin data, a terminal resize or end-of-input for an interactive request.

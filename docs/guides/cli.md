@@ -59,6 +59,8 @@ The CLI shows a code like `QX7K-M2PD` and opens the dashboard at `/cli-login`. T
 your terminal (the link never carries it, so nobody can send you a link that approves their own
 CLI), check the terminal's name, its address and when it asked, and choose **Allow**; the CLI receives
 an API token named "CLI on <hostname>" and stores it in `~/.config/servera/config.json` (mode 0600).
+In a folder that is linked to a project the page also asks what the sign-in is for: an agent on that
+project only, for 30 days, or you, everywhere ([Ask first](ask-first.md#which-tokens-ask)).
 **Don't Allow** turns it away. `--browserless` prints the URL instead of opening a browser (SSH
 sessions, containers). A paired phone approves it too: in the Servera app,
 **Settings → You → Agents and Tokens → Approve a Sign-In**, type the code and confirm with Face ID
@@ -295,6 +297,21 @@ name here (`servera delete`, `servera deploy -t`, `servera service logs`) work w
 Every listing command takes `--json`: its values are the API's and do not change, while a table says
 things in the dashboard's words. Commands that destroy something ask for confirmation in a
 terminal and refuse without `-y/--yes` in scripts. `NO_COLOR=1` disables colors.
+
+## When it waits for you
+
+What would lose data or open it to strangers needs a person's yes ([Ask first](ask-first.md)):
+
+```console
+$ servera service delete -s postgres -y
+Waiting for your yes: https://servera.example.com/approve/01a2b3c4-… (10 minutes)
+```
+
+Allow it on your phone or in the dashboard, and the command goes on by itself. Refused, or without an answer,
+it stops with exit code 1 and nothing has changed. `servera token list` shows which tokens ask.
+
+The question names who asks: the coding agent that runs the command, as far as it says so (Claude Code,
+Codex, Cursor, Gemini CLI and what sets `AI_AGENT`), or what you put in `SERVERA_AGENT`; otherwise the token.
 
 ## Exit codes
 

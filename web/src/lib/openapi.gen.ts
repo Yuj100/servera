@@ -55,6 +55,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The questions that wait for a person and that you can see, oldest first (ADR 0108). From the dashboard or a paired app; an API token gets 403. */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approvalID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One question. An API token sees only the questions it asked itself: it waits here for the answer. */
+        get: operations["getApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approvalID}/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Lets the held call pass once, or a token into one database for an hour. From the dashboard or a paired app, never with an API token; needs the role the action needs. 409 when it was answered already or its ten minutes are over. */
+        post: operations["allowApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{approvalID}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Refuses the held call, and the same call again for ten minutes. Takes back a yes that still stands, and closes what is open in the database with it. From the dashboard or a paired app, never with an API token; needs the role the action needs. */
+        post: operations["refuseApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -3874,7 +3942,8 @@ export interface paths {
         delete: operations["deleteToken"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Sets whether a token asks a person first (ADR 0108). From the dashboard or a paired app, never with an API token. */
+        patch: operations["updateToken"];
         trace?: never;
     };
     "/users/{userID}/avatar": {
@@ -4135,6 +4204,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         APIToken: {
+            /** @description What would lose data or open it to strangers waits for a person's yes. False for tokens from before this existed, until a person turns it on. */
+            asks: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4273,6 +4344,47 @@ export interface components {
              */
             workspaceId?: string;
         };
+        Approval: {
+            /** @description What the caller says it is, or its token's name. */
+            asker: string;
+            /** @description Whether the person asking for it may answer: they need the role the action needs. */
+            canAnswer: boolean;
+            /** @description Allowed, and the yes still stands: the call has not come again yet, or the hour runs. Whoever may answer takes it back with refuse, which also closes what is open in the database. */
+            canTakeBack: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            /** @description The paired app it was answered on; empty for the dashboard. */
+            decidedOn?: string;
+            /** Format: uuid */
+            environmentId?: string;
+            /**
+             * Format: date-time
+             * @description Waiting: when it is refused without an answer. Allowed: until when the yes stands. Refused: until when the same call is refused without a question.
+             */
+            expiresAt: string;
+            /** @description What the server measured when it was asked, a line each. */
+            facts: string[];
+            /** @description A yes covers everything this token does in this database for so many minutes. Absent: a yes is for this one call. */
+            forMinutes?: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: uuid */
+            serviceId?: string;
+            /** @enum {string} */
+            state: "waiting" | "allowed" | "refused" | "expired";
+            /** @description The name of the API token it uses. */
+            token: string;
+            url: string;
+            /** @description Allowed for one call, and that call came. */
+            used: boolean;
+            /** @description What it wants, to be read after its name and "wants to". */
+            what: string;
+        };
         ApproveGitHubAccountRequest: {
             /** @description The GitHub account (organization or person) the app is installed on. */
             account: string;
@@ -4293,12 +4405,16 @@ export interface components {
             /** @description Worth doing, while nothing is wrong and nothing waits for it: a newer image. A service's card and page leave it out. */
             idea?: boolean;
             kind: string;
+            /** @description kind port: the ports the service listens on, where Servera could look. */
+            ports?: number[];
             section?: string;
             tab: string;
             target?: string;
             title: string;
         };
         AuditActor: {
+            /** @description What the token's holder said it is, such as Claude Code. Not checked. */
+            agent?: string;
             avatar?: string;
             email?: string;
             /** Format: uuid */
@@ -4307,6 +4423,8 @@ export interface components {
             kind: string;
             name?: string;
             token?: string;
+            /** Format: uuid */
+            tokenId?: string;
         };
         AuditEntry: {
             action: string;
@@ -4713,23 +4831,39 @@ export interface components {
         CliLoginApproveRequest: {
             /** @description True to approve or false to deny. */
             approve?: boolean;
+            /**
+             * Format: uuid
+             * @description For an agent: its token sees and changes only this project, and ends after 30 days. Omitted: everything the person may do.
+             */
+            projectId?: string;
             userCode: string;
         };
         CliLoginInfoResponse: {
+            /** @description The coding agent the command line says it runs under. When present, offer to limit it to a project first. */
+            agent?: string;
             approved: boolean;
             client: string;
             /** Format: date-time */
             createdAt: string;
             ip: string;
+            /** @description The project linked to the folder it was started in, when you can see it. */
+            project?: components["schemas"]["CliLoginProject"];
             requestedFromHere: boolean;
             userAgent: string;
             userCode: string;
+        };
+        CliLoginProject: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         CliLoginStartRequest: {
             /** @description The coding agent that runs it, such as Claude Code; its token is named after it. */
             agent?: string;
             /** @description The computer it runs on. */
             client?: string;
+            /** @description The project linked to the folder: offered on the approval page, never granted by itself. */
+            projectId?: string;
         };
         CliLoginStartResponse: {
             deviceCode: string;
@@ -5073,6 +5207,8 @@ export interface components {
             applicationPort?: number;
         };
         CreateTokenRequest: {
+            /** @description Whether what would lose data or open it to strangers waits for a person's yes; true when omitted. Only a person can send false, from the dashboard or a paired app. */
+            asks?: boolean;
             /** @description Zero means the token never expires. */
             expiresInDays?: number;
             name: string;
@@ -5085,6 +5221,7 @@ export interface components {
             role?: "viewer" | "member" | "admin" | "";
         };
         CreateTokenResponse: {
+            asks: boolean;
             /** Format: date-time */
             expiresAt: null | string;
             /** Format: uuid */
@@ -5156,6 +5293,7 @@ export interface components {
             runs: components["schemas"]["CronRun"][];
         };
         CurrentAPITokenResponse: {
+            asks: boolean;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
@@ -5484,6 +5622,8 @@ export interface components {
             digest?: string;
             image?: string;
             message?: string;
+            /** @description The older deployment this one puts back. */
+            putBack?: string;
             repo?: string;
             reuseOf?: string;
             runtime?: string;
@@ -6064,6 +6204,22 @@ export interface components {
             rows: number;
             schema: string;
         };
+        HeldApproval: {
+            /** Format: date-time */
+            expiresAt: string;
+            facts: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description Where a person answers it. */
+            url: string;
+            what: string;
+        };
+        HeldCall: {
+            /** @description With the code needs_approval: the question that waits for a person. The same call passes once after the yes. */
+            approval?: components["schemas"]["HeldApproval"];
+            code?: string;
+            error: string;
+        };
         ImageGCOutcome: {
             /** Format: int64 */
             bytes: number;
@@ -6552,7 +6708,7 @@ export interface components {
              * @description The screen the button opens.
              * @enum {string}
              */
-            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings";
+            place: "deployment" | "service" | "project" | "previews" | "health" | "server" | "servers" | "settings" | "approval";
             /** Format: uuid */
             projectId?: string;
             section?: string;
@@ -6934,6 +7090,8 @@ export interface components {
             schema: string;
         };
         PhoneNotificationsRequest: {
+            /** @description The app can answer a question that waits for a yes (ADR 0108). Without it, such a notification says to answer in the dashboard. */
+            answers?: boolean;
             /** @description Omitted: what the phone had, or the defaults. */
             events?: string[];
             /** @description The relay's grant for this phone and installation. */
@@ -7308,6 +7466,8 @@ export interface components {
             blocks?: components["schemas"]["Block"][] | null;
         };
         PutFunctionCodeRequest: {
+            /** @description The bundle the files were made from. With it, the write is refused (412) when somebody saved other code since. */
+            base?: string;
             /** @description Every file of the function: a file left out is removed. */
             files: components["schemas"]["File"][] | null;
             /** @enum {string} */
@@ -7976,6 +8136,8 @@ export interface components {
             serviceId: string;
         };
         ServiceVariables: {
+            /** @description The port the running deployment is asked on, where none is set. */
+            port?: number;
             /** @description Names of the variables Servera provides. */
             provided: string[];
             /** @description Names somebody said are meant to be public (public-variables). */
@@ -8366,6 +8528,10 @@ export interface components {
         UpdateTCPProxyRequest: {
             requireTls: boolean;
         };
+        UpdateTokenRequest: {
+            /** @description Whether what would lose data or open it to strangers waits for a person's yes. */
+            asks: null | boolean;
+        };
         UpdateWebhookRequest: {
             /** @description These settings just passed a check, so the webhook starts out as delivered. */
             checked?: boolean;
@@ -8591,12 +8757,14 @@ export interface components {
             detail?: string;
             exitCode?: number;
             ip?: string;
+            listening?: number[];
             memoryBytes: number;
             name: string;
             netRxBytes?: number;
             netTxBytes?: number;
             oomKilled?: boolean;
             restarts: number;
+            silentPort?: number;
             /** Format: date-time */
             startedAt: string;
             state: string;
@@ -8702,6 +8870,127 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"][];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getApproval: {
+        parameters: {
+            query?: {
+                /** @description Answer only when the question is no longer waiting, or after so many seconds. */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                approvalID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    allowApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approvalID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    refuseApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approvalID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
             };
             default: {
                 headers: {
@@ -9036,6 +9325,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -9363,7 +9661,7 @@ export interface operations {
     redeploy: {
         parameters: {
             query?: {
-                /** @description Restore the old deployment's settings too, instead of applying the current ones. */
+                /** @description Put the old deployment back whole: its settings, and an app's own variables, become the saved ones again. Without it the current ones apply. */
                 rollback?: boolean;
                 /** @description Deploy anyway: this deployment's own image and settings, without opening its pages first. */
                 unchecked?: boolean;
@@ -9383,6 +9681,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -9678,6 +9985,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Domain"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -11230,6 +11546,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -11614,6 +11939,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -11882,6 +12216,15 @@ export interface operations {
                     "application/json": components["schemas"]["Service"][];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12053,6 +12396,15 @@ export interface operations {
                     "application/json": components["schemas"]["EnvSyncResponse"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12085,6 +12437,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {
@@ -12525,6 +12886,15 @@ export interface operations {
                     "application/json": components["schemas"]["Migration"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12591,6 +12961,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Migration"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -12722,6 +13101,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {
@@ -12963,6 +13351,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewsOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -13748,6 +14145,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -14111,6 +14517,15 @@ export interface operations {
                     "application/json": components["schemas"]["MirrorStats"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -14140,6 +14555,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {
@@ -14207,6 +14631,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceChanges"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -14343,6 +14776,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceConfig"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -14623,6 +15065,15 @@ export interface operations {
                     "application/json": components["schemas"]["DbWriteDocumentResponse"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -14689,6 +15140,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DbActionResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -14790,6 +15250,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {
@@ -14894,6 +15363,15 @@ export interface operations {
                     "application/json": components["schemas"]["DbQueryResponse"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -14928,6 +15406,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -14992,6 +15479,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rebuild"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -15113,7 +15609,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RowsChanged"];
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -15365,6 +15861,15 @@ export interface operations {
                     "application/json": components["schemas"]["Domain"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -15543,6 +16048,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportDBResult"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -15825,6 +16339,15 @@ export interface operations {
                     "application/json": components["schemas"]["PublicVariables"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -16097,6 +16620,15 @@ export interface operations {
                     "application/json": components["schemas"]["TCPProxy"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -16236,6 +16768,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -16334,6 +16875,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {
@@ -18169,6 +18719,40 @@ export interface operations {
             };
         };
     };
+    updateToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenID: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIToken"];
+                };
+            };
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     userAvatar: {
         parameters: {
             query?: {
@@ -18375,6 +18959,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
+            };
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -18510,6 +19103,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateInviteResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
                 };
             };
             default: {
@@ -18727,6 +19329,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCall"];
+                };
             };
             default: {
                 headers: {

@@ -1007,10 +1007,10 @@ var scimRoutes = func() []route {
 	const scimAuth = "Authenticated by the provider's SCIM token (Bearer), not by a Servera session or API token. "
 	u, g := "/scim/v2/{providerID}/Users", "/scim/v2/{providerID}/Groups"
 	return []route{
-		{Method: http.MethodPost, Path: "/settings/sign-in/providers/{providerID}/scim-token", Access: accessInstanceAdmin,
+		{Method: http.MethodPost, Path: "/settings/sign-in/providers/{providerID}/scim-token", Access: accessInstanceAdmin, NoAsk: personOnly,
 			Description: "Makes the provider's SCIM token, replacing any it had; shown once.",
 			Request:     ssoProviderParams{}, Response: scimTokenResponse{}, Status: http.StatusCreated, Handler: (*Server).createSCIMToken},
-		{Method: http.MethodDelete, Path: "/settings/sign-in/providers/{providerID}/scim-token", Access: accessInstanceAdmin,
+		{Method: http.MethodDelete, Path: "/settings/sign-in/providers/{providerID}/scim-token", Access: accessInstanceAdmin, NoAsk: personOnly,
 			Request: ssoProviderParams{}, Status: http.StatusNoContent, Handler: (*Server).deleteSCIMToken},
 		{Method: http.MethodGet, Path: "/scim/v2/{providerID}/ServiceProviderConfig", Access: accessPublic, Description: scimAuth,
 			Request: scimParams{}, Response: map[string]any{}, ResponseContentType: "application/scim+json", Handler: (*Server).scimServiceProviderConfig},

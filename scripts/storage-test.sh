@@ -276,7 +276,7 @@ api PUT "/services/$FILES/bucket/cors?environment=$ENV" '{"cors":true}' >/dev/nu
 
 step "8. CLI"
 [ -x "$CLI" ] || fail "build the CLI first: make build-cli"
-T=$(api POST /tokens '{"name":"storage-test","expiresInDays":1}')
+T=$(api POST /tokens '{"name":"storage-test","expiresInDays":1,"asks":false}')
 TOKEN_ID=$(echo "$T" | json 'd["id"]')
 export SERVERA_URL=$URL SERVERA_TOKEN
 SERVERA_TOKEN=$(echo "$T" | json 'd["token"]')

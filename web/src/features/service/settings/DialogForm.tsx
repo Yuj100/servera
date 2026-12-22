@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogClose, DialogFooter } from '@/components/ui/Dialog'
+import { DialogCancel, DialogFooter } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Input, Switch } from '@/components/ui/Input'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -15,18 +16,12 @@ import { useSettings } from './useSettings'
  */
 export function DialogForm({
   submit = 'Save',
-  disabled,
-  wrong,
   removal,
   onSubmit,
   onDone,
   children,
 }: {
   submit?: string
-  /** Nothing is filled in yet. */
-  disabled?: boolean
-  /** Something in it cannot be used: its field says why when the button is pressed. */
-  wrong?: boolean
   /** Takes away what the dialog sets, at the other end: "Remove Schedule". */
   removal?: { label: string; run: () => Promise<unknown> }
   onSubmit: () => Promise<unknown>
@@ -46,27 +41,19 @@ export function DialogForm({
           {children}
         </fieldset>
         <DialogFooter>
-          <DialogClose asChild>
-            <Button>Done</Button>
-          </DialogClose>
+          <DialogCancel>Done</DialogCancel>
         </DialogFooter>
       </div>
     )
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        // React carries the event to a form around the dialog's trigger.
-        e.stopPropagation()
-        if (disabled || busy) return
-        if (wrong) {
-          // A field says it once it is left, and the first that does has the keyboard again.
-          const form = e.currentTarget
-          if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-          requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus())
-          return
-        }
+      // What was refused is not what is typed now.
+      onInput={() => {
+        if (send.isError) send.reset()
+      }}
+      onSend={() => {
+        if (busy) return
         remove.reset()
         send.mutate()
       }}
@@ -94,14 +81,12 @@ export function DialogForm({
           )
         }
       >
-        <DialogClose asChild>
-          <Button>Cancel</Button>
-        </DialogClose>
-        <Button type="submit" variant="primary" disabled={disabled || remove.isPending} loading={send.isPending}>
+        <DialogCancel />
+        <Button type="submit" variant="primary" disabled={remove.isPending} loading={send.isPending}>
           {submit}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -111,6 +96,7 @@ export function TextField({
   value,
   onChange,
   check,
+  wants,
   hint,
   mono,
   ...input
@@ -119,14 +105,17 @@ export function TextField({
   value: string
   onChange: (text: string) => void
   check?: Check
+  /** What to say when it is empty; without it, it may be. */
+  wants?: string
   hint?: ReactNode
   mono?: boolean
 } & Pick<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'inputMode' | 'autoFocus'>) {
   const id = useId()
   const [done, setDone] = useState(false)
-  const wrong = done && value.trim() ? check?.(value.trim()) : undefined
+  const problem = value.trim() ? check?.(value.trim()) : wants
+  const wrong = done && value.trim() ? problem : undefined
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={wrong}>
+    <Field label={label} htmlFor={id} hint={hint} error={wrong} wants={problem}>
       <Input
         id={id}
         spellCheck={false}
@@ -159,6 +148,7 @@ export function NumberField({
   value,
   onChange,
   check,
+  wants,
   unit,
   placeholder,
   hint,
@@ -168,6 +158,8 @@ export function NumberField({
   value: string
   onChange: (text: string) => void
   check?: Check
+  /** What to say when it is empty; without it, it may be. */
+  wants?: string
   unit?: string
   placeholder?: string
   hint?: ReactNode
@@ -177,7 +169,7 @@ export function NumberField({
   const id = useId()
   const wrong = check?.(value)
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={wrong}>
+    <Field label={label} htmlFor={id} hint={hint} error={wrong} wants={wrong ?? (value ? undefined : wants)}>
       <span className="relative block">
         <Input
           id={id}

@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { ActionRow, Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { Form } from '@/components/ui/Form'
 import { Field, Select } from '@/components/ui/Input'
 import { api } from '@/lib/api'
 import { sayDeleted, useWayBack } from '@/lib/deleted'
@@ -21,7 +22,8 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
   const [open, setOpen] = useState<'move' | 'delete' | null>(null)
   const list = nodes.data ?? []
   const here = list.find((n) => n.id === volume.nodeId)
-  const others = list.filter((n) => n.id !== volume.nodeId && n.online && n.schedulable)
+  // The server moves a service with one volume only.
+  const others = node.volumes.length > 1 ? [] : list.filter((n) => n.id !== volume.nodeId && n.online && n.schedulable)
   // A move copies the data (ADR 0090): its deployment is on the new server already, and says each step.
   const moving = deployment?.status === 'moving' ? deployment : null
   const copied = moveProgress(moving?.statusDetail)
@@ -46,7 +48,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
         >
           {admin && !moving && others.length > 0 && (
             <Button size="sm" onClick={() => setOpen('move')}>
-              Move…
+              {volume.nodeId ? 'Move…' : 'Choose…'}
             </Button>
           )}
         </Row>
@@ -62,7 +64,7 @@ export function VolumeSettings({ projectId, envId, node, volume, onDeleted, onOp
           )}
         </Group>
       )}
-      <MoveDialog open={open === 'move'} onClose={() => setOpen(null)} projectId={projectId} envId={envId} node={node} from={here?.name} to={others} />
+      <MoveDialog open={open === 'move'} onClose={() => setOpen(null)} projectId={projectId} envId={envId} node={node} stored={!!volume.nodeId} from={here?.name} to={others} />
       <DeleteDialog open={open === 'delete'} onClose={() => setOpen(null)} envId={envId} node={node} volume={volume} onDeleted={onDeleted} />
     </Groups>
   )
@@ -95,7 +97,7 @@ function DeleteDialog({ open, onClose, envId, node: { service }, volume, onDelet
   )
 }
 
-function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, to }: { open: boolean; onClose: () => void; projectId: string; envId: string; node: CanvasService; from?: string; to: Array<NodeSummary | ClusterNode> }) {
+function MoveDialog({ open, onClose, projectId, envId, node: { service }, stored, from, to }: { open: boolean; onClose: () => void; projectId: string; envId: string; node: CanvasService; /** There is something to copy. */ stored: boolean; from?: string; to: Array<NodeSummary | ClusterNode> }) {
   const qc = useQueryClient()
   const [id, setId] = useState('')
   const target = to.find((n) => n.id === id) ?? to[0]
@@ -111,14 +113,9 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
   })
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Move ${service.name}`}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (target) move.mutate(target.id)
-          }}
-        >
-          <Field label="To" htmlFor="move-to">
+      <DialogContent title={stored ? `Move ${service.name}` : 'Choose a Server'}>
+        <Form onSend={() => target && move.mutate(target.id)}>
+          <Field label={stored ? 'To' : `${service.name} runs on`} htmlFor="move-to">
             <Select id="move-to" value={target?.id} onChange={(e) => setId(e.target.value)}>
               {to.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -128,16 +125,22 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
             </Select>
           </Field>
           <p className="mt-4 text-body leading-relaxed text-fg-muted">
-            {service.name} stops while its volume is copied and checked, then starts on <Name>{target?.name}</Name>. The old copy stays on <Name>{from ?? 'its server'}</Name>.
+            {stored ? (
+              <>
+                {service.name} stops while its volume is copied and checked, then starts on <Name>{target?.name}</Name>. The old copy stays on <Name>{from ?? 'its server'}</Name>.
+              </>
+            ) : (
+              'It starts there when it is deployed.'
+            )}
             {target && !target.public && ` While ${target.name} is off, ${service.name} is down.`}
           </p>
           <DialogFooter>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={move.isPending} disabled={!target}>
-              Move
+            <DialogCancel onClick={onClose} />
+            <Button type="submit" variant="primary" loading={move.isPending}>
+              {stored ? 'Move' : 'Choose'}
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </DialogRoot>
   )

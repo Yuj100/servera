@@ -67,7 +67,8 @@ export function ServerRow() {
   const before = next && next.nodeId !== deployment?.nodeId ? deploymentNodeNames(deployment, nodes.data).join(', ') : ''
   const problem = move.error ? errorMessage(move.error) : undefined
   const note = before && `It runs on ${before} until the new deployment is live`
-  const candidates = nodes.data.filter((n) => n.id !== latest?.nodeId && !about(n, admin).disabled)
+  // With more than one volume it stays where it is.
+  const candidates = nodes.data.filter((n) => volumes.length < 2 && n.id !== latest?.nodeId && !about(n, admin).disabled)
   if (!may || candidates.length === 0) {
     return (
       <SettingRow
@@ -88,7 +89,7 @@ export function ServerRow() {
         value={latest?.nodeId ?? ''}
         shown={names}
         placeholder="Chosen when it is deployed"
-        options={nodes.data.map((n) => ({ value: n.id, label: n.name, icon: <Dot tone={n.online ? 'success' : 'neutral'} />, ...about(n, admin) }))}
+        options={nodes.data.map((n) => ({ value: n.id, label: n.name, icon: <Dot tone={n.online ? 'success' : 'neutral'} className="is-now" />, ...about(n, admin) }))}
         onPick={(id) => {
           setTo(nodes.data.find((n) => n.id === id))
           setAsking(true)
@@ -98,11 +99,11 @@ export function ServerRow() {
       <ConfirmDialog
         open={asking}
         onOpenChange={(o) => !move.isPending && setAsking(o)}
-        title={`Move ${service.name} to ${to?.name}?`}
+        title={latest ? `Move ${service.name} to ${to?.name}?` : `Run ${service.name} on ${to?.name}?`}
         description={
           to &&
           [
-            volumes.length > 0
+            volumes.some((v) => v.nodeId)
               ? `It stops while its volume is copied${service.kind === 'database' ? ', after a backup,' : ''} and checked, then starts on ${to.name}. The old copy stays on ${names || 'the server it was on'}.`
               : latest
                 ? 'It is deployed again there, and runs here until that is live.'
@@ -112,7 +113,7 @@ export function ServerRow() {
             .filter(Boolean)
             .join(' ')
         }
-        confirmLabel="Move"
+        confirmLabel={latest ? 'Move' : 'Choose'}
         loading={move.isPending}
         onConfirm={() => to && move.mutate(to)}
       />

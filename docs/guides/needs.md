@@ -7,10 +7,13 @@ page, in the dashboard and the apps:
 |---|---|
 | **All fine** | Nothing is broken, nothing waits for you, and all of it was checked in the last minutes |
 | **2 need you** | Two things are broken or will break without you |
-| **Cannot check** | Servera cannot say. A server does not answer, or a check is too old |
+| **Cannot check** | Servera cannot say. It does not answer itself, a server does not, or a check is too old |
 
 Open it and you see the list. When it is empty you see what was checked instead: services, addresses,
 backups and disks.
+
+While Servera itself does not answer, the page you have open stays readable but claims nothing: its dots
+turn grey, and a service says when Servera last answered. It catches up by itself once it is back.
 
 ## The list
 
@@ -23,7 +26,7 @@ What is broken comes first, then what waits for you. In a project, its own rows 
 
 | Dot | Examples |
 |---|---|
-| Red: broken now | A service is down. A server does not answer. An address does not open. One request in ten fails |
+| Red: broken now | An agent [waits for your yes](ask-first.md). A service is down. A server does not answer. An address does not open. One request in ten fails |
 | Amber: waits for you | A disk that will be full within days. A backup that failed. A variable that points at nothing. A pull request from a fork that runs only when you run it |
 
 While nothing needs you there may be **one suggestion** under what was checked: an update is ready, a

@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest'
 import type { APIToken } from '@/lib/types'
-import { accessFor, factsOf, tokensOf, waysToUse } from './tokens'
+import { accessFor, doesNotAsk, factsOf, noteOf, tokensOf, waysToUse } from './tokens'
 
 const NOW = Date.parse('2026-03-10T12:00:00Z')
 const token = (id: string, o: Partial<APIToken> = {}): APIToken => ({
   id,
   name: id,
   prefix: 'srv_1a2b',
+  asks: true,
   role: 'member',
   projects: ['shop'],
   createdAt: '2026-01-01T00:00:00Z',
@@ -47,6 +48,18 @@ it('writes the settings of an agent as JSON', () => {
   const ways = waysToUse('srv_secret', 'https://panel.example.com')
   expect(ways.shell).toContain('SERVERA_TOKEN=srv_secret')
   expect(JSON.parse(ways.agent).mcpServers.servera.env).toEqual({ SERVERA_URL: 'https://panel.example.com', SERVERA_TOKEN: 'srv_secret' })
+})
+
+it('says under its name that a token does not ask, or ends soon', () => {
+  const note = (o: Partial<APIToken>) => {
+    const [t] = tokensOf([token('a', o)], 'shop', NOW)
+    return noteOf({ ...t, doesNotAsk: doesNotAsk(t) })
+  }
+  expect(note({})).toBeFalsy()
+  expect(note({ asks: false })).toBe('Does Not Ask')
+  expect(note({ asks: false, role: 'viewer' })).toBeFalsy()
+  expect(note({ asks: false, expiresAt: '2026-03-12T12:00:00Z' })).toMatch(/^Stops working .* · Does Not Ask$/)
+  expect(note({ asks: false, expiresAt: '2026-03-01T12:00:00Z' })).toBeFalsy()
 })
 
 it('offers no more than one may do oneself', () => {

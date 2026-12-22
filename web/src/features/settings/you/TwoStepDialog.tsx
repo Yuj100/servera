@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
+import { Form, Wanted } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { OtpInput } from '@/components/ui/OtpInput'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -38,7 +39,7 @@ export function TwoStepDialog({ open, ask, onClose, onChanged }: { open: boolean
   return (
     // Left while the codes were made, it comes back with them.
     <DialogRoot open={open || (!!codes && !saved)} onOpenChange={(o) => !o && !codes && onClose()}>
-      <DialogContent title={text.title} description={text.description} hideClose={!!codes}>
+      <DialogContent title={text.title} description={text.description}>
         <DialogStep step={codes ? 'codes' : ask}>
           {codes ? (
             <Codes
@@ -87,12 +88,7 @@ function SetUp({ onCodes, onClose }: { onCodes: (codes: string[]) => void; onClo
   })
   const s = setup.data
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (code.length === 6) enable.mutate(code)
-      }}
-    >
+    <Form onSend={() => enable.mutate(code)}>
       <div className="flex min-h-[196px] items-center justify-center">
         {setup.error ? (
           <ErrorState message={errorMessage(setup.error)} onRetry={() => start()} />
@@ -106,20 +102,22 @@ function SetUp({ onCodes, onClose }: { onCodes: (codes: string[]) => void; onClo
         )}
       </div>
       <div className="mx-auto mt-6 max-w-[336px]">
-        <OtpInput
-          // Made anew when the key is there, which gives it the focus.
-          key={s ? 'ready' : 'waiting'}
-          id="two-step-code"
-          autoFocus={!!s && !onPhone}
-          value={code}
-          invalid={enable.isError}
-          disabled={!s}
-          onChange={(v) => {
-            setCode(v)
-            if (enable.isError) enable.reset()
-          }}
-          onComplete={(c) => !enable.isPending && enable.mutate(c)}
-        />
+        <Wanted wants={code.length !== 6 && 'Enter the 6 digits of the app'} className="mt-2.5 text-center">
+          <OtpInput
+            // Made anew when the key is there, which gives it the focus.
+            key={s ? 'ready' : 'waiting'}
+            id="two-step-code"
+            autoFocus={!!s && !onPhone}
+            value={code}
+            invalid={enable.isError}
+            disabled={!s}
+            onChange={(v) => {
+              setCode(v)
+              if (enable.isError) enable.reset()
+            }}
+            onComplete={(c) => !enable.isPending && enable.mutate(c)}
+          />
+        </Wanted>
         {enable.error && (
           <p role="alert" className="mt-2.5 text-center text-caption text-danger">
             {errorMessage(enable.error)}
@@ -142,12 +140,12 @@ function SetUp({ onCodes, onClose }: { onCodes: (codes: string[]) => void; onClo
           </Button>
         }
       >
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={enable.isPending} disabled={code.length !== 6}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant="primary" loading={enable.isPending}>
           Turn On
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -177,12 +175,9 @@ function Confirm({ ask, onClose, onCodes, onOff }: { ask: 'off' | 'codes'; onClo
     onSuccess: (codes) => (codes ? onCodes(codes) : onOff()),
   })
   return (
-    <form
+    <Form
       className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (identity.password && identity.code.trim()) run.mutate()
-      }}
+      onSend={() => run.mutate()}
     >
       <Identity
         value={identity}
@@ -193,12 +188,12 @@ function Confirm({ ask, onClose, onCodes, onOff }: { ask: 'off' | 'codes'; onClo
       />
       <FormError error={run.error} />
       <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant={ask === 'off' ? 'danger' : 'primary'} loading={run.isPending} disabled={!identity.password || !identity.code.trim()}>
+        <DialogCancel onClick={onClose} />
+        <Button type="submit" variant={ask === 'off' ? 'danger' : 'primary'} loading={run.isPending}>
           {ask === 'off' ? 'Turn Off' : 'Make New Codes'}
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 
@@ -229,9 +224,7 @@ function Codes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
           </span>
         }
       >
-        <Button variant="primary" onClick={onDone}>
-          I Saved Them
-        </Button>
+        <DialogCancel variant="primary" onClick={onDone}>I Saved Them</DialogCancel>
       </DialogFooter>
     </>
   )

@@ -44,12 +44,12 @@ const (
 var planSlots = make(chan struct{}, 2)
 
 var planRoutes = []route{
-	{Method: http.MethodPost, Path: "/plans", Access: accessMember, Status: http.StatusCreated,
+	{Method: http.MethodPost, Path: "/plans", Access: accessMember, NoAsk: onlyAdds, Status: http.StatusCreated,
 		Description: "Say what Servera makes of a folder, without making anything. The body is the folder as a .tar.gz or a .zip (at most 1 GiB), or JSON that names a repository. " +
 			"The plan and the folder are kept for an hour. Files with secrets, installed packages and build output are left out of what is kept, and named in plan.left; " +
 			"of a .env only the names of its variables are used. With a project, or when the folder was dropped before, update says which services a new version would go to.",
 		Request: createPlanRequest{}, Response: planResponse{}, RequestContentType: "application/gzip,application/zip,application/json", Handler: (*Server).createPlan},
-	{Method: http.MethodPost, Path: "/plans/{planID}/apply", Access: accessMember, Status: http.StatusCreated,
+	{Method: http.MethodPost, Path: "/plans/{planID}/apply", Access: accessMember, NoAsk: shipsCode, Status: http.StatusCreated,
 		Description: "Make everything the plan names (project, services, databases, variables) and deploy it, or make nothing. " +
 			"While a value that only a person knows is missing the answer is 422 with the code missing and the list of what is missing. Applying a plan again answers what the first time made.",
 		Request: applyPlanRequest{}, Response: appliedPlan{}, Handler: (*Server).applyPlan},

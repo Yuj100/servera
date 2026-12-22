@@ -89,6 +89,8 @@ type keptAddr struct {
 }
 
 type healthState struct {
+	port portState // whether its port takes requests, once it is healthy (port.go)
+
 	hash      string
 	started   time.Time
 	healthy   bool
@@ -501,10 +503,18 @@ func (r *Runtime) createWorkload(ctx context.Context, w protocol.Workload) error
 		if err != nil {
 			return err
 		}
-		r.setHealth(w.Name, w.ConfigHash, false, false, "starting")
+		// One that was refused before is called failed until it runs: told in between that it starts, the
+		// control plane would announce a recovery and a crash with every new try.
+		again := r.isRefused(w.Name)
+		if !again {
+			r.setHealth(w.Name, w.ConfigHash, false, false, "starting")
+		}
 		if _, err := r.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 			_, _ = r.docker.ContainerRemove(context.WithoutCancel(ctx), created.ID, client.ContainerRemoveOptions{Force: true, RemoveVolumes: true})
 			return err
+		}
+		if again {
+			r.setHealth(w.Name, w.ConfigHash, false, false, "starting")
 		}
 		return nil
 	}
@@ -853,6 +863,10 @@ func (r *Runtime) removeContainer(ctx context.Context, id string, timeout int) e
 func (r *Runtime) setHealth(name, hash string, healthy, failed bool, detail string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.setHealthLocked(name, hash, healthy, failed, detail)
+}
+
+func (r *Runtime) setHealthLocked(name, hash string, healthy, failed bool, detail string) *healthState {
 	h, ok := r.health[name]
 	if !ok || h.hash != hash {
 		if ok && h.cancel != nil {
@@ -862,16 +876,23 @@ func (r *Runtime) setHealth(name, hash string, healthy, failed bool, detail stri
 		r.health[name] = h
 	}
 	h.healthy, h.failed, h.detail, h.refused = healthy, failed, detail, ""
+	return h
 }
 
 // refuse keeps why a workload has no container, so that the control plane hears it at once and not when
 // the deployment's time is up. The next reconcile tries again.
 func (r *Runtime) refuse(w protocol.Workload, err error) {
-	r.setHealth(w.Name, w.ConfigHash, false, true, err.Error())
 	r.mu.Lock()
-	r.health[w.Name].refused = w.DeploymentID
+	r.setHealthLocked(w.Name, w.ConfigHash, false, true, err.Error()).refused = w.DeploymentID
 	r.mu.Unlock()
 	r.kickStatus()
+}
+
+func (r *Runtime) isRefused(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, ok := r.health[name]
+	return ok && h.refused != ""
 }
 
 // dropRefused forgets the workloads without a container that are not tried any more.
@@ -925,6 +946,7 @@ func (r *Runtime) ensureHealthCheck(parent context.Context, w protocol.Workload)
 		h = &healthState{hash: w.ConfigHash, started: time.Now(), detail: "starting"}
 		r.health[w.Name] = h
 	}
+	h.port.set(w)
 	if h.healthy || h.unresponsive {
 		// The health check settings are not in the hash: turning liveness on or off, or changing
 		// what it checks, takes effect on the running workload.
@@ -1039,7 +1061,7 @@ func (r *Runtime) probe(ctx context.Context, w protocol.Workload, tcp bool) (che
 		defer cancel()
 		conn, err := d.DialContext(dctx, "tcp", net.JoinHostPort(w.Name, strconv.Itoa(w.Port)))
 		if err != nil {
-			return true, fmt.Errorf("port %d is not accepting connections", w.Port)
+			return true, fmt.Errorf("port %d %w", w.Port, errSilent)
 		}
 		conn.Close()
 		return true, nil
@@ -1092,7 +1114,8 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload, note fun
 				case checked:
 					lastErr = err
 					if time.Since(begun) >= slowStart && ctx.Err() == nil {
-						note(err.Error())
+						lastErr = r.elsewhere(ctx, w, err)
+						note(lastErr.Error())
 					}
 				default:
 					// No traffic to wait for: healthy once it keeps running for a few seconds.
@@ -1206,6 +1229,9 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 				}
 			}
 			if c.State == container.StateRunning {
+				if ws.State == protocol.StateHealthy && gwState == "" {
+					ws.SilentPort, ws.Listening = r.silentPort(ctx, name)
+				}
 				u := r.usage(ctx, c.ID)
 				ws.CPUPercent, ws.MemoryBytes, ws.NetRxBytes, ws.NetTxBytes = u.cpu, u.mem, u.rx, u.tx
 			}

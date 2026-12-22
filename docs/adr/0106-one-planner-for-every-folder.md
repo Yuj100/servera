@@ -65,5 +65,7 @@ person whose app does not start.
   copy of the folder is linked into the uploads before the commit; a crash leaves it there for the 14
   days every upload is kept.
 - Reading a folder costs the server a pass over it. Two are read at a time; a third waits.
+- An agent's token makes a folder without a question ([ADR 0108](0108-ask-first.md)): it adds, or runs a
+  new version of the project's own code. A service that is there gets no second address by it.
 - A new framework is a rule and a sample, and every client knows it after the next upgrade.
 - An older server answers 404 to `POST /plans`: `servera up` then uploads the way it did.

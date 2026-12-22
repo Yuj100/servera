@@ -7,7 +7,7 @@ import type { AuditActor } from '@/lib/types'
 
 /** Who did it at a glance: a person's picture, an agent's own mark, a key, or Servera's. */
 export function ActorMark({ actor }: { actor: AuditActor }) {
-  const agent = actor.kind === 'token' ? agentNamed(actor.token ?? '') : undefined
+  const agent = actor.kind === 'token' ? agentNamed(`${actor.agent ?? ''} ${actor.token ?? ''}`) : undefined
   return (
     <span aria-hidden className="flex size-8 shrink-0 items-center justify-center text-fg-muted">
       {actor.kind === 'system' ? (

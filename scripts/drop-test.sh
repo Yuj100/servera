@@ -209,12 +209,13 @@ while IFS='|' read -r name text; do
   ok "$name: $(json 'd["error"]' <"$WORK/plan")"
 done < <(python3 "$ROOT/scripts/lib/folder.py" hostile "$WORK/hostile")
 mkdir "$WORK/secrets"
-echo '<h1>Hello</h1>' >"$WORK/secrets/index.html"
+echo '<h1>a page beside secrets</h1>' >"$WORK/secrets/index.html"
 echo 'API_KEY=canary-in-an-env-file' >"$WORK/secrets/.env"
 printf -- '-----BEGIN PRIVATE KEY-----\ncanary-in-a-key\n' >"$WORK/secrets/server.key"
 python3 "$ROOT/scripts/lib/folder.py" pack "$WORK/secrets" "$WORK/secrets.tar.gz"
 expect "a folder with secrets is planned" "$(send "$WORK/secrets.tar.gz" secrets)" 201
-KEPT=$(docker exec servera-server sh -c 'for f in $(find "/var/lib/servera-server" -path "*plans*" -type f); do gzip -dc "$f" 2>/dev/null | grep -c canary; done | grep -vc "^0$"' || true)
-expect "and what is kept of it has none" "$KEPT $(psql_cp "select count(*) from plans where plan::text like '%canary%' or source::text like '%canary%'")" "0 0"
+holding() { docker exec servera-server sh -c 'n=0; for f in $(find /var/lib/servera-server/plans -type f); do gzip -dc "$f" | grep -q "$0" && n=$((n + 1)); done; echo $n' "$1"; }
+expect "its page is kept" "$(holding "a page beside secrets")" 1
+expect "and what is kept of it has none" "$(holding canary) $(psql_cp "select count(*) from plans where plan::text like '%canary%' or source::text like '%canary%'")" "0 0"
 
 printf '\n\033[1;32mDrop test passed.\033[0m\n'

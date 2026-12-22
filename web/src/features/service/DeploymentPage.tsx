@@ -7,12 +7,13 @@ import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
-import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Gone } from '@/features/project/Gone'
 import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
@@ -24,10 +25,10 @@ import { stayInField } from '@/lib/platform'
 import { keys, useDeployments, useVariables } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
-import { useNow } from '@/lib/useNow'
+import { useNow, useRunning } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
-import { asideOf, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
+import { asideOf, byWhom, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
 import { FixButton } from './FixButton'
@@ -57,10 +58,13 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   const { service, domains } = ctx.node
   const list = useDeployments(service.id, ctx.environment.id)
   const { lines, deployment: streamed, state } = useDeploymentLogs(deploymentId)
-  const known = newer(streamed, list.data?.find((x) => x.id === deploymentId))
-  // A stream that is refused does not say why.
-  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: !known && (state === 'error' || state === 'ended'), retry: false })
-  const d = known ?? alone.data?.deployment
+  const listed = list.data?.find((x) => x.id === deploymentId)
+  const known = newer(streamed, listed)
+  // What it changed is what it is called, and the stream does not tell that; nor why it is refused.
+  const alone = useQuery({ queryKey: keys.deployment(deploymentId), queryFn: () => api.deployment(deploymentId), enabled: known ? !!list.data && !listed : state === 'error' || state === 'ended', retry: false })
+  const other = alone.data?.deployment
+  const d = known ? { ...known, changes: known.changes ?? listed?.changes ?? other?.changes } : other
+  const told = !!d && (!!d.changes || !!d.changeMessage || !!listed || !!other || alone.isError || list.isError)
   // Which of them are meant to be public is said with the variables.
   const variables = useVariables(service.id, ctx.environment.id, d?.status === 'active' && !!d.check?.leaks)
   const person = usePeople(ctx.projectId, d ? [d] : [])
@@ -80,14 +84,10 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   })
 
   if (!d) {
+    const gone = isApiError(alone.error) && alone.error.status === 404
     return (
-      <Closer title="" atOnce={atOnce} onClose={onClose}>
-        {alone.error &&
-          (isApiError(alone.error) && alone.error.status === 404 ? (
-            <EmptyState title="This deployment is not here" description="It may have been deleted." action={<Button onClick={onClose}>All Deployments</Button>} className="h-full" />
-          ) : (
-            <PageError title="This deployment could not be read" error={alone.error} onRetry={onRetry} className="h-full" />
-          ))}
+      <Closer title="" atOnce={atOnce} leads={gone} onClose={onClose}>
+        {gone ? <Gone what="deployment" action="All Deployments" onAction={onClose} /> : alone.error && <PageError page error={alone.error} onRetry={onRetry} />}
       </Closer>
     )
   }
@@ -138,15 +138,15 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
     </MenuRoot>
   )
 
-  const title = titleOf(d, person(d))
-  const who = whoOf(d, person(d))
-  const facts = <Facts d={d} who={who === title ? '' : who} />
+  const title = told ? titleOf(d, person(d), list.data) : ''
+  // While it runs its clock says when, and its title what: the rest is there once it is over.
+  const facts = busy ? null : <Facts d={d} who={byWhom(d, person(d))} />
   return (
     <Closer
       title={
         <span className="block leading-tight" title={imageOf(d) || undefined}>
           <span className="block truncate max-sm:line-clamp-2 max-sm:whitespace-normal">{title}</span>
-          <span className="mt-0.5 block truncate text-caption font-normal text-fg-muted max-sm:hidden">{facts}</span>
+          {facts && <span className="mt-0.5 block truncate text-caption font-normal text-fg-muted max-sm:hidden">{facts}</span>}
         </span>
       }
       aside={
@@ -246,7 +246,7 @@ function download(name: string, text: string) {
 function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[]; main: ReactNode; facts: ReactNode; children: ReactNode }) {
   const word = wordOf(d)
   const problem = problemOf(d)
-  const now = useNow(word.busy ? 1000 : 30_000)
+  const now = useRunning(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)
   const tone = problem ? (problem.held ? 'warning' : 'danger') : word.tone
   const reach = word.busy ? (d.status === 'moving' ? moveProgress(d.statusDetail) : null) : problem ? reachOf(steps) : d.status === 'active' || wasLive(d) ? 1 : reachOf(steps)
@@ -275,7 +275,7 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
         </div>
         {children}
         {waits && <p className="mt-1 text-lead text-fg-muted">{waits}</p>}
-        <p className="mt-2 text-body text-fg-muted sm:hidden">{facts}</p>
+        {facts && <p className="mt-2 text-body text-fg-muted sm:hidden">{facts}</p>}
       </div>
     </header>
   )
@@ -285,7 +285,6 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
 function Facts({ d, who }: { d: Deployment; who: string }) {
   const src = sourceOf(d)
   const now = useNow(30_000)
-  const busy = isInProgress(d.status)
   const author = d.source.authorName && d.trigger !== 'push' ? `${src.repo}, by ${d.source.authorName}` : src.repo
   const parts: Array<[string, ReactNode]> = [
     ['who', who],
@@ -302,12 +301,9 @@ function Facts({ d, who }: { d: Deployment; who: string }) {
     ],
     [
       'when',
-      // While it runs its clock says it, unless the line would be empty until then.
-      (!busy || !who) && (
-        <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
-          {relativeTime(d.createdAt, now)}
-        </time>
-      ),
+      <time dateTime={d.createdAt} title={absoluteTime(d.createdAt)}>
+        {relativeTime(d.createdAt, now)}
+      </time>,
     ],
   ]
   return parts

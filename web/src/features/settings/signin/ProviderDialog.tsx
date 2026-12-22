@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyField } from '@/components/ui/CopyField'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
+import { Form } from '@/components/ui/Form'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input, Select, Textarea } from '@/components/ui/Input'
 import { Pick, PickList, Tick } from '@/components/ui/PickList'
@@ -13,7 +14,7 @@ import { githubQuery } from '@/lib/queries'
 import type { SignInProvider } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 import { ProviderMark } from './ProviderMark'
-import { complete, fieldsOf, PRESETS, presetOf, requestOf, sharedTenant, type JoinRole, type Preset, type ProviderFields } from './providers'
+import { fieldsOf, PRESETS, presetOf, requestOf, sharedTenant, type JoinRole, type Preset, type ProviderFields } from './providers'
 
 const GUIDE = 'https://github.com/servera-build/servera/blob/main/docs/guides/sign-in.md'
 
@@ -124,10 +125,7 @@ function ProviderForm({
     setF((x) => ({ ...x, ...patch }))
     if (save.isError) save.reset()
   }
-  const ready = complete(preset, f, provider)
-  const go = (e: FormEvent) => {
-    e.preventDefault()
-    if (!ready) return
+  const go = () => {
     if (preset === 'microsoft' && sharedTenant(f.tenant)) {
       setShared(true)
       tenant.current?.focus()
@@ -137,12 +135,12 @@ function ProviderForm({
   }
 
   const secret = (
-    <Field label="Client secret" htmlFor="sso-secret" hint={provider?.hasSecret && 'Empty keeps the one it has'}>
+    <Field label="Client secret" htmlFor="sso-secret" wants={!f.secret.trim() && !provider?.hasSecret && 'Enter the secret'} hint={provider?.hasSecret && 'Empty keeps the one it has'}>
       <Input id="sso-secret" type="password" autoComplete="off" value={f.secret} onChange={(e) => set({ secret: e.target.value })} />
     </Field>
   )
   const clientId = (
-    <Field label="Client ID" htmlFor="sso-client">
+    <Field label="Client ID" htmlFor="sso-client" wants={!f.clientId.trim() && 'Enter the ID'}>
       <Input id="sso-client" autoComplete="off" spellCheck={false} value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} />
     </Field>
   )
@@ -163,7 +161,7 @@ function ProviderForm({
     google: client,
     microsoft: (
       <>
-        <Field label="Directory (tenant) ID" htmlFor="sso-tenant" error={shared && 'Everyone with a Microsoft account is in that one. Use the ID or the domain of your own.'}>
+        <Field label="Directory (tenant) ID" htmlFor="sso-tenant" wants={!f.tenant.trim() && 'Enter the ID'} error={shared && 'Everyone with a Microsoft account is in that one. Use the ID or the domain of your own.'}>
           <Input
             ref={tenant}
             id="sso-tenant"
@@ -183,7 +181,7 @@ function ProviderForm({
     ),
     okta: (
       <>
-        <Field label="Okta domain" htmlFor="sso-okta">
+        <Field label="Okta domain" htmlFor="sso-okta" wants={!f.okta.trim() && 'Enter the domain'}>
           <Input id="sso-okta" autoComplete="off" spellCheck={false} placeholder="example.okta.com" value={f.okta} onChange={(e) => set({ okta: e.target.value })} />
         </Field>
         {client}
@@ -192,10 +190,10 @@ function ProviderForm({
     keycloak: (
       <>
         <Two>
-          <Field label="Keycloak address" htmlFor="sso-keycloak">
+          <Field label="Keycloak address" htmlFor="sso-keycloak" wants={!f.keycloak.trim() && 'Enter the address'}>
             <Input id="sso-keycloak" autoComplete="off" spellCheck={false} placeholder="auth.example.com" value={f.keycloak} onChange={(e) => set({ keycloak: e.target.value })} />
           </Field>
-          <Field label="Realm" htmlFor="sso-realm">
+          <Field label="Realm" htmlFor="sso-realm" wants={!f.realm.trim() && 'Enter the realm'}>
             <Input id="sso-realm" autoComplete="off" spellCheck={false} placeholder="master" value={f.realm} onChange={(e) => set({ realm: e.target.value })} />
           </Field>
         </Two>
@@ -205,7 +203,7 @@ function ProviderForm({
     github: null,
     oidc: (
       <>
-        <Field label="Issuer" htmlFor="sso-issuer" hint="What stands before /.well-known/openid-configuration">
+        <Field label="Issuer" htmlFor="sso-issuer" wants={!f.issuer.trim() && 'Enter the issuer'} hint="What stands before /.well-known/openid-configuration">
           <Input id="sso-issuer" autoComplete="off" spellCheck={false} placeholder="https://auth.example.com" value={f.issuer} onChange={(e) => set({ issuer: e.target.value })} />
         </Field>
         {client}
@@ -216,7 +214,7 @@ function ProviderForm({
         <button type="button" onClick={() => set({ pasted: !f.pasted })} className="absolute top-0 right-0 text-body text-fg-muted transition-colors hover:text-fg">
           {f.pasted ? 'Use Its URL' : 'Paste XML'}
         </button>
-        <Field label={`${provider ? 'Metadata ' : ''}${f.pasted ? 'XML' : 'URL'}`} htmlFor="sso-metadata" hint={f.pasted ? provider?.hasSamlMetadata && 'Empty keeps what it has' : provider && 'Read again on every save, for a renewed certificate'}>
+        <Field label={`${provider ? 'Metadata ' : ''}${f.pasted ? 'XML' : 'URL'}`} htmlFor="sso-metadata" wants={f.pasted ? !f.metadata.trim() && !provider?.hasSamlMetadata && 'Paste the XML' : !f.metadataUrl.trim() && 'Enter the URL'} hint={f.pasted ? provider?.hasSamlMetadata && 'Empty keeps what it has' : provider && 'Read again on every save, for a renewed certificate'}>
           {f.pasted ? (
             <Textarea
               id="sso-metadata"
@@ -235,7 +233,7 @@ function ProviderForm({
     ),
   }
   const name = (
-    <Field label="Name" htmlFor="sso-name" hint={`The sign-in page says “Continue with ${f.name.trim() || '…'}”`}>
+    <Field label="Name" htmlFor="sso-name" wants={!f.name.trim() && 'Enter a name'} hint={`The sign-in page says “Continue with ${f.name.trim() || '…'}”`}>
       <Input id="sso-name" maxLength={40} autoComplete="off" placeholder="Company account" value={f.name} onChange={(e) => set({ name: e.target.value })} />
     </Field>
   )
@@ -243,21 +241,21 @@ function ProviderForm({
   const error = <FormError error={save.error} />
   if (provider)
     return (
-      <form onSubmit={go} className="flex flex-col gap-5">
+      <Form onSend={go} className="flex flex-col gap-5">
         {name}
         {given[preset]}
         {who}
         {error}
         <DialogFooter>
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
+          <DialogCancel onClick={onCancel} />
+          <Button type="submit" variant="primary" loading={save.isPending}>
             Save
           </Button>
         </DialogFooter>
-      </form>
+      </Form>
     )
   return (
-    <form ref={walk} onSubmit={go} className="flex flex-col gap-5">
+    <Form ref={walk} onSend={go} className="flex flex-col gap-5">
       <Walk preset={preset} addresses={addresses} given={given[preset]} />
       {(preset === 'oidc' || preset === 'saml') && name}
       {who}
@@ -270,11 +268,11 @@ function ProviderForm({
         }
       >
         <Button onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
+        <Button type="submit" variant="primary" loading={save.isPending}>
           Add Provider
         </Button>
       </DialogFooter>
-    </form>
+    </Form>
   )
 }
 

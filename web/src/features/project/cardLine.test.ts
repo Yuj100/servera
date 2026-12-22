@@ -90,6 +90,7 @@ describe('a reason', () => {
     ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
     ['server offline: no server that takes new services is online to run this deployment', 'No server could take it'],
     ['deployment failed: container exited with code 1', 'It stopped while starting'],
+    ['deployment failed: the container could not start: unable to find user app', 'The container could not start'],
     ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
     ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],
     ['deployment failed: not healthy before timeout: health check /health returned 503', 'It never passed its health check'],
@@ -110,6 +111,8 @@ describe('a reason', () => {
     ['deployment failed: not healthy before timeout: health check /: Get "http://srv-web-01a2-0:3000/": dial tcp 10.129.21.9:3000: connect: connection refused', 'Nothing answers on port 3000'],
     ['pull image: there is no image nginx:nope-1 (Error response from daemon: failed to resolve reference "docker.io/library/nginx:nope-1": docker.io/library/nginx:nope-1: not found)', 'There is no nginx:nope-1'],
     ['deployment failed: not healthy before timeout: health check /health: connection refused', 'Nothing answered at /health'],
+    ['deployment failed: container exited with code 0', 'It finished at once'],
+    ['deployment failed: container exited with code 127; it last printed: [FATAL tini (7)] exec /bin/sh failed: No such file or directory', 'This image has no shell, so it cannot run a start command'],
     ['the disk is full. Free some of it', 'The disk is full'],
   ])('says %j as a person would', (statusDetail, says) => {
     expect(reasonOf({ statusDetail })).toBe(says)

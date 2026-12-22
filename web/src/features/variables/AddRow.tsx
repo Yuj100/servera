@@ -62,6 +62,8 @@ export function AddRow({
 
   const exists = taken.has(name)
   const why = exists ? `${name} exists already` : name ? refusal(name, value) : null
+  // What is wrong is on the field it is about.
+  const inName = !!why && (exists || !isValidKey(name) || name.length > 256)
   const typed = (next: string) => {
     const eq = next.indexOf('=')
     // KEY=value, typed or pasted in one go, is both.
@@ -136,7 +138,7 @@ export function AddRow({
             ref={nameRef}
             value={name}
             aria-label="Name"
-            aria-invalid={(asked && !!why) || undefined}
+            aria-invalid={(asked && inName) || undefined}
             placeholder="NAME"
             spellCheck={false}
             autoComplete="off"
@@ -174,6 +176,7 @@ export function AddRow({
             name={name}
             label="Value"
             placeholder="Value, or $ for a reference"
+            invalid={asked && !!why && !inName}
             onEnter={add}
             onEscape={() => close('escape')}
             onLeave={onLeave}

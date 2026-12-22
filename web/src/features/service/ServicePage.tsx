@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { MarkLoader } from '@/app/Logo'
 import { openPlace, servicePlaces, type ServiceTab } from '@/lib/places'
 import type { CanvasService, Environment } from '@/lib/types'
 import { useIsProjectAdmin } from '@/lib/workspace'
@@ -125,7 +126,7 @@ export function ServicePage({
     <section aria-label={service.name} className="relative h-full">
       {/* What floats over the page, such as its pill, stays under what comes up over it. */}
       <div className="isolate h-full">
-        <Suspense>{page()}</Suspense>
+        <Suspense fallback={<MarkLoader className="animate-appear" />}>{page()}</Suspense>
       </div>
       {shell && <TerminalTab ctx={ctx} atOnce={atOnce} onClose={() => onTerminalChange(false)} />}
       {deploymentId && !isBucket && (

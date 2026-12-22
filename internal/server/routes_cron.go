@@ -43,7 +43,7 @@ var cronRoutes = []route{
 	{Method: http.MethodGet, Path: "/services/{serviceID}/cron-runs", Access: accessViewer,
 		Description: "The service's last runs, newest first, and when the next is due. One that is running has what it printed so far.",
 		Request:     listCronRunsRequest{}, Response: cronRunsResponse{}, Handler: (*Server).listCronRuns},
-	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember,
+	{Method: http.MethodPost, Path: "/services/{serviceID}/cron/stop", Access: accessMember, NoAsk: changesBack,
 		Description: "Stops the run that is under way. The schedule goes on. Returns 409 when nothing runs.",
 		Request:     serviceEnvParams{}, Response: stopCronResponse{}, Status: http.StatusAccepted, Handler: (*Server).stopCronRun},
 }
@@ -73,7 +73,7 @@ type CronRun struct {
 
 type cronRunsResponse struct {
 	Runs []CronRun `json:"runs" nullable:"false"`
-	// NextRunAt is when the schedule next runs it; absent without a schedule.
+	// NextRunAt is when the deployed schedule next runs it; absent without one.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 }
 
@@ -94,9 +94,9 @@ func (s *Server) listCronRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	s.addRunningOutput(runs)
 	out := cronRunsResponse{Runs: runs}
-	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err == nil && inst.Config.Deploy.CronSchedule != "" {
+	if dep, err := s.store.ActiveDeployment(r.Context(), sv.ID, env.ID); err == nil && dep.Config.Deploy.CronSchedule != "" {
 		parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-		if sch, err := parser.Parse(inst.Config.Deploy.CronSchedule); err == nil {
+		if sch, err := parser.Parse(dep.Config.Deploy.CronSchedule); err == nil {
 			next := sch.Next(time.Now().UTC())
 			out.NextRunAt = &next
 		}

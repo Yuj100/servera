@@ -58,6 +58,9 @@ export function resetCommand(lost: 'password' | 'codes', email: string) {
   return `docker exec servera-server servera-server account ${lost === 'password' ? 'reset-password' : 'reset-two-step'} ${who}`
 }
 
+/** Which terminal asks: the agent in it, when it says so, and its computer. */
+export const whoAsks = ({ agent, client }: { agent?: string; client: string }) => (agent ? [agent, client].filter(Boolean).join(' on ') : client || 'The Servera CLI')
+
 /** A code of the command line as the server keeps it: ABCD-EFGH, however it was typed. */
 export function terminalCode(typed: string) {
   const bare = typed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)

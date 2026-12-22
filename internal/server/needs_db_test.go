@@ -155,7 +155,7 @@ func TestNeedsComeAndGo(t *testing.T) {
 			"Pull request #12 is from a fork", needWaiting, "previews", ""},
 		{"a job whose run failed",
 			func() {
-				f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE service_id=$1`, sid)
+				f.exec(t, `UPDATE deployments SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE id=$1`, f.deployment.ID)
 				f.exec(t, `INSERT INTO cron_runs (id, service_id, environment_id, trigger, status, detail, finished_at) VALUES ($1,$2,$3,'schedule','failed','exited with code 1; it last printed: no such table',now())`, cronRun, sid, eid)
 			},
 			func() { f.exec(t, `UPDATE cron_runs SET status='succeeded' WHERE id=$1`, cronRun) },

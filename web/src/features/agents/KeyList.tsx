@@ -5,6 +5,7 @@ import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { TokenDialog } from '@/features/project/settings/TokenDialog'
+import { noteOf } from '@/features/project/settings/tokens'
 import { MenuFacts } from '@/features/settings/MenuFacts'
 import { Whole } from '@/features/settings/Whole'
 import { api } from '@/lib/api'
@@ -18,6 +19,7 @@ import type { APIToken } from '@/lib/types'
 import { AgentMark } from './AgentMark'
 import { factsOf, keysOf, type Key } from './keys'
 import { Lead } from './Lead'
+import { useAskFirst } from './useAskFirst'
 
 const FIRST = 8
 
@@ -33,6 +35,7 @@ export function KeyList({ tokens, arrived, children }: { tokens: APIToken[]; arr
   const ending = useDialog<Key>()
   const asked = ending.item
   const [made, markMade] = useFresh(2400)
+  const askFirst = useAskFirst()
 
   const end = useMutation({
     mutationFn: async (k: Key) => {
@@ -60,8 +63,8 @@ export function KeyList({ tokens, arrived, children }: { tokens: APIToken[]; arr
           <Row
             lead={<Lead>{k.agent ? <AgentMark id={k.agent} /> : k.signIn ? <SquareTerminal /> : <KeyRound />}</Lead>}
             title={<Whole>{k.name}</Whole>}
-            note={k.state === 'soon' && `Stops working ${relativeTime(k.expiresAt!)}`}
-            tone="warning"
+            note={noteOf(k)}
+            tone={k.state === 'soon' ? 'warning' : undefined}
             value={
               k.state === 'expired' ? (
                 <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
@@ -83,14 +86,19 @@ export function KeyList({ tokens, arrived, children }: { tokens: APIToken[]; arr
                   <MenuItem icon={<X />} onSelect={() => end.mutate(k)}>
                     Remove
                   </MenuItem>
-                ) : k.signIn ? (
-                  <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
-                    Sign Out…
-                  </MenuItem>
                 ) : (
-                  <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
-                    Revoke…
-                  </MenuItem>
+                  <>
+                    {k.tokens.some((t) => t.role !== 'viewer') && askFirst.item(k.name, k.tokens)}
+                    {k.signIn ? (
+                      <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
+                        Sign Out…
+                      </MenuItem>
+                    ) : (
+                      <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
+                        Revoke…
+                      </MenuItem>
+                    )}
+                  </>
                 )}
               </>
             }
@@ -120,6 +128,7 @@ export function KeyList({ tokens, arrived, children }: { tokens: APIToken[]; arr
       >
         Create Token
       </ActionRow>
+      {askFirst.question}
       <TokenDialog key={creating.key} open={creating.open} onClose={creating.close} onMade={markMade} />
       <ConfirmDialog
         open={ending.open}

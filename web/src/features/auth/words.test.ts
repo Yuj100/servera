@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
-import { checkEmail, checkNewEmail, checkNewPassword, fullSentence, resetCommand, terminalCode, troubleOf } from './words'
+import { checkEmail, checkNewEmail, checkNewPassword, fullSentence, resetCommand, terminalCode, troubleOf, whoAsks } from './words'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -67,4 +67,11 @@ test('the command that opens an account again names it, and never carries more t
   for (const odd of ['', 'alex', 'a;reboot@acme.example', '$(id)@acme.example', '-x@acme.example --all']) {
     expect(resetCommand('password', odd)).toMatch(/ you@example\.com$/)
   }
+})
+
+test('a terminal is named after its agent and its computer', () => {
+  expect(whoAsks({ agent: 'Claude Code', client: 'laptop' })).toBe('Claude Code on laptop')
+  expect(whoAsks({ client: 'laptop' })).toBe('laptop')
+  expect(whoAsks({ agent: 'Codex', client: '' })).toBe('Codex')
+  expect(whoAsks({ client: '' })).toBe('The Servera CLI')
 })

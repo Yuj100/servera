@@ -26,7 +26,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -1038,7 +1037,7 @@ func remoteExec(ctx context.Context, tg *target, mode string, command []string) 
 			cols, rows = w, h
 		}
 	}
-	params := url.Values{"environment": {tg.env.ID}, "mode": {mode}, "cols": {strconv.Itoa(cols)}, "rows": {strconv.Itoa(rows)}}
+	params := url.Values{"mode": {mode}, "cols": {strconv.Itoa(cols)}, "rows": {strconv.Itoa(rows)}}
 	if !tty {
 		params.Set("tty", "0")
 	}
@@ -1046,21 +1045,10 @@ func remoteExec(ctx context.Context, tg *target, mode string, command []string) 
 		raw, _ := json.Marshal(command)
 		params.Set("cmd", string(raw))
 	}
-	u := strings.Replace(tg.client.URL, "http", "ws", 1) + "/api/v1/services/" + tg.service.Service.ID + "/exec?" + params.Encode()
-	ws, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tg.client.Token}}})
+	ws, err := dialExec(ctx, tg, params)
 	if err != nil {
-		if resp != nil && resp.Body != nil {
-			raw, _ := io.ReadAll(resp.Body)
-			var e struct {
-				Error string `json:"error"`
-			}
-			if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-				return errors.New(e.Error)
-			}
-		}
 		return err
 	}
-	ws.SetReadLimit(16 << 20)
 	defer ws.CloseNow()
 	if tty {
 		old, err := term.MakeRaw(int(os.Stdin.Fd()))

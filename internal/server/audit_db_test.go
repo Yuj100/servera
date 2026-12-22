@@ -141,7 +141,7 @@ func TestAuditLogNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	agentTok, agentHash := newToken(tokenPrefix)
-	agent, err := store.CreateScopedToken(ctx, owner.ID, "Agent on laptop", agentHash, agentTok[:8], nil, nil, nil)
+	agent, err := store.CreateScopedToken(ctx, owner.ID, "Agent on laptop", agentHash, agentTok[:8], nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +192,8 @@ func TestAuditLogNames(t *testing.T) {
 		if got := (said{e.Actor.Kind, e.Actor.Token, e.TargetName, e.Person}); got != w {
 			t.Errorf("%s: %+v, want %+v", e.Action, got, w)
 		}
-		if strings.Contains(string(e.Data), byTokenKey) {
-			t.Errorf("%s: the token's name is still in its data: %s", e.Action, e.Data)
+		if e.Actor.TokenID == nil {
+			t.Errorf("%s: no token id", e.Action)
 		}
 	}
 	if len(want) > 0 {

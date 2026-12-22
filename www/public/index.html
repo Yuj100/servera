@@ -200,7 +200,7 @@ footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
 .voice{padding:min(5svh,56px) 20px 0;text-align:center}
 .voice :is(h1,h2){font-size:min(9.2vw,17svh);line-height:1;font-weight:700;letter-spacing:-.05em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .voice span{display:inline-block}
-.voice p{height:1.45em;margin:min(2svh,20px) auto min(5svh,56px);font-size:clamp(17px,1.5vw,28px);line-height:1.45;letter-spacing:-.012em;color:var(--muted)}
+.voice p{height:1.45em;margin:min(2svh,20px) auto min(5svh,56px);font-size:clamp(17px,1.5vw,28px);line-height:1.45;letter-spacing:-.012em;color:var(--muted);text-wrap:balance}
 .room{container-type:size;min-height:0;display:grid;justify-items:center;align-items:end}
 
 .stage{
@@ -220,12 +220,12 @@ footer .fl{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px 24px}
 .stage>.s,.stage>.next{--x:var(--sx);--y:var(--sy);--w:var(--sw);--h:var(--sh)}
 
 /* a server: a quiet pane with its name */
-.pane{position:absolute;z-index:2;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));--r:calc(var(--u)*30);border-radius:var(--r);background:var(--pane);transition:background-color .12s;display:flex;justify-content:space-between;padding:0 calc(var(--u)*(var(--pad) + 6));font-size:max(11px,calc(var(--u)*var(--note)));line-height:calc(var(--u)*var(--top))}
+.pane{position:absolute;z-index:2;left:calc(var(--u)*var(--x));top:calc(var(--u)*var(--y));width:calc(var(--u)*var(--w));height:calc(var(--u)*var(--h));--r:calc(var(--u)*30);border-radius:var(--r);background:var(--pane);transition:background-color .12s;display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:space-between;column-gap:.5em;padding:0 calc(var(--u)*(var(--pad) + 6));font-size:max(11px,calc(var(--u)*var(--note)));line-height:calc(var(--u)*var(--top))}
 /* It grows for a second card: its rounded end moves down, and the straight part between follows. */
 .pane i{position:absolute;inset:auto 0 0;height:calc(var(--r) + 1px);border-radius:0 0 var(--r) var(--r);background:inherit}
 .pane i::before{content:"";position:absolute;inset:auto 0 calc(100% - 1px);height:calc(var(--u)*(var(--card) + var(--gap)));background:inherit;transform-origin:bottom;transform:scaleY(var(--grow,0))}
 .pane b{position:relative;font-weight:500;color:var(--subtle)}
-.pane em{position:relative;font-style:normal;color:var(--danger);visibility:hidden}
+.pane em{position:relative;font-style:normal;color:var(--danger);white-space:nowrap;visibility:hidden}
 
 /* a service: the dashboard's card, and the disk that hangs under it */
 .unit,.place{position:absolute;left:calc(var(--u)*(var(--x) + var(--pad)));top:calc(var(--u)*(var(--y) + var(--top)));width:calc(var(--u)*(var(--w) - 2*var(--pad)))}
@@ -394,7 +394,7 @@ body{transition:background-color .1s}
 }
 @media (max-width:600px){
   .voice{padding-top:min(3svh,28px)}
-  .voice p{height:4.2em;margin:min(1.4svh,12px) auto min(1.6svh,14px);max-width:23em;font-size:17px;line-height:1.4;text-wrap:balance}
+  .voice p{height:4.2em;margin:min(1.4svh,12px) auto min(1.6svh,14px);max-width:23em;font-size:17px;line-height:1.4}
   .days{width:calc(100% - 40px)}
   .last .voice p{height:2.8em}
 }

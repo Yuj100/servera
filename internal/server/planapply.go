@@ -576,7 +576,7 @@ func (m *planMaker) source(a plan.App) DeploymentSource {
 			f.Without = append(f.Without, name)
 		}
 	}
-	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256, Message: firstNonEmpty(m.in.Message, "Uploaded "+m.plan.Name), Folder: f}
+	return DeploymentSource{Upload: m.id.String(), UploadSHA256: m.src.SHA256, Message: firstNonEmpty(m.in.Message, "Uploaded"), Folder: f}
 }
 
 func hashOf(text string) string {

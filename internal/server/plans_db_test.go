@@ -554,7 +554,7 @@ func TestWhatIsWrittenIsChecked(t *testing.T) {
 	}
 	f.exec(t, `DELETE FROM audit_log`)
 	pl = f.plan(t, f.owner, "?service="+made.Services[0].ID.String(), folder)
-	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true, Answers: map[string]string{"STRIPE_SECRET_KEY": "two"}}, &made); code != http.StatusCreated || !strings.HasPrefix(made.Deployments[0].Source.Message, "Uploaded ") {
+	if code := f.apply(t, f.owner, pl.ID, applyPlanRequest{Update: true, Answers: map[string]string{"STRIPE_SECRET_KEY": "two"}}, &made); code != http.StatusCreated || made.Deployments[0].Source.Message != "Uploaded" {
 		t.Fatalf("update: %d %+v", code, made.Deployments)
 	}
 	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action='variables.update' AND target_id=$1 AND data->'set'='["STRIPE_SECRET_KEY"]' AND data::text NOT LIKE '%two%'`, made.Services[0].ID); n != 1 {

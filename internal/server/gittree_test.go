@@ -68,6 +68,31 @@ func TestFoldersOf(t *testing.T) {
 	}
 }
 
+func TestAppsOf(t *testing.T) {
+	for name, c := range map[string]struct {
+		files string
+		want  string
+	}{
+		"one app":              {"package.json src/index.ts lib/util/package.json", ""},
+		"nothing recognised":   {"README.md notes/a.txt", "none"},
+		"a workspace":          {"package.json apps/web/package.json apps/api/Dockerfile packages/ui/package.json", ",apps/api,apps/web"},
+		"services":             {"services/mail/go.mod services/mail/cmd/main.go services/web/Gemfile README.md", "services/mail,services/web"},
+		"a package that runs":  {"package.json packages/worker/Dockerfile packages/ui/package.json", ",packages/worker"},
+		"front and back":       {"README.md backend/pyproject.toml frontend/package.json e2e/package.json", "backend,frontend"},
+		"one folder":           {"README.md app/composer.json docs/index.md", "app"},
+		"a root with a site":   {"go.mod web/package.json", ""},
+		"dot folders are left": {".github/package.json app/.tools/go.mod app/go.mod", "app"},
+	} {
+		got := appsOf(strings.Fields(c.files))
+		if joined := strings.Join(got, ","); joined != c.want && !(c.want == "none" && len(got) == 0) || c.want == "" && len(got) != 1 {
+			t.Errorf("%s: apps = %q, want %q", name, got, c.want)
+		}
+	}
+	if tree := foldersOf([]string{"README.md"}, false); tree.Apps == nil {
+		t.Error("apps must never be null")
+	}
+}
+
 func TestFoldersOfKeepsShallowFolders(t *testing.T) {
 	var files []string
 	for i := 0; i < treeMaxFolders+50; i++ {

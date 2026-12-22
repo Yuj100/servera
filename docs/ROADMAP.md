@@ -89,8 +89,9 @@ lists what is done (✅) and what remains.
   commit statuses, repository listing ([GitHub guide](guides/github.md)); ✅ check runs and GitHub
   deployments with View deployment, opt-in failed build logs for private repositories
   ([ADR 0064](adr/0064-github-deployments.md))
-- ✅ Starting a project from one palette: a GitHub repository (the GitHub App's, or a pasted URL), a
-  database, a template, a Docker image, a bucket, an import from Railway or an empty project
+- ✅ One list that starts everything, for a new project and in one: a repository (by name or link,
+  with the account connected on the way), a database, a template, an image, a function, a cron job, a
+  bucket, a Compose file, a move from Railway, or a prompt for an agent
   ([guide](guides/new-project.md))
 - ✅ Templates: n8n, Uptime Kuma, Umami, Metabase, Gitea, Ghost, WordPress, Directus, Vaultwarden,
   NocoDB and GlitchTip with the databases they need, wired by references
@@ -411,8 +412,8 @@ second (RPO ≈ 0 with replicas, minutes without) from off-site storage.
 - Design system based on the reference designs (to be provided)
 - Project canvas, service panels, deployments, variables, domains, metrics, logs, settings
 - Real-time updates, keyboard navigation, accessibility (WCAG 2.2 AA)
-- Onboarding: first project from a GitHub repo in under two minutes (✅ the new-project palette
-  deploys a repository, an image or a template in one step); ✅ welcome steps after setup and a
+- Onboarding: first project from a GitHub repo in under two minutes (✅ a new installation begins
+  with the field that deploys a repository, an image or a template in one step); ✅ welcome steps after setup and a
   setup checklist on Projects, read from the real state
 - ✅ Brand mark, favicon and app icons, with the opening animation and loader ([ADR 0024](adr/0024-brand-mark.md))
 - ○ GitHub as "Connect GitHub": one button that creates this installation's private GitHub App

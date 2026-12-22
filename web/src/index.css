@@ -252,6 +252,7 @@
   --animate-slide-in: slide-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-slide-out: slide-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
   --animate-closer: closer 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-farther: farther 220ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-rise: rise 280ms cubic-bezier(0.22, 1, 0.36, 1);
   --animate-confetti: confetti 900ms cubic-bezier(0.16, 0.8, 0.3, 1) forwards;
   --animate-check-draw: check-draw 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -402,6 +403,10 @@
 /* One step closer: what opens over a page comes toward you. */
 @keyframes closer {
   from { transform: scale(0.985); opacity: 0; }
+}
+/* One step back: what it covered settles into its place again. */
+@keyframes farther {
+  from { transform: scale(1.015); opacity: 0; }
 }
 @keyframes rise {
   from { transform: translateY(6px); opacity: 0; }

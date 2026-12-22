@@ -10,7 +10,7 @@ see [images](images.md).
 
 A new PostgreSQL database runs Servera's PostgreSQL image ([ADR 0027](../adr/0027-database-images.md)):
 the official Debian-based image, unchanged, with the extensions people need from PostgreSQL's own
-package repository. **Add → PostgreSQL** creates 18; search for "postgres 17" or "postgres 16" to
+package repository. **+ → Database → PostgreSQL** creates 18; type "postgres 17" or "postgres 16" to
 choose an earlier major (config as code: `postgres({ version: "17" })`).
 
 A new database sorts text with PostgreSQL's builtin `C.UTF-8` collation (17 and 18; glibc's `C.UTF-8`
@@ -153,7 +153,7 @@ the source of changes made to Redis itself when it is offered over a network; Se
 unchanged. 8.2 is Redis's long-term series (supported until 2030) and the default; 8.12 is the
 newest.
 
-- Dashboard: **Redis (Valkey)** or **Redis** in the Database palette (search a version: `8.12`).
+- Dashboard: **+ → Database**, then **Redis (Valkey)** or **Redis** (type a version: `redis 8.12`).
 - CLI: `servera add -d redis` adds Valkey, `servera add -d redis-official` adds Redis.
 - Config as code: `redis()` is Valkey; `redis({ engine: "redis", version: "8.2" })` is Redis.
 - A Compose file's `redis` or `redis/redis-stack` image becomes Redis, and a `valkey` image
@@ -179,7 +179,7 @@ image's entrypoint on its next deploy, without a change to its settings.
 
 ## MySQL and MariaDB versions
 
-**Add → MySQL** creates MySQL 9.7 LTS and **Add → MariaDB** MariaDB 12.3 LTS; search for "mysql 8.4",
+**+ → Database → MySQL** creates MySQL 9.7 LTS and **MariaDB** MariaDB 12.3 LTS; type "mysql 8.4",
 "mariadb 11.8", "mariadb 11.4" or "mariadb 10.11" for an earlier LTS release (config as code:
 `mysql({ version: "8.4" })`, `mariadb({ version: "11.8" })`). Only LTS releases are offered: MySQL's
 innovation releases cannot go back to an LTS. Both use the same variables (`MYSQL_ROOT_PASSWORD`,

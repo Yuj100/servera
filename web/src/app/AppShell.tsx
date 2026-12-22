@@ -1,5 +1,6 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
 import { cn } from '@/lib/cn'
@@ -43,14 +44,31 @@ export function AppShell() {
   const actions = useMemo<WindowActions>(
     () => ({
       search: () => show('search'),
-      // Outside a project there is nothing to add to: it starts a new one.
-      add: () => (projectId ? show('add') : void navigate({ to: '/new' })),
+      add: () => {
+        // A page that has Add on it gives it the focus; outside a project it starts a new one.
+        const field = document.querySelector<HTMLInputElement>('main [data-add]')
+        if (field) field.focus()
+        else if (projectId) show('add')
+        else void navigate({ to: '/new' })
+      },
       shortcuts: () => show('shortcuts'),
       recentlyDeleted: () => show('deleted'),
     }),
     [show, navigate, projectId],
   )
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
+  // What was open over a project does not wait for the next one.
+  const [over, setOver] = useState(projectId)
+  if (over !== projectId) {
+    setOver(projectId)
+    setLayer(null)
+  }
+  // Back from connecting GitHub, Add goes on where it was left.
+  useEffect(() => {
+    if (!projectId || !tripFrom(projectId, 'dialog')) return
+    const timer = setTimeout(() => show('add'))
+    return () => clearTimeout(timer)
+  }, [projectId, show])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

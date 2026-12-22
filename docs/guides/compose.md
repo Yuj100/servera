@@ -8,9 +8,8 @@ logs, domain, scaling and backups. Official database images become managed datab
 
 ## Start an import
 
-- **A new project:** New → **Docker Compose**.
-- **An existing project:** Add → **From a Docker Compose File**, or drop a `.yml` file on the
-  project's canvas.
+- **Dashboard:** **+ → Compose File**, or paste the whole file into the field of **+**, or drop it on
+  the window. From the Projects page it makes a new project; in a project it is added to that one.
 - **CLI:** `servera compose import docker-compose.yml` (below).
 - **MCP:** the `import-compose` tool, with `dryRun` to see the plan first.
 

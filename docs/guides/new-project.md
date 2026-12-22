@@ -1,26 +1,45 @@
 # Starting a project
 
-**New** (on the Projects page, or `/new`) opens one palette over the Servera mark. Pick what the
-project starts with; Servera creates the project, deploys it and opens it on that service.
+**+** at the top of any page (⇧⌘K, or the page `/new`) opens one field, with the ways to start under
+it. Type or paste what you have, or pick one. Servera creates the project, deploys what you chose and
+opens it on its deployment. In an open project the same list adds to that project, and a new
+installation and an empty project begin with it.
 
-| Choice | What it does |
+| Choice | What it asks |
 | --- | --- |
-| **GitHub Repository** | Your repositories (through the GitHub App, newest push first), searchable; or paste any public repository's URL. Deploys the default branch and redeploys on every push. |
-| **Database** | PostgreSQL, MySQL, MariaDB, Redis (Valkey) or MongoDB, the newest supported version; search for an earlier one (`8.4`, `16`). |
-| **Template** | A self-hosted app with the database it needs, wired together and given a domain (below). |
-| **Docker Image** | Any public image (`nginx:alpine`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
-| **Bucket** | S3-compatible object storage. |
-| **Docker Compose** | A `docker-compose.yml`, pasted, uploaded or fetched: its services, with managed databases, previewed on a canvas before anything is created ([guide](compose.md)). |
-| **Import from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
-| **Empty Project** | Nothing yet; add services from its canvas. |
+| **Git Repository** | Which one: the repositories of your connected accounts, newest push first, or a link to any public one. If a repository holds several apps, which of them, or all of them at once. It deploys the default branch and again on every push. With no account connected, the ways to connect [GitHub](github.md), [GitLab, Gitea and Forgejo](git-servers.md) are offered here. |
+| **Database** | Which one: PostgreSQL, Redis (Valkey), Redis, MySQL, MariaDB or MongoDB, in the newest supported version. |
+| **Template** | Which app: it comes with the database it needs, wired together and given a domain (below). |
+| **Container Image** | Its name (`nginx:1.27`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
+| **Function** | The language, and what it starts as or which repository its files are in ([guide](functions.md)). |
+| **Cron Job** | What runs (a new function, a repository or an image), and when ([guide](cron-jobs.md)). |
+| **Bucket** | Nothing. S3-compatible object storage ([guide](buckets.md)). |
+| **Compose File** | The file: pasted, chosen, or a link to it ([guide](compose.md)). |
+| **Move from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
+| **Empty Project** | Nothing. In a project it is **Empty Service**. |
+| **Copy a Prompt for Your Agent** | What to build. Your AI agent builds it and deploys it here ([Agents](agents.md)). |
+
+Names, branches and ports are not asked for: Servera works them out, and the service's Settings
+change them.
+
+## What you can type
+
+The first line under the field says what Enter does.
+
+| Typed or pasted | Enter |
+| --- | --- |
+| `github.com/acme/shop`, `acme/shop`, `git clone …` | deploys the repository; a link to a branch or a folder deploys that branch and folder |
+| `shop` | deploys your repository of that name |
+| `nginx:1.27`, `docker pull …`, a page of Docker Hub | runs the image |
+| `postgres 16` | creates PostgreSQL 16 |
+| `wordpress`, `analytics`, `notion` | deploys the template of that name, or one that does that work |
+| a whole Compose file, or a link to one | imports its services |
+| `a booking page for a barber shop` | copies a prompt for your agent |
+
+The arrow keys move through the list, and Escape goes one step back.
 
 On the Mac app, dragging a folder or a `.zip` onto the Projects page starts a project from it
 ([guide](drop-a-folder.md)).
-
-Typing in the palette narrows the choices. Paste a GitHub URL or `owner/name` and it is offered to
-deploy right away; paste an image reference and the same. Describe what you want to build in words,
-and the palette offers a prompt for your AI agent that builds and deploys it here
-([Agents](agents.md)).
 
 ## Templates
 
@@ -217,11 +236,10 @@ becomes the admin instead, sign up right after deploying.
 Flowise is no longer offered: the project stopped in August 2026. Services made from its template
 keep running; the Langflow template does the same work.
 
-The **Template** palette groups them by category (Analytics, Security…); the menu beside its search
-shows one category, and the search covers names, categories and descriptions. The same templates are
-in a project's **Add** palette (a few until you type, then all of them), `servera add -t <key>`
-(`servera add -t list` lists them) and the `deploy-template` MCP tool. They are ordinary services
-afterwards: change anything.
+**Template** lists them by category (Publishing, Automation…); typing finds one by its name, its
+category or what it is for. The same templates are behind `servera add -t <key>` (`servera add -t
+list` lists them) and the `deploy-template` MCP tool. They are ordinary services afterwards: change
+anything.
 
 Each template is a Compose file in [`templates/`](../../templates/README.md), created exactly as
 importing that file would be ([ADR 0040](../adr/0040-templates-as-compose-files.md)); the README

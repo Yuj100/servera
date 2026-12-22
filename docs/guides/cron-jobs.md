@@ -5,6 +5,9 @@ start command (or its image's own command) on the schedule, in UTC, and exits. A
 while the last one still runs is skipped, never started over it. **Run Now** on its Overview runs it
 at once.
 
+**+ → Cron Job** makes one: a new function, a repository or an image, and when it runs. Say it in
+words (`weekdays at 8`, `every 15 minutes`, `on the 1st at 6:30`) or in cron's own five fields.
+
 ## Runs
 
 The service's **Overview** lists its runs, newest first, with when the next one is due

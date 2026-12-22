@@ -117,7 +117,7 @@ const RESTART_MS = 120_000
 
 /** How a server is, in one word. No other place works this out for itself. */
 export function standing(n: ClusterNode, told: Told = {}, now = Date.now()): Standing {
-  if (n.status === 'pending') return { tone: 'neutral', word: 'Waiting to join', busy: true, answers: false }
+  if (n.status === 'pending') return { tone: 'warning', word: 'Waiting to join', busy: true, answers: false }
   if (told.updating === n.name) return { tone: 'warning', word: 'Updating', busy: true, answers: n.online }
   if (!n.online) {
     if (n.lastSeenAt && now - new Date(n.lastSeenAt).getTime() < RESTART_MS) return { tone: 'warning', word: 'Reconnecting', busy: true, answers: false }
@@ -143,7 +143,7 @@ const order: Record<Tone, number> = { danger: 0, warning: 1, change: 1, neutral:
 export function inOrder(nodes: ClusterNode[], told?: Told): ClusterNode[] {
   const rank = (n: ClusterNode) => {
     const s = standing(n, told)
-    return order[s.tone] * 2 + (s.word ? 0 : 1)
+    return order[s.tone] * 2 + (s.word && !s.busy ? 0 : 1)
   }
   return [...nodes].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))
 }

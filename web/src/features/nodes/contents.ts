@@ -53,16 +53,17 @@ function services(n: ClusterNode, c: NodeContents, measure: 'cpu' | 'memory'): T
 
 /** What takes its disk: each volume, then everything that has no name of its own. */
 function volumes(n: ClusterNode, c: NodeContents): Taker[] {
-  const several = (v: NodeVolume) => c.volumes.filter((o) => o.serviceId === v.serviceId && o.environmentId === v.environmentId).length > 1
+  const several = (v: NodeVolume) => !!v.serviceId && c.volumes.filter((o) => o.serviceId === v.serviceId && o.environmentId === v.environmentId).length > 1
   const list: Taker[] = c.volumes
     .map((v) => ({
       key: v.id,
       other: 'volume' as const,
       name: v.serviceName || v.name,
-      of: [belongs(v), !v.serviceId ? 'not used' : several(v) && v.mountPath].filter(Boolean).join(' · '),
+      of: [belongs(v), several(v) && v.mountPath].filter(Boolean).join(' · '),
       service: c.services.find((s) => s.serviceId === v.serviceId),
       amount: v.usedBytes,
       figure: bytes(v.usedBytes),
+      trouble: v.serviceId ? undefined : ({ text: 'No service uses it', tone: 'neutral' } as const),
       to: v.serviceId ? ({ to: '/projects/$projectId', params: { projectId: v.projectId }, search: { env: v.environmentId, volume: v.id } } satisfies LinkProps) : undefined,
     }))
     .sort((a, b) => b.amount - a.amount)

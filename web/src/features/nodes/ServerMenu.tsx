@@ -156,7 +156,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title={`Move services away from ${n.name}?`}
+      title={`Move Services Away From ${n.name}?`}
       description="They are deployed on your other servers, and it takes no new ones. Services with a volume stay: you move those one by one, with their data."
       confirmLabel="Move"
       loading={move.isPending}
@@ -213,7 +213,7 @@ function NewJoinCommand({ node: n, open, close }: { node: ClusterNode; open: boo
     <ConfirmDialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title={`New join command for ${n.name}?`}
+      title={`New Join Command for ${n.name}?`}
       description={n.status === 'pending' ? 'The one before it stops working.' : 'For when the machine was installed anew. What runs on it now loses its connection at once.'}
       confirmLabel="Show"
       loading={issue.isPending}

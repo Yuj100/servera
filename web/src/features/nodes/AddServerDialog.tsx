@@ -5,10 +5,10 @@ import { Button } from '@/components/ui/Button'
 import { Choice } from '@/components/ui/Choice'
 import { CodeBlock } from '@/components/ui/CopyField'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogStep } from '@/components/ui/DialogStep'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { Field, Input } from '@/components/ui/Input'
 import { api, ApiError, errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { keys, meQuery, useNodes } from '@/lib/queries'
 import type { NodeJoin } from '@/lib/types'
 import { nextName } from './node'
@@ -129,37 +129,55 @@ function AddServer({ close }: { close: () => void }) {
   )
 }
 
-/** The command that makes a machine this server, shown once. */
+/** The command that makes a machine this server, shown once; then that it has arrived. */
 export function JoinDialog({ join, close }: { join: NodeJoin; close: () => void }) {
   const navigate = useNavigate()
-  const joined = useJoined(join.node.id)
+  const { id, name } = join.node
+  const joined = useNodes(3000).data?.some((n) => n.id === id && n.online)
   return (
-    <DialogContent title={joined ? `${join.node.name} has joined` : `Run this on ${join.node.name}`} size="lg">
-      <JoinCommand join={join} />
-      <DialogFooter>
-        {joined ? (
-          <>
-            <Button onClick={close}>Close</Button>
-            <Button variant="primary" onClick={() => void navigate({ to: '/servers/$serverId', params: { serverId: join.node.id } })}>
-              Open
-            </Button>
-          </>
+    <DialogContent
+      size="lg"
+      title={
+        joined ? (
+          <span role="status" className="flex items-center gap-2.5">
+            <DrawnCheck className="size-5 shrink-0 text-success" />
+            {name} has joined
+          </span>
         ) : (
-          <Button onClick={close}>Done</Button>
+          `Run This on ${name}`
+        )
+      }
+    >
+      <DialogStep step={joined ? 'joined' : 'command'}>
+        {!joined && (
+          <>
+            <JoinCommand join={join} />
+            <p role="status" className="mt-4 flex items-center gap-2.5 text-body text-fg-muted">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning animate-pulse-dot" />
+              Waiting for it to join
+            </p>
+          </>
         )}
-      </DialogFooter>
+        <DialogFooter>
+          {joined ? (
+            <>
+              <Button onClick={close}>Close</Button>
+              <Button variant="primary" onClick={() => void navigate({ to: '/servers/$serverId', params: { serverId: id } })}>
+                Open
+              </Button>
+            </>
+          ) : (
+            <Button onClick={close}>Done</Button>
+          )}
+        </DialogFooter>
+      </DialogStep>
     </DialogContent>
   )
 }
 
-function useJoined(id: string): boolean {
-  return useNodes(3000).data?.some((n) => n.id === id && n.online) ?? false
-}
-
-/** One command to copy, what it needs, and whether the machine has arrived. */
+/** One command to copy, and what it needs; whoever shows it sees the machine arrive. */
 export function JoinCommand({ join }: { join: NodeJoin }) {
   const { node } = join
-  const joined = useJoined(node.id)
   return (
     <div className="flex flex-col gap-4">
       <CodeBlock title="As root, on Ubuntu 24.04 or 26.04" code={join.joinCommand} wrap />
@@ -168,10 +186,6 @@ export function JoinCommand({ join }: { join: NodeJoin }) {
           ? 'Its router needs nothing opened. What runs on it runs while it is on.'
           : 'UDP 51820 has to be open to your other servers, and TCP 80 and 443 to the internet.'}{' '}
         The command is shown only now.
-      </p>
-      <p role="status" className="flex h-6 items-center gap-2.5 text-body font-medium">
-        {joined ? <DrawnCheck className="size-4 text-success" /> : <span aria-hidden className="mx-1 size-2 shrink-0 rounded-full bg-warning animate-pulse-dot" />}
-        <span className={cn(!joined && 'text-fg-muted')}>{joined ? 'It has joined' : 'Waiting for it to join'}</span>
       </p>
     </div>
   )

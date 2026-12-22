@@ -129,7 +129,8 @@ const columns = 'grid grid-cols-3 gap-3.5 sm:grid-cols-[repeat(3,6.25rem)] sm:ga
 function ServerRow({ node: n, told, fresh }: { node: ClusterNode; told: Told; fresh: boolean }) {
   const now = standing(n, told)
   const use = usage(n)
-  const tone = now.tone === 'danger' || now.tone === 'warning' ? now.tone : undefined
+  // Work under way moves its dot; only trouble colours the words.
+  const tone = !now.busy && (now.tone === 'danger' || now.tone === 'warning') ? now.tone : undefined
   return (
     <div style={{ viewTransitionName: `server-${n.id}` }} className={cn(fresh && 'animate-row-fresh')}>
       <Row

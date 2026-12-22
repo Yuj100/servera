@@ -37,10 +37,11 @@ it('shows what takes the disk, and at the end what has no name', () => {
   expect(list.map((t) => [t.name, t.of, t.figure])).toEqual([
     ['large', 'shop · /two', '100 MB'],
     ['large', 'shop · /one', '20 MB'],
-    ['left', 'shop · not used', '5 MB'],
+    ['left', 'shop', '5 MB'],
     ['Everything else', undefined, '475 MB'],
   ])
   expect(list.map((t) => !!t.to)).toEqual([true, true, false, false])
+  expect(list.map((t) => t.trouble?.text)).toEqual([undefined, undefined, 'No service uses it', undefined])
 })
 
 it('says how a service is only when it is not simply online', () => {

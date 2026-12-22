@@ -187,12 +187,12 @@ function Wrong({
         </Row>
       )}
       {found.map((t) => (
-        <Row key={t.id + (t.detail ?? '')} lead={<Dot tone={t.tone} />} title={t.title} note={t.detail}>
+        <Row key={t.id + (t.detail ?? '')} lead={<Dot tone={t.tone} />} title={<Whole>{t.title}</Whole>} note={t.detail}>
           {mend(t)}
         </Row>
       ))}
       {paused && (
-        <Row lead={<Dot tone="neutral" />} title="Takes no new services">
+        <Row lead={<Dot tone="neutral" />} title={<Whole>Takes no new services</Whole>}>
           <Button size="sm" loading={take.isPending} onClick={() => take.mutate()}>
             Take New Services
           </Button>
@@ -201,6 +201,9 @@ function Wrong({
     </Group>
   )
 }
+
+/** What is wrong is read to its end: on a phone it takes a second line. */
+const Whole = ({ children }: { children: string }) => <span className="whitespace-normal">{children}</span>
 
 interface FreeSpace {
   free: () => void
@@ -310,6 +313,7 @@ function Takes({
       {rest.map((t) => (
         <Row
           key={t.key}
+          className={onFree ? undefined : inLine}
           lead={<Glyph other="rest" />}
           title={<span title="Images, builds, logs and the system">{t.name}</span>}
           value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
@@ -325,6 +329,9 @@ function Takes({
     </Group>
   )
 }
+
+/** The figures stand in one column, also where nothing leads on. */
+const inLine = 'pr-12!'
 
 const glyphs = { volume: HardDrive, work: Hammer, rest: Layers }
 
@@ -342,6 +349,7 @@ function TakerRow({ taker: t }: { taker: Taker }) {
   return (
     <Row
       to={t.to}
+      className={t.to ? undefined : inLine}
       lead={
         s ? (
           <ServiceIcon

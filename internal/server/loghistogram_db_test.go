@@ -52,18 +52,26 @@ func TestLogHistogramStandsOnRoundTimes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	q := url.Values{"environment": {env.ID.String()}, "from": {noon.Add(30 * time.Second).Format(time.RFC3339)}, "until": {noon.Add(time.Hour).Format(time.RFC3339)}}
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID.String()+"/logs/histogram?"+q.Encode(), nil)
-	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sess})
-	rec := httptest.NewRecorder()
-	s.routes().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	histogram := func(steps string) logHistogramResponse {
+		t.Helper()
+		q := url.Values{"environment": {env.ID.String()}, "from": {noon.Add(30 * time.Second).Format(time.RFC3339)}, "until": {noon.Add(time.Hour).Format(time.RFC3339)}}
+		if steps != "" {
+			q.Set("steps", steps)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+proj.ID.String()+"/logs/histogram?"+q.Encode(), nil)
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sess})
+		rec := httptest.NewRecorder()
+		s.routes().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		var got logHistogramResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	var got logHistogramResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
+	got := histogram("")
 	if got.Step != "1m0s" || len(got.Buckets) != 60 {
 		t.Fatalf("got %d steps of %s, want 60 of 1m0s", len(got.Buckets), got.Step)
 	}
@@ -76,5 +84,12 @@ func TestLogHistogramStandsOnRoundTimes(t *testing.T) {
 		if !b.TS.Equal(want.TS) || b.Error != want.Error || b.Warn != want.Warn || b.Info != want.Info {
 			t.Errorf("step %d: got %+v, want %+v", i, b, want)
 		}
+	}
+	// The dashboard asks for as many as its width can hold.
+	if finer := histogram("120"); finer.Step != "30s" || len(finer.Buckets) != 119 {
+		t.Errorf("got %d steps of %s, want 119 of 30s", len(finer.Buckets), finer.Step)
+	}
+	if odd := histogram("100000"); odd.Step != "1m0s" {
+		t.Errorf("got steps of %s for too many, want the usual 1m0s", odd.Step)
 	}
 }

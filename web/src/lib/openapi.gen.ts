@@ -11434,6 +11434,8 @@ export interface operations {
                 from?: string;
                 /** @description An RFC 3339 timestamp or a duration ago, like 5m. Exclusive; defaults to now. */
                 until?: string;
+                /** @description About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default. */
+                steps?: number;
             };
             header?: never;
             path: {

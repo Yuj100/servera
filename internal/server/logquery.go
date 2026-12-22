@@ -75,6 +75,7 @@ func mongoLevel(obj map[string]any) string {
 //   @level:error                a level (debug, info, warn, error)
 //   @deployment:3f2a            a deployment, by id or its start
 //   @replica:api-1              a replica (container), by name or its start
+//   @stream:stderr              where it was written: stdout or stderr
 //   @route:/api/*               a field of structured lines; * is a wildcard
 //   -@level:info  -healthcheck  not
 //   a b  /  a AND b             both

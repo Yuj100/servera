@@ -12,7 +12,7 @@ var observabilityRoutes = []route{
 	{Method: http.MethodGet, Path: "/projects/{projectID}/logs", Access: accessViewer,
 		Request: listLogsRequest{}, Response: logPage{}, Handler: (*Server).listLogs},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/logs/histogram", Access: accessViewer,
-		Request: logFilterParams{}, Response: logHistogramResponse{}, Handler: (*Server).logHistogram},
+		Request: logHistogramRequest{}, Response: logHistogramResponse{}, Handler: (*Server).logHistogram},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/logs/attributes", Access: accessViewer,
 		Request: projectEnvParams{}, Response: logAttributesResponse{}, Handler: (*Server).logAttributes},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/logs/{logID}/context", Access: accessViewer,

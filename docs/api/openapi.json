@@ -4782,6 +4782,18 @@
             }
           },
           {
+            "name": "steps",
+            "in": "query",
+            "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+            "schema": {
+              "default": 60,
+              "description": "About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default.",
+              "maximum": 240,
+              "minimum": 10,
+              "type": "integer"
+            }
+          },
+          {
             "name": "projectID",
             "in": "path",
             "required": true,

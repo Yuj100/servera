@@ -454,6 +454,11 @@ func (s *Server) listLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+type logHistogramRequest struct {
+	logFilterParams
+	Steps int `query:"steps" json:"-" minimum:"10" maximum:"240" default:"60" description:"About how many steps the range is cut into; each has a round length. A value outside 10-240 gives the default."`
+}
+
 type logHistogramBucket struct {
 	TS    time.Time `json:"ts"`
 	Error int       `json:"error"`
@@ -467,17 +472,21 @@ type logHistogramResponse struct {
 	Buckets []logHistogramBucket `json:"buckets" nullable:"false"`
 }
 
-// GET /projects/{id}/logs/histogram?environment=&q=&from=&until= — line counts by level over
-// about 60 steps of the range. The steps stand on round times (each minute, each quarter), the
-// first one whole, so a range that moves with now does not count its lines anew every time.
+// GET /projects/{id}/logs/histogram?environment=&q=&from=&until=&steps=60 — line counts by level
+// over about that many steps of the range. The steps stand on round times (each minute, each
+// quarter), the first one whole, so a range that moves with now does not count its lines anew
+// every time.
 func (s *Server) logHistogram(w http.ResponseWriter, r *http.Request) {
 	sc, err := s.logScope(r, routeAccess(r))
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	span := sc.until.Sub(sc.from)
-	step := span / 60
+	steps, _ := strconv.Atoi(r.URL.Query().Get("steps"))
+	if steps < 10 || steps > 240 {
+		steps = 60
+	}
+	step := sc.until.Sub(sc.from) / time.Duration(steps)
 	for _, d := range []time.Duration{5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second, time.Minute,
 		2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour,
 		3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour} {

@@ -781,7 +781,12 @@ func (d *deployer) process(parent context.Context, dep Deployment, slot *buildSl
 
 	if cfg.Deploy.CronSchedule != "" {
 		// Cron services have no long-running container: the image is ready for the scheduler.
-		_ = d.srv.store.ActivateDeployment(ctx, dep)
+		if err := d.srv.store.ActivateDeployment(ctx, dep); err != nil {
+			if !errors.Is(err, errOver) && !errors.Is(err, errSuperseded) {
+				d.fail(dep, err)
+			}
+			return // cancelled or overtaken: its schedule is not active
+		}
 		d.logf(dep.ID, "deploy", "Cron schedule %q is active", cfg.Deploy.CronSchedule)
 		return
 	}

@@ -5,6 +5,7 @@ import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { readImage } from '@/features/add/understand'
 import { errorMessage } from '@/lib/api'
 import { checkImage } from './checks'
+import { disconnected, fromRepo } from './config'
 import { DialogForm, TextField } from './DialogForm'
 import { useSave, useSettings } from './useSettings'
 
@@ -38,7 +39,7 @@ function UseRepository({ onDone }: { onDone: () => void }) {
   const pick = (repo: string, branch = '') => {
     if (save.isPending) return
     setPicked(repo)
-    save.mutate((c) => ({ ...c, source: { ...c.source, type: 'repo', repo, branch, image: '', autoDeploy: true } }), { onSuccess: onDone })
+    save.mutate((c) => fromRepo(c, repo, branch), { onSuccess: onDone })
   }
   return (
     <>
@@ -91,12 +92,7 @@ function DisconnectDialog({ name, open, onClose }: { name: string; open: boolean
       confirmLabel="Disconnect"
       danger
       loading={save.isPending}
-      onConfirm={() =>
-        save.mutate(
-          (c) => ({ ...c, source: { ...c.source, type: '', repo: '', branch: '', image: '', autoDeploy: false, waitForCI: undefined, rootDir: undefined, watchPaths: undefined } }),
-          { onSuccess: onClose },
-        )
-      }
+      onConfirm={() => save.mutate(disconnected, { onSuccess: onClose })}
     >
       {save.error && (
         <p role="alert" className="text-caption text-danger">

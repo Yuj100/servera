@@ -27,6 +27,9 @@ to read the files while the app may be writing them.
    databases), the service's containers on that server are stopped, the volume is emptied and the
    backup extracted, owners and modes kept, then the containers start again. The archive's checksum
    is verified first, from the local file or the off-site copy.
+   *Amended:* the backup is unpacked beside the files, inside the volume, and takes their place when
+   it is whole: emptied first, a volume was left empty or half filled by a restore that was cut off.
+   It costs the room of both for that time, which is checked before the app stops.
 4. **On by default for new volumes, daily, kept 7 days.** Existing volumes stay off until turned on,
    so an upgrade does not suddenly fill a disk with copies of large volumes; their sheet says that
    they are not backed up, with the button to start. Databases keep their own backups (dumps and base

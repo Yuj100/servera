@@ -69,12 +69,21 @@ func TestRestoresRunToTheirEnd(t *testing.T) {
 func TestRestoredName(t *testing.T) {
 	at := time.Date(2026, 12, 22, 5, 20, 11, 0, time.UTC)
 	for given, want := range map[string]string{
-		"":                          "orders (restored 2026-12-22 05:20:11)",
-		"  orders (22 Dec, 08:20) ": "orders (22 Dec, 08:20)",
-		strings.Repeat("ş", 70):     strings.Repeat("ş", 64),
+		"":                      "22 Dec 05:20 UTC orders",
+		"  08:20 orders ":       "08:20 orders",
+		strings.Repeat("ş", 70): strings.Repeat("ş", 64),
 	} {
 		if got := restoredName(given, Service{Name: "orders"}, at); got != want {
 			t.Errorf("%q became %q, want %q", given, got, want)
+		}
+	}
+}
+
+func TestRestoredNameOfARestoredOne(t *testing.T) {
+	at := time.Date(2026, 12, 22, 5, 20, 11, 0, time.UTC)
+	for _, name := range []string{"orders", "21 Dec 05:20 UTC orders", "11:56 orders", "3 Dec 11:56 orders"} {
+		if got := restoredName("", Service{Name: name}, at); got != "22 Dec 05:20 UTC orders" {
+			t.Errorf("of %q: %q", name, got)
 		}
 	}
 }

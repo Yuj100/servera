@@ -164,7 +164,7 @@ function DeleteDialog({ subject, backup, list, recovery, onClose }: { subject: S
 /** Where it goes from; the storage of a copy may not be set any more. */
 function whence(b: Backup, recovery: RecoveryInfo | undefined): string {
   if (b.offsiteStatus !== 'uploaded') return 'It cannot be put back.'
-  if (recovery && !recovery.offsite) return 'It goes from this server and cannot be put back. Its copy stays in the storage you removed.'
+  if (recovery && !recovery.offsite) return 'It goes from this server and cannot be put back. Its copy stays in the storage that was removed.'
   return 'It goes from this server and from the storage elsewhere, and cannot be put back.'
 }
 

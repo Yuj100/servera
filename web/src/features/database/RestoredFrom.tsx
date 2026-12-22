@@ -7,7 +7,7 @@ import { pendingChanges } from '@/lib/pending'
 import { useCanvas, useDeployChanges, useEnvironmentChanges } from '@/lib/queries'
 import { serves } from '@/lib/status'
 import { useCanDeploy } from '@/lib/workspace'
-import { inSentence } from '../backups/words'
+import { sinceThen } from '../backups/words'
 import type { ServiceContext } from '../service/ServicePage'
 import { usersOf } from './restored'
 
@@ -20,7 +20,7 @@ export function RestoredFrom({ ctx }: { ctx: ServiceContext }) {
   if (restoringTo) {
     return (
       <Group>
-        <Row lead={<Dot tone="warning" />} title="Its data is still being restored" value={`to ${inSentence(restoringTo)}`} />
+        <Row lead={<Dot tone="warning" />} title="Its data is still being restored" value={`to ${sinceThen(restoringTo)}`} />
       </Group>
     )
   }

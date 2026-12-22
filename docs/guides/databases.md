@@ -229,7 +229,7 @@ installed on your computer. What is open is in the page's address, so it can be 
 **Postgres, MySQL and MariaDB.** The tables and views are on the left, by schema when there are
 several, with a field to find one when there are many. The rows of the open one are on the right and
 are read as you scroll: each column's type beside its name, NULL told apart from an empty text,
-numbers at the end of their column. How many rows there are is counted when that takes under three
+numbers at the end of their column. The table you had open last opens again. How many rows there are is counted when that takes under three
 seconds, and otherwise estimated ("about").
 
 - **A column's name** opens its menu: its whole type, **Sort Ascending** or **Descending**, and a
@@ -249,7 +249,8 @@ seconds, and otherwise estimated ("about").
 Changes wait in the browser, in blue, over as many tables as you like, until **Apply** (⌘S) saves
 them, each table's in one transaction. ⌘Z takes back the last one, **Discard** all of them. Every
 change must still find its row by primary key, or nothing of that table is saved and it says which
-change no longer matches. To a table without a primary key rows can only be added.
+change no longer matches. Nor is anything saved over what somebody else wrote since you read it: both
+values are shown, and **Use Mine** or **Keep Theirs** decides. To a table without a primary key rows can only be added.
 
 In MySQL and MariaDB the tables of every database are there but the server's own (`mysql`, `sys`, the
 schemas), the app's database first. Binary values (`BLOB`, `VARBINARY`) read as hex (`0x00FF`), `BIT`

@@ -43,4 +43,4 @@ export function Meanwhile({ met, onTheirs, onMine, className }: { met: Met[]; on
   )
 }
 
-const Value = ({ of, mine = false }: { of: string | null; mine?: boolean }) => <span className={cn('min-w-0 max-w-52 truncate', of === null || of === '' ? 'text-fg-subtle' : mine && 'text-change-fg')}>{of === null ? 'NULL' : of === '' ? 'empty' : of}</span>
+const Value = ({ of, mine = false }: { of: string | null; mine?: boolean }) => <span className={cn('min-w-0 max-w-52 truncate', of === null || of === '' ? 'text-fg-subtle' : mine && 'text-change')}>{of === null ? 'NULL' : of === '' ? 'empty' : of}</span>

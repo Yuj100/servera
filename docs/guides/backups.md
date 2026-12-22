@@ -16,7 +16,7 @@ with it, and the recovery kit that opens them.
 
 A database's **Backups** says first what matters: from when its data can be brought back.
 
-- *Any second since 12 December, 14:03*, with point-in-time recovery; otherwise when the newest good
+- *Can go back to any second since 12 December, 14:03*, with point-in-time recovery; otherwise when the newest good
   backup was made. Under it: when the last test restore passed. It never says more than was measured:
   a database that is stopped, or whose schedule fell behind, is not shown in green.
 - What is wrong stands there instead, in red, with its reason, what still holds and the button that
@@ -27,7 +27,8 @@ choose it in the list of what happened around the database (deployments of the a
 backups, earlier restores and imports). It opens just before the last deployment, or, from the ⋯ of a
 backup, at that backup. Then it asks where to:
 
-- **Into a new database** beside this one, which is not changed. See
+- **Into a new database** beside this one, which is not changed. Its name begins with the moment
+  (*11:56 postgres*). See
   [the apps that use it](#the-apps-that-use-a-restored-database).
 - **Over** this one, after backing up what it holds now. Only from a backup, not to a moment between
   two.
@@ -36,7 +37,8 @@ Without point-in-time recovery it asks which backup, and puts that one back in p
 
 The backups follow, newest first. Behind ⋯ on a row: **Restore…**, **Download** (the file of the
 engine's own tool, from the server or decrypted from its copy elsewhere; the time in its name is UTC) and
-**Delete…** (here and elsewhere). All three need a project admin.
+**Delete…** (here and elsewhere). All three need a project admin, and a backup is not deleted with an
+API token: that is done in the dashboard or an app.
 
 Then how it is backed up, a line each, saved as you change it: **Back up**, **Keep for**,
 **Point-in-time recovery**, **Test a restore**, and **Copies elsewhere**, which leads to the
@@ -111,7 +113,9 @@ Servera's own newest backup, and everything new as it comes. What fails is tried
 is shown in red here and on the database until it has arrived.
 
 **Changing the storage**: the same goes to the new one. What is at the old one stays there, but Servera no
-longer counts on it; set the old one up again and its copies are found again.
+longer counts on it; set the old one up again and its copies are found again. A backup deleted meanwhile,
+by you or by **Keep for**, leaves its copy at the old one; it is deleted there once that storage is set up
+again.
 
 Everything is **encrypted on the server with [age](https://age-encryption.org) before it leaves**.
 The storage only sees ciphertext.
@@ -231,8 +235,10 @@ The apps go on using the original. Look at the restored data first: copy the row
 the apps use the new database. Its Overview says who uses the original ("api and worker use postgres"),
 with **Use This One**. That changes their variables, and the shared ones, wherever they name the original
 (`${{postgres.DATABASE_URL}}`, `postgres.servera.internal`), sealed ones too. As any change of a variable
-it waits: each app uses the new database from its next deployment, and until then its change can be
-discarded; a shared variable is changed back by hand. The original stays until you delete it. Over the
+it waits: each app uses the new database from its next deployment, which the row then says and starts with
+**Deploy**, and until then its change can be discarded; a shared variable is changed back by hand. While
+the data is still being restored the Overview says that instead, and nothing can be pointed at it. A
+restore that a restart of Servera cuts off deletes the database it had begun. The original stays until you delete it. Over the
 API it is `POST /services/{serviceID}/use-instead`.
 
 ## Test restores

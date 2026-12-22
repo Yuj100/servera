@@ -1048,13 +1048,16 @@ func (s *Server) createBaseBackup(w http.ResponseWriter, r *http.Request) {
 type pitrRequest struct {
 	serviceEnvParams
 	TargetTime time.Time `json:"targetTime"`
-	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the source's, with the target time in UTC."`
+	Name       string    `json:"name,omitempty" description:"Name of the new database. By default the target time in UTC, then the source's name."`
 }
 
-// restoredName is what the new database of a restore is called.
+// restoredAt is what the name of a restored database begins with, here and in the dashboard.
+var restoredAt = regexp.MustCompile(`^(\d{1,2} [A-Z][a-z]{2} )?\d{2}:\d{2} (UTC )?`)
+
+// restoredName is what the new database of a restore is called: first what tells it from the one it is of.
 func restoredName(name string, src Service, target time.Time) string {
 	if name = strings.TrimSpace(name); name == "" {
-		name = fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
+		name = target.UTC().Format("2 Jan 15:04 UTC ") + restoredAt.ReplaceAllString(src.Name, "")
 	}
 	if r := []rune(name); len(r) > serviceNameMax {
 		name = string(r[:serviceNameMax])

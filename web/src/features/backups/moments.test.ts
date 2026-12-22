@@ -136,6 +136,7 @@ describe('the name of a restored database', () => {
     expect(restoredName('PostgreSQL', iso(t(21, 23, 5)), now)).toBe('21 Dec 23:05 PostgreSQL')
     // Restored again, it is still of the same one.
     expect(restoredName('21 Dec 23:05 PostgreSQL', iso(t(22, 9)), now)).toBe('09:00 PostgreSQL')
+    expect(restoredName('20 Dec 05:20 UTC PostgreSQL', iso(t(22, 12)), now)).toBe('12:00 PostgreSQL')
     expect(restoredName('11:56 PostgreSQL', iso(t(22, 12)), now)).toBe('12:00 PostgreSQL')
   })
 })

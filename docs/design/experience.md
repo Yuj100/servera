@@ -205,8 +205,9 @@ whom. A deploy is the one thing that comes alive on it.
 - **Connections** come from the services' variables: a reference (`${{Postgres.DATABASE_URL}}`,
   directly or through a shared variable) or a private hostname. A dashed, right-angled line leaves and
   enters on the sides that face each other and ends in an arrowhead on the service used. It never runs
-  behind a third card, which would seem to be the one it comes from: it goes around. Pointing at a
-  service lights its lines and sets them flowing.
+  behind a third card, which would seem to be the one it comes from: it goes around, beside the lines
+  that lead to another service and on the ones that lead to the same. Pointing at a service lights its
+  lines and sets them flowing.
 - **A database restored as a new one** stands beside the one it came from.
 - **What waits for a deploy** is one pill at the foot of the window: "2 changes", **Review**,
   **Deploy**. It stands at the same place in a service, for that service alone. After a failed deploy,

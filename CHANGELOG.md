@@ -32,6 +32,8 @@ How to write an entry:
 ### Changed
 
 - A service that runs well says "Online" everywhere, as servers and projects do.
+- Only a project admin can lower what a service's backups keep. A member could until now, and so could
+  an agent with a member's token.
 
 ### Fixed
 

@@ -29,6 +29,10 @@ hours, every hour, off, or a custom cron expression in UTC. More often means les
 something goes wrong; the Backups tab says how much, in words ("If this server is lost, you can
 lose up to an hour of writes").
 
+Only a project admin can change a schedule that is on, keep fewer days, or turn point-in-time
+recovery or the restore tests off. A member, or an agent with a member's token, can only add to what
+is kept.
+
 - **Postgres** takes a logical dump on every scheduled run, and a base backup (the starting point of
   point-in-time recovery) once a day whatever the schedule: point-in-time recovery covers the time
   in between, so an hourly base backup would copy the whole cluster for nothing.

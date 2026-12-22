@@ -302,6 +302,24 @@ type BackupConfig struct {
 // PITROn reports whether point-in-time recovery is on (ADR 0047): it is unless turned off.
 func (b BackupConfig) PITROn() bool { return b.PITR == nil || *b.PITR }
 
+// Weakens reports whether going from c to next leaves less to recover from: scheduled backups off or
+// on another schedule, kept for a shorter time, a shorter or no point-in-time window, or restores no
+// longer tested as often. Turning things on, or keeping more, does not weaken anything.
+func (c ServiceConfig) Weakens(next ServiceConfig) bool {
+	a, b := c.Defaults().Backup, next.Defaults().Backup
+	tested := func(days int) int { // -1 is never
+		if days < 0 {
+			return 1 << 30
+		}
+		return days
+	}
+	return a.Schedule != "" && b.Schedule != a.Schedule ||
+		b.RetentionDays < a.RetentionDays ||
+		a.PITROn() && !b.PITROn() ||
+		b.PITRDays < a.PITRDays ||
+		tested(b.DrillIntervalDays) > tested(a.DrillIntervalDays)
+}
+
 // Defaults returns the config with defaults filled in. It never mutates c.
 //
 // An empty builder is left empty on purpose: it means "automatic", and the agent picks the

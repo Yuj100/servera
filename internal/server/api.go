@@ -1352,6 +1352,8 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, inst.Config)
 }
 
+var errWeakensBackups = errors.New("only a project admin can lower what is kept: the backup schedule, how long backups are kept, point-in-time recovery or how often restores are tested")
+
 type putConfigRequest struct {
 	serviceEnvParams
 	model.ServiceConfig
@@ -1393,8 +1395,20 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// The pooler is read as saved (ADR 0062): a change to it is pushed now, not deployed.
 	cur, _ := s.store.GetInstance(r.Context(), sv.ID, env.ID)
+	// What can be recovered later is an admin's to lower, whoever holds the member's token: thinner
+	// backups are deleted within the hour, off-site copies too, and nothing brings them back.
+	if cur.Config.Weakens(cfg) {
+		if err := s.authorizeProject(r, sv.ProjectID, "admin"); err != nil {
+			if errors.Is(err, errForbidden) {
+				writeError(w, http.StatusForbidden, errWeakensBackups.Error())
+				return
+			}
+			s.fail(w, err)
+			return
+		}
+	}
+	// The pooler is read as saved (ADR 0062): a change to it is pushed now, not deployed.
 	pooling := cfg.Database.PoolOn() != cur.Config.Database.PoolOn() || cfg.Database.PoolSize() != cur.Config.Database.PoolSize()
 	if cfg.Database.PoolOn() && (engineOf(sv.Template) != "postgres" || sv.StandbyOf != nil) {
 		writeError(w, http.StatusUnprocessableEntity, "connection pooling is for Postgres databases")

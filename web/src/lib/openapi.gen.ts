@@ -2171,7 +2171,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getConfig"];
-        /** @description Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin. */
+        /** @description Changing a database's image, a command it runs (start, health check, pre-deploy, cron), or its user or working directory needs the project's admin, and so does keeping less of its backups. */
         put: operations["putConfig"];
         post?: never;
         delete?: never;

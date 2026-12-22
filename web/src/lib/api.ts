@@ -757,7 +757,7 @@ export const api = {
     request<void>('POST', `/services/${id}/database/key`, { query: env(environmentId), body: w }),
 
   // The move from Railway kept with an imported project (ADR 0025).
-  migration: (projectId: UUID) => request<Migration>('GET', `/projects/${projectId}/migration`),
+  migration: (projectId: UUID) => request<Migration | null>('GET', `/projects/${projectId}/migration`),
   cutoverPlan: (projectId: UUID, environmentId: UUID) =>
     request<CutoverPlan>('GET', `/projects/${projectId}/migration/cutover`, { query: env(environmentId) }),
   startCutover: (projectId: UUID, environmentId: UUID, input: Schemas['CutoverRequest']) =>

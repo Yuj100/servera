@@ -74,7 +74,7 @@
     },
     "/account/devices/{deviceID}": {
       "delete": {
-        "description": "Unpairs a phone: its token stops working at once.",
+        "description": "Signs a phone out: its token stops working at once.",
         "operationId": "revokeDevice",
         "parameters": [
           {
@@ -5041,7 +5041,7 @@
     },
     "/projects/{projectID}/migration": {
       "get": {
-        "description": "",
+        "description": "The project's move from Railway, or null when it did not come from there.",
         "operationId": "getMigration",
         "parameters": [
           {
@@ -5070,7 +5070,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Migration"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Migration"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }

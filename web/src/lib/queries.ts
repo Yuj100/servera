@@ -213,13 +213,15 @@ export const canvasQuery = (projectId: UUID, envId: UUID) =>
 export const useCanvas = (projectId: UUID, envId: UUID | undefined) =>
   useQuery({ ...canvasQuery(projectId, envId ?? ''), enabled: !!envId, refetchInterval: 3000 })
 
-/** The project's move from Railway, if it has one; polled while a copy or the cutover runs. */
+/** The project's move from Railway, or null: polled while it goes on, often while something runs. What starts one puts it here (useMove.ts). */
 export const useMigration = (projectId: UUID) =>
   useQuery({
     queryKey: keys.migration(projectId),
+    // A server from before null was an answer says 404.
     queryFn: () => api.migration(projectId).catch((e: unknown) => (isApiError(e) && e.status === 404 ? null : Promise.reject(e))),
     refetchInterval: (q) => {
       const m = q.state.data
+      if (m === null || m?.finishedAt) return false
       const busy = m?.environments.some(
         (e) => e.copies.some((c) => c.state === 'running') || e.cutover?.state === 'running' || e.cutover?.state === 'moving-back',
       )

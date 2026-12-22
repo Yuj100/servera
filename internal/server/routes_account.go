@@ -111,7 +111,7 @@ var accountRoutes = []route{
 		Description: "Requires a dashboard session or an unrestricted token.",
 		Response:    []Device{}, Handler: (*Server).listDevices},
 	{Method: http.MethodDelete, Path: "/account/devices/{deviceID}", Access: accessSignedIn,
-		Description: "Unpairs a phone: its token stops working at once.",
+		Description: "Signs a phone out: its token stops working at once.",
 		Request:     deviceParams{}, Status: http.StatusNoContent, Handler: (*Server).revokeDevice},
 
 	// What a paired phone receives (ADR 0077): set from the phone, with its device token.

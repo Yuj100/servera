@@ -48,7 +48,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Unpairs a phone: its token stops working at once. */
+        /** @description Signs a phone out: its token stops working at once. */
         delete: operations["revokeDevice"];
         options?: never;
         head?: never;
@@ -1697,6 +1697,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description The project's move from Railway, or null when it did not come from there. */
         get: operations["getMigration"];
         put?: never;
         post?: never;
@@ -11891,7 +11892,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Migration"];
+                    "application/json": components["schemas"]["Migration"] | null;
                 };
             };
             default: {

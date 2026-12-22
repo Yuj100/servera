@@ -607,7 +607,7 @@ func (s *Server) githubIdentity(ctx context.Context, token string) (ssoIdentity,
 		Verified bool   `json:"verified"`
 	}
 	if err := s.github.do(ctx, http.MethodGet, "/user/emails", "Bearer "+token, nil, &emails); err != nil {
-		return ssoIdentity{}, fmt.Errorf("the app may not read e-mail addresses: %w", err)
+		return ssoIdentity{}, fmt.Errorf("the app may not read email addresses: %w", err)
 	}
 	id := ssoIdentity{subject: strconv.FormatInt(u.ID, 10), name: u.Name}
 	if id.name == "" {
@@ -632,7 +632,7 @@ func (s *Server) ssoAccount(ctx context.Context, p SignInProvider, id ssoIdentit
 		}
 	}
 	if id.email == "" || !id.verified {
-		return nil, p.Name + " did not confirm your e-mail address, which Servera needs to know who you are."
+		return nil, p.Name + " did not confirm your email address, which Servera needs to know who you are."
 	}
 	domain := strings.ToLower(id.email[strings.LastIndexByte(id.email, '@')+1:])
 	if len(p.AllowedDomains) > 0 && !slices.Contains(p.AllowedDomains, domain) {
@@ -818,7 +818,7 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 		s.fail(w, validationError{errors.New("joinRole is viewer, member or admin")})
 		return
 	case p.JoinWorkspaceID != nil && len(p.AllowedDomains) == 0:
-		s.fail(w, validationError{errors.New("joining a workspace without an invitation needs the e-mail domains that may")})
+		s.fail(w, validationError{errors.New("joining a workspace without an invitation needs the email domains that may")})
 		return
 	}
 	if p.Kind == "oidc" {
@@ -835,7 +835,7 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		if _, err := oidc.NewProvider(ctx, p.Issuer); err != nil {
-			s.fail(w, validationError{fmt.Errorf("%s does not answer as an OpenID provider: %v", p.Issuer, err)})
+			s.fail(w, validationError{issuerProblem(p.Issuer, err)})
 			return
 		}
 	} else if p.Kind == "saml" {
@@ -865,6 +865,28 @@ func (s *Server) saveSignInProvider(w http.ResponseWriter, r *http.Request, p Si
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, saved)
+}
+
+// issuerProblem says why an address is no OpenID provider's. What it answered can be a whole web page,
+// so only its first words are kept.
+func issuerProblem(issuer string, err error) error {
+	why := err.Error()
+	var other *oidc.IssuerMismatchError
+	var unreachable *url.Error
+	switch {
+	case errors.As(err, &other):
+		return fmt.Errorf("this provider's issuer is %s", truncate(other.Discovered, 200))
+	case errors.As(err, &unreachable) && unreachable.Timeout():
+		return fmt.Errorf("%s did not answer in time", issuer)
+	case errors.As(err, &unreachable):
+		why = unreachable.Err.Error() // "dial tcp [::1]:443: connect: connection refused"
+		why = why[strings.LastIndex(why, ": ")+1:]
+	case strings.HasPrefix(why, "oidc: failed to decode"):
+		why = "it sent something else than its configuration"
+	default:
+		why, _, _ = strings.Cut(why, ": ") // "404 Not Found: <html>…"
+	}
+	return fmt.Errorf("%s does not answer as an OpenID provider: %s", issuer, strings.TrimSpace(why))
 }
 
 func (s *Server) deleteSignInProvider(w http.ResponseWriter, r *http.Request) {

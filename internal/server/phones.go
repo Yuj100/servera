@@ -82,22 +82,23 @@ type phoneSubscription struct {
 	PublicKey []byte
 	Events    []string
 	Projects  []uuid.UUID // nil: every project the person can see
+	Answers   bool        // the app can answer a question that waits for a yes (ADR 0108)
 }
 
 func (s *Store) savePhoneSubscription(ctx context.Context, p phoneSubscription) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO device_notifications (device_id,user_id,relay_url,grant_enc,public_key,events,project_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT (device_id) DO UPDATE SET relay_url=$3, grant_enc=$4, public_key=$5, events=$6, project_ids=$7, updated_at=now()`,
-		p.DeviceID, p.UserID, p.RelayURL, s.box.Seal([]byte(p.grant), p.DeviceID[:]), p.PublicKey, p.Events, p.Projects)
+	_, err := s.db.Exec(ctx, `INSERT INTO device_notifications (device_id,user_id,relay_url,grant_enc,public_key,events,project_ids,answers)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (device_id) DO UPDATE SET relay_url=$3, grant_enc=$4, public_key=$5, events=$6, project_ids=$7, answers=$8, updated_at=now()`,
+		p.DeviceID, p.UserID, p.RelayURL, s.box.Seal([]byte(p.grant), p.DeviceID[:]), p.PublicKey, p.Events, p.Projects, p.Answers)
 	return err
 }
 
-const phoneCols = `device_id,user_id,relay_url,grant_enc,public_key,events,project_ids`
+const phoneCols = `device_id,user_id,relay_url,grant_enc,public_key,events,project_ids,answers`
 
 func (s *Store) scanPhone(r pgx.Row) (phoneSubscription, error) {
 	var p phoneSubscription
 	var enc []byte
-	if err := r.Scan(&p.DeviceID, &p.UserID, &p.RelayURL, &enc, &p.PublicKey, &p.Events, &p.Projects); err != nil {
+	if err := r.Scan(&p.DeviceID, &p.UserID, &p.RelayURL, &enc, &p.PublicKey, &p.Events, &p.Projects, &p.Answers); err != nil {
 		return p, mapErr(err)
 	}
 	g, err := s.box.Open(enc, p.DeviceID[:])
@@ -294,7 +295,7 @@ func (s *Server) sendPhone(ctx context.Context, p phoneSubscription, ev *Event) 
 }
 
 // pushPhone seals a notification for a phone and hands it to the phone's relay, trying again when the
-// relay does not answer. A test is tried once.
+// relay does not answer. A test, and a question that waits for a yes, are tried once.
 func (s *Server) pushPhone(ctx context.Context, p phoneSubscription, payload phonePayload, thread string, urgent bool) error {
 	plain, _ := json.Marshal(payload)
 	sealed, err := sealForPhone(p.PublicKey, plain)
@@ -310,7 +311,7 @@ func (s *Server) pushPhone(ctx context.Context, p phoneSubscription, payload pho
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			if payload.Type == EventTest {
+			if payload.Type == EventTest || payload.Type == approvalPush { // the sweep asks again
 				break
 			}
 			time.Sleep(webhookRetryDelays[attempt-1])
@@ -403,6 +404,7 @@ type phoneNotificationsRequest struct {
 	PublicKey string       `json:"publicKey" description:"The phone's X25519 public key for this installation, base64."`
 	Events    []string     `json:"events,omitempty" description:"Omitted: what the phone had, or the defaults."`
 	Projects  *[]uuid.UUID `json:"projects,omitempty" description:"Null or omitted: every project the person can see."`
+	Answers   bool         `json:"answers,omitempty" description:"The app can answer a question that waits for a yes (ADR 0108). Without it, such a notification says to answer in the dashboard."`
 }
 
 // currentDevice returns the paired phone a request comes from; other callers are refused.
@@ -473,7 +475,7 @@ func (s *Server) putPhoneNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sub := phoneSubscription{DeviceID: id, UserID: principal(r.Context()).UserID, RelayURL: relay, grant: in.Grant, PublicKey: key,
-		Events: defaultPhoneEvents()}
+		Events: defaultPhoneEvents(), Answers: in.Answers}
 	prev, err := s.store.phoneSubscription(r.Context(), id)
 	if err == nil {
 		sub.Events, sub.Projects = prev.Events, prev.Projects

@@ -45,7 +45,7 @@ var projectRoutes = []route{
 		Request: projectEnvParams{}, Response: canvas{}, Handler: (*Server).canvas},
 	{Method: http.MethodGet, Path: "/projects/{projectID}/shared-variables", Access: accessMember,
 		Request: projectEnvParams{}, Response: sharedVariables{}, Handler: (*Server).getSharedVariables},
-	{Method: http.MethodPatch, Path: "/projects/{projectID}/shared-variables", Access: accessMember, Ask: askSharedVariables,
+	{Method: http.MethodPatch, Path: "/projects/{projectID}/shared-variables", Access: accessMember, NoAsk: changesBack,
 		Request: patchSharedVariablesRequest{}, Status: http.StatusNoContent, Handler: (*Server).patchSharedVariables},
 }
 

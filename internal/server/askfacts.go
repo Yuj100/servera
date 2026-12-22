@@ -2,11 +2,11 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +19,9 @@ import (
 // what is known, or that it could not be known; it never guesses, and holds nothing the caller wrote
 // except the names of things. A name that was changed lately says what it was before: renaming the
 // database to "test" is the one way a caller could dress up a question.
+
+// measureFor is what one measurement on a server may take. What Servera knows itself does not wait for it.
+const measureFor = 5 * time.Second
 
 // inDatabase is what a database holds at this moment.
 type inDatabase struct {
@@ -60,10 +63,12 @@ func (s *Server) databaseHolds(ctx context.Context, sv Service, env Environment)
 	if err != nil || dep.NodeID == nil || dep.Status != StatusActive || s.hub == nil {
 		return inDatabase{}
 	}
+	ctx, cancel := context.WithTimeout(ctx, measureFor)
+	defer cancel()
 	t := &dbTarget{sv: sv, env: env, dep: dep, engine: engineOf(sv.Template)}
 	switch t.engine {
 	case "postgres":
-		out, _, err := s.pgRun(ctx, t, pgHolds, 4*time.Second)
+		out, _, err := s.pgRun(ctx, t, pgHolds, measureFor)
 		if err != nil {
 			return inDatabase{}
 		}
@@ -141,6 +146,8 @@ func (s *Server) holds(ctx context.Context, sv Service, env Environment) string 
 			return ""
 		}
 		if err == nil && s.garage != nil && s.storageEnabled() {
+			ctx, cancel := context.WithTimeout(ctx, measureFor)
+			defer cancel()
 			if info, err := s.garage.bucketInfo(ctx, b.GarageBucketID); err == nil {
 				if info.Objects == 0 {
 					return "It is empty"
@@ -161,7 +168,12 @@ func (s *Server) holds(ctx context.Context, sv Service, env Environment) string 
 	for _, v := range vols {
 		bytes += v.UsedBytes
 	}
-	if sv.Kind == "database" {
+	switch {
+	case bytes == 0 && sv.Kind == "database": // not measured yet: a database is never nothing on disk
+		return "What is in it could not be read"
+	case bytes == 0:
+		return "A volume at " + vols[0].MountPath + ", not measured yet"
+	case sv.Kind == "database":
 		return words.Bytes(float64(bytes)) + " on disk; what is in it could not be read"
 	}
 	return words.Bytes(float64(bytes)) + " at " + vols[0].MountPath
@@ -172,13 +184,14 @@ func (s *Server) usedBy(ctx context.Context, sv Service, env Environment) string
 	if sv.Kind != "database" && sv.Kind != "bucket" {
 		return ""
 	}
+	const unknown = "Which services use it could not be read"
 	services, err := s.store.ListServices(ctx, sv.ProjectID)
 	if err != nil {
-		return ""
+		return unknown
 	}
 	vars, err := s.store.ListVariables(ctx, env.ID, nil, true)
 	if err != nil {
-		return ""
+		return unknown
 	}
 	names := map[uuid.UUID]string{}
 	for _, o := range services {
@@ -233,21 +246,21 @@ func (s *Server) lastBackup(ctx context.Context, sv Service, env Environment) st
 	return "It has no backup"
 }
 
-// otherBackups says what is left when one backup is deleted.
-func (s *Server) otherBackups(ctx context.Context, b Backup) string {
+// otherBackups are those that are left when one backup is deleted, the newest first.
+func (s *Server) otherBackups(ctx context.Context, b Backup) ([]Backup, error) {
 	backups, err := s.store.ListBackups(ctx, b.ServiceID, b.EnvironmentID)
-	if err != nil {
-		return "The other backups could not be read"
-	}
-	backups = slices.DeleteFunc(backups, func(o Backup) bool { return o.ID == b.ID || o.Status != "succeeded" })
-	if len(backups) == 0 {
+	return slices.DeleteFunc(backups, func(o Backup) bool { return o.ID == b.ID || o.Status != "succeeded" }), err
+}
+
+func otherBackupsLine(others []Backup) string {
+	if len(others) == 0 {
 		return "It is the only one"
 	}
-	newest := words.Ago(backups[0].CreatedAt, time.Now())
-	if len(backups) == 1 {
+	newest := words.Ago(others[0].CreatedAt, time.Now())
+	if len(others) == 1 {
 		return "Another is kept, from " + newest
 	}
-	return words.Count(len(backups)) + " others are kept, the newest from " + newest
+	return words.Count(len(others)) + " others are kept, the newest from " + newest
 }
 
 // kept says what becomes of something deleted.
@@ -269,6 +282,9 @@ func (s *Server) calledBefore(ctx context.Context, id uuid.UUID, now string) str
 	err := s.store.db.QueryRow(ctx, `SELECT data->>'was', created_at FROM audit_log
 		WHERE target_id=$1 AND action IN ('service.update','environment.rename','project.update') AND data->>'was' <> '' AND created_at > now() - interval '1 day'
 		ORDER BY created_at LIMIT 1`, id).Scan(&was, &at)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "Whether " + now + " had another name could not be read"
+	}
 	if err != nil || was == now {
 		return ""
 	}
@@ -288,30 +304,71 @@ func (s *Server) aboutDatabase(ctx context.Context, sv Service, env Environment)
 	return []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name), s.holdsNow(ctx, sv, env), s.usedBy(ctx, sv, env), s.lastBackup(ctx, sv, env)}
 }
 
-// dataIn has a line for each service that holds data in an environment, after its label: "postgres: 2.1 GB,
-// 41 tables; last tested backup: 5 hr ago".
-func (s *Server) dataIn(ctx context.Context, services []Service, env Environment, label func(Service) string) []string {
-	var out []string
-	for _, sv := range services {
-		if sv.StandbyOf != nil {
-			continue
-		}
-		line := s.holds(ctx, sv, env)
-		if line == "" {
-			continue
-		}
-		if sv.Kind == "database" {
-			line += "; " + lower(s.lastBackup(ctx, sv, env))
-		}
-		if l := label(sv); l != "" {
-			line = l + ": " + lower(line)
-		}
-		out = append(out, line)
+// dataAt is a service in an environment, under the name a question gives it.
+type dataAt struct {
+	sv    Service
+	env   Environment
+	label string
+}
+
+// inEnv are services in one environment, under their own names.
+func inEnv(services []Service, env Environment) []dataAt {
+	out := make([]dataAt, len(services))
+	for i, sv := range services {
+		out[i] = dataAt{sv, env, sv.Name}
 	}
 	return out
 }
 
-func byName(sv Service) string { return sv.Name }
+// keepsData reports whether a service has a place for data in an environment. Servera knows this
+// itself, whether or not the server that holds the data answers.
+func (s *Server) keepsData(ctx context.Context, d dataAt) (bool, error) {
+	if d.sv.StandbyOf != nil { // a copy of its database
+		return false, nil
+	}
+	if d.sv.Kind == "bucket" {
+		_, err := s.store.GetBucketInstance(ctx, d.sv.ID, d.env.ID)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	vols, err := s.store.ServiceVolumes(ctx, d.sv.ID, d.env.ID)
+	return len(vols) > 0, err
+}
+
+// dataIn has a line for each service that holds data, after its label: "postgres: 2.1 GB, 41 tables; last
+// tested backup: 5 hr ago". The first few are measured, all at once; the others are counted.
+func (s *Server) dataIn(ctx context.Context, all []dataAt) []string {
+	const most = 5
+	var full []dataAt
+	for _, d := range all {
+		if keeps, err := s.keepsData(ctx, d); err != nil {
+			return []string{"What it holds could not be read"}
+		} else if keeps {
+			full = append(full, d)
+		}
+	}
+	out := make([]string, min(len(full), most))
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Go(func() {
+			d := full[i]
+			out[i] = s.holds(ctx, d.sv, d.env)
+			if d.sv.Kind == "database" {
+				out[i] += "; " + lower(s.lastBackup(ctx, d.sv, d.env))
+			}
+			if d.label != "" {
+				out[i] = d.label + ": " + lower(out[i])
+			}
+		})
+	}
+	wg.Wait()
+	if len(full) > most {
+		out = append(out, fmt.Sprintf("and %d more with data", len(full)-most))
+	}
+	return out
+}
 
 // lower starts a line in small letters, to follow a label.
 func lower(s string) string {
@@ -364,26 +421,15 @@ func (s *Store) heldBack(ctx context.Context, where string, args ...any) ([]held
 	})
 }
 
-// lostProtection reports whether a service had an address that only its team could open and lost it in
-// the last day: a public one after that is the same as opening it.
-func (s *Store) lostProtection(ctx context.Context, service, env uuid.UUID) (string, error) {
-	rows, err := s.db.Query(ctx, `SELECT data FROM audit_log WHERE action='domain.delete' AND created_at > now() - interval '1 day' AND data->>'service'=$1 AND data->>'environment'=$2 ORDER BY created_at DESC`,
-		service.String(), env.String())
-	if err != nil {
-		return "", err
+// lostProtection names an address of a service that only its team could open and that a token deleted in
+// the last day, and when: a public one after that is the same as opening it.
+func (s *Store) lostProtection(ctx context.Context, service, env uuid.UUID) (host string, at time.Time, err error) {
+	err = s.db.QueryRow(ctx, `SELECT data->>'hostname', created_at FROM audit_log
+		WHERE action='domain.delete' AND created_at > now() - interval '1 day' AND token_id IS NOT NULL
+			AND data->>'service'=$1 AND data->>'environment'=$2 AND data->'protected'='true'
+		ORDER BY created_at DESC LIMIT 1`, service.String(), env.String()).Scan(&host, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
 	}
-	all, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
-	if err != nil {
-		return "", err
-	}
-	for _, raw := range all {
-		var d struct {
-			Hostname  string `json:"hostname"`
-			Protected bool   `json:"protected"`
-		}
-		if json.Unmarshal(raw, &d) == nil && d.Protected {
-			return d.Hostname, nil
-		}
-	}
-	return "", nil
+	return host, at, err
 }

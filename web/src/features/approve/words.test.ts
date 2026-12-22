@@ -8,7 +8,7 @@ const clock = (iso: string) => clockTime(iso, { seconds: false })
 
 const asked: Approval = {
   id: '1', state: 'waiting', asker: 'Claude Code', token: 'CLI on laptop', what: 'delete postgres in shop / production', facts: [],
-  canAnswer: true, createdAt: at(-2), expiresAt: at(8), url: '',
+  canAnswer: true, canTakeBack: false, used: false, createdAt: at(-2), expiresAt: at(8), url: '',
 }
 
 describe('a question', () => {
@@ -26,15 +26,19 @@ describe('a question', () => {
 })
 
 describe('an answer', () => {
-  it('given here says only what follows', () => {
-    const a: Approval = { ...asked, state: 'allowed', decidedBy: 'Ada', decidedAt: at(0) }
-    expect(outcomeOf(a, true, now)).toBe('Claude Code goes on by itself.')
-    expect(outcomeOf({ ...a, forMinutes: 60, expiresAt: at(60) }, true, now)).toBe(`Claude Code can work in this database until ${clock(at(60))}.`)
-    expect(outcomeOf({ ...a, state: 'refused' }, true, now)).toBe('Claude Code is told to stop.')
+  const allowed: Approval = { ...asked, state: 'allowed', decidedBy: 'Ada', decidedAt: at(-1), expiresAt: at(9) }
+  it('given here says only what follows, and until when', () => {
+    expect(outcomeOf(allowed, true, now)).toBe(`Claude Code can do this once, until ${clock(at(9))}.`)
+    expect(outcomeOf({ ...allowed, used: true }, true, now)).toBe('It went ahead.')
+    expect(outcomeOf({ ...allowed, forMinutes: 60, expiresAt: at(60) }, true, now)).toBe(`Claude Code can work in this database until ${clock(at(60))}.`)
+    expect(outcomeOf({ ...allowed, state: 'refused' }, true, now)).toBe(`The same is refused until ${clock(at(9))}.`)
   })
   it('given elsewhere, or a while ago, says what it was about and by whom', () => {
-    const a: Approval = { ...asked, state: 'refused', decidedBy: 'Ada', decidedOn: 'Ada’s iPhone', decidedAt: at(-1) }
-    expect(outcomeOf(a, false, now)).toBe('Claude Code wanted to delete postgres in shop / production. Ada answered on Ada’s iPhone, 1 min ago.')
+    const said = 'Claude Code wanted to delete postgres in shop / production. Ada answered on Ada’s iPhone, 1 min ago.'
+    const a: Approval = { ...allowed, decidedOn: 'Ada’s iPhone', expiresAt: at(-0.5) }
+    expect(outcomeOf({ ...a, state: 'refused' }, false, now)).toBe(said)
+    expect(outcomeOf(a, false, now)).toBe(`${said} It was not done in time.`)
+    expect(outcomeOf({ ...a, forMinutes: 60 }, false, now)).toBe(`${said} The hour is over.`)
   })
   it('that never came is a no', () => {
     const a: Approval = { ...asked, state: 'expired', canAnswer: false }

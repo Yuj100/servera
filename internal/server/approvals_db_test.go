@@ -285,7 +285,6 @@ func TestAskingRoutesHold(t *testing.T) {
 		},
 		"POST /services/{serviceID}/changes/discard":              {{db + "/changes/discard?environment=" + f.staging.ID.String(), "", "keep less of the backups of postgres in shop / staging"}},
 		"PATCH /services/{serviceID}/variables":                   {{db + "/variables" + env, `{"set":{"BASH_ENV":"$(rm -rf /data)"}}`, "change what runs on the data of postgres in shop / production"}},
-		"PATCH /projects/{projectID}/shared-variables":            {{project + "/shared-variables" + env, `{"set":{"LD_PRELOAD":"/x"}}`, "change what runs on the data of postgres, old in shop / production"}},
 		"POST /projects/{projectID}/environments/sync":            {{project + "/environments/sync", fmt.Sprintf(`{"from":%q,"to":%q,"services":[{"serviceId":%q,"paths":["deploy.startCommand"]}]}`, f.staging.ID, f.env.ID, f.service.ID), "change what runs on the data of postgres in shop / production"}},
 		"POST /deployments/{deploymentID}/redeploy":               {{"/deployments/" + was.ID.String() + "/redeploy?rollback=true", "", "change what runs on the data of postgres in shop / production"}},
 		"POST /services/{serviceID}/tcp-proxies":                  {{old + "/tcp-proxies" + env, `{"applicationPort":5432}`, "open old in shop / production to the internet"}, {web + "/tcp-proxies" + env, `{"applicationPort":3000}`, "open web in shop / production to everyone"}},
@@ -381,7 +380,7 @@ func TestApprovalPassesOnce(t *testing.T) {
 	if a := f.call(t, f.asking, http.MethodDelete, path, body); a.waits() || a.code >= 500 {
 		t.Fatalf("the yes did not let it pass: %d %s", a.code, a.body)
 	}
-	if n := f.count(t, `SELECT count(*) FROM approvals WHERE id=$1 AND state='used' AND used_at IS NOT NULL`, first.question); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM approvals WHERE id=$1 AND state='used'`, first.question); n != 1 {
 		t.Error("the yes was not spent")
 	}
 }
@@ -495,7 +494,7 @@ func TestApprovalAnswers(t *testing.T) {
 	if a := f.call(t, f.asking, http.MethodDelete, path, body); a.code != http.StatusForbidden || a.held.Code != codeApprovalRefused || !strings.Contains(a.body, "Do not try another way") {
 		t.Errorf("after a no: %d %s", a.code, a.body)
 	}
-	f.exec(t, `UPDATE approvals SET decided_at=now() - interval '11 minutes'`)
+	f.exec(t, `UPDATE approvals SET expires_at=now() - interval '1 second'`)
 	if a := f.call(t, f.asking, http.MethodDelete, path, body); !a.waits() {
 		t.Errorf("ten minutes after a no: %d %s", a.code, a.body)
 	}
@@ -592,11 +591,6 @@ func TestApprovalOfADatabase(t *testing.T) {
 	waits("another token's shell", f.call(t, second, http.MethodGet, "/services/"+f.service.ID.String()+"/exec"+env+"&cmd=psql", ""))
 	f.exec(t, `UPDATE approvals SET expires_at=now() - interval '1 second' WHERE state='allowed'`)
 	waits("after the hour", f.call(t, f.asking, m, p, b))
-	// The hour is over, and the log of it says it was used.
-	f.s.sweepApprovals(t.Context())
-	if n := f.count(t, `SELECT count(*) FROM approvals WHERE id=$1 AND state='used'`, a.question); n != 1 {
-		t.Error("the hour is not closed as used")
-	}
 	// Reading never asked.
 	passes("a read", f.call(t, second, http.MethodPost, "/services/"+f.service.ID.String()+"/database/query"+env, `{"query":"select 1"}`))
 }
@@ -621,7 +615,8 @@ func TestNothingToAsk(t *testing.T) {
 		{"an app without data", http.MethodDelete, "/services/" + f.web.ID.String(), `{"confirmName":"web"}`},
 		{"a new database", http.MethodPost, "/projects/" + f.project.ID.String() + "/services", `{"name":"cache","template":"valkey"}`},
 		{"variables", http.MethodPatch, "/services/" + f.service.ID.String() + "/variables" + env, `{"set":{"TZ":"UTC"}}`},
-		{"shared variables", http.MethodPatch, "/projects/" + f.project.ID.String() + "/shared-variables" + env, `{"set":{"STRIPE_KEY":"x"}}`},
+		{"shared variables", http.MethodPatch, "/projects/" + f.project.ID.String() + "/shared-variables" + env,
+			`{"set":{"STRIPE_KEY":"x","NODE_OPTIONS":"--max-old-space-size=4096","PYTHONUNBUFFERED":"1","GUNICORN_CMD_ARGS":"--workers 4"}}`},
 		{"a new project", http.MethodPost, "/projects", `{"name":"other"}`},
 		{"a new environment", http.MethodPost, "/projects/" + f.project.ID.String() + "/environments", `{"name":"test"}`},
 	}
@@ -663,29 +658,56 @@ func TestNothingToAsk(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM approvals`); n != 0 {
 		t.Errorf("%d questions on an ordinary day", n)
 	}
+	// What needed no question because it reaches no database does not reach one.
+	for sv, want := range map[uuid.UUID]string{f.web.ID: "--max-old-space-size=4096", f.old.ID: ""} {
+		vars, _, err := f.s.ResolvedEnv(ctx, f.project.ID, f.env.ID, sv, nil)
+		if err != nil || vars["NODE_OPTIONS"] != want || vars["STRIPE_KEY"] != "x" {
+			t.Errorf("got %q (%v)", vars, err)
+		}
+	}
 }
 
-// Opening a service again under another name, after the address that asked people to sign in was
-// deleted, is opening it: the path around the question.
-func TestDeletedProtectionIsRemembered(t *testing.T) {
+// Opening what only the team could open is asked about, also when its address was deleted first. One
+// more address of what everyone can open already is not.
+func TestOpeningWhatOnlyTheTeamCanOpen(t *testing.T) {
 	f := newAskFixture(t)
 	env := "?environment=" + f.env.ID.String()
-	d, err := f.store.CreateDomain(t.Context(), f.web.ID, f.env.ID, "admin.example.com", "custom", nil)
+	n := 0
+	add := func(port string) answer {
+		n++
+		return f.call(t, f.asking, http.MethodPost, "/services/"+f.web.ID.String()+"/domains"+env, fmt.Sprintf(`{"hostname":"a%d.example.com"%s}`, n, port))
+	}
+	team, err := f.store.CreateDomain(t.Context(), f.web.ID, f.env.ID, "admin.example.com", "custom", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	add := func(host string) answer {
-		return f.call(t, f.asking, http.MethodPost, "/services/"+f.web.ID.String()+"/domains"+env, fmt.Sprintf(`{"hostname":%q}`, host))
+	f.exec(t, `UPDATE domains SET protected=true WHERE id=$1`, team.ID)
+	if a := add(""); !a.waits() || !slices.Contains(a.held.Approval.Facts, "Only your team can open admin.example.com") {
+		t.Errorf("a public address beside the team's: %d %s", a.code, a.body)
 	}
-	if a := add("one.example.com"); a.code != http.StatusCreated {
-		t.Fatalf("a second public address: %d %s", a.code, a.body)
-	}
-	f.exec(t, `UPDATE domains SET protected=true WHERE id=$1`, d.ID)
-	if a := f.call(t, f.asking, http.MethodDelete, "/domains/"+d.ID.String(), ""); a.code != http.StatusNoContent {
+	if a := f.call(t, f.asking, http.MethodDelete, "/domains/"+team.ID.String(), ""); a.code != http.StatusNoContent {
 		t.Fatalf("delete the address: %d %s", a.code, a.body)
 	}
-	if a := add("two.example.com"); !a.waits() {
+	if a := add(""); !a.waits() || !slices.ContainsFunc(a.held.Approval.Facts, func(s string) bool {
+		return strings.HasPrefix(s, "admin.example.com, which only your team could open, was deleted")
+	}) {
 		t.Errorf("a public address instead: %d %s", a.code, a.body)
+	}
+	public, err := f.store.CreateDomain(t.Context(), f.web.ID, f.env.ID, "www.example.com", "custom", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := add(""); a.code != http.StatusCreated {
+		t.Errorf("another address of a public app: %d %s", a.code, a.body)
+	}
+	if a := add(`,"targetPort":9001`); !a.waits() {
+		t.Errorf("another port of it: %d %s", a.code, a.body)
+	}
+	// Its other addresses gone too, and by a person: what a person deletes is not a way around.
+	f.exec(t, `DELETE FROM domains WHERE service_id=$1`, f.web.ID)
+	f.exec(t, `UPDATE audit_log SET token_id=NULL WHERE action='domain.delete'`)
+	if a := add(""); a.code != http.StatusCreated {
+		t.Errorf("after a person deleted %s: %d %s", public.Hostname, a.code, a.body)
 	}
 }
 
@@ -748,9 +770,6 @@ func TestARefusalStandsForEveryToken(t *testing.T) {
 	f.s.sweepApprovals(t.Context())
 	if a := f.call(t, f.session, http.MethodGet, "/approvals/"+other, ""); !strings.Contains(a.body, `"state":"expired"`) || !strings.Contains(a.body, `"token":"another"`) {
 		t.Errorf("the question of a revoked token: %d %s", a.code, a.body)
-	}
-	if _, hour, err := f.store.questionCounts(t.Context(), f.owner.ID); err != nil || hour != 2 {
-		t.Errorf("%d questions counted (%v)", hour, err)
 	}
 }
 
@@ -867,6 +886,175 @@ func TestQuestionsAreLimited(t *testing.T) {
 	if a := f.call(t, second, http.MethodDelete, path, `{"confirmName":"postgres"}`); a.code != http.StatusTooManyRequests {
 		t.Errorf("another token goes on asking: %d %s", a.code, a.body)
 	}
+	// Answered, all of them: the token that ran wild waits for its hour, the other one asks.
+	f.exec(t, `UPDATE approvals SET state='refused', expires_at=now()`)
+	f.exec(t, `INSERT INTO approvals (id,token_id,user_id,kind,binding,role,asker,token_name,what,facts,state,created_at,expires_at)
+		SELECT gen_random_uuid(),$1,$2,'once',n::text,'admin','x','laptop','x','{}','refused',now()-interval '50 minutes',now() FROM generate_series(1,$3::int) n`,
+		f.tokenID, f.owner.ID, questionsPerHour-questionsAtOnce)
+	if a := f.call(t, f.asking, http.MethodDelete, path, `{"confirmName":"postgres"}`); a.code != http.StatusTooManyRequests || !strings.Contains(a.body, "asked 60 times in an hour: it can ask again in 10 minutes") {
+		t.Errorf("the hour of one token: %d %s", a.code, a.body)
+	}
+	if a := f.call(t, second, http.MethodDelete, path, `{"confirmName":"postgres"}`); !a.waits() {
+		t.Errorf("another token pays for it: %d %s", a.code, a.body)
+	}
+}
+
+// Different calls at the same moment do not pass the limit together.
+func TestQuestionsAreLimitedAtOnce(t *testing.T) {
+	f := newAskFixture(t)
+	path, _ := f.deleteDatabase()
+	var all sync.WaitGroup
+	for i := range 3 * questionsAtOnce {
+		all.Go(func() {
+			f.call(t, f.asking, http.MethodDelete, path, `{"confirmName":"postgres"}`+strings.Repeat(" ", i))
+		})
+	}
+	all.Wait()
+	if n := f.count(t, `SELECT count(*) FROM approvals`); n != questionsAtOnce {
+		t.Errorf("%d questions wait, want %d", n, questionsAtOnce)
+	}
+}
+
+// A yes is for the settings the question compared with: what a person changed in the meantime is not
+// put back by the call that waited.
+func TestSettingsChangedWhileAQuestionWaits(t *testing.T) {
+	f := newAskFixture(t)
+	path := "/services/" + f.service.ID.String() + "/config?environment=" + f.env.ID.String()
+	change := func(do func(*model.ServiceConfig)) string {
+		t.Helper()
+		inst, err := f.store.GetInstance(t.Context(), f.service.ID, f.env.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		do(&inst.Config)
+		raw, _ := json.Marshal(inst.Config)
+		return string(raw)
+	}
+	command := change(func(c *model.ServiceConfig) { c.Deploy.StartCommand = "postgres -c fsync=off" })
+	a := f.call(t, f.asking, http.MethodPut, path, command)
+	if !a.waits() {
+		t.Fatalf("not held: %d %s", a.code, a.body)
+	}
+	f.allow(t, a.question)
+	if b := f.call(t, f.session, http.MethodPut, path, change(func(c *model.ServiceConfig) { c.Backup.RetentionDays = 90 })); b.code != http.StatusOK {
+		t.Fatalf("a person's change: %d %s", b.code, b.body)
+	}
+	b := f.call(t, f.asking, http.MethodPut, path, command)
+	if !b.waits() || b.question == a.question || !slices.ContainsFunc(b.held.Approval.Facts, func(s string) bool { return strings.HasPrefix(s, "Kept: 90 days") }) {
+		t.Errorf("the old yes, or a question that hides it: %d %s", b.code, b.body)
+	}
+	// Who says which settings it read is told to read again, and no person is asked.
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/v1"+path, strings.NewReader(command))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+f.asking)
+	r.Header.Set(settingsHeader, "an older one")
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, r)
+	if w.Code != http.StatusPreconditionFailed {
+		t.Errorf("an older state: %d %s", w.Code, w.Body)
+	}
+}
+
+// A yes can be taken back while it stands, and open sessions hear of it, of the end of their hour and
+// of their token.
+func TestAYesIsTakenBack(t *testing.T) {
+	f := newAskFixture(t)
+	path, body := f.deleteDatabase()
+	refuse := func(id string) answer { return f.call(t, f.session, http.MethodPost, "/approvals/"+id+"/refuse", "") }
+	once := f.call(t, f.asking, http.MethodDelete, path, body).question
+	f.allow(t, once)
+	if a := f.call(t, f.session, http.MethodGet, "/approvals/"+once, ""); !strings.Contains(a.body, `"canTakeBack":true`) {
+		t.Errorf("a yes that stands: %s", a.body)
+	}
+	if a := refuse(once); a.code != http.StatusOK || !strings.Contains(a.body, `"state":"refused"`) || !strings.Contains(a.body, `"canTakeBack":false`) {
+		t.Fatalf("take it back: %d %s", a.code, a.body)
+	}
+	if a := f.call(t, f.asking, http.MethodDelete, path, body); a.code != http.StatusForbidden || a.held.Code != codeApprovalRefused {
+		t.Errorf("after that: %d %s", a.code, a.body)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action='approval.revoke'`); n != 1 {
+		t.Error("the log does not say it")
+	}
+	// Used up, there is nothing to take back.
+	f.exec(t, `DELETE FROM approvals`)
+	once = f.call(t, f.asking, http.MethodDelete, path, `{"confirmName":"postgres","skipFinalBackup":true}`).question
+	f.allow(t, once)
+	f.exec(t, `UPDATE approvals SET state='used'`)
+	if a := refuse(once); a.code != http.StatusConflict {
+		t.Errorf("a used one: %d %s", a.code, a.body)
+	}
+
+	f.exec(t, `DELETE FROM approvals`)
+	hour := f.call(t, f.asking, http.MethodPost, "/services/"+f.service.ID.String()+"/database/query?environment="+f.env.ID.String(), `{"query":"delete from users","write":true}`).question
+	f.allow(t, hour)
+	yes, err := f.store.approval(t.Context(), uuid.MustParse(hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := func(token uuid.UUID, yes approval, want string) {
+		t.Helper()
+		if got := f.store.sessionOver(t.Context(), token, yes); fmt.Sprint(got) != want {
+			t.Errorf("got %v, want %s", got, want)
+		}
+	}
+	_, other := f.token(t, f.owner.ID, "desktop", nil, true)
+	over(f.tokenID, yes, "<nil>")
+	over(other, approval{}, "<nil>")
+	past := yes
+	past.ExpiresAt = time.Now()
+	over(f.tokenID, past, "the hour this was allowed for is over: run it again to ask again")
+	if a := refuse(hour); a.code != http.StatusOK {
+		t.Fatalf("take back the hour: %d %s", a.code, a.body)
+	}
+	over(f.tokenID, yes, "the yes for this was taken back. Do not try another way.")
+	if a := f.call(t, f.session, http.MethodDelete, "/tokens/"+other.String(), ""); a.code != http.StatusNoContent {
+		t.Fatalf("revoke: %d %s", a.code, a.body)
+	}
+	over(other, approval{}, "this token was revoked")
+}
+
+// Each question about a backup says what is left. A yes to one is not a yes to the last one.
+func TestTheLastBackupIsAskedAboutAgain(t *testing.T) {
+	f := newAskFixture(t)
+	var paths, asked []string
+	for range 3 {
+		b, err := f.store.CreateBackup(t.Context(), f.service.ID, f.env.ID, "logical", "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, `UPDATE backups SET status='succeeded', size_bytes=1000 WHERE id=$1`, b.ID)
+		paths = append(paths, "/backups/"+b.ID.String())
+	}
+	for _, p := range paths {
+		a := f.call(t, f.asking, http.MethodDelete, p, "")
+		if !a.waits() || !slices.ContainsFunc(a.held.Approval.Facts, func(s string) bool { return strings.HasPrefix(s, "2 others are kept") }) {
+			t.Fatalf("%d %s", a.code, a.body)
+		}
+		asked = append(asked, a.question)
+		f.allow(t, a.question)
+	}
+	f.exec(t, `DELETE FROM backups WHERE id=$1`, strings.TrimPrefix(paths[0], "/backups/"))
+	f.exec(t, `DELETE FROM backups WHERE id=$1`, strings.TrimPrefix(paths[1], "/backups/"))
+	if a := f.call(t, f.asking, http.MethodDelete, paths[2], ""); !a.waits() || a.question == asked[2] || !slices.Contains(a.held.Approval.Facts, "It is the only one") {
+		t.Errorf("the last one: %d %s", a.code, a.body)
+	}
+}
+
+// A question about what was deleted in the meantime is over: it waits on no list and takes no yes.
+func TestAQuestionEndsWithWhatItIsAbout(t *testing.T) {
+	f := newAskFixture(t)
+	path, body := f.deleteDatabase()
+	id := f.call(t, f.asking, http.MethodDelete, path, body).question
+	f.exec(t, `UPDATE services SET deleted_at=now() WHERE id=$1`, f.service.ID)
+	if a := f.call(t, f.session, http.MethodGet, "/approvals", ""); strings.TrimSpace(a.body) != "[]" {
+		t.Errorf("it waits: %s", a.body)
+	}
+	if a := f.call(t, f.session, http.MethodPost, "/approvals/"+id+"/allow", ""); a.code != http.StatusConflict {
+		t.Errorf("a yes to it: %d %s", a.code, a.body)
+	}
+	if a := f.call(t, f.session, http.MethodGet, "/approvals/"+id, ""); !strings.Contains(a.body, `"state":"expired"`) {
+		t.Errorf("read: %s", a.body)
+	}
 }
 
 // The one who asked waits at the question and hears the answer at once.
@@ -953,7 +1141,7 @@ func TestQuestionsReachThePhoneOneAtATime(t *testing.T) {
 	defer rs.Close()
 	admin := f.pair(t, f.person(t, "admin@example.com", "admin"))
 	for _, phone := range []string{f.phone, admin} {
-		in, _ := json.Marshal(phoneNotificationsRequest{RelayURL: rs.URL, Grant: strings.Repeat("g", 43), PublicKey: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()),
+		in, _ := json.Marshal(phoneNotificationsRequest{Answers: phone == f.phone, RelayURL: rs.URL, Grant: strings.Repeat("g", 43), PublicKey: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()),
 			Events: []string{EventNodeOffline}})
 		if a := f.call(t, phone, http.MethodPut, "/devices/current/notifications", string(in)); a.code != http.StatusOK {
 			t.Fatalf("turn on: %d %s", a.code, a.body)
@@ -977,7 +1165,7 @@ func TestQuestionsReachThePhoneOneAtATime(t *testing.T) {
 	}
 	n := got[0]
 	if n.Type != "approval.waiting" || n.Severity != "critical" || n.Approval == nil || n.Approval.String() != first || n.Service == nil || *n.Service != f.service.ID ||
-		n.Title != "Claude Code asks for your yes" || !strings.HasPrefix(n.Body, "Delete postgres in shop") {
+		n.Title != "Claude Code asks for your yes" || !strings.HasPrefix(n.Body, "Delete postgres in shop") || strings.Contains(n.Body, "dashboard") {
 		t.Errorf("the notification: %+v", n)
 	}
 	if a := f.call(t, f.session, http.MethodPost, "/approvals/"+first+"/refuse", ""); a.code != http.StatusOK {
@@ -987,6 +1175,22 @@ func TestQuestionsReachThePhoneOneAtATime(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if got = relay.received(); len(got) != 2 || *got[1].Approval == *got[0].Approval {
 		t.Errorf("after an answer: %d notifications, %+v", len(got), got)
+	}
+	// What no phone took is told again, and an app that cannot answer says where to.
+	f.exec(t, `DELETE FROM approvals`)
+	f.exec(t, `UPDATE device_notifications SET answers=false`)
+	relay.set(func() { relay.down = true })
+	id := ask(20)
+	waitFor(t, func() bool {
+		return f.count(t, `SELECT count(*) FROM device_notifications WHERE last_error <> ''`) == 1
+	})
+	relay.set(func() { relay.down = false })
+	waitFor(t, func() bool { f.s.sweepApprovals(t.Context()); return len(relay.received()) == 3 })
+	time.Sleep(200 * time.Millisecond)
+	f.s.sweepApprovals(t.Context())
+	time.Sleep(200 * time.Millisecond)
+	if got = relay.received(); len(got) != 3 || got[2].Approval.String() != id || !strings.HasSuffix(got[2].Body, "\nAnswer it in the dashboard.") {
+		t.Errorf("after the relay was down: %d notifications, the last %+v", len(got), got[len(got)-1])
 	}
 }
 

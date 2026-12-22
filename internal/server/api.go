@@ -83,6 +83,11 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 			writeError(w, http.StatusConflict, conflict.Error())
 			return
 		}
+		var many tooManyQuestions
+		if errors.As(err, &many) {
+			writeError(w, http.StatusTooManyRequests, many.Error())
+			return
+		}
 		var ce cfAPIError
 		if errors.As(err, &ce) {
 			writeError(w, http.StatusBadGateway, err.Error())

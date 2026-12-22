@@ -62,6 +62,7 @@ describe('auditSentence', () => {
     expect(says('approval.ask', undefined, d)).toBe('asked to delete postgres in shop / production')
     expect(says('approval.allow', undefined, d)).toBe('allowed Claude Code to delete postgres in shop / production')
     expect(says('approval.refuse', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production')
+    expect(says('approval.revoke', undefined, d)).toBe('took back the yes for Claude Code to delete postgres in shop / production')
     expect(says('approval.expire', undefined, d)).toBe('did not allow Claude Code to delete postgres in shop / production, because nobody answered')
     expect(says('token.update', 'CI', { name: 'CI', asks: false })).toBe('let the token CI go ahead without asking')
   })

@@ -178,6 +178,7 @@ const SAYS: Record<string, Says> = {
   'approval.ask': (d) => `asked to ${text(d.what)}`,
   'approval.allow': (d) => `allowed ${text(d.asker)} to ${text(d.what)}`,
   'approval.refuse': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}`,
+  'approval.revoke': (d) => `took back the yes for ${text(d.asker)} to ${text(d.what)}`,
   'approval.expire': (d) => `did not allow ${text(d.asker)} to ${text(d.what)}, because nobody answered`,
 
   'node.create': 'added {server}',

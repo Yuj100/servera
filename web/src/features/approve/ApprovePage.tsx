@@ -21,8 +21,8 @@ export function ApprovePage({ id }: { id: string }) {
   const asked = useQuery({
     queryKey: keys.approval(id),
     queryFn: () => api.approval(id),
-    // It can be answered on a phone, or run out, while this page is open.
-    refetchInterval: (q) => (q.state.data?.state === 'waiting' ? 3000 : false),
+    // It can be answered on a phone, run out or be used while this page is open.
+    refetchInterval: (q) => (q.state.data?.state === 'waiting' || q.state.data?.canTakeBack ? 3000 : false),
     retry: (n, err) => !(isApiError(err) && err.status === 404) && n < 2,
   })
   const [one] = useState(once)
@@ -34,7 +34,7 @@ export function ApprovePage({ id }: { id: string }) {
       client.setQueryData(keys.approval(id), a)
       void client.invalidateQueries({ queryKey: keys.needs })
     },
-    // Someone else answered first, or its time was over: show that.
+    // Someone else answered first, its time was over, or it was used: show that.
     onError: () => asked.refetch(),
   })
 
@@ -53,7 +53,7 @@ export function ApprovePage({ id }: { id: string }) {
       </AuthLayout>
     )
   }
-  if (a.state !== 'waiting') return <Answered question={a} here={answer.isSuccess} />
+  if (a.state !== 'waiting') return <Answered question={a} here={answer.isSuccess} trouble={answer.isError ? troubleOf(answer.error).text : ''} takingBack={answer.isPending} onTakeBack={() => void one(() => answer.mutateAsync(false))} />
 
   return (
     <AuthLayout title={titleOf(a)}>
@@ -91,14 +91,28 @@ export function ApprovePage({ id }: { id: string }) {
   )
 }
 
-/** After the answer: what follows from it, and the next question when one waits. */
-function Answered({ question, here }: { question: Approval; here: boolean }) {
+/** After the answer: what follows from it, the way back while a yes stands, and the next question when one waits. */
+function Answered({ question, here, trouble, takingBack, onTakeBack }: { question: Approval; here: boolean; trouble: string; takingBack: boolean; onTakeBack: () => void }) {
   const waiting = useQuery({ queryKey: keys.approvals, queryFn: api.approvals })
   const next = waiting.data?.find((q) => q.canAnswer && q.id !== question.id)
   return (
     <AuthLayout title={titleOf(question)} line={outcomeOf(question, here)}>
       {question.state === 'allowed' && <DrawnCheck className="mx-auto mb-8 size-10 text-success" />}
-      {!waiting.isPending && <Leave next={next?.id} />}
+      {!waiting.isPending && (
+        <div className={cn('grid gap-2.5', question.canTakeBack && 'grid-cols-2')}>
+          {question.canTakeBack && (
+            <Button size="lg" loading={takingBack} onClick={onTakeBack}>
+              Take Back
+            </Button>
+          )}
+          <Leave next={next?.id} />
+        </div>
+      )}
+      {question.canTakeBack && trouble && (
+        <p role="alert" className="mt-4 text-center text-caption text-balance text-danger">
+          {trouble}
+        </p>
+      )}
     </AuthLayout>
   )
 }

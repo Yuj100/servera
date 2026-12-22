@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -81,20 +83,18 @@ func askDeleteService(s *Server, r *http.Request) (*question, error) {
 	if len(envs) == 1 {
 		where += " / " + envs[0].Name
 	}
-	return inProject(sv.ProjectID, nil, &sv.ID, routeAccess(r), "delete "+sv.Name+" in "+where, func(ctx context.Context) []string {
+	q := inProject(sv.ProjectID, nil, &sv.ID, routeAccess(r), "delete "+sv.Name+" in "+where, func(ctx context.Context) []string {
 		var facts []string
 		if len(envs) == 1 && sv.Kind == "database" {
 			facts = s.aboutDatabase(ctx, sv, envs[0])
 		} else {
-			facts = append(facts, s.calledBefore(ctx, sv.ID, sv.Name))
-			for _, e := range envs {
-				facts = append(facts, s.dataIn(ctx, []Service{sv}, e, func(Service) string {
-					if len(envs) == 1 {
-						return ""
-					}
-					return e.Name
-				})...)
+			data := make([]dataAt, len(envs))
+			for i, e := range envs {
+				if data[i] = (dataAt{sv, e, ""}); len(envs) > 1 {
+					data[i].label = e.Name
+				}
 			}
+			facts = append([]string{s.calledBefore(ctx, sv.ID, sv.Name)}, s.dataIn(ctx, data)...)
 			if len(envs) > 0 {
 				facts = append(facts, s.usedBy(ctx, sv, envs[0]))
 			}
@@ -103,7 +103,26 @@ func askDeleteService(s *Server, r *http.Request) (*question, error) {
 			facts = append(facts, "It goes even when its last backup fails")
 		}
 		return append(facts, s.kept())
-	}), nil
+	})
+	q.seen = []any{envIDs(envs)}
+	return q, nil
+}
+
+func envIDs(envs []Environment) []uuid.UUID {
+	out := make([]uuid.UUID, len(envs))
+	for i, e := range envs {
+		out[i] = e.ID
+	}
+	return out
+}
+
+func serviceIDs(services []Service) []uuid.UUID {
+	out := make([]uuid.UUID, len(services))
+	for i, sv := range services {
+		out[i] = sv.ID
+	}
+	slices.SortFunc(out, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) }) // not the order they are shown in
+	return out
 }
 
 // withVolumes are the environments in which a service has a volume.
@@ -190,10 +209,19 @@ func askDeleteBackup(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "delete a backup of "+sv.Name+" in "+where, func(ctx context.Context) []string {
+	others, err := s.otherBackups(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	q := inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "delete a backup of "+sv.Name+" in "+where, func(ctx context.Context) []string {
 		return []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name),
-			"It is from " + words.Ago(b.CreatedAt, time.Now()) + ", " + words.Bytes(float64(b.SizeBytes)), s.otherBackups(ctx, b), "It cannot be put back"}
-	}), nil
+			"It is from " + words.Ago(b.CreatedAt, time.Now()) + ", " + words.Bytes(float64(b.SizeBytes)), otherBackupsLine(others), "It cannot be put back"}
+	})
+	// Several of these at once each count the others as kept: a yes is for what was kept when it was given.
+	for _, o := range others {
+		q.seen = append(q.seen, o.ID)
+	}
+	return q, nil
 }
 
 func askDeleteEnvironment(s *Server, r *http.Request) (*question, error) {
@@ -227,15 +255,17 @@ func askDeleteEnvironment(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return inProject(p.ID, &env.ID, nil, routeAccess(r), "delete the environment "+env.Name+" of "+p.Name, func(ctx context.Context) []string {
+	q := inProject(p.ID, &env.ID, nil, routeAccess(r), "delete the environment "+env.Name+" of "+p.Name, func(ctx context.Context) []string {
 		facts := []string{s.calledBefore(ctx, env.ID, env.Name)}
-		facts = append(facts, atMost(s.dataIn(ctx, services, env, byName), 5, "with data")...)
+		facts = append(facts, s.dataIn(ctx, inEnv(services, env))...)
 		facts = append(facts, words.Plural(len(services), "service", "services")+" in it")
 		if in.SkipFinalBackup {
 			facts = append(facts, "It goes even when a last backup fails")
 		}
 		return append(facts, s.kept())
-	}), nil
+	})
+	q.seen = []any{serviceIDs(services)}
+	return q, nil
 }
 
 func askDeleteProject(s *Server, r *http.Request) (*question, error) {
@@ -257,24 +287,25 @@ func askDeleteProject(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return inProject(p.ID, nil, nil, routeAccess(r), "delete the project "+p.Name, func(ctx context.Context) []string {
-		facts := []string{s.calledBefore(ctx, p.ID, p.Name)}
-		var data []string
+	q := inProject(p.ID, nil, nil, routeAccess(r), "delete the project "+p.Name, func(ctx context.Context) []string {
+		var data []dataAt
 		for _, e := range envs {
-			data = append(data, s.dataIn(ctx, services, e, func(sv Service) string {
-				if len(envs) == 1 {
-					return sv.Name
+			for _, d := range inEnv(services, e) {
+				if len(envs) > 1 {
+					d.label = e.Name + ", " + d.label
 				}
-				return e.Name + ", " + sv.Name
-			})...)
+				data = append(data, d)
+			}
 		}
-		facts = append(facts, atMost(data, 5, "with data")...)
+		facts := append([]string{s.calledBefore(ctx, p.ID, p.Name)}, s.dataIn(ctx, data)...)
 		facts = append(facts, words.Plural(len(services), "service", "services")+" in "+words.Plural(len(envs), "environment", "environments"))
 		if in.SkipFinalBackup {
 			facts = append(facts, "It goes even when a last backup fails")
 		}
 		return append(facts, s.kept())
-	}), nil
+	})
+	q.seen = []any{serviceIDs(services), envIDs(envs)}
+	return q, nil
 }
 
 // askDeleteWorkspace: a workspace is deleted empty, but what was deleted in it can be put back only
@@ -341,13 +372,8 @@ func (s *Server) overwrites(ctx context.Context, sv Service, env Environment, ro
 	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
 		return nil, err
 	}
-	if sv.Kind == "database" {
-		mctx, cancel := context.WithTimeout(ctx, measureFor)
-		empty := s.databaseHolds(mctx, sv, env).empty
-		cancel()
-		if empty {
-			return nil, nil
-		}
+	if sv.Kind == "database" && s.databaseHolds(ctx, sv, env).empty {
+		return nil, nil
 	}
 	where, err := s.place(ctx, sv.ProjectID, &env)
 	if err != nil {
@@ -489,11 +515,9 @@ func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, onl
 		if i < 0 {
 			continue
 		}
-		mctx, cancel := context.WithTimeout(ctx, measureFor)
-		if !s.databaseHolds(mctx, services[i], env).empty {
+		if !s.databaseHolds(ctx, services[i], env).empty {
 			full = append(full, services[i])
 		}
-		cancel()
 	}
 	if len(full) == 0 {
 		return nil, nil
@@ -503,7 +527,7 @@ func (s *Server) copiesAgain(r *http.Request, m *Migration, envID uuid.UUID, onl
 		return nil, err
 	}
 	return inProject(m.ProjectID, &env.ID, only, routeAccess(r), fmt.Sprintf(what, where), func(ctx context.Context) []string {
-		return append(atMost(s.dataIn(ctx, full, env, byName), 5, "with data"), "What was written here since the last copy is written over", "What is there now is backed up first")
+		return append(s.dataIn(ctx, inEnv(full, env)), "What was written here since the last copy is written over", "What is there now is backed up first")
 	}), nil
 }
 
@@ -559,8 +583,9 @@ func askRebuildRollback(s *Server, r *http.Request) (*question, error) {
 
 // ---- inside a database ----------------------------------------------------------------------------
 
-// inside asks for an hour in one database: a shell in its container, or a statement that writes.
-func (s *Server) inside(ctx context.Context, sv Service, env Environment) (*question, error) {
+// inside asks for an hour in one database. what is all that is known of what comes: a shell in its
+// container, or a change of its data.
+func (s *Server) inside(ctx context.Context, sv Service, env Environment, what string, first ...string) (*question, error) {
 	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
 		return nil, err
 	}
@@ -568,12 +593,14 @@ func (s *Server) inside(ctx context.Context, sv Service, env Environment) (*ques
 	if err != nil {
 		return nil, err
 	}
-	q := inProject(sv.ProjectID, &env.ID, &sv.ID, "admin", "change the data of "+sv.Name+" in "+where, func(ctx context.Context) []string {
-		return s.aboutDatabase(ctx, sv, env)
+	q := inProject(sv.ProjectID, &env.ID, &sv.ID, "admin", what+" "+sv.Name+" in "+where, func(ctx context.Context) []string {
+		return append(first, s.aboutDatabase(ctx, sv, env)...)
 	})
 	q.database = true
 	return q, nil
 }
+
+const changeData = "change the data of"
 
 func askExec(s *Server, r *http.Request) (*question, error) {
 	sv, env, err := s.serviceCtx(r, "member", true)
@@ -583,7 +610,7 @@ func askExec(s *Server, r *http.Request) (*question, error) {
 	if err := s.authorizeProject(r, sv.ProjectID, "admin"); err != nil {
 		return nil, err
 	}
-	return s.inside(r.Context(), sv, *env)
+	return s.inside(r.Context(), sv, *env, "open a shell in", "A shell there can read, change and delete everything")
 }
 
 // askDatabaseWrite is for the routes that only ever change data: rows, keys and documents.
@@ -592,16 +619,17 @@ func askDatabaseWrite(s *Server, r *http.Request) (*question, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.inside(r.Context(), t.sv, t.env)
+	return s.inside(r.Context(), t.sv, t.env, changeData)
 }
 
 // leavesTransaction are the functions with which a SELECT writes although its transaction may not: over
 // a connection of its own, to the server's disk, in large objects (before PostgreSQL 16), or below the
-// table itself. The last two are how such a name could be hidden: a statement passed as text, and an
-// identifier written with escapes.
-var leavesTransaction = regexp.MustCompile(`(?i)dblink|pg_background|pg_file_|heap_force_` +
-	`|lo_(creat|from_bytea|put|import|export|unlink|truncate|open)|lowrite` +
-	`|_to_xml|ts_stat|ts_rewrite|crosstab|xpath_table|u&\s*["']`)
+// table itself. The last two lines are how such a name could be hidden: a statement passed as text, and
+// an identifier written with escapes. Whole names only: a table may be called trello_imports.
+var leavesTransaction = regexp.MustCompile(`(?i)\b(dblink(_\w+)?|pg_background_\w+|pg_file_\w+|heap_force_\w+` +
+	`|lo_(create?|from_bytea|put|import|export|unlink|truncate(64)?|open)|lowrite` +
+	`|(query|cursor)_to_xml\w*|ts_stat|ts_rewrite|crosstab(\d|n|_hash)?|connectby|xpath_table)\b` +
+	`|\bu&["']`)
 
 func askDatabaseQuery(s *Server, r *http.Request) (*question, error) {
 	t, err := s.dbTarget(r, routeAccess(r))
@@ -618,7 +646,7 @@ func askDatabaseQuery(s *Server, r *http.Request) (*question, error) {
 	if err := s.authorizeProject(r, t.sv.ProjectID, "admin"); err != nil {
 		return nil, err
 	}
-	return s.inside(r.Context(), t.sv, t.env)
+	return s.inside(r.Context(), t.sv, t.env, changeData)
 }
 
 func askDatabaseExtension(s *Server, r *http.Request) (*question, error) {
@@ -633,7 +661,7 @@ func askDatabaseExtension(s *Server, r *http.Request) (*question, error) {
 	if in.Install {
 		return nil, nil
 	}
-	return s.inside(r.Context(), t.sv, t.env) // an extension's own tables go with it
+	return s.inside(r.Context(), t.sv, t.env, changeData) // an extension's own tables go with it
 }
 
 // databaseRuns lists what changes in what runs on a database's data: its image and the commands that
@@ -768,13 +796,17 @@ func (s *Server) changesDatabase(ctx context.Context, sv Service, env Environmen
 	if len(runs) > 0 {
 		what = "change what runs on the data of "
 	}
-	return inProject(sv.ProjectID, &env.ID, &sv.ID, "admin", what+sv.Name+" in "+where, func(ctx context.Context) []string {
+	q := inProject(sv.ProjectID, &env.ID, &sv.ID, "admin", what+sv.Name+" in "+where, func(ctx context.Context) []string {
 		facts := append(append(runs, less...), s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name), s.holdsNow(ctx, sv, env))
 		if sv.Kind == "database" {
 			facts = append(facts, s.lastBackup(ctx, sv, env))
 		}
 		return facts
-	}), nil
+	})
+	// The call brings all settings, or names where they come from. Those of now are what the question
+	// compares with: when somebody changed one since, it would be put back without a word.
+	q.seen = []any{cur, next}
+	return q, nil
 }
 
 func askConfig(s *Server, r *http.Request) (*question, error) {
@@ -873,28 +905,29 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 		return nil, err
 	}
 	var asks []*question
-	var copies []any
+	var seen []any // the call names what to copy, not what that is
 	for _, x := range writes {
-		copies = append(copies, []any{x.serviceID, x.config, x.set, x.remove})
-		reached := services // by a shared variable
-		if x.serviceID != nil {
-			reached = slices.DeleteFunc(slices.Clone(services), func(sv Service) bool { return sv.ID != *x.serviceID })
+		seen = append(seen, x.serviceID, x.config, x.set, x.remove)
+		i := slices.IndexFunc(services, func(sv Service) bool { return x.serviceID != nil && sv.ID == *x.serviceID })
+		if i < 0 {
+			continue // shared variables: none that runs something reaches a database
 		}
-		q, err := s.loaderVariables(ctx, env, reached, setKeys(x.set))
+		q, err := s.loaderVariables(ctx, services[i], env, x.set)
 		if err != nil {
 			return nil, err
 		}
 		if q != nil {
 			asks = append(asks, q)
 		}
-		if x.config == nil || len(reached) == 0 {
+		if x.config == nil {
 			continue
 		}
 		cur, err := s.store.GetInstance(ctx, *x.serviceID, to)
 		if err != nil {
 			return nil, err
 		}
-		if q, err = s.changesDatabase(ctx, reached[0], env, cur.Config, *x.config); err != nil {
+		seen = append(seen, cur.Config)
+		if q, err = s.changesDatabase(ctx, services[i], env, cur.Config, *x.config); err != nil {
 			return nil, err
 		}
 		if q != nil {
@@ -922,30 +955,22 @@ func askSync(s *Server, r *http.Request) (*question, error) {
 			return facts
 		})
 	}
-	// The call names what to copy, not what that is: the yes is for what it was when it was asked.
-	raw, err := json.Marshal(copies)
-	if err != nil {
-		return nil, err
-	}
-	q.copies = raw
+	q.seen = seen
 	return q, nil
 }
 
 // runsFromVariables are the names a shell, a program loader or a database's start script takes code or
-// a program from: a variable of one of these is a command in the database's container.
-var runsFromVariables = regexp.MustCompile(`(?i)^(BASH_ENV|ENV|BASH_FUNC_.*|BASHOPTS|SHELLOPTS|PROMPT_COMMAND|PS[0-4]|IFS|HOME|PATH|LD_.*|GCONV_PATH|PERL5?(LIB|OPT|DB)|PYTHON.*|NODE_OPTIONS|GLIBC_TUNABLES|MALLOC_.*|.*_ARGS)$`)
+// a program from: a variable of one of these is a command in the database's container. As a shared
+// variable, which is meant for apps, none of them reaches a database (envResolverSealed).
+var runsFromVariables = regexp.MustCompile(`(?i)^(BASH_ENV|ENV|BASH_FUNC_.*|BASHOPTS|SHELLOPTS|PROMPT_COMMAND|PS[0-4]|IFS|HOME|PATH|LD_.*|GCONV_PATH|PERL5?(LIB|OPT|DB)|PYTHON(PATH|HOME|STARTUP)|NODE_OPTIONS|.*_ARGS|.*_EXTRA_FLAGS)$`)
 
-// loaderVariables asks before variables are set that would run something in a database. A shared
-// variable reaches every service of its environment, so the databases there are asked about together.
-func (s *Server) loaderVariables(ctx context.Context, env Environment, services []Service, keys []string) (*question, error) {
-	var runs []string
-	for _, k := range keys {
-		if runsFromVariables.MatchString(k) {
-			runs = append(runs, k)
-		}
+// loaderVariables asks before a database gets variables that would run something in it.
+func (s *Server) loaderVariables(ctx context.Context, sv Service, env Environment, set map[string]string) (*question, error) {
+	if sv.Kind != "database" {
+		return nil, nil
 	}
-	databases := slices.DeleteFunc(slices.Clone(services), func(sv Service) bool { return sv.Kind != "database" })
-	if len(databases) == 0 || len(runs) == 0 {
+	runs := slices.DeleteFunc(slices.Sorted(maps.Keys(set)), func(k string) bool { return !runsFromVariables.MatchString(k) })
+	if len(runs) == 0 {
 		return nil, nil
 	}
 	if preview, err := s.isPreview(ctx, env.ID); err != nil || preview {
@@ -955,56 +980,9 @@ func (s *Server) loaderVariables(ctx context.Context, env Environment, services 
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(runs)
-	names := make([]string, len(databases))
-	for i, sv := range databases {
-		names[i] = sv.Name
-	}
-	var only *uuid.UUID
-	if len(databases) == 1 {
-		only = &databases[0].ID
-	}
-	return inProject(env.ProjectID, &env.ID, only, "admin", "change what runs on the data of "+strings.Join(atMost(names, 3, "databases"), ", ")+" in "+where, func(ctx context.Context) []string {
-		facts := []string{"Variables that can run a command: " + short(strings.Join(runs, ", "))}
-		if len(databases) == 1 {
-			return append(facts, s.aboutDatabase(ctx, databases[0], env)...)
-		}
-		return append(facts, atMost(s.dataIn(ctx, databases, env, byName), 5, "with data")...)
+	return inProject(env.ProjectID, &env.ID, &sv.ID, "admin", "change what runs on the data of "+sv.Name+" in "+where, func(ctx context.Context) []string {
+		return append([]string{"Variables that can run a command: " + short(strings.Join(runs, ", "))}, s.aboutDatabase(ctx, sv, env)...)
 	}), nil
-}
-
-// askSharedVariables: a shared variable reaches every service, the databases too.
-func askSharedVariables(s *Server, r *http.Request) (*question, error) {
-	ctx := r.Context()
-	p, err := s.projectFromURL(r, routeAccess(r))
-	if err != nil {
-		return nil, err
-	}
-	envID, err := envQuery(r)
-	if err != nil {
-		return nil, err
-	}
-	env, err := s.store.GetEnvironment(ctx, envID)
-	if err != nil || env.ProjectID != p.ID {
-		return nil, ErrNotFound
-	}
-	var in patchSharedVariablesRequest
-	if err := decode(r, &in); err != nil {
-		return nil, err
-	}
-	services, err := s.store.ListServices(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	return s.loaderVariables(ctx, env, services, setKeys(in.Set))
-}
-
-func setKeys(set map[string]string) []string {
-	keys := make([]string, 0, len(set))
-	for k := range set {
-		keys = append(keys, k)
-	}
-	return keys
 }
 
 // askRedeploy: an app's older version is its own code again; a database's is another image or another
@@ -1041,7 +1019,7 @@ func askVariables(s *Server, r *http.Request) (*question, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	return s.loaderVariables(r.Context(), *env, []Service{sv}, setKeys(in.Set))
+	return s.loaderVariables(r.Context(), sv, *env, in.Set)
 }
 
 // ---- opening to strangers -------------------------------------------------------------------------
@@ -1058,22 +1036,51 @@ func (s *Server) isDatabase(ctx context.Context, sv Service, env uuid.UUID) (boo
 	return compose.IsDatabaseImage(inst.Config.Source.Image), nil
 }
 
-// teamOnly names an address of a service that only its team can open, or could until a moment ago.
-func (s *Server) teamOnly(ctx context.Context, sv Service, env uuid.UUID) (string, error) {
+// teamOnly says why another way to a port of a service would open what only its team can open: it has
+// such an address, or a token has just deleted it. Empty when anyone can reach the port already.
+func (s *Server) teamOnly(ctx context.Context, sv Service, env uuid.UUID, port *int) (string, error) {
 	ds, err := s.store.ListDomains(ctx, sv.ID, env)
 	if err != nil {
 		return "", err
 	}
-	for _, d := range ds {
-		if d.Protected {
-			return d.Hostname, nil
-		}
+	why := ""
+	if i := slices.IndexFunc(ds, func(d Domain) bool { return d.Protected }); i >= 0 {
+		why = "Only your team can open " + ds[i].Hostname
+	} else if host, at, err := s.store.lostProtection(ctx, sv.ID, env); err != nil {
+		return "", err
+	} else if host != "" {
+		why = host + ", which only your team could open, was deleted " + words.Ago(at, time.Now())
 	}
-	return s.store.lostProtection(ctx, sv.ID, env)
+	if why == "" {
+		return "", nil
+	}
+	inst, err := s.store.GetInstance(ctx, sv.ID, env)
+	if err != nil {
+		return "", err
+	}
+	vars, _, err := s.ResolvedEnv(ctx, sv.ProjectID, env, sv.ID, nil)
+	if err != nil {
+		return "", err
+	}
+	proxies, err := s.store.EnvironmentTCPProxies(ctx, env)
+	if err != nil {
+		return "", err
+	}
+	leadsTo := func(p *int) int {
+		if p == nil {
+			return servicePort(inst.Config.Networking.Port, vars)
+		}
+		return *p
+	}
+	if slices.ContainsFunc(ds, func(d Domain) bool { return !d.Protected && leadsTo(d.TargetPort) == leadsTo(port) }) ||
+		slices.ContainsFunc(proxies, func(p TCPProxy) bool { return p.ServiceID == sv.ID && p.ApplicationPort == leadsTo(port) }) {
+		return "", nil
+	}
+	return why, nil
 }
 
-// opens asks before a new way in: to a database, or to a service whose address asks people to sign in.
-func (s *Server) opens(r *http.Request, sv Service, env Environment, how string) (*question, error) {
+// opens asks before a new way in: to a database, or to a port of a service that only its team can open.
+func (s *Server) opens(r *http.Request, sv Service, env Environment, port *int, how string) (*question, error) {
 	ctx := r.Context()
 	where, err := s.place(ctx, sv.ProjectID, &env)
 	if err != nil {
@@ -1088,12 +1095,12 @@ func (s *Server) opens(r *http.Request, sv Service, env Environment, how string)
 			return []string{s.calledBefore(ctx, sv.ID, sv.Name), s.calledBefore(ctx, env.ID, env.Name), "Anyone with its address and password could connect", s.holdsNow(ctx, sv, env)}
 		}), nil
 	}
-	host, err := s.teamOnly(ctx, sv, env.ID)
-	if err != nil || host == "" {
+	team, err := s.teamOnly(ctx, sv, env.ID, port)
+	if err != nil || team == "" {
 		return nil, err
 	}
 	return inProject(sv.ProjectID, &env.ID, &sv.ID, routeAccess(r), "open "+sv.Name+" in "+where+" to everyone", func(ctx context.Context) []string {
-		return []string{s.calledBefore(ctx, sv.ID, sv.Name), "Only your team can open " + host, how}
+		return []string{s.calledBefore(ctx, sv.ID, sv.Name), team, how}
 	}), nil
 }
 
@@ -1109,7 +1116,7 @@ func askCreateTCPProxy(s *Server, r *http.Request) (*question, error) {
 	if s.tunnelEnabled() || s.private() {
 		return nil, nil // nothing can be opened here: the handler says so
 	}
-	return s.opens(r, sv, *env, "A TCP port asks nobody to sign in")
+	return s.opens(r, sv, *env, &in.ApplicationPort, "A TCP port asks nobody to sign in")
 }
 
 func askCreateDomain(s *Server, r *http.Request) (*question, error) {
@@ -1125,7 +1132,7 @@ func askCreateDomain(s *Server, r *http.Request) (*question, error) {
 	if in.Hostname != "" {
 		how = short(in.Hostname) + " would ask nobody to sign in"
 	}
-	return s.opens(r, sv, *env, how)
+	return s.opens(r, sv, *env, in.TargetPort, how)
 }
 
 func askPatchDomain(s *Server, r *http.Request) (*question, error) {

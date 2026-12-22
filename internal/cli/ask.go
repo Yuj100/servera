@@ -29,7 +29,7 @@ const (
 )
 
 var (
-	errRefused    = errors.New("Refused by the owner. Do not try another way.")
+	errRefused    = errors.New("Refused. Do not try another way.")
 	errUnanswered = errors.New("Nobody answered in time, so it was refused. Nothing was changed.")
 )
 

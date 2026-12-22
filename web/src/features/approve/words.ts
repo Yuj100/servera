@@ -30,10 +30,18 @@ export const askedLines = (a: Approval, now = Date.now()): string[] => [
 /** What an answer means; `here` when it was given on this page a moment ago. */
 export function outcomeOf(a: Approval, here: boolean, now = Date.now()): string {
   const wanted = `${a.asker} wanted to ${a.what}.`
-  // Its ten minutes were over, or its token was revoked before.
+  // Its ten minutes were over, or what it was about is gone.
   if (a.state === 'expired') return `${wanted} It was refused, and nothing was changed.`
   // Opened later, or answered elsewhere: what it was about, and who answered.
-  if (!here) return `${wanted} ${a.decidedBy || 'Someone'} answered${a.decidedOn ? ` on ${a.decidedOn}` : ''}, ${relativeTime(a.decidedAt, now)}.`
-  if (a.state === 'refused') return `${a.asker} is told to stop.`
-  return a.forMinutes ? `${a.asker} can work in this database until ${clockTime(a.expiresAt, { seconds: false })}.` : `${a.asker} goes on by itself.`
+  const who = here ? '' : `${wanted} ${a.decidedBy || 'Someone'} answered${a.decidedOn ? ` on ${a.decidedOn}` : ''}, ${relativeTime(a.decidedAt, now)}. `
+  return (who + follows(a, now)).trim()
+}
+
+/** What stands since the answer, and until when. */
+function follows(a: Approval, now: number): string {
+  const until = new Date(a.expiresAt).getTime() > now ? clockTime(a.expiresAt, { seconds: false }) : ''
+  if (a.state === 'refused') return until && `The same is refused until ${until}.`
+  if (a.used) return 'It went ahead.'
+  if (!until) return a.forMinutes ? 'The hour is over.' : 'It was not done in time.'
+  return a.forMinutes ? `${a.asker} can work in this database until ${until}.` : `${a.asker} can do this once, until ${until}.`
 }

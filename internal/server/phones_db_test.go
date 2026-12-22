@@ -29,6 +29,7 @@ type fakeRelay struct {
 	got  []phonePayload
 	push []map[string]any
 	gone bool
+	down bool
 	dels []string
 }
 
@@ -41,6 +42,10 @@ func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.dels = append(f.dels, grant)
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/push":
+		if f.down {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		if f.gone {
 			w.WriteHeader(http.StatusGone)
 			_, _ = w.Write([]byte(`{"error":"gone"}`))
@@ -62,6 +67,12 @@ func (f *fakeRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+func (f *fakeRelay) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
 }
 
 func (f *fakeRelay) received() []phonePayload {

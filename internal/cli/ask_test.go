@@ -186,7 +186,7 @@ func TestToolWaitsForTheYes(t *testing.T) {
 	quick(t)
 	for _, tc := range []struct{ state, want string }{
 		{"allowed", "ok"},
-		{"refused", "Refused by the owner. Do not try another way."},
+		{"refused", "Refused. Do not try another way."},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			a := &asking{states: []string{"waiting", tc.state}}

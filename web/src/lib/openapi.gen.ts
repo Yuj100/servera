@@ -115,7 +115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Refuses the held call, and the same call again for ten minutes. From the dashboard or a paired app, never with an API token; needs the role the action needs. */
+        /** @description Refuses the held call, and the same call again for ten minutes. Takes back a yes that still stands, and closes what is open in the database with it. From the dashboard or a paired app, never with an API token; needs the role the action needs. */
         post: operations["refuseApproval"];
         delete?: never;
         options?: never;
@@ -4209,6 +4209,8 @@ export interface components {
             asker: string;
             /** @description Whether the person asking for it may answer: they need the role the action needs. */
             canAnswer: boolean;
+            /** @description Allowed, and the yes still stands: the call has not come again yet, or the hour runs. Whoever may answer takes it back with refuse, which also closes what is open in the database. */
+            canTakeBack: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4220,7 +4222,7 @@ export interface components {
             environmentId?: string;
             /**
              * Format: date-time
-             * @description Waiting: when it is refused without an answer. Allowed: until when the yes stands.
+             * @description Waiting: when it is refused without an answer. Allowed: until when the yes stands. Refused: until when the same call is refused without a question.
              */
             expiresAt: string;
             /** @description What the server measured when it was asked, a line each. */
@@ -4238,10 +4240,10 @@ export interface components {
             /** @description The name of the API token it uses. */
             token: string;
             url: string;
+            /** @description Allowed for one call, and that call came. */
+            used: boolean;
             /** @description What it wants, to be read after its name and "wants to". */
             what: string;
-            /** @description The project, and the environment when the project has more than one. */
-            where?: string;
         };
         ApproveGitHubAccountRequest: {
             /** @description The GitHub account (organization or person) the app is installed on. */
@@ -6849,6 +6851,8 @@ export interface components {
             schema: string;
         };
         PhoneNotificationsRequest: {
+            /** @description The app can answer a question that waits for a yes (ADR 0108). Without it, such a notification says to answer in the dashboard. */
+            answers?: boolean;
             /** @description Omitted: what the phone had, or the defaults. */
             events?: string[];
             /** @description The relay's grant for this phone and installation. */
@@ -12944,15 +12948,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HeldCall"];
-                };
             };
             default: {
                 headers: {

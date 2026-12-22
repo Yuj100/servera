@@ -173,6 +173,10 @@ func TestLeavesTransaction(t *testing.T) {
 		"select pg_file_write('postgresql.conf', '', false)":               true,
 		"select heap_force_kill('users'::regclass, array['(0,1)']::tid[])": true,
 		`select U&"lo\005funlink"(16402)`:                                  true,
+		"select * from trello_imports":                                     false,
+		"select * from silo_exports join hello_put using (id)":             false,
+		"select dblinks, crosstabs_done from reports":                      false,
+		"select lo_put(16402, 0, 'x')":                                     true,
 		"select query_to_xml('select lo_'||'unlink(1)', true, true, '')":   true,
 	} {
 		if got := leavesTransaction.MatchString(q); got != want {
@@ -183,8 +187,8 @@ func TestLeavesTransaction(t *testing.T) {
 
 func TestVariablesThatRunSomething(t *testing.T) {
 	for name, want := range map[string]bool{
-		"BASH_ENV": true, "ENV": true, "LD_PRELOAD": true, "ld_preload": true, "PATH": true, "POSTGRES_INITDB_ARGS": true, "REDIS_ARGS": true, "NODE_OPTIONS": true,
-		"POSTGRES_PASSWORD": false, "PGDATA": false, "TZ": false, "NODE_ENV": false, "APP_ENV": false, "STRIPE_KEY": false, "PORT": false,
+		"BASH_ENV": true, "ENV": true, "LD_PRELOAD": true, "ld_preload": true, "PATH": true, "POSTGRES_INITDB_ARGS": true, "REDIS_ARGS": true, "VALKEY_EXTRA_FLAGS": true, "NODE_OPTIONS": true, "PYTHONPATH": true,
+		"POSTGRES_PASSWORD": false, "PGDATA": false, "TZ": false, "NODE_ENV": false, "APP_ENV": false, "STRIPE_KEY": false, "PORT": false, "PYTHONUNBUFFERED": false, "MALLOC_ARENA_MAX": false,
 	} {
 		if got := runsFromVariables.MatchString(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)

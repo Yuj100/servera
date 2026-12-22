@@ -230,7 +230,7 @@
     },
     "/approvals/{approvalID}/refuse": {
       "post": {
-        "description": "Refuses the held call, and the same call again for ten minutes. From the dashboard or a paired app, never with an API token; needs the role the action needs.",
+        "description": "Refuses the held call, and the same call again for ten minutes. Takes back a yes that still stands, and closes what is open in the database with it. From the dashboard or a paired app, never with an API token; needs the role the action needs.",
         "operationId": "refuseApproval",
         "parameters": [
           {
@@ -6360,20 +6360,9 @@
           },
           "204": {
             "description": "No Content"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HeldCall"
-                }
-              }
-            }
           }
         },
-        "x-servera-access": "member",
-        "x-servera-asks": true
+        "x-servera-access": "member"
       }
     },
     "/projects/{projectID}/stacks/{key}": {
@@ -15108,6 +15097,10 @@
             "description": "Whether the person asking for it may answer: they need the role the action needs.",
             "type": "boolean"
           },
+          "canTakeBack": {
+            "description": "Allowed, and the yes still stands: the call has not come again yet, or the hour runs. Whoever may answer takes it back with refuse, which also closes what is open in the database.",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -15128,7 +15121,7 @@
             "type": "string"
           },
           "expiresAt": {
-            "description": "Waiting: when it is refused without an answer. Allowed: until when the yes stands.",
+            "description": "Waiting: when it is refused without an answer. Allowed: until when the yes stands. Refused: until when the same call is refused without a question.",
             "format": "date-time",
             "type": "string"
           },
@@ -15171,12 +15164,12 @@
           "url": {
             "type": "string"
           },
+          "used": {
+            "description": "Allowed for one call, and that call came.",
+            "type": "boolean"
+          },
           "what": {
             "description": "What it wants, to be read after its name and \"wants to\".",
-            "type": "string"
-          },
-          "where": {
-            "description": "The project, and the environment when the project has more than one.",
             "type": "string"
           }
         },
@@ -15188,6 +15181,8 @@
           "what",
           "facts",
           "canAnswer",
+          "used",
+          "canTakeBack",
           "createdAt",
           "expiresAt",
           "url"
@@ -24242,6 +24237,10 @@
       },
       "PhoneNotificationsRequest": {
         "properties": {
+          "answers": {
+            "description": "The app can answer a question that waits for a yes (ADR 0108). Without it, such a notification says to answer in the dashboard.",
+            "type": "boolean"
+          },
           "events": {
             "description": "Omitted: what the phone had, or the defaults.",
             "items": {

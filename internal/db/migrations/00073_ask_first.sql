@@ -25,28 +25,31 @@ CREATE TABLE approvals (
     -- once: the same call passes one time. database: the token works in this database for an hour.
     kind           text        NOT NULL DEFAULT 'once' CHECK (kind IN ('once', 'database')),
     binding        text        NOT NULL,                       -- what a yes is for: a hash of the call, or the database
-    method         text        NOT NULL,
-    path           text        NOT NULL,
     role           text        NOT NULL,                       -- the least role of who may answer
     asker          text        NOT NULL,                       -- as the question names it
     what           text        NOT NULL,                       -- after "wants to"
     facts          text[]      NOT NULL DEFAULT '{}',
     state          text        NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'allowed', 'used', 'refused', 'expired')),
     created_at     timestamptz NOT NULL DEFAULT now(),
-    expires_at     timestamptz NOT NULL,                       -- waiting: for an answer; allowed: for its use
+    expires_at     timestamptz NOT NULL,                       -- waiting: for an answer; allowed: for its use; refused: until it may be asked again
     decided_at     timestamptz,
     decided_by     uuid        REFERENCES users (id) ON DELETE SET NULL,
     decided_on     text        NOT NULL DEFAULT '',            -- the paired app's name; empty: the dashboard
-    used_at        timestamptz,
-    notified_at    timestamptz
+    notified_at    timestamptz                                 -- when a phone took it
 );
--- The same call asked twice at once is one question.
-CREATE UNIQUE INDEX approvals_waiting ON approvals (token_id, binding) WHERE state = 'waiting';
 CREATE INDEX approvals_binding ON approvals (binding, created_at DESC);
 CREATE INDEX approvals_user ON approvals (user_id, created_at DESC);
-CREATE INDEX approvals_open ON approvals (expires_at) WHERE state IN ('waiting', 'allowed');
+CREATE INDEX approvals_waiting ON approvals (created_at) WHERE state = 'waiting';
+
+-- What a question looks up in the log, which is never pruned: a former name, a protection just deleted.
+CREATE INDEX audit_log_asked ON audit_log (created_at) WHERE action IN ('service.update', 'environment.rename', 'project.update', 'domain.delete');
+
+-- Whether a paired app can answer; one that cannot is told where to.
+ALTER TABLE device_notifications ADD COLUMN answers boolean NOT NULL DEFAULT false;
 
 -- +goose Down
+ALTER TABLE device_notifications DROP COLUMN answers;
+DROP INDEX audit_log_asked;
 DROP TABLE approvals;
 ALTER TABLE audit_log DROP COLUMN agent_name;
 ALTER TABLE audit_log DROP COLUMN token_name;

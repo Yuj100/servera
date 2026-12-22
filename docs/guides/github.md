@@ -106,7 +106,7 @@ pull request's preview goes inactive with it. Services without a domain (workers
 databases) have no address to show and only get the check.
 
 **Build logs on GitHub.** A failed build's check says what failed in one line. Project → Settings
-→ General → **Build logs on GitHub** adds the last 50 lines of the log to the check. It is off
+→ Environments → **Build logs on GitHub** adds the last 50 lines of the log to the check. It is off
 unless you turn it on, and works only for private repositories: everyone who can read the
 repository reads its checks, including members of the organization who cannot see the project in
 Servera. Values Servera knows to be secret are replaced by `••••`: sealed variables, variables whose

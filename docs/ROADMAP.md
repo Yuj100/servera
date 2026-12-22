@@ -153,8 +153,8 @@ lists what is done (✅) and what remains.
 - ✅ HTTP logs with request IDs, request/error-rate/latency metrics ([guide](guides/http-logs.md))
 - ✅ Webhooks (Slack, Discord, signed JSON) for deploy, crash, OOM, backup and monitor events, with
   names, custom headers and per-environment scope, and metric monitors ([alerts guide](guides/alerts.md))
-- ✅ Project settings pages: environments (add, rename, delete), project-only tokens for CI and AI
-  agents, a Danger Zone for services and the project ([experience design](design/experience.md))
+- ✅ Project settings pages: environments (add, rename, delete) and previews, project-only tokens for
+  CI and AI agents, webhooks, deleting the project ([experience design](design/experience.md))
 - ✅ Database password rotation with dependent redeploys ([guide](guides/database-passwords.md))
 - ✅ File browse/download for services and volumes from the CLI
 - ✅ Config as code: typed `servera.ts` (or `servera.json`) and `railway.json` ([guide](guides/config-as-code.md))

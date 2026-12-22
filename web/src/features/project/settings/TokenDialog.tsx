@@ -1,0 +1,113 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { CodeBlock, CodeTabs } from '@/components/ui/CopyField'
+import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogStep } from '@/components/ui/DialogStep'
+import { ErrorState } from '@/components/ui/EmptyState'
+import { Field, Input, Select } from '@/components/ui/Input'
+import { errorMessage } from '@/lib/api'
+import { shortDate } from '@/lib/format'
+import { useCreateToken } from '@/lib/queries'
+import { ACCESS, EXPIRES, waysToUse, type Access } from './tokens'
+
+/** Making a token for this project: its name, what it may do and until when; then the token itself, once. */
+export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: string; open: boolean; onClose: () => void; onMade: (id: string) => void }) {
+  const [name, setName] = useState('')
+  const [role, setRole] = useState<Access>('member')
+  const [days, setDays] = useState<number>(90)
+  // The dialog shows a failure itself.
+  const create = useCreateToken({ silent: true })
+  const made = create.data
+  const close = () => {
+    onClose()
+    if (!made) return
+    onMade(made.id)
+    // Forgotten once the dialog has gone: it is never shown again.
+    setTimeout(create.reset, 300)
+  }
+  return (
+    <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'}>
+        <DialogStep step={made ? 'made' : 'form'}>
+          {made ? (
+            <>
+              <WaysToUse token={made.token} />
+              {made.expiresAt && <p className="mt-2 text-caption text-fg-muted">Works until {shortDate(made.expiresAt)}</p>}
+              <DialogFooter>
+                <Button variant="primary" onClick={close}>
+                  Done
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <form
+              className="flex flex-col gap-5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (name.trim()) create.mutate({ name: name.trim(), role, projects: [projectId], expiresInDays: days })
+              }}
+            >
+              <Field label="Name" htmlFor="token-name">
+                <Input id="token-name" maxLength={100} autoComplete="off" placeholder="GitHub Actions" value={name} onChange={(e) => setName(e.target.value)} />
+              </Field>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                <Field label="Access" htmlFor="token-access">
+                  <Select id="token-access" aria-describedby="token-access-hint" value={role} onChange={(e) => setRole(ACCESS.find((a) => a.role === e.target.value)!.role)}>
+                    {ACCESS.map((a) => (
+                      <option key={a.role} value={a.role}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Expires" htmlFor="token-expires">
+                  <Select id="token-expires" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                    {EXPIRES.map(([d, label]) => (
+                      <option key={d} value={d}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <p id="token-access-hint" className="col-span-2 text-caption text-fg-subtle">
+                  {ACCESS.find((a) => a.role === role)?.hint}
+                </p>
+              </div>
+              {create.error && <ErrorState message={errorMessage(create.error)} />}
+              <DialogFooter>
+                <Button variant="ghost" onClick={close}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+                  Create
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogStep>
+      </DialogContent>
+    </DialogRoot>
+  )
+}
+
+function WaysToUse({ token }: { token: string }) {
+  const ways = waysToUse(token, window.location.origin)
+  const [way, setWay] = useState<keyof typeof ways>('token')
+  return (
+    <CodeBlock
+      code={ways[way]}
+      wrap={way === 'token'}
+      tabs={
+        <CodeTabs
+          value={way}
+          onChange={setWay}
+          tabs={[
+            ['token', 'Token'],
+            ['shell', 'Terminal'],
+            ['agent', 'Agent'],
+          ]}
+        />
+      }
+    />
+  )
+}

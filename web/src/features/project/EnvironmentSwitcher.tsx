@@ -86,10 +86,7 @@ export function NewEnvironmentDialog({
 }) {
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        title="New Environment"
-        description="Environments are isolated copies of your services with their own variables, domains and deployments."
-      >
+      <DialogContent title="New Environment">
         {/* Mounted only while open, so its state starts fresh every time. */}
         <NewEnvironmentForm {...form} onDone={() => onOpenChange(false)} />
       </DialogContent>
@@ -135,11 +132,7 @@ function NewEnvironmentForm({
       <Field
         label="Copy from"
         htmlFor="env-from"
-        hint={
-          from
-            ? 'Copies service configuration, variables and volumes. Domains and deployments are not copied.'
-            : 'Services appear in an empty environment but have no configuration there yet.'
-        }
+        hint={from ? 'Its services and variables, without data, domains and sealed values' : 'The same services, each still to be set up'}
       >
         <Select id="env-from" value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">Empty environment</option>
@@ -155,7 +148,7 @@ function NewEnvironmentForm({
           Cancel
         </Button>
         <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
-          Create Environment
+          Create
         </Button>
       </DialogFooter>
     </form>

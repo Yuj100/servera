@@ -80,18 +80,20 @@ email, Telegram, Slack and webhook delivery, the disk alert and a node going off
 
 Dashboard: project → Settings → **Webhooks**. Each webhook has:
 
-- a **name** (shown in the list instead of the URL) and the **URL**;
-- the **events** it receives, grouped by Deployments, Backups and Monitors, each marked by
-  severity (critical, warning, info). *Problems* picks every critical and warning event,
-  *Everything* all of them; any other choice is custom. New webhooks start on *Problems*;
-- the **environments** it covers: all (the default, which includes environments added later) or a
-  chosen set;
-- custom **headers** sent with every request, e.g. `Authorization` for a receiver behind auth. At
+- an **address**, and a **name** if you like: without one the list says Slack, Discord or the
+  address's host;
+- the **events** it receives. **Problems** are the crashes, failures and monitors; **Everything** has
+  every deployment and recovery too; **Only Some** lets you choose, by group: Deployments, Backups,
+  Databases and Monitors. New webhooks start on Problems;
+- the **environments** it covers: all (the default, which includes environments added later) or only
+  some;
+- **headers** sent with every request, e.g. `Authorization` for a receiver behind auth. At
   most 20; values are stored encrypted and never shown again (leave a value empty when editing to
   keep it). Headers Servera sets itself (`Content-Type`, `User-Agent`, `X-Servera-*`, `Host`, …)
   cannot be overridden.
 
-The editor also sends a test event and lists the latest deliveries. CLI and MCP:
+Its ⋯ menu sends a test, lists what was sent (**Deliveries…**), and changes, pauses or deletes it.
+CLI and MCP:
 
 ```bash
 servera webhook add https://hooks.slack.com/services/…            # all events
@@ -119,7 +121,7 @@ MCP tools: `list-webhooks`, `create-webhook`, `update-webhook`, `delete-webhook`
 | `backup.failed` | a database backup failed, or its off-site copy failed |
 | `backup.drill_failed` | a [restore drill](backups.md#restore-drills) could not restore the latest backup |
 | `monitor.triggered` / `monitor.resolved` | a monitor changed state |
-| `test` | `servera webhook test` / *Send a test event* |
+| `test` | `servera webhook test` / **Send a Test** |
 
 ### Formats
 
@@ -156,8 +158,8 @@ ok = hmac.compare_digest(expected, request.headers["X-Servera-Signature"]) and a
 
 Deliveries are asynchronous and never slow down deployments. A failed delivery (network error or
 non-2xx answer) is retried after 10 seconds and after one minute. The last 100 deliveries per
-webhook are kept (`GET /api/v1/webhooks/{id}/deliveries`), and the webhook list shows the latest
-result. Redirects are not followed. Webhook URLs (which for Slack and Discord are secrets
+webhook are kept (`GET /api/v1/webhooks/{id}/deliveries`), and the list says under a webhook why its
+last one failed. Redirects are not followed. Webhook URLs (which for Slack and Discord are secrets
 themselves) and signing secrets are stored encrypted; only `scheme://host/…` is ever displayed.
 Creating, changing and deleting webhooks needs the project admin role; every change is audited.
 

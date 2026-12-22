@@ -1,181 +1,188 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ellipsis, Pencil, Plus, Send, Trash2, Webhook as WebhookIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ListChecks, Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { CopyField } from '@/components/ui/CopyField'
-import { ErrorState } from '@/components/ui/EmptyState'
-import { Switch } from '@/components/ui/Input'
-import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { Done } from '@/components/ui/DoneButton'
+import { PageError } from '@/components/ui/EmptyState'
+import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
+import { MenuFacts } from '@/features/settings/MenuFacts'
+import { ChannelMark } from '@/features/settings/notifications/ChannelMark'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { relativeTime } from '@/lib/format'
-import { useFresh, withViewTransition } from '@/lib/motion'
+import { useDialog } from '@/lib/dialog'
+import { plainError, relativeTime } from '@/lib/format'
+import { useFlash, useFresh, withViewTransition } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Environment, Webhook } from '@/lib/types'
-import { SectionHeader } from './SettingsPage'
-import { WebhookSheet } from './WebhookSheet'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
+import { DeliveriesDialog } from './DeliveriesDialog'
+import { WebhookDialog } from './WebhookDialog'
+import { sends, titleOf } from './webhooks'
 
-const formatLabel: Record<string, string> = { slack: 'Slack', discord: 'Discord', servera: 'JSON' }
-
-/** The project's outgoing webhooks: what each sends, where, and how its last delivery went. */
+/** Where the project's events are sent: Slack, Discord, or an address of one's own. */
 export function WebhooksSection({ projectId, environments }: { projectId: string; environments: Environment[] }) {
   const qc = useQueryClient()
-  const [fresh, markFresh] = useFresh()
   const key = keys.webhooks(projectId)
-  const hooks = useQuery({ queryKey: key, queryFn: () => api.webhooks(projectId) })
-  const [sheet, setSheet] = useState<Webhook | 'new' | null>(null)
-  const [secret, setSecret] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState<Webhook | null>(null)
+  const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api.webhooks(projectId), refetchInterval: 30_000 })
   const refresh = () => void qc.invalidateQueries({ queryKey: key })
-  const catalog = hooks.data?.catalog ?? []
-
-  const toggle = useMutation({
-    mutationFn: (w: Webhook) => api.updateWebhook(w.id, { enabled: !w.enabled }),
-    onSuccess: refresh,
-  })
-  const test = useMutation({
-    mutationFn: (w: Webhook) => api.testWebhook(w.id),
-    onSuccess: (d) => {
-      refresh()
-      if (d.error) toast.error(`Test failed: ${d.error}`)
-      else toast.success(`Delivered (${d.statusCode})`)
-    },
-  })
+  const admin = useIsProjectAdmin(projectId)
+  const [fresh, markFresh] = useFresh(2400)
+  const editing = useDialog<Webhook | undefined>()
+  const looking = useDialog<Webhook>()
+  const deleting = useDialog<Webhook>()
   const del = useMutation({
-    mutationFn: (w: Webhook) => api.deleteWebhook(w.id),
-    onSuccess: (_r, w) => {
-      setDeleting(null)
-      withViewTransition(() =>
-        qc.setQueryData<{ webhooks: Webhook[] }>(key, (d) => (d ? { ...d, webhooks: d.webhooks.filter((x) => x.id !== w.id) } : d)),
-      )
+    mutationFn: api.deleteWebhook,
+    onSuccess: (_r, id) => {
+      deleting.close()
+      // The row leaves in place before the list is fetched again.
+      withViewTransition(() => qc.setQueryData<{ webhooks: Webhook[] }>(key, (d) => d && { ...d, webhooks: d.webhooks.filter((w) => w.id !== id) }))
       refresh()
     },
   })
+  if (error && !data) return <PageError message={errorMessage(error)} onRetry={() => void refetch()} />
+  if (!data) return <SkeletonRows rows={3} />
 
-  const summary = (w: Webhook) => {
-    const n = w.events.length
-    const events = n === catalog.length ? 'Every event' : `${n} event${n === 1 ? '' : 's'}`
-    const envs =
-      w.environmentIds.length === 0
-        ? 'all environments'
-        : environments
-            .filter((e) => w.environmentIds.includes(e.id))
-            .map((e) => e.name)
-            .join(', ')
-    return `${events} · ${envs}`
-  }
-
+  const { webhooks, catalog } = data
+  const titles = webhooks.map(titleOf)
+  const add = () => editing.show(undefined)
   return (
-    <>
-      <SectionHeader
-        title="Webhooks"
-        info="Send this project's events to a URL. Slack and Discord URLs get messages in their own format; any other URL gets JSON, signed with X-Servera-Signature using the webhook's secret."
-        action={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setSheet('new')} disabled={!hooks.data}>
-            New Webhook
-          </Button>
-        }
-      />
-
-      {secret && (
-        <div className="mb-5 rounded-panel bg-surface-2/60 p-5 shadow-[inset_0_0_0_1px_var(--border)]" role="status">
-          <p className="text-lead font-semibold">Signing secret, shown once</p>
-          <CopyField value={secret} label="Copy secret" className="mt-3" />
-        </div>
-      )}
-
-      {hooks.isPending ? (
-        <SkeletonRows rows={2} />
-      ) : hooks.isError ? (
-        <ErrorState message={errorMessage(hooks.error)} onRetry={() => void hooks.refetch()} />
-      ) : hooks.data.webhooks.length === 0 ? (
-        <div className="flex flex-col items-center rounded-panel border border-dashed border-border-strong px-6 py-14 text-center">
-          <WebhookIcon className="size-6 text-fg-subtle" />
-          <p className="mt-3 text-lead text-fg-muted">No webhooks yet</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-panel bg-surface-2/60">
-          {hooks.data.webhooks.map((w) => (
-            <li
-              key={w.id}
-              style={{ viewTransitionName: `webhook-${w.id}` }}
-              className={cn('flex min-h-[72px] items-center gap-4 px-5 py-3', fresh === w.id && 'animate-row-fresh')}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-lead font-medium">
-                  <span className="truncate">{w.name || w.url}</span>
-                  <span className="rounded-xs bg-surface-3 px-1.5 py-0.5 text-micro font-semibold text-fg-muted">{formatLabel[w.format] ?? 'JSON'}</span>
-                </p>
-                <p className="mt-0.5 truncate text-caption text-fg-muted">
-                  {w.name && <span className="font-mono">{w.url} · </span>}
-                  {summary(w)}
-                </p>
-              </div>
-              <span className="flex w-36 items-center gap-1.5 text-caption text-fg-muted" title={w.lastError || undefined}>
-                {w.lastDeliveryAt ? (
-                  <>
-                    <span className={w.lastError ? 'size-2 rounded-full bg-danger' : 'size-2 rounded-full bg-success'} />
-                    {w.lastError ? 'Failed' : 'Delivered'} {relativeTime(w.lastDeliveryAt)}
-                  </>
-                ) : (
-                  'Nothing sent yet'
-                )}
-              </span>
-              <Switch checked={w.enabled} onChange={() => toggle.mutate(w)} label={w.enabled ? 'Pause webhook' : 'Resume webhook'} />
-              <MenuRoot>
-                <MenuTrigger
-                  aria-label={`${w.name || w.url} options`}
-                  className="inline-flex size-8 items-center justify-center rounded-control text-fg-muted hover:bg-surface-3 hover:text-fg"
-                >
-                  <Ellipsis className="size-4" />
-                </MenuTrigger>
-                <MenuContent align="end">
-                  <MenuItem icon={<Pencil />} onSelect={() => setSheet(w)}>
-                    Edit…
-                  </MenuItem>
-                  <MenuItem icon={<Send />} onSelect={() => test.mutate(w)}>
-                    Send Test
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem icon={<Trash2 />} danger onSelect={() => setDeleting(w)}>
-                    Delete…
-                  </MenuItem>
-                </MenuContent>
-              </MenuRoot>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {hooks.data && (
-        <WebhookSheet
-          open={sheet !== null}
-          onOpenChange={(o) => !o && setSheet(null)}
-          projectId={projectId}
-          environments={environments}
-          catalog={catalog}
-          webhook={sheet && sheet !== 'new' ? sheet : undefined}
-          onSaved={(res) => {
-            setSheet(null)
-            refresh()
-            if (res.secret && res.webhook.format === 'servera') setSecret(res.secret)
-            markFresh(res.webhook.id)
-          }}
+    <Group>
+      {webhooks.map((w, i) => (
+        <WebhookRow
+          key={w.id}
+          webhook={w}
+          facts={sends(w, catalog, environments)}
+          alike={titles.indexOf(titles[i]) !== titles.lastIndexOf(titles[i])}
+          fresh={fresh === w.id}
+          onChanged={refresh}
+          onLook={() => looking.show(w)}
+          onEdit={() => editing.show(w)}
+          onDelete={() => deleting.show(w)}
         />
+      ))}
+      {webhooks.length === 0 ? (
+        <EmptyRow
+          action={
+            admin && (
+              <Button variant="primary" size="sm" onClick={add}>
+                Add Webhook
+              </Button>
+            )
+          }
+        >
+          Nothing is sent anywhere yet
+        </EmptyRow>
+      ) : (
+        admin && (
+          <ActionRow icon={<Plus />} onPress={add}>
+            Add Webhook
+          </ActionRow>
+        )
       )}
+      <WebhookDialog
+        key={`edit-${editing.key}`}
+        projectId={projectId}
+        environments={environments}
+        catalog={catalog}
+        webhook={editing.item}
+        open={editing.open}
+        onClose={editing.close}
+        onSaved={(w) => {
+          markFresh(w.id)
+          refresh()
+        }}
+      />
+      {looking.item && <DeliveriesDialog key={`look-${looking.key}`} webhook={looking.item} catalog={catalog} open={looking.open} onClose={looking.close} />}
       <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this webhook?"
-        description={deleting ? `${deleting.name || deleting.url} stops receiving events.` : undefined}
-        confirmLabel="Delete Webhook"
+        open={deleting.open}
+        onOpenChange={(o) => !o && deleting.close()}
+        title={`Delete ${deleting.item && titleOf(deleting.item)}?`}
+        description="Nothing is sent there any more."
+        confirmLabel="Delete"
         danger
         loading={del.isPending}
-        onConfirm={() => deleting && del.mutate(deleting)}
+        onConfirm={() => deleting.item && del.mutate(deleting.item.id)}
       />
-    </>
+    </Group>
+  )
+}
+
+/** Who receives it, and words only when it is paused or could not be reached. */
+function WebhookRow({
+  webhook: w,
+  facts,
+  alike,
+  fresh,
+  onChanged,
+  onLook,
+  onEdit,
+  onDelete,
+}: {
+  webhook: Webhook
+  /** What it sends and from where. */
+  facts: string[]
+  /** Another one has the same title: what it sends tells them apart. */
+  alike: boolean
+  fresh: boolean
+  onChanged: () => void
+  onLook: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const admin = useIsProjectAdmin(w.projectId)
+  const deploys = useCanDeploy(w.projectId)
+  const title = titleOf(w)
+  const [sent, flashSent] = useFlash(2400)
+  const toggle = useMutation({ mutationFn: () => api.updateWebhook(w.id, { enabled: !w.enabled }), onSuccess: onChanged })
+  const test = useMutation({
+    mutationFn: () => api.testWebhook(w.id),
+    onSuccess: (d) => {
+      if (d.error) toast.error(`${title}: ${plainError(d.error)}`)
+      else flashSent()
+      onChanged()
+    },
+  })
+  const failing = w.enabled && w.lastError
+  return (
+    <div style={{ viewTransitionName: `webhook-${w.id}` }} className={cn(fresh && 'animate-row-fresh')}>
+      <Row
+        lead={<ChannelMark kind={w.format} className={cn('size-5', !w.enabled && 'opacity-50')} />}
+        title={title}
+        note={failing ? plainError(w.lastError) : alike ? facts.join(' · ') : undefined}
+        tone={failing ? 'danger' : undefined}
+        value={test.isPending ? 'Sending…' : sent ? <Done>Delivered</Done> : !w.enabled ? 'Paused' : undefined}
+        menuLabel={`More for ${title}`}
+        menu={
+          <>
+            <MenuFacts>{[w.url, ...facts, w.lastDeliveryAt ? `Last sent ${relativeTime(w.lastDeliveryAt)}` : 'Nothing sent yet']}</MenuFacts>
+            {deploys && (
+              <MenuItem icon={<Send />} disabled={test.isPending} onSelect={() => test.mutate()}>
+                Send a Test
+              </MenuItem>
+            )}
+            <MenuItem icon={<ListChecks />} onSelect={onLook}>
+              Deliveries…
+            </MenuItem>
+            {admin && (
+              <>
+                <MenuItem icon={<Pencil />} onSelect={onEdit}>
+                  Edit…
+                </MenuItem>
+                <MenuItem icon={w.enabled ? <Pause /> : <Play />} onSelect={() => toggle.mutate()}>
+                  {w.enabled ? 'Pause' : 'Resume'}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem danger icon={<Trash2 />} onSelect={onDelete}>
+                  Delete…
+                </MenuItem>
+              </>
+            )}
+          </>
+        }
+      />
+    </div>
   )
 }

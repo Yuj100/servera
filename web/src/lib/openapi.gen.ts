@@ -4886,6 +4886,8 @@ export interface components {
              */
             nodeId?: string;
             source?: components["schemas"]["SourceConfig"];
+            /** @description What an app runs instead of its image's own command. */
+            startCommand?: string;
             /**
              * @description Without files, the runtime's starter to begin from: http (the default), webhook or cron.
              * @enum {string}

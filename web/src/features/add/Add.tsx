@@ -18,14 +18,14 @@ import { useMayAdd } from './useMayAdd'
 import { useTrail } from './useTrail'
 import { useWorld } from './useWorld'
 import { databaseView, imageView, templateView } from './views/catalogue'
-import { cronView, languageView, promptView, starterView, whenView } from './views/code'
+import { commandView, cronView, languageView, promptView, starterView, whenView } from './views/code'
 import { composeView } from './views/compose'
 import { appsView, connectView, folderView, gitView, organizationView, serverView, tokenView, unreadView } from './views/git'
 import { promptItem, startView } from './views/start'
 import type { World } from './world'
 
 /** Steps that begin with writing: on a touch screen the keyboard comes with them. */
-const WRITTEN: Array<Step['at']> = ['organization', 'token', 'prompt']
+const WRITTEN: Array<Step['at']> = ['organization', 'token', 'command', 'prompt']
 
 export interface AddHandle {
   /** What Escape does here; false when there is nothing left to go back from. */
@@ -326,6 +326,8 @@ function viewOf(step: Step, text: string, w: World): View {
       return starterView(text, step, w)
     case 'cron':
       return cronView(text, w)
+    case 'command':
+      return commandView(text, step, w)
     case 'when':
       return whenView(text, step, w)
     case 'compose':

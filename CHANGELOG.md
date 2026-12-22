@@ -38,6 +38,8 @@ How to write an entry:
   ([guide](docs/guides/needs.md))
 - **Stop a cron run that hangs.** While a job runs, **Run Now** on its Overview is **Stop Run**;
   `servera cron stop` does the same. The schedule goes on. ([guide](docs/guides/cron-jobs.md))
+- **A cron job in your own time.** **+ → Cron Job** reads `weekdays at 8` by your own clock, and asks
+  for the command when what runs is an image. ([guide](docs/guides/cron-jobs.md))
 - **Your visitors see a page, not an empty window.** When an app does not answer, its server is offline
   or it is just waking up, the visitor's browser says so in one sentence, without Servera's name, and
   opens the app by itself as soon as it answers.

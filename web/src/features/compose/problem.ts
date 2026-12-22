@@ -1,5 +1,6 @@
 import { errorMessage, isApiError } from '@/lib/api'
 import type { ComposePlan } from '@/lib/types'
+import { Lines, steps, type Spot } from './lines'
 
 /** What is wrong with a Compose file: the line it stands on, when that is known, and one sentence. */
 export interface Problem {
@@ -47,14 +48,6 @@ export function leftOut(content: string, plan: ComposePlan): Problem[] {
   const include = file.find((l) => /^include:/.test(l))
   if (include) out.push({ line: include, text: 'The files this one includes are not imported.' })
   return out
-}
-
-/** Where the parser stopped: that line, and the one above it that says something. */
-interface Spot {
-  line?: number
-  at: string
-  above: string
-  aboveLine?: number
 }
 
 type Rule = [RegExp, (m: RegExpExecArray, file: Lines, spot: Spot) => Problem | undefined]
@@ -121,85 +114,18 @@ const RULES: Rule[] = [
   [/invalid (?:host|container)Port: (.+)$/, (m, f) => ({ line: f.only(m[1]), text: `“${m[1]}” is not a port.` })],
   [/open \/?(.+?): no such file/, (m, f) => ({ line: f.only(m[1]), text: `${m[1]} is not part of this import: put what it holds in this file.` })],
   [/^circular reference/i, () => ({ text: 'These services extend each other in a circle.' })],
+  [/^(services\.\S+): can't set container_name and (\S+) as/, (m, f) => ({ line: f.lineOf(`${m[1]}.container_name`), text: `“container_name” and “${m[2]}” exclude each other.` })],
+  [/^(services\.\S+): can't set distinct values on '(\S+)' and '(\S+)'/, (m, f) => ({ line: f.lineOf(`${m[1]}.${m[2]}`), text: `“${m[2]}” and “${m[3]}” say different things.` })],
+  // Anything else about a service is said as it came, but at its place.
+  [/^(?:validating \S+: )?(services\.[^:\s]+): (.+?)(?:: invalid compose project)?$/, (m, f) => ({ line: f.lineOf(m[1]), text: `“${last(m[1])}”: ${m[2]}.` })],
+  [/^service "?([\w.-]+)"? (.+?)(?:: invalid compose project)?$/, (m, f) => ({ line: f.lineOf(`services.${m[1]}`), text: `“${m[1]}” ${m[2].replace(/[`"]([^`"]+)[`"]/g, '“$1”')}.` })],
 ]
 
 const INDENT = 'Line {n} is not indented like the ones above it.'
 const OPEN_QUOTE = 'A quote is opened on line {n} and not closed.'
 
-const steps = (path: string) => path.split('.').filter((p) => !p.startsWith('['))
 const last = (path: string) => steps(path).at(-1)
 const list = (names: string[]) => (names.length < 2 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.') : s)
-/** A line that says nothing: empty, or a comment. */
-const blank = (l: string) => /^\s*(#|$)/.test(l)
-const indent = (l: string) => l.search(/\S|$/)
 /** An odd number of quotes of one kind, an apostrophe in a word aside. */
 const openQuote = (l: string) => [/"/g, /(?<!\w)'|'(?!\w)/g].some((q) => (l.replace(/\\"/g, '').match(q)?.length ?? 0) % 2 === 1)
-
-class Lines {
-  private lines: string[]
-  constructor(content: string) {
-    this.lines = content.split('\n')
-  }
-
-  /** The parser stops after the last line when something was left open: the last that says something is meant. */
-  spot(msg: string): Spot {
-    const said = Number(/\bline (\d+)\b/.exec(msg)?.[1] ?? 0)
-    if (!said) return { at: '', above: '' }
-    const line = this.upTo(said) || 1
-    const above = this.upTo(line - 1)
-    return { line, at: this.lines[line - 1], above: above ? this.lines[above - 1] : '', aboveLine: above || undefined }
-  }
-
-  private upTo(n: number): number {
-    let line = Math.min(n, this.lines.length)
-    while (line > 0 && blank(this.lines[line - 1])) line--
-    return line
-  }
-
-  /** The setting without its colon: this line, or the one whose list or text runs down to it. */
-  nameless(line = 0): number | undefined {
-    for (let i = line; i > 0; i--) {
-      const l = this.lines[i - 1]
-      if (blank(l) || /^\s*- /.test(l)) continue
-      if (!/:(\s|$)/.test(l)) return i
-      if (i < line) break
-    }
-    return line || undefined
-  }
-
-  find(test: (l: string) => boolean): number | undefined {
-    const i = this.lines.findIndex((l) => !blank(l) && test(l))
-    return i < 0 ? undefined : i + 1
-  }
-
-  /** The one line that holds a word of the message. */
-  only(word: string): number | undefined {
-    const hits = word ? this.lines.flatMap((l, i) => (l.includes(word) ? [i + 1] : [])) : []
-    return hits.length === 1 ? hits[0] : undefined
-  }
-
-  /** The line of a setting, by its path ("services.web.ports"), or of the last part of it that is there. */
-  lineOf(path: string): number | undefined {
-    let from = 0
-    let parent = -1
-    let line: number | undefined
-    for (const key of steps(path)) {
-      let at = -1
-      for (let i = from; i < this.lines.length; i++) {
-        const l = this.lines[i]
-        if (blank(l)) continue
-        if (indent(l) <= parent) break // the block has ended
-        if (new RegExp(`^\\s*(?:- )?["']?${key.replace(/[^\w]/g, '\\$&')}["']?\\s*:(\\s|$)`).test(l)) {
-          at = i
-          break
-        }
-      }
-      if (at < 0) return line
-      line = at + 1
-      parent = indent(this.lines[at])
-      from = at + 1
-    }
-    return line
-  }
-}

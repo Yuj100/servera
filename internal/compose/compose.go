@@ -374,6 +374,10 @@ func planService(name string, s types.ServiceConfig, opts Options) Service {
 			switch {
 			case strings.HasSuffix(src, "docker.sock"):
 				note("the Docker socket", "a service on Servera does not control Docker on its server")
+			case src == "/etc/localtime" || src == "/etc/timezone":
+				note(src, "a service has its own clock: set TZ to give it a time zone")
+			case ofTheHost(src):
+				note("host directory "+src, "a host's directories are not given to services")
 			case looksLikeFile(src) || looksLikeFile(v.Target):
 				note("file "+src, "files are not part of the import: put "+path.Base(v.Target)+" in the image, or its contents in a variable")
 			case strings.HasPrefix(src, "/"):
@@ -413,7 +417,7 @@ func planService(name string, s types.ServiceConfig, opts Options) Service {
 		if p := healthPath(hc.Test, sv.Port); p != "" {
 			sv.HealthcheckPath = p
 		} else if hc.Test[0] != "NONE" {
-			note("healthcheck", "Servera checks health over HTTP (a path), not by a command; the deploy waits for the port instead")
+			note("healthcheck", "the deployment waits for the port instead; a health command can be set in Settings → Deploy afterwards")
 		}
 	}
 	if s.Deploy != nil {
@@ -507,6 +511,22 @@ func unsupported(sv *Service, s types.ServiceConfig, note func(what, why string)
 // userRe is what Servera takes as a user (model.userRe): a name or UID, with an optional :group.
 var userRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})?$`)
 
+// ofTheHost says whether a path on the server is of its running system: an empty volume in its
+// place would only hide what a service has there itself.
+func ofTheHost(p string) bool {
+	p = path.Clean(p)
+	for _, d := range []string{"/proc", "/sys", "/dev", "/run", "/var/run"} {
+		if p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return p == "/"
+}
+
+// hostFiles are files of a server whose names do not say that they are.
+var hostFiles = map[string]bool{"/etc/passwd": true, "/etc/group": true, "/etc/shadow": true, "/etc/hosts": true,
+	"/etc/hostname": true, "/etc/machine-id": true, "/etc/os-release": true}
+
 // looksLikeFile says whether a bind mount's path names a file, not a directory.
 func looksLikeFile(p string) bool {
 	base := path.Base(strings.TrimSuffix(p, "/"))
@@ -515,7 +535,7 @@ func looksLikeFile(p string) bool {
 	}
 	ext := path.Ext(base)
 	// conf.d, docker-entrypoint-initdb.d: directories by convention
-	return ext != "" && ext != ".d" && len(ext) <= 6 && !strings.ContainsAny(ext, "0123456789")
+	return hostFiles[p] || ext != "" && ext != ".d" && len(ext) <= 6 && !strings.ContainsAny(ext, "0123456789")
 }
 
 // healthPath reads the path of an HTTP healthcheck against the service itself.
@@ -682,7 +702,7 @@ func adaptToDatabases(plan *Plan) {
 				db.Settings = settings
 			} else {
 				db.NotCarried = append(db.NotCarried, Note{What: "command: " + ShellJoin(append(append([]string{}, db.Entrypoint...), db.Command...)),
-					Why: "a managed database runs with Servera's own settings; set server options in Settings → Deploy afterwards"})
+					Why: "a managed database runs with Servera's own settings; set server options in Settings → Database afterwards"})
 			}
 			db.Entrypoint, db.Command, db.StartCommand, db.NeedsEntrypoint = nil, nil, "", false
 		}

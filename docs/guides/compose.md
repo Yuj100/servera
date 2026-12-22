@@ -80,12 +80,14 @@ password another service copied becomes a reference to the database's own variab
 (`${{db.POSTGRES_PASSWORD}}`), so changing it later changes it everywhere.
 
 **What stays behind** is listed on the service: mounted files (put them in the image, or their
-contents in a variable), the Docker socket, `network_mode`, `privileged`, `cap_add`, devices and
-GPUs, `secrets` and `configs`, `env_file`, healthcheck commands, routing labels and a database's
-own `command`. Every service joins the project's one private network. `user`, `working_dir` and
-`shm_size` are carried, as the service's **User**, **Working directory** and **Shared memory**
-settings; a `user` that is not a name or ID with an optional `:group`, or a relative `working_dir`,
-is listed instead.
+contents in a variable), the server's own directories (`/sys`, `/var/run`), the Docker socket,
+`network_mode`, `privileged`, `cap_add`, devices and GPUs, `secrets` and `configs`, `env_file`,
+healthcheck commands, routing labels and a database's own `command`. A volume two services mount is
+one each on Servera: the card of the second says that it is not shared. `/etc/localtime` and
+`/etc/timezone` are not needed: set `TZ` to give a service a time zone. Every service joins the
+project's one private network. `user`, `working_dir` and `shm_size` are carried, as the service's
+**User**, **Working directory** and **Shared memory** settings; a `user` that is not a name or ID
+with an optional `:group`, or a relative `working_dir`, is listed instead.
 
 Every image is looked up in its registry while the preview is drawn. One the registry does not
 have, or has only behind a login, is flagged on its service before anything is created: its

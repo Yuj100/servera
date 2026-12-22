@@ -40,6 +40,12 @@ describe('cardLine', () => {
     ['the Docker socket', without(['the Docker socket']), 'The Docker socket stays behind', true],
     ['several', without(['env_file'], ['port 53/udp'], ['the Docker socket']), '3 things stay behind', true],
     ['a directory of settings', without(['host directory ./conf.d', "a host's directories are not given to services; /etc/nginx/conf.d gets a volume instead"]), 'conf.d stays behind', true],
+    ['a directory of the system', without(['host directory /sys', "a host's directories are not given to services"]), 'sys stays behind', true],
+    ['a volume two services had', without(['volume uploads shared with web', 'a volume belongs to one service']), 'uploads is not shared', true],
+    ["a database's first scripts", without(['directory ./initdb.d', 'a managed database starts from its own empty data']), 'initdb.d stays behind', true],
+    ["a database's own command", without(['command: mysqld --skip-ssl']), 'Its command stays behind', true],
+    ['a name the bucket cannot take', without(['S3_HOST=minio', 'it names minio without a URL']), 'S3_HOST needs a new value', true],
+    ["the host's clock", without(['/etc/localtime', 'a service has its own clock']), 'nginx:1.27', false],
     ['a directory of data', without(['host directory ./data', "a host's directories are not given to services; /var/lib/data gets a volume instead"]), 'nginx:1.27', false],
   ])('%s', (_name, s, text, warn) => {
     expect(cardLine(s)).toEqual(warn ? { text, warn } : { text })

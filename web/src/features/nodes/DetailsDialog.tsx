@@ -2,44 +2,31 @@ import type { ReactNode } from 'react'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { cn } from '@/lib/cn'
-import { absoluteDate, bytes, relativeTime, short } from '@/lib/format'
+import { absoluteDate, bytes } from '@/lib/format'
 import type { ClusterNode } from '@/lib/types'
-import { degraded, failing, meshAddress, publicAddress, whereabouts } from './node'
+import { diskFacts, meshAddress } from './node'
 
 /** What a server is: what somebody looks up now and then, so it is not on its page. */
 export function DetailsDialog({ node: n, open, onOpenChange }: { node: ClusterNode; open: boolean; onOpenChange: (o: boolean) => void }) {
   const c = n.capacity ?? {}
-  const address = publicAddress(n)
   const mesh = meshAddress(n)
-  const arrays = c.storage?.arrays ?? []
-  const disks = c.storage?.disks ?? []
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent title={n.name}>
         <dl className="-my-2 divide-y divide-border">
-          <Fact name="Address" copy={address}>
-            {address || whereabouts(n)}
-          </Fact>
           <Fact name="Private address" copy={mesh}>
             {mesh}
           </Fact>
           <Fact name="System">{[c.os, c.arch].filter(Boolean).join(' · ')}</Fact>
           <Fact name="Size">{c.cpus ? [`${c.cpus} vCPU`, c.memoryBytes && bytes(c.memoryBytes), c.diskBytes && bytes(c.diskBytes)].filter(Boolean).join(' · ') : ''}</Fact>
-          <Fact name="Load">{n.online && c.load1 != null ? short(c.load1) : ''}</Fact>
           <Fact name="Servera">{[n.version, n.controlPlane && 'runs this dashboard'].filter(Boolean).join(' · ')}</Fact>
           <Fact name="Docker">{c.docker}</Fact>
           <Fact name="Joined">{absoluteDate(n.createdAt)}</Fact>
-          {arrays.map((a) => (
-            <Fact key={a.name} name={a.name} tone={degraded(a) ? 'danger' : undefined}>
-              {[degraded(a) ? `${a.active} of ${a.devices} disks` : 'Healthy', a.level.toUpperCase().replace('RAID', 'RAID '), a.sync].filter(Boolean).join(' · ')}
+          {diskFacts(c.storage).map((d) => (
+            <Fact key={d.name} name={d.name} title={d.title} tone={d.wrong ? 'danger' : undefined}>
+              {d.says}
             </Fact>
           ))}
-          {disks.map((d) => (
-            <Fact key={d.device} name={d.device} title={d.model} tone={failing(d) ? 'danger' : undefined}>
-              {[failing(d) ? d.problem || 'Failing' : 'Healthy', d.wearPercent != null && `${d.wearPercent}% worn`].filter(Boolean).join(' · ')}
-            </Fact>
-          ))}
-          {c.storage?.smartCheckedAt && disks.length > 0 && <Fact name="Disks checked">{relativeTime(c.storage.smartCheckedAt)}</Fact>}
         </dl>
       </DialogContent>
     </DialogRoot>

@@ -20,7 +20,8 @@ import { DetailsDialog } from './DetailsDialog'
 /** What can be done with a server, behind ⋯, and the dialogs that ask or show. */
 export function ServerMenu({
   node: n,
-  others,
+  several,
+  canMove,
   contents,
   behind,
   move,
@@ -29,8 +30,10 @@ export function ServerMenu({
   onRemoved,
 }: {
   node: ClusterNode
-  /** The servers there are besides this one. */
-  others: ClusterNode[]
+  /** There are servers besides this one. */
+  several: boolean
+  /** One of them can take its services now. */
+  canMove: boolean
   contents: NodeContents | undefined
   /** There is a newer Servera for it. */
   behind: boolean
@@ -75,7 +78,7 @@ export function ServerMenu({
                   Update…
                 </MenuItem>
               )}
-              {(others.length > 0 || !n.schedulable) && (
+              {(several || !n.schedulable) && (
                 <>
                   <MenuSeparator />
                   <MenuItem icon={n.schedulable ? <Ban /> : <CircleCheck />} disabled={takes.isPending} onSelect={() => takes.mutate(!n.schedulable)}>
@@ -83,7 +86,7 @@ export function ServerMenu({
                   </MenuItem>
                 </>
               )}
-              {others.length > 0 && (
+              {canMove && (
                 <MenuItem icon={<Truck />} onSelect={move.show}>
                   Move Services Away…
                 </MenuItem>
@@ -117,7 +120,7 @@ export function ServerMenu({
       <DetailsDialog node={n} open={details.open} onOpenChange={(o) => !o && details.close()} />
       <MoveDialog key={`move${move.key}`} node={n} contents={contents} open={move.open} close={move.close} />
       <NewJoinCommand key={`join${join.key}`} node={n} open={join.open} close={join.close} />
-      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} canMove={others.length > 0} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
+      <RemoveDialog key={`remove${remove.key}`} node={n} contents={contents} canMove={canMove} open={remove.open} close={remove.close} onMove={move.show} onRemoved={onRemoved} />
     </>
   )
 }
@@ -140,7 +143,13 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
       <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent
           title={moved(move.data)}
-          description={move.data.needsVolumeMove.length ? 'These keep data here. Move them one by one: the data is copied first.' : 'Nothing new starts here until you let it.'}
+          description={
+            !move.data.needsVolumeMove.length
+              ? 'Nothing new starts here until you let it.'
+              : n.online
+                ? 'These keep data here. Move them one by one: the data is copied first.'
+                : 'These keep data here. Bring it back, or restore their latest backup on another server.'
+          }
         >
           <Staying names={move.data.needsVolumeMove} volumes={contents?.volumes ?? []} />
           <DialogFooter>
@@ -157,7 +166,7 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
       open={open}
       onOpenChange={(o) => !o && close()}
       title={`Move Services Away From ${n.name}?`}
-      description="They are deployed on your other servers, and it takes no new ones. Services with a volume stay: you move those one by one, with their data."
+      description={`They are deployed on your other servers, and it takes no new ones. Services with a volume stay: ${n.online ? 'you move those one by one, with their data.' : 'their data is on it.'}`}
       confirmLabel="Move"
       loading={move.isPending}
       onConfirm={() => move.mutate()}
@@ -167,7 +176,10 @@ function MoveDialog({ node: n, contents, open, close }: { node: ClusterNode; con
   )
 }
 
-const moved = (r: DrainResult) => (r.moved.length ? `${pluralize(r.moved.length, 'service')} ${r.moved.length === 1 ? 'is' : 'are'} moving` : 'Nothing could move by itself')
+function moved(r: DrainResult): string {
+  if (r.moved.length) return `${pluralize(r.moved.length, 'service')} ${r.moved.length === 1 ? 'is' : 'are'} moving`
+  return r.needsVolumeMove.length ? 'Nothing could move by itself' : 'Nothing runs on it'
+}
 
 /** The services that keep data here, each leading to where it is moved. */
 function Staying({ names, volumes }: { names: string[]; volumes: NodeVolume[] }) {
@@ -197,15 +209,21 @@ function Staying({ names, volumes }: { names: string[]; volumes: NodeVolume[] })
 
 /** A new join command replaces the one before it: asked first, then shown once. */
 function NewJoinCommand({ node: n, open, close }: { node: ClusterNode; open: boolean; close: () => void }) {
+  const qc = useQueryClient()
   const issue = useMutation({
     mutationFn: () => api.rotateNodeToken(n.id),
     // The dialog shows a failure itself.
     meta: { silent: true },
+    // It has lost its connection, whatever was read before: the command waits for it to come back.
+    onSuccess: async () => {
+      await qc.cancelQueries({ queryKey: keys.nodes, exact: true })
+      qc.setQueryData<(NodeSummary | ClusterNode)[]>(keys.nodes, (list) => list?.map((x) => (x.id === n.id ? { ...x, online: false } : x)))
+    },
   })
   if (issue.data) {
     return (
       <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
-        <JoinDialog join={issue.data} close={close} />
+        <JoinDialog join={issue.data} close={close} here />
       </DialogRoot>
     )
   }
@@ -214,7 +232,7 @@ function NewJoinCommand({ node: n, open, close }: { node: ClusterNode; open: boo
       open={open}
       onOpenChange={(o) => !o && close()}
       title={`New Join Command for ${n.name}?`}
-      description={n.status === 'pending' ? 'The one before it stops working.' : 'For when the machine was installed anew. What runs on it now loses its connection at once.'}
+      description={n.status === 'pending' ? 'The one before it stops working.' : 'For when it was installed anew. What runs on it now loses its connection at once.'}
       confirmLabel="Show"
       loading={issue.isPending}
       onConfirm={() => issue.mutate()}
@@ -254,22 +272,38 @@ function RemoveDialog({
       void qc.invalidateQueries({ queryKey: keys.nodes })
     },
   })
-  const services = contents?.services.length ?? 0
-  const volumes = contents?.volumes.length ?? 0
-  const holds = [services && pluralize(services, 'service'), volumes && pluralize(volumes, 'volume')].filter(Boolean).join(' and ')
-  if (holds && canMove) {
+  const services = contents?.services.length ?? n.services
+  const volumes = contents?.volumes.length ?? n.volumes
+  if (services + volumes > 0) {
+    const holds = [services && pluralize(services, 'service'), volumes && pluralize(volumes, 'volume')].filter(Boolean).join(' and ')
+    const one = services + volumes === 1
+    // Data is copied off a server that answers, never off one that is away.
+    const stuck = !n.online && volumes > 0
+    const movable = canMove && !stuck
+    const first = stuck
+      ? 'Data is moved only while the server is online: bring it back, or delete what keeps data on it.'
+      : movable
+        ? `Move ${one ? 'it' : 'them'} to another server first.`
+        : `No other server can take ${one ? 'it' : 'them'} now.`
     return (
-      <ConfirmDialog
-        open={open}
-        onOpenChange={(o) => !o && close()}
-        title={`${n.name} is still in use`}
-        description={`${holds} ${services + volumes === 1 ? 'is' : 'are'} on it. Move them to your other servers first.`}
-        confirmLabel="Move Services…"
-        onConfirm={() => {
-          close()
-          onMove()
-        }}
-      />
+      <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
+        <DialogContent title={`${n.name} is still in use`} description={`${holds} ${one ? 'is' : 'are'} on it. ${first}`}>
+          <DialogFooter>
+            <Button onClick={close}>{movable ? 'Cancel' : 'Close'}</Button>
+            {movable && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  close()
+                  onMove()
+                }}
+              >
+                Move Services…
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </DialogRoot>
     )
   }
   return (
@@ -277,7 +311,7 @@ function RemoveDialog({
       open={open}
       onOpenChange={(o) => !o && close()}
       title={`Remove ${n.name}?`}
-      description="It leaves this Servera. It can come back later with a new join command."
+      description={n.status === 'pending' ? 'Its join command stops working.' : 'It leaves this Servera. To have it back, add it again.'}
       confirmLabel="Remove"
       danger
       loading={remove.isPending}

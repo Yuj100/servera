@@ -53,6 +53,8 @@ export function NotificationsSection() {
     onOpenChange: (open: boolean) => setDialog((x) => ({ ...x, open })),
     settings: d,
     onSaved: (c: NotificationChannel) => {
+      // Its row stands there the moment the dialog goes, and not only once the list is fetched again.
+      qc.setQueryData<NotificationSettings>(key, (d) => (d ? { ...d, channels: d.channels.some((x) => x.id === c.id) ? d.channels.map((x) => (x.id === c.id ? c : x)) : [...d.channels, c] } : d))
       markFresh(c.id)
       refresh()
     },
@@ -84,7 +86,7 @@ export function NotificationsSection() {
       </Group>
 
       {dialog.channel ? <EditChannel key={dialog.n} {...form} channel={dialog.channel} /> : <AddChannel key={dialog.n} {...form} />}
-      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} onSaved={refresh} />
+      <SmtpDialog open={smtpOpen} onOpenChange={setSmtpOpen} smtp={d.smtp} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}

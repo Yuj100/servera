@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyField } from '@/components/ui/CopyField'
@@ -7,7 +7,7 @@ import { DialogStep } from '@/components/ui/DialogStep'
 import { Field, Input } from '@/components/ui/Input'
 import { Pick, PickList } from '@/components/ui/PickList'
 import { Ext, Steps } from '@/components/ui/Steps'
-import { keys, meQuery } from '@/lib/queries'
+import { meQuery } from '@/lib/queries'
 import type { NotificationChannel, NotificationSettings } from '@/lib/types'
 import { ChannelForm } from './ChannelForm'
 import { ChannelMark } from './ChannelMark'
@@ -26,7 +26,6 @@ interface Props {
 
 /** Adding a channel: which kind, then only what that kind needs and where that is found. */
 export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
-  const qc = useQueryClient()
   const [step, setStep] = useState<'pick' | 'server' | ChannelKind>('pick')
   // A bot is asked for first, then its chat: known, it goes on by itself, unless this token was gone back to.
   const [token, setToken] = useState('')
@@ -85,15 +84,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
               </PickList>
             </div>
           ) : at === 'server' ? (
-            <SmtpForm
-              smtp={settings.smtp}
-              backLabel="Back"
-              onBack={form.onBack}
-              onSaved={() => {
-                void qc.invalidateQueries({ queryKey: keys.notifications })
-                setStep('email')
-              }}
-            />
+            <SmtpForm smtp={settings.smtp} backLabel="Back" onBack={form.onBack} onSaved={() => setStep('email')} />
           ) : at === 'telegram' ? (
             <BotForm
               token={token}

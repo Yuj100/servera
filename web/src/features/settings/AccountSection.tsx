@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { Group, Groups, Initials, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -7,11 +7,13 @@ import { Done } from '@/components/ui/DoneButton'
 import { Switch } from '@/components/ui/Input'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
+import { useDialog } from '@/lib/dialog'
 import { useFlash } from '@/lib/motion'
 import { keys, meQuery } from '@/lib/queries'
+import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { signInStartURL } from '@/lib/signIn'
+import { useFailure } from '@/lib/useFailure'
 import { NamePictureDialog } from './NamePictureDialog'
-import { useKept } from './useKept'
 import { PasswordDialog } from './you/PasswordDialog'
 import { SignedInGroup } from './you/SignedInGroup'
 import { TwoStepDialog, type TwoStepAsk } from './you/TwoStepDialog'
@@ -33,8 +35,9 @@ function SignInRows() {
   const qc = useQueryClient()
   const me = useQuery(meQuery)
   const security = useQuery({ queryKey: keys.accountSecurity, queryFn: api.accountSecurity })
-  const [asking, setAsking] = useState<'name' | 'password' | TwoStepAsk>()
-  const close = () => setAsking(undefined)
+  // The list below says that it could not be read, and has the way on.
+  const failure = useFailure(security)
+  const asking = useDialog<'name' | 'password' | TwoStepAsk>()
   const [changed, flashChanged] = useFlash(2400)
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: keys.accountSecurity })
@@ -44,13 +47,15 @@ function SignInRows() {
   useProviderRefusal()
 
   const user = me.data?.user
-  const twoStep = useKept(asking === 'on' || asking === 'off' || asking === 'codes' ? asking : undefined)
-  // The providers come with the answer: rows that arrive later would push the ones below them.
-  if (!user || security.isPending) return <SkeletonRows rows={user?.twoStep ? 5 : 4} />
-  const left = security.data?.recoveryCodesLeft
-  const few = left !== undefined && left <= FEW_CODES
   // An account that an identity provider made has none: its second step is the provider's too.
   const password = security.data?.password !== false
+  const providers = security.data?.providers ?? []
+  const lastTime = useRowsLastTime('you', security.data && user && 2 + (password ? 2 + Number(user.twoStep) : 0) + providers.length)
+  // The providers come with the answer: rows that arrive later would push the ones below them.
+  if (!user || (!security.data && !failure)) return <SkeletonRows rows={lastTime} />
+  const left = security.data?.recoveryCodesLeft
+  const few = left !== undefined && left <= FEW_CODES
+  const { item: asked } = asking
   return (
     <Group>
       <Row
@@ -63,21 +68,21 @@ function SignInRows() {
           </>
         }
         value={user.name ? <span className="max-sm:hidden">{user.email}</span> : undefined}
-        onPress={() => setAsking('name')}
+        onPress={() => asking.show('name')}
       />
       {password && (
         <>
-          <Row title="Password" value={changed ? <Done>Changed</Done> : undefined} onPress={() => setAsking('password')} />
+          <Row title="Password" value={changed ? <Done>Changed</Done> : undefined} onPress={() => asking.show('password')} />
           <Row title="Two-Step Sign-In">
-            <Switch label="Two-Step Sign-In" checked={user.twoStep} onChange={(on) => setAsking(on ? 'on' : 'off')} />
+            <Switch label="Two-Step Sign-In" checked={user.twoStep} onChange={(on) => asking.show(on ? 'on' : 'off')} />
           </Row>
         </>
       )}
       {password && user.twoStep && (
-        <Row title="Recovery Codes" value={few ? <span className="text-warning">{left === 0 ? 'None left' : `${left} left`}</span> : undefined} onPress={() => setAsking('codes')} />
+        <Row title="Recovery Codes" value={few ? <span className="text-warning">{left === 0 ? 'None left' : `${left} left`}</span> : undefined} onPress={() => asking.show('codes')} />
       )}
-      {security.data?.providers.map((p) => (
-        <Row key={p.id} title={p.name} value={p.connected ? 'Connected' : undefined}>
+      {providers.map((p) => (
+        <Row key={p.id} title={`Sign In with ${p.name}`} value={p.connected ? 'Connected' : undefined}>
           {!p.connected && (
             <Button size="sm" aria-label={`Connect ${p.name}`} onClick={() => window.location.assign(signInStartURL(p.id, '/settings/you'))}>
               Connect
@@ -87,16 +92,16 @@ function SignInRows() {
       ))}
       <Row title="Agents and Tokens" to={{ to: '/settings/$pane', params: { pane: 'agents' } }} />
 
-      <NameDialog open={asking === 'name'} onClose={close} />
+      <NameDialog open={asking.open && asked === 'name'} onClose={asking.close} />
       <PasswordDialog
-        open={asking === 'password'}
-        onOpenChange={(o) => !o && close()}
+        open={asking.open && asked === 'password'}
+        onOpenChange={(o) => !o && asking.close()}
         onChanged={() => {
           flashChanged()
           refresh()
         }}
       />
-      <TwoStepDialog open={asking !== undefined && asking === twoStep} ask={twoStep} onClose={close} onChanged={refresh} />
+      {asked && asked !== 'name' && asked !== 'password' && <TwoStepDialog key={asking.key} open={asking.open} ask={asked} onClose={asking.close} onChanged={refresh} />}
     </Group>
   )
 }

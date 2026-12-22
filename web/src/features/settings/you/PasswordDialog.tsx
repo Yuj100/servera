@@ -91,9 +91,7 @@ function PasswordForm({ onClose, onChanged }: { onClose: () => void; onChanged: 
       </Field>
       <FormError error={about === 'all' && change.error} />
       <DialogFooter>
-        <Button onClick={onClose}>
-          Cancel
-        </Button>
+        <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={change.isPending} disabled={!current || next.length < SHORTEST}>
           Change
         </Button>

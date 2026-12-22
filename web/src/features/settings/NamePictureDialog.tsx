@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { FormError } from '@/components/ui/FormError'
 import { Field, Input } from '@/components/ui/Input'
+import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { squareLogo } from '@/lib/logo'
 
@@ -55,6 +56,7 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
   return (
     <form
       className="flex flex-col gap-5"
+      onChange={() => put.isError && put.reset()}
       onSubmit={(e) => {
         e.preventDefault()
         if (same) onClose()
@@ -71,7 +73,7 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
             <EmptyLogo />
           )}
         </button>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <Button size="sm" loading={read.isPending} onClick={choose}>
             {src ? 'Change Picture…' : 'Choose Picture…'}
           </Button>
@@ -79,6 +81,11 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
             <Button size="sm" variant="ghost" onClick={() => setPicked(savedPicture ? null : undefined)}>
               Remove
             </Button>
+          )}
+          {read.error && (
+            <p role="alert" className="basis-full text-caption text-danger">
+              {errorMessage(read.error)}
+            </p>
           )}
         </div>
       </div>
@@ -96,11 +103,9 @@ function NamePictureForm({ name: savedName, picture: savedPicture, person, maxLe
           if (f) read.mutate(f)
         }}
       />
-      <FormError error={read.error ?? put.error} />
+      <FormError error={put.error} />
       <DialogFooter>
-        <Button onClick={onClose}>
-          Cancel
-        </Button>
+        <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={put.isPending} disabled={!name.trim() || same}>
           Save
         </Button>

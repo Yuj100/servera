@@ -6,7 +6,6 @@ import { ActionRow, Dot, Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useMediaQuery } from '@/lib/mediaQuery'
 import { useFresh } from '@/lib/motion'
@@ -27,7 +26,7 @@ export function NodesPage() {
   const adding = useAddServer()
   const told = useTold()
   if (!isAdmin) return <NotYours who="administrators" />
-  if (failure) return <PageError className="h-full" message={errorMessage(failure)} onRetry={() => void servers.refetch()} />
+  if (failure) return <PageError className="h-full" error={failure} onRetry={() => void servers.refetch()} />
   const list = servers.list
   if (!list || !told.ready) return <ListShape />
   return (

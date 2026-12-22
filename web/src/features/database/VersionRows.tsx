@@ -153,7 +153,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
       <ConfirmDialog
         open={asking === 'back'}
         onOpenChange={() => setAsking(undefined)}
-        title={upgrades(rb) ? `Put ${service.name} back on ${rb.doc.fromVersion}?` : `Put the old data of ${service.name} back?`}
+        title={upgrades(rb) ? `Put ${service.name} Back on ${rb.doc.fromVersion}?` : `Put the Old Data of ${service.name} Back?`}
         description={`It restarts on the data from before the ${upgrades(rb) ? 'upgrade' : 'rebuild'}, ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
         confirmLabel="Put Back"
         danger
@@ -163,7 +163,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
       <ConfirmDialog
         open={asking === 'finish'}
         onOpenChange={() => setAsking(undefined)}
-        title={`Finish the ${what}?`}
+        title={`Finish the ${what === 'upgrade' ? 'Upgrade' : 'Rebuild'}?`}
         description={`The old data (${bytes(rb.doc.sizeBytes)}) is deleted and can no longer be put back.`}
         confirmLabel="Finish"
         loading={answer.isPending}

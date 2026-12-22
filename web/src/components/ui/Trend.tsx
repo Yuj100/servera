@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react'
-import { cn } from '@/lib/cn'
 import { clockTime, dayTime, px } from '@/lib/format'
 import { Skeleton } from './Skeleton'
 import { nearest, stretches, type Reading } from './trendLine'
@@ -25,7 +24,6 @@ export function Trend({
   to,
   limit,
   format,
-  className,
 }: {
   label: ReactNode
   /** The figure now, or over the range; undefined while it is on its way, null when nobody knows it. */
@@ -40,7 +38,6 @@ export function Trend({
   /** The most there can be, in the values' unit: drawn as a hairline, and the scale reaches it. */
   limit?: number
   format: (v: number) => string
-  className?: string
 }) {
   const [at, setAt] = useState<Reading>()
   const lines = stretches(times, values, from, to)
@@ -54,7 +51,7 @@ export function Trend({
   const long = to - from > 90_000_000
   const iso = at && new Date(at.at).toISOString()
   return (
-    <div className={cn('flex min-w-0 flex-col', className)}>
+    <div className="flex min-w-0 flex-col">
       <p className="truncate text-caption text-fg-muted tabular-nums">{iso ? (long ? dayTime(iso) : clockTime(iso, { seconds: false })) : label}</p>
       <div className="mt-0.5 min-h-[1.25em] truncate text-title leading-tight font-semibold tracking-[-0.02em] tabular-nums" title={value === null ? error : undefined}>
         {at ? format(at.value) : value === undefined ? <Skeleton className="my-1 h-[17px] w-14 animate-appear" /> : (value ?? '—')}

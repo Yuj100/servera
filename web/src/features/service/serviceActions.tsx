@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Ban, Play, RotateCcw, Square, SquareTerminal, Sunrise, Trash2, Upload } from 'lucide-react'
+import { Ban, Play, Square, SquareTerminal, Sunrise, Trash2 } from 'lucide-react'
+import { DeployIcon, RedeployIcon } from '@/components/ui/acts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -68,12 +69,12 @@ export function useServiceActions(projectId: string, environmentId: string, node
     } else {
       if (state?.is === 'asleep') actions.push({ id: 'wake', label: 'Wake Up', icon: <Sunrise />, button: 'side', pending: wake.isPending, run: () => wake.mutate() })
       if (config.deploy.cronSchedule && up) actions.push({ id: 'run', label: 'Run Now', icon: <Play />, button: 'side', pending: runNow.isPending, run: () => runNow.mutate() })
-      if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <Upload />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
+      if (!d && config.source.type) actions.push({ id: 'deploy', label: 'Deploy', icon: <DeployIcon />, button: 'main', pending: deploy.isPending, run: () => deploy.mutate(service.id) })
       if (d) {
         actions.push({
           id: 'redeploy',
           label: off ? 'Start' : 'Redeploy',
-          icon: off ? <Play /> : <RotateCcw />,
+          icon: off ? <Play /> : <RedeployIcon />,
           button: off ? 'main' : undefined,
           pending: redeploy.isPending,
           run: () => redeploy.mutate({ id: d.id, serviceId: service.id }, { onSuccess: () => say(`${off ? 'Starting' : 'Redeploying'} ${service.name}`) }),

@@ -10,7 +10,6 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
-import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { RANGES } from '@/lib/format'
 import { useFresh } from '@/lib/motion'
@@ -18,6 +17,7 @@ import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { environmentAt, useCanvas, useProject } from '@/lib/queries'
 import type { CanvasService, DashboardBlock, Project, SeriesResult, UUID } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
+import { useLate } from '@/lib/useLate'
 import { useWorkspace } from '@/lib/workspace'
 import { ActivityFeed } from '../project/ActivityFeed'
 import { useInstead } from '../project/useInstead'
@@ -44,7 +44,7 @@ export function HealthPage() {
   const instead = useInstead(projectId, search.env)
   const failed = useFailure(canvas)
   if (instead) return instead
-  if (failed) return <PageError className="h-full" message={errorMessage(failed)} onRetry={() => canvas.refetch()} />
+  if (failed) return <PageError className="h-full" error={failed} onRetry={() => canvas.refetch()} />
   if (!env || !project.data) return null
   const hours = RANGES.find((r) => `${r.hours}h` === search.from)?.hours ?? RANGES[0].hours
   return (
@@ -106,12 +106,12 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
   const trouble = useFailures(view, domains, !!services)
 
   const known = !!services && !!blocks
-  const late = useAfter(PATIENCE, known)
+  const late = useLate(known, PATIENCE)
   const [ready, setReady] = useState(false)
-  const later = useAfter(LONGER, known)
+  const later = useLate(known, LONGER)
   if (!ready && known && (later || (trouble.settled && (late || lines.settled)))) setReady(true)
 
-  if (dashboard.error) return <PageError className="h-full" onRetry={dashboard.retry} />
+  if (dashboard.error) return <PageError className="h-full" title="The charts could not be read" error={dashboard.error} onRetry={dashboard.retry} />
   if (services?.length === 0) {
     return (
       <EmptyState
@@ -157,7 +157,7 @@ function Health({ project, envId, services, hours, onHours }: { project: Project
               </Trouble>
             </div>
             {lines.failed && !editing ? (
-              <PageError className="min-h-80" onRetry={lines.retry} />
+              <PageError className="min-h-80" title="The charts could not be read" error={lines.failed} onRetry={lines.retry} />
             ) : drawn.length === 0 && !editing ? (
               <p className="flex min-h-40 items-center justify-center text-body text-fg-muted">Nothing measured in this range</p>
             ) : (
@@ -191,10 +191,13 @@ function EditBar({
   useEffect(() => bar.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) onDone(true)
+      if (e.key !== 'Escape' || isTypingTarget(e.target) || overlayOpen()) return
+      // Escape ends this first, and only then leaves the page.
+      e.stopImmediatePropagation()
+      onDone(true)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onDone])
   return (
     <div ref={bar} role="toolbar" aria-label="Edit" tabIndex={-1} className="mb-5 flex min-h-9 flex-wrap items-center justify-end gap-2 outline-none">
@@ -215,7 +218,7 @@ function EditBar({
             Add
           </Button>
         </MenuTrigger>
-        <MenuContent className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto">
+        <MenuContent>
           {KINDS.map((kind) => (
             <MenuItem key={kind} onSelect={() => onAdd(kind)}>
               {inMenu(nameOf({ kind }))}
@@ -254,7 +257,7 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   const combine = useCallback(
     (all: Array<UseQueryResult<SeriesResult>>) => ({
       settled: all.every((q) => !q.isPending),
-      failed: all.length > 0 && all.every((q) => q.isError && !q.data),
+      failed: all.length > 0 && all.every((q) => q.isError && !q.data) ? all[0].error : null,
       empty: all.flatMap((q, i) => (q.data && !drawnOf(q.data, charts[i].metric, hours).series.length ? [charts[i].id] : [])),
       ids: [...new Set(all.flatMap((q, i) => (q.data ? drawnOf(q.data, charts[i].metric, hours).series.map((s) => serviceOf(s.id)) : [])))].sort(),
     }),
@@ -267,15 +270,4 @@ function useLines(view: View, blocks: DashboardBlock[] | undefined) {
   if (now.settled && (last.ids.join() !== now.ids.join() || last.empty.join() !== now.empty.join())) setLast(now)
   const { ids, empty } = now.settled ? now : last
   return { ...now, ids, empty, retry: () => queries.forEach((q) => void qc.refetchQueries({ queryKey: q.queryKey })) }
-}
-
-/** Whether something has been so for a while. */
-function useAfter(ms: number, on: boolean): boolean {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!on) return
-    const t = setTimeout(() => setDone(true), ms)
-    return () => clearTimeout(t)
-  }, [on, ms])
-  return done
 }

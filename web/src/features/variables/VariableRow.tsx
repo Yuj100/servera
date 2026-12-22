@@ -1,4 +1,5 @@
-import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import { Copy, Ellipsis, KeyRound, LockKeyhole, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { RenameIcon } from '@/components/ui/acts'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -218,7 +219,7 @@ function RowMenu({
           </MenuItem>
         )}
         {!v.sealed && (
-          <MenuItem icon={<TextCursorInput />} onSelect={() => then(() => onOpen({ what: 'name' }))}>
+          <MenuItem icon={<RenameIcon />} onSelect={() => then(() => onOpen({ what: 'name' }))}>
             Rename
           </MenuItem>
         )}

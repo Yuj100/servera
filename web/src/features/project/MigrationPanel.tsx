@@ -483,7 +483,7 @@ function TryFirst({ env, services }: { env: MigrationEnv; services: CanvasServic
           <ChevronDown className="-mr-1 size-3.5 text-fg-muted" aria-hidden />
         </Button>
       </MenuTrigger>
-      <MenuContent align="start" className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 overflow-y-auto">
+      <MenuContent align="start" className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))]! max-w-72">
         {here.map((s) => (
           <MenuItem key={s.id} onSelect={() => visit(s.href)}>
             <span className="min-w-0 flex-1 truncate">{s.name}</span>

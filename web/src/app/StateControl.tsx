@@ -1,11 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { useState, type KeyboardEvent } from 'react'
-import { StatusDot } from '@/components/ui/Badge'
+import { useId, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { StatusDot } from '@/components/ui/StatusDot'
 import { Button } from '@/components/ui/Button'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
 import { api } from '@/lib/api'
+import { whyUnread } from '@/lib/away'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
 import { needPath, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
@@ -19,8 +20,10 @@ import type { Need, NeedFact, NeedsList } from '@/lib/types'
 export function StateControl({ projectId, className }: { projectId?: string; className?: string }) {
   const needs = useNeeds()
   const [open, setOpen] = useState(false)
-  // Asked again after a failure, it is not new: it stays failed until something answers.
-  const failed = needs.isError || (needs.isPending && needs.errorUpdateCount > 0)
+  // Asked again after a failure, it is not new: it stays failed until something answers. Without a network
+  // nobody is asked, and what was true before proves nothing.
+  const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline())
+  const failed = !online || needs.isError || (needs.isPending && needs.errorUpdateCount > 0)
   const pending = needs.isPending && !failed
   const word = stateWord(needs.data, failed)
   const trouble = word.tone === 'danger' || word.tone === 'warning'
@@ -32,6 +35,12 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
         if (o) void needs.refetch()
       }}
     >
+      {/* The word is read out when it changes. */}
+      {!pending && (
+        <span role="status" className="sr-only">
+          {word.label}
+        </span>
+      )}
       <PopoverTrigger
         aria-label={pending ? 'Checking how things are' : `${word.label}. Show the list`}
         className={cn(
@@ -54,13 +63,15 @@ export function StateControl({ projectId, className }: { projectId?: string; cla
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" focusPanel label={word.label} onKeyDown={steer} className="flex max-h-[min(560px,calc(100dvh-5rem))] w-[460px] flex-col">
+      <PopoverContent align="end" focusPanel label={word.label} onKeyDown={steer} className="flex max-h-[min(560px,var(--radix-popover-content-available-height))]! w-[460px] flex-col">
         {failed ? (
-          <div className="flex items-center justify-between gap-4 py-3 pr-3 pl-5">
-            <p className="text-body">Servera does not answer</p>
-            <Button size="sm" loading={needs.isFetching} onClick={() => void needs.refetch()}>
-              Try Again
-            </Button>
+          <div className="flex min-h-[52px] items-center justify-between gap-4 py-2.5 pr-3 pl-5">
+            <p className="text-body">{online ? whyUnread(needs.error) : 'This device is offline'}</p>
+            {online && (
+              <Button size="sm" loading={needs.isFetching} onClick={() => void needs.refetch()}>
+                Try Again
+              </Button>
+            )}
           </div>
         ) : needs.data ? (
           <List list={needs.data} projectId={projectId} onLeave={() => setOpen(false)} />
@@ -133,6 +144,7 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
   const router = useRouter()
   const path = needPath(need)
   const idea = need.rank === 'idea'
+  const about = useId()
   const quiet = !idea && quietLine(need, projectId)
   const where = idea && needWhere(need, projectId)
   return (
@@ -152,12 +164,17 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
                 onLeave()
                 router.history.push(path)
               }}
+              aria-describedby={quiet || where ? about : undefined}
               title={idea ? need.detail : undefined}
               className={cn('outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:shadow-[inset_0_0_0_2px_var(--ring)]', !idea && 'font-medium')}
             >
               {need.title}
             </a>
-            {where && <span className="ml-2 text-fg-subtle">{where}</span>}
+            {where && (
+              <span id={about} className="ml-2 text-fg-subtle">
+                {where}
+              </span>
+            )}
           </span>
           {onAside ? (
             <button
@@ -173,7 +190,11 @@ function Row({ need, projectId, onLeave, onAside, waiting }: { need: Need; proje
             <span className="shrink-0 text-caption whitespace-nowrap text-fg-subtle tabular-nums">{relativeTime(need.since)}</span>
           )}
         </div>
-        {quiet && <p className="text-caption leading-relaxed break-words text-fg-muted">{quiet}</p>}
+        {quiet && (
+          <p id={about} className="text-caption leading-relaxed break-words text-fg-muted">
+            {quiet}
+          </p>
+        )}
       </div>
     </li>
   )

@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, Unplug, Users } from 'lucide-react'
+import { GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, Users } from 'lucide-react'
+import { DisconnectIcon, LeaveIcon } from '@/components/ui/acts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { SourceLogo } from '@/components/SourceLogo'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
+import { ActionRow, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { useGitHubReturn } from '@/lib/githubReturn'
@@ -133,31 +135,15 @@ export function SourcesSection() {
           </div>
         ))}
         {failed.map((f) => (
-          <Row key={f.title} lead={f.mark} title={f.title} note={errorMessage(f.error)} tone="danger">
-            <Button size="sm" onClick={() => void f.query.refetch()}>
-              Try Again
-            </Button>
-          </Row>
+          <Unread key={f.title} lead={f.mark} title={f.title} error={f.error} onRetry={f.query.refetch} />
         ))}
-        {shown.length < list.length && <ActionRow onPress={() => setAll(true)}>Show {list.length - shown.length} More</ActionRow>}
-        {list.length === 0 && failed.length === 0 ? (
-          <EmptyRow
-            action={
-              canAdd && (
-                <Button variant="primary" size="sm" onClick={add}>
-                  {isAdmin ? 'Add Source' : 'Add Registry'}
-                </Button>
-              )
-            }
-          >
-            {isAdmin ? 'Only public repositories and images so far' : 'Only public images so far'}
-          </EmptyRow>
+        <ShowMore left={list.length - shown.length} onPress={() => setAll(true)} />
+        {canAdd ? (
+          <ActionRow icon={<Plus />} onPress={add}>
+            {isAdmin ? 'Add Source' : 'Add Registry'}
+          </ActionRow>
         ) : (
-          canAdd && (
-            <ActionRow icon={<Plus />} onPress={add}>
-              {isAdmin ? 'Add Source' : 'Add Registry'}
-            </ActionRow>
-          )
+          list.length + failed.length === 0 && <EmptyRow>Only public images</EmptyRow>
         )}
       </Group>
 
@@ -255,7 +241,7 @@ function SourceRow({
           Choose Repositories
         </MenuLink>
         {share}
-        <MenuLink icon={<ExternalLink />} href={`https://github.com/${encodeURIComponent(i.account)}`}>
+        <MenuLink icon={<LeaveIcon />} href={`https://github.com/${encodeURIComponent(i.account)}`}>
           Open on GitHub
         </MenuLink>
       </>
@@ -265,7 +251,7 @@ function SourceRow({
     menu = (
       <>
         {share}
-        <MenuLink icon={<ExternalLink />} href={c.baseUrl}>
+        <MenuLink icon={<LeaveIcon />} href={c.baseUrl}>
           Open {serverAddress(c.baseUrl).replace(/^http:\/\//, '')}
         </MenuLink>
         <MenuSeparator />
@@ -304,7 +290,7 @@ function SourceRow({
         <MenuLink icon={<Settings2 />} href={app.htmlUrl}>
           App Settings on GitHub
         </MenuLink>
-        <MenuItem icon={<Unplug />} onSelect={() => onRemove({ remove: 'github' })}>
+        <MenuItem icon={<DisconnectIcon />} danger onSelect={() => onRemove({ remove: 'github' })}>
           Disconnect GitHub…
         </MenuItem>
       </>
@@ -373,7 +359,7 @@ function RemoveDialog({ asking, accounts, loading, onCancel, onConfirm }: { aski
       title={<span className="break-words">{text.title}</span>}
       description={text.description}
       confirmLabel={text.label}
-      danger={last?.remove !== 'github'}
+      danger
       loading={loading}
       onConfirm={onConfirm}
     />

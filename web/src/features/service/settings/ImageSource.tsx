@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Unlink } from 'lucide-react'
+import { Copy } from 'lucide-react'
+import { DisconnectIcon } from '@/components/ui/acts'
 import { GitReposMark } from '@/components/GitProviderMark'
 import { Group } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
@@ -40,7 +41,7 @@ export function ImageSource({ ask }: { ask: (asked: Asked) => void }) {
               Use a Repository Instead…
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={<Unlink />} danger onSelect={() => ask({ kind: 'disconnect', name: 'the image' })}>
+            <MenuItem icon={<DisconnectIcon />} danger onSelect={() => ask({ kind: 'disconnect', name: 'the image' })}>
               Disconnect…
             </MenuItem>
           </FieldMenu>

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Row } from '@/components/Pane'
+import { Row, ShowMore } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
@@ -66,8 +66,13 @@ function CloudflareDialog({ st, open, onOpenChange }: { st: CloudflareStatus; op
             {step === 'zones' ? (
               <>
                 <Zones st={st} />
-                <DialogFooter>
-                  <Button onClick={() => setAsking(true)}>Disconnect…</Button>
+                <DialogFooter
+                  aside={
+                    <Button variant="destructive" onClick={() => setAsking(true)}>
+                      Disconnect…
+                    </Button>
+                  }
+                >
                   <Button variant={st.error ? 'primary' : 'secondary'} onClick={() => setStep('connect')}>
                     Replace Token…
                   </Button>
@@ -85,6 +90,7 @@ function CloudflareDialog({ st, open, onOpenChange }: { st: CloudflareStatus; op
         title="Disconnect Cloudflare?"
         description="Servera forgets the token. The records it set up stay in Cloudflare and keep working; moving a domain back needs the token again."
         confirmLabel="Disconnect"
+        danger
         loading={disconnect.isPending}
         onConfirm={() => disconnect.mutate()}
       />
@@ -112,9 +118,7 @@ function Zones({ st }: { st: CloudflareStatus }) {
           ))}
           {shown.length < domains.length && (
             <li>
-              <button type="button" onClick={() => setAll(true)} className="flex min-h-[52px] w-full items-center rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
-                Show {domains.length - shown.length} More
-              </button>
+              <ShowMore left={domains.length - shown.length} onPress={() => setAll(true)} />
             </li>
           )}
         </ul>
@@ -180,7 +184,7 @@ function TokenForm({ replacing, onCancel, onSaved }: { replacing: boolean; onCan
   })
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         save.mutate()

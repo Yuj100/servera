@@ -2,22 +2,22 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Page } from '@/components/Page'
-import { ActionRow, Dot, EmptyRow, Group, Row } from '@/components/Pane'
+import { Dot, EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
+import { Unread } from '@/components/Unread'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { absoluteTime, dayTime, relativeTime, stopwatch } from '@/lib/format'
 import { useMediaQuery } from '@/lib/mediaQuery'
-import { still } from '@/lib/motion'
+import { scrolling } from '@/lib/motion'
 import { keys, useDeployments } from '@/lib/queries'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
 import { useNow } from '@/lib/useNow'
-import { Unread } from '../settings/Unread'
 import { brokenNow, imageOf, reasonOf, runningSince, titleOf, wasStopped, whoOf, wordOf } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import type { ServiceContext } from './ServicePage'
@@ -70,10 +70,10 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
     return (d: Deployment) => (days.get(relativeTime(d.createdAt, now)) ?? 0) > 1
   }, [rows, now])
   const person = usePeople(ctx.projectId, rows)
-  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))
+  const actions = useDeploymentActions(ctx, () => page.current?.scrollTo({ top: 0, behavior: scrolling() }))
   const lastTime = useRowsLastTime(`deployments.${service.id}`, list.data && Math.max(1, rows.length))
 
-  if (failure) return <PageError message={errorMessage(failure)} onRetry={() => void list.refetch()} className="h-full" />
+  if (failure) return <PageError error={failure} onRetry={() => void list.refetch()} className="h-full" />
   if (!list.data) {
     return (
       <Page>
@@ -135,12 +135,10 @@ export function DeploymentsTab({ ctx, onOpen }: { ctx: ServiceContext; onOpen: (
           />
         ))}
         {older.isError ? (
-          <Unread title="Older deployments" error={older.error} busy={older.isFetching} onRetry={older.data ? older.fetchNextPage : older.refetch} />
+          <Unread title="Older deployments" error={older.error} onRetry={older.data ? older.fetchNextPage : older.refetch} />
         ) : (
           (older.data ? older.hasNextPage : list.data.length === FIRST) && (
-            <ActionRow icon={<span className="size-2" />} onPress={() => (all ? void older.fetchNextPage() : setAll(true))} disabled={older.isFetching}>
-              Show Older
-            </ActionRow>
+            <ShowMore older onPress={() => (all ? void older.fetchNextPage() : setAll(true))} busy={older.isFetching} />
           )
         )}
       </Group>

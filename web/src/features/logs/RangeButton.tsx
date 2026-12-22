@@ -65,7 +65,7 @@ export function RangeButton({ span, chosen, onChange }: { span: Span; chosen: bo
           )}
         </span>
       </PopoverAnchor>
-      <PopoverContent align="end" focusPanel className="w-[296px] p-4">
+      <PopoverContent align="end" focusPanel label="Custom range" className="w-[296px] p-4">
         <CustomSpan
           span={span}
           onDone={(s) => {

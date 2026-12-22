@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Download, Ellipsis, Search, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -9,22 +9,23 @@ import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { Input } from '@/components/ui/Input'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api, errorMessage, isApiError } from '@/lib/api'
+import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
 import { cn } from '@/lib/cn'
 import { sourceOf } from '@/lib/deploymentSource'
 import { domainHref, primaryDomain } from '@/lib/domainState'
 import { absoluteTime, duration, relativeTime, stopwatch } from '@/lib/format'
 import { useDeploymentLogs } from '@/lib/logStreams'
-import { isTypingTarget, overlayOpen, stayInField } from '@/lib/platform'
+import { stayInField } from '@/lib/platform'
 import { keys, useDeployments } from '@/lib/queries'
 import { isInProgress, moveProgress } from '@/lib/status'
 import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
+import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
 import { asideOf, imageOf, problemOf, reachOf, runningSince, settingsOf, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
@@ -71,15 +72,10 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
     setQuery((q) => q ?? '')
     field.current?.focus()
   }
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || overlayOpen()) return
-    e.preventDefault()
+  useSlash(() => {
     search()
+    return true
   })
-  useEffect(() => {
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   if (!d) {
     return (
@@ -88,7 +84,7 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
           (isApiError(alone.error) && alone.error.status === 404 ? (
             <EmptyState title="This deployment is not here" description="It may have been deleted." action={<Button onClick={onClose}>All Deployments</Button>} className="h-full" />
           ) : (
-            <PageError title="This deployment could not be read" message={errorMessage(alone.error)} onRetry={onRetry} className="h-full" />
+            <PageError title="This deployment could not be read" error={alone.error} onRetry={onRetry} className="h-full" />
           ))}
       </Closer>
     )
@@ -169,7 +165,7 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
         </Head>
         <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-1 sm:pr-6 sm:pl-15">
           <Steps steps={steps} onShow={(seq) => log.current?.show(seq)} />
-          {query !== null && <LogSearch ref={field} value={query} onChange={setQuery} onClose={() => setQuery(null)} />}
+          {query !== null && <SearchField ref={field} autoFocus label="Search log" value={query} onChange={setQuery} onClose={() => setQuery(null)} className="ml-auto w-full animate-fade-in sm:w-72" />}
         </div>
         <DeploymentLog
           ref={log}
@@ -337,28 +333,6 @@ function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void
         </li>
       ))}
     </ol>
-  )
-}
-
-function LogSearch({ ref, value, onChange, onClose }: { ref: Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; onClose: () => void }) {
-  return (
-    <span className="relative ml-auto w-full animate-fade-in sm:w-72">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden />
-      <Input
-        ref={ref}
-        autoFocus
-        data-escape
-        aria-label="Search log"
-        placeholder="Search log"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-        className="h-9 pr-9 pl-9"
-      />
-      <button type="button" aria-label="Close search" onClick={onClose} className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg">
-        <X className="size-4" />
-      </button>
-    </span>
   )
 }
 

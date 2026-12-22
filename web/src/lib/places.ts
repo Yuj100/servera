@@ -4,6 +4,20 @@
 export const SETTINGS_PANES = ['you', 'notifications', 'backups', 'domains', 'sources', 'people', 'updates', 'agents', 'sign-in', 'activity'] as const
 export type SettingsPane = (typeof SETTINGS_PANES)[number]
 
+/** What a pane is called: in the list, as a page's title, in the browser's tab. */
+export const SETTINGS_NAMES: Record<SettingsPane, string> = {
+  you: 'You',
+  notifications: 'Notifications',
+  backups: 'Backups',
+  domains: 'Domains',
+  sources: 'Sources',
+  people: 'People',
+  updates: 'Updates',
+  agents: 'Agents and Tokens',
+  'sign-in': 'Sign-In',
+  activity: 'Activity Log',
+}
+
 /** The pane an address names, by today's name or by the anchor it had when Settings was one page. */
 export function settingsPane(name: string | undefined): SettingsPane {
   const old: Record<string, SettingsPane> = {
@@ -23,6 +37,14 @@ export function settingsPane(name: string | undefined): SettingsPane {
 
 export const PROJECT_PANES = ['general', 'variables', 'environments', 'access', 'webhooks'] as const
 export type ProjectPane = (typeof PROJECT_PANES)[number]
+
+export const PROJECT_PANE_NAMES: Record<ProjectPane, string> = {
+  general: 'General',
+  variables: 'Variables',
+  environments: 'Environments',
+  access: 'Tokens',
+  webhooks: 'Webhooks',
+}
 
 export function projectPane(name: string | undefined): ProjectPane {
   const old: Record<string, ProjectPane> = { previews: 'environments', tokens: 'access', danger: 'general' }

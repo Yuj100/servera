@@ -1,5 +1,6 @@
-import { ChevronLeft, Copy, Filter, FilterX, X } from 'lucide-react'
+import { Copy, Filter, FilterX, X } from 'lucide-react'
 import { useEffect, useId, type ReactNode } from 'react'
+import { BackArrow } from '@/components/ui/BackArrow'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
 import { cn } from '@/lib/cn'
@@ -31,12 +32,8 @@ export function Detail({ label, title, actions, onClose, children }: { label: st
   }, [onClose])
   return (
     <aside ref={box} aria-label={label} className={cn('flex flex-col overflow-hidden', beside ? 'pane mr-4 mb-4 w-[clamp(380px,34vw,560px)] shrink-0 animate-fade-in' : 'absolute inset-0 z-10 bg-bg animate-closer')}>
-      <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3')}>
-        {!beside && (
-          <IconButton label="Back" tooltip={false} onClick={onClose}>
-            <ChevronLeft className="size-5" />
-          </IconButton>
-        )}
+      <header className={cn('flex h-14 shrink-0 items-center gap-1', beside ? 'pr-3 pl-5' : 'px-3 sm:px-6')}>
+        {!beside && <BackArrow onBack={onClose} />}
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold tabular-nums">{title}</h2>
         {actions}
         {beside && (

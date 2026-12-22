@@ -1,12 +1,12 @@
-import { Copy, Ellipsis, Eye, EyeOff, FileText, Plus, Search, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
+import { Copy, Ellipsis, Eye, EyeOff, FileText, Plus } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage, isApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
@@ -95,7 +95,6 @@ export function Variables({
   const [rowIds, setRowIds] = useState<Record<string, string>>({})
   const [fresh, markFresh] = useMarked(1800)
   const [saved, markSaved] = useMarked(1600)
-  const searchField = useRef<HTMLInputElement>(null)
   const adder = useRef<HTMLSpanElement>(null)
   const pageMenu = useRef<HTMLDivElement>(null)
 
@@ -157,7 +156,7 @@ export function Variables({
     const lost = list!.variables.filter((v) => v.key in set && irreplaceable(v)).map((v) => v.key)
     if (lost.length === 0) return void commit({ set }, env.errors).catch(refused)
     ask({
-      title: `Replace ${lost.length === 1 ? lost[0] : `${lost.length} sealed values`}?`,
+      title: `Replace ${lost.length === 1 ? lost[0] : `${lost.length} Sealed Values`}?`,
       description: lost.length === 1 ? 'It is sealed, so nobody has its value to put back.' : 'Nobody has their values to put back.',
       confirmLabel: 'Replace',
       danger: true,
@@ -273,18 +272,9 @@ export function Variables({
     e.preventDefault()
     paste(env)
   })
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || elsewhere(e) || !searchField.current) return
-    e.preventDefault()
-    searchField.current.focus()
-  })
   useEffect(() => {
     window.addEventListener('paste', onPaste)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('paste', onPaste)
-      window.removeEventListener('keydown', onKey)
-    }
+    return () => window.removeEventListener('paste', onPaste)
   }, [])
 
   // ---- the page ---------------------------------------------------------------------------------
@@ -298,7 +288,7 @@ export function Variables({
         </Group>
       )
     }
-    return <PageError message={errorMessage(error)} onRetry={onRetry} />
+    return <PageError error={error} onRetry={onRetry} />
   }
 
   const looking = find.trim() !== ''
@@ -315,7 +305,7 @@ export function Variables({
   return (
     <>
       {(ready ? rows.length > MANY || find : lastTime > MANY) && (
-        <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField ref={searchField} value={find} onChange={setFind} />}</div>
+        <div className="mb-4 flex h-9 items-center justify-end">{ready && <SearchField label="Search variables" value={find} onChange={setFind} className="flex-1" />}</div>
       )}
       {!ready ? (
         // The last ones are Add Variable, and what Servera provides to a service.
@@ -384,21 +374,6 @@ export function Variables({
                 if (by === 'escape') follow(() => adder.current)
               }}
             />
-          ) : rows.length === 0 ? (
-            <EmptyRow
-              action={
-                <>
-                  <Button variant="primary" size="sm" onClick={startAdding}>
-                    <span ref={adder}>Add Variable</span>
-                  </Button>
-                  {listMenu}
-                </>
-              }
-            >
-              No variables yet
-              {/* A phone has no .env file to copy from. */}
-              <span className="max-sm:hidden">. A .env file can be pasted here.</span>
-            </EmptyRow>
           ) : (
             <ActionRow icon={<Plus />} onPress={startAdding} end={listMenu}>
               <span ref={adder}>Add Variable</span>
@@ -448,45 +423,6 @@ async function copyAll(list: VariableList) {
   await copyText(text, pluralize(count, 'variable'), left > 0 ? { next: `${left} sealed ${left === 1 ? 'one is' : 'ones are'} left out` } : {})
 }
 
-function SearchField({ ref, value, onChange }: { ref: RefObject<HTMLInputElement | null>; value: string; onChange: (value: string) => void }) {
-  return (
-    <div className="relative min-w-0 flex-1">
-      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-subtle" />
-      <input
-        ref={ref}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape') return
-          // One step at a time: what is looked for, then the field.
-          e.stopPropagation()
-          if (value) onChange('')
-          else e.currentTarget.blur()
-        }}
-        aria-label="Search variables"
-        placeholder="Search"
-        spellCheck={false}
-        autoComplete="off"
-        autoCapitalize="off"
-        className="h-9 w-full rounded-full bg-[var(--field)] pr-9 pl-10 text-body outline-none transition-[background-color,box-shadow] placeholder:text-fg-subtle focus:bg-bg focus:shadow-[inset_0_0_0_1.5px_var(--fg)]"
-      />
-      {value && (
-        <button
-          type="button"
-          aria-label="Clear"
-          onClick={() => {
-            onChange('')
-            ref.current?.focus()
-          }}
-          className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg"
-        >
-          <X className="size-4" />
-        </button>
-      )}
-    </div>
-  )
-}
-
 /** What can be done with all of them at once. */
 function ListMenu({ empty, shown, onText, onCopy, onShow }: { empty: boolean; shown: boolean; onText: () => void; onCopy: () => void; onShow: () => void }) {
   const { then, onCloseAutoFocus } = useAfterMenu()
@@ -499,7 +435,7 @@ function ListMenu({ empty, shown, onText, onCopy, onShow }: { empty: boolean; sh
       </MenuTrigger>
       <MenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
         <MenuItem icon={<FileText />} onSelect={() => then(onText)}>
-          Edit as Text
+          Edit as Text…
         </MenuItem>
         <MenuItem icon={<Copy />} disabled={empty} onSelect={onCopy}>
           Copy All

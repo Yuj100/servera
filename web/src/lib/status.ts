@@ -50,10 +50,3 @@ export const toneBg: Record<Tone, string> = {
   danger: 'bg-danger',
   neutral: 'bg-fg-subtle',
 }
-
-export const toneSoft: Record<Tone, string> = {
-  success: 'bg-success-soft text-success',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  neutral: 'bg-surface-3 text-fg-muted',
-}

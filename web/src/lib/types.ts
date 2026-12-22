@@ -75,7 +75,6 @@ export type Builder = Exclude<NonNullable<BuildConfig['builder']>, ''>
 export type RestartPolicy = Exclude<NonNullable<DeployConfig['restartPolicy']>, ''>
 export type NetworkingConfig = Schemas['NetworkingConfig']
 export type BackupConfig = Schemas['BackupConfig']
-export type DatabaseConfig = Schemas['DatabaseConfig']
 export type ServiceConfig = Schemas['ServiceConfig']
 export type PoolingConfig = Schemas['PoolingConfig']
 export type SignInProvider = Schemas['SignInProvider']
@@ -85,7 +84,6 @@ export type GroupMapping = Schemas['GroupMapping']
 // ---- deployments ----
 
 export type DeploymentStatus = Schemas['DeploymentStatus']
-export type DeploymentSource = Schemas['DeploymentSource']
 export type Deployment = Schemas['Deployment']
 
 export type WorkloadStatus = Schemas['WorkloadStatus']
@@ -108,9 +106,6 @@ export type VariableChange = Schemas['VariableChange']
 /** What a service changed since its deployment (internal/server/changes.go). */
 export type ServiceChanges = Schemas['ServiceChanges']
 
-/** One setting that differs from the running deployment's, with both values (ADR 0056). */
-export type SettingChange = Schemas['SettingChange']
-
 /** Every service of an environment with changes waiting for a deploy. */
 export type EnvironmentChanges = Schemas['EnvironmentChanges']
 
@@ -128,8 +123,6 @@ export type EnvSyncRequest = Schemas['EnvSyncRequest']
 export type VariablesPatch = Schemas['PatchVariablesRequest']
 
 export type Volume = Schemas['Volume']
-
-export type HTTPMetricPoint = Schemas['HTTPMetricPoint']
 
 export type HTTPMetrics = Schemas['HTTPMetrics']
 
@@ -174,8 +167,6 @@ export type DomainDNSState = DomainDNS['state']
 
 export type DomainDNS = Schemas['DomainDNS']
 
-export type DNSRecord = Schemas['DNSRecord']
-
 export type Backup = Schemas['Backup']
 
 /** Response of POST /services/{id}/backups and /base-backups without ?wait=true. */
@@ -187,10 +178,6 @@ export type RecoveryInfo = Schemas['RecoveryInfo']
 
 /** Placeholder the API returns for stored secrets; sending it back keeps the stored value. */
 export const REDACTED = '********'
-
-export type SFTPConfig = Schemas['SFTPConfig']
-
-export type S3Config = Schemas['S3Config']
 
 export type BackupTarget = Schemas['BackupTarget']
 
@@ -215,7 +202,6 @@ export type ServiceState = Schemas['ServiceState']
 /** The one list of what needs a person, and the facts behind "All fine". */
 export type NeedsList = Schemas['NeedsList']
 export type Need = Schemas['Need']
-export type NeedAction = Schemas['NeedAction']
 export type NeedFact = Schemas['NeedFact']
 
 /** Something about a service that needs a person, and where in the inspector it is fixed. */
@@ -274,9 +260,6 @@ export type CreateServiceInput = Schemas['CreateServiceRequest']
 export type RailwayProject = Schemas['RailwayProject']
 
 export type ImportServicePlan = Schemas['ImportServicePlan']
-
-/** One Railway environment: its own services, each configured for it (branch, variables…). */
-export type ImportEnvPlan = Schemas['ImportEnvPlan']
 
 export type ImportPlan = Schemas['ImportPlan']
 
@@ -346,9 +329,6 @@ export type LogHistogram = Schemas['LogHistogramResponse']
 /** A published Servera release (ADR 0021). */
 export type Release = Schemas['Release']
 
-/** The upgrader's progress (ADR 0022), read from the server it runs on. */
-export type UpgradeStatus = Schemas['UpgradeStatus']
-
 export type UpgradeInfo = Schemas['UpgradeInfo']
 
 /** An upgrade from the click until every server runs the new version (ADR 0070). */
@@ -362,8 +342,6 @@ export type VersionInfo = Schemas['VersionInfo']
 
 /** A Cloudflare DNS record as Servera reads and writes it. */
 export type CloudflareRecord = Schemas['CfRecord']
-
-export type DomainCloudflare = Schemas['DomainCloudflare']
 
 /** What Set Up with Cloudflare would change, for the owner to confirm. */
 export type CloudflarePlan = Schemas['CloudflarePlan']
@@ -410,9 +388,6 @@ export type MongoDocument = Schemas['MongoDocumentResponse']
 
 export type MongoPage = Schemas['MongoPage']
 
-/** A mongosh expression's value; a cursor is read up to 200 documents. */
-export type MongoResult = Schemas['MongoResult']
-
 export type RedisHealth = Schemas['RedisHealth']
 
 export type DBExtension = Schemas['PgExtension']
@@ -436,8 +411,6 @@ export type RedisVersionInfo = Schemas['RedisVersionInfo']
 
 export type MySQLVersionInfo = Schemas['MySQLVersionInfo']
 
-export type MongoVersionInfo = Schemas['MongoVersionInfo']
-
 /** What a running database is and can move to, by its engine. */
 export type DBVersionInfo = Schemas['DbVersionResponse']
 
@@ -453,8 +426,6 @@ export type DBActionResult = Schemas['DbActionResponse']
 
 /** GET /services/{id}/standby: a Postgres database's standby and how it follows. */
 export type StandbyStatus = Schemas['StandbyStatus']
-
-export type TakeoverVoter = Schemas['TakeoverVoter']
 
 export type TakeoverView = Schemas['TakeoverView']
 

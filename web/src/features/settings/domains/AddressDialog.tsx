@@ -64,9 +64,6 @@ export function AddressDialog({ d, field, open, onOpenChange }: { d: DomainsStat
   )
 }
 
-/** A quiet action at the other end of a dialog's foot. */
-const aside = 'mr-auto -ml-4'
-
 /** The names: one domain for both, or each of its own. */
 function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base'; onCancel: () => void }) {
   const qc = useQueryClient()
@@ -187,20 +184,22 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
         </p>
       )}
       {(stage.error || checked.error) && <ErrorState message={errorMessage(stage.error ?? checked.error)} />}
-      <DialogFooter>
-        {!each && (
-          <Button
-            variant="ghost"
-            // With two long ones beside it, it has a line of its own on a phone.
-            className={cn(aside, 'max-sm:-mr-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-start')}
-            onClick={() => {
-              setOwn(target.panel ? target : { panel: '', base: '' })
-              setEach(true)
-            }}
-          >
-            Choose Each Name
-          </Button>
-        )}
+      <DialogFooter
+        aside={
+          !each && (
+            <Button
+              variant="ghost"
+              className="-ml-4"
+              onClick={() => {
+                setOwn(target.panel ? target : { panel: '', base: '' })
+                setEach(true)
+              }}
+            >
+              Choose Each Name
+            </Button>
+          )
+        }
+      >
         <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!check?.valid} loading={stage.isPending}>
           Continue
@@ -228,8 +227,7 @@ function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) 
           <Name key={n.name} n={n} className={i > 0 ? 'border-t py-3' : table ? 'pb-3 sm:border-t sm:pt-3' : 'py-3'} />
         ))}
       </ul>
-      <DialogFooter>
-        <CancelMove onCancelled={onClose} />
+      <DialogFooter aside={<CancelMove onCancelled={onClose} />}>
         <Button onClick={onClose}>Close</Button>
       </DialogFooter>
     </div>
@@ -296,7 +294,7 @@ function CancelMove({ onCancelled }: { onCancelled: () => void }) {
     },
   })
   return (
-    <Button variant="ghost" className={aside} loading={cancel.isPending} onClick={() => cancel.mutate()}>
+    <Button variant="ghost" className="-ml-4" loading={cancel.isPending} onClick={() => cancel.mutate()}>
       Cancel Move
     </Button>
   )
@@ -324,7 +322,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
   })
   return (
     <form
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         commit.mutate()
@@ -354,8 +352,7 @@ function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
       )}
       <Identity value={id} onChange={setId} />
       {commit.error && <ErrorState message={errorMessage(commit.error)} />}
-      <DialogFooter>
-        <CancelMove onCancelled={onClose} />
+      <DialogFooter aside={<CancelMove onCancelled={onClose} />}>
         <Button onClick={onClose}>Not Now</Button>
         <Button type="submit" variant="primary" disabled={!id.password || (tellFirst && !told)} loading={commit.isPending || (commit.isSuccess && panelMoves)}>
           Move

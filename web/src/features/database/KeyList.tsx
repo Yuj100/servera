@@ -53,16 +53,6 @@ export function KeyList({ projectId, keys, open, more, onMore }: { projectId: st
       ref={box}
       aria-label="Keys"
       onScroll={measure}
-      onKeyDown={(e) => {
-        const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-        const row = (e.target as HTMLElement).closest<HTMLElement>('[data-key]')
-        if (!by || !row) return
-        e.preventDefault()
-        // On a wide window the value follows the arrows.
-        const next = box.current?.querySelector<HTMLElement>(`[data-key="${Number(row.dataset.key) + by}"]`)
-        next?.focus()
-        if (!narrow) next?.click()
-      }}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3 pl-5"
     >
       <div className="relative" style={{ height: keys.length * height }}>
@@ -73,7 +63,7 @@ export function KeyList({ projectId, keys, open, more, onMore }: { projectId: st
           return (
             <Link
               key={k.hex}
-              data-key={i}
+              data-key
               to="/projects/$projectId"
               params={{ projectId }}
               search={(prev) => ({ ...prev, section: undefined, open: address })}

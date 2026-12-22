@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import type { DBTable } from '@/lib/types'
 import { FindField } from './FindField'
+import { listKeys } from './listKeys'
 import { tableId, useNarrow } from './place'
 
 /** From this many names on, a field to find one. */
@@ -57,14 +58,7 @@ export function NameList({
     <nav
       aria-label={label}
       className="flex h-full flex-col overflow-y-auto overscroll-contain pr-3 pb-(--foot) pl-5"
-      onKeyDown={(e) => {
-        // The arrows go from name to name.
-        const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-        if (!by) return
-        const names = [...e.currentTarget.querySelectorAll<HTMLElement>('a')]
-        names[names.indexOf(document.activeElement as HTMLElement) + by]?.focus()
-        e.preventDefault()
-      }}
+      onKeyDown={(e) => listKeys(e, 'a')}
     >
       {tables.length > MANY && (
         <div className="sticky top-0 z-10 bg-bg pb-2">

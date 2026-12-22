@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -11,11 +11,12 @@ import type { RedisKey } from '@/lib/types'
 import { BackLine, Reload, Split, TopLine } from './DataFrame'
 import { FindField } from './FindField'
 import { KeyList } from './KeyList'
+import { listKeys } from './listKeys'
 import { useNarrow, type DataPlace } from './place'
 import { refusal } from './problem'
 import { AddKeyDialog } from './RedisDialogs'
 import { RedisKeyView } from './RedisKeyView'
-import { addressHex, byName, keyAddress, keyPattern } from './redisKeys'
+import { addressHex, inOrder, keyAddress, keyPattern } from './redisKeys'
 
 const NONE: RedisKey[] = []
 
@@ -41,8 +42,9 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
     placeholderData: keepPreviousData,
   })
   const { data, hasNextPage, isFetching, fetchNextPage } = found
-  const all = useMemo(() => (data ? [...new Map(data.pages.flatMap((p) => p.keys).map((k) => [k.hex, k])).values()].sort(byName) : NONE), [data])
+  const all = useMemo(() => (data ? inOrder([...new Map(data.pages.flatMap((p) => p.keys).map((k) => [k.hex, k])).values()]) : NONE), [data])
   const total = data?.pages.at(-1)?.total ?? 0
+  const current = pattern === keyPattern(typed) && !found.isPlaceholderData
   const more = useCallback(() => {
     if (!isFetching) void fetchNextPage()
   }, [fetchNextPage, isFetching])
@@ -51,11 +53,18 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
   const [opened, setOpened] = useState<string>()
   if (opened === undefined && all.length > 0) setOpened(keyAddress(all[0]))
   const open = place.open ?? (narrow ? undefined : (place.last ?? opened))
+  // Enter may come before its answer: the first key opens once that is there.
+  const eager = useRef<string>(undefined)
+  useEffect(() => {
+    if (eager.current !== typed || !current || (all.length === 0 && hasNextPage)) return
+    eager.current = undefined
+    if (all[0]) place.go({ view: 'browse', open: keyAddress(all[0]) }, narrow)
+  }, [all, current, hasNextPage, narrow, place, typed])
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
 
   if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={refusal(found.error)} onRetry={() => void found.refetch()} />
   const n = pattern === '*' ? total : all.length
-  const words = data && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
+  const words = n > 0 && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
   return (
     <>
       <TopLine>
@@ -79,7 +88,14 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
         <Split
           wide
           list={
-            <div className="flex h-full flex-col">
+            <div
+              className="flex h-full flex-col"
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || current) return listKeys(e, '[data-key]', !narrow)
+                eager.current = typed
+                setPattern(keyPattern(typed))
+              }}
+            >
               <div className="shrink-0 pr-3 pb-2 pl-5">
                 <FindField label="Find a key" placeholder="Find a key, or user:*" value={typed} onChange={setTyped} />
               </div>

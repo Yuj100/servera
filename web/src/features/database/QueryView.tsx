@@ -25,6 +25,7 @@ import { DocumentPage } from './DocumentPage'
 import { DocumentGrid, DocumentItems, DocumentTree } from './DocumentViews'
 import type { EditorHandle, Mark } from './Editor'
 import { FindField } from './FindField'
+import { listKeys } from './listKeys'
 import { parseJSON, queryHistory, remember, statusWords } from './format'
 import { spanOf, type GridHandle, type GridRow, type Spot } from './grid'
 import { JsonTree } from './JsonTree'
@@ -320,7 +321,7 @@ function Before({ history, onChoose }: { history: string[]; onChoose: (query: st
           <History className="size-[18px]" />
         </IconButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[460px]">
+      <PopoverContent align="end" className="w-[460px]" onKeyDown={(e) => listKeys(e, '[data-query]')}>
         {history.length > MANY && (
           <div className="p-3 pb-1">
             <FindField label="Find a query" value={text} onChange={setText} />
@@ -333,6 +334,7 @@ function Before({ history, onChoose }: { history: string[]; onChoose: (query: st
               <button
                 key={q}
                 type="button"
+                data-query
                 title={q}
                 onClick={() => {
                   setOpen(false)

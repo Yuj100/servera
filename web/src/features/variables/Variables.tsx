@@ -10,11 +10,13 @@ import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Me
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { errorMessage, isApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
+import { useDeleted, usePutBack } from '@/lib/deleted'
 import { pastedEnv, type ParsedEnv } from '@/lib/dotenv'
 import { pluralize } from '@/lib/format'
 import { isTypingTarget, overlayOpen } from '@/lib/platform'
 import { useRowsLastTime } from '@/lib/rowsLastTime'
 import type { Variable, VariablesPatch } from '@/lib/types'
+import { useIsProjectAdmin } from '@/lib/workspace'
 import { AddRow, type Draft } from './AddRow'
 import { asName, asText, counts, found, inverse, leftOut, named, news, problems, renamed, rowsOf, said, toCopy, type VariableList } from './model'
 import { Provided } from './Provided'
@@ -99,11 +101,16 @@ export function Variables({
 
   const names = useMemo(() => new Set(list?.variables.map((v) => v.key)), [list])
   const rows = useMemo(() => (list ? rowsOf(list, !!putBack) : []), [list, putBack])
-  const wrong = useMemo(() => (list && refs ? problems(list, refs, selfId).rows : {}), [list, refs, selfId])
+  const everyDeleted = useDeleted().data?.items
+  const deleted = useMemo(() => everyDeleted?.filter((d) => d.kind === 'service' && d.projectId === scope.projectId), [everyDeleted, scope.projectId])
+  const wrong = useMemo(() => (list && refs ? problems(list, refs, selfId, deleted).rows : {}), [list, refs, selfId, deleted])
   // Said by the server alone, so as of its last answer: an edit on its way does not make it untrue.
-  const further = useMemo(() => (answer && refs ? problems(answer, refs, selfId).rest : []), [answer, refs, selfId])
+  const further = useMemo(() => (answer && refs ? problems(answer, refs, selfId, deleted).rest : []), [answer, refs, selfId, deleted])
   const ready = !!list && known
   const lastTime = useRowsLastTime(`${selfId ?? scope.projectId}.${scope.environmentId}`, ready ? rows.length : undefined, 3)
+
+  const canPutBack = useIsProjectAdmin(scope.projectId)
+  const service = usePutBack()
 
   useUnsaved(busy.size > 0)
 
@@ -328,6 +335,8 @@ export function Variables({
                     names={names}
                     shown={shown}
                     problem={wrong[key]}
+                    onService={canPutBack ? (d) => service.mutate(d) : undefined}
+                    serviceBusy={service.isPending}
                     cell={cell?.key === key ? cell : null}
                     fresh={fresh.has(key)}
                     busy={busy.has(key) || returning.has(key)}

@@ -14505,9 +14505,8 @@
       "Attention": {
         "properties": {
           "deleted": {
-            "description": "A deleted service whose return mends it: POST /deleted/{id}/restore.",
-            "format": "uuid",
-            "type": "string"
+            "$ref": "#/components/schemas/GoneService",
+            "description": "A deleted service whose return mends it: POST /deleted/{id}/restore."
           },
           "detail": {
             "type": "string"
@@ -19984,6 +19983,22 @@
           "configured",
           "webhooks",
           "publicUrl"
+        ],
+        "type": "object"
+      },
+      "GoneService": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },

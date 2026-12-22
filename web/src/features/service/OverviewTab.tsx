@@ -13,6 +13,7 @@ import { Trend } from '@/components/ui/Trend'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { describeSchedule } from '@/lib/cron'
+import { usePutBack } from '@/lib/deleted'
 import { domainCopy, domainHref, domainState, openHost, orderDomains } from '@/lib/domainState'
 import { absoluteTime, bytes, megabytes, percent, perMinute, relativeTime, span, stopwatch } from '@/lib/format'
 import { useFunctionActivity } from '@/lib/functionActivity'
@@ -21,7 +22,7 @@ import { replicasWithNodes } from '@/lib/replicas'
 import { isInProgress, serves, serviceWord, toneBg } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useNow } from '@/lib/useNow'
-import { useCanDeploy } from '@/lib/workspace'
+import { useCanDeploy, useIsProjectAdmin } from '@/lib/workspace'
 import { FunctionRequests } from '../functions/FunctionActivity'
 import { attentionPlace, useOpenAttention } from './openAttention'
 import { CronRuns } from './CronRuns'
@@ -40,6 +41,8 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
   const { service, config, attention, state } = ctx.node
   const serverless = config.source.type === 'code' && !!config.deploy.scale
   const openAttention = useOpenAttention(ctx.projectId)
+  const admin = useIsProjectAdmin(ctx.projectId)
+  const putBack = usePutBack()
   return (
     <Page>
       <Groups>
@@ -47,9 +50,19 @@ export function OverviewTab({ ctx, onShowLogs }: { ctx: ServiceContext; onShowLo
         <Failure ctx={ctx} onShowLogs={onShowLogs} />
         {(attention?.length ?? 0) > 0 && (
           <Group>
-            {attention!.map((a) => (
-              <Row key={a.kind + a.title} lead={<Dot tone="warning" />} title={a.title} note={a.detail || undefined} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
-            ))}
+            {attention!.map((a) => {
+              const needs = { lead: <Dot tone="warning" />, title: a.title, note: a.detail || undefined }
+              // What it misses comes back from here; everything else is mended where it is set.
+              return a.deleted && admin ? (
+                <Row key={a.kind + a.title} {...needs}>
+                  <Button size="sm" loading={putBack.isPending} onClick={() => putBack.mutate(a.deleted!)}>
+                    Put Back
+                  </Button>
+                </Row>
+              ) : (
+                <Row key={a.kind + a.title} {...needs} value={<span className="text-caption">{attentionPlace(a)}</span>} onPress={() => openAttention(service.id, a)} />
+              )
+            })}
           </Group>
         )}
         <Reach ctx={ctx} />

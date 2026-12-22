@@ -44,6 +44,8 @@ export function VariableRow({
   names,
   shown,
   problem,
+  onService,
+  serviceBusy,
   cell,
   fresh,
   busy,
@@ -66,6 +68,9 @@ export function VariableRow({
   names: Set<string>
   shown: boolean
   problem?: Problem
+  /** Puts the deleted service back that it leads to. None: this person may not. */
+  onService?: (gone: NonNullable<Problem['gone']>) => void
+  serviceBusy: boolean
   cell: Cell | null
   fresh: boolean
   busy: boolean
@@ -155,16 +160,22 @@ export function VariableRow({
         ) : problem && !cell ? (
           <Note tone="warning">
             {problem.text}
-            <Button
-              size="sm"
-              onClick={() => {
-                if (!problem.fix) return onOpen({ what: 'value', replace: problem.at })
-                onSave(problem.fix.value)
-                back()
-              }}
-            >
-              {problem.fix ? `Use ${problem.fix.path}` : 'Choose Another'}
-            </Button>
+            {problem.gone && onService ? (
+              <Button size="sm" loading={serviceBusy} onClick={() => onService(problem.gone!)}>
+                Put Back
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (!problem.fix) return onOpen({ what: 'value', replace: problem.at })
+                  onSave(problem.fix.value)
+                  back()
+                }}
+              >
+                {problem.fix ? `Use ${problem.fix.path}` : 'Choose Another'}
+              </Button>
+            )}
           </Note>
         ) : null
       }

@@ -41,7 +41,7 @@ func TestServiceAttention(t *testing.T) {
 			dom("new.example.com", DNSMissing, "", "", ""),
 		},
 		warnings: []string{`reference to unknown service "PostgreSQL"`, `reference to unknown service "api"`, `reference to unknown service "api"`},
-		deleted:  map[string]goneService{"postgresql": {id: gone, name: "PostgreSQL"}},
+		deleted:  map[string]GoneService{"postgresql": {ID: gone, Name: "PostgreSQL"}},
 		resolved: map[string]string{"VITE_API_URL": "https://api-production-1a2b.up.railway.app", "OK": "x"},
 	})
 	want := []string{
@@ -72,7 +72,7 @@ func TestServiceAttention(t *testing.T) {
 	if !strings.Contains(got[3].Detail, "Create the DNS record") {
 		t.Errorf("a domain elsewhere: %q", got[3].Detail)
 	}
-	if got[4].Deleted == nil || *got[4].Deleted != gone || got[5].Deleted != nil {
+	if got[4].Deleted == nil || got[4].Deleted.ID != gone || got[5].Deleted != nil {
 		t.Errorf("only the deleted service can be put back: %v, %v", got[4].Deleted, got[5].Deleted)
 	}
 	if got[6].Detail != "VITE_API_URL names a Railway address, which stops working when the Railway project is removed." {

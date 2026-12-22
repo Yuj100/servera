@@ -29,7 +29,7 @@ type Attention struct {
 	Section string `json:"section,omitempty"`
 	Target  string `json:"target,omitempty"`
 	// Deleted is the service a variable leads to, while it can still be put back (ADR 0100).
-	Deleted *uuid.UUID `json:"deleted,omitempty" description:"A deleted service whose return mends it: POST /deleted/{id}/restore."`
+	Deleted *GoneService `json:"deleted,omitempty" description:"A deleted service whose return mends it: POST /deleted/{id}/restore."`
 }
 
 // attentionInput is what the rules look at for one service in one environment.
@@ -50,7 +50,7 @@ type attentionInput struct {
 	rebuild *Rebuild
 	now     time.Time
 	// deleted are the project's services that can still be put back, by slug and by name in small letters.
-	deleted map[string]goneService
+	deleted map[string]GoneService
 	// image is what the service runs now (tag@digest), update a newer image of its tag (ADR 0029).
 	image  string
 	update *ImageUpdate
@@ -102,7 +102,7 @@ func serviceAttention(in attentionInput) []Attention {
 		a := Attention{Kind: "variables", Title: warningTitle(w), Tab: "variables"}
 		if name, ok := unknownService(w); ok {
 			if gone, ok := in.deleted[strings.ToLower(name)]; ok {
-				a.Title, a.Deleted = gone.name+" was deleted", &gone.id
+				a.Title, a.Deleted = gone.Name+" was deleted", &gone
 			}
 		}
 		out = append(out, a)
@@ -148,10 +148,10 @@ func domainNextStep(d Domain, cloudflareConnected bool) string {
 	}
 }
 
-// goneService is a service of the project that can still be put back.
-type goneService struct {
-	id   uuid.UUID
-	name string
+// GoneService is a service of the project that can still be put back.
+type GoneService struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 var (

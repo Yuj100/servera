@@ -262,7 +262,7 @@ const ALIKE = 0.6
 
 /**
  * What a reference that leads nowhere most likely meant: the same variable of a service whose name
- * is close, or of the only one that has it; else the variable of that name nearest to it. null when
+ * is close; else the variable of that name nearest to it. null when
  * nothing is near enough to offer.
  */
 export function repair(refs: References, candidates: Candidate[], r: Reference): string | null {
@@ -273,7 +273,7 @@ export function repair(refs: References, candidates: Candidate[], r: Reference):
   if (r.scope && !isShared(r.scope) && !service) {
     const has = candidates.filter((c) => c.kind === 'service' && c.key === r.key)
     const near = best(has, (c) => Math.max(alike(of(c)!.name, r.scope), alike(of(c)!.slug, r.scope), alike(of(c)!.template, r.scope)))
-    return near && (near.n >= ALIKE || has.length === 1) ? near.c.path : null
+    return near && near.n >= ALIKE ? near.c.path : null
   }
   const kin = candidates.filter((c) => (service ? c.serviceId === service.id : r.scope ? c.kind === 'shared' : c.kind !== 'service'))
   const near = best(kin, (c) => alike(c.key, r.key))

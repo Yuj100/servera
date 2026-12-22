@@ -4128,11 +4128,8 @@ export interface components {
             };
         };
         Attention: {
-            /**
-             * Format: uuid
-             * @description A deleted service whose return mends it: POST /deleted/{id}/restore.
-             */
-            deleted?: string;
+            /** @description A deleted service whose return mends it: POST /deleted/{id}/restore. */
+            deleted?: components["schemas"]["GoneService"];
             detail?: string;
             kind: string;
             section?: string;
@@ -5708,6 +5705,11 @@ export interface components {
             /** @description Whether GitHub can reach the installation at its public HTTPS URL. */
             webhooks: boolean;
             workspaces?: components["schemas"]["WorkspaceGitHub"][];
+        };
+        GoneService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         GroupMapping: {
             /** @description The group's name or id, as the provider sends it. */

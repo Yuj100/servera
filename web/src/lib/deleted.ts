@@ -34,7 +34,8 @@ async function putBack(qc: QueryClient, d: Pick<Deleted, 'id' | 'name'>) {
   own.add(d.id)
   const back = await api.putBack(d.id)
   await qc.invalidateQueries()
-  toast.success(`${d.name} is back`, { description: back.notes.join(' ') || undefined, duration: back.notes.length ? 12_000 : undefined })
+  // What ran starts again, and that takes a while: its page and its card say when it is online.
+  toast.success(`${d.name} is ${back.starting > 0 ? 'coming back' : 'back'}`, { description: back.notes.join(' ') || undefined, duration: back.notes.length ? 12_000 : undefined })
   return back
 }
 

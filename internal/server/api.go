@@ -1015,7 +1015,7 @@ func (s *Server) environmentServices(ctx context.Context, p Project, envID uuid.
 	}
 	asleep, _ := s.store.AsleepInstances(ctx)
 	idle := s.idleFunctions(envID)
-	var deleted map[string]goneService // read once, and only when a variable leads nowhere
+	var deleted map[string]GoneService // read once, and only when a variable leads nowhere
 	for _, sv := range svcs {
 		n := canvasService{Service: sv, Domains: []Domain{}, Volumes: []Volume{}, Replicas: []protocol.WorkloadStatus{}}
 		_, n.Asleep = asleep[[2]uuid.UUID{sv.ID, envID}]

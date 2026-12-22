@@ -15,6 +15,8 @@ How to write an entry:
 
 ## Unreleased
 
+## v0.1.0-rc.42 (2026-12-22)
+
 A new dashboard, a check of every new version before it goes live, one list of everything that needs
 you, and a way back for a week from every delete.
 

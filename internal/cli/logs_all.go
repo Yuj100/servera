@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/servera-build/servera/internal/cli/tui"
 )
 
 // allServiceLogs prints the logs of every service of the environment together, oldest first,
@@ -20,6 +22,7 @@ func allServiceLogs(ctx context.Context, tg *target, svcs []CanvasService, n int
 	type tagged struct {
 		LogLine
 		service string
+		begun   time.Time // when the message it is part of began
 	}
 	tail := n
 	if widen {
@@ -41,18 +44,25 @@ func allServiceLogs(ctx context.Context, tg *target, svcs []CanvasService, n int
 			}
 			mu.Lock()
 			defer mu.Unlock()
+			var before tagged
 			for _, l := range res.Lines {
+				t := tagged{l, s.Service.Name, l.TS}
+				if tui.Continued(l.Line) && l.TS.Sub(before.TS) < time.Second {
+					t.begun = before.begun
+				}
+				before = t
 				if l.TS.After(seen[s.Service.ID]) {
 					seen[s.Service.ID] = l.TS
 				}
 				if match(l) {
-					all = append(all, tagged{l, s.Service.Name})
+					all = append(all, t)
 				}
 			}
 		}()
 	}
 	wg.Wait()
-	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.Before(all[j].TS) })
+	// By message, not by line: a stack trace stays whole when another service wrote in between.
+	sort.SliceStable(all, func(i, j int) bool { return all[i].begun.Before(all[j].begun) })
 	if len(all) > n {
 		all = all[len(all)-n:]
 	}

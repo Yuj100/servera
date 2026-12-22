@@ -152,6 +152,8 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **`servera logs` marks what the dashboard marks,** as an error or a warning, and keeps a stack trace whole
+  when another service wrote in between. `--json` says the level of each line.
 - **An app that closes well stayed down after its server was restarted,** when its restart policy was On
   failure: Docker starts only what ended with an error. It comes back with its server now. A job that had done
   its work is no longer called crashed after a restart, and a web app that ended by itself is no longer called

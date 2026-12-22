@@ -198,14 +198,14 @@ servera logs -f error -S 30m       # lines containing "error" from the last 30 m
 servera logs -b                    # build logs of the latest deployment
 servera logs 01a2…                 # build and deploy logs of one deployment
 servera logs --latest              # newest deployment, even while building or after a failure
-servera logs --json                # one JSON object per line: ts, stream, line
+servera logs --json                # one JSON object per line: ts, stream, level, line
 servera logs -p shop               # a project with several services: all of them, with a service column
 ```
 
 In a terminal each line starts with its time and, when several services stream together, the
-service; errors and warnings are marked, read from the line itself (JSON `level`, Postgres and
-Redis prefixes, `[warn]`, `Error:`), JSON lines show their message and then their fields. Piped,
-lines are printed as the service wrote them.
+service; what the dashboard shows as an error or a warning is marked here too, and a stack trace
+stays whole when another service wrote in between. JSON lines show their message and then their
+fields. Piped, lines are printed as the service wrote them.
 
 `--since`/`--until` take RFC 3339 times or durations (`15m`, `2h`). `servera logs --http` shows
 requests from the edge proxy with `--method`, `--status`, `--path` and `--request-id` filters (see

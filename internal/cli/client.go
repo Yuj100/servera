@@ -429,6 +429,7 @@ type CanvasService struct {
 type LogLine struct {
 	TS     time.Time `json:"ts"`
 	Stream string    `json:"stream"`
+	Level  string    `json:"level,omitempty"`
 	Line   string    `json:"line"`
 	Source string    `json:"source,omitempty"`
 }

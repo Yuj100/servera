@@ -8,40 +8,45 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestParseLevels(t *testing.T) {
-	for _, c := range []struct{ line, level, msg string }{
-		{`{"level":"warn","msg":"payment retry","attempt":2}`, "warn", "payment retry"},
-		{`{"severity":"ERROR","message":"boom"}`, "error", "boom"},
-		{`{"level":30,"msg":"ok"}`, "", "ok"},
-		{`2026-12-21 12:41:08.240 UTC [61] ERROR:  duplicate key`, "error", "duplicate key"},
-		{`2026-12-21 12:41:02.118 UTC [57] LOG:  checkpoint starting: time`, "", "checkpoint starting: time"},
-		{`1:M 21 Dec 2026 12:41:05.004 * Background saving started`, "", "Background saving started"},
-		{`1:M 21 Dec 2026 12:41:05.004 # Warning: no config file`, "warn", "Warning: no config file"},
-		{`[warn] slow request`, "warn", "slow request"},
-		{`Error: connect ECONNREFUSED 10.0.0.5:6379`, "error", "Error: connect ECONNREFUSED 10.0.0.5:6379"},
-		{`redis: connect ECONNREFUSED 10.0.0.5:6379`, "error", "redis: connect ECONNREFUSED 10.0.0.5:6379"},
-		{`listening on :3000`, "", "listening on :3000"},
-		{`no errors found`, "", "no errors found"},
+func TestParse(t *testing.T) {
+	for _, c := range []struct{ line, msg string }{
+		{`{"level":"warn","msg":"payment retry","attempt":2}`, "payment retry"},
+		{`{"severity":"ERROR","message":"boom"}`, "boom"},
+		{`2026-12-21 12:41:08.240 UTC [61] ERROR:  duplicate key`, "duplicate key"},
+		{`1:M 21 Dec 2026 12:41:05.004 # Warning: no config file`, "Warning: no config file"},
+		{`[warn] slow request`, "slow request"},
+		{`Error: connect ECONNREFUSED 10.0.0.5:6379`, "Error: connect ECONNREFUSED 10.0.0.5:6379"},
 	} {
-		level, msg, _ := Parse(c.line)
-		if level != c.level || msg != c.msg {
-			t.Errorf("Parse(%q) = %q, %q; want %q, %q", c.line, level, msg, c.level, c.msg)
+		if msg, _ := Parse(c.line); msg != c.msg {
+			t.Errorf("Parse(%q) = %q; want %q", c.line, msg, c.msg)
 		}
 	}
-	_, _, fields := Parse(`{"msg":"order placed","total":"49.90","order":"A-1"}`)
+	_, fields := Parse(`{"msg":"order placed","total":"49.90","order":"A-1"}`)
 	if len(fields) != 2 || fields[0].Key != "order" || fields[1].Value != "49.90" {
 		t.Errorf("fields = %v", fields)
+	}
+}
+
+// The level is the one the server read, which counts and searches the lines by it: a line that only
+// looks like an error is none here either.
+func TestLogLineSaysTheServersLevel(t *testing.T) {
+	line := func(level, text string) string { return ansi.Strip(LogLine(Log{Level: level, Line: text}, 0, 0)) }
+	if got := line("info", "0 failed, ERROR handler registered"); strings.Contains(got, "●") {
+		t.Errorf("marked: %q", got)
+	}
+	if got := line("error", "the pool is empty"); !strings.Contains(got, "● error the pool") {
+		t.Errorf("not marked: %q", got)
 	}
 }
 
 // Messages start in one column whatever the level, and stack frames sit under them.
 func TestLogLineColumns(t *testing.T) {
 	ts := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
-	col := func(line string) int {
-		p := ansi.Strip(LogLine(Log{TS: ts, Service: "web", Line: line}, 6, 0))
+	col := func(level, line string) int {
+		p := ansi.Strip(LogLine(Log{TS: ts, Service: "web", Level: level, Line: line}, 6, 0))
 		return ansi.StringWidth(p[:strings.Index(p, strings.TrimSpace(strings.TrimPrefix(line, "[warn] ")))])
 	}
-	plain, warn, frame := col("listening"), col("[warn] slow"), col("    at main (x.js:1)")
+	plain, warn, frame := col("info", "listening"), col("warn", "[warn] slow"), col("info", "    at main (x.js:1)")
 	if plain != warn || plain != frame {
 		t.Errorf("message columns: plain %d, warn %d, frame %d", plain, warn, frame)
 	}

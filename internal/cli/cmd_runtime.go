@@ -396,7 +396,7 @@ func printServiceLog(l LogLine, service string, width int, asJSON bool) {
 	}
 	if forPeople() {
 		logDay.Do(func() { tui.WithDay(l.TS) }) // lines come oldest first
-		show(tui.LogLine(tui.Log{TS: l.TS, Service: service, Stream: l.Stream, Line: l.Line}, width, 0))
+		show(tui.LogLine(tui.Log{TS: l.TS, Service: service, Level: l.Level, Line: l.Line}, width, 0))
 		return
 	}
 	if service != "" {

@@ -78,12 +78,19 @@ func TestPlain(t *testing.T) {
 		"container was killed: out of memory": "It ran out of memory.",
 		"fetch backup: open /var/lib/servera/backups/a.dump: no such file or directory": "The backup is not on its server any more.",
 		"node is offline": "Its server does not answer.",
-		"no node online":  "Its server does not answer.",
-		"Error response from daemon: OCI runtime failed": "",
-		"dump exited with code 1: pg_dump: error":        "The database could not be read.",
-		"container exited with code 1":                   "It stopped by itself.",
-		"the build failed. See its logs.":                "The build failed.",
-		"there is no successful backup to restore":       "There is no successful backup to restore.",
+		"no node online":  "No server is online for it.",
+		"no server is online: no schedulable node is online to run this deployment": "No server is online for it.",
+		"no other schedulable node is online":                                       "No server is online for it.",
+		"no space left on device":                                                   "The disk is full.",
+		"the backup's file is not on this server":                                   "The backup's file is not there.",
+		"open Dockerfile: no such file or directory":                                "", // not every file is a backup's
+		"api:7 is not on this server: Servera's own":                                "",
+		"checksum mismatch: sent 1f, received 2e":                                   "",
+		"Error response from daemon: OCI runtime failed":                            "",
+		"dump exited with code 1: pg_dump: error":                                   "The database could not be read.",
+		"container exited with code 1":                                              "It stopped by itself.",
+		"the build failed. See its logs.":                                           "The build failed.",
+		"there is no successful backup to restore":                                  "There is no successful backup to restore.",
 	} {
 		if got := Plain(in); got != want {
 			t.Errorf("Plain(%q) = %q, want %q", in, got, want)

@@ -1,4 +1,4 @@
-import { Plus, Trash2, X } from 'lucide-react'
+import { ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -74,7 +74,7 @@ export function AccessSection({ projectId }: { projectId: string }) {
         </div>
       ))}
       {hidden > 0 && (
-        <ActionRow onPress={() => setAll(true)}>{first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}</ActionRow>
+        <ActionRow icon={<ChevronDown />} onPress={() => setAll(true)}>{first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}</ActionRow>
       )}
       <ActionRow icon={<Plus />} onPress={() => making.show()}>
         Create Token

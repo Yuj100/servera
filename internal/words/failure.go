@@ -214,14 +214,16 @@ func repoName(url string) string {
 // usual are answers that come from many places. They are looked for where no rule knows the whole of it.
 var usual = []failureRule{
 	said(`(?i)out of memory|(?:code|status) 137\b`, always("It ran out of memory", "")),
-	said(`(?i)no space left|disk (?:is )?full`, always("The disk of its server is full", "")),
-	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|no (?:node|server) (?:is )?online|agent disconnected`, always("Its server does not answer", "")),
+	said(`(?i)no space left|disk (?:is )?full`, always("The disk is full", "")),
+	said(`(?i)\b(?:node|server) (?:is )?(?:offline|not connected)|agent disconnected`, always("Its server does not answer", "")),
+	said(`(?i)no (?:other )?(?:schedulable |online )?(?:node|server) (?:is )?online`, always("No server is online for it", "")),
+	said(`(?i)become healthy`, always("Its health check did not pass", "")),
 	said(`(?i)no such (?:container|service)|is not running`, always("It was not running", "")),
 	said(`(?i)i/o timeout|deadline exceeded|timed out`, always("It took too long", "")),
 	said(`(?i)password authentication failed|access denied for user`, always("Its password was not accepted", "")),
-	said(`(?i)backup.*damaged|checksum`, always("The backup's file is damaged", "")),
-	said(`(?i)no such file|not on this server`, always("The backup's file is not there", "")),
-	said(`(?i)^(?:the )?container (?:exited|stopped)`, always("It stopped by itself", "")),
+	said(`(?i)backup.*(?:damaged|checksum)|its checksum does not match`, always("The backup's file is damaged", "")),
+	said(`(?i)backup.*(?:no such file|not on this server)`, always("The backup's file is not there", "")),
+	said(`(?i)^(?:(?:the )?container )?(?:exited|stopped)\b`, always("It stopped by itself", "")),
 }
 
 func find(rules []failureRule, raw string) (Failure, bool) {

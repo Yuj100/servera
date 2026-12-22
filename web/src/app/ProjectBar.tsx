@@ -52,13 +52,14 @@ export function ProjectBar({ projectId }: { projectId: string }) {
   const where = () => {
     if (!node) return place === 'map' ? undefined : place === 'settings' ? PROJECT_PANE_NAMES[projectPane(shown.pathname.split('/')[4])] : PLACES[place]
     if (search.terminal) return 'Terminal'
+    if (search.deployment) return 'Deployment'
     if (current === 'settings' && !volume && node.service.kind !== 'bucket') {
       const { pane } = settingPlace(node.service.kind, search.section, search.target)
       return settingPanes(node.service.kind).find((p) => p.id === pane)?.label
     }
     return current === places[0].id ? undefined : all.find((p) => p.id === current)?.label
   }
-  usePageTitle(...(name ? [where(), open ?? (place === 'settings' ? PLACES.settings : undefined), name] : []))
+  usePageTitle(...(name ? [where(), open ?? (place === 'settings' ? PLACES.settings : undefined), name] : project.isError ? ['Project'] : []))
 
   // Escape steps back, wherever in the project: from a service to its map, from there to all projects.
   const onKey = useEffectEvent((e: KeyboardEvent) => {

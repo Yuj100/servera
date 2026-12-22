@@ -102,8 +102,8 @@ A place that a person may not see is not offered: a viewer has no Data and no Va
 place is left, as with a database's volume, the bar has no words.
 
 A project's card grows into its map, and a service's card into its page. A deployment and a terminal
-are one step closer still. **Back** (the arrow, Escape, the name before it in the bar) returns to where the thing stands. Nothing lies half over something else: no panel beside
-the map, no drawer.
+are one step closer still. **Back** (the arrow, Escape, the name before it in the bar) returns to
+where the thing stands. Nothing lies half over something else: no panel beside the map, no drawer.
 
 ### One frame
 
@@ -449,8 +449,8 @@ formatters write, differs.
 ### Writing
 
 - **Title Case** for buttons, menu items, tabs, names of places, and titles of pages and dialogs,
-  the ones that ask too ("Delete Service?"). **Sentence case** for sentences, headings inside a page, labels and placeholders. No articles in
-  buttons ("Add Domain").
+  the ones that ask too ("Delete Service?"). **Sentence case** for sentences, headings inside a page,
+  labels and placeholders. No articles in buttons ("Add Domain").
 - **An ellipsis** on what asks for more before it acts ("Delete Service…"). The button in the dialog
   has the bare verb ("Delete").
 - **A line of facts** goes: what, then when, with a middle dot. "Deployed from main · 2 hr ago".
@@ -547,7 +547,7 @@ to it on every page that has one. In a menu it is the first row, without a groun
 
 | | Web and Mac | iPhone |
 |---|---|---|
-| A button | 36 (32 in a row, 44 alone on an empty page) | 50 at the foot, 36 seen and 44 to touch elsewhere |
+| A button | 36 (32 in a row, 44 alone on an empty page), and 44 to touch on a touch screen | 50 at the foot, 36 seen and 44 to touch elsewhere |
 | A field | 40, corner 12 | 50, corner 12 |
 | A row of a pane | 52, and a switch in it is pressed anywhere on it by a finger | 52 |
 | The bar | 56 | the system's |
@@ -599,9 +599,10 @@ wait.
 ## Accessibility
 
 Every state has a word, not only a colour: what is well and shows only its dot says it on hover and
-to a screen reader, and trouble always comes with its word. Every control has a label. Focus is always visible (a
-ring in the accent colour). Contrast meets WCAG AA in both modes. Everything works from the
-keyboard: ⌘K to search, ? for shortcuts, Esc to step back, 1 to 9 for the places of what is open. Text can be enlarged without anything being cut off.
+to a screen reader, and trouble always comes with its word. Every control has a label. Focus is
+always visible (a ring in the accent colour). Contrast meets WCAG AA in both modes. Everything works
+from the keyboard: ⌘K to search, ? for shortcuts, Esc to step back, 1 to 9 for the places of what is
+open. Text can be enlarged without anything being cut off.
 
 ## How a change is checked
 

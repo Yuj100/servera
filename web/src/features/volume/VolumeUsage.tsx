@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Groups } from '@/components/Pane'
+import { StateLine } from '@/components/StateLine'
 import { Unread } from '@/components/Unread'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Segmented } from '@/components/ui/Tabs'
@@ -39,13 +40,9 @@ export function VolumeUsage({ projectId, envId, node, volume }: { projectId: str
 
   return (
     <Groups>
-      <h1 className="flex items-center gap-3.5 text-heading leading-tight font-semibold tracking-[-0.025em]">
-        <span aria-hidden className={cn('size-3 shrink-0 rounded-full', full === 'danger' ? 'bg-danger' : full ? 'bg-warning' : measured ? 'bg-success' : 'bg-fg-subtle')} />
-        <span className="min-w-0 tabular-nums">
-          {measured ? `${bytes(used)} used` : 'Not measured yet'}
-          {full && <span className={cn('ml-3 text-lead font-normal tracking-normal', WORDS[full])}>{server!.name} is almost full</span>}
-        </span>
-      </h1>
+      <StateLine tone={full || (measured ? 'success' : 'neutral')} aside={full && <span className={WORDS[full]}>{server!.name} is almost full</span>}>
+        <span className="tabular-nums">{measured ? `${bytes(used)} used` : 'Not measured yet'}</span>
+      </StateLine>
       {(measured || series.isError) && (
         <section className="pane overflow-hidden" aria-label="Usage over time">
           <Chart

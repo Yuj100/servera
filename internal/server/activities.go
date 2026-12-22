@@ -72,7 +72,7 @@ func (s *Server) followDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.store.ProjectRole(r.Context(), principal(r.Context()).UserID, sv.ProjectID); err != nil {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This is not here any more")
 		return
 	}
 	if _, err := s.store.db.Exec(r.Context(), `INSERT INTO live_activities (deployment_id,device_id,token) VALUES ($1,$2,$3)

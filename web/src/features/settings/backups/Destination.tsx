@@ -13,8 +13,8 @@ import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { useFlash } from '@/lib/motion'
 import type { BackupTarget, SFTPHostKey } from '@/lib/types'
-import { addressOf, draftOf, hasSecret, isReady, movesFrom, needsTrust, targetOf, withProvider, type Draft } from './draft'
-import { answerOf, storageProblem } from './problems'
+import { addressOf, draftOf, endpointOf, hasSecret, isReady, isUnusual, movesFrom, needsTrust, targetOf, withProvider, type Draft } from './draft'
+import { answerOf, speaksPlain, storageProblem } from './problems'
 import { ProviderMark } from './ProviderMark'
 import { PROVIDERS, providerByID, s3Endpoint, storageBoxUser, type ProviderID } from './providers'
 
@@ -42,6 +42,7 @@ export function DestinationDialog({
 }) {
   const [step, setStep] = useState<Step>(current ? 'details' : 'pick')
   const [d, setD] = useState<Draft>(() => draftOf(current))
+  const [advanced, setAdvanced] = useState(() => isUnusual(d))
   const [offered, setOffered] = useState<SFTPHostKey | null>(null)
   // The server answers with another key than the one that was trusted before.
   const [changed, setChanged] = useState(false)
@@ -62,6 +63,7 @@ export function DestinationDialog({
     onError: (e) => {
       // Who it is has been settled: what is wrong now is mended in the form.
       setStep('details')
+      if (speaksPlain(errorMessage(e))) setAdvanced(true)
       if (provider.kind !== 'sftp' || !/does not match the pinned key/.test(errorMessage(e))) return
       setChanged(true)
       ask.mutate({ host: d.host.trim(), port: d.port })
@@ -92,6 +94,12 @@ export function DestinationDialog({
     save.reset()
     ask.reset()
     setD((v) => ({ ...v, ...p }))
+    if (p.insecure) setAdvanced(true)
+  }
+  /** Another provider, or the one it has with what is stored. */
+  const use = (next: Draft) => {
+    edit(next)
+    setAdvanced(isUnusual(next))
   }
   const submit = () => {
     ask.reset()
@@ -128,7 +136,7 @@ export function DestinationDialog({
                     title={p.name}
                     note={p.note}
                     onPress={() => {
-                      setD(withProvider(d, p.id))
+                      use(withProvider(d, p.id))
                       setStep('details')
                     }}
                   />
@@ -145,7 +153,7 @@ export function DestinationDialog({
             >
               {current && (
                 <Field label="Storage" htmlFor="dest-provider">
-                  <Select id="dest-provider" value={d.provider} onChange={(e) => edit(e.target.value === guess ? draftOf(current) : withProvider(d, e.target.value as ProviderID))}>
+                  <Select id="dest-provider" value={d.provider} onChange={(e) => use(e.target.value === guess ? draftOf(current) : withProvider(d, e.target.value as ProviderID))}>
                     {PROVIDERS.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -155,7 +163,7 @@ export function DestinationDialog({
                 </Field>
               )}
               {provider.kind === 'sftp' ? <Server d={d} stored={hasSecret(d, current)} edit={edit} /> : <Bucket d={d} stored={hasSecret(d, current)} edit={edit} />}
-              <Advanced key={d.provider} d={d} edit={edit} />
+              <Advanced key={d.provider} d={d} edit={edit} open={advanced} onOpen={setAdvanced} />
               {problem}
               {movesFrom(d, current) && <p className="text-body text-fg-muted">The backups of the last two weeks are copied there. What is at the old place stays there.</p>}
               <DialogFooter>
@@ -281,7 +289,7 @@ function Bucket({ d, stored, edit }: Fields) {
     <>
       {d.provider === 's3' ? (
         <Field label="Endpoint" htmlFor="dest-endpoint">
-          <Input id="dest-endpoint" {...plain} placeholder="s3.example.com" value={d.where} onChange={(e) => edit({ where: e.target.value.replace(/^https?:\/\//i, '') })} />
+          <Input id="dest-endpoint" {...plain} placeholder="s3.example.com" value={d.where} onChange={(e) => edit(endpointOf(e.target.value))} />
         </Field>
       ) : (
         <Field label={d.provider === 'r2' ? 'Account ID' : 'Region'} htmlFor="dest-where" hint={d.where.trim() ? <span className="break-all">{s3Endpoint(d.provider, d.where)}</span> : undefined}>
@@ -302,15 +310,14 @@ function Bucket({ d, stored, edit }: Fields) {
 }
 
 /** What most storages leave alone. It is open where something in it is not as usual. */
-function Advanced({ d, edit }: Omit<Fields, 'stored'>) {
-  const [open, setOpen] = useState(d.insecure || d.pathStyle || (d.prefix !== 'servera' && d.prefix !== ''))
+function Advanced({ d, edit, open, onOpen }: Omit<Fields, 'stored'> & { open: boolean; onOpen: (open: boolean) => void }) {
   // Only what stands on one's own network is ever tried without them: a provider always has both.
   const [without] = useState(d.insecure)
   const own = d.provider === 'sftp' || d.provider === 's3' || without
   const sftp = providerByID(d.provider).kind === 'sftp'
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 rounded-xs text-body font-medium text-fg-muted transition-colors hover:text-fg">
+      <button type="button" aria-expanded={open} onClick={() => onOpen(!open)} className="flex items-center gap-1 rounded-xs text-body font-medium text-fg-muted transition-colors hover:text-fg">
         Advanced
         <ChevronRight aria-hidden className={cn('size-4 transition-transform', open && 'rotate-90')} />
       </button>

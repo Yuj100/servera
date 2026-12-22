@@ -92,7 +92,8 @@ what is wrong first:
   `ssh`'s first connection), and asks again if it ever shows another key.
 - **Backblaze B2**, **Cloudflare R2**, **Amazon S3** and **Wasabi**: the region (or R2's account ID)
   makes the endpoint. **Another S3 Storage** (MinIO, Hetzner Object Storage, Scaleway…) takes the
-  endpoint itself; path-style addresses are under **Advanced**.
+  endpoint itself; path-style addresses are under **Advanced**. An endpoint that starts with `http://`
+  turns on **Plain HTTP** there, for a storage on your own network that has no certificate.
 
 Servera then writes, reads back and deletes a test file. A storage that fails is not saved, and the
 dialog says why in words. Open the row later to **Test** it again, to change it or to remove it.

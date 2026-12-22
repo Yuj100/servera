@@ -54,6 +54,15 @@ export function draftOf(current: BackupTarget | null): Draft {
 /** Another provider: its port, and nothing that was only true of the one before. */
 export const withProvider = (d: Draft, id: ProviderID): Draft => (d.provider === id ? d : { ...draftOf(null), provider: id, port: id === 'hetzner' ? STORAGE_BOX_PORT : 22 })
 
+/** An endpoint as it was pasted: what stands before the address says whether it speaks HTTPS. */
+export function endpointOf(typed: string): Partial<Draft> {
+  const scheme = /^\s*(https?):\/\//i.exec(typed)
+  return scheme ? { where: typed.slice(scheme[0].length).replace(/\/+\s*$/, ''), insecure: scheme[1].toLowerCase() === 'http' } : { where: typed }
+}
+
+/** Whether something under Advanced is not as it usually is: it is then open. */
+export const isUnusual = (d: Draft) => d.insecure || d.pathStyle || (d.prefix !== 'servera' && d.prefix !== '')
+
 export const addressOf = (host: string, port: number) => `${host.trim()}:${port}`
 const isSFTP = (d: Draft) => providerByID(d.provider).kind === 'sftp'
 

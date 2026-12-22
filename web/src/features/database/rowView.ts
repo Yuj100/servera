@@ -157,6 +157,9 @@ export function fromSheet(text: string, html = ''): string[][] | undefined {
   return wide > 1 || html.match(/<tr[\s>]/gi)?.length === rows.length ? rows : undefined
 }
 
+/** The cells a sheet lies over from there on, and what it puts in each. */
+export const laid = (at: { row: number; col: number }, sheet: string[][]) => sheet.flatMap((line, i) => line.map((value, j) => ({ row: at.row + i, col: at.col + j, value })))
+
 /** Copied rows whose first line has the names of columns, as new rows; undefined when it has not. */
 export function newRows(columns: DBColumn[], [names, ...rows]: string[][]): Values[] | undefined {
   if (rows.length === 0 || !names.every((n) => columns.some((c) => c.name === n))) return undefined

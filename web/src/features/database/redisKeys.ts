@@ -32,12 +32,19 @@ export function inOrder(keys: RedisKey[]): RedisKey[] {
   return [...keys].sort((a, b) => names.compare(read.get(a)!, read.get(b)!))
 }
 
-/** How long a key has left, in its largest unit; nothing when it stays. */
+const UNITS = [86_400_000, 3_600_000, 60_000, 1000]
+
+/** How long a key has left, about, in its largest unit; nothing when it stays. */
 export function timeLeft(ms: number): string | undefined {
   if (ms < 0) return undefined
-  const unit = [86_400_000, 3_600_000, 60_000, 1000].find((u) => ms >= u)
-  return duration(unit ? ms - (ms % unit) : 0)
+  const near = (unit: number) => Math.round(ms / unit) * unit
+  // Two hours are two hours a moment after they were set, too.
+  const unit = UNITS.find((u, i) => near(UNITS[i + 1] ?? u) >= u)
+  return duration(unit ? near(unit) : 0)
 }
+
+/** When a key goes; nothing when it stays, or for longer than calendars reach. */
+export const goesAt = (ttl: number, readAt: number) => (ttl < 0 || ttl > 1e14 ? undefined : new Date(readAt + ttl).toISOString())
 
 const WORDS: Record<string, [one: string, many: string]> = {
   hash: ['field', 'fields'],

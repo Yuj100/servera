@@ -460,7 +460,11 @@ func (s *Server) dbWriteKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.audit(r, &t.sv.ProjectID, "database.key."+in.Op, "service", &t.sv.ID, nil)
+	done := in.Op
+	if done == "edit" {
+		done = "set" // to who reads the log it is the same: a key was changed
+	}
+	s.audit(r, &t.sv.ProjectID, "database.key."+done, "service", &t.sv.ID, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 

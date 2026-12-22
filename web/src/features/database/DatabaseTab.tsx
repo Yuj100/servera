@@ -2,6 +2,7 @@ import { Activity, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Segmented } from '@/components/ui/Tabs'
+import { api } from '@/lib/api'
 import { pendingChanges } from '@/lib/pending'
 import { serviceWord } from '@/lib/status'
 import type { DatabaseEngine } from '@/lib/types'
@@ -10,6 +11,7 @@ import type { ServiceContext } from '../service/ServicePage'
 import { useServiceActions } from '../service/serviceActions'
 import { useCatalog } from './catalog'
 import { DataFrame } from './DataFrame'
+import { countEdits, toChanges } from './edits'
 import { HealthView } from './HealthView'
 import { useHeldEdits } from './held'
 import { HeldChanges } from './HeldChanges'
@@ -17,6 +19,7 @@ import { MongoBrowse } from './MongoBrowse'
 import { useDataPlace, type View } from './place'
 import { QueryView } from './QueryView'
 import { RedisBrowse } from './RedisBrowse'
+import { toKeyWrite } from './redisEdits'
 import { SqlBrowse } from './SqlBrowse'
 
 const VIEWS: ReadonlyArray<{ value: View; label: string }> = [
@@ -91,7 +94,7 @@ function Data({ ctx, engine }: { ctx: ServiceContext; engine: DatabaseEngine }) 
           ) : engine === 'mongo' ? (
             <MongoBrowse of={of} place={place} canEdit={canEdit} onQuery={query} />
           ) : (
-            <RedisBrowse of={of} place={place} canEdit={canEdit} />
+            <RedisBrowse of={of} place={place} held={held} canEdit={canEdit} />
           )}
         </Activity>
       )}
@@ -105,7 +108,20 @@ function Data({ ctx, engine }: { ctx: ServiceContext; engine: DatabaseEngine }) 
           <HealthView ctx={ctx} engine={engine} canEdit={canEdit} place={place} onQuery={query} />
         </Activity>
       )}
-      {sql && <HeldChanges serviceId={service.id} envId={envId} held={held} raised={pendingChanges(ctx.node).any} />}
+      {engine !== 'mongo' && (
+        <HeldChanges
+          serviceId={service.id}
+          envId={envId}
+          held={held}
+          what={sql ? 'table' : 'key'}
+          write={async (id, t) => {
+            if (sql) return (await api.dbApplyRows(service.id, envId, id, toChanges(t))).applied
+            await api.dbWriteKey(service.id, envId, toKeyWrite(id, t))
+            return countEdits(t)
+          }}
+          raised={pendingChanges(ctx.node).any}
+        />
+      )}
     </DataFrame>
   )
 }

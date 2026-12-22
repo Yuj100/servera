@@ -10,7 +10,7 @@ import { bytesWord, keyAddress, timeLeft, typeWord } from './redisKeys'
 const AHEAD = 12
 
 /** The keys that were found, by name: what each is, and how long it stays. More are read near the end. */
-export function KeyList({ projectId, keys, open, more, onMore }: { projectId: string; keys: RedisKey[]; open: string | undefined; more: boolean; onMore: () => void }) {
+export function KeyList({ projectId, keys, edited, open, more, onMore }: { projectId: string; keys: RedisKey[]; /** Keys with changes that are not applied yet, by their bytes. */ edited: ReadonlySet<string>; open: string | undefined; more: boolean; onMore: () => void }) {
   const box = useRef<HTMLElement>(null)
   const narrow = useNarrow()
   const touch = useMediaQuery('(hover: none)')
@@ -75,6 +75,7 @@ export function KeyList({ projectId, keys, open, more, onMore }: { projectId: st
               style={{ top: i * height, height: height - 1 }}
             >
               <KeyName k={k} />
+              {edited.has(k.hex) && <span role="img" aria-label="Changed" className="size-2 shrink-0 rounded-full bg-change" />}
               {left && <span className="shrink-0 text-micro text-fg-subtle tabular-nums">{left}</span>}
               <span className="w-[62px] shrink-0 text-right text-micro text-fg-subtle">{typeWord(k.type)}</span>
             </Link>

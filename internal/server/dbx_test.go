@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -265,6 +266,49 @@ func TestPerSecond(t *testing.T) {
 	for v, want := range map[float64]string{0: "0/s", 0.02: "<0.1/s", 0.5: "0.5/s", 2: "2/s", 9.84: "9.8/s", 12.4: "12/s", 1530: "1530/s"} {
 		if got := perSecond(v); got != want {
 			t.Errorf("%v: got %q, want %q", v, got, want)
+		}
+	}
+}
+
+func TestRedisWords(t *testing.T) {
+	for said, want := range map[string]string{
+		"ERR a key with this name exists":                                                                                  "a key with this name exists",
+		"OOM command not allowed when used memory > 'maxmemory'.":                                                          "command not allowed when used memory > 'maxmemory'.",
+		"(error) LOADING Valkey is loading the dataset in memory":                                                          "Valkey is loading the dataset in memory",
+		"exec /bin/sh: argument list too long":                                                                             "exec /bin/sh: argument list too long",
+		"ERR value is no integer script: " + strings.Repeat("6d", 20) + ", on @user_script:1.":                             "value is no integer",
+		"ERR Error running script (call to f_" + strings.Repeat("6d", 20) + "): @user_script:4: -READONLY You can't write": "You can't write",
+	} {
+		if got := redisWords(said); got != want {
+			t.Errorf("%q: got %q, want %q", said, got, want)
+		}
+	}
+}
+
+func TestRedisEdit(t *testing.T) {
+	many := make([]RedisChange, 501)
+	for i := range many {
+		many[i] = RedisChange{Op: "add", Value: strconv.Itoa(i)}
+	}
+	for _, c := range []struct {
+		kind    string
+		changes []RedisChange
+		ok      bool
+	}{
+		{"hash", []RedisChange{{Op: "set", Name: "plan", Value: "pro"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "3", Was: "x"}, {Op: "add", Value: "y"}}, true},
+		{"list", []RedisChange{{Op: "remove", Name: "-1", Was: "x"}}, false},
+		{"zset", []RedisChange{{Op: "set", Name: "ada", Value: "-inf"}, {Op: "remove", Name: "ken"}}, true},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "many"}}, false},
+		{"zset", []RedisChange{{Op: "add", Name: "ada", Value: "nan"}}, false},
+		{"stream", []RedisChange{{Op: "add", Value: "x"}}, false},
+		{"set", []RedisChange{{Op: "rename", Name: "x"}}, false},
+		{"set", nil, false},
+		{"set", many, false},
+		{"set", many[1:], true},
+	} {
+		if _, err := redisEdit(c.kind, c.changes); (err == nil) != c.ok {
+			t.Errorf("%s %+v: %v", c.kind, c.changes[:min(len(c.changes), 2)], err)
 		}
 	}
 }

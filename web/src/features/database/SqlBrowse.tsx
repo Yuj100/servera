@@ -18,7 +18,7 @@ import { kindOf, naturalWidth, typeChoices } from './columns'
 import { copyRead } from './copy'
 import { BackLine, Over, Reload, Split, TopLine } from './DataFrame'
 import { DataGrid } from './DataGrid'
-import { addRows, dropNew, MOST, NONE, putBack, rowId, setCell, setNew, setRemoved, type TableEdits, type Values } from './edits'
+import { addRows, MOST, NONE, putBack, remove as removeRows, rowId, setCell, setNew, type TableEdits, type Values } from './edits'
 import { sameValue, withFilter, type Sort } from './filters'
 import { spanOf, type GridColumn, type GridEditing, type GridHandle, type GridRow, type Spot } from './grid'
 import type { HeldEdits } from './held'
@@ -27,7 +27,7 @@ import { NameList } from './NameList'
 import { tableId, useNarrow, type DataPlace } from './place'
 import { refusal } from './problem'
 import { RowPage, type FieldEditing } from './RowPage'
-import { cutOf, duplicate, keyOf, newRows, newRowView, PAGE, plain, rowView, toJSON, toSheet, wholeOf } from './rowView'
+import { cutOf, duplicate, keyOf, laid, newRows, newRowView, PAGE, plain, rowView, toJSON, toSheet, wholeOf } from './rowView'
 import { useRows } from './useRows'
 
 const NOTHING: DBFilter[] = []
@@ -157,11 +157,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
         if (key) keysOf.push(key)
       }
     }
-    const all = keysOf.every((k) => mine.rows[rowId(k)]?.removed)
-    change(id, (t) => {
-      const kept = gone.reduce(dropNew, t)
-      return canChange ? keysOf.reduce((x, k) => setRemoved(x, k, out ?? !all), kept) : kept
-    })
+    change(id, (t) => removeRows(t, gone, canChange ? keysOf : [], out))
   }
   const begin = (values: Values) => {
     change(id, (t) => addRows(t, values))
@@ -192,13 +188,7 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
     if (!at) return
     // Rows past the end, and ones that were never scrolled to, have no cell to put a value in.
     const fits = sheet.filter((_, i) => rowAt(at.row + i)).length
-    change(id, (t) => {
-      let next = t
-      for (const [i, line] of sheet.entries()) {
-        for (const [j, v] of line.entries()) if (can(at.row + i, at.col + j)) next = put(next, at.row + i, at.col + j, v === '' && nullable(at.col + j) ? null : v)
-      }
-      return next
-    })
+    change(id, (t) => laid(at, sheet).reduce((x, c) => (can(c.row, c.col) ? put(x, c.row, c.col, c.value === '' && nullable(c.col) ? null : c.value) : x), t))
     if (fits < sheet.length) toast.error(`${pluralize(sheet.length - fits, 'row')} did not fit`)
   }
   const editing: GridEditing | undefined = canAdd ? { can, set, nullable, choices: (col) => choicesOf(columns![col]), remove, paste } : undefined

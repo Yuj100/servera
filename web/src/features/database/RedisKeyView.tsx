@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clock, Copy, Ellipsis, Maximize2, Trash2 } from 'lucide-react'
+import { Clock, Copy, Ellipsis, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -10,29 +10,27 @@ import { IconButton } from '@/components/ui/IconButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
 import { api, ApiError } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
-import { pluralize } from '@/lib/format'
+import { absoluteTime } from '@/lib/format'
 import { useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { RedisKeyDetail } from '@/lib/types'
-import { naturalWidth } from './columns'
-import { Over } from './DataFrame'
-import { DataGrid } from './DataGrid'
+import { NONE } from './edits'
 import { compactJSON, parseJSON, prettyJSON, rewriteJSON } from './format'
-import { spanOf, type GridHandle, type Spot } from './grid'
+import type { HeldEdits } from './held'
 import { JsonTree } from './JsonTree'
 import { LoadingLines } from './Loading'
 import { ExpiryDialog } from './RedisDialogs'
 import { refusal } from './problem'
-import { addressHex, bytesWord, keyFacts, keyTable } from './redisKeys'
+import { RedisCollection } from './RedisCollection'
+import { collectionId, shapeOf } from './redisEdits'
+import { addressHex, bytesWord, goesAt, keyFacts } from './redisKeys'
 import { Refused } from './Refused'
-import { RowPage } from './RowPage'
-import { toJSON, toSheet } from './rowView'
 import { useWriteKey } from './useWriteKey'
 
 const Editor = lazy(() => import('./Editor'))
 
 /** One key: what it is in a line, and all it holds, each type in the shape it has. */
-export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { serviceId: string; envId: string }; address: string; canEdit: boolean; narrow: boolean; onGone: () => void }) {
+export function RedisKeyView({ of, address, held, canEdit, narrow, onGone }: { of: { serviceId: string; envId: string }; address: string; held: HeldEdits; canEdit: boolean; narrow: boolean; onGone: () => void }) {
   const { serviceId, envId } = of
   const hex = addressHex(address)
   const detail = useQuery({
@@ -46,6 +44,9 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
   // What was begun is still there after a look at another key.
   const [draft, setDraft] = useKept<string | undefined>(`value:${serviceId}:${envId}:${hex}`, undefined)
   const [asking, setAsking] = useState<'delete' | 'expiry' | 'discard'>()
+  const collection = useRef<{ add: () => void }>(null)
+  const part = d && shapeOf(d.type)?.part
+  const goes = d && goesAt(d.ttl, detail.dataUpdatedAt)
   const write = useWriteKey(serviceId, envId)
   const editing = draft !== undefined && text !== undefined
   // Of JSON only the space may have changed: that is no change.
@@ -81,7 +82,11 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
             {address}
           </h2>
         )}
-        {d && <p className="min-w-0 truncate text-caption text-fg-muted animate-fade-in md:ml-2 md:max-w-[60%] md:shrink-0">{keyFacts(d)}</p>}
+        {d && (
+          <p title={goes && `Expires ${absoluteTime(goes)}`} className="min-w-0 truncate text-caption text-fg-muted animate-fade-in md:ml-2 md:max-w-[60%] md:shrink-0">
+            {keyFacts(d)}
+          </p>
+        )}
         <span className="flex-1" />
         {d &&
           (editing ? (
@@ -99,6 +104,11 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
               {canEdit && text !== undefined && !d.partial && (
                 <Button size="sm" onClick={() => setDraft(written)}>
                   Edit
+                </Button>
+              )}
+              {canEdit && part && (
+                <Button size="sm" onClick={() => collection.current?.add()}>
+                  Add {part}
                 </Button>
               )}
               <MenuRoot>
@@ -140,7 +150,7 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
         ) : d.type === 'string' ? (
           <StringValue d={d} />
         ) : (
-          <Collection d={d} address={address} />
+          <RedisCollection ref={collection} d={d} hex={hex} address={address} held={held} canEdit={canEdit} narrow={narrow} />
         )}
       </div>
       {d && (
@@ -173,6 +183,7 @@ export function RedisKeyView({ of, address, canEdit, narrow, onGone }: { of: { s
                 { op: 'delete', key: hex },
                 {
                   onSuccess: () => {
+                    held.change(collectionId(d.type, hex), () => NONE)
                     toast.success(`${address} deleted`)
                     setAsking(undefined)
                     onGone()
@@ -210,67 +221,5 @@ function StringValue({ d }: { d: RedisKeyDetail }) {
         <pre className="font-mono text-caption leading-relaxed break-words whitespace-pre-wrap">{text}</pre>
       )}
     </div>
-  )
-}
-
-/** Fields, items, members or entries, in the grid the tables have. */
-function Collection({ d, address }: { d: RedisKeyDetail; address: string }) {
-  const grid = useRef<GridHandle>(null)
-  const [reading, setReading] = useState<number | null>(null)
-  const { columns, rows, natural } = useMemo(() => {
-    const t = keyTable(d)
-    return { ...t, natural: t.columns.map((c, i) => naturalWidth(c.name, undefined, t.rows.slice(0, 200).map((r) => r.cells[i] ?? r.blank?.[i]))) }
-  }, [d])
-  const copy = (spot: Spot) => {
-    if (spot.to !== undefined) {
-      const [from, to] = spanOf(spot)
-      const some = rows.slice(from, to + 1)
-      return void copyText(toSheet(columns.map((c) => c.name), some.map((r) => r.cells)), pluralize(some.length, 'row'))
-    }
-    const v = rows[spot.row]?.cells[spot.col]
-    if (v) void copyText(v, 'Value')
-  }
-  const row = reading === null ? undefined : rows[reading]
-  const items = (spot: Spot) => (
-    <>
-      <MenuItem icon={<Copy />} onSelect={() => copy(spot)}>
-        {spot.to === undefined ? 'Copy Value' : `Copy ${pluralize(spanOf(spot)[1] - spanOf(spot)[0] + 1, 'Row')}`}
-      </MenuItem>
-      {spot.to === undefined && (
-        <MenuItem icon={<Maximize2 />} onSelect={() => setReading(spot.row)}>
-          Open Row
-        </MenuItem>
-      )}
-    </>
-  )
-  return (
-    <>
-      <DataGrid ref={grid} label={address} columns={columns} natural={natural} count={rows.length} rowAt={(i) => rows[i]} menu={items} onOpen={setReading} onCopy={copy} empty={<EmptyState title="Nothing in it" />} />
-      {reading !== null && (
-        <Over>
-          <RowPage
-            title={
-              <>
-                <span className="font-mono text-body font-normal text-fg-muted">{address}</span> {row?.cells[0]}
-              </>
-            }
-            columns={columns}
-            row={row}
-            onStep={{ previous: reading > 0 ? () => setReading(reading - 1) : undefined, next: reading < rows.length - 1 ? () => setReading(reading + 1) : undefined }}
-            menu={
-              row && (
-                <MenuItem icon={<Copy />} onSelect={() => void copyText(toJSON(columns, row.cells), 'Row')}>
-                  Copy as JSON
-                </MenuItem>
-              )
-            }
-            onClose={() => {
-              setReading(null)
-              grid.current?.select({ row: reading, col: 0 })
-            }}
-          />
-        </Over>
-      )}
-    </>
   )
 }

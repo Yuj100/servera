@@ -79,10 +79,10 @@ it('puts trouble first, then what is joining, then the names in order', () => {
     server('fsn1-2'),
     server('quiet', { schedulable: false }),
     server('new', { status: 'pending', online: false, lastSeenAt: null }),
-    server('full', {}, { diskFree: 2 * GB }),
-    server('away', { online: false, lastSeenAt: before(90) }),
+    server('too-full', {}, { diskFree: 2 * GB }),
+    server('away', { online: false, lastSeenAt: null }),
   ]
-  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'full', 'new', 'quiet', 'fsn1-2', 'fsn1-10'])
+  expect(inOrder(list).map((n) => n.name)).toEqual(['away', 'too-full', 'new', 'quiet', 'fsn1-2', 'fsn1-10'])
 })
 
 it('measures shares only where both figures are known', () => {
@@ -113,7 +113,7 @@ it('counts on a server only when it would be picked', () => {
 describe('what becomes of the services of a server that is away', () => {
   const away = server('a', { online: false })
   const on = (services: string[], kept: string[] = []) =>
-    ({ services: services.map((serviceId) => ({ serviceId, environmentId: 'e' })), volumes: kept.map((serviceId) => ({ serviceId, environmentId: 'e' })), others: [] }) as unknown as NodeContents
+    ({ reported: true, services: services.map((serviceId) => ({ serviceId, environmentId: 'e' })), volumes: kept.map((serviceId) => ({ serviceId, environmentId: 'e' })), others: [] }) as unknown as NodeContents
   it('says where they go, and which wait', () => {
     expect(meanwhile(away, on(['web']), true)).toBe('Its services start on your other servers.')
     expect(meanwhile(away, on(['web', 'db'], ['db']), true)).toBe('Its services with a volume wait for it. The others start on your other servers.')
@@ -123,8 +123,10 @@ describe('what becomes of the services of a server that is away', () => {
     expect(meanwhile(server('a', { online: false, public: false }), on(['web']), true)).toBe('Its services start again when it is back.')
     expect(meanwhile(away, on(['web']), false)).toBe('Its services start again when it is back.')
   })
-  it('says nothing where nothing runs', () => {
-    expect(meanwhile(away, on([]), true)).toBeUndefined()
+  it('says when nothing waits, and nothing when that is not known', () => {
+    expect(meanwhile(away, on([]), true)).toBe('Nothing waits for it.')
+    expect(meanwhile(away, on([], ['old']), true)).toBeUndefined()
+    expect(meanwhile(away, { ...on([]), reported: false }, true)).toBeUndefined()
     expect(meanwhile(away, undefined, true)).toBeUndefined()
   })
 })

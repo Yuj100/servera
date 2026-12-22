@@ -97,8 +97,9 @@ what is wrong first:
 Servera then writes, reads back and deletes a test file. A storage that fails is not saved, and the
 dialog says why in words. Open the row later to **Test** it again, to change it or to remove it.
 
-Backups of the last 14 days are copied right away, and every new one when it finishes. A copy that
-fails is tried again every minute.
+Backups of the last 14 days are copied right away, with the logs that point-in-time recovery needs, and
+everything new as it comes. What fails is tried again every minute, and is shown in red here and on the
+database until it has arrived.
 
 **Changing the storage**: the last 14 days are copied to the new one. What is at the old one stays there,
 but Servera no longer counts on it; set the old one up again and its copies are found again.

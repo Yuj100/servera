@@ -34,6 +34,7 @@ export const answerOf = (message: string): string => message.replace(/^(the targ
 /** Why a copy did not arrive, where the storage has not been named: "The storage does not answer. …" */
 export function storageReason(answer: string): string {
   const known = storageProblem(answer)
-  if (!known) return answer
+  // What nobody has put into words yet stays as it is, but for the names of the files it was about.
+  if (!known) return answer.replace(/^(upload \S+|binlog\.\d+): /i, '').replace(/^(s3|sftp) (put|get|open) \S+: /i, '')
   return `${known.summary.replace(/^It /, 'The storage ').replace(/^Its /, 'The storage’s ')}. ${known.fix ?? ''}`.trim()
 }

@@ -36,7 +36,7 @@ interface Line {
  * row opens what there is to say or do about it.
  */
 export function BackupsPane() {
-  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data?.waiting ? 5000 : false) })
+  const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data && copiesNote(q.state.data).note ? 5000 : false) })
   const target = useBackupTarget()
   const cover = useQuery({ queryKey: keys.backupCoverage, queryFn: api.backupCoverage })
   const own = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups })
@@ -160,7 +160,7 @@ export function BackupsPane() {
         key={`copies ${dialog.what === 'copies' ? dialog.n : ''}`}
         {...props('copies')}
         current={t}
-        trouble={o.failed > 0 ? o.failedReason : undefined}
+        trouble={copies?.tone && o.failedReason}
         onSaved={() => {
           flashWorks()
           for (const k of [keys.backupTarget, keys.backupOverview]) void qc.invalidateQueries({ queryKey: k })

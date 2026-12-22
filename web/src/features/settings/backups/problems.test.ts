@@ -29,4 +29,6 @@ test('the reason alone, where nothing before it names the storage', () => {
   expect(storageReason('s3 put x: The specified bucket does not exist')).toBe('There is no bucket with this name. Create it there first, or check its name and region.')
   expect(storageReason('x509: certificate has expired')).toMatch(/^The storage’s certificate is not valid\. /)
   expect(storageReason('503 Slow Down')).toBe('503 Slow Down')
+  expect(storageReason('upload 00000001000000000000003E: s3 put wal/e/s/00000001000000000000003E: Please reduce your request rate.')).toBe('Please reduce your request rate.')
+  expect(storageReason('binlog.000002: sftp write: connection lost')).toBe('sftp write: connection lost')
 })

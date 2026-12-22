@@ -14574,6 +14574,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "logsFailed": {
+            "type": "integer"
+          },
           "volumes": {
             "type": "integer"
           },
@@ -14585,6 +14588,7 @@
           "configured",
           "waiting",
           "failed",
+          "logsFailed",
           "databases",
           "volumes",
           "buckets"

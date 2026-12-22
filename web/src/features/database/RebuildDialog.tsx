@@ -98,7 +98,7 @@ function Ask({ ctx, info, onStarted }: { ctx: ServiceContext; info: PGVersionInf
                   onSelect={() => setVersion(v)}
                   title={`PostgreSQL ${v}`}
                   badge={v === info.major ? 'Now' : i === 0 ? 'Newest' : undefined}
-                  text={v !== info.major ? `Up from ${info.major}` : info.serveraImage ? 'To sort by code point' : "With Servera's extensions"}
+                  text={v !== info.major ? `Up from ${info.major}` : info.serveraImage ? 'To sort by code point' : 'With Servera’s extensions'}
                 />
               ))}
               <Choice on={own} onSelect={() => setVersion('image')} title="Another image" text="Citus, ParadeDB or your own" />

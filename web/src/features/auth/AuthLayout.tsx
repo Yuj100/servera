@@ -11,17 +11,17 @@ const before = { stands: false, moves: 0 }
 const OPEN = 1104
 
 /**
- * A page of the entrance: a few words and what they ask for, in the middle of the picture (door.ts).
- * Without a title something is still being read: there is only the picture, and a mark that stood there;
- * when it takes long the mark closes and opens its road, as wherever something is waited for.
+ * A page of the entrance: a few words and what they ask for. Without a title something is still being read:
+ * there is only a mark that stood there before; when it takes long the mark closes and opens its road, as
+ * wherever something is waited for. `picture` stands behind the first pages of an installation (door.ts).
  */
-export function AuthLayout({ title, line, children }: { title?: string; line?: ReactNode; children?: ReactNode }) {
+export function AuthLayout({ title, line, picture = false, children }: { title?: string; line?: ReactNode; picture?: boolean; children?: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const [stands, setStands] = useState(before.stands)
   const [moves, setMoves] = useState(before.moves)
   const [ahead] = useState(() => OPEN + (moves && performance.now() - moves))
-  useDoor(content)
+  useDoor(content, picture)
   usePageTitle(title)
   useEffect(() => {
     if (!title && moves) return

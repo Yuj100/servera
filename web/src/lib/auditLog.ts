@@ -1,4 +1,4 @@
-// The activity log's entries as sentences (ADR 0054): "created service api", "restarted worker".
+// The activity log's entries as sentences (ADR 0054): "created the service api", "restarted worker".
 import { absoluteTime, bytes, capital, dayTime, pluralize, shortSha } from './format'
 import type { AuditEntry } from './types'
 
@@ -11,7 +11,7 @@ const number = (v: unknown) => (typeof v === 'number' ? v : 0)
 
 /**
  * What was done, as it reads after who did it. "{t}" is the name of what it was done to; "{service}"
- * is that with the word before it, or "a service" when the log has no name for it.
+ * is that after the word, or "a service" when the log has no name for it.
  */
 const SAYS: Record<string, Says> = {
   'deployment.create': 'deployed {t}',
@@ -237,13 +237,13 @@ const pull = (d: Data) => `pull request #${number(d.number)}`
 /** What stands in for a name the log does not know (any more), by what the entry was about. */
 const NAMELESS: Record<string, string> = { deployment: 'a deleted service', service: 'a deleted service', project: 'a deleted project', environment: 'a deleted environment', node: 'a removed server' }
 
-/** "created service api": what an entry says after who did it. */
+/** "created the service api": what an entry says after who did it. */
 export function auditSentence(e: AuditEntry): string {
   const says = SAYS[e.action] ?? byRule(e.action)
   const named = e.targetName
   return (typeof says === 'string' ? says : says((e.data ?? {}) as Data, e)).replace(/\{(\w+)\}/g, (_, word: string) => {
     if (word === 't') return named || NAMELESS[e.targetKind] || 'something'
-    return named ? `${word} ${named}` : `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
+    return named ? `the ${word} ${named}` : `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
   })
 }
 
@@ -252,12 +252,12 @@ export const auditAlone = (e: AuditEntry): string => capital(auditSentence(e).re
 
 const VERBS: Record<string, string> = { create: 'created', add: 'added', update: 'changed', delete: 'deleted', remove: 'removed', restore: 'put back' }
 
-/** An action this dashboard has no words for yet: "widget.create" is "created widget". */
+/** An action this dashboard has no words for yet: "widget.create" is "created the widget". */
 function byRule(action: string): string {
   const parts = action.split('.')
   const last = parts.pop() ?? ''
   const thing = parts.join(' ').replace(/_/g, ' ')
-  return VERBS[last] ? `${VERBS[last]} ${thing} {t}` : `did ${thing} ${last.replace(/_/g, ' ')} on {t}`
+  return VERBS[last] ? `${VERBS[last]} the ${thing} {t}` : `did ${thing} ${last.replace(/_/g, ' ')} on {t}`
 }
 
 /** Who did it: a person, an agent or a script by the name of its token, or Servera itself. */
@@ -283,6 +283,8 @@ const LABELS: Record<string, string> = {
   with: 'Together with',
   requireTls: 'Requires TLS',
 }
+/** What a token may do, by its role, in the words it was made with. */
+const TOKEN_ACCESS: Record<string, string> = { viewer: 'Read only', member: 'Deploy', admin: 'Full' }
 const VALUES: Record<string, string> = {
   'twoStep app': 'A code from their app',
   'twoStep recovery-code': 'A recovery code',
@@ -304,6 +306,10 @@ export function auditDetails(e: AuditEntry): { facts: Array<[label: string, valu
     if (v == null || v === '' || SAID.has(key)) continue
     if (typeof v === 'object' && !(Array.isArray(v) && v.every((x) => typeof x !== 'object'))) {
       more[key] = v
+      continue
+    }
+    if (key === 'role' && e.targetKind === 'api_token') {
+      facts.push(['Access', TOKEN_ACCESS[text(v)] ?? text(v)])
       continue
     }
     const value = fact(key, v)

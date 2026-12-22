@@ -7,8 +7,8 @@ serves `web/dist` with an SPA fallback), so there is no separate web server to r
 ## Stack
 
 React 19 + TypeScript (strict), Vite, Tailwind CSS v4, TanStack Router (code-based routes)
-and TanStack Query, `@xyflow/react` for the project canvas, Radix primitives (dialog,
-dropdown menu, tabs, tooltip), `cmdk` for the repository picker, `sonner` for toasts,
+and TanStack Query, `@xyflow/react` for the project map, Radix primitives (dialog,
+dropdown menu, popover, tooltip), `cmdk` for lists to pick from, `sonner` for toasts,
 `lucide-react` icons and Inter (self-hosted through `@fontsource-variable/inter`).
 
 ## Development

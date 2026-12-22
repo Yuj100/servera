@@ -66,7 +66,7 @@ var (
 func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID, trigger string) (RestoreDrill, error) {
 	key := serviceID.String() + "/" + envID.String()
 	if _, busy := drillLocks.LoadOrStore(key, true); busy {
-		return RestoreDrill{}, errors.New("a restore drill is already running for this database")
+		return RestoreDrill{}, errors.New("a test restore of this database is already running")
 	}
 	defer drillLocks.Delete(key)
 	drillSlots <- struct{}{}
@@ -78,7 +78,7 @@ func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID
 	}
 	engine := engineOf(sv.Template)
 	if engine == "" {
-		return RestoreDrill{}, errors.New("restore drills are for databases")
+		return RestoreDrill{}, errors.New("test restores are for databases")
 	}
 	var backup *Backup
 	bs, err := s.store.ListBackups(ctx, serviceID, envID)
@@ -106,7 +106,7 @@ func (s *Server) runRestoreDrill(ctx context.Context, serviceID, envID uuid.UUID
 		d.Status, d.Detail = "failed", derr.Error()
 	} else {
 		d.Status, d.Source, d.Tables, d.Rows, d.DurationMS = "succeeded", res.Source, res.Tables, res.Rows, res.DurationMS
-		d.Detail = fmt.Sprintf("restored %d tables/collections (about %d rows/keys) from the %s copy", res.Tables, res.Rows, res.Source)
+		d.Detail = fmt.Sprintf("restored %d tables/collections (%d rows/keys) from the %s copy", res.Tables, res.Rows, res.Source)
 	}
 	_, err = s.store.db.Exec(context.WithoutCancel(ctx), `UPDATE restore_drills SET status=$2, detail=$3, source=$4, tables=$5, rows_estimate=$6, duration_ms=$7, finished_at=now() WHERE id=$1`,
 		d.ID, d.Status, d.Detail, d.Source, d.Tables, d.Rows, d.DurationMS)
@@ -133,7 +133,7 @@ func (s *Server) drill(ctx context.Context, sv Service, envID uuid.UUID, engine 
 	case ref != nil:
 		online := s.hub.OnlineNodes()
 		if len(online) == 0 {
-			return nil, errors.New("no node is online")
+			return nil, errors.New("no server is online")
 		}
 		nodeID = online[0]
 	default:
@@ -237,7 +237,7 @@ func (s *Server) createDrill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if engineOf(sv.Template) == "" {
-		writeError(w, http.StatusUnprocessableEntity, "restore drills are for databases")
+		writeError(w, http.StatusUnprocessableEntity, "test restores are for databases")
 		return
 	}
 	s.audit(r, &sv.ProjectID, "backup.drill", "service", &sv.ID, nil)

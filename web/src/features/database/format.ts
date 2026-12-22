@@ -1,4 +1,4 @@
-import { pluralize } from '@/lib/format'
+import { capital, pluralize } from '@/lib/format'
 
 const isJSON = (text: string): boolean => {
   if (!/^\s*(\{[^]*\}|\[[^]*\])\s*$/.test(text)) return false
@@ -50,15 +50,20 @@ export function rewriteJSON(was: string, typed: string): string {
 
 const PAST: Record<string, string> = { create: 'created', drop: 'dropped', alter: 'changed', truncate: 'emptied', refresh: 'refreshed' }
 
-/** What a statement did, from the words the database answers with: "UPDATE 3", "CREATE TABLE", "3 rows affected". */
-export function statusWords(status: string | undefined): string {
+/**
+ * What a statement did, from the words the database answers with: "UPDATE 3", "CREATE TABLE",
+ * "1,200 rows affected". MySQL says that of every statement; of one that is about a table, what was
+ * asked tells more.
+ */
+export function statusWords(status: string | undefined, asked = ''): string {
   const [, verb, n] = /^(INSERT 0|UPDATE|DELETE|MERGE|COPY|SELECT) (\d+)$/.exec(status ?? '') ?? []
   if (verb) return `${pluralize(Number(n), 'row')} ${{ 'INSERT 0': 'added', DELETE: 'deleted', COPY: 'copied', SELECT: 'added' }[verb] ?? 'changed'}`
-  const affected = /^(\d+) rows? affected$/.exec(status ?? '')?.[1]
-  if (affected) return `${pluralize(Number(affected), 'row')} changed`
-  const [, did, what] = /^(\w+) ([A-Z ]+)$/.exec(status ?? '') ?? []
+  const affected = /^([\d,]+) rows? affected$/.exec(status ?? '')?.[1]
+  const about = affected && /^\s*(create|drop|alter|truncate)\s+(?:or replace\s+)?(?:unique\s+)?(\w+)/i.exec(asked)
+  if (affected && !about) return `${pluralize(Number(affected.replaceAll(',', '')), 'row')} changed`
+  const [, did, what] = about || (/^(\w+) ([A-Z ]+)$/.exec(status ?? '') ?? [])
   const past = PAST[did?.toLowerCase()]
-  return past ? `${what.charAt(0)}${what.slice(1).toLowerCase()} ${past}` : 'Done'
+  return past ? `${capital(what.toLowerCase())} ${past}` : 'Done'
 }
 
 /** Queries run here, newest first, kept per database in this browser. */

@@ -74,7 +74,7 @@ describe('a reason', () => {
     ['build failed: process "npm run build" did not complete', 'The build failed'],
     ['railpack could not determine how to build this app; add a Dockerfile or set build/start commands', 'Servera cannot tell how to build this app'],
     ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
-    ['server offline: no schedulable node is online to run this deployment', 'No server could take it'],
+    ['server offline: no server that takes new services is online to run this deployment', 'No server could take it'],
     ['deployment failed: container exited with code 1', 'It stopped while starting'],
     ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
     ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],

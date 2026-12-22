@@ -85,14 +85,20 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
     setDraft(key, realEdits(code.files, Object.fromEntries(Object.entries(next).filter((e): e is [string, string | null] => e[1] !== undefined))))
   }
 
+  // What was saved is no edit any more; what was typed in the meantime is, and waits for the next. Only
+  // once the saved files are here: without its edits the old text would show, and the cursor be lost.
+  useEffect(() => {
+    const held = draftOf(key)
+    const real = realEdits(code.files, held)
+    if (Object.keys(real).length < Object.keys(held).length) setDraft(key, real)
+  }, [code.files, key])
+
   const deploy = useDeploy(ctx.projectId, envId)
   const save = useMutation({
     mutationFn: async (written: CodeFile[]) => {
       if (changed.length > 0) {
         const saved = await api.putFunctionCode(service.id, envId, { files: written })
         qc.setQueryData(keys.functionCode(service.id, envId), saved)
-        // What was typed in the meantime is not in it, and waits for the next.
-        setDraft(key, realEdits(saved.files, draftOf(key)))
       }
       await deploy.mutateAsync(service.id)
     },
@@ -272,7 +278,7 @@ function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]
       ref={list}
       aria-label="Files"
       className={cn(
-        'col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain pr-3 pl-1.5 [scrollbar-width:none] sm:pl-[46px]',
+        'fade-more col-start-1 row-start-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain pr-3 pl-1.5 [scrollbar-width:none] sm:pl-[46px]',
         column && 'md:row-span-2 md:flex-col md:items-stretch md:overflow-y-auto md:pt-3 md:pb-(--foot) md:pl-5',
       )}
     >
@@ -287,8 +293,9 @@ function FileNames({ files, open, changed, column, onOpen }: { files: CodeFile[]
               aria-current={path === open ? 'true' : undefined}
               onClick={() => onOpen(path)}
               className={cn(
-                'flex h-9 max-w-72 shrink-0 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
-                column && 'md:max-w-none',
+                // The open one stands clear of the fade at the edge.
+                'flex h-9 max-w-72 shrink-0 scroll-mx-12 items-center gap-2 rounded-full px-3.5 text-body font-medium transition-colors',
+                column && 'md:max-w-none md:scroll-my-6',
                 path === open ? 'bg-surface-2 text-fg' : 'text-fg-muted hover:text-fg',
               )}
             >

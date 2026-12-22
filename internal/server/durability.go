@@ -127,15 +127,15 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	if err != nil || dep.NodeID == nil {
 		return Backup{}, errors.New("the database is not running")
 	}
+	env, err := s.store.DeploymentEnv(ctx, dep.ID)
+	if err != nil {
+		return Backup{}, err
+	}
 	b, err := s.store.CreateBackup(ctx, serviceID, envID, kind, trigger)
 	if err != nil {
 		return b, err
 	}
 	_ = s.store.SetBackupRunning(ctx, b.ID, *dep.NodeID)
-	env, err := s.store.DeploymentEnv(ctx, dep.ID)
-	if err != nil {
-		return b, err
-	}
 	ext := map[string]string{"postgres": "dump", "postgres-base": "base.tar.gz", "mysql": "sql.gz", "mongo": "archive.gz", "redis": "rdb"}[engine]
 	// The full backup id makes the name unique; a time prefix alone is not (UUIDv7 prefixes are timestamps).
 	target := fmt.Sprintf("%s/%s/%s-%s.%s", envID, serviceID, time.Now().UTC().Format("20060102T150405Z"), b.ID, ext)
@@ -156,7 +156,7 @@ func (s *Server) runBackupKind(ctx context.Context, serviceID, envID uuid.UUID, 
 	_ = s.store.FinishBackup(context.Background(), b.ID, "succeeded", "", res.Location, res.SHA256, res.SizeBytes)
 	if res.BinlogFile != "" {
 		// Where the dump stands in the binary log: replaying starts there (ADR 0036).
-		_, _ = s.store.db.Exec(context.Background(), `UPDATE backups SET binlog_file=$2, binlog_pos=$3 WHERE id=$1`, b.ID, res.BinlogFile, res.BinlogPos)
+		_ = s.store.SetBackupBinlog(context.Background(), b.ID, res.BinlogFile, res.BinlogPos)
 	}
 	if kind == "base" {
 		// The cluster it belongs to: point-in-time recovery reads it with this image and this WAL.
@@ -1154,7 +1154,7 @@ func (s *Server) ownBackupNode(ctx context.Context) (uuid.UUID, bool) {
 func (s *Server) controlPlaneBackup(ctx context.Context) (*controlPlaneBackup, error) {
 	node, ok := s.ownBackupNode(ctx)
 	if !ok {
-		return nil, errors.New("no node online")
+		return nil, errors.New("no server is online")
 	}
 	now := time.Now().UTC()
 	name := now.Format("20060102T150405Z") + "-" + uuid.NewString() + ".dump"

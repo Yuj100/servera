@@ -21,7 +21,7 @@ copying database data adds a temporary TCP proxy to the Railway database and rem
 
 1. **The token.**
 2. **The project.** A token that sees only one goes straight on.
-3. **What comes over**: the project's environments, services, databases and domains, all of them
+3. **What Comes Over**: the project's environments, services, databases and domains, all of them
    ticked. Untick what should stay behind; when a service still needs one you left out, its line says
    so. A line in amber is something to see to yourself. Each domain shows where it points now, and
    one that a service here already has cannot come again. Environments of pull requests start
@@ -33,8 +33,8 @@ changes DNS: Railway keeps serving the domains until you switch. After it:
 
 1. **Copy volume files** of apps by hand (see [What is not imported](#what-is-not-imported-the-plan-tells-you)).
 2. **Check** each service on its generated `*.<your base domain>` address.
-3. **Switch** from the **Moving from Railway** panel on the project's map (below): the last copy and
-   the DNS change in one confirmed step, with Move Back.
+3. **Switch** in **Moving from Railway** on the project's map (below): the last copy and the DNS change
+   in one confirmed step, with Move Back.
 4. Keep the Railway project until you have verified everything, then remove it on Railway and
    **Finish** the move.
 
@@ -48,11 +48,11 @@ Over the API:
   picks one), without the services (Railway's IDs) and the domains (names) you leave out.
   `"deploy": false` only creates it; `"copyData": true` copies the databases' data.
 
-## Moving from Railway: the panel
+## Moving from Railway, step by step
 
 An imported project shows **Moving from Railway** at the top left of its map, for the environment in
 view, until the move is finished: how far it is ("3 of 5"), with a dot while something runs or when it
-failed. It opens into the steps. Each is read from the real state, and the current one has what there
+failed. Press it for the steps. Each is read from the real state, and the current one has what there
 is to do:
 
 1. **Import the project**: done.
@@ -68,8 +68,8 @@ is to do:
    either, it is left out. Domains whose record you change yourself are listed here until they point
    to Servera.
 5. **Finish the move**: once everything works here, remove the project on Railway (the step links to
-   it; Servera never deletes anything there) and **Finish…**, which drops the Railway token and the
-   panel.
+   it; Servera never deletes anything there) and **Finish…**, which drops the Railway token and
+   takes the steps off the map.
 
 **⋯** has the rest: **Switch Now…** while a service is still not online, **Copy the Data Again…** (it
 replaces the data here, after a backup; not once the switch was made, as it would overwrite what was
@@ -90,11 +90,11 @@ written on Servera since), **Open on Railway**, and **Finish…** at any time.
 6. **Then change these records yourself**: the domains whose DNS is not on the
    [connected Cloudflare account](domains.md#setting-up-with-cloudflare), each with its record.
 
-A switch runs on the server (closing the browser does not stop it), and the panel follows it step by
+A switch runs on the server (closing the browser does not stop it), and the map follows it step by
 step. If anything fails before the domains are live (a copy, a DNS change, a certificate that does not
 come within 10 minutes), Servera puts everything back: the replaced records, the Railway apps
 running. A proxy that Cloudflare does not turn back on is only said: the domain works without it.
-Each step is in the audit log.
+Each step is in the Activity Log.
 
 **Move Back…** after a switch restores the records Servera replaced and starts the Railway apps again.
 What was written on Servera since stays here; it is not copied back to Railway.
@@ -139,9 +139,8 @@ memory during the copy; it is never stored or logged. While the proxy exists (us
 the Railway database is reachable from the internet with its password.
 
 Every copy ends with a verification: the rows of each table (Postgres, partitions counted once; MySQL
-and MariaDB), the
-documents of each collection (MongoDB) or the keys (Redis), counted on Railway and here. The counts are
-in the database's deployment log and on the Moving from Railway panel. A source that is still being
+and MariaDB), the documents of each collection (MongoDB) or the keys (Redis), counted on Railway and
+here. The counts are in the database's deployment log and, on the map, in Moving from Railway. A source that is still being
 written to can differ by the writes made during the copy; pausing the apps for the switch avoids that.
 
 ### By hand, from a connection URL
@@ -178,8 +177,9 @@ as `root` with the password the import carried over:
 2. The whole dump (`mysqldump --single-transaction`, a consistent snapshot of InnoDB tables) is written
    to a file in the target container first. MySQL cannot drop and create databases inside a
    transaction, so this is what keeps a source that fails half-way from touching the target.
-3. Only then are the target's own databases dropped and the dump loaded (without writing the target's
-   binary log).
+3. Only then are the target's own databases dropped and the dump loaded, without writing the target's
+   binary log: [point-in-time recovery](backups.md#point-in-time-recovery-mysql-and-mariadb) starts
+   anew from a backup made right after it.
 4. Accounts other than `root` are **not** copied, as their password formats differ between releases
    and between MySQL and MariaDB: the log lists them, so you can create them again. An app that signs
    in as `root` (Railway's `MYSQL_URL`) needs nothing.
@@ -203,7 +203,7 @@ is the project's main one. As on Railway, each environment keeps its own:
   environment's services (`${{Postgres-dev.DATABASE_URL}}`);
 - **data**: each database is copied from its own Railway environment when you choose to copy data.
 
-The canvas is laid out from the connections: a service sits below the services that use it, one that
+The map is laid out from the connections: a service sits below the services that use it, one that
 nobody uses (a worker) right above what it uses, and the databases at the bottom. Two services that
 reference each other do not push the picture down; a level wider than six cards wraps, and apps
 connected to nothing stand in a column beside it. Railway's API does not expose its own card
@@ -249,7 +249,7 @@ A generated domain outside the main environment gets the environment's name:
   Each one appears as a warning on the service it affects.
 - **Environments of pull requests** come only when you tick them (they come and go with pull
   requests).
-- **Canvas groups** (Railway's named groups of cards): not kept; the canvas is laid out from the
+- **Canvas groups** (Railway's named groups of cards): not kept; the map is laid out from the
   connections instead.
 - **Railway database extras**: image auto-updates (`source.autoUpdates`), the high-availability
   conversion offer, volume size and usage alerts. Servera's database templates pin their images and
@@ -260,8 +260,9 @@ A generated domain outside the main environment gets the environment's name:
 
 What comes over says "Uploaded with railway up: connect a repository after the import" under such a
 service. Everything else about it comes over: its variables, domains, health check, build settings
-(Dockerfile path, Railpack) and its databases with their data. On the canvas its card reads **No
-source yet**; it is not deployed, and the Moving from Railway panel names it until it is.
+(Dockerfile path, Railpack) and its databases with their data. On the map its card reads
+**No source connected**, and Moving from Railway names it among the services that are not online until
+it has its code.
 
 Give it its code in one of three ways, then check it on its generated address as usual:
 

@@ -86,7 +86,7 @@ GitHub's mark instead.
   commit. When the changes cannot be listed (a repository outside GitHub, an API error, or more than
   300 changed files), the commit deploys.
 - **A branch per environment**: the branch is a setting of the service in each environment (Settings
-  → Source → Branch, with the environment chosen in the sidebar). An app can track `main` in
+  → Source → Branch; the environment is chosen in the menu of its name in the bar). An app can track `main` in
   production and `development` in a development environment; a push deploys only the environments
   whose branch it is on. An empty branch means the repository's default branch.
 

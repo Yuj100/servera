@@ -89,14 +89,17 @@ repaint animations inside masks.
 
 ## The entrance
 
-Creating the first account, signing in, an invitation, letting a terminal in, and the pages that say
-something is missing or out of reach all stand on the mark's road. The mark is a field of square dots
-there, so large that the window shows only the banks of its road, and one light makes it visible: it
-comes up the road from where you stand as the page opens (1.8 s), then goes slowly to and fro. The
-words stand on the road, and the dots keep away from them.
+Once in an installation's life, while its first account is made, the page stands on the mark's road.
+The mark is a field of square dots there, so large that the window shows only the banks of its road,
+and one light makes it visible: it comes up the road from where you stand as the page opens (1.8 s),
+then goes slowly to and fro. The words stand on the road, and the dots keep away from them.
 
-Whoever comes in is carried by it: the mark steps back until it stands whole in the window, its dots
-turn solid, the page appears around it, and it lands in its place in the bar (0.95 s).
+Whoever comes in from there is carried by it: the mark steps back until it stands whole in the window,
+its dots turn solid, the page appears around it, and it lands in its place in the bar (0.95 s).
+
+Signing in, an invitation, letting a terminal in, and the pages that say something is missing or out
+of reach have the mark, their words and one button, and no picture: people come to them often, and to
+do one thing.
 
 It is one colour on the page's ground like the mark itself, dark on light and light on dark. The
 graphics card draws it, 30 times a second once the light has arrived. It stands still for Reduced

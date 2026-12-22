@@ -179,7 +179,7 @@ function offlineSince(at: string | null, now: number): string {
 export const takesWork = (n: ClusterNode) => n.online && n.schedulable && !behindRouter(n)
 
 /**
- * What becomes of what runs on a server that is away (docs/guides/multi-node.md, "When a server is
+ * What becomes of what runs on a server that is away (docs/guides/servers.md, "When a server is
  * lost"): what keeps no data starts on the others, except off a server behind a router.
  */
 export function meanwhile(n: ClusterNode, contents: NodeContents | undefined, canMove: boolean): string | undefined {

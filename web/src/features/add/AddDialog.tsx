@@ -53,6 +53,7 @@ export function AddDialog({ open, onOpenChange, projectId, environmentId: env }:
               place={place}
               trip={trip}
               onDone={() => change(false)}
+              closed={!open}
             />
           )}
         </RD.Content>

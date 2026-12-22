@@ -15,8 +15,9 @@ export function stayInField(e: Event) {
 
 /**
  * True while a layer above the page is open (a dialog, a menu, a picker): Escape closes that layer
- * first, not the sheet under it. Read when the key is pressed, before the layer unmounts.
+ * first, not the sheet under it. Read when the key is pressed, before the layer unmounts. A tooltip
+ * is no layer: it goes with whatever the key does.
  */
 export function overlayOpen(): boolean {
-  return !!document.querySelector('[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper]')
+  return !!document.querySelector('[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper]:not(:has([role="tooltip"]))')
 }

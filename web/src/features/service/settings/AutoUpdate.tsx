@@ -32,12 +32,25 @@ export function AutoUpdateRows() {
           <Switch label="Update automatically" checked={!!at} onChange={(on) => save.mutate((c) => withValue(c, 'source.autoUpdate', on ? DEFAULT_WINDOW : undefined))} />
         )}
       </SettingRow>
-      {at && <SettingRow id="updateWindow" title="Update window" value={describeWindow(at)} onPress={canEdit ? () => setOpen(true) : undefined} />}
+      {at && <SettingRow id="updateWindow" title="Update window" value={<WindowText at={at} />} onPress={canEdit ? () => setOpen(true) : undefined} />}
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title="Update Window" description="A newer image is deployed in this window, once. If that fails, the service keeps the image it has.">
           <WindowForm onDone={() => setOpen(false)} />
         </DialogContent>
       </DialogRoot>
+    </>
+  )
+}
+
+/** The hours stay together where it takes two lines. */
+function WindowText({ at }: { at: UpdateWindow }) {
+  const text = describeWindow(at)
+  const hours = text.search(/\d/)
+  if (hours < 0) return text
+  return (
+    <>
+      {text.slice(0, hours)}
+      <span className="whitespace-nowrap">{text.slice(hours)}</span>
     </>
   )
 }

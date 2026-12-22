@@ -23,6 +23,11 @@ const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 const withLayer = (l: Layer) => (opened: Layer[]) => (opened.includes(l) ? opened : [...opened, l])
 
+/** What is called from the keys does not open over a menu that still stands there. */
+function closeMenu() {
+  if (document.querySelector('[role=menu][data-state=open]')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+}
+
 /**
  * The window (experience.md, "One frame"): one bar, the page under it, and the layers that can be
  * called from anywhere, one at a time.
@@ -44,6 +49,7 @@ export function AppShell() {
   useVisits()
 
   const show = useCallback((l: Layer) => {
+    closeMenu()
     setOpened(withLayer(l))
     setLayer(l)
   }, [])
@@ -84,6 +90,8 @@ export function AppShell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A code editor has its own use for some of them: it deletes a line with ⇧⌘K.
+      if (e.defaultPrevented) return
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         if (layer === (e.shiftKey ? 'add' : 'search')) setLayer(null)

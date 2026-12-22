@@ -33,7 +33,7 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   errorComponent: RouteError,
 })
 
-/** The pages of the entrance: their picture is there from the first moment, also while something is still read. */
+/** The pages of the entrance: their mark stays where it stood while something is still read. */
 const entrance = { pendingComponent: () => <AuthLayout />, pendingMs: 0, pendingMinMs: 0 }
 
 const setupRoute = createRoute({

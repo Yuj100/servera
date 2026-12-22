@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { errorMessage, isApiError } from '@/lib/api'
+import { keys } from '@/lib/queries'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -35,3 +36,11 @@ export const queryClient = new QueryClient({
     },
   }),
 })
+
+/**
+ * Forgets who was signed in, a moment later: whoever is asking just now reads the server's answer first,
+ * which taking the question away would turn into a CancelledError.
+ */
+export function forgetMe() {
+  setTimeout(() => queryClient.removeQueries({ queryKey: keys.me, fetchStatus: 'idle' }))
+}

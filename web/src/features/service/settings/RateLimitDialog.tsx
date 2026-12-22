@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
 import { api } from '@/lib/api'
@@ -28,20 +27,12 @@ function LimitForm({ d, onDone }: { d: Domain; onDone: () => void }) {
   // A window set through the API that the list does not offer stays as it is, not a different one.
   const windows = RATE_WINDOWS.some((w) => w.seconds === per) ? RATE_WINDOWS : [...RATE_WINDOWS, { seconds: per, label: `${per} seconds`, short: `${per}s` }]
   const set = useDomainChange((limit: { requests: number; windowSeconds: number }) => api.setDomainRateLimit(d.id, limit), { silent: true })
-  // Removing answers in the menu's own way: a toast when it fails.
-  const remove = useDomainChange(() => api.setDomainRateLimit(d.id, { requests: 0, windowSeconds: 0 }))
   return (
     <DialogForm
       disabled={!requests || !!check(requests)}
       onDone={onDone}
       onSubmit={() => set.mutateAsync({ requests: Number(requests), windowSeconds: per })}
-      extra={
-        d.rateLimit && (
-          <Button variant="destructive" loading={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: onDone })}>
-            Remove Limit
-          </Button>
-        )
-      }
+      removal={d.rateLimit ? { label: 'Remove Limit', run: () => set.mutateAsync({ requests: 0, windowSeconds: 0 }) } : undefined}
     >
       <div className="grid grid-cols-2 items-start gap-3">
         <NumberField label="Requests" value={requests} onChange={setRequests} check={check} />
@@ -49,7 +40,7 @@ function LimitForm({ d, onDone }: { d: Domain; onDone: () => void }) {
           <Select id="limit-per" value={per} onChange={(e) => setPer(Number(e.target.value))}>
             {windows.map((w) => (
               <option key={w.seconds} value={w.seconds}>
-                {w.label}
+                {w.label.charAt(0).toUpperCase() + w.label.slice(1)}
               </option>
             ))}
           </Select>

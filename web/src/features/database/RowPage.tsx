@@ -148,8 +148,9 @@ function Field({
     setEditing(false)
     if (v !== undefined) edit?.set(index, v)
   }
-  const keep = (text: string) => {
-    if (json && value && compactJSON(value) === compactJSON(text)) return finish(undefined)
+  const keep = (text: string | undefined, left: boolean) => {
+    if (!left) setTimeout(() => read.current?.focus({ preventScroll: true }))
+    if (text === undefined || (json && value && compactJSON(value) === compactJSON(text))) return finish(undefined)
     finish(text === '' && column.kind !== 'text' && edit?.nullable(index) ? null : rewriteJSON(value ?? '', text))
   }
   return (
@@ -164,7 +165,7 @@ function Field({
       </dt>
       <dd className="relative flex min-w-0 flex-1 items-start gap-1">
         {editing && !choices ? (
-          <FieldEditor label={column.name} value={value ?? ''} json={json} onDone={(t) => (t === undefined ? finish(undefined) : keep(t))} />
+          <FieldEditor label={column.name} value={value ?? ''} json={json} onDone={keep} />
         ) : (
           <div
             ref={read}
@@ -252,16 +253,16 @@ function Picture({ value, mime, text }: { value: string; mime: string; text: str
 }
 
 /** A value being changed, in the place it is read. Leaving the field keeps what was typed. */
-function FieldEditor({ label, value, json, onDone }: { label: string; value: string; json: boolean; onDone: (text: string | undefined) => void }) {
+function FieldEditor({ label, value, json, onDone }: { label: string; value: string; json: boolean; /** With what was typed, or undefined to leave it as it was; `left` when the keyboard went elsewhere. */ onDone: (text: string | undefined, left: boolean) => void }) {
   const start = (json && prettyJSON(value)) || value
   const [draft, setDraft] = useState(start)
   const field = useRef<HTMLTextAreaElement>(null)
   const done = useRef(false)
   const lines = json || start.includes('\n')
-  const end = (text: string | undefined) => {
+  const end = (text: string | undefined, left = false) => {
     if (done.current) return
     done.current = true
-    onDone(text === start ? undefined : text)
+    onDone(text === start ? undefined : text, left)
   }
   useLayoutEffect(() => {
     const el = field.current
@@ -284,7 +285,7 @@ function FieldEditor({ label, value, json, onDone }: { label: string; value: str
       autoComplete="off"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => end(draft)}
+      onBlur={() => end(draft, true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
         if (isApply(e)) return end(draft)

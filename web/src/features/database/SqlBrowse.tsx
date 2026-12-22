@@ -7,7 +7,7 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
-import { count, pluralize, short } from '@/lib/format'
+import { capital, count, pluralize, short } from '@/lib/format'
 import { keep, useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { DBColumn, DBFilter, DBTable } from '@/lib/types'
@@ -442,9 +442,9 @@ function RowItems({ state, onCopy, onDuplicate, onRemove }: { state: GridRow['st
   )
 }
 
-/** What a column is, beside its name: "bigint · primary key". */
+/** What holds for a column, besides the name and the type over it: "Not NULL · default now()". */
 function facts(c: DBColumn): string {
-  return [c.type, c.pk && 'primary key', !c.nullable && !c.pk && 'not NULL', c.generated ? 'generated' : c.default !== null && `default ${c.default}`].filter(Boolean).join(' · ')
+  return capital([c.pk ? 'primary key' : !c.nullable && 'not NULL', c.generated ? 'generated' : c.default !== null && `default ${c.default}`].filter(Boolean).join(' · '))
 }
 
 /** Where a row stands among the ones that are shown. */

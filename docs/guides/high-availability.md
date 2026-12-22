@@ -92,7 +92,7 @@ dead or only unreachable. That is also why, with two servers, it asks you instea
 Then Servera:
 
 1. promotes the standby (it stops following and takes writes) and clears what tied it to the old
-   database;
+   database (when this is broken off, take over again: it goes on from there);
 2. gives the standby's data to the database: the database now runs on the standby's server, with its
    usual image and settings; its name, address and variables do not change;
 3. keeps the lost server's data as a detached volume, `<name>-previous-<date>`. Settings

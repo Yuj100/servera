@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/servera-build/servera/internal/model"
+	"github.com/servera-build/servera/internal/protocol"
 )
 
 // runsItsImage gives the fixture's service the image it runs as its source, so that it can be deployed.
@@ -152,6 +153,67 @@ func TestMoveGoesBackAfterRestart(t *testing.T) {
 		vols, _ := f.store.ServiceVolumes(ctx, f.service.ID, f.env.ID)
 		return err == nil && found[f.service.ID].Trigger == "move-rollback" && len(vols) == 1 && *vols[0].NodeID == *f.deployment.NodeID
 	})
+}
+
+// A promotion whose answer is lost has made the standby a primary, which refuses to be promoted: pressed
+// again, the database takes over from there.
+func TestPromotionBrokenOffIsPressedAgain(t *testing.T) {
+	f := newKeptFixture(t)
+	a := newCutAgent(t, f)
+	ctx := t.Context()
+	lost, err := f.store.CreateNode(ctx, "lost", []byte("another-token-hash"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET node_id=$2 WHERE id=$1`, f.deployment.ID, lost.ID)
+	f.exec(t, `UPDATE volumes SET node_id=$2 WHERE id=$1`, f.volume.ID, lost.ID)
+	sb, err := f.store.CreateService(ctx, NewService{ProjectID: f.project.ID, Name: "standby", Kind: "database", Template: "postgres", StandbyOf: &f.service.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vol, err := f.store.CreateVolume(ctx, f.project.ID, f.env.ID, sb.ID, "standby-data", "/data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE volumes SET node_id=$2 WHERE id=$1`, vol.ID, *f.deployment.NodeID)
+	sdep := Deployment{ServiceID: sb.ID, EnvironmentID: f.env.ID, NodeID: f.deployment.NodeID, Trigger: "manual"}
+	if err := f.store.CreateDeployment(ctx, &sdep); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deployments SET node_id=$2, status='active' WHERE id=$1`, sdep.ID, *f.deployment.NodeID)
+	f.s.hub.started = time.Now().Add(-time.Hour)
+
+	primary := false
+	a.psql = func(stdin string) *protocol.ExecCaptureResult {
+		switch {
+		case strings.Contains(stdin, "pg_promote") && primary && !strings.Contains(stdin, "CASE WHEN pg_is_in_recovery()"):
+			return &protocol.ExecCaptureResult{ExitCode: 1, Stderr: "ERROR:  recovery is not in progress"}
+		case strings.Contains(stdin, "SELECT pg_is_in_recovery()"):
+			return &protocol.ExecCaptureResult{Stdout: "f\n"}
+		}
+		return nil
+	}
+	a.answer = func(_ *cutAgent, req protocol.Request) (protocol.Result, bool) {
+		if strings.Contains(string(req.Payload), "pg_promote") && !primary {
+			primary = true
+			return protocol.Result{Error: protocol.AgentRestarted}, true
+		}
+		return protocol.Result{OK: true}, true
+	}
+	a.connect()
+	press := func() error {
+		_, err := f.s.failoverToStandby(ctx, &dbTarget{sv: f.service, env: f.env, engine: "postgres"})
+		return err
+	}
+	if err := press(); err == nil {
+		t.Fatal("the answer was lost, and it says that it took over")
+	}
+	if err := press(); err != nil {
+		t.Fatalf("pressed again: %v", err)
+	}
+	if found, err := f.store.InFlightDeployments(ctx, f.env.ID); err != nil || found[f.service.ID].Trigger != "failover" {
+		t.Errorf("what starts it on the standby's server: %+v, %v", found[f.service.ID], err)
+	}
 }
 
 type noStorage func(*http.Request)

@@ -154,7 +154,7 @@ function OldData({ ctx, info, title, note, failed, readAt }: { ctx: ServiceConte
         open={asking === 'back'}
         onOpenChange={() => setAsking(undefined)}
         title={upgrades(rb) ? `Put ${service.name} back on ${rb.doc.fromVersion}?` : `Put the old data of ${service.name} back?`}
-        description={`It restarts on its data as it was ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
+        description={`It restarts on the data from before the ${upgrades(rb) ? 'upgrade' : 'rebuild'}, ${relativeTime(rb.switchedAt, readAt)}. What was written since then is lost.`}
         confirmLabel="Put Back"
         danger
         loading={answer.isPending}

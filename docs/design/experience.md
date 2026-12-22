@@ -184,8 +184,8 @@ whom. A deploy is the one thing that comes alive on it.
 
 - **A card** has the logo, the name, one line, and its dot. The line is the most important thing to
   know about the service, one of these in this order: what it is doing ("Building · 0:42"), what is
-  wrong ("Down"), what a person should see to, what waits ("2 changes"), its address. A healthy
-  service without an address has only its name. All cards have one height (280 by 80).
+  wrong ("It ran out of memory"), what a person should see to, what waits ("2 changes"), its address.
+  A healthy service without an address has only its name. All cards have one height (280 by 80).
 - **The pulse** is a pale shape along the foot of a card: the requests of the last hour. A service
   that answers none has none, and it carries no figure.
 - **A volume** hangs under its service's card as a strip with its size, and opens like a card.
@@ -197,6 +197,10 @@ whom. A deploy is the one thing that comes alive on it.
   **Deploy**. It stands at the same place in a service, for that service alone.
 - **Arranging, showing everything and adding** are in the map's own menu (a right-click) and in
   Search. The zoom is a small pill at the bottom left, there only while the pointer is over the map.
+- **From further away** a card says less, in letters that can still be read: its logo and name, then
+  the name alone, then the logo. One with trouble keeps an edge in its colour.
+- **A finger** moves the map, wherever it starts. Held on a card or on the ground it opens the menu,
+  and going on from there takes the card along.
 
 ### A service
 

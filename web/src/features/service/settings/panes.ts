@@ -16,7 +16,6 @@ const has: Record<string, SettingPane[]> = {
   app: ['general', 'source', 'networking', 'deploy', 'scale', 'storage', 'alerts'],
   // How Servera starts and restarts a database is in the pane of the database itself.
   database: ['general', 'database', 'networking', 'scale', 'storage', 'alerts'],
-  bucket: ['general'],
 }
 
 /** The panes of a service's settings, by what it is: only those that mean something for it. */

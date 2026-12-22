@@ -237,10 +237,9 @@ export function SettingsFrame({
     // After each navigation the router scrolls an element to where it was before, found by this name: a new
     // pane is another element to it, and the one that Back leads to is the same again.
     <div ref={page} data-scroll-restoration-id={pane} className="h-full overflow-y-auto overscroll-contain scrollbar-gutter-stable">
-      <div className={cn('mx-auto flex w-full flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14', items.length > 1 ? 'max-w-[976px]' : 'max-w-[744px]')}>
+      <div className="mx-auto flex w-full max-w-[976px] flex-col px-5 pt-2 pb-(--foot) sm:px-8 md:flex-row md:gap-10 md:pt-10 lg:gap-14">
         <nav
           ref={list}
-          hidden={items.length < 2}
           data-scroll-restoration-id={`${pane}/words`}
           aria-label={label}
           className="relative -mx-5 mb-5 flex shrink-0 gap-0.5 overflow-x-auto px-3 max-md:fade-more [scrollbar-width:none] sm:-mx-8 sm:px-6 md:sticky md:top-10 md:mx-0 md:mb-0 md:w-44 md:flex-col md:self-start md:overflow-visible md:px-0"

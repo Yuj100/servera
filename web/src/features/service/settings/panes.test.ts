@@ -7,7 +7,6 @@ describe('the panes of a service', () => {
   it('are only those that mean something for it', () => {
     expect(ids('app')).toEqual(['general', 'source', 'networking', 'deploy', 'scale', 'storage', 'alerts'])
     expect(ids('database')).toEqual(['general', 'database', 'networking', 'scale', 'storage', 'alerts'])
-    expect(ids('bucket')).toEqual(['general'])
   })
 })
 
@@ -20,7 +19,7 @@ describe('an address', () => {
 
   it('still finds what the sections of the one long page were called', () => {
     expect(settingPlace('app', 'build')).toEqual({ pane: 'source', row: 'build.builder' })
-    expect(settingPlace('bucket', 'danger')).toEqual({ pane: 'general', row: 'delete' })
+    expect(settingPlace('app', 'danger')).toEqual({ pane: 'general', row: 'delete' })
     expect(settingPlace('database', 'deploy', 'deploy.restartPolicy')).toEqual({ pane: 'database', row: 'deploy.restartPolicy' })
     expect(settingPlace('database', 'source')).toEqual({ pane: 'database', row: undefined })
   })
@@ -31,7 +30,7 @@ describe('an address', () => {
   })
 
   it('opens the first pane when this service has no such one', () => {
-    expect(settingPlace('bucket', 'networking')).toEqual({ pane: 'general' })
+    expect(settingPlace('app', 'database')).toEqual({ pane: 'general' })
     expect(settingPlace('app', 'backups')).toEqual({ pane: 'general' })
     expect(settingPlace('app', 'nonsense', 'x')).toEqual({ pane: 'general' })
   })

@@ -171,7 +171,7 @@ lists what is done (✅) and what remains.
 - ✅ Overlap and draining as two settings, as on Railway ([ADR 0060](adr/0060-overlap-and-draining.md))
 - ✅ Wildcard domains, each name with its own certificate ([guide](guides/domains.md#wildcards), [ADR 0061](adr/0061-wildcard-domains.md))
 - ✅ An audit log for workspace admins, with the installation's own entries for its administrator
-  ([workspaces guide](guides/workspaces.md#audit-log), [ADR 0054](adr/0054-audit-log.md))
+  ([workspaces guide](guides/workspaces.md#activity-log), [ADR 0054](adr/0054-audit-log.md))
 - ✅ Automatic image updates in a window, once per image ([images guide](guides/images.md#update-automatically),
   [ADR 0053](adr/0053-automatic-image-updates.md))
 - ✅ Health checks by path or command, and Keep checking after deploy with restarts by the restart

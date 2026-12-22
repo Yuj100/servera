@@ -8,7 +8,7 @@ Redis/Valkey, MongoDB) without manual steps, the equivalent of Railway's *reset 
 - **API / CLI:** `servera api POST "/services/<id>/database/reset-password?environment=<env>"` and
   `GET …/database/password-rotation`.
 
-It needs the project admin role and a running database. Each rotation is in the audit log.
+It needs the project admin role and a running database. Each rotation is in the Activity Log.
 
 ## What happens
 

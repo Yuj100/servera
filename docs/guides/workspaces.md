@@ -70,8 +70,8 @@ Tokens**, which reach the workspaces they are in, with their role there.
 
 Project → Settings → General → **Workspace**, shown once you have another workspace you own or
 administer. Nothing the project runs changes: its services, domains, volumes, deployments and its
-address in the dashboard stay as they are. Only who can see and change it does. Its audit history
-stays with the workspace it happened in.
+address in the dashboard stay as they are. Only who can see and change it does. What the Activity Log
+says of it stays with the workspace it happened in.
 
 ## GitHub
 
@@ -106,15 +106,16 @@ and deploys it, and the MCP server's `list-workspaces` tool lists yours. The API
 `PATCH`/`DELETE /api/v1/workspaces/{id}/members/{userId}` and
 `DELETE /api/v1/workspaces/{id}/invites/{inviteId}`.
 
-## Audit log
+## Activity Log
 
-**Settings → Audit log** lists every change made in the workspace, newest first: who did what, to
-which service or setting, in which project, and when ([ADR 0054](../adr/0054-audit-log.md)). Owners
-and admins see it. Narrow it by what (services, deployments, variables, domains, databases…) and by
-who; click an entry for what it recorded (names and settings, never secret values). The
-installation's administrator can add the installation's own entries: servers, installation settings
-and upgrades.
+**Settings → People → Activity Log** lists every change made in the workspace, newest first: who did
+what, to which service or setting, in which project, and when
+([ADR 0054](../adr/0054-audit-log.md)). Owners and admins see it. What an agent or a script did
+stands under the name of its [token](api-tokens.md). **Filter** narrows it by person and by kind
+(services, deployments, variables, domains, databases…); an entry opens to what it recorded: names
+and settings, never secret values. For the installation's administrator, its own entries are in the
+same list: sign-ins, servers, settings and upgrades.
 
 Through the API: `GET /api/v1/workspaces/{id}/audit-log`, 50 entries a page, `before` for the next
-page, and `category`, `actor` and `installation` to filter.
+page, and `category` (several with commas), `actor` and `installation=true` to filter.
 

@@ -1,166 +1,121 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
+import { ActionRow, BackHeader, EmptyRow, Group, Groups } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { ErrorState } from '@/components/ui/EmptyState'
-import { Select } from '@/components/ui/Input'
-import { SkeletonRows } from '@/components/ui/Skeleton'
+import { Skeleton, SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
-import { AUDIT_CATEGORIES, INSTALLATION_CATEGORIES, auditActor, auditSentence } from '@/lib/auditLog'
+import { AUDIT_KINDS, auditActor, auditSentence } from '@/lib/auditLog'
 import { cn } from '@/lib/cn'
 import { absoluteTime, clockTime, dayLabel } from '@/lib/format'
-import { keys, meQuery } from '@/lib/queries'
-import type { AuditActor, AuditEntry, Workspace } from '@/lib/types'
-import { Initials, Section, listClass } from '@/components/OldPane'
+import { keys, useIsAdmin } from '@/lib/queries'
+import type { AuditEntry, Workspace } from '@/lib/types'
+import { ActorMark } from './activity/ActorMark'
+import { EntryDialog } from './activity/EntryDialog'
+import { LogFilter } from './activity/LogFilter'
+
+const EVERYTHING = { who: '', kind: '' }
 
 /**
- * Settings → Workspace → Audit log (ADR 0054): every change made through Servera, newest first, by
- * whom and to what. For the workspace's owners and admins; the installation's administrator can
- * add the installation's own entries (servers, settings, upgrades).
+ * Settings → People → Activity Log (ADR 0054): who did what, and when, for the workspace's owners
+ * and admins. The installation's administrator reads its own entries (sign-ins, servers, updates)
+ * with them.
  */
 export function AuditLogSection({ workspace }: { workspace: Workspace }) {
-  const me = useQuery(meQuery)
-  const isAdmin = me.data?.user.admin ?? false
-  const [category, setCategory] = useState('')
-  const [actor, setActor] = useState('')
-  const [installation, setInstallation] = useState(false)
+  const isAdmin = useIsAdmin()
+  const [narrowed, setNarrowed] = useState(EVERYTHING)
+  const [open, setOpen] = useState<AuditEntry>()
+  const kinds = AUDIT_KINDS.filter((k) => isAdmin || !k.installation)
+  const category = kinds.find((k) => k.id === narrowed.kind)?.actions.join(',') ?? ''
   const log = useInfiniteQuery({
-    queryKey: keys.auditLog(workspace.id, category, actor, installation),
-    queryFn: ({ pageParam }) => api.auditLog(workspace.id, { before: pageParam, category, actor, installation }),
+    queryKey: keys.auditLog(workspace.id, category, narrowed.who, isAdmin),
+    queryFn: ({ pageParam }) => api.auditLog(workspace.id, { before: pageParam, category, actor: narrowed.who, installation: isAdmin }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
+    // What was there stays until the narrowed log has come.
+    placeholderData: keepPreviousData,
   })
-  // The people in the log come with its first page; they stay while a filter narrows it.
-  const [actors, setActors] = useState<AuditActor[]>([])
-  const firstActors = log.data?.pages[0]?.actors
-  if (firstActors && firstActors.length > actors.length) setActors(firstActors)
-
-  const entries = log.data?.pages.flatMap((p) => p.entries) ?? []
-  const days: Array<{ label: string; items: AuditEntry[] }> = []
-  for (const e of entries) {
-    const label = dayLabel(e.at)
-    if (days[days.length - 1]?.label !== label) days.push({ label, items: [] })
-    days[days.length - 1].items.push(e)
-  }
-  const categories = installation ? [...AUDIT_CATEGORIES, ...INSTALLATION_CATEGORIES] : AUDIT_CATEGORIES
-
+  const days = byDay(log.data?.pages.flatMap((p) => p.entries) ?? [])
+  const all = narrowed.who === '' && narrowed.kind === ''
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-48 max-sm:w-full">
-          <Select aria-label="What" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {categories.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </span>
-        <span className="w-48 max-sm:w-full">
-          <Select aria-label="Who" value={actor} onChange={(e) => setActor(e.target.value)}>
-            <option value="">Everyone</option>
-            {actors.map((a) => (
-              <option key={a.id} value={a.id ?? ''}>
-                {a.name || a.email}
-              </option>
-            ))}
-          </Select>
-        </span>
-        {isAdmin && (
-          <div className="inline-flex rounded-control bg-surface-2 p-0.5" role="radiogroup" aria-label="Whose entries">
-            {(
-              [
-                [false, 'This workspace'],
-                [true, 'With the installation'],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={label}
-                type="button"
-                role="radio"
-                aria-checked={installation === v}
-                onClick={() => {
-                  setInstallation(v)
-                  if (!v && INSTALLATION_CATEGORIES.some(([c]) => c === category)) setCategory('')
-                }}
-                className={cn('h-8 rounded-control px-3 text-caption font-medium', installation === v ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:text-fg')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
+    <>
+      <BackHeader
+        title="Activity Log"
+        to={{ to: '/settings/$pane', params: { pane: 'people' } }}
+        action={(days.length > 0 || !all) && <LogFilter people={log.data?.pages[0].actors ?? []} kinds={kinds} value={narrowed} onChange={setNarrowed} />}
+      />
       {log.isPending ? (
-        <SkeletonRows rows={6} />
+        <>
+          {/* Where the first day will stand. */}
+          <div className="mb-2.5 flex h-8 items-center px-1">
+            <Skeleton className="h-3 w-14" />
+          </div>
+          <SkeletonRows rows={8} mark />
+        </>
       ) : log.isError ? (
         <ErrorState message={errorMessage(log.error)} onRetry={() => void log.refetch()} />
-      ) : entries.length === 0 ? (
-        <p className="border-y border-border py-5 text-body text-fg-muted">{category || actor ? 'Nothing matches these filters.' : 'Nothing has been changed yet.'}</p>
+      ) : days.length === 0 ? (
+        <Group>
+          <EmptyRow
+            action={
+              !all && (
+                <Button size="sm" onClick={() => setNarrowed(EVERYTHING)}>
+                  Show Everything
+                </Button>
+              )
+            }
+          >
+            {all ? 'Nothing has been changed yet' : 'Nothing like that has happened'}
+          </EmptyRow>
+        </Group>
       ) : (
-        <>
-          {days.map((d) => (
-            <Section key={d.label} title={d.label}>
-              <ul className={listClass}>
-                {d.items.map((e) => (
-                  <AuditRow key={e.id} entry={e} />
-                ))}
-              </ul>
-            </Section>
+        <Groups className={cn('transition-opacity', log.isPlaceholderData && 'opacity-60')}>
+          {days.map((d, i) => (
+            <Group key={d.label} title={<span className="text-body font-medium text-fg-muted">{d.label}</span>}>
+              {d.entries.map((e) => (
+                <LogRow key={e.id} entry={e} onOpen={() => setOpen(e)} />
+              ))}
+              {log.hasNextPage && i === days.length - 1 && (
+                <ActionRow icon={<ChevronDown />} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()}>
+                  Show Older
+                </ActionRow>
+              )}
+            </Group>
           ))}
-          {log.hasNextPage && (
-            <Button className="self-start" loading={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
-              Show Older
-            </Button>
-          )}
-        </>
+        </Groups>
       )}
-    </div>
+      <EntryDialog entry={open} onClose={() => setOpen(undefined)} />
+    </>
   )
 }
 
-/** One entry: who, what, when. With recorded details, the row folds them out below it. */
-function AuditRow({ entry: e }: { entry: AuditEntry }) {
-  const [open, setOpen] = useState(false)
-  const who = auditActor(e)
-  const details = JSON.stringify(e.data, null, 2)
-  const hasDetails = details !== '{}' && details !== 'null'
-  const line = (
-    <>
-      <Initials name={e.actor.kind === 'system' ? 'Servera' : e.actor.name || e.actor.email || '?'} src={e.actor.avatar} className="size-7 text-micro" />
-      <p className="min-w-0 flex-1 text-body">
-        <span className="font-medium">{who}</span> {auditSentence(e)}
-        {e.project && <span className="text-fg-muted"> in {e.project}</span>}
-      </p>
-      <time dateTime={e.at} title={absoluteTime(e.at)} className="shrink-0 text-caption text-fg-muted tabular-nums">
+function byDay(entries: AuditEntry[]) {
+  const days: Array<{ label: string; entries: AuditEntry[] }> = []
+  for (const e of entries) {
+    const label = dayLabel(e.at)
+    if (days.at(-1)?.label !== label) days.push({ label, entries: [] })
+    days.at(-1)!.entries.push(e)
+  }
+  return days
+}
+
+/** Who, what, when. A long one wraps: what happened is never cut. */
+function LogRow({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2"
+    >
+      <ActorMark actor={e.actor} />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="font-medium">{auditActor(e)}</span> {auditSentence(e)}
+        {e.project && e.targetKind !== 'project' && <span className="text-fg-muted"> in {e.project}</span>}
+      </span>
+      <time dateTime={e.at} title={absoluteTime(e.at)} className="shrink-0 text-fg-muted tabular-nums">
         {clockTime(e.at, { seconds: false })}
       </time>
-      <ChevronRight
-        className={cn('size-3.5 shrink-0 text-fg-subtle transition-transform', open && 'rotate-90', !hasDetails && 'invisible')}
-        aria-hidden
-      />
-    </>
-  )
-  return (
-    <li>
-      {hasDetails ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2/60"
-        >
-          {line}
-        </button>
-      ) : (
-        <div className="flex items-center gap-3 px-3 py-2.5">{line}</div>
-      )}
-      {open && (
-        <pre className="mx-3 mb-3 ml-13 max-h-64 overflow-auto rounded-control bg-surface-2 p-3 font-mono text-micro leading-relaxed text-fg-muted">
-          {details}
-        </pre>
-      )}
-    </li>
+    </button>
   )
 }

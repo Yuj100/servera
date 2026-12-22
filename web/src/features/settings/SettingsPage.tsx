@@ -91,7 +91,8 @@ export function SettingsPage() {
         )
       ) : (
         <>
-          {under && <BackHeader title={info.title} to={{ to: '/settings/$pane', params: { pane: under } }} />}
+          {/* The Activity Log brings its own: its filter is in it. */}
+          {under && pane !== 'activity' && <BackHeader title={info.title} to={{ to: '/settings/$pane', params: { pane: under } }} />}
           <PaneBody pane={pane} />
         </>
       )}

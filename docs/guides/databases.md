@@ -263,7 +263,7 @@ transaction; MySQL and MariaDB run only statements that read (`SELECT`, `WITH`, 
 `DESCRIBE`) and in a read-only transaction; a mongosh expression that calls a method that writes
 (`insertOne`, `updateMany`, `drop…`, `$out`, `$merge`, `runCommand`) is refused before it runs; and a
 Redis command that Valkey marks as writing or administrative is refused before it runs. With writes on, the editor is outlined in blue and **Back Up First** takes a backup in one
-click. Writing needs a project admin and is recorded in the audit log (without the query). A query
+click. Writing needs a project admin and is in the Activity Log (without the query). A query
 stops after 30 seconds; a result larger than the browser takes is shortened and says so. The last 20
 queries are kept in this browser under **History**.
 

@@ -92,7 +92,7 @@ from: Settings → **Previews** → **Start databases from a backup** ([ADR 0087
 - A preview is seeded once, when it is made. Pushes to the pull request do not restore again;
   delete the preview's environment and reopen the pull request to start it over.
 - The chosen backup is kept while it is chosen, even past its retention. Choose a newer one to
-  refresh what previews start from. Choosing or removing a backup is in the audit log, and so is
+  refresh what previews start from. Choosing or removing a backup is in the Activity Log, and so is
   what became of each seed.
 - A seeded database starts on the server that holds its backup's file, so the restore reads it
   there. When that server is offline or takes no new services (one behind a router), the

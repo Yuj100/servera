@@ -16,6 +16,6 @@ An open-source alternative to Railway: your apps and databases on your own serve
 - **Pull the plug.** The other two servers agree that one is gone, and the standby takes over: 37 seconds, the median of 189 takeovers in a [72-hour test](https://docs.servera.build/guides/high-availability#measured). No confirmed write was lost. It needs three servers, and the one that runs Servera has to be up. Beta: you turn it on.
 - **You forgot the WHERE. Go back one second.** Postgres, MySQL and MariaDB: [any second of the past seven days](https://docs.servera.build/guides/backups#point-in-time-recovery-postgres), in a new database.
 
-Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). Deploy from Git, an image, a Compose file or one of [79 templates](https://servera.build/templates/). A project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its databases.
+Every week a test [restores your database backups](https://docs.servera.build/guides/backups#test-restores). Deploy from Git, an image or a Compose file, have Claude Code or Cursor [do it over MCP](https://docs.servera.build/guides/agents), or start one of [79 templates](https://servera.build/templates/). A project [moves in from Railway](https://docs.servera.build/guides/import-from-railway), with its databases.
 
 Pay for your servers. No meter, no paid tier.

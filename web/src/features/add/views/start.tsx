@@ -35,13 +35,13 @@ function choiceItem(key: Choice, w: World): Item {
     empty: w.create.empty,
     prompt: () => w.go({ at: 'prompt' }),
   }
-  return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), act: start[key] }
+  return { id: key, mark: <ChoiceMark choice={key} />, name: choiceName(key, w.home), hint: key === 'prompt' ? 'Claude Code, Cursor, Codex…' : undefined, act: start[key] }
 }
 
 function foundItems(f: Found, text: string, w: World): Item[] {
   switch (f.is) {
     case 'choice':
-      return [{ ...choiceItem(f.choice, w), hint: f.choice === 'cron' ? hourOf(readSchedule(text)) : undefined }]
+      return [{ ...choiceItem(f.choice, w), ...(f.choice === 'cron' && { hint: hourOf(readSchedule(text)) }) }]
     case 'repo':
       return [
         {

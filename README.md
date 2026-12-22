@@ -22,7 +22,8 @@ turns your Mac into one.
 - **Ship a broken version.** Servera [opens your pages on it first](docs/guides/first-visitor.md). When one fails, visitors keep the version before.
 - **Delete the database.** It is [kept for seven days](docs/guides/deleted.md), with its data. Put Back, and every row is there.
 - **Forget the WHERE.** Postgres, MySQL and MariaDB go back to [any second of the past seven days](docs/guides/backups.md#point-in-time-recovery-postgres).
-- **Let an agent loose.** It has to ask you. Deleting a database [waits for a person's yes](docs/guides/ask-first.md).
+- **Let an agent loose.** Claude Code, Cursor and others [deploy here over MCP](docs/guides/agents.md), and have to ask you:
+  deleting a database [waits for a person's yes](docs/guides/ask-first.md).
 - **Pull the plug.** The [standby](docs/guides/high-availability.md) takes over: 37 seconds, the median of 189 takeovers in a
   [72-hour test](docs/guides/high-availability.md#measured). Three servers, and a beta: you turn it on.
 

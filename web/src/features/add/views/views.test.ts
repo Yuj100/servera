@@ -65,8 +65,8 @@ const press = (v: View, name: string) => v.items.find((i) => i.name === name)!.a
 describe('what is typed', () => {
   it('begins with the ways to start', () => {
     expect(rows(startView('', world()))).toHaveLength(12)
-    expect(rows(startView('', world())).at(-2)).toBe('Empty Project')
-    expect(rows(startView('', world({ home: false }))).at(-2)).toBe('Empty Service')
+    expect(rows(startView('', world())).at(-1)).toBe('Empty Project')
+    expect(rows(startView('', world({ home: false }))).at(-1)).toBe('Empty Service')
   })
   it('says so when a link leads to nothing that can be added', () => {
     expect(startView('https://example.com', world())).toMatchObject({ items: [], note: { text: expect.stringMatching(/^This is not a link/) as string } })

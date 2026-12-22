@@ -9,6 +9,7 @@ installation and an empty project begin with it.
 | --- | --- |
 | **Git Repository** | Which one: the repositories of your connected accounts, newest push first, or a link to any public one. If a repository holds several apps, which of them, or all of them at once. It deploys the default branch and again on every push. With no account connected, the ways to connect [GitHub](github.md), [GitLab, Gitea and Forgejo](git-servers.md) are offered here. |
 | **Folder** | Which one, on this computer. Servera works out what it is, and asks only for the values nobody else knows. Dropping it anywhere on the page is the same ([guide](drop-a-folder.md)). |
+| **Your AI Agent** | What to build, or nothing for code that is there already. It copies a prompt: pasted into Claude Code, Cursor or another agent, that sets it up, builds and deploys here ([Agents](agents.md)). |
 | **Database** | Which one: PostgreSQL, Redis (Valkey), Redis, MySQL, MariaDB or MongoDB, in the newest supported version. |
 | **Template** | Which app: it comes with the database it needs, wired together and given a domain (below). |
 | **Container Image** | Its name (`nginx:1.27`, `ghcr.io/owner/app:latest`); pinned by digest when it deploys ([images](images.md)). |
@@ -18,7 +19,6 @@ installation and an empty project begin with it.
 | **Compose File** | The file: pasted, chosen, or a link to it ([guide](compose.md)). |
 | **Move from Railway** | A Railway project, with its services, variables and data ([guide](import-from-railway.md)). |
 | **Empty Project** | Nothing. In a project it is **Empty Service**. |
-| **Copy a Prompt for Your Agent** | What to build. Your AI agent builds it and deploys it here ([Agents](agents.md)). |
 
 Names, branches and ports are not asked for: Servera works them out, and the service's Settings
 change them.

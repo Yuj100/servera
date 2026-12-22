@@ -44,6 +44,13 @@ What to know:
   open while it is private.
 - A Mac is either a Servera of its own or a server of another installation, not both.
 
+### Your AI agent on this Mac
+
+An agent on the same Mac deploys here like on any other Servera. In the app, open **Settings → You →
+Agents and Tokens**, click **Copy Prompt** and paste it into Claude Code, Cursor or another agent. It
+installs the `servera` command with its [MCP server](mcp.md) from this Mac's own Servera and shows a
+code; click **Enter Code** in the app, type it and allow it. Nothing is opened to the internet for this.
+
 How it works, and why: [ADR 0099](../adr/0099-a-private-installation-on-your-mac.md).
 
 ## A Mac as a server, in one click

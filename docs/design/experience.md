@@ -196,8 +196,8 @@ One list starts everything, behind the **+** of the bar (⇧⌘K): at home on `/
 in a project as a dialog. A field on top takes anything: a repository's link, an image's name, a Compose file, a sentence
 for a template ("wordpress"). Under it, always in this order:
 
-Git Repository · Folder · Database · Template · Container Image · Function · Cron Job · Bucket
-· Compose File · Move from Railway · Empty Service (at home: Empty Project) · Copy a Prompt for Your Agent
+Git Repository · Folder · Your AI Agent · Database · Template · Container Image · Function · Cron Job · Bucket
+· Compose File · Move from Railway · Empty Service (at home: Empty Project)
 
 A folder dropped anywhere on the window does what the field would: a dialog says what it becomes, and has
 a field for each value that only a person knows. Each choice asks only for what it

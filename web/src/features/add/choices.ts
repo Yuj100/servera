@@ -5,6 +5,7 @@
 export const CHOICES = [
   { key: 'git', name: 'Git Repository', words: 'github gitlab gitea forgejo codeberg repo source code push branch app website static dockerfile nextjs next js react vue svelte astro remix nuxt express django flask fastapi rails laravel spring java rust' },
   { key: 'folder', name: 'Folder', words: 'directory upload zip archive drop drag local computer files website static html project' },
+  { key: 'prompt', name: 'Your AI Agent', words: 'claude cursor codex copilot gemini windsurf mcp vibe prompt' },
   { key: 'database', name: 'Database', words: 'db data store' },
   { key: 'template', name: 'Template', words: 'apps catalogue ready made one click self hosted stack' },
   { key: 'image', name: 'Container Image', words: 'docker registry hub ghcr' },
@@ -14,7 +15,6 @@ export const CHOICES = [
   { key: 'compose', name: 'Compose File', words: 'docker yaml yml stack import' },
   { key: 'railway', name: 'Move from Railway', words: 'import migrate migration' },
   { key: 'empty', name: 'Empty Service', words: 'blank nothing scratch' },
-  { key: 'prompt', name: 'Copy a Prompt for Your Agent', words: 'claude cursor codex copilot gemini windsurf mcp vibe' },
 ] as const
 
 export type Choice = (typeof CHOICES)[number]['key']

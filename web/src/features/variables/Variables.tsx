@@ -33,6 +33,8 @@ interface Question {
   description: string
   confirmLabel: string
   danger?: boolean
+  /** The variable it is about. Left as it is, it has the focus again. */
+  about?: string
   yes: () => Promise<unknown>
 }
 
@@ -82,6 +84,7 @@ export function Variables({
   const [saved, markSaved] = useMarked(1600)
   const findField = useRef<HTMLInputElement>(null)
   const adder = useRef<HTMLDivElement>(null)
+  const pageMenu = useRef<HTMLDivElement>(null)
 
   const names = useMemo(() => new Set(list?.variables.map((v) => v.key)), [list])
   const rows = useMemo(() => (list ? rowsOf(list, !!putBack) : []), [list, putBack])
@@ -172,13 +175,14 @@ export function Variables({
   const remove = (v: Variable) => {
     const { key } = v
     if (!irreplaceable(v)) return void drop(key).catch(refused)
-    ask({ title: `Delete ${key}?`, description: 'It is sealed, so nobody has its value to put back.', confirmLabel: 'Delete', danger: true, yes: () => drop(key) })
+    ask({ title: `Delete ${key}?`, description: 'It is sealed, so nobody has its value to put back.', confirmLabel: 'Delete', danger: true, about: key, yes: () => drop(key) })
   }
   const seal = (key: string) =>
     ask({
       title: `Seal ${key}?`,
       description: 'Deployments still get it, but nobody can read it again, and copies of the environment leave it out. This cannot be undone.',
       confirmLabel: 'Seal',
+      about: key,
       yes: () => edit({ seal: [key] }).finally(() => follow(() => rowOf(key))),
     })
   const giveBack = async (key: string) => {
@@ -194,6 +198,7 @@ export function Variables({
   }
   const closeText = (unsaved?: TextDraft) => {
     setText(null)
+    follow(() => pageMenu.current)
     if (unsaved) toast('The text was not saved', { duration: 10_000, action: { label: 'Put Back', onClick: () => setText(unsaved) } })
   }
   const canGiveBack = (key: string) => (putBack ? list!.changes[key]?.change === 'edited' : key in before)
@@ -246,7 +251,9 @@ export function Variables({
     <>
       <div className="mb-4 flex h-9 items-center justify-end gap-2">
         {ready && (rows.length > MANY || find) && <FindField ref={findField} value={find} onChange={setFind} />}
-        <PageMenu disabled={!ready} empty={names.size === 0} shown={shown} onText={() => setText({ from: list!, text: asText(list!) })} onCopy={() => void copyAll(list!)} onShow={() => setShown((s) => !s)} />
+        <div ref={pageMenu} className="flex">
+          <PageMenu disabled={!ready} empty={names.size === 0} shown={shown} onText={() => setText({ from: list!, text: asText(list!) })} onCopy={() => void copyAll(list!)} onShow={() => setShown((s) => !s)} />
+        </div>
       </div>
       {!ready ? (
         <SkeletonRows rows={lastTime} />
@@ -339,7 +346,12 @@ export function Variables({
       {text && <TextDialog draft={text} refs={refs} selfId={selfId} onSave={commit} onClose={closeText} />}
       <ConfirmDialog
         open={asking !== null}
-        onOpenChange={(o) => !o && setAsking(null)}
+        onOpenChange={(o) => {
+          if (o) return
+          setAsking(null)
+          const about = question?.about
+          if (about) follow(() => rowOf(about))
+        }}
         title={question?.title ?? ''}
         description={question?.description}
         confirmLabel={question?.confirmLabel ?? ''}

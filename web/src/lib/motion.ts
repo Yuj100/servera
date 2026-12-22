@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
+/** Whether the person asked for less motion: what moves then only changes. */
+export const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => unknown }
 
 /**
@@ -9,7 +12,7 @@ type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void
  */
 export function withViewTransition(fn: () => void) {
   const doc = document as ViewTransitionDocument
-  if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (doc.startViewTransition && !still()) {
     doc.startViewTransition(() => flushSync(fn))
   } else {
     fn()

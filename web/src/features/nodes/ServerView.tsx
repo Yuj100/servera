@@ -1,0 +1,419 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ChevronLeft, HardDrive, Hammer, Layers } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Page } from '@/components/Page'
+import { ActionRow, Dot, EmptyRow, Group, Groups, Row } from '@/components/Pane'
+import { ServiceIcon } from '@/components/ServiceIcon'
+import { Button } from '@/components/ui/Button'
+import { Done } from '@/components/ui/DoneButton'
+import { ErrorState } from '@/components/ui/EmptyState'
+import { SkeletonRows } from '@/components/ui/Skeleton'
+import { api, errorMessage } from '@/lib/api'
+import { useCopy } from '@/lib/clipboard'
+import { cn } from '@/lib/cn'
+import { useDialog } from '@/lib/dialog'
+import { bytes } from '@/lib/format'
+import { useFlash } from '@/lib/motion'
+import { isTypingTarget, overlayOpen } from '@/lib/platform'
+import { keys } from '@/lib/queries'
+import { toneBg } from '@/lib/status'
+import type { ClusterNode, NodeContents, SourceConfig } from '@/lib/types'
+import { JoinCommand } from './AddServerDialog'
+import { takers, type Taker } from './contents'
+import { DayLine } from './DayLine'
+import { Meter } from './Meter'
+import { behindRouter, HIGH, meanwhile, MEASURES, publicAddress, share, standing, takesWork, troubles, usage, whereabouts, type Measure, type Standing, type Trouble } from './node'
+import { ServerMenu } from './ServerMenu'
+import type { useTold } from './servers'
+
+/**
+ * A server (experience.md, "Servers"): its name and address, how full it is, and what runs on it.
+ * Choosing a meter shows how it went, and who takes it.
+ */
+export function ServerView({ node: n, servers, told, onAdd }: { node: ClusterNode; servers: ClusterNode[]; told: ReturnType<typeof useTold>; onAdd: () => void }) {
+  const navigate = useNavigate()
+  const wrong = n.online ? troubles(n, told) : []
+  const diskTrouble = wrong.some((t) => t.id === 'disk' || t.id === 'disk-soon')
+  // The meter whose day is open, and what the list under it is sorted by: until one is chosen it
+  // follows the trouble.
+  const [chosen, setChosen] = useState<Measure | null>(null)
+  const [by, setBy] = useState<Measure | null>(null)
+  const move = useDialog()
+  const others = servers.filter((s) => s.id !== n.id)
+  const canMove = others.some(takesWork)
+  const joining = n.status === 'pending'
+  const now = standing(n, told)
+  const away = !n.online && !now.busy
+  const contents = useQuery({ queryKey: keys.nodeContents(n.id), queryFn: () => api.nodeContents(n.id), refetchInterval: 10_000, enabled: !joining })
+  // Data is all there is to show of one that is away when nothing else is on it, or when Servera
+  // itself was restarted since and only its volumes are known.
+  const onlyData = away && contents.data?.services.length === 0 && contents.data.volumes.length > 0
+  const space = useFreeSpace(n)
+  const choose = (m: Measure | null) => {
+    setChosen(m)
+    setBy(m)
+  }
+  const free = () => {
+    // The answer stands with what takes the disk.
+    if (chosen && chosen !== 'disk') setChosen('disk')
+    setBy('disk')
+    space.free()
+  }
+  const lead = servers.find((s) => s.controlPlane)
+  const behind = !!told.upgrade && !joining && (told.upgrade.available || (!!lead && n.version !== lead.version))
+
+  const many = others.length > 0
+  useEffect(() => {
+    if (!many) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isTypingTarget(e.target) && !overlayOpen()) void navigate({ to: '/servers' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [many, navigate])
+
+  return (
+    <Page>
+      <Groups>
+        <header className="flex items-center gap-3.5">
+          {many && (
+            <Link to="/servers" aria-label="All servers" className="-mr-1.5 -ml-2.5 flex size-9 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
+              <ChevronLeft className="size-5" />
+            </Link>
+          )}
+          <span role="img" aria-label={now.word ?? 'Online'} title={now.word ?? 'Online'} className={cn('size-3 shrink-0 rounded-full', toneBg[now.tone === 'change' ? 'neutral' : now.tone], now.busy && 'animate-pulse-dot')} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+            <h1 className="min-w-0 text-heading leading-tight font-semibold tracking-[-0.025em] break-words">{n.name}</h1>
+            {now.busy ? <span className="text-lead text-fg-muted">{now.word}</span> : <Address node={n} />}
+          </div>
+          <ServerMenu
+            node={n}
+            several={many}
+            canMove={canMove}
+            contents={contents.data}
+            behind={behind}
+            move={move}
+            onFreeSpace={free}
+            onAdd={many ? undefined : onAdd}
+            onRemoved={() => navigate({ to: '/servers' })}
+          />
+        </header>
+        {joining ? (
+          <Joining node={n} />
+        ) : (
+          <>
+            <Wrong node={n} now={now} away={away} found={wrong} contents={contents.data} canMove={canMove} space={space} onFree={free} onMove={move.show} />
+            <Meters node={n} answers={now.answers} chosen={chosen} choose={choose} />
+            <Takes
+              node={n}
+              contents={contents.data}
+              error={contents.isError ? errorMessage(contents.error) : undefined}
+              retry={() => void contents.refetch()}
+              away={away}
+              measure={by ?? (diskTrouble || onlyData ? 'disk' : 'memory')}
+              space={space}
+              onFree={diskTrouble || !n.online ? undefined : free}
+            />
+          </>
+        )}
+      </Groups>
+    </Page>
+  )
+}
+
+/** Where it is reached, copied when pressed; in words where nothing reaches it. */
+function Address({ node: n }: { node: ClusterNode }) {
+  const address = publicAddress(n)
+  const { copied, copy } = useCopy(address)
+  if (!address) return whereabouts(n) ? <span className="text-lead text-fg-muted">{whereabouts(n)}</span> : null
+  return (
+    <button type="button" onClick={copy} title="Copy" aria-label={copied ? 'Copied' : `Copy ${address}`} className="rounded-xs text-lead text-fg-muted tabular-nums transition-colors hover:text-fg">
+      {copied ? <Done>Copied</Done> : address}
+    </button>
+  )
+}
+
+// ---- what is wrong ----------------------------------------------------------------------------
+
+/** What is wrong, worst first, each with the button that mends it. Most servers have none of it. */
+function Wrong({
+  node: n,
+  now,
+  away,
+  found,
+  contents,
+  canMove,
+  space,
+  onFree,
+  onMove,
+}: {
+  node: ClusterNode
+  now: Standing
+  /** It does not answer, and is not just restarting. */
+  away: boolean
+  found: Trouble[]
+  contents: NodeContents | undefined
+  /** There is a server that can take its services. */
+  canMove: boolean
+  space: FreeSpace
+  onFree: () => void
+  onMove: () => void
+}) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const take = useMutation({ mutationFn: () => api.updateNode(n.id, { schedulable: true }), onSuccess: () => void qc.invalidateQueries({ queryKey: keys.nodes }) })
+  const paused = n.online && !n.schedulable
+  if (!away && found.length === 0 && !paused) return null
+  const mend = (t: Trouble): ReactNode => {
+    if (t.id === 'disk' || t.id === 'disk-soon')
+      return (
+        <Button size="sm" loading={space.pending} onClick={onFree}>
+          Free Up Space
+        </Button>
+      )
+    if (t.id === 'version')
+      return (
+        <Button size="sm" onClick={() => void navigate({ to: '/settings/$pane', params: { pane: 'updates' } })}>
+          Update…
+        </Button>
+      )
+    if ((t.id === 'failing-disk' || t.id === 'raid') && canMove)
+      return (
+        <Button size="sm" onClick={onMove}>
+          Move Services…
+        </Button>
+      )
+    return undefined
+  }
+  return (
+    <Group>
+      {away && (
+        <Row lead={<Dot tone="danger" />} title={now.word} note={meanwhile(n, contents, canMove)}>
+          {/* What can move leaves a server with a public address by itself. */}
+          {canMove && behindRouter(n) && !!contents?.services.length && (
+            <Button size="sm" onClick={onMove}>
+              Move Services…
+            </Button>
+          )}
+        </Row>
+      )}
+      {found.map((t) => (
+        <Row key={t.id + (t.detail ?? '')} lead={<Dot tone={t.tone} />} title={<Whole>{t.title}</Whole>} note={t.detail}>
+          {mend(t)}
+        </Row>
+      ))}
+      {paused && (
+        <Row lead={<Dot tone="neutral" />} title={<Whole>Takes no new services</Whole>}>
+          <Button size="sm" loading={take.isPending} onClick={() => take.mutate()}>
+            Take New Services
+          </Button>
+        </Row>
+      )}
+    </Group>
+  )
+}
+
+/** What is wrong is read to its end: on a phone it takes a second line. */
+const Whole = ({ children }: { children: string }) => <span className="whitespace-normal">{children}</span>
+
+interface FreeSpace {
+  free: () => void
+  pending: boolean
+  /** What it just freed, in bytes: said for a moment. */
+  freed: number | undefined
+}
+
+/** Removes at once what Servera removes by itself in time: old images, and volumes nobody can put back. */
+function useFreeSpace(n: ClusterNode): FreeSpace {
+  const qc = useQueryClient()
+  const [said, say] = useFlash(8000)
+  const run = useMutation({
+    mutationFn: async () => {
+      const outcomes = [...(await api.volumeGC()), ...(await api.imageGC())].filter((o) => o.node === n.name)
+      const failed = outcomes.find((o) => o.error)
+      if (failed?.error) throw new Error(failed.error)
+      return outcomes.reduce((sum, o) => sum + o.bytes, 0)
+    },
+    onSuccess: () => {
+      say()
+      void qc.invalidateQueries({ queryKey: keys.nodes })
+      void qc.invalidateQueries({ queryKey: keys.nodeContents(n.id) })
+    },
+  })
+  return { free: () => run.mutate(), pending: run.isPending, freed: said ? run.data : undefined }
+}
+
+// ---- how full it is ---------------------------------------------------------------------------
+
+/** The three meters; the one that is chosen opens its last day under them. */
+function Meters({ node: n, answers, chosen, choose }: { node: ClusterNode; answers: boolean; chosen: Measure | null; choose: (m: Measure | null) => void }) {
+  const now = usage(n)
+  // The day that closes stays until it is gone.
+  const [last, setLast] = useState<Measure>('cpu')
+  if (chosen && chosen !== last) setLast(chosen)
+  const [opened, setOpened] = useState(false)
+  if (chosen && !opened) setOpened(true)
+  return (
+    <section aria-label="Usage" className="pane overflow-hidden">
+      <div className="grid grid-cols-3 divide-x divide-border">
+        {MEASURES.map((m) => {
+          const value = answers ? now[m.id] : undefined
+          return (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={chosen === m.id}
+              onClick={() => choose(chosen === m.id ? null : m.id)}
+              className="px-5 pt-4 pb-5 text-left transition-colors hover:bg-surface-2/70 focus-visible:rounded-card focus-visible:-outline-offset-2 max-sm:px-4"
+            >
+              <span className={cn('block transition-opacity duration-surface', chosen && chosen !== m.id && 'opacity-50')}>
+                <span className="block text-caption text-fg-muted">{m.label}</span>
+                <span className={cn('mt-0.5 block text-heading leading-tight font-semibold tracking-[-0.025em] tabular-nums', value != null && value > HIGH && 'text-danger')}>{share(value)}</span>
+                <Meter value={value} className="mt-3 h-1.5" />
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="grid transition-[grid-template-rows] duration-panel" style={{ gridTemplateRows: chosen ? '1fr' : '0fr' }} inert={!chosen} onTransitionEnd={() => !chosen && setOpened(false)}>
+        <div className="min-h-0 overflow-hidden">{opened && <DayLine node={n} measure={chosen ?? last} answers={answers} />}</div>
+      </div>
+    </section>
+  )
+}
+
+// ---- what runs on it --------------------------------------------------------------------------
+
+const FEW = 10
+
+/** What takes the measure, the largest first, each leading to its service. */
+function Takes({
+  node: n,
+  contents,
+  error,
+  retry,
+  away,
+  measure,
+  space,
+  onFree,
+}: {
+  node: ClusterNode
+  contents: NodeContents | undefined
+  error: string | undefined
+  retry: () => void
+  away: boolean
+  measure: Measure
+  space: FreeSpace
+  /** Offered here while it answers, unless a problem above offers it already. */
+  onFree?: () => void
+}) {
+  const [all, setAll] = useState(false)
+  if (!contents) {
+    // As many as there will be, where they will be.
+    const count = measure === 'disk' ? n.volumes + 1 : n.services
+    return error ? <ErrorState message={error} onRetry={retry} /> : <SkeletonRows rows={Math.min(count, FEW) || 1} mark={count > 0} className={cn(count > 0 && 'mt-[42px]')} />
+  }
+  const list = contents.reported || measure === 'disk' ? takers(n, contents, measure) : []
+  // Said above: nothing waits for it.
+  if (list.length === 0 && away && contents.reported) return null
+  const rest = list.filter((t) => t.other === 'rest')
+  const named = list.filter((t) => t.other !== 'rest')
+  const shown = all || named.length <= FEW + 1 ? named : named.slice(0, FEW)
+  return (
+    <Group title={list.length > 0 && (n.online || measure === 'disk') && MEASURES.find((m) => m.id === measure)!.label}>
+      {shown.map((t) => (
+        <TakerRow key={t.key} taker={t} />
+      ))}
+      {shown.length < named.length && <ActionRow onPress={() => setAll(true)}>Show {named.length - shown.length} More</ActionRow>}
+      {rest.map((t) => (
+        <Row
+          key={t.key}
+          className={onFree ? undefined : inLine}
+          lead={<Glyph other="rest" />}
+          title={<span title="Images, builds, logs and the system">{t.name}</span>}
+          value={space.freed != null ? <Done>{space.freed > 0 ? `${bytes(space.freed)} freed` : 'Nothing to free'}</Done> : t.figure}
+        >
+          {onFree && (
+            <Button size="sm" loading={space.pending} onClick={onFree}>
+              Free Up Space
+            </Button>
+          )}
+        </Row>
+      ))}
+      {list.length === 0 && <EmptyRow>{contents.reported ? 'Nothing runs here' : `What runs here shows ${n.online ? 'in a moment' : 'once it is back'}`}</EmptyRow>}
+    </Group>
+  )
+}
+
+/** The figures stand in one column, also where nothing leads on. */
+const inLine = 'pr-12!'
+
+const glyphs = { volume: HardDrive, work: Hammer, rest: Layers }
+
+function Glyph({ other }: { other: NonNullable<Taker['other']> }) {
+  const Icon = glyphs[other]
+  return (
+    <span className="flex size-6 items-center justify-center text-fg-muted">
+      <Icon className="size-[18px]" aria-hidden />
+    </span>
+  )
+}
+
+function TakerRow({ taker: t }: { taker: Taker }) {
+  const s = t.service
+  return (
+    <Row
+      to={t.to}
+      className={t.to ? undefined : inLine}
+      lead={
+        s ? (
+          <ServiceIcon
+            service={{ kind: s.serviceKind as 'app', template: s.serviceTemplate, icon: s.serviceIcon }}
+            source={{ type: s.sourceType, repo: s.repo } as SourceConfig}
+            size="sm"
+          />
+        ) : (
+          <Glyph other={t.other ?? 'volume'} />
+        )
+      }
+      title={
+        <>
+          {t.name}
+          {t.of && <span className="ml-2 font-normal text-fg-muted">{t.of}</span>}
+        </>
+      }
+      note={t.trouble?.text}
+      tone={t.trouble && t.trouble.tone !== 'neutral' ? t.trouble.tone : undefined}
+      value={t.figure}
+    />
+  )
+}
+
+// ---- one that has not joined ------------------------------------------------------------------
+
+/** Its command was shown once, when it was added: a new one takes its place. */
+function Joining({ node: n }: { node: ClusterNode }) {
+  const issue = useMutation({
+    mutationFn: () => api.rotateNodeToken(n.id),
+    // It is said here.
+    meta: { silent: true },
+  })
+  if (issue.data) return <JoinCommand join={issue.data} />
+  return (
+    <div className="flex flex-col gap-3">
+      <Group>
+        <EmptyRow
+          action={
+            <Button size="sm" variant="primary" loading={issue.isPending} onClick={() => issue.mutate()}>
+              New Join Command
+            </Button>
+          }
+        >
+          Its join command was shown once
+        </EmptyRow>
+      </Group>
+      {issue.error && <ErrorState message={errorMessage(issue.error)} />}
+    </div>
+  )
+}

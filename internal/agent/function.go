@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -301,23 +302,28 @@ func bundleDownloader(serverHTTP func() string, token string) func(ctx context.C
 	}
 }
 
-// Invoke sends one request to a function's container and returns its answer (ADR 0067). The
-// container is found by name: the address is the container's own, never one the caller gives.
+// Invoke sends one request to a function and returns its answer (ADR 0067). A serverless one is
+// asked through its gateway, which starts or resumes an instance when none runs. The container is
+// found by name: the address is its own or its gateway's, never one the caller gives.
 func (r *Runtime) Invoke(ctx context.Context, req protocol.InvokeRequest) (protocol.InvokeResult, error) {
 	if !strings.HasPrefix(req.Path, "/") || req.Port <= 0 || req.Port > 65535 {
 		return protocol.InvokeResult{}, errors.New("a path starting with / and a port are needed")
 	}
-	ip := r.runningIP(ctx, req.Container, req.Network)
-	if ip == "" {
-		return protocol.InvokeResult{}, errors.New("the function is not running here")
+	target := r.gw.front(req.Container)
+	if target == "" {
+		ip := r.runningIP(ctx, req.Container, req.Network)
+		if ip == "" {
+			return protocol.InvokeResult{}, errors.New("the function is not running here")
+		}
+		target = net.JoinHostPort(ip, strconv.Itoa(req.Port))
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, gwStartTimeout+60*time.Second)
 	defer cancel()
 	method := strings.ToUpper(req.Method)
 	if method == "" {
 		method = http.MethodGet
 	}
-	hr, err := http.NewRequestWithContext(ctx, method, "http://"+net.JoinHostPort(ip, strconv.Itoa(req.Port))+req.Path, strings.NewReader(req.Body))
+	hr, err := http.NewRequestWithContext(ctx, method, "http://"+target+req.Path, strings.NewReader(req.Body))
 	if err != nil {
 		return protocol.InvokeResult{}, err
 	}
@@ -326,7 +332,17 @@ func (r *Runtime) Invoke(ctx context.Context, req protocol.InvokeRequest) (proto
 	}
 	start := time.Now()
 	resp, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(hr)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return protocol.InvokeResult{}, errors.New("the function did not answer in time")
+	}
 	if err != nil {
+		// Without the address it was asked at, which only this server knows.
+		if ue, ok := errors.AsType[*url.Error](err); ok {
+			err = ue.Err
+		}
+		if oe, ok := errors.AsType[*net.OpError](err); ok {
+			err = oe.Err
+		}
 		return protocol.InvokeResult{}, fmt.Errorf("the function did not answer: %w", err)
 	}
 	defer resp.Body.Close()

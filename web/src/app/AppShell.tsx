@@ -1,7 +1,9 @@
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { tripFrom } from '@/features/add/trip'
 import { WindowDrop } from '@/features/add/WindowDrop'
 import { RecentlyDeletedDialog } from '@/features/deleted/RecentlyDeleted'
+import { useVisits } from '@/features/search/visits'
 import { cn } from '@/lib/cn'
 import { useDeletedNews } from '@/lib/deleted'
 import { useJoinedNote } from '@/lib/joinedNote'
@@ -12,11 +14,14 @@ import { ProjectBar } from './ProjectBar'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { WindowActionsContext, type WindowActions } from './windowActions'
 
-// Both are read once they are asked for: a page does not wait for a dialog nobody opened.
+// A page waits for neither, but Search is read along with it: it gets the first letter typed after ⌘K.
+void import('@/features/search/SearchDialog').catch(() => {})
 const SearchDialog = lazy(() => import('@/features/search/SearchDialog').then((m) => ({ default: m.SearchDialog })))
-const AddDialog = lazy(() => import('@/features/add/AddDialog').then((m) => ({ default: m.AddDialog })))
+const readAdd = () => import('@/features/add/AddDialog')
+const AddDialog = lazy(() => readAdd().then((m) => ({ default: m.AddDialog })))
 
 type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
+const withLayer = (l: Layer) => (opened: Layer[]) => (opened.includes(l) ? opened : [...opened, l])
 
 /**
  * The window (experience.md, "One frame"): one bar, the page under it, and the layers that can be
@@ -25,32 +30,57 @@ type Layer = 'search' | 'add' | 'shortcuts' | 'deleted'
 export function AppShell() {
   const [layer, setLayer] = useState<Layer | null>(null)
   // A dialog stays once it was opened, so that it can leave the way it came.
-  const [opened, setOpened] = useState<Layer[]>([])
+  const [opened, setOpened] = useState<Layer[]>(['search'])
   const navigate = useNavigate()
   const location = useRouterState({ select: (s) => s.location })
   const projectId = /^\/projects\/([^/]+)/.exec(location.pathname)?.[1]
   // A project's map fills the window and lies under the bar; every other page begins below it.
   const map = /^\/projects\/[^/]+\/?$/.test(location.pathname)
+  const servers = location.pathname.startsWith('/servers')
   const environmentId = (location.search as { env?: string }).env
   useLiveChanges()
   useDeletedNews()
   useJoinedNote()
+  useVisits()
 
   const show = useCallback((l: Layer) => {
-    setOpened((o) => (o.includes(l) ? o : [...o, l]))
+    setOpened(withLayer(l))
     setLayer(l)
   }, [])
   const actions = useMemo<WindowActions>(
     () => ({
       search: () => show('search'),
-      // Outside a project there is nothing to add to: it starts a new one.
-      add: () => (projectId ? show('add') : void navigate({ to: '/new' })),
+      add: () => {
+        // A page that has Add on it gives it the focus. Outside a project there is nothing to add to:
+        // it starts a new one, or adds a server among them.
+        const field = document.querySelector<HTMLInputElement>('main [data-add]')
+        if (field) field.focus()
+        else if (projectId) show('add')
+        else void navigate(servers ? { to: '.', hash: 'add' } : { to: '/new' })
+      },
       shortcuts: () => show('shortcuts'),
       recentlyDeleted: () => show('deleted'),
     }),
-    [show, navigate, projectId],
+    [show, navigate, projectId, servers],
   )
   const bind = (l: Layer) => ({ open: layer === l, onOpenChange: (o: boolean) => setLayer(o ? l : null) })
+  // What was open over a project does not wait for the next one.
+  const [over, setOver] = useState(projectId)
+  if (over !== projectId) {
+    setOver(projectId)
+    setLayer(null)
+  }
+  // Add is read and put in place once the page is there: it opens at once, and gets the first letter typed.
+  useEffect(() => {
+    const timer = setTimeout(() => void readAdd().then(() => setOpened(withLayer('add')), () => {}), 1500)
+    return () => clearTimeout(timer)
+  }, [])
+  // Back from connecting GitHub, Add goes on where it was left.
+  useEffect(() => {
+    if (!projectId || !tripFrom(projectId, 'dialog')) return
+    const timer = setTimeout(() => show('add'))
+    return () => clearTimeout(timer)
+  }, [projectId, show])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -87,8 +117,13 @@ export function AppShell() {
       </div>
       <Suspense>
         {opened.includes('search') && <SearchDialog {...bind('search')} projectId={projectId} environmentId={environmentId} />}
-        {projectId && opened.includes('add') && <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />}
       </Suspense>
+      {projectId && opened.includes('add') && (
+        // Its own, and new with it: neither Search nor the way to a project waits for it.
+        <Suspense>
+          <AddDialog key={projectId} {...bind('add')} projectId={projectId} environmentId={environmentId} />
+        </Suspense>
+      )}
       <ShortcutsDialog {...bind('shortcuts')} />
       <RecentlyDeletedDialog {...bind('deleted')} />
     </WindowActionsContext.Provider>

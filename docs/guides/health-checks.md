@@ -2,7 +2,7 @@
 
 A service's health check decides when a new deployment takes traffic, and, with **Keep
 checking** on, keeps watching it afterwards ([ADR 0052](../adr/0052-liveness-checks.md)). Set it
-in the service's **Settings → Deploy → Healthcheck**.
+in the service's **Settings → Deploy → Health check**.
 
 ## When a deployment is healthy
 
@@ -40,7 +40,7 @@ In `servera.ts`: `deploy: { healthcheckPath: "/health", liveness: true }` or
 ## Switching to the new deployment
 
 Once the new deployment is healthy it takes the traffic, and the previous one stops in two steps,
-each set under Settings → Deploy ([ADR 0060](../adr/0060-overlap-and-draining.md)):
+each set under Settings → Deploy → Advanced ([ADR 0060](../adr/0060-overlap-and-draining.md)):
 
 - **Overlap**: how long the previous deployment keeps running after the switch, for the requests it
   is still answering (a slow upload, a long report). Left empty, it is the draining time.

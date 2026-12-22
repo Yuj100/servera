@@ -13,16 +13,18 @@ shows your projects and how their services are doing; on the Mac it does what th
 
 ## Pair an app
 
-1. On the dashboard, open **Account** and, under **Apps**, choose **Connect an App**.
+1. On the dashboard, open **Settings → You** and choose **Connect iPhone or Mac**.
 2. On an iPhone, scan the code with the camera, or open the app and choose **Scan Code**. On a Mac,
    choose **Open on This Mac**, or **Copy Link** and paste it in the app on the Mac you want to pair.
+   With the dashboard open on the iPhone itself, choose **Open on This iPhone**.
 3. The app shows the installation's address. Connect only to an installation you signed in to and
    asked for a code.
 
 The code works once and for two minutes. The dialog closes by itself when the app is paired.
 
 Each app gets a device token of its own, with your access. It is not one of your
-[API tokens](api-tokens.md) and does not show among them.
+[API tokens](api-tokens.md): it stands with your browsers under **Where you are signed in**, with when
+it was last used.
 
 ## Settings that ask for your password
 
@@ -32,10 +34,10 @@ change them for ten minutes; another app, or a script's API token, may not
 ([ADR 0079](../adr/0079-paired-apps-confirm-the-password.md)). An account that signs in only through
 an identity provider has no password to confirm, and makes these changes in the dashboard.
 
-## Unpair
+## Sign an app out
 
-Choose **Unpair** next to the app under **Account → Apps**, or **Unpair** in the app's account
-menu. Either signs the app out at once.
+Choose **Sign Out** in the app's ⋯ menu under **Settings → You → Where you are signed in**, or
+**Unpair** in the app's own account menu. Either signs the app out at once.
 
 ## Approve a CLI sign-in
 
@@ -53,8 +55,9 @@ and, if you administer the installation, a server going offline, a disk filling 
 **Send** under *Send a test* checks the whole way.
 
 Each phone sets its own notifications, for each installation it is paired with. A phone receives a
-project's events only while you are a member of its workspace; removing you, or unpairing the
-phone, stops them at once. **Account → Apps** on the dashboard says which phones have them on.
+project's events only while you are a member of its workspace; removing you, or signing the phone
+out, stops them at once. The phone's ⋯ menu under **Where you are signed in** says whether it gets
+them.
 
 ### How they travel
 
@@ -68,12 +71,12 @@ what a notification says:
   bytes and a placeholder, "New notification", which the app replaces with the real text on the
   phone.
 - The relay holds, per phone and installation, Apple's token for the phone and a grant that lets
-  the installation reach it. Unpairing drops the grant.
+  the installation reach it. Signing the phone out drops the grant.
 
 The installation sends to the relay over HTTPS, so it needs to reach `relay.servera.build` on
 port 443. If it cannot,
 or the relay is down, everything else works and notifications do not arrive; the dashboard's other
-[channels](alerts.md) (e-mail, Slack, Telegram, webhooks) are unaffected. The design is
+[channels](alerts.md) (email, Slack, Telegram, webhooks) are unaffected. The design is
 [ADR 0077](../adr/0077-phone-notifications.md).
 
 ## Reaching the installation

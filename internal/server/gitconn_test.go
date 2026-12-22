@@ -410,8 +410,8 @@ func TestHookFailure(t *testing.T) {
 		err  error
 		want string
 	}{
-		{&gitAPIError{status: 403, body: `{"message":"token does not have at least one of required scope(s)"}`}, "the token may not add webhooks to acme/app"},
-		{&gitAPIError{status: 404}, "acme/app was not found, or the token may not manage its webhooks"},
+		{&gitAPIError{status: 403, body: `{"message":"token does not have at least one of required scope(s)"}`}, "the token cannot add webhooks to acme/app"},
+		{&gitAPIError{status: 404}, "acme/app was not found, or the token cannot manage its webhooks"},
 		{&gitAPIError{status: 422, body: `{"error":"Invalid url given"}`}, "Outbound requests"},
 	} {
 		if got := hookFailure("acme/app", c.err); !strings.Contains(got, c.want) {

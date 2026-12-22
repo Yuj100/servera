@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/offsite"
@@ -29,7 +30,7 @@ func binlogNumber(name string) int64 {
 
 // shipBinlogs copies every running MySQL or MariaDB database's newest binary log files out.
 func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
-	rows, err := s.store.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, d.node_id, sv.slug FROM deployments d
+	rows, err := s.store.db.Query(ctx, `SELECT d.id, d.service_id, d.environment_id, d.node_id, sv.slug, d.live_at FROM deployments d
 		JOIN services sv ON sv.id = d.service_id AND sv.deleted_at IS NULL AND sv.standby_of IS NULL
 		WHERE d.status = 'active' AND sv.template IN ('mysql', 'mariadb') AND d.node_id IS NOT NULL`)
 	if err != nil {
@@ -38,11 +39,12 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 	type db struct {
 		dep, svc, env, node uuid.UUID
 		slug                string
+		live                *time.Time
 	}
 	var list []db
 	for rows.Next() {
 		var x db
-		if rows.Scan(&x.dep, &x.svc, &x.env, &x.node, &x.slug) == nil {
+		if rows.Scan(&x.dep, &x.svc, &x.env, &x.node, &x.slug, &x.live) == nil {
 			list = append(list, x)
 		}
 	}
@@ -51,7 +53,19 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 		if !s.hub.Online(x.node) {
 			continue
 		}
-		_, _ = s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
+		on, _ := s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
+		if target != nil {
+			s.copyBinlogs(ctx, x.svc, x.env, func(node uuid.UUID, location, key string) error {
+				return s.copyElsewhere(ctx, node, location, key, *target)
+			})
+		}
+		if !on || s.mysqlRecovery(ctx, x.svc, x.env).Earliest != nil {
+			continue
+		}
+		// The log is replayed on a dump: the first one is made at once, not in the first night.
+		if inst, err := s.store.GetInstance(ctx, x.svc, x.env); err == nil && inst.Config.Defaults().Backup.Schedule != "" {
+			s.firstBackup(context.WithoutCancel(ctx), x.svc, x.env, x.live, "logical")
+		}
 	}
 }
 
@@ -92,10 +106,11 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 	}
 	_, _ = s.store.db.Exec(ctx, `INSERT INTO binlog_shipping (service_id, environment_id, enabled, last_file, fresh_size, shipped_at, error)
 		VALUES ($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END,$7)
-		ON CONFLICT (service_id, environment_id) DO UPDATE SET enabled=$3, last_file=$4,
+		ON CONFLICT (service_id, environment_id) DO UPDATE SET enabled=$3 OR ($8 AND binlog_shipping.enabled), last_file=$4,
 			fresh_size=CASE WHEN $5 > 0 THEN $5 ELSE binlog_shipping.fresh_size END,
 			shipped_at=CASE WHEN $6 THEN now() ELSE binlog_shipping.shipped_at END, error=$7`,
-		svc, env, res.Enabled, last, res.FreshSize, err == nil && res.Error == "", msg)
+		svc, env, res.Enabled, last, res.FreshSize, err == nil && res.Error == "", msg,
+		err != nil) // a server that did not answer says nothing about the log being on
 	if err != nil {
 		return res.Enabled, err
 	}
@@ -103,6 +118,45 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 		return res.Enabled, errors.New(res.Error)
 	}
 	return res.Enabled, nil
+}
+
+// copyBinlogs copies elsewhere the log files that are not there: those from before a storage was set
+// up, and those it did not take. One that cannot be read does not hold back the ones after it, and a
+// storage that does not answer is let be after a minute, until the next round.
+func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, upload func(node uuid.UUID, location, key string) error) {
+	rows, err := s.store.db.Query(ctx, `SELECT name, location, node_id FROM binlog_files
+		WHERE service_id=$1 AND environment_id=$2 AND offsite_status <> 'uploaded' ORDER BY split_part(name, '.', 2)::bigint`, svc, env)
+	if err != nil {
+		return
+	}
+	type file struct {
+		name, location string
+		node           *uuid.UUID
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (f file, err error) { return f, r.Scan(&f.name, &f.location, &f.node) })
+	if err != nil {
+		return
+	}
+	msg := ""
+	for start := time.Now(); len(list) > 0 && time.Since(start) < time.Minute; list = list[1:] {
+		f := list[0]
+		if f.node == nil {
+			continue // its server is gone
+		}
+		key, status := binlogArchive(svc, env)+"/"+f.name+".age", "uploaded"
+		if err := upload(*f.node, f.location, key); errors.Is(err, ErrNodeOffline) {
+			continue // a server the database has left; tried again later
+		} else if err != nil {
+			status, msg = "failed", f.name+": "+err.Error()
+		}
+		_, _ = s.store.db.Exec(ctx, `UPDATE binlog_files SET offsite_key=$4, offsite_status=$5 WHERE service_id=$1 AND environment_id=$2 AND name=$3`, svc, env, f.name, key, status)
+	}
+	// How the copies of a database's log stand is kept in one place for every engine.
+	var newest string
+	_ = s.store.db.QueryRow(ctx, `SELECT name FROM (SELECT name FROM binlog_files WHERE service_id=$1 AND environment_id=$2
+			AND offsite_status='uploaded' ORDER BY split_part(name, '.', 2)::bigint DESC LIMIT 1) n
+		WHERE name <> coalesce((SELECT last_shipped FROM wal_shipping WHERE service_id=$1 AND environment_id=$2), '')`, svc, env).Scan(&newest)
+	_ = s.store.SetWALShipping(ctx, svc, env, newest, msg, nil)
 }
 
 // pruneBinlogs removes copied log files older than the oldest dump they could be replayed from.
@@ -157,7 +211,8 @@ type MySQLRecovery struct {
 func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRecovery {
 	var r MySQLRecovery
 	_ = s.store.db.QueryRow(ctx, `SELECT enabled, error, shipped_at FROM binlog_shipping WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Enabled, &r.Error, &r.ShippedAt)
-	_ = s.store.db.QueryRow(ctx, `SELECT min(created_at) FROM backups WHERE service_id=$1 AND environment_id=$2
+	// A dump holds the data as of some moment while it was made: from its end on, replay is exact.
+	_ = s.store.db.QueryRow(ctx, `SELECT min(coalesce(finished_at, created_at)) FROM backups WHERE service_id=$1 AND environment_id=$2
 		AND status='succeeded' AND binlog_file <> ''`, svc, env).Scan(&r.Earliest)
 	_ = s.store.db.QueryRow(ctx, `SELECT max(last_at) FROM binlog_files WHERE service_id=$1 AND environment_id=$2`, svc, env).Scan(&r.Latest)
 	return r
@@ -165,9 +220,10 @@ func (s *Server) mysqlRecovery(ctx context.Context, svc, env uuid.UUID) MySQLRec
 
 // mysqlPointInTimeRestore creates a new database whose data is the source's as it was at target.
 // The source is never modified.
-func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, by *uuid.UUID) (Service, error) {
-	if target.After(time.Now()) {
-		return Service{}, validationError{errors.New("the target time is in the future")}
+func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID uuid.UUID, target time.Time, name string, by *uuid.UUID) (Service, error) {
+	target, err := pastMoment(target, time.Now())
+	if err != nil {
+		return Service{}, err
 	}
 	offTarget, _ := s.backupTarget(ctx)
 	srcDep, srcErr := s.store.ActiveDeployment(ctx, src.ID, envID)
@@ -175,10 +231,11 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if running {
 		// The newest writes leave the database first, so a target a minute ago is reachable.
 		enabled, err := s.shipBinlogsOf(ctx, src.ID, envID, *srcDep.NodeID, workloadName(src.Slug, srcDep.ID, 0), offTarget, true)
-		if !enabled {
+		if err == nil && !enabled {
 			return Service{}, validationError{errors.New("the binary log of this database is off: turn on point-in-time recovery first")}
 		}
-		if err != nil {
+		// What was copied before is enough for a moment before that.
+		if rec := s.mysqlRecovery(ctx, src.ID, envID); err != nil && (rec.ShippedAt == nil || target.After(*rec.ShippedAt)) {
 			return Service{}, fmt.Errorf("copy the newest binary log: %w", err)
 		}
 	}
@@ -186,9 +243,9 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	var baseFile string
 	var basePos int64
 	if err := s.store.db.QueryRow(ctx, `SELECT id, binlog_file, binlog_pos FROM backups WHERE service_id=$1 AND environment_id=$2
-		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND created_at <= $3 ORDER BY created_at DESC LIMIT 1`,
+		AND status='succeeded' AND kind='logical' AND binlog_file <> '' AND coalesce(finished_at, created_at) <= $3 ORDER BY created_at DESC LIMIT 1`,
 		src.ID, envID, target).Scan(&baseID, &baseFile, &basePos); err != nil {
-		return Service{}, validationError{errors.New("no backup with a binary log position exists before that time: take a backup (Back Up Now) and choose a later time")}
+		return Service{}, validationError{errors.New("no backup to start from was made before that moment: choose a later one")}
 	}
 	base, err := s.store.GetBackup(ctx, baseID)
 	if err != nil {
@@ -238,11 +295,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 	if err != nil {
 		return Service{}, err
 	}
-	name := fmt.Sprintf("%s (restored %s)", src.Name, target.UTC().Format("2006-01-02 15:04:05"))
-	if len(name) > 64 {
-		name = name[:64]
-	}
-	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: name, Kind: "database", Template: src.Template,
+	nsv, err := s.store.CreateService(ctx, NewService{ProjectID: src.ProjectID, Name: restoredName(name, src, target), Kind: "database", Template: src.Template,
 		Icon: src.Icon, Config: cfg, VolumeMount: tpl.MountPath})
 	if err != nil {
 		return Service{}, err
@@ -298,7 +351,7 @@ func (s *Server) mysqlPointInTimeRestore(ctx context.Context, src Service, envID
 		if f.node == nil || *f.node != *active.NodeID {
 			r.Location = ""
 			if r.Offsite == nil {
-				return nsv, fmt.Errorf("%s is on another server and has no off-site copy", f.name)
+				return nsv, fmt.Errorf("%s is on another server, and no copy of it is kept elsewhere", f.name)
 			}
 		}
 		req.Files = append(req.Files, r)

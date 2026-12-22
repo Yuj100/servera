@@ -10,18 +10,18 @@ export interface Provider {
   id: ProviderID
   name: string
   kind: 'sftp' | 's3'
-  /** One line under the name in the picker. */
-  note: string
+  /** For the ones whose name does not say it. */
+  note?: string
 }
 
 export const PROVIDERS: Provider[] = [
-  { id: 'hetzner', name: 'Hetzner Storage Box', kind: 'sftp', note: 'SFTP' },
-  { id: 'backblaze', name: 'Backblaze B2', kind: 's3', note: 'S3-compatible' },
-  { id: 'r2', name: 'Cloudflare R2', kind: 's3', note: 'S3-compatible' },
-  { id: 'aws', name: 'Amazon S3', kind: 's3', note: 'Any region' },
-  { id: 'wasabi', name: 'Wasabi', kind: 's3', note: 'S3-compatible' },
-  { id: 'sftp', name: 'Other SFTP server', kind: 'sftp', note: 'Any server you can reach over SSH' },
-  { id: 's3', name: 'Other S3-compatible', kind: 's3', note: 'MinIO, Scaleway, DigitalOcean Spaces…' },
+  { id: 'hetzner', name: 'Hetzner Storage Box', kind: 'sftp' },
+  { id: 'backblaze', name: 'Backblaze B2', kind: 's3' },
+  { id: 'r2', name: 'Cloudflare R2', kind: 's3' },
+  { id: 'aws', name: 'Amazon S3', kind: 's3' },
+  { id: 'wasabi', name: 'Wasabi', kind: 's3' },
+  { id: 'sftp', name: 'Another SFTP Server', kind: 'sftp', note: 'Any machine you reach over SSH' },
+  { id: 's3', name: 'Another S3 Storage', kind: 's3', note: 'MinIO, Scaleway, DigitalOcean Spaces…' },
 ]
 
 export const providerByID = (id: ProviderID) => PROVIDERS.find((p) => p.id === id)!
@@ -64,10 +64,12 @@ export function guessProvider(t: BackupTarget): { id: ProviderID; value: string 
   return { id: 's3', value: e }
 }
 
-/** How a saved target reads in one line. */
-export function describeTarget(t: BackupTarget): string {
-  const prefix = t.prefix ? ` · /${t.prefix.replace(/^\//, '')}` : ''
-  if (t.type === 'sftp' && t.sftp) return `${t.sftp.user}@${t.sftp.host}${prefix}`
-  if (t.type === 's3' && t.s3) return `${t.s3.bucket} · ${t.s3.endpoint}${prefix}`
-  return t.type
+/** A saved target in words: whose storage it is, and which part of it. */
+export function describeTarget(t: BackupTarget): { name: string; detail: string } {
+  const id = guessProvider(t).id
+  const folder = t.prefix ? `/${t.prefix.replace(/^\/+/, '')}` : ''
+  const { name } = providerByID(id)
+  if (t.type === 'sftp' && t.sftp) return { name: id === 'sftp' ? t.sftp.host : name, detail: `${t.sftp.user}@${t.sftp.host}${folder}` }
+  if (t.type === 's3' && t.s3) return { name: id === 's3' ? t.s3.endpoint : name, detail: `${t.s3.bucket}${folder}` }
+  return { name, detail: '' }
 }

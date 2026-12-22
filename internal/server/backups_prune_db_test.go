@@ -73,3 +73,48 @@ func TestExpiredBackupsKeepTheNewestSuccessfulOne(t *testing.T) {
 		t.Errorf("expired %v: want the 40-day-old success and the failure, not the newest success (30 days)", expired)
 	}
 }
+
+// Point-in-time recovery of 30 days needs the base backup from before them, though backups are
+// kept for 14.
+func TestExpiredBackupsKeepWhatRecoveryStartsFrom(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	f := newDeletionFixture(t, store, StatusActive)
+	ctx := t.Context()
+	base := func(daysAgo int) Backup {
+		t.Helper()
+		b, err := store.CreateBackup(ctx, f.service.ID, f.deployment.EnvironmentID, "base", "schedule")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.FinishBackup(ctx, b.ID, "succeeded", "", "/backups/x", "abc", 10); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.db.Exec(ctx, `UPDATE backups SET created_at = now() - make_interval(days => $2), finished_at = now() - make_interval(days => $2) WHERE id=$1`, b.ID, daysAgo); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	gone, start := base(40), base(33)
+	base(20)
+	base(1)
+	expired := func(days int) []Backup {
+		t.Helper()
+		if _, err := store.db.Exec(ctx, `UPDATE service_instances SET config = jsonb_build_object('backup', jsonb_build_object('pitrDays', $3::int, 'retentionDays', 14)) WHERE service_id=$1 AND environment_id=$2`,
+			f.service.ID, f.deployment.EnvironmentID, days); err != nil {
+			t.Fatal(err)
+		}
+		list, err := store.ExpiredBackups(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if got := expired(30); len(got) != 1 || got[0].ID != gone.ID {
+		t.Fatalf("with 30 days: %d expired, want only the one before %v", len(got), start.ID)
+	}
+	// The one from 20 days ago stays: it is where a window of 7 days starts.
+	if got := expired(7); len(got) != 2 {
+		t.Fatalf("with 7 days: %d expired, want the two before the one it starts from", len(got))
+	}
+}

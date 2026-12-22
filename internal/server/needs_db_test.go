@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/offsite"
 )
 
 // Things go wrong one at a time. Each gives exactly one row, in its words and rank and with the
@@ -103,10 +105,45 @@ func TestNeedsComeAndGo(t *testing.T) {
 		{"a job whose run failed",
 			func() {
 				f.exec(t, `UPDATE service_instances SET config=jsonb_set(config, '{deploy}', '{"cronSchedule":"0 3 * * *"}') WHERE service_id=$1`, sid)
-				f.exec(t, `INSERT INTO cron_runs (id, service_id, environment_id, trigger, status, finished_at) VALUES ($1,$2,$3,'schedule','failed',now())`, cronRun, sid, eid)
+				f.exec(t, `INSERT INTO cron_runs (id, service_id, environment_id, trigger, status, detail, finished_at) VALUES ($1,$2,$3,'schedule','failed','exited with code 1; it last printed: no such table',now())`, cronRun, sid, eid)
 			},
 			func() { f.exec(t, `UPDATE cron_runs SET status='succeeded' WHERE id=$1`, cronRun) },
-			"The last run of Test Database failed", needWaiting, "service", "deployments"},
+			"The last run of Test Database failed", needWaiting, "service", ""},
+		{"a bucket's backup",
+			func() {
+				_ = s.saveSealed(ctx, settingBackupTarget, offsite.Target{})
+				f.exec(t, `INSERT INTO bucket_instances (service_id, environment_id, bucket_name, garage_bucket_id, access_key_id, secret_enc, mirror_error) VALUES ($1,$2,'files-a1','g','GK','','access denied')`, sid, eid)
+			},
+			func() {
+				f.exec(t, `DELETE FROM bucket_instances`)
+				f.exec(t, `DELETE FROM settings WHERE key=$1`, settingBackupTarget)
+			},
+			"The last backup of Test Database failed", needWaiting, "service", ""},
+		{"a restore that broke off",
+			func() {
+				_ = s.saveSealed(ctx, settingBackupTarget, offsite.Target{})
+				f.exec(t, `INSERT INTO bucket_instances (service_id, environment_id, bucket_name, garage_bucket_id, access_key_id, secret_enc, restore_state, restore_detail)
+					VALUES ($1,$2,'files-a1','g','GK','','failed','The restore stopped after 3 objects: read a.pdf: sftp open a.pdf: connection lost')`, sid, eid)
+			},
+			func() {
+				f.exec(t, `DELETE FROM bucket_instances`)
+				f.exec(t, `DELETE FROM settings WHERE key=$1`, settingBackupTarget)
+			},
+			"The last restore of Test Database failed", needWaiting, "service", ""},
+		{"a storage that takes no copies",
+			func() {
+				_ = s.saveSealed(ctx, settingBackupTarget, offsite.Target{})
+				for _, name := range []string{"files", "media"} {
+					f.exec(t, `INSERT INTO services (id, project_id, name, slug, kind) VALUES (gen_random_uuid(),$1,$2,$2,'bucket')`, f.project.ID, name)
+				}
+				f.exec(t, `INSERT INTO bucket_instances (service_id, environment_id, bucket_name, garage_bucket_id, access_key_id, secret_enc, mirror_error)
+					SELECT id, $1, name || '-a1', name, 'GK', '', 'no route to host' FROM services WHERE kind='bucket'`, eid)
+			},
+			func() {
+				f.exec(t, `DELETE FROM services WHERE kind='bucket'`)
+				f.exec(t, `DELETE FROM settings WHERE key=$1`, settingBackupTarget)
+			},
+			"The last backups of 2 buckets failed", needWaiting, "settings", ""},
 		{"a server that is away",
 			func() {
 				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))

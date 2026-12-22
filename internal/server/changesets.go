@@ -73,6 +73,14 @@ func isUnset(v json.RawMessage) bool {
 	return false
 }
 
+// zeroIsSet are the settings where zero is a value of its own: no overlap, and no instance of a
+// function while nobody calls it.
+var zeroIsSet = []string{"deploy.overlapSeconds", "deploy.scale.minInstances"}
+
+func isUnsetAt(path string, v json.RawMessage) bool {
+	return isUnset(v) && !(string(bytes.TrimSpace(v)) == "0" && slices.Contains(zeroIsSet, path))
+}
+
 // settingChanges lists the settings that differ between a deployment's and the saved ones.
 func settingChanges(base, now model.ServiceConfig) []SettingChange {
 	then, cur := configLeaves(base), configLeaves(now)
@@ -86,10 +94,10 @@ func settingChanges(base, now model.ServiceConfig) []SettingChange {
 	out := []SettingChange{}
 	for p := range paths {
 		a, b := then[p], cur[p]
-		if isUnset(a) && isUnset(b) || bytes.Equal(compactJSON(a), compactJSON(b)) {
+		if isUnsetAt(p, a) && isUnsetAt(p, b) || bytes.Equal(compactJSON(a), compactJSON(b)) {
 			continue
 		}
-		out = append(out, SettingChange{Path: p, From: orNull(a), To: orNull(b)})
+		out = append(out, SettingChange{Path: p, From: orNull(p, a), To: orNull(p, b)})
 	}
 	slices.SortFunc(out, func(x, y SettingChange) int { return strings.Compare(x.Path, y.Path) })
 	return out
@@ -103,8 +111,8 @@ func compactJSON(v json.RawMessage) []byte {
 	return buf.Bytes()
 }
 
-func orNull(v json.RawMessage) json.RawMessage {
-	if isUnset(v) {
+func orNull(path string, v json.RawMessage) json.RawMessage {
+	if isUnsetAt(path, v) {
 		return json.RawMessage("null")
 	}
 	return compactJSON(v)
@@ -141,11 +149,18 @@ func restoreSetting(cur, base model.ServiceConfig, path string) (model.ServiceCo
 	if found {
 		bv = node
 	}
+	// A function scales to zero where it has a scale at all: put back to having none, it loses all of it.
+	if !found && path == "deploy.scale.minInstances" {
+		parts = parts[:len(parts)-1]
+	}
 	// Set it in cur, making the objects on the way as needed.
 	obj := cm
 	for _, p := range parts[:len(parts)-1] {
 		next, ok := obj[p].(map[string]any)
 		if !ok {
+			if !found {
+				return cur, nil // neither has it
+			}
 			next = map[string]any{}
 			obj[p] = next
 		}
@@ -226,14 +241,14 @@ func (s *Server) attributeChanges(ctx context.Context, sv Service, envID uuid.UU
 			}
 			saved := configLeaves(cfg)
 			for p, v := range saved {
-				if !bytes.Equal(orNull(values[p]), orNull(v)) {
+				if !bytes.Equal(orNull(p, values[p]), orNull(p, v)) {
 					settings[p] = who
 				}
 				values[p] = v
 			}
 			for p, v := range values {
 				if _, still := saved[p]; !still {
-					if !isUnset(v) {
+					if !isUnsetAt(p, v) {
 						settings[p] = who
 					}
 					delete(values, p)
@@ -404,9 +419,10 @@ type changeSetService struct {
 }
 
 type changeSetDeploy struct {
-	ID        uuid.UUID        `json:"id"`
-	ServiceID uuid.UUID        `json:"serviceId"`
-	Status    DeploymentStatus `json:"status"`
+	ID           uuid.UUID        `json:"id"`
+	ServiceID    uuid.UUID        `json:"serviceId"`
+	Status       DeploymentStatus `json:"status"`
+	StatusDetail string           `json:"statusDetail,omitempty"`
 }
 
 func (s *Server) deployChanges(w http.ResponseWriter, r *http.Request) {
@@ -546,7 +562,7 @@ func (s *Store) DeleteChangeSet(ctx context.Context, id uuid.UUID) error {
 // ChangeSets are an environment's sets, newest first, with their deployments as they are now.
 func (s *Store) ChangeSets(ctx context.Context, envID uuid.UUID, before *time.Time, limit int) ([]ChangeSet, error) {
 	rows, err := s.db.Query(ctx, `SELECT c.id, c.message, coalesce(nullif(u.name, ''), u.email, ''), c.created_at, c.summary,
-			coalesce((SELECT json_agg(json_build_object('id', d.id, 'serviceId', d.service_id, 'status', d.status) ORDER BY d.created_at)
+			coalesce((SELECT json_agg(json_build_object('id', d.id, 'serviceId', d.service_id, 'status', d.status, 'statusDetail', d.status_detail) ORDER BY d.created_at)
 				FROM deployments d WHERE d.change_set_id = c.id), '[]')
 		FROM change_sets c LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.environment_id = $1 AND ($2::timestamptz IS NULL OR c.created_at < $2)

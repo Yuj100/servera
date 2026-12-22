@@ -21,7 +21,7 @@ The database → Settings → Database → **Standby** → **Add…** (installat
    settings, copies the database there (`pg_basebackup`) and has it follow the database.
 
 The standby is a service of its own on the canvas: read-only (you can browse and query it), with no
-backups or restore drills (it is a copy; the database has them). It runs in its environment only.
+backups or test restores (it is a copy; the database has them). It runs in its environment only.
 
 ## The standby follows the database
 
@@ -80,8 +80,8 @@ Then Servera:
    latest previous data on each server: when a later takeover leaves a newer copy on the same
    server, the older one is deleted and its data removed a day later, the time to copy it out by
    hand if you need it ([ADR 0076](../adr/0076-previous-data-retention.md));
-4. takes a base backup on the new server as soon as the database runs there (it shows in the
-   Backups tab with the trigger `failover`).
+4. takes a base backup on the new server as soon as the database runs there (once it is made, the
+   database's Backups say again from when any second can be chosen).
 
 **Backups after a takeover.** Point-in-time recovery starts from a base backup and replays the WAL
 archived after it. The previous base backups and the WAL archive were on the lost server; the new
@@ -89,17 +89,22 @@ server archives from the promotion on. The base backup in step 4 is what lets yo
 time after the takeover right away, instead of after the next daily base backup.
 
 To restore to a time **before** the takeover you need the older base backups and WAL, which only
-their [off-site copies](backups.md) still have. The lost server ships its WAL off-site every minute,
-so its last minute or so never got there; that is why **the standby keeps its own archive** of the
-WAL it receives, pruned down to what the database has not shipped yet (and emptied when there is no
-off-site storage). After a takeover, the new server ships that WAL first, and recovery reaches every
-time up to the takeover: Point-in-time recovery takes the lost server's base backup from off-site,
+their [copies elsewhere](backups.md#copies-elsewhere) still have. The lost server shipped its WAL there
+every minute, so its last minute or so never got there; that is why **the standby keeps its own
+archive** of the WAL it receives, pruned down to what the database has not shipped yet (and emptied
+when there is no storage elsewhere). After a takeover, the new server ships that WAL first, and
+recovery reaches every time up to the takeover: it takes the lost server's base backup from the copies,
 replays its WAL, and crosses to the new timeline where the takeover started it.
 
 Measured on the dev stack (`scripts/failover-test.sh`), with a client writing a row every 100 ms
 through the database's name: after a power cut on the database's server, every commit the client was
 told succeeded was in the promoted database, and the client wrote again 80 seconds after the power
 cut, without a restart.
+
+Measured for 72 hours on three servers of three providers in three countries, over the internet
+(`scripts/takeover-soak-test.sh`, December 2026), under constant writes with random power cuts,
+network cuts and restarts: 782 rounds and 189 automatic takeovers, 37 seconds each in the median and
+43 at most. Of the 2.7 million commits the client was told succeeded, none was lost.
 
 ## Your application's connections
 

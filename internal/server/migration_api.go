@@ -222,7 +222,7 @@ func (s *Server) finishMigration(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, e := range m.Environments {
 		if e.Cutover != nil && (e.Cutover.State == "running" || e.Cutover.State == "moving-back") {
-			s.fail(w, conflictError{errors.New("wait for the cutover in " + e.Name + " to finish")})
+			s.fail(w, conflictError{errors.New("wait for the switch in " + e.Name + " to finish")})
 			return
 		}
 	}

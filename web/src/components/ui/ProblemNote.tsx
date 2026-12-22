@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ErrorDetails } from '@/components/ui/ErrorDetails'
+import { Ext } from '@/components/ui/Steps'
 import type { ChannelProblem } from '@/lib/types'
 
 /**
@@ -7,7 +8,8 @@ import type { ChannelProblem } from '@/lib/types'
  * side's own answer folds away below it.
  */
 export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: string }) {
-  // It appears under the form, often below the fold of the dialog: bring it into view.
+  // It appears under the form, often below the fold of the dialog: bring it into view, clear of the
+  // dialog's actions, which stay at its foot.
   const ref = useRef<HTMLDivElement>(null)
   // A block body: scrollIntoView returns a promise in newer browsers, and an effect may only return
   // its clean-up.
@@ -15,10 +17,22 @@ export function ProblemNote({ problem, raw }: { problem: ChannelProblem; raw?: s
     ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [problem.summary])
   return (
-    <div ref={ref} role="alert" className="flex flex-col gap-1.5">
+    <div ref={ref} role="alert" className="flex scroll-mb-24 flex-col gap-1.5">
       <p className="text-body font-medium text-danger">{problem.summary.charAt(0).toUpperCase() + problem.summary.slice(1)}</p>
-      {problem.fix && <p className="text-body text-fg">{problem.fix}</p>}
+      {problem.fix && <p className="text-body text-fg">{linked(problem.fix)}</p>}
       {raw && raw !== problem.summary && <ErrorDetails text={raw} label="What it answered" />}
     </div>
   )
 }
+
+/** A text with the addresses in it as links. */
+const linked = (text: string) =>
+  text.split(/(https:\/\/[^\s,)]*[^\s,).])/).map((part, i) =>
+    i % 2 ? (
+      <Ext key={i} href={part}>
+        {part.slice('https://'.length)}
+      </Ext>
+    ) : (
+      part
+    ),
+  )

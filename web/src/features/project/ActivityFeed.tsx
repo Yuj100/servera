@@ -1,114 +1,165 @@
-import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
-import { StatusDot } from '@/components/ui/Badge'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link, type LinkProps } from '@tanstack/react-router'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
+import { ActionRow, EmptyRow, Group } from '@/components/Pane'
+import { Button } from '@/components/ui/Button'
+import { SkeletonRows } from '@/components/ui/Skeleton'
+import { api } from '@/lib/api'
 import { settingLabel, settingValue } from '@/lib/changes'
 import { cn } from '@/lib/cn'
-import { pluralize, relativeTime } from '@/lib/format'
-import { useCanvas, useChangeSets } from '@/lib/queries'
-import { deploymentStatusInfo } from '@/lib/status'
-import { triggerName } from '@/lib/triggers'
-import type { ChangeSet, Deployment } from '@/lib/types'
+import { relativeTime } from '@/lib/format'
+import { keys } from '@/lib/queries'
+import type { UUID } from '@/lib/types'
+import { Unfold } from '../observability/Unfold'
+import { useNow } from '../observability/useNow'
+import { type Happening, happening, listed } from './activity'
 
-type Item = { kind: 'set'; at: string; set: ChangeSet } | { kind: 'deploy'; at: string; name: string; d: Deployment }
+/** As many as the server tells at a time. */
+const PAGE = 30
+/** How many stand there, and how many more come with each press. */
+const FIRST = 5
+const MORE = 15
 
-// The status a change set shows: the one that needs a look first.
-const order = ['failed', 'crashed', 'queued', 'waiting', 'building', 'deploying', 'active', 'removed']
-
-/**
- * The environment's recent activity (ADR 0056): changes deployed together, with their note and who
- * deployed them, and the other deployments of each service, newest first.
- */
-export function ActivityFeed({ projectId, envId }: { projectId: string; envId: string }) {
-  const canvas = useCanvas(projectId, envId)
-  const sets = useChangeSets(projectId, envId)
-  const names = new Map((canvas.data?.services ?? []).map((s) => [s.service.id, s.service.name]))
-  const items: Item[] = [
-    ...(sets.data?.changeSets ?? []).map((set): Item => ({ kind: 'set', at: set.createdAt, set })),
-    ...(canvas.data?.services ?? [])
-      .filter((s) => s.deployment && !s.deployment.changeSetId)
-      .map((s): Item => ({ kind: 'deploy', at: s.deployment!.createdAt, name: s.service.name, d: s.deployment! })),
-  ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 20)
-
-  if (items.length === 0) return <p className="px-4 py-8 text-center text-body text-fg-muted">Nothing has happened here yet.</p>
+/** What changed in the environment and who changed it, newest first (experience.md, "Health"). */
+export function ActivityFeed({ projectId, envId, names }: { projectId: UUID; envId: UUID; names: Map<UUID, string> }) {
+  const [shown, setShown] = useState(FIRST)
+  const now = useNow()
+  const q = useInfiniteQuery({
+    queryKey: keys.activity(projectId, envId),
+    queryFn: ({ pageParam }) => api.activity(projectId, envId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ({ entries }) => (entries.length < PAGE ? undefined : entries.at(-1)!.at),
+  })
+  const all = useMemo(() => q.data?.pages.flatMap((p) => p.entries.flatMap((e) => happening(e, names) ?? [])) ?? [], [q.data, names])
+  const more = () => {
+    setShown(shown + MORE)
+    if (shown + MORE > all.length && q.hasNextPage) void q.fetchNextPage()
+  }
+  if (q.isPending) {
+    return (
+      <div>
+        <div className="h-[42px]" />
+        <SkeletonRows rows={FIRST} />
+      </div>
+    )
+  }
+  // Before anything has happened there is nothing to tell.
+  if (q.data && all.length === 0 && !q.hasNextPage) return null
   return (
-    <ul className="max-h-[28rem] overflow-y-auto p-1.5">
-      {items.map((it) =>
-        it.kind === 'set' ? (
-          <SetRow key={it.set.id} set={it.set} names={names} />
-        ) : (
-          <li key={it.d.id} className="flex items-start gap-3 rounded-control px-2.5 py-2">
-            <StatusDot info={deploymentStatusInfo(it.d.status)} className="mt-1.5" />
-            <div className="min-w-0 flex-1 text-body">
-              <p className="truncate">
-                <span className="font-medium">{it.name}</span>{' '}
-                <span className="text-fg-muted">{deploymentStatusInfo(it.d.status).label.toLowerCase()}</span>
-              </p>
-              <p className="mt-0.5 text-caption text-fg-subtle">
-                <span className="first-letter:uppercase">{triggerName(it.d.trigger)}</span> · {relativeTime(it.d.createdAt)}
-              </p>
-            </div>
-          </li>
-        ),
+    <Group title="Activity">
+      {q.isError && !q.data && (
+        <EmptyRow
+          action={
+            <Button size="sm" onClick={() => void q.refetch()}>
+              Try Again
+            </Button>
+          }
+        >
+          Servera did not answer
+        </EmptyRow>
       )}
-    </ul>
+      {all.slice(0, shown).map((h) => (
+        <Line key={h.id} h={h} now={now} at={(service, deployment) => ({ to: '/projects/$projectId', params: { projectId }, search: { env: envId, service, tab: 'deployments', deployment } })} />
+      ))}
+      {(all.length > shown || q.hasNextPage) && (
+        <ActionRow icon={<ChevronDown />} onPress={more} disabled={q.isFetchingNextPage}>
+          Show More
+        </ActionRow>
+      )}
+    </Group>
   )
 }
 
-function SetRow({ set, names }: { set: ChangeSet; names: Map<string, string> }) {
+const row = 'flex min-h-[52px] w-full items-center gap-4 px-5 py-2.5 text-left text-body'
+const press = `${row} transition-colors hover:bg-surface-2/70 focus-visible:-outline-offset-2`
+
+/** One thing that happened. A deployment leads to its page; changes deployed together open in their place. */
+function Line({ h, now, at }: { h: Happening; now: number; at: (service: UUID, deployment: UUID) => LinkProps }) {
+  const id = useId()
   const [open, setOpen] = useState(false)
-  const status = set.deployments.map((d) => d.status).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0] ?? 'removed'
-  const services = set.summary.length > 0 ? set.summary.map((s) => s.name) : set.deployments.map((d) => names.get(d.serviceId) ?? 'a service')
-  const count = set.summary.reduce((n, s) => n + s.settings.length + s.variables.length + s.shared.length, 0)
-  const title = set.message || `Changes to ${services.join(', ')}`
+  // Changes the title tells whole are that deployment.
+  const only = h.whole ? h.changes?.[0] : undefined
+  const one = h.deployment ?? (only?.deployment ? { id: only.deployment, serviceId: only.serviceId } : undefined)
+  const when = h.doing ?? relativeTime(h.at, now)
+  const tone = h.doing ? 'text-warning' : 'text-fg-muted'
+  const body = (
+    <>
+      <span className="grid min-w-0 flex-1 gap-x-6 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <span className="flex min-w-0 gap-2">
+          <span className="font-medium max-sm:line-clamp-2 sm:truncate">{h.title}</span>
+          {h.dropped && <span className="shrink-0 text-fg-muted">{h.dropped}</span>}
+        </span>
+        <span className="flex min-w-0 text-fg-muted max-sm:mt-0.5 max-sm:text-caption">
+          <span className="truncate">{[listed(h.services), h.who].filter(Boolean).join(' · ')}</span>
+          <span className={cn('shrink-0 sm:hidden', tone)}>
+            <span className="whitespace-pre text-fg-muted"> · </span>
+            {when}
+          </span>
+        </span>
+        {h.problem && <span className="mt-0.5 line-clamp-2 text-caption break-words text-danger sm:col-span-2">{h.problem}</span>}
+      </span>
+      <span className={cn('w-28 shrink-0 text-right tabular-nums max-sm:hidden', tone)}>{when}</span>
+    </>
+  )
+  if (one) {
+    return (
+      <Link {...at(one.serviceId, one.id)} className={press}>
+        {body}
+        <ChevronRight aria-hidden className="-mr-1 size-4 shrink-0 text-fg-subtle" />
+      </Link>
+    )
+  }
+  if (only) return <div className={cn(row, 'pr-12')}>{body}</div>
   return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-start gap-3 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-surface-2"
-      >
-        <StatusDot info={deploymentStatusInfo(status)} className="mt-1.5" />
-        <div className="min-w-0 flex-1 text-body">
-          <p className={cn('text-fg', open ? 'break-words' : 'truncate', set.message && 'font-medium')}>{title}</p>
-          <p className="mt-0.5 truncate text-caption text-fg-subtle">
-            {[set.author, set.message ? services.join(', ') : '', count > 0 && pluralize(count, 'change'), relativeTime(set.createdAt)]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-        {count > 0 && <ChevronRight className={cn('mt-1 size-3.5 shrink-0 text-fg-subtle transition-transform', open && 'rotate-90')} />}
+    <div>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className={press}>
+        {body}
+        <ChevronDown aria-hidden className={cn('-mr-1 size-4 shrink-0 text-fg-subtle transition-transform duration-surface', open && 'rotate-180')} />
       </button>
-      {open && count > 0 && (
-        <div className="mb-1 ml-[29px] flex flex-col gap-2 pr-2.5 pb-1">
-          {set.summary.map((s) => (
-            <div key={s.serviceId}>
-              {set.summary.length > 1 && <p className="text-caption font-medium text-fg-muted">{s.name}</p>}
-              <ul className="divide-y divide-border text-caption">
-                {s.settings.map((f) => (
-                  <li key={f.path} className="flex justify-between gap-3 py-1">
-                    <span className="truncate text-fg">{settingLabel(f.path)}</span>
-                    <span className="truncate font-mono text-fg-muted">
-                      {settingValue(f.path, f.from) ?? 'not set'} → {settingValue(f.path, f.to) ?? 'not set'}
-                    </span>
-                  </li>
-                ))}
-                {[...s.variables, ...s.shared].map((v, i) => (
-                  <li key={`${v.key}:${i}`} className="flex justify-between gap-3 py-1">
-                    <span className="truncate font-mono text-fg">{v.key}</span>
-                    <span className="shrink-0 text-fg-muted">
-                      {i >= s.variables.length && 'shared, '}
-                      {v.change}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+      <Unfold open={open} id={id}>
+        <div className="flex flex-col gap-4 px-5 pt-1 pb-5">
+          {h.changes?.map((c) => (
+            <Changes key={c.serviceId} of={c} to={c.deployment ? at(c.serviceId, c.deployment) : undefined} />
           ))}
         </div>
-      )}
-    </li>
+      </Unfold>
+    </div>
   )
 }
+
+/** What changed in one service, and the way to the deployment that brought it. */
+function Changes({ of: c, to }: { of: NonNullable<Happening['changes']>[number]; to?: LinkProps }) {
+  const rows: Array<[string, string]> = [
+    ...c.settings.map(({ path, from, to }): [string, string] => {
+      const [a, b] = [settingValue(path, from), settingValue(path, to)]
+      return [settingLabel(path), a === null ? (b ?? 'Not set') : `${a} → ${b ?? 'Not set'}`]
+    }),
+    ...c.variables.map((v): [string, string] => [v.key, SAYS[v.change]]),
+    ...c.shared.map((v): [string, string] => [v.key, `${SAYS[v.change]}, shared`]),
+  ]
+  return (
+    <section className="min-w-0 text-caption">
+      {to ? (
+        <Link {...to} className="inline-flex max-w-full items-center gap-0.5 rounded-xs font-medium">
+          <span className="truncate">{c.name}</span>
+          <ChevronRight aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
+        </Link>
+      ) : (
+        <p className="truncate font-medium">{c.name}</p>
+      )}
+      {rows.length > 0 && (
+        <dl className="mt-1 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-x-6">
+          {rows.map(([name, value], i) => (
+            <div key={i} className="contents">
+              <dt className="break-words text-fg-muted">{name}</dt>
+              <dd className="break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  )
+}
+
+const SAYS = { added: 'Added', edited: 'Changed', removed: 'Removed' }

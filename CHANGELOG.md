@@ -165,6 +165,10 @@ you, and a way back for a week from every delete.
 - **A cron schedule** applies with a deploy, as every other setting does.
 - **Two people in one function's code** no longer overwrite each other: whoever saves second sees both.
 - **Deploy** waits for a field that is still being saved.
+- **A bucket said Online while its storage did not answer.** It says that it cannot be reached, or that the
+  storage no longer has it, and the list of what needs you leads to it. ([guide](docs/guides/buckets.md))
+- **Shared variables that a service receives** are named in the service's own list too, in its last row.
+- **An image's update window** no longer stays behind when the service gets another source.
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new one by itself.

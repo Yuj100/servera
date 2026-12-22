@@ -13,6 +13,7 @@ import { relativeTime } from '@/lib/format'
 import { needPath, needWhere, proof, quietLine, stateWord, suggestion, troubles } from '@/lib/needs'
 import { keys, useNeeds } from '@/lib/queries'
 import type { Need, NeedFact, NeedsList } from '@/lib/types'
+import { cutRow } from './cutRow'
 
 /**
  * How everything is, in a dot and a few words, at the end of every page's bar (experience.md, "The
@@ -105,7 +106,7 @@ function List({ list, projectId, onLeave }: { list: NeedsList; projectId?: strin
   )
   if (list.state === 'needs') {
     return (
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+      <ul ref={cutRow} className="fade-below relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
         {troubles(list, projectId).map(row)}
       </ul>
     )

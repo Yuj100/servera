@@ -47,9 +47,10 @@ export function Bar({
   const small = roomy === 'lg' ? 'lg:hidden' : 'md:hidden'
   return (
     <>
+      {/* Below 1024 px the places give up the middle, so that the names before them are whole. */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 [view-transition-name:bar]">
         <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-20 bg-linear-to-b from-bg from-65% to-transparent" />
-        <div className="flex h-14 items-center gap-1 px-3 *:pointer-events-auto sm:px-4 md:grid md:grid-cols-[1fr_auto_1fr] lg:gap-3">
+        <div className="flex h-14 items-center gap-1 px-3 *:pointer-events-auto sm:px-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-3">
           <div className="flex min-w-0 flex-1 items-center">
             {nearest ? (
               <button type="button" aria-label="Back" data-way={roomy} onClick={nearest} className={cn(backLink, small)}>
@@ -71,10 +72,10 @@ export function Bar({
             {places}
           </Places>
           <div className="flex shrink-0 items-center justify-end gap-0.5">
-            <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={barButton}>
+            {/* While nobody answers nothing can be added and little be found, and on a phone the words that say so need the room. */}
+            <button type="button" onClick={search} aria-label="Search" title="Search (⌘K)" aria-keyshortcuts="Meta+K Control+K" className={cn(barButton, away && 'max-[359px]:hidden')}>
               <Search />
             </button>
-            {/* While nobody answers nothing can be added, and on a phone the words that say so need the room. */}
             {mayAdd && (
               <button type="button" onClick={add} aria-label="Add" title="Add (⇧⌘K)" aria-keyshortcuts="Meta+Shift+K Control+Shift+K" className={cn(barButton, away && 'max-sm:hidden')}>
                 <Plus />

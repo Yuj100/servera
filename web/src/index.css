@@ -967,6 +967,24 @@
   to { --more-left: 48px; }
 }
 
+/* A list that is longer than its place fades out at its foot, until its end is reached. */
+@property --more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fade-below {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--more-below)), transparent);
+    animation: more-below linear both;
+    animation-timeline: scroll(self block);
+  }
+}
+@keyframes more-below {
+  from, 92% { --more-below: 36px; }
+  to { --more-below: 0px; }
+}
+
 /* Technology logos (ServiceIcon) drawn in dark ink: lifted on the dark appearance. */
 .logo-lift {
   filter: brightness(2.4) saturate(1.1);

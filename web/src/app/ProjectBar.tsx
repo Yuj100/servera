@@ -102,11 +102,11 @@ export function ProjectBar({ projectId }: { projectId: string }) {
                 <span className="truncate">{name}</span>
               </Link>
             ) : (
-              <ProjectPicker projectId={projectId} name={name} />
+              <ProjectPicker projectId={projectId} name={name} environments={environments} environment={env} />
             )}
-            {/* One environment needs no name: it is the project. */}
+            {/* One environment needs no name: it is the project. On a phone it is in the project's menu. */}
             {env && several && (
-              <span className={inside ? 'hidden min-w-0 items-center lg:flex' : 'flex min-w-0 items-center'}>
+              <span className={cn('hidden min-w-0 items-center', inside ? 'lg:flex' : 'sm:flex')}>
                 <PathStep />
                 <EnvironmentPicker projectId={projectId} environments={environments} current={env} quiet={!!node} />
               </span>

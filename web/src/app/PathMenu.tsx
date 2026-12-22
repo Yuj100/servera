@@ -45,7 +45,8 @@ interface Menu {
   find: string
   /** Groups of what is here; a line stands between them. */
   groups: PathItem[][]
-  current?: string
+  /** What is open: one of them, or one of each group. */
+  current?: string | string[]
   /** What can be done to the list, under it. */
   actions?: PathItem[]
   /** Another name stands beside it: where there is little room, both give up what is not their name. */
@@ -65,6 +66,8 @@ export function PathMenu(menu: Menu) {
 /** Marks stand before the names only when most have one: of a column that is empty nearly all the way down nobody sees what it is for. */
 const marked = (items: PathItem[]) => items.some((i) => i.icon) && items.filter((i) => i.icon).length * 2 >= items.length
 
+const isOpen = (current: Menu['current'], id: string) => (Array.isArray(current) ? current.includes(id) : current === id)
+
 const name = ({ tight, quiet }: Pick<Menu, 'tight' | 'quiet'>) =>
   cn(quiet ? pathMenuEarlier : pathMenu, tight && 'max-lg:px-1 max-sm:text-body max-lg:[&>svg:last-child]:hidden')
 
@@ -81,7 +84,7 @@ function ShortMenu({ label, groups, current, actions = [], tight, quiet, childre
           <div key={i} role="presentation">
             {i > 0 && group.length > 0 && <MenuSeparator />}
             {group.map((item) => {
-              const body = <Body item={item} icons={icons} current={item.id === current} />
+              const body = <Body item={item} icons={icons} current={isOpen(current, item.id)} />
               return item.href ? (
                 <MenuLink key={item.id} href={item.href} newTab={item.newTab}>
                   {body}
@@ -161,7 +164,7 @@ function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'la
   const { chosen, list, onKeyDown, point, reset } = useChoices(
     all.map((i) => i.id),
     (id, beside) => choose(all.find((i) => i.id === id)!, beside),
-    { start: current },
+    { start: Array.isArray(current) ? current[0] : current },
   )
   const row = (item: PathItem) => {
     const Tag = item.href ? 'a' : 'div'
@@ -183,7 +186,7 @@ function Finder({ find, groups, current, actions = [], onLeave }: Omit<Menu, 'la
         }}
         className={cn(menuRow, item.id === chosen && 'bg-surface-3')}
       >
-        <Body item={item} icons={icons} current={item.id === current} />
+        <Body item={item} icons={icons} current={isOpen(current, item.id)} />
       </Tag>
     )
   }

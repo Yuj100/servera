@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/servera-build/servera/internal/words"
 )
 
 type apiToken struct {
@@ -43,7 +45,7 @@ func tokenCmd() *cobra.Command {
 			if t.Role != nil || t.Projects != nil {
 				p := "all projects"
 				if t.Projects != nil {
-					p = fmt.Sprintf("%d project(s)", len(t.Projects))
+					p = words.Plural(len(t.Projects), "project", "projects")
 				}
 				r := "user's role"
 				if t.Role != nil {
@@ -60,10 +62,10 @@ func tokenCmd() *cobra.Command {
 			}
 			rows = append(rows, []string{t.ID[:8], t.Name, scope, last, exp})
 		}
-		table(rows)
+		listed(rows, "No tokens. Make one with: servera token create <name>")
 		return nil
 	}}
-	create := &cobra.Command{Use: "create NAME", Short: "Create a token; restrict it with --project, --role and --expires-in", Args: cobra.ExactArgs(1),
+	create := &cobra.Command{Use: "create NAME", Short: "Create a token; restrict it with --project, --role and --expires-in", Args: takes(1, 1, "what should it be called?"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := apiClient()
 			if err != nil {
@@ -87,7 +89,7 @@ func tokenCmd() *cobra.Command {
 	create.Flags().StringVar(&role, "role", "", "Role ceiling: viewer, member or admin (default: your role)")
 	create.Flags().StringArrayVar(&projects, "project", nil, "Limit to this project (ID or name, repeatable)")
 	create.Flags().IntVar(&days, "expires-in", 0, "Expire after this many days (default: never)")
-	revoke := &cobra.Command{Use: "revoke ID", Aliases: []string{"delete", "rm"}, Short: "Revoke a token", Args: cobra.ExactArgs(1),
+	revoke := &cobra.Command{Use: "revoke ID", Aliases: []string{"delete", "rm"}, Short: "Revoke a token", Args: which("servera token list"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := apiClient()
 			if err != nil {

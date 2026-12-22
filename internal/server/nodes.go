@@ -393,7 +393,7 @@ func (s *Server) doMoveService(ctx context.Context, sv Service, envID uuid.UUID,
 		db = *sv.StandbyOf
 	}
 	if _, err := s.store.ActiveTakeover(ctx, db, envID); err == nil {
-		return nil, errors.New("this database has automatic takeover: turn it off (Settings → Database → High availability) to move it or its standby, then on again")
+		return nil, errors.New("this database has automatic takeover: turn off Take over automatically (Settings → Database) to move it or its standby, then on again")
 	}
 	if sv.Kind == "bucket" {
 		return nil, errors.New("a bucket's files stay on the server that runs Servera, wherever the apps that use it run")

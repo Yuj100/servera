@@ -186,7 +186,7 @@ func (d *deployer) standbyFirst(ctx context.Context, dep Deployment, sv Service,
 	d.logf(follow.ID, "build", "Following the database %s, before it is deployed", sv.Name)
 	// The standby's deployment runs to its end even if the database's is cancelled meanwhile: cut
 	// short, it would be left starting, with nothing watching it.
-	d.process(context.WithoutCancel(ctx), follow)
+	d.process(context.WithoutCancel(ctx), follow, &buildSlot{d: d})
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

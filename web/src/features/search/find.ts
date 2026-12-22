@@ -129,7 +129,7 @@ function things(w: World) {
         words: `${words} ${called(kind) ?? ''}`,
         ...place,
         of: [p.name],
-        icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo } as SourceConfig) },
+        icon: { service: s, source: live?.config.source ?? ({ type: s.sourceType, repo: s.repo, image: s.image } as SourceConfig) },
         href: projectAddress(p.id, { env, service: s.id }),
         near: THING + (s.id === w.serviceId ? 0 : open ? 62 + last / 12 : last),
       })

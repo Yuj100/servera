@@ -64,21 +64,7 @@ func Word(w words.Word) string {
 }
 
 // Status is a state by its name in the API: a deployment's, a backup's, a server's, a run's.
-func Status(s string) string {
-	if w, ok := words.Deployment(s); ok {
-		return Word(w)
-	}
-	w := words.Word{Label: strings.ToUpper(s[:min(1, len(s))]) + s[min(1, len(s)):], Tone: "neutral"}
-	switch s {
-	case "succeeded", "online", "running", "live":
-		w.Tone = "success"
-	case "offline", "error":
-		w.Tone = "danger"
-	case "pending":
-		w.Tone = "warning"
-	}
-	return Word(w)
-}
+func Status(s string) string { return Word(words.State(s)) }
 
 // Table draws rows under a header with the dashboard's hairline. Widths count what shows, so
 // colours never push a column out of line.

@@ -21,6 +21,7 @@ import (
 
 	"github.com/servera-build/servera/internal/ids"
 	"github.com/servera-build/servera/internal/netguard"
+	"github.com/servera-build/servera/internal/words"
 )
 
 // Notifications on paired phones (ADR 0077). Each phone sets its own subscription: which events,
@@ -218,7 +219,7 @@ func (s *Server) phonePayload(ctx context.Context, ev *Event) (phonePayload, str
 		return phonePayload{}, "", err
 	}
 	info, _ := eventInfo(ev.Type)
-	p := phonePayload{V: 1, Type: ev.Type, Severity: info.Severity, Title: phoneTitle(ev), Body: truncate(ev.Message, 600),
+	p := phonePayload{V: 1, Type: ev.Type, Severity: info.Severity, Title: phoneTitle(ev), Body: words.Cut(ev.Message, 600),
 		Time: ev.Timestamp, Installation: install}
 	thread := "platform"
 	if ev.Project != nil {

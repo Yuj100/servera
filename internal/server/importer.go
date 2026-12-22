@@ -340,7 +340,7 @@ func (p *ImportPlan) writeChecklists() {
 	}
 	p.Checklist = []string{}
 	if repos {
-		p.Checklist = append(p.Checklist, "Private GitHub repositories need the GitHub App or SERVERA_GITHUB_TOKEN before the first build.")
+		p.Checklist = append(p.Checklist, "Connect GitHub in Settings → Sources before the first build of a private repository.")
 	}
 }
 

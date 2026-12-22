@@ -22,7 +22,8 @@ the storage gateway, which every bucket's traffic goes through.
 Servera looks up every custom domain through public resolvers (1.1.1.1 and 8.8.8.8 by default),
 right after it is added and then every 10 minutes. A domain that already points here and only waits for
 its certificate is looked at every minute in its first hour, so it shows as live soon after the
-certificate arrives. **Set Up** beside a domain
+certificate arrives. Your app does not notice: a domain behind Cloudflare is asked for a path that
+Servera's edge answers itself (`/.well-known/servera/check`). **Set Up** beside a domain
 (**Details**, where nothing is to be set up) says what it waits for, and **Check Again** there looks
 right away.
 
@@ -35,7 +36,7 @@ right away.
 | **Behind Cloudflare proxy** | The record is proxied (orange cloud): Servera sees Cloudflare's addresses and cannot tell where the requests go, and Cloudflare's HTTPS settings can block the first certificate. | Set the record to DNS only until the domain is live. |
 | **No DNS record** | The name does not resolve. | Create the record. |
 | **Check failed** | The resolvers did not answer. | Nothing: Servera asks again by itself. **Check Again** asks now. |
-| **Local** | A `*.localhost` address on a local installation. Needs no DNS. | Nothing. |
+| **Local** | Served on your own network, without a public certificate: a `*.localhost` address, or a name that leads to this network. | Nothing. |
 
 The state is information only: routing never depends on it. The edge serves a domain as soon as it
 is added, so moving the DNS record is the only switch.

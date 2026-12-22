@@ -108,8 +108,9 @@ Docker's 64 MB of shared memory. Settings → Deploy changes each, the last thre
   need more than the default for large pages; 1024 is a common choice. It counts against the
   service's memory limit.
 
-The pre-deploy command and cron runs use the same settings. On a database, changing the user or the
-working directory takes a project admin.
+The pre-deploy command and cron runs use the same settings. On a database, whatever chooses what runs
+on its data (its image or source, its commands, its user, its working directory, its schedule) takes a
+project admin, in its settings and through **Sync** alike.
 
 ## What to know
 

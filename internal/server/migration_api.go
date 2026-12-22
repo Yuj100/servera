@@ -20,10 +20,7 @@ func (s *Server) getMigration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := s.store.ProjectMigration(r.Context(), p.ID)
-	if errors.Is(err, errNoMigration) {
-		m, err = nil, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoMigration) {
 		s.fail(w, err)
 		return
 	}

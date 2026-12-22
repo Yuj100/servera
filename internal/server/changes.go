@@ -267,6 +267,10 @@ func (s *Server) discardServiceChanges(w http.ResponseWriter, r *http.Request) {
 			}
 			discarded["settings"] = changes.Settings
 		}
+		if err := s.mayConfigure(r, sv, inst.Config, cfg); err != nil {
+			s.fail(w, err)
+			return
+		}
 		if err := s.store.UpdateInstanceConfig(r.Context(), sv.ID, env.ID, cfg); err != nil {
 			s.fail(w, err)
 			return

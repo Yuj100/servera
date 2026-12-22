@@ -44,7 +44,7 @@ const (
 func judgeCI(checks []ciCheck, age time.Duration) (ciVerdict, string) {
 	if len(checks) == 0 {
 		if age < ciGrace {
-			return ciWait, "Waiting for CI"
+			return ciWait, "Waiting for Checks"
 		}
 		return ciPass, "No CI checks on this commit"
 	}
@@ -202,7 +202,7 @@ func (s *Server) createPushDeployment(ctx context.Context, d *Deployment) error 
 	d.Config = inst.Config
 	if d.Config.Source.WaitForCI && d.Config.Source.FromRepo() {
 		if _, err := s.hostOf(ctx, s.workspaceOfService(ctx, d.ServiceID), d.Config.Source.Repo, true); err == nil {
-			d.Status, d.StatusDetail = StatusWaiting, "Waiting for CI"
+			d.Status, d.StatusDetail = StatusWaiting, "Waiting for Checks"
 		}
 	}
 	if err := s.store.CreateDeployment(ctx, d); err != nil {

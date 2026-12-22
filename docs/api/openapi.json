@@ -74,7 +74,7 @@
     },
     "/account/devices/{deviceID}": {
       "delete": {
-        "description": "Unpairs a phone: its token stops working at once.",
+        "description": "Signs a phone out: its token stops working at once.",
         "operationId": "revokeDevice",
         "parameters": [
           {
@@ -12738,7 +12738,7 @@
         "x-servera-access": "instance-admin"
       },
       "post": {
-        "description": "Starts an upgrade to the newest release. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Starts an upgrade to the newest release. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startUpgrade",
         "requestBody": {
           "content": {
@@ -12802,7 +12802,7 @@
     },
     "/system/upgrade/nodes": {
       "post": {
-        "description": "Upgrades the other nodes' agents in order. Requires a dashboard session or a paired app's token, and the administrator's password.",
+        "description": "Upgrades the other servers' agents in order. 409 while a backup, a restore, a rebuild or a move runs that it would break off. Requires a dashboard session or a paired app's token, and the administrator's password.",
         "operationId": "startNodeUpgrades",
         "requestBody": {
           "content": {
@@ -22424,6 +22424,9 @@
           "healthy": {
             "type": "integer"
           },
+          "image": {
+            "type": "string"
+          },
           "memoryBytes": {
             "minimum": 0,
             "type": "integer"
@@ -22559,6 +22562,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "mountPath": {
@@ -25028,6 +25034,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -26331,6 +26340,9 @@
           },
           "id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "image": {
             "type": "string"
           },
           "kind": {

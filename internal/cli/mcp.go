@@ -1237,8 +1237,10 @@ func NewMCPServer() *mcp.Server {
 			resp.Body.Close()
 			out["controlPlane"] = resp.Status
 		}
-		if n := cl.Needs(ctx); n != nil {
+		if n, err := cl.Needs(ctx); err == nil {
 			out["state"], out["needs"], out["facts"] = words.Needs(n.State, n.Count).Label, n.Rows, n.Facts
+		} else {
+			out["state"], out["needsError"] = words.Needs("unknown", 0).Label, err.Error()
 		}
 		var ns []map[string]any
 		if err := cl.Do(ctx, http.MethodGet, "/nodes", nil, &ns); err == nil {

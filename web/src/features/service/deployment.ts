@@ -180,6 +180,7 @@ type Rule = [RegExp, (m: RegExpExecArray) => Problem]
 
 /** The sentences a deployment ends with (internal/server/deployer.go, internal/agent), and what each means to a person. */
 const rules: Rule[] = [
+  [/^the server's disk is full/, () => ({ title: "The server's disk is full", detail: 'Make room on it, then deploy again.', fix: { label: 'Servers', servers: true } })],
   [/^build failed: .*process "(?:\/bin\/(?:ba)?sh (?:-o pipefail )?-c )?([\s\S]+?)" did not complete successfully: exit code: (\d+)/, ([, run, code]) => ({ title: 'The build failed', detail: code === '137' ? `“${run}” was killed, usually for lack of memory.` : `“${run}” ended with exit code ${code}.`, fix: BUILD })],
   [/^build failed: (?:failed to solve: )?([\s\S]*)$/, ([, why]) => ({ title: 'The build failed', detail: sentence(why), fix: BUILD })],
   [/^railpack could not determine/, () => ({ title: 'Servera cannot tell how to build this app', detail: 'Add a Dockerfile to it, or set its build and start commands.', fix: BUILD })],

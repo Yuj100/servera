@@ -91,7 +91,7 @@ cd /opt/servera && docker compose up -d servera-buildkit
 
 `docker exec servera-buildkit buildctl du` shows what the cache holds, and
 `docker exec servera-buildkit buildctl prune` empties it; the next build of every service is then a
-full one.
+full one. That is the quickest way to make room when a deployment ends with "The server's disk is full".
 
 ## Symlinks
 

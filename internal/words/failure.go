@@ -84,6 +84,7 @@ const (
 // web/src/features/service/deployment.ts) says the same of one; a test holds the two together.
 var failures = []failureRule{
 	// Deployments.
+	said(`^the server's disk is full`, always("The server's disk is full", "Make room on it, then deploy again.")),
 	said(`^build failed: .*process "(?:/bin/(?:ba)?sh (?:-o pipefail )?-c )?((?s:.+?))" did not complete successfully: (?:exit code: (\d+)|(cannot allocate memory))`, func(m []string) Failure {
 		if m[2] == "137" || m[3] != "" {
 			return Failure{Title: "The build failed", Detail: "“" + m[1] + "” was killed, usually for lack of memory."}

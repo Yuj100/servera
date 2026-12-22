@@ -219,8 +219,8 @@ you, and a way back for a week from every delete.
   move can be tried again, and Postgres keeps its start options. A move, build or backup no longer
   waits for hours when the connection dropped, and one whose target has no room is refused before
   anything stops.
-- **Deployments that failed without a reason.** A wrong port, a tag that does not exist and Docker Hub's
-  pull limit are each said in a sentence. One that was cancelled or overtaken is not listed as failed,
+- **Deployments that failed without a reason.** A wrong port, a tag that does not exist, Docker Hub's
+  pull limit and a full disk are each said in a sentence. One that was cancelled or overtaken is not listed as failed,
   one that needs no build does not wait behind builds, and those beyond the first hundred can be
   reached.
 - **Changes that nobody was told of.** Setting the overlap to 0, letting a function scale to zero and adding

@@ -11,6 +11,7 @@ func TestWhy(t *testing.T) {
 		"exited with code 0":   "It stopped by itself. Exit code 0.",
 		"exited with code 143": "It stopped by itself. Exit code 143.",
 		"exited with code 1; it last printed: Error: relation orders_daily does not exist": "Error: relation orders_daily does not exist.",
+		"the server's disk is full. Make room on it, then deploy again":                    "The server's disk is full. Make room on it, then deploy again.",
 		"railpack could not determine how to build this app; add a Dockerfile":             "Servera cannot tell how to build this app. Add a Dockerfile to it, or set its build and start commands.",
 		"pull image: pull traefik/whoami:no-such-tag: Error response from daemon: failed to resolve reference \"docker.io/traefik/whoami:no-such-tag\": docker.io/traefik/whoami:no-such-tag: not found": "There is no whoami:no-such-tag.",
 		"pull image: pull ghcr.io/a/b:1: toomanyrequests: slow down":           "ghcr.io lets no more be pulled for now. Wait a while, or give it an account.",

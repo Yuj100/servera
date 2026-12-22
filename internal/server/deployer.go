@@ -431,6 +431,12 @@ func (d *deployer) fail(dep Deployment, err error) {
 	if stops {
 		return
 	}
+	if noRoom(err) {
+		// Whose write it was, and where, is for the log.
+		d.logf(dep.ID, "deploy", "%s", err)
+		d.srv.log.Warn("deployment found no room", "deployment", dep.ID, "err", err)
+		err = errDiskFull
+	}
 	switch failed, dbErr := d.srv.store.FailDeployment(context.Background(), dep.ID, err.Error()); {
 	case dbErr != nil:
 		d.srv.log.Error("record a failed deployment", "deployment", dep.ID, "err", dbErr)
@@ -442,6 +448,17 @@ func (d *deployer) fail(dep Deployment, err error) {
 	d.srv.log.Warn("deployment failed", "deployment", dep.ID, "err", err)
 	d.logf(dep.ID, "deploy", "✖ %s", err)
 	d.srv.hub.PushAll(context.Background())
+}
+
+// errDiskFull is why a build, a pull or a start failed, whichever tool ran out of room. internal/words and
+// the dashboard know the sentence.
+var errDiskFull = errors.New("the server's disk is full. Make room on it, then deploy again")
+
+// noRoom reports whether a deployment failed because its server's disk is full. What an app said of it
+// itself stays its own words.
+func noRoom(err error) bool {
+	said, _, _ := strings.Cut(err.Error(), lastPrinted)
+	return strings.Contains(strings.ToLower(said), "no space left on device")
 }
 
 const tooLong = "it was not ready to start within an hour"

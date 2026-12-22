@@ -19,6 +19,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
+	"syscall"
 
 	"github.com/containerd/platforms"
 	bk "github.com/moby/buildkit/client"
@@ -173,14 +175,31 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 	defer pipeW.CloseWithError(errors.New("build aborted"))
 	loadErr := make(chan error, 1)
 	go func() {
-		res, err := b.Docker.ImageLoad(ctx, pipeR)
+		err := loadBuilt(ctx, b.Docker, pipeR)
+		// First the reason, then the end of the pipe: a build that breaks off on it finds the reason.
+		loadErr <- err
 		if err == nil {
-			_, err = io.Copy(io.Discard, res)
-			res.Close()
+			err = errNotTaken
 		}
 		_ = pipeR.CloseWithError(err)
-		loadErr <- err
 	}()
+	// failed is why a build ended. When Docker could not take the image, that is why, and what BuildKit
+	// says is only that its pipe was closed.
+	var noRoom atomic.Bool
+	failed := func(err error) error {
+		select {
+		case loaded := <-loadErr:
+			if loaded != nil {
+				return fmt.Errorf("load image into docker: %w", loaded)
+			}
+		default:
+		}
+		_ = pipeW.CloseWithError(err)
+		if noRoom.Load() && !diskFull(err.Error()) {
+			err = fmt.Errorf("%w: %w", syscall.ENOSPC, err)
+		}
+		return fmt.Errorf("build failed: %w", err)
+	}
 
 	solve := bk.SolveOpt{
 		LocalMounts: map[string]fsutil.FS{"context": appFS},
@@ -195,7 +214,16 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 	statusCh := make(chan *bk.SolveStatus)
 	progressDone := make(chan struct{})
 	go func() {
-		streamProgress(statusCh, logf)
+		streamProgress(statusCh, func(stream, line string) {
+			// A command that finds no room ends with some code of its own. The disk is looked at while the
+			// build still holds it: what it wrote may be gone a moment later.
+			if diskFull(line) {
+				if free, ok := freeBytes(b.WorkDir); ok && free < spareRoom {
+					noRoom.Store(true)
+				}
+			}
+			logf(stream, line)
+		})
 		close(progressDone)
 	}()
 
@@ -227,10 +255,10 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		}
 		_, err = bkc.Solve(ctx, nil, solve, statusCh)
 		<-progressDone
-		_ = pipeW.CloseWithError(err)
 		if err != nil {
-			return nil, fmt.Errorf("build failed: %w", err)
+			return nil, failed(err)
 		}
+		_ = pipeW.Close()
 	default:
 		opts := &core.GenerateBuildPlanOptions{BuildCommand: req.BuildCommand, StartCommand: req.StartCommand}
 		if builder == model.BuilderStatic {
@@ -309,10 +337,10 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 		}
 		_, err = bkc.Solve(ctx, def, solve, statusCh)
 		<-progressDone
-		_ = pipeW.CloseWithError(err)
 		if err != nil {
-			return nil, fmt.Errorf("build failed: %w", err)
+			return nil, failed(err)
 		}
+		_ = pipeW.Close()
 	}
 
 	if err := <-loadErr; err != nil {
@@ -320,6 +348,25 @@ func (b *Builder) Build(ctx context.Context, req protocol.BuildRequest, logf Log
 	}
 	logf("system", "Image built: "+req.Image)
 	return &protocol.BuildResult{Image: req.Image, Commit: commit, Message: message, AuthorName: author.name, AuthorEmail: author.email, CodeConfig: codeCfg}, nil
+}
+
+// errNotTaken is what a build is told that writes on after Docker has the image, or stopped reading it.
+var errNotTaken = errors.New("docker did not take the image")
+
+// loadBuilt gives Docker the image a build writes. Docker answers 200 before it has read it, and says what
+// went wrong in the answer's body.
+func loadBuilt(ctx context.Context, docker *client.Client, image io.Reader) error {
+	res, err := docker.ImageLoad(ctx, image)
+	if err != nil {
+		return err
+	}
+	defer res.Close()
+	return loadError(res)
+}
+
+// diskFull reports whether a tool's words say that there is no room left on the disk.
+func diskFull(said string) bool {
+	return strings.Contains(strings.ToLower(said), "no space left on device")
 }
 
 // gitCheckout fetches exactly one commit with depth 1. Credentials are passed in an

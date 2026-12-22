@@ -58,6 +58,17 @@ func TestCancelledDeploymentDoesNotFail(t *testing.T) {
 	srv.deployer.fail(second, errors.New("no such image"))
 	status(second, StatusFailed, "no such image")
 
+	// A full disk is said in words, whichever part found it. An app's own words stay the app's.
+	for said, want := range map[string]string{
+		"load image into docker: write /var/lib/docker/tmp/1/data: no space left on device":                        errDiskFull.Error(),
+		"pull image: pull nginx: failed to register layer: write /usr/lib/x: No space left on device":              errDiskFull.Error(),
+		"deployment failed: container exited with code 1; it last printed: write /data/a: no space left on device": "deployment failed: container exited with code 1; it last printed: write /data/a: no space left on device",
+	} {
+		full := building()
+		srv.deployer.fail(full, errors.New(said))
+		status(full, StatusFailed, want)
+	}
+
 	third := building()
 	stopped, stop := context.WithCancel(ctx)
 	stop()

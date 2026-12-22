@@ -108,6 +108,7 @@ describe('why it failed', () => {
   }
 
   test('every way a build fails', () => {
+    expect(says("the server's disk is full. Make room on it, then deploy again")).toEqual(["The server's disk is full", 'Make room on it, then deploy again.', 'servers'])
     expect(says('build failed: process "/bin/sh -c npm run build" did not complete successfully: exit code: 2')).toEqual(['The build failed', '“npm run build” ended with exit code 2.', 'build'])
     expect(says('build failed: failed to solve: process "/bin/bash -o pipefail -c make" did not complete successfully: exit code: 137')).toEqual(['The build failed', '“make” was killed, usually for lack of memory.', 'build'])
     expect(says('build failed: failed to solve: dockerfile parse error on line 3')).toEqual(['The build failed', 'Dockerfile parse error on line 3.', 'build'])

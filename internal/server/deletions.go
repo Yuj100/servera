@@ -503,6 +503,8 @@ func (s *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// It is back, and nobody asks again: what ran starts even if the browser has gone away meanwhile.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
 	out := restoreDeletedResponse{Kind: back.Kind, ProjectID: back.ProjectID, EnvironmentID: back.EnvironmentID, ServiceID: back.ServiceID, Notes: append([]string{}, back.Notes...)}
 	// Buckets first: the services that use them read their new keys as they start.
 	if err := s.reviveBuckets(r.Context()); err != nil {

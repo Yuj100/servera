@@ -176,19 +176,20 @@ func (s *Server) serviceCtx(r *http.Request, min string, withEnv bool) (Service,
 }
 
 func (s *Server) audit(r *http.Request, projectID *uuid.UUID, action, targetKind string, targetID *uuid.UUID, data any) {
+	ctx := context.WithoutCancel(r.Context()) // what was done is written down, though the browser went away
 	var ws *uuid.UUID
 	if projectID != nil {
-		ws = s.store.projectWorkspace(r.Context(), *projectID) // a deleted project's too: who deleted it is its workspace's to know
+		ws = s.store.projectWorkspace(ctx, *projectID) // a deleted project's too: who deleted it is its workspace's to know
 	} else if targetKind == "workspace" && targetID != nil {
 		ws = targetID // a workspace's own events (members, invitations) are its members' (ADR 0043)
 	}
-	p := principal(r.Context())
-	s.store.Audit(r.Context(), ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
+	p := principal(ctx)
+	s.store.Audit(ctx, ws, &p.UserID, p.actorKind(), action, targetKind, targetID, p.byToken(data))
 	if projectID == nil || ws != nil {
-		s.publishChange(r.Context(), projectID, ws, targetKind, action, targetID)
+		s.publishChange(ctx, projectID, ws, targetKind, action, targetID)
 	} else {
 		// The project is gone (deleted): no workspace to scope the event to, so no ids in it.
-		s.publishChange(r.Context(), nil, nil, targetKind, action, nil)
+		s.publishChange(ctx, nil, nil, targetKind, action, nil)
 	}
 }
 

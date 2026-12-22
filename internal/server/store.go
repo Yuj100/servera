@@ -1985,11 +1985,23 @@ func (s *Store) DeploymentEnv(ctx context.Context, id uuid.UUID) (map[string]str
 	return env, nil
 }
 
-// ClaimQueuedDeployment atomically moves the oldest queued deployment to building.
-func (s *Store) ClaimQueuedDeployment(ctx context.Context) (Deployment, error) {
+// buildingSources are the kinds of source an image is made from; the rest is there already.
+var buildingSources = []string{model.SourceRepo, model.SourceCode, "upload"}
+
+// builds says whether a deployment makes an image before it starts; buildsSQL is the same question
+// to the database. One that repeats another's image builds only when nobody has that image any more.
+func (d Deployment) builds() bool {
+	return d.Source.ReuseOf == "" && (d.Source.Upload != "" || slices.Contains(buildingSources, d.Config.Source.Type))
+}
+
+const buildsSQL = `(coalesce(source->>'reuseOf','')='' AND (coalesce(source->>'upload','')<>'' OR coalesce(config->'source'->>'type','') IN ('repo','code')))`
+
+// ClaimQueuedDeployment atomically moves the oldest queued deployment to building: of all of them, or
+// with builds false of those that build nothing.
+func (s *Store) ClaimQueuedDeployment(ctx context.Context, builds bool) (Deployment, error) {
 	return scanDeployment(s.db.QueryRow(ctx, `UPDATE deployments SET status='building', status_detail='', build_started_at=now(), updated_at=now()
-		WHERE id = (SELECT id FROM deployments WHERE status='queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING `+deploymentCols))
+		WHERE id = (SELECT id FROM deployments WHERE status='queued' AND ($1 OR NOT `+buildsSQL+`) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+		RETURNING `+deploymentCols, builds))
 }
 
 // SetMovingDetail says what a move does now (ADR 0090); false when it is not moving any more.

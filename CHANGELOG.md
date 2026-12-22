@@ -75,6 +75,9 @@ How to write an entry:
 - **The browser's error page while Servera restarts.** Going to a page that had not been loaded yet
   ended there. The dashboard now says that it cannot reach Servera, tries again by itself, and opens
   the page when it is back.
+- **A button that turned for ever without a network.** What you pressed waited for the network and was
+  then done by itself, perhaps hours later. It is now refused at once, and signing in says that the
+  device is offline. Servera on the same computer does not need the network, and is not waited for.
 - A move is refused before anything stops when the target has no room for the data.
 
 ## v0.1.0-rc.41 (2026-12-21)

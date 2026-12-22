@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { goThrough } from '@/features/auth/door'
-import { isAway, sentence } from '@/features/auth/words'
+import { isAway, isOffline, OFFLINE, sentence } from '@/features/auth/words'
 import { api, errorMessage, isApiError } from '@/lib/api'
 
 export function NotFound() {
@@ -71,7 +71,7 @@ const waitAfter = (tries: number) => [2, 3, 5, 8][tries] ?? 10
 function Away({ unsure = false, onBack }: { unsure?: boolean; onBack: () => Promise<unknown> }) {
   const [tries, setTries] = useState(0)
   const [left, setLeft] = useState(unsure ? 0 : waitAfter(0))
-  const [online, setOnline] = useState(navigator.onLine)
+  const [offline, setOffline] = useState(isOffline)
   const { mutate: knock, isPending: knocking } = useMutation({
     mutationFn: api.getSetup,
     // The page says it itself.
@@ -93,8 +93,8 @@ function Away({ unsure = false, onBack }: { unsure?: boolean; onBack: () => Prom
   }, [left, knocking, knock])
   useEffect(() => {
     const look = () => {
-      setOnline(navigator.onLine)
-      if (navigator.onLine && !document.hidden) setLeft(0)
+      setOffline(isOffline())
+      if (!document.hidden) setLeft(0)
     }
     window.addEventListener('online', look)
     window.addEventListener('offline', look)
@@ -109,9 +109,9 @@ function Away({ unsure = false, onBack }: { unsure?: boolean; onBack: () => Prom
   return (
     <AuthLayout
       title="Cannot Reach Servera"
-      line={<span className="tabular-nums">{knocking ? 'Trying again…' : online ? `Trying again in ${Math.max(1, left)} s` : 'This device is offline.'}</span>}
+      line={<span className="tabular-nums">{offline ? OFFLINE : knocking ? 'Trying again…' : `Trying again in ${Math.max(1, left)} s`}</span>}
     >
-      <Button variant="primary" size="lg" className="w-full" loading={knocking} onClick={() => knock()}>
+      <Button variant="primary" size="lg" className="w-full" loading={knocking && !offline} onClick={() => knock()}>
         Try Again
       </Button>
     </AuthLayout>

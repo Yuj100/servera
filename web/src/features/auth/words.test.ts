@@ -1,6 +1,8 @@
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError } from '@/lib/api'
 import { checkEmail, checkNewEmail, checkNewPassword, isAway, sentence, terminalCode, troubleOf } from './words'
+
+afterEach(() => vi.unstubAllGlobals())
 
 test("the server's refusals stand at the field they are about", () => {
   const at = (status: number, message: string) => troubleOf(new ApiError(status, message))
@@ -29,6 +31,18 @@ test('only silence counts as away', () => {
   expect([0, 502, 503, 504].every((status) => isAway(new ApiError(status, '')))).toBe(true)
   expect(isAway(new ApiError(500, 'the database did not answer in time'))).toBe(false)
   expect(isAway(new Error('Cannot read properties of undefined'))).toBe(false)
+})
+
+test('without a network it is the device that is named, except where Servera runs on it', () => {
+  const at = (hostname: string, onLine: boolean) => {
+    vi.stubGlobal('navigator', { onLine })
+    vi.stubGlobal('location', { hostname })
+    return troubleOf(new ApiError(0, '')).text
+  }
+  expect(at('servera.example.com', false)).toBe('This device is offline.')
+  expect(at('servera.example.com', true)).toBe('Cannot reach Servera. Try again in a moment.')
+  for (const here of ['localhost', 'servera.localhost', '127.0.0.1', '[::1]']) expect(at(here, false)).toBe('Cannot reach Servera. Try again in a moment.')
+  expect(at('notlocalhost', false)).toBe('This device is offline.')
 })
 
 test('messages become sentences', () => {

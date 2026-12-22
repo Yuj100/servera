@@ -11,6 +11,9 @@ export interface Trouble {
 /** Nobody answered, or only what stands in front of Servera did. */
 export const isAway = (err: unknown) => isApiError(err) && [0, 502, 503, 504].includes(err.status)
 
+/** The device has no network, and Servera does not run on it: that is why nobody answers. */
+export const isOffline = () => navigator.onLine === false && !/(^|\.)localhost$|^127\.|^\[::1\]$/.test(location.hostname)
+
 /** "too many attempts" as a sentence: "Too many attempts." */
 export function sentence(text: string) {
   const t = text.trim()
@@ -19,11 +22,12 @@ export function sentence(text: string) {
 }
 
 const AWAY = 'Cannot reach Servera. Try again in a moment.'
+export const OFFLINE = 'This device is offline.'
 const patience = (message: string) => (message.includes('15 minutes') ? 'Too many tries for this account. Try again in 15 minutes.' : 'Too many tries. Try again in a minute.')
 
 /** The server's answer to a form of the entrance, in words, at the field it is about. */
 export function troubleOf(err: unknown): Trouble {
-  if (isAway(err)) return { text: AWAY }
+  if (isAway(err)) return { text: isOffline() ? OFFLINE : AWAY }
   const text = errorMessage(err)
   if (!isApiError(err)) return { text: sentence(text) }
   const says = (part: string) => text.includes(part)

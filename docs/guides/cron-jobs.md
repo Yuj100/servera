@@ -26,7 +26,8 @@ runs, that button is **Stop Run**: the job is asked to end (`SIGTERM`) and has t
 schedule goes on. A run keeps the last 64 KiB of its output; **Show All** leads to the deployment's log, which has all of it.
 
 The last 100 runs are kept per service and environment. A run that Servera was restarted during is
-marked failed, as its end was never heard; the deployment's log says how it ended.
+marked failed, as its end was never heard. The job itself goes on, and what comes due before it has ended is
+skipped.
 
 A failed run sends the **Cron run failed** alert (`cron.failed`) to the notification channels and
 webhooks that receive failed deployments ([alerts](alerts.md)).

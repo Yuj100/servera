@@ -75,6 +75,8 @@ type Runtime struct {
 	// boot tells the volume work of this process from what an earlier one left (resumeVolumeWork).
 	boot     string
 	volumeMu sync.Mutex
+	// execMu is held from the look at who has a one-off command's name until the command runs.
+	execMu sync.Mutex
 	// Functions (ADR 0067): prepared volumes, the server's copies of functions' files, and how
 	// to fetch files it does not have.
 	fn fnState

@@ -243,7 +243,7 @@ func (a *Agent) session(ctx context.Context) error {
 		Jobs:            a.knownJobs(),
 		Witness:         a.cfg.Witness,
 		NoPublicAddress: a.cfg.NoPublicAddress,
-		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs},
+		Features:        []string{protocol.FeatureAddresses, protocol.FeatureUpgrader, protocol.FeatureImageCopy, protocol.FeatureImageGC, protocol.FeatureVolumeGC, protocol.FeatureSupervised, protocol.FeatureNetworkPrune, protocol.FeatureTakeover, protocol.FeatureStaticBuild, protocol.FeatureEdgeAuth, protocol.FeaturePooler, protocol.FeatureSleep, protocol.FeatureFunctions, protocol.FeatureGateway, protocol.FeatureUnavailable, protocol.FeatureTunnel, protocol.FeatureServerURL, protocol.FeatureWildcardCert, protocol.FeaturePageCheck, protocol.FeatureJobs, protocol.FeatureExecWaits},
 	}); err != nil {
 		return err
 	}
@@ -545,9 +545,12 @@ func (a *Agent) handleRequest(ctx context.Context, cancel context.CancelFunc, co
 	case protocol.RequestExec:
 		var p protocol.ExecRequest
 		if err = json.Unmarshal(req.Payload, &p); err == nil {
-			var code int
-			code, err = a.runtime.Exec(ctx, p, send)
-			data = protocol.ExecResult{ExitCode: code}
+			var res protocol.ExecResult
+			res.ExitCode, err = a.runtime.Exec(ctx, p, send)
+			if errors.Is(err, errStillRunning) {
+				res.StillRunning, err = true, nil
+			}
+			data = res
 		}
 	case protocol.RequestBackup:
 		var p protocol.BackupRequest

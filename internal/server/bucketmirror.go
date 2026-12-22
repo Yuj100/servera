@@ -85,7 +85,7 @@ func loadManifest(ctx context.Context, st offsite.Store, identity, prefix string
 	// List takes a directory: look for the manifest among the bucket's files.
 	keys, err := st.List(ctx, prefix)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read manifest: %w", err)
 	}
 	found := false
 	for _, k := range keys {
@@ -129,8 +129,11 @@ type mirrorStats struct {
 // emptiedBucket begins what is said of a bucket with nothing in it whose copy, its backup, has something.
 const emptiedBucket = "the bucket is empty, but its backup has "
 
+// errRestoring: what a restore has not brought back yet would count as deleted.
+var errRestoring = errors.New("its restore has not finished, and what is missing from the bucket would leave the backup")
+
 // mirrorBucket brings the off-site copy of one bucket up to date. A bucket that is empty while its
-// copy is not fails, unless someone says it is right as it is.
+// copy is not, or whose restore broke off, fails, unless someone says it is right as it is.
 func (s *Server) mirrorBucket(ctx context.Context, st offsite.Store, identity, recipient string, b BucketInstance, asIs bool) (mirrorStats, error) {
 	var stats mirrorStats
 	prefix := bucketMirrorPrefix(b.ServiceID, b.EnvironmentID)
@@ -179,6 +182,15 @@ func (s *Server) mirrorBucket(ctx context.Context, st offsite.Store, identity, r
 				return stats, err
 			}
 		}
+	}
+	var restore string
+	if err := s.store.db.QueryRow(ctx, `SELECT restore_state FROM bucket_instances WHERE service_id=$1 AND environment_id=$2`,
+		b.ServiceID, b.EnvironmentID).Scan(&restore); err != nil {
+		return stats, err
+	}
+	if restore == "running" || restore == "failed" && !asIs {
+		_ = saveManifest(ctx, st, recipient, prefix, m)
+		return stats, errRestoring
 	}
 	live := 0
 	for _, o := range m.Objects {
@@ -232,7 +244,7 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 	var buckets []BucketInstance
 	if only != nil {
 		buckets = []BucketInstance{*only}
-	} else if buckets, err = s.store.bucketsToMirror(ctx); err != nil {
+	} else if buckets, err = s.store.LiveBuckets(ctx); err != nil {
 		return nil, err
 	}
 	st, err := offsite.Open(ctx, *target)
@@ -247,13 +259,19 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 	for _, b := range buckets {
 		stats, err := s.mirrorBucket(ctx, st, identity, recipient, b, asIs)
 		msg := ""
-		if err != nil {
+		if errors.Is(err, errRestoring) { // which says so itself
+			if only != nil {
+				return nil, err
+			}
+			continue
+		} else if err != nil {
 			msg = err.Error()
 			s.log.Warn("buckets: off-site copy failed", "bucket", b.BucketName, "err", err)
 		}
 		_, _ = s.store.db.Exec(ctx, `UPDATE bucket_instances SET mirrored_at=CASE WHEN $3='' THEN now() ELSE mirrored_at END,
 			mirror_error=$3, mirror_objects=CASE WHEN $3='' THEN $4 ELSE mirror_objects END,
-			restore_state=CASE WHEN $3='' AND restore_state='failed' THEN '' ELSE restore_state END WHERE service_id=$1 AND environment_id=$2`,
+			restore_state=CASE WHEN $3='' AND restore_state='failed' THEN '' ELSE restore_state END,
+			restore_detail=CASE WHEN $3='' AND restore_state='failed' THEN '' ELSE restore_detail END WHERE service_id=$1 AND environment_id=$2`,
 			b.ServiceID, b.EnvironmentID, msg, stats.Objects)
 		if err != nil && only != nil {
 			return nil, err
@@ -263,10 +281,8 @@ func (s *Server) mirrorBuckets(ctx context.Context, only *BucketInstance, asIs b
 	return out, nil
 }
 
-// bucketsToMirror are the buckets with keys. One whose restore runs or broke off waits: its copy would
-// lose what is not back in the bucket yet.
-func (s *Store) bucketsToMirror(ctx context.Context) ([]BucketInstance, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+bucketCols+` FROM bucket_instances WHERE revoked_at IS NULL AND restore_state NOT IN ('running','failed')`)
+func (s *Store) LiveBuckets(ctx context.Context) ([]BucketInstance, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+bucketCols+` FROM bucket_instances WHERE revoked_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -388,11 +404,8 @@ func (s *Server) mirrorBucketNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	asIs := r.URL.Query().Get("asIs") == "true"
-	if was := s.store.bucketBackupStatus(r.Context(), sv.ID, env.ID); was != nil && (was.RestoreState == "running" || was.RestoreState == "failed" && !asIs) {
-		writeError(w, http.StatusConflict, "its restore has not finished, and what is missing from the bucket would leave the backup")
-		return
-	}
-	stats, err := s.mirrorBuckets(r.Context(), &b, asIs)
+	// A page that closes, or a proxy that has waited long enough, does not stop it.
+	stats, err := s.mirrorBuckets(context.WithoutCancel(r.Context()), &b, asIs)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
@@ -424,6 +437,14 @@ func (s *Server) restoreBucketNow(w http.ResponseWriter, r *http.Request) {
 	if recreated {
 		s.redeployReferencing(r.Context(), sv, env.ID, "bucket-recreated")
 	}
+	// The backup has the objects, not the rule for browsers.
+	if inst, err := s.store.GetInstance(r.Context(), sv.ID, env.ID); err != nil {
+		s.fail(w, err)
+		return
+	} else if err := s.applyBucketCORS(r.Context(), b, inst.Config); err != nil {
+		s.fail(w, err)
+		return
+	}
 	tag, err := s.store.db.Exec(r.Context(), `UPDATE bucket_instances SET restore_state='running', restore_detail='Restoring from the off-site copy'
 		WHERE service_id=$1 AND environment_id=$2 AND restore_state<>'running'`, sv.ID, env.ID)
 	if err != nil {
@@ -446,8 +467,10 @@ func (s *Server) restoreBucketNow(w http.ResponseWriter, r *http.Request) {
 				detail = fmt.Sprintf("The restore stopped after %s: %v", plural(n, "object"), err)
 			}
 		}
-		_, _ = s.store.db.Exec(context.Background(), `UPDATE bucket_instances SET restore_state=$3, restore_detail=$4 WHERE service_id=$1 AND environment_id=$2`,
-			sv.ID, env.ID, state, detail)
+		// The bucket is not empty any more, and says so now rather than with the next hourly copy.
+		_, _ = s.store.db.Exec(context.Background(), `UPDATE bucket_instances SET restore_state=$3, restore_detail=$4,
+			mirror_error=CASE WHEN $3='succeeded' AND starts_with(mirror_error, $5) THEN '' ELSE mirror_error END WHERE service_id=$1 AND environment_id=$2`,
+			sv.ID, env.ID, state, detail, emptiedBucket)
 	}()
 	w.WriteHeader(http.StatusAccepted)
 }
@@ -470,17 +493,21 @@ var (
 		says string
 	}{
 		{regexp.MustCompile(`(?i)i/o timeout|deadline exceeded|no route to host|network is unreachable`), "does not answer"},
-		{regexp.MustCompile(`(?i)connection refused|connection reset|connection lost|broken pipe|no such host`), "cannot be reached"},
-		{regexp.MustCompile(`(?i)access ?denied|permission denied|unable to authenticate|access key id you provided|signature we calculated`), "refuses access"},
+		{regexp.MustCompile(`(?i)connection refused|connection reset|connection lost|broken pipe|no such host|\bEOF$`), "cannot be reached"},
+		{regexp.MustCompile(`(?i)access ?denied|permission denied|forbidden|unable to authenticate|access key id you provided|signature we calculated`), "refuses access"},
 		{regexp.MustCompile(`(?i)no space left|quota`), "is full"},
+		{regexp.MustCompile(`(?i)NoSuchBucket|bucket not found|bucket does not exist`), "no longer has the bucket"},
 	}
-	// What package offsite writes before the answer; the buckets' own storage has nothing before it.
-	otherStorage = regexp.MustCompile(`(^|: )(connect|ssh|sftp|s3) `)
+	// What stands before the answer of the other storage; that of the buckets' own has nothing before it.
+	otherStorage = regexp.MustCompile(`^read |(^|: )(connect|ssh|sftp|s3|decrypt) `)
 )
 
-// storageReason is why a backup or a restore failed, in a few words: the answer itself when nobody
-// has put it into words yet.
+// storageReason is why a backup or a restore failed, in a few words. An answer that nobody has put into
+// words yet is cut to its end, where the cause is.
 func storageReason(answer string) string {
+	if strings.HasPrefix(answer, emptiedBucket) {
+		return answer
+	}
 	which := "the storage here"
 	if otherStorage.MatchString(answer) {
 		which = "the other storage"
@@ -490,7 +517,8 @@ func storageReason(answer string) string {
 			return which + " " + a.says
 		}
 	}
-	return firstSentence(answer)
+	cause := firstSentence(answer)
+	return cause[strings.LastIndex(": "+cause, ": "):]
 }
 
 // bucketBackupStatus adds the off-site copy and restore state to GET /services/{id}/bucket.
@@ -547,7 +575,7 @@ func (s *Server) reprovisionBucket(ctx context.Context, b BucketInstance) (Bucke
 	if err := s.garage.allow(ctx, id, key.AccessKeyID); err != nil {
 		return b, false, err
 	}
-	if _, err := s.store.db.Exec(ctx, `UPDATE bucket_instances SET garage_bucket_id=$3 WHERE service_id=$1 AND environment_id=$2`,
+	if _, err := s.store.db.Exec(ctx, `UPDATE bucket_instances SET garage_bucket_id=$3, mirror_error='' WHERE service_id=$1 AND environment_id=$2`,
 		b.ServiceID, b.EnvironmentID, id); err != nil {
 		return b, false, err
 	}

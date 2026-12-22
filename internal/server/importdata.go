@@ -187,11 +187,16 @@ func countsSummary(engine string, counts []protocol.ImportCount) string {
 	return fmt.Sprintf("✔ Verified %s: the same as on Railway", head)
 }
 
+// plural is a count with its word: "1 object", "14,298 objects".
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
 	}
-	return strconv.Itoa(n) + " " + word + "s"
+	count := strconv.Itoa(n)
+	for i := len(count) - 3; i > 0; i -= 3 {
+		count = count[:i] + "," + count[i:]
+	}
+	return count + " " + word + "s"
 }
 
 // sourceURL is the connection URL of the Railway database through its proxy. The importer

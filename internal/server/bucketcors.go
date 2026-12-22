@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/cors"
@@ -62,8 +61,6 @@ func (s *Server) browsersMayUse(ctx context.Context, b BucketInstance, cfg model
 	if err != nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
 	if rule, err := mc.GetBucketCors(ctx, b.BucketName); err != nil || rule != nil {
 		return nil
 	}

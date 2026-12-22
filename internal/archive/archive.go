@@ -312,7 +312,10 @@ func (r *reader) settle(f *Folder) error {
 	var ignore plan.Ignore
 	var lists []string
 	for _, name := range stay {
-		if base := path.Base(name); (base == ".gitignore" || base == ".serveraignore") && r.data[name] != nil {
+		if base := path.Base(name); (base == ".gitignore" || base == ".serveraignore") && r.seen[name].kind == tar.TypeReg {
+			if r.data[name] == nil && r.seen[name].size > 0 { // too large to be read: what it names would travel
+				return refuse("its .gitignore files have more than %d lines", maxRules)
+			}
 			lists = append(lists, name)
 		}
 	}

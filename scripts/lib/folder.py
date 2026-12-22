@@ -76,7 +76,7 @@ HOSTILE = {
     "overlapping-zip": (overlapping(), ""),
     "too-deep": (tar(("d/" * 40 + "x", "x"), ("y", "y")), "folders deep"),
     "bottomless": (tar(("d/" * 100_000 + "x", "x")), "longer than 1024 characters"),
-    "endless-name": (tar(*((f"{i}" + "n" * (1 << 20), "x") for i in range(20))), "longer than 1024 characters"),
+    "endless-name": (tar(*((f"{i}" + "n" * 1_000_000, "x") for i in range(20))), "longer than 1024 characters"),
     "endless-ignore": (tar((".gitignore", "*a*b*c*d\n" * 100_000), ("index.html", "x")), "more than 5000 lines"),
     "twice": (tar(("a", "1"), ("./a", "2")), "two files called a"),
     "not-an-archive": (b"hello there", "a .zip or a .tar.gz"),

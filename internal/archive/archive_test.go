@@ -278,6 +278,7 @@ func TestHostileArchivesAreRefused(t *testing.T) {
 		"deep, left behind":  {tarOf(t, item{name: "node_modules/" + strings.Repeat("d/", 200) + "x"}), "folders deep"},
 		"endless name":       {tarOf(t, item{name: strings.Repeat("n", 1_000_000)}), "is longer than"},
 		"endless .gitignore": {tarOf(t, item{name: ".gitignore", body: strings.Repeat("a?\n", 6000)}, item{name: "y"}), ".gitignore files have more than"},
+		"large .gitignore":   {tarOf(t, item{name: ".gitignore", body: strings.Repeat("a?\n", 300_000)}, item{name: "y"}), ".gitignore files have more than"},
 		"bomb":               {tarOf(t, item{name: "a", body: big}), "more than it can be"},
 		"zip bomb":           {zipOf(t, item{name: "a", body: big}), "more than it can be"},
 		"password":           {flag(overlap), "it has a password"},

@@ -2,6 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { COMPOSE_HANDOFF } from '@/features/compose/composeText'
+import { answers } from '@/features/compose/values'
 import { api, errorMessage, isApiError } from '@/lib/api'
 import { useFlash } from '@/lib/motion'
 import { functionRuntimesQuery, githubQuery, keys, stacksQuery, useIsAdmin, useProject, useTemplates } from '@/lib/queries'
@@ -160,7 +161,7 @@ export function useWorld({
       const { content, plan } = await qc.fetchQuery(composeQuery(place?.projectId, given))
       if (needsALook(plan)) return openCompose({ content })
       const app = plan.services.find((s) => !s.managed && !s.database) ?? plan.services[0]
-      return create.compose(app?.name ?? 'compose', content)
+      return create.compose(app?.name ?? 'compose', content, answers(plan.variables, {}))
     },
     railway: () => navigate({ to: '/import/railway' }).then(done),
     copyPrompt: async (wish) => {

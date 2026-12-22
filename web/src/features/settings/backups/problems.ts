@@ -38,9 +38,11 @@ export const answerOf = (message: string): string => message.replace(/^(the targ
 /** An error without the names of the files a storage was asked for: they say nothing to a person. */
 export const withoutFiles = (error: string): string => error.replace(/^(upload \S+|binlog\.\d+): /i, '').replace(/\b(s3|sftp) (put|get|open) \S+: /gi, '')
 
-/** Why a copy did not arrive, where the storage has not been named: "The storage does not answer. …" */
+/** What is wrong, where the storage has not been named: "The storage does not answer". */
+export const storageFault = (answer: string): string => storageProblem(answer)?.summary.replace(/^It /, 'The storage ').replace(/^Its /, 'The storage’s ') ?? withoutFiles(answer)
+
+/** The same with what to do about it. */
 export function storageReason(answer: string): string {
   const known = storageProblem(answer)
-  if (!known) return withoutFiles(answer)
-  return `${known.summary.replace(/^It /, 'The storage ').replace(/^Its /, 'The storage’s ')}. ${known.fix ?? ''}`.trim()
+  return known ? `${storageFault(answer)}. ${known.fix ?? ''}`.trim() : storageFault(answer)
 }

@@ -71,7 +71,7 @@ describe('what Updates says', () => {
     expect(is(newer(), u({ stale: true, status: status('running', 'Pulling'), plan: plan('servera') }))).toMatchObject({ is: 'failed' })
     expect(is(newer(), u({ plan: plan('servera', { startedAt: at(-10) }) }))).toMatchObject({ is: 'upgrading' })
     expect(is(newer(), u({ plan: plan('servera', { startedAt: at(-40) }) }))).toMatchObject({ is: 'failed' })
-    expect(is(newer(), u({ plan: plan('failed', { detail: "the release's image list answered 404 Not Found" }) }))).toMatchObject({ is: 'failed', why: "The release's image list answered 404 Not Found." })
+    expect(is(newer(), u({ plan: plan('failed', { detail: "the release's image list answered 404 Not Found" }) }))).toMatchObject({ is: 'failed', why: 'The release’s image list answered 404 Not Found.' })
   })
 })
 

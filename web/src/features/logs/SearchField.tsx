@@ -82,7 +82,7 @@ export function SearchField({
     setActive(-1)
     setOpen(true)
     clearTimeout(timer.current)
-    if (readable(next)) timer.current = setTimeout(() => search(next), PAUSE)
+    if (readable(next, vocabulary)) timer.current = setTimeout(() => search(next), PAUSE)
   }
   const take = (s: Suggestion) => {
     const next = taken(text, s)

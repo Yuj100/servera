@@ -35,7 +35,8 @@ func walWanted(files []string, start, last string, missing []string) []string {
 	return out
 }
 
-// takeWALScript unpacks a tar of WAL files into the directory $1, all of them or none.
+// takeWALScript unpacks a tar of WAL files into the directory $1, never half of a file. Where the
+// stream breaks off between two files GNU tar sees no fault: the ones before it are then there.
 const takeWALScript = `t="$1/.arriving"; rm -rf "$t"; mkdir -p "$t" || exit 1
 tar xf - -C "$t" && find "$t" -type f -exec sh -c 'to=$1; shift; mv -f "$@" "$to"/' sh "$1" {} +
 s=$?; rm -rf "$t"; exit $s`

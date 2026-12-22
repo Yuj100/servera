@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +25,8 @@ func (b Backup) ended() time.Time {
 }
 
 // baseBackups are the base backups a database can be recovered from now, oldest first. Left out are
-// those whose WAL is gone (taken before or while archiving was off, which deletes the archive),
+// those whose WAL is gone (taken before the deployment that turned archiving on again: while it is off
+// the archive is deleted; when a deployment ended is no measure, one with a volume is noted early),
 // those on a server the database left, and, with nothing kept elsewhere, those of a former cluster
 // (ADR 0027), whose WAL is only there.
 func (s *Store) baseBackups(ctx context.Context, serviceID, envID uuid.UUID, elsewhere bool) ([]Backup, error) {
@@ -35,9 +37,9 @@ func (s *Store) baseBackups(ctx context.Context, serviceID, envID uuid.UUID, els
 		node = si.NodeID
 	}
 	rows, err := s.db.Query(ctx, `SELECT `+backupCols+` FROM backups WHERE service_id=$1 AND environment_id=$2 AND kind='base' AND status='succeeded'
-		AND created_at > coalesce((SELECT max(CASE WHEN d.status = 'active' THEN 'infinity' ELSE coalesce(d.finished_at, d.updated_at) END) FROM deployments d
-			WHERE d.service_id=$1 AND d.environment_id=$2 AND d.live_at IS NOT NULL
-				AND strpos(coalesce(d.config->'deploy'->>'startCommand', ''), 'archive_mode=') = 0), '-infinity')
+		AND created_at > (SELECT CASE WHEN max(d.live_at) IS NULL THEN '-infinity' ELSE coalesce((SELECT min(n.live_at) FROM deployments n
+				WHERE n.service_id=$1 AND n.environment_id=$2 AND n.live_at > max(d.live_at)), 'infinity') END FROM deployments d
+			WHERE d.service_id=$1 AND d.environment_id=$2 AND strpos(coalesce(d.config->'deploy'->>'startCommand', ''), 'archive_mode=') = 0)
 		AND (node_id IS NULL OR $3::uuid IS NULL OR node_id = $3 OR ($4 AND offsite_status = 'uploaded'))
 		AND ($4 OR wal_prefix = '' OR wal_prefix = $5)
 		ORDER BY coalesce(finished_at, created_at)`, serviceID, envID, node, elsewhere, s.WALPrefix(ctx, serviceID, envID))
@@ -59,10 +61,20 @@ func windowStart(bases []Backup, days int, now time.Time) *time.Time {
 	return earliest
 }
 
-// pitrEarliest is the earliest moment point-in-time recovery reaches; nil when there is none.
-func (s *Server) pitrEarliest(ctx context.Context, serviceID, envID uuid.UUID, days int) *time.Time {
+// basesUpToNow are the base backups from which any moment up to now can be reached, oldest first: not
+// those followed by a gap in the archive.
+func (s *Server) basesUpToNow(ctx context.Context, serviceID, envID uuid.UUID) ([]Backup, error) {
 	target, _ := s.backupTarget(ctx)
 	bases, err := s.store.baseBackups(ctx, serviceID, envID, target != nil)
+	if since, ok := s.wholeSince.Load(serviceID.String() + "/" + envID.String()); ok {
+		bases = slices.DeleteFunc(bases, func(b Backup) bool { return b.CreatedAt.Before(since.(time.Time)) })
+	}
+	return bases, err
+}
+
+// pitrEarliest is the earliest moment point-in-time recovery reaches; nil when there is none.
+func (s *Server) pitrEarliest(ctx context.Context, serviceID, envID uuid.UUID, days int) *time.Time {
+	bases, err := s.basesUpToNow(ctx, serviceID, envID)
 	if err != nil {
 		s.log.Error("point-in-time recovery: read base backups", "service", serviceID, "err", err)
 		return nil
@@ -75,8 +87,7 @@ var errNoBase = errors.New("no backup to start from was made before that moment:
 // baseFor is the base backup a recovery to target starts from: the newest that ended before it, of
 // the cluster the database ran on then (a rebuilt or rolled-back database has had several).
 func (s *Server) baseFor(ctx context.Context, serviceID, envID uuid.UUID, target time.Time) (Backup, error) {
-	elsewhere, _ := s.backupTarget(ctx)
-	bases, err := s.store.baseBackups(ctx, serviceID, envID, elsewhere != nil)
+	bases, err := s.basesUpToNow(ctx, serviceID, envID)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -100,12 +111,11 @@ const (
 var startingRecovery sync.Mutex
 
 // startRecovery takes the base backup of a Postgres that archives its WAL but has none to recover
-// from: a new one, one whose point-in-time recovery was just turned on, one that moved. Otherwise
-// it could go back to no moment before its first night. With scheduled backups off, which bring the
-// daily base backup, that comes from here too: the archive is pruned up to it.
+// from: a new one, one whose point-in-time recovery was just turned on, one that moved, one whose
+// archive lost a part. Otherwise it could go back to no moment before its first night. With scheduled
+// backups off, which bring the daily base backup, that comes from here too: the archive is pruned up to it.
 func (s *Server) startRecovery(ctx context.Context, d Deployment, scheduled bool) {
-	target, _ := s.backupTarget(ctx)
-	bases, err := s.store.baseBackups(ctx, d.ServiceID, d.EnvironmentID, target != nil)
+	bases, err := s.basesUpToNow(ctx, d.ServiceID, d.EnvironmentID)
 	if err != nil || len(bases) > 0 && (scheduled || time.Since(bases[len(bases)-1].ended()) < dailyBase) {
 		return
 	}

@@ -261,7 +261,8 @@ const KINDS = 'service create database bucket function template postgres redis m
 const newProject = page('page:new', 'New Project', `${KINDS} add deploy start`, 'add', '/new')
 /** The ways to begin that have a page of their own. */
 const beginnings = (w: World): Line[] => [
-  newProject,
+  // Without a project to add it to, a new service begins one.
+  { ...newProject, is: w.projectId ? undefined : 'new service' },
   { ...page('page:compose', 'Compose File', 'docker import yaml yml stack', 'add', address('/import/compose', { project: w.projectId })), where: w.projects.find((p) => p.id === w.projectId)?.name ?? newProject.name },
   { ...page('page:railway', 'Move from Railway', 'import migrate migration', 'add', '/#import'), where: newProject.name },
 ]

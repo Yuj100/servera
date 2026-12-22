@@ -36,6 +36,10 @@ const cases: Array<[string, string, string, number | undefined, string]> = [
   ['a port that is none', web('    ports: ["abc:80"]\n'), 'invalid hostPort: abc', 4, '“abc” is not a port.'],
   ['a number that is none', web('    ports:\n      - target: x9\n'), 'error while interpolating services.web.ports.[].target: failed to cast to expected type: strconv.Atoi: parsing "x9": invalid syntax', 5, '“target” cannot be “x9”.'],
   ['a dollar that is no variable', web('    command: echo ${A\n'), 'invalid interpolation format for services.web.command.\nYou may need to escape any $ with another $.\necho ${A (it needs )', 4, 'A “$” that starts no variable is written “$$”.'],
+  ['two settings that exclude each other', web('    container_name: a\n    scale: 2\n'), "services.web: can't set container_name and scale as container name must be unique: invalid compose project", 4, '“container_name” and “scale” exclude each other.'],
+  ['two that say different things', web("    cpus: 1\n"), "services.web: can't set distinct values on 'cpus' and 'deploy.resources.limits.cpus': invalid compose project", 4, '“cpus” and “deploy.resources.limits.cpus” say different things.'],
+  ['anything else about a setting', web('    environment:\n      - 5\n'), 'services.web.environment.[0]: invalid type int, expected a key=value string', 4, '“environment”: invalid type int, expected a key=value string.'],
+  ['anything else about a service', web('    networks: [a]\n'), 'service web declares mutually exclusive `network_mode` and `networks`: invalid compose project', 2, '“web” declares mutually exclusive “network_mode” and “networks”.'],
   ['another file', 'services:\n  web:\n    extends:\n      file: common.yml\n      service: x\n', 'open /common.yml: no such file or directory', 4, 'common.yml is not part of this import: put what it holds in this file.'],
 ]
 
@@ -62,7 +66,7 @@ describe('readProblem', () => {
     const file = 'services:\n  api:\n    ports: ["1:1"]\n  # web\n  web:\n    image: nginx\n\n    ports: no\n'
     expect(readProblem(invalid('validating compose.yaml: services.web.ports must be a array'), file).line).toBe(8)
     // One that the service does not have is marked at the service.
-    expect(readProblem(invalid('services.api.environment.[0]: unexpected type map[string]interface {}'), file).line).toBe(undefined)
+    expect(readProblem(invalid('services.api.environment.[0]: unexpected type map[string]interface {}'), file).line).toBe(2)
     expect(readProblem(invalid('services.api.environment must be a mapping'), file).line).toBe(2)
   })
 })

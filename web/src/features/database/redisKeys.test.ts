@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { RedisKey, RedisKeyDetail, RedisValue } from '@/lib/types'
-import { addressHex, inOrder, keyAddress, keyFacts, keyPattern, keyTable, replyTable, textHex, timeLeft } from './redisKeys'
+import { addressHex, goesAt, inOrder, keyAddress, keyFacts, keyPattern, keyTable, replyTable, textHex, timeLeft } from './redisKeys'
 
 const text = (t: string): RedisValue => ({ kind: 'text', text: t, bytes: t.length })
 const key = (t: string): RedisKey => ({ hex: textHex(t), key: text(t), preview: text(''), size: 1, ttl: -1, type: 'string' })
@@ -29,8 +29,16 @@ test('orders names the way they are counted, and ids by their letters', () => {
 test('says how long is left in the largest unit', () => {
   expect(timeLeft(-1)).toBeUndefined()
   expect(timeLeft(8_100_000)).toBe('2 hr')
-  expect(timeLeft(59_900)).toBe('59 s')
+  expect(timeLeft(2_400_000)).toBe('40 min')
   expect(timeLeft(300)).toBe('0 s')
+  // A moment after it was set to a day, two hours, one minute.
+  expect([86_399_800, 7_199_700, 59_900].map(timeLeft)).toEqual(['1 day', '2 hr', '1 min'])
+})
+
+test('says when a key goes, if ever', () => {
+  expect(goesAt(-1, 0)).toBeUndefined()
+  expect(goesAt(Number.MAX_SAFE_INTEGER, 0)).toBeUndefined()
+  expect(goesAt(60_000, 0)).toBe('1970-01-01T00:01:00.000Z')
 })
 
 test('says what a key is in one line, and what of it is shown', () => {

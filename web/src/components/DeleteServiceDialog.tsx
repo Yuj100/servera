@@ -62,8 +62,8 @@ export function DeleteServiceDialog({
     <ConfirmDialog
       {...question}
       warning
-      title={`Delete ${service.name} without a backup?`}
-      description={`Backing it up failed, so nothing was deleted. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
+      title={`Delete ${service.name} Without a Backup?`}
+      description={`Backing it up failed, so nothing was deleted yet. ${back.confirmText ? 'Deleted now, every change since its last backup is lost.' : back.says}`}
       confirmLabel="Delete Without Backup"
       onConfirm={() => del.mutate({ s: service, skipFinalBackup: true })}
     >

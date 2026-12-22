@@ -15,7 +15,8 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   { className, ...rest },
   ref,
 ) {
-  return <input ref={ref} className={cn(field, 'h-10', className)} {...rest} />
+  // Browsers set the text of an input a pixel low: this puts it on the line of a label beside it.
+  return <input ref={ref} className={cn(field, 'h-10 pb-px', className)} {...rest} />
 })
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(

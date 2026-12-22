@@ -5,7 +5,7 @@ export function useRowsLastTime(id: string, now: number | undefined, first = 4):
   const key = `servera.rows.${id}`
   const [before] = useState(() => {
     try {
-      return Number(sessionStorage.getItem(key)) || first
+      return Number(sessionStorage.getItem(key) ?? first)
     } catch {
       return first
     }

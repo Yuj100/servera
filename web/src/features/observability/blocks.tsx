@@ -12,6 +12,7 @@ import type { DashboardBlock, ObsMetric } from '@/lib/types'
 import { LineRow } from '../logs/Lines'
 import { type Column, type Line, lineOf, markOf } from '../logs/line'
 import { COLUMNS, requestLine } from '../logs/request'
+import { perStep, stepMs } from './chart'
 import { isMetric, titleOf } from './dashboard'
 import { METRICS } from './metrics'
 import { TimeChart } from './TimeChart'
@@ -31,7 +32,7 @@ export function Block({ block, view, editing, menu }: { block: DashboardBlock; v
         <div className="min-w-0 flex-1">
           <h2 className="flex min-w-0 items-center text-body font-medium">
             <Name block={block} view={view} still={editing} />
-            {metric && <Aside>{METRICS[metric].aside}</Aside>}
+            {metric && (METRICS[metric].summed ? <Per metric={metric} services={block.services} view={view} /> : <Aside>{METRICS[metric].aside}</Aside>)}
             {block.kind === 'usage' && <Online view={view} />}
           </h2>
           {block.description && <p className="mt-0.5 text-caption text-fg-muted">{block.description}</p>}
@@ -68,6 +69,12 @@ function Name({ block, view, still }: { block: DashboardBlock; view: View; still
 /** What a name leaves open, quieter beside it. */
 const Aside = ({ children }: { children: ReactNode }) => children && <span className="ml-2 shrink-0 font-normal text-fg-muted">{children}</span>
 
+/** Over how long each value of a count is counted: a longer range has longer steps. */
+function Per({ metric, services, view }: { metric: ObsMetric; services?: string[]; view: View }) {
+  const { data } = useSeries(view, metric, services)
+  return <Aside>{data && perStep(stepMs(data.step))}</Aside>
+}
+
 /** What a block shows could not be read. */
 function Silent({ onRetry }: { onRetry: () => void }) {
   return (
@@ -80,11 +87,13 @@ function Silent({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+const useSeries = (view: View, metric: ObsMetric, services?: string[]) =>
+  useQuery({ ...seriesQuery(view, metric, services?.length ? services : undefined), refetchInterval: every(view.hours), placeholderData: keepPreviousData })
+
 function MetricBody({ metric, services, title, view }: { metric: ObsMetric; services?: string[]; title: string; view: View }) {
   const m = METRICS[metric]
   const { hours, slotOf, serviceOf, chosen } = view
-  const only = services?.length ? services : undefined
-  const q = useQuery({ ...seriesQuery(view, metric, only), refetchInterval: every(hours), placeholderData: keepPreviousData })
+  const q = useSeries(view, metric, services)
   // Until a new range has come the picture of the old one stays, over the time it covers.
   const [covers, setCovers] = useState(hours)
   if (!q.isPlaceholderData && covers !== hours) setCovers(hours)

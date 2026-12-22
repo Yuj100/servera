@@ -14,13 +14,13 @@ import { pluralize } from '@/lib/format'
 import { useGitHubReturn } from '@/lib/githubReturn'
 import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
+import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
 import { useWorkspace } from '@/lib/workspace'
 import { NameLine } from './NameLine'
 import { AddSource } from './sources/AddSource'
 import { newAccount, rememberAccounts } from './sources/github'
 import { ChangeRegistry } from './sources/RegistryForm'
-import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import { WorkspacesDialog } from './sources/WorkspacesDialog'
 
 const FIRST = 12
@@ -237,7 +237,13 @@ function SourceRow({
           Approve
         </Button>
       )
-    } else if (i.missingPermissions?.length) action = <OnGitHub href={app?.permissionsUrl}>Allow on GitHub</OnGitHub>
+    } else if (i.missingPermissions?.length) {
+      action = (
+        <Button size="sm" onClick={() => inNewTab(app?.permissionsUrl)}>
+          Allow on GitHub
+        </Button>
+      )
+    }
     menu = (
       <>
         <MenuLink icon={<ListChecks />} href={i.htmlUrl}>
@@ -320,20 +326,11 @@ function SourceRow({
   )
 }
 
-/** A step that is taken on GitHub, in a tab of its own. */
-function OnGitHub({ href, children }: { href: string | undefined; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="inline-flex rounded-full">
-      <Button size="sm" tabIndex={-1}>
-        {children}
-      </Button>
-    </a>
-  )
-}
+const inNewTab = (href?: string) => window.open(href, '_blank', 'noopener,noreferrer')
 
 function MenuLink({ icon, href, children }: { icon: ReactNode; href: string; children: ReactNode }) {
   return (
-    <MenuItem icon={icon} onSelect={() => window.open(href, '_blank', 'noopener,noreferrer')}>
+    <MenuItem icon={icon} onSelect={() => inNewTab(href)}>
       {children}
     </MenuItem>
   )

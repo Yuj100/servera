@@ -274,7 +274,7 @@ func (s *Server) commitDomainMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if st.Move.Panel != st.Panel && !in.SignInReady && s.signInProviders(r.Context()) > 0 {
-		writeError(w, http.StatusConflict, "sign-in providers use the dashboard's address: add the new one at each, then confirm it")
+		writeError(w, http.StatusConflict, "the sign-in providers use the dashboard's address: add the new one at each, then confirm it")
 		return
 	}
 	if !s.confirmIdentity(w, r, principal(r.Context()).UserID, in.Password, in.Code) {

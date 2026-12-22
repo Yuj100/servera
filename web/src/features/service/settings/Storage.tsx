@@ -70,7 +70,6 @@ function VolumeForm({ onDone }: { onDone: () => void }) {
     mutationFn: () => api.createVolume(service.id, env, path.trim()),
     meta: { silent: true },
     onSuccess: async () => {
-      void qc.invalidateQueries({ queryKey: keys.volumes(service.id, env) })
       tellPill(ctx, config)
       await qc.invalidateQueries({ queryKey: keys.canvas(ctx.projectId, env) })
     },

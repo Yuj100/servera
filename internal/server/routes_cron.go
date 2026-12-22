@@ -129,9 +129,10 @@ func (s *Store) StartCronRun(ctx context.Context, run CronRun) (CronRun, error) 
 			run.Status, run.Detail, run.StartedAt, run.FinishedAt); err != nil {
 			return err
 		}
-		// The newest are kept; a long-lived job every minute would otherwise grow without end.
+		// The newest are kept; a long-lived job every minute would otherwise grow without end. The one
+		// that runs is never among those that go: it still has to say how it ended.
 		_, err := tx.Exec(ctx, `DELETE FROM cron_runs WHERE service_id = $1 AND environment_id = $2 AND id NOT IN (
-			SELECT id FROM cron_runs WHERE service_id = $1 AND environment_id = $2 ORDER BY started_at DESC LIMIT $3)`,
+			SELECT id FROM cron_runs WHERE service_id = $1 AND environment_id = $2 ORDER BY status = 'running' DESC, started_at DESC LIMIT $3)`,
 			run.ServiceID, run.EnvironmentID, cronRunsKept)
 		return err
 	})
@@ -148,10 +149,11 @@ func (s *Store) FinishCronRun(ctx context.Context, run CronRun) error {
 	return err
 }
 
-// CronRuns are a service's last runs in an environment, newest first.
+// CronRuns are a service's last runs in an environment: the one that runs now, however long ago it
+// started, then the newest.
 func (s *Store) CronRuns(ctx context.Context, serviceID, envID uuid.UUID, limit int) ([]CronRun, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+cronRunCols+` FROM cron_runs r LEFT JOIN users u ON u.id = r.triggered_by
-		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.started_at DESC LIMIT $3`, serviceID, envID, limit)
+		WHERE r.service_id = $1 AND r.environment_id = $2 ORDER BY r.status = 'running' DESC, r.started_at DESC LIMIT $3`, serviceID, envID, limit)
 	if err != nil {
 		return nil, err
 	}

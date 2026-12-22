@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LogRecord } from '@/lib/types'
-import { chunked, factsOf, FAILS, firstLines, GOES_ON, type Line, lineOf, markOf, messageAt, messageOf, pieces, SAME_PLACE, SAME_TIME, withoutStamp } from './line'
+import { chunked, factsOf, FAILS, firstLines, GOES_ON, type Line, lineOf, markOf, messageAt, messageOf, pieces, SAME_PLACE, SAME_SERVICE, SAME_TIME, withoutStamp } from './line'
 
 const record = (o: Partial<LogRecord>): LogRecord => ({
   id: 1,
@@ -82,24 +82,35 @@ describe('what a line says, by name', () => {
 const line = (n: number, text = `line ${n}`, o: Partial<Line> = {}): Line => ({ key: String(n), ts: new Date(Date.UTC(2026, 2, 4, 12, 0, 0, n * 1000)).toISOString(), text, place: '', ...o })
 
 describe('how a line stands to the one before', () => {
-  const at = (place: string) => ({ place })
+  const at = (place: string, service = place) => ({ place, cells: { service } })
   const head = line(1.1, 'Error: connect ECONNREFUSED', { error: true, ...at('worker') })
   const frame = line(1.2, '    at Worker.process (worker.js:88)', at('worker'))
+  const flags = (...of: Parameters<typeof markOf>) => markOf(...of) & (GOES_ON | FAILS | SAME_TIME | SAME_SERVICE | SAME_PLACE)
 
   it('shares the red of what it goes on from, only at the same place and moment', () => {
-    expect(markOf(head, undefined, 0)).toBe(FAILS)
-    expect(markOf(frame, head, FAILS)).toBe(GOES_ON | FAILS | SAME_TIME | SAME_PLACE)
-    expect(markOf({ ...frame, ...at('api') }, head, FAILS)).toBe(SAME_TIME)
-    expect(markOf(line(4, frame.text, at('worker')), head, FAILS)).toBe(SAME_PLACE)
-    expect(markOf(line(1.2, 'retrying in 2 s', at('worker')), head, FAILS)).toBe(SAME_TIME | SAME_PLACE)
+    expect(flags(head, undefined, 0)).toBe(FAILS)
+    expect(flags(frame, head, FAILS)).toBe(GOES_ON | FAILS | SAME_TIME | SAME_SERVICE | SAME_PLACE)
+    expect(flags({ ...frame, ...at('api') }, head, FAILS)).toBe(SAME_TIME)
+    expect(flags(line(4, frame.text, at('worker')), head, FAILS)).toBe(SAME_SERVICE | SAME_PLACE)
+    expect(flags(line(1.2, 'retrying in 2 s', at('worker')), head, FAILS)).toBe(SAME_TIME | SAME_SERVICE | SAME_PLACE)
+  })
+
+  it('knows another replica of the same service', () => {
+    expect(flags(line(1.2, 'ready', at('api-2', 'api')), line(1.1, 'ready', at('api-1', 'api')), 0)).toBe(SAME_TIME | SAME_SERVICE)
   })
 
   it('stands alone when nobody knows where it comes from', () => {
-    expect(markOf(line(1.2, frame.text, { place: undefined }), { ...head, place: undefined }, FAILS)).toBe(SAME_TIME)
+    expect(flags(line(1.2, frame.text, { place: undefined }), { ...head, place: undefined }, FAILS)).toBe(SAME_TIME)
   })
 
   it('has a time of its own in a new second, even a moment later', () => {
-    expect(markOf(line(2, 'later', at('worker')), line(1.99, 'before', at('worker')), 0)).toBe(SAME_PLACE)
+    expect(flags(line(2, 'later', at('worker')), line(1.99, 'before', at('worker')), 0)).toBe(SAME_SERVICE | SAME_PLACE)
+  })
+
+  it('says a second again when it goes on for long, but not inside a message', () => {
+    const times = (texts: string[]) => chunked(texts.map((t, i) => line(1 + i / 100, t)), []).flatMap((c) => c.marks.flatMap((m, i) => (m & SAME_TIME ? [] : [i])))
+    expect(times(Array<string>(20).fill('ready'))).toEqual([0, 8, 16])
+    expect(times(['Error: no', ...Array<string>(10).fill('    at a (b.js:1)'), 'ready', 'ready'])).toEqual([0, 11])
   })
 })
 

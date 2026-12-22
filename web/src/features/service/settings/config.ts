@@ -84,6 +84,18 @@ export function putBack(config: ServiceConfig, deployed: ServiceConfig | undefin
   )
 }
 
+/** Built from a repository instead: what kept its image up to date goes with the image. */
+export const fromRepo = (c: ServiceConfig, repo: string, branch: string): ServiceConfig => ({
+  ...c,
+  source: { ...c.source, type: 'repo', repo, branch, image: '', autoUpdate: undefined, autoDeploy: true },
+})
+
+/** Left without a source, and without what was set for the one it had. */
+export const disconnected = (c: ServiceConfig): ServiceConfig => ({
+  ...c,
+  source: { ...c.source, type: '', repo: '', branch: '', image: '', autoUpdate: undefined, autoDeploy: false, waitForCI: undefined, rootDir: undefined, watchPaths: undefined },
+})
+
 // The update window is the server's own (ADR 0053): it applies when it is saved. Saying that the page
 // check is on changes nothing.
 const deploys = ({ source, build, deploy, networking }: ServiceConfig) =>

@@ -3,7 +3,7 @@ import { Page } from '@/components/Page'
 import { useDiscardSome, usePatchVariables, useServiceChanges, useSetPublicVariables, useVariables } from '@/lib/queries'
 import type { VariablesPatch } from '@/lib/types'
 import { useFailure } from '@/lib/useFailure'
-import type { VariableList } from '../variables/model'
+import { sharedIn, type VariableList } from '../variables/model'
 import { Variables } from '../variables/Variables'
 import type { ServiceContext } from './ServicePage'
 
@@ -30,7 +30,7 @@ export function VariablesTab({ ctx }: { ctx: ServiceContext }) {
     const { variables, resolved, sealed, provided, warnings, public: isPublic } = q.data
     const here = new Set(variables.map((v) => v.key))
     const waiting = [...kept, ...(changes.data?.variables ?? [])].filter((c) => c.change !== 'removed' || !here.has(c.key))
-    return { variables, resolved, unreadable: sealed, provided, public: isPublic, warnings, changes: Object.fromEntries(waiting.map((c) => [c.key, c])) }
+    return { variables, resolved, unreadable: sealed, provided, shared: sharedIn(q.data), public: isPublic, warnings, changes: Object.fromEntries(waiting.map((c) => [c.key, c])) }
   }, [q.data, changes.data, known, kept])
 
   const failure = useFailure(q)

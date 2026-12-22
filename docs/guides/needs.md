@@ -44,7 +44,7 @@ the installation.
 | | How often |
 |---|---|
 | Services, servers, disks, memory, RAID and disk health | as it happens, at most 30 seconds later |
-| The storage your buckets are in | every 20 seconds: one minute without an answer |
+| The storage your buckets are in | every minute: one minute without an answer |
 | Requests that fail (5xx), per service | every 30 seconds: ten or more, and a tenth of all, in the last 10 minutes |
 | Your domains: the DNS record, the certificate and a connection | every 10 minutes |
 | Backups: each schedule, the copy elsewhere, the buckets, the weekly test restore | when they run |

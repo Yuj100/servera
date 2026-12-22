@@ -11,7 +11,7 @@ import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/c
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { deletedBy, useDeleted, usePutBack } from '@/lib/deleted'
-import { absoluteTime, bytes, pluralize, relativeTime, shortDate } from '@/lib/format'
+import { absoluteTime, bytes, dayTime, pluralize, relativeTime, shortDate } from '@/lib/format'
 import { DOUBLE_CLICK } from '@/lib/motion'
 import { keys } from '@/lib/queries'
 import type { Deleted } from '@/lib/types'
@@ -132,7 +132,7 @@ function Row({
 }) {
   const { icon: Icon, word } = KINDS[item.kind]
   // What is cut is at the end, so what tells it apart goes first.
-  const where = [twin && relativeTime(item.deletedAt), named && item.kind !== 'project' && item.project].filter(Boolean).join(', ')
+  const where = [twin && dayTime(item.deletedAt), named && item.kind !== 'project' && item.project].filter(Boolean).join(', ')
   const time = left < 1 ? 'Last day' : `${pluralize(left, 'day')} left`
   const tone = left < 3 && 'text-warning'
   const when = `Deleted ${absoluteTime(item.deletedAt)}`

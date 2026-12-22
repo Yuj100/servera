@@ -267,7 +267,7 @@ by itself and stops while someone reads further up. Apps with a domain switch be
 **Variables** is a list of names and values; values are masked and a click shows one. A reference
 shows where it leads: the mark and name of the service it comes from, or the globe of the shared
 ones. **Add Variable** stands at its end, with the menu for all of them (editing as text, copying,
-showing). The ones Servera provides are one folded row.
+showing). What it receives beside them, from the project and from Servera, is one folded row.
 
 **Settings** is one page of rows (below). A field that was changed raises the pill of what
 waits for a deploy.

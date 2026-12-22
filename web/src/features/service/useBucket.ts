@@ -14,8 +14,8 @@ export function useBucket({ node, environment }: ServiceContext) {
     retry: false,
     refetchInterval: ({ state: { data, status } }) => {
       if (data?.backup?.restoreState === 'running') return 2000
-      const unanswered = data && data.objects === undefined && !data.gone
-      return status === 'error' || unanswered ? 3000 : 60_000
+      // Not there, or nobody can say: that ends at any moment.
+      return status === 'error' || (data && data.objects === undefined) ? 3000 : 60_000
     },
   })
 }

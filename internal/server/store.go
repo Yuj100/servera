@@ -1930,12 +1930,25 @@ func (s *Store) InFlightDeployments(ctx context.Context, envID uuid.UUID) (map[u
 }
 
 // LatestDeployments returns one deployment per service in an environment: the one that serves, else the
-// one on its way, else the one that ended last.
+// one on its way, else the one that ended last: the one the service's state is about (instanceStates).
 func (s *Store) LatestDeployments(ctx context.Context, envID uuid.UUID) ([]Deployment, error) {
-	// That one is not always the newest: a service can be stopped after its newest deployment failed.
+	return s.deploymentPerService(ctx, envID, true)
+}
+
+// LatestOutcomes is LatestDeployments for whoever asks what became of a commit: one that ended last
+// counts also when it never ran.
+func (s *Store) LatestOutcomes(ctx context.Context, envID uuid.UUID) ([]Deployment, error) {
+	return s.deploymentPerService(ctx, envID, false)
+}
+
+// deploymentPerService picks among those that ended the one that ended last. It is not always the newest:
+// a service can be stopped after its newest deployment failed. With ran, one that was skipped, cancelled
+// or held back counts only when there is no other.
+func (s *Store) deploymentPerService(ctx context.Context, envID uuid.UUID, ran bool) ([]Deployment, error) {
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (service_id) `+deploymentCols+` FROM deployments
 		WHERE environment_id=$1 ORDER BY service_id, (status='active') DESC, (status = ANY($2)) DESC,
-			coalesce(finished_at, created_at) DESC, created_at DESC`, envID, shownAsDeployingStatuses())
+			$3 AND (status = ANY($4) OR coalesce(page_check->>'result', '') = 'held'),
+			coalesce(finished_at, created_at) DESC, created_at DESC`, envID, shownAsDeployingStatuses(), ran, []DeploymentStatus{StatusSkipped, StatusCancelled})
 	if err != nil {
 		return nil, err
 	}

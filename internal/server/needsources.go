@@ -179,7 +179,8 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		return err
 	}
 	type place struct{ project, env uuid.UUID }
-	away, dark := map[place][]string{}, map[place][]string{}
+	away := map[place][]string{}
+	buckets := map[place][]instanceState{}
 	for _, n := range states {
 		if !sc.counts(n.EnvironmentID) || n.State.Is == isNone {
 			continue
@@ -201,13 +202,14 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 			sc.unreached[server][n.ServiceID] = true
 		}
 		var row Need
+		bucket := sc.services[n.ServiceID].Kind == "bucket"
 		switch {
+		case bucket && n.State.Is == isUnknown:
+			k := place{n.ProjectID, n.EnvironmentID}
+			buckets[k] = append(buckets[k], n)
+			continue
 		case n.State.Is == isUnknown, onAway && n.State.Is != isStopped:
 			k := place{n.ProjectID, n.EnvironmentID}
-			if sc.services[n.ServiceID].Kind == "bucket" { // the storage has no row of its own
-				dark[k] = append(dark[k], name)
-				continue
-			}
 			away[k] = append(away[k], name)
 			continue
 		case n.State.Doing != "": // a newer deployment is on its way: it decides
@@ -215,6 +217,9 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		case n.State.Is == isDown:
 			row = sc.service("down", needBroken, name+" is down", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = words.Plain(n.Reason)
+			if bucket { // its page says what became of it, and brings it back
+				row.Action = sc.service("", "", "", n.ServiceID, n.EnvironmentID, NeedAction{Label: "Open Bucket"}).Action
+			}
 		case n.State.LastHeld: // the same row as below, with what the first visit saw (ADR 0105)
 			row = sc.service("deploy-failed", needWaiting, "The last deployment of "+name+" was held back", n.ServiceID, n.EnvironmentID, NeedAction{Label: "See Why", Place: "deployment", DeploymentID: n.DeploymentID})
 			row.Detail = upperFirst(strings.TrimPrefix(n.Reason, notSwitched))
@@ -231,6 +236,14 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		}
 		snap.rows = append(snap.rows, row)
 	}
+	for k, list := range buckets {
+		row := sc.service("unreachable", needBroken, sc.services[list[0].ServiceID].Name+" cannot be reached", list[0].ServiceID, k.env, NeedAction{Label: "Open Bucket"})
+		if row.Detail = "The storage it is in does not answer."; len(list) > 1 {
+			row.ID, row.Title, row.Detail = "unreachable-buckets:"+k.env.String(), words.Plural(len(list), "bucket", "buckets")+" cannot be reached", "The storage they are in does not answer."
+			row.Action = NeedAction{Label: "Open Project", Place: "project", ProjectID: row.Action.ProjectID, EnvironmentID: row.Action.EnvironmentID}
+		}
+		snap.rows = append(snap.rows, row)
+	}
 	for k, names := range away {
 		title, detail := names[0]+" cannot be reached", "The server it runs on does not answer."
 		if len(names) > 1 {
@@ -239,15 +252,6 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		p, e := k.project, k.env
 		snap.rows = append(snap.rows, Need{ID: "unreachable:" + e.String(), Rank: needBroken, Title: title, Detail: detail,
 			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
-	}
-	for k, names := range dark {
-		title, detail := names[0]+" cannot be reached", "The storage it is in does not answer."
-		if len(names) > 1 {
-			title, detail = words.Plural(len(names), "bucket", "buckets")+" cannot be reached", "The storage they are in does not answer."
-		}
-		p, e := k.project, k.env
-		snap.rows = append(snap.rows, Need{ID: "storage:" + e.String(), Rank: needBroken, Title: title, Detail: detail, Since: time.Unix(s.storageQuiet.Load(), 0),
-			Where: sc.where(e), ProjectID: &p, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
 	}
 	return nil
 }

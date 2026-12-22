@@ -53,4 +53,9 @@ func TestStoppedAfterFailedDeploy(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("and that failed", ServiceState{Is: isDown}, next)
+	// One that never ran says nothing about the service: what is shown is still the one that failed.
+	add(StatusCancelled, "0 minutes")
+	check("and the next was cancelled", ServiceState{Is: isDown}, next)
+	add(StatusSkipped, "0 minutes")
+	check("and the next was skipped", ServiceState{Is: isDown}, next)
 }

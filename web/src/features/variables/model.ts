@@ -13,6 +13,8 @@ export interface VariableList {
   /** Names whose value nobody may read: the sealed ones, and those that lead to one (ADR 0051). */
   unreadable: string[]
   provided: string[]
+  /** The shared ones it receives too, by name; its own of the same name wins. */
+  shared?: string[]
   /** Names somebody said are meant to be public: no deployment is held back for them (ADR 0105). */
   public?: string[]
   /** What the server could not follow, in its words. None: it was not asked (shared variables). */
@@ -22,6 +24,12 @@ export interface VariableList {
 }
 
 const byName = (a: { key: string }, b: { key: string }) => a.key.localeCompare(b.key)
+
+/** The names a service receives that are neither its own nor from Servera: those its project shares. */
+export function sharedIn({ variables, resolved, sealed, provided }: { variables: Variable[]; resolved: Record<string, string>; sealed: string[]; provided: string[] }): string[] {
+  const others = new Set([...variables.map((v) => v.key), ...provided])
+  return [...new Set([...Object.keys(resolved), ...sealed])].filter((name) => !others.has(name)).sort((a, b) => a.localeCompare(b))
+}
 
 /** Whether a value follows others, or stands for itself. */
 export const leads = (value: string) => splitReferences(value).some((p) => p.ref)

@@ -100,7 +100,7 @@ function changed(summary: ChangeSet['summary']): Pick<Happening, 'title' | 'whol
     const [{ path, from, to }] = settings
     const name = lower(settingLabel(path))
     const [was, is] = [settingValue(path, from), settingValue(path, to)]
-    if (typeof to === 'boolean') return { title: `Turned ${name} ${is}`, whole: true }
+    if (is === 'on' || is === 'off') return { title: `Turned ${name} ${is}`, whole: true }
     if (is === null) return { title: `Removed the ${name}` }
     // A command or a list of paths is read in what opens under it.
     if (is.length > SHORT || Array.isArray(to)) return { title: `Changed the ${name}` }

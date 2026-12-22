@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasService, ServiceConfig } from '@/lib/types'
-import { anyWaiting, deployedConfig, isOn, isSet, isWaiting, putBack, valueAt, withValue } from './config'
+import { anyWaiting, deployedConfig, disconnected, fromRepo, isOn, isSet, isWaiting, putBack, valueAt, withValue } from './config'
 
 const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', repo: 'acme/api', autoDeploy: true },
@@ -9,6 +9,14 @@ const config = (over: Partial<ServiceConfig> = {}): ServiceConfig => ({
   networking: {},
   backup: {},
   ...over,
+})
+
+describe('another source', () => {
+  const image = config({ source: { type: 'image', image: 'nginx:1', autoDeploy: false, autoUpdate: { startHour: 2, endHour: 5 } } })
+  it('leaves nothing behind that was set for the image', () => {
+    expect(disconnected(image).source).toMatchObject({ type: '', image: '', autoUpdate: undefined })
+    expect(fromRepo(image, 'acme/api', 'main').source).toMatchObject({ type: 'repo', repo: 'acme/api', branch: 'main', image: '', autoUpdate: undefined })
+  })
 })
 
 describe('a setting by its path', () => {

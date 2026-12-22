@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Deployment, DeploymentLogLine, ServiceConfig } from '@/lib/types'
-import { asideOf, brokenNow, byWhom, canGoAnyway, imageName, meantPublic, problemOf, reachOf, reasonOf, runsWith, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, whoOf, wordOf } from './deployment'
+import { asideOf, brokenNow, byWhom, canGoAnyway, imageName, isStopped, meantPublic, problemOf, reachOf, reasonOf, runsWith, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, whoOf, wordOf } from './deployment'
 
 const config = (c: Partial<ServiceConfig> = {}): ServiceConfig => ({
   source: { type: 'repo', autoDeploy: true, repo: 'https://github.com/acme/api', branch: 'main' },
@@ -321,7 +321,10 @@ describe('its steps', () => {
 
 test('what is over says how', () => {
   const stopped = deployment({ status: 'removed', statusDetail: 'stopped by user' })
-  expect([wordOf(stopped).label, wordOf(deployment()).label, wasStopped(stopped), wasLive(stopped)]).toEqual(['Stopped', 'Live', true, true])
+  expect([wordOf(stopped, stopped).label, wordOf(deployment()).label, isStopped(stopped, stopped), wasLive(stopped)]).toEqual(['Stopped', 'Live', true, true])
+  // Started since: it is one of the past, which is put back and not started.
+  const since = { id: 'newer' }
+  expect([wordOf(stopped, since).label, isStopped(stopped, since), asideOf(stopped).startsWith('live for')]).toEqual(['Removed', false, true])
   expect(asideOf(deployment({ status: 'cancelled', statusDetail: 'superseded by a newer deployment' }))).toBe('for a newer one')
   expect(asideOf(deployment({ status: 'removed', statusDetail: 'moving to hel1-b' }))).toBe('to move to hel1-b')
   expect(asideOf(deployment({ status: 'removed', statusDetail: 'replaced by a newer deployment', updatedAt: at(50 + 7200) }))).toBe('live for 2 hr')

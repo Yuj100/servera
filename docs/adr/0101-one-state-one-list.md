@@ -32,7 +32,8 @@ sends its answer as `state` wherever a service appears; no screen works it out a
 | never deployed | none | `none` | | Not deployed |
 
 While its server does not answer, a service is `unknown` ("Cannot reach"): nobody can say whether it
-serves, so no screen does. `asleep`, `idle` and `scheduled` are ways of serving, with their own word. `doing` says what a newer
+serves, so no screen does. A bucket runs nowhere: it is `online` while the storage has it, `down` once that
+lost it, and `unknown` while the storage does not answer (asked every minute). `asleep`, `idle` and `scheduled` are ways of serving, with their own word. `doing` says what a newer
 deployment is at (`building`, …) and is shown first while there is one. A skipped or cancelled
 deployment says nothing about a service.
 

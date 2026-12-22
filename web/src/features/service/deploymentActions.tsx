@@ -11,7 +11,7 @@ import { keys, useCancelDeployment, useDeploy, useRedeploy, useSetPublicVariable
 import { isInProgress } from '@/lib/status'
 import type { Deployment } from '@/lib/types'
 import { useCanDeploy } from '@/lib/workspace'
-import { imageOf, wasLive, wasStopped } from './deployment'
+import { imageOf, isStopped, wasLive } from './deployment'
 import type { ServiceContext } from './ServicePage'
 
 /**
@@ -66,7 +66,8 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
     cancel: (d: Deployment) => cancel.mutate({ id: d.id, serviceId: service.id }),
   }
 
-  const again = (d: Deployment) => (wasStopped(d) ? 'Start' : 'Redeploy')
+  const stopped = (d: Deployment) => isStopped(d, ctx.node.deployment)
+  const again = (d: Deployment) => (stopped(d) ? 'Start' : 'Redeploy')
   // Where a push deploys by itself, the newest commit is the live one.
   const byHand = config.source.type === 'repo' && !config.source.autoDeploy
 
@@ -77,7 +78,7 @@ export function useDeploymentActions(ctx: ServiceContext, onStarted: (d: Deploym
    */
   const items = (d: Deployment, { newest, anyway, beside }: { newest: boolean; anyway: boolean; beside?: 'redeploy' | 'putBack' | 'cancel' | 'anyway' | 'publish' }): ReactNode => {
     const busy = isInProgress(d.status)
-    const past = !busy && d.status !== 'active' && d.status !== 'crashed' && wasLive(d) && !wasStopped(d)
+    const past = !busy && d.status !== 'active' && d.status !== 'crashed' && wasLive(d) && !stopped(d)
     const does = busy ? 'cancel' : past ? 'putBack' : 'redeploy'
     const image = imageOf(d)
     return (

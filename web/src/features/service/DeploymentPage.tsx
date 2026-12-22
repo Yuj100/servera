@@ -28,7 +28,7 @@ import type { Deployment, ServiceConfig } from '@/lib/types'
 import { useNow, useRunning } from '@/lib/useNow'
 import { useSlash } from '@/lib/useSlash'
 import { DeploymentLog, type DeploymentLogHandle } from './DeploymentLog'
-import { asideOf, byWhom, canGoAnyway, imageOf, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wasStopped, wordOf, type Fix, type Step } from './deployment'
+import { asideOf, byWhom, canGoAnyway, imageOf, isStopped, meantPublic, problemOf, reachOf, runningSince, settingsOf, shownSecrets, stepsOf, titleOf, waitsFor, wasLive, wordOf, type Fix, type Step } from './deployment'
 import { useDeploymentActions } from './deploymentActions'
 import { DeployRing } from './DeployRing'
 import { FixButton } from './FixButton'
@@ -101,7 +101,7 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
   const open = anyway ? meantPublic(d) : []
   const shown = shownSecrets(d, variables.data?.public)
   // The one thing to do next, by how it is; everything else waits in the menu.
-  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !wasStopped(d) ? 'putBack' : open.length > 0 ? 'publish' : anyway ? 'anyway' : 'redeploy'
+  const next = busy ? 'cancel' : domain ? 'open' : d.status === 'active' ? undefined : !problem && wasLive(d) && !isStopped(d, ctx.node.deployment) ? 'putBack' : open.length > 0 ? 'publish' : anyway ? 'anyway' : 'redeploy'
   const main =
     next === 'open' ? (
       <LinkButton href={domainHref(domain!)}>Open</LinkButton>
@@ -159,7 +159,7 @@ function Opened({ ctx, deploymentId, atOnce, onOpen, onClose, onRetry }: Props &
       onClose={onClose}
     >
       <div className="flex h-full flex-col">
-        <Head d={d} steps={steps} main={main} facts={facts}>
+        <Head d={d} current={ctx.node.deployment} steps={steps} main={main} facts={facts}>
           {problem && (
             <>
               {problem.detail && (
@@ -243,8 +243,8 @@ function download(name: string, text: string) {
 // ---- how it is ----------------------------------------------------------------------------------
 
 /** Its ring and its word, or what went wrong with it. On a phone what the bar has no room for is here. */
-function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[]; main: ReactNode; facts: ReactNode; children: ReactNode }) {
-  const word = wordOf(d)
+function Head({ d, current, steps, main, facts, children }: { d: Deployment; current: Deployment | null; steps: Step[]; main: ReactNode; facts: ReactNode; children: ReactNode }) {
+  const word = wordOf(d, current)
   const problem = problemOf(d)
   const now = useRunning(word.busy ? 1000 : 30_000)
   const aside = word.busy ? stopwatch(now - runningSince(d)) : asideOf(d, now)

@@ -112,7 +112,7 @@ export function Word({ children }: { children: ReactNode }) {
   return <span className="flex h-5 items-center font-sans text-fg-subtle">{children}</span>
 }
 
-function Sealed() {
+export function Sealed() {
   return (
     <span className="flex h-5 items-center gap-1.5 font-sans text-fg-muted">
       <LockKeyhole aria-hidden className="size-4 stroke-[1.75]" />

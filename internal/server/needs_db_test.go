@@ -197,16 +197,20 @@ func TestNeedsComeAndGo(t *testing.T) {
 			"The last backups of 2 buckets failed", needWaiting, "settings", ""},
 		{"a storage that does not answer",
 			func() {
-				f.exec(t, `INSERT INTO services (id, project_id, name, slug, kind) VALUES (gen_random_uuid(),$1,'files','files','bucket')`, f.project.ID)
+				for _, name := range []string{"files", "media"} {
+					f.exec(t, `INSERT INTO services (id, project_id, name, slug, kind) VALUES (gen_random_uuid(),$1,$2,$2,'bucket')`, f.project.ID, name)
+				}
 				f.exec(t, `INSERT INTO service_instances (id, service_id, environment_id) SELECT gen_random_uuid(), id, $1 FROM services WHERE kind='bucket'`, eid)
-				s.storageQuiet.Store(time.Now().Add(-time.Hour).Unix())
+				f.exec(t, `INSERT INTO bucket_instances (service_id, environment_id, bucket_name, garage_bucket_id, access_key_id, secret_enc)
+					SELECT id, $1, name || '-a1', name, 'GK', '' FROM services WHERE kind='bucket'`, eid)
+				s.platform.storageAway = time.Now().Add(-time.Hour)
 			},
 			func() {
 				f.exec(t, `DELETE FROM service_instances WHERE service_id IN (SELECT id FROM services WHERE kind='bucket')`)
 				f.exec(t, `DELETE FROM services WHERE kind='bucket'`)
-				s.storageQuiet.Store(0)
+				s.platform.storageAway = time.Time{}
 			},
-			"files cannot be reached", needBroken, "project", ""},
+			"2 buckets cannot be reached", needBroken, "project", ""},
 		{"a server that is away",
 			func() {
 				f.exec(t, `INSERT INTO platform_alerts (key, state, message) VALUES ($1,'alerting','🔴') ON CONFLICT (key) DO UPDATE SET state='alerting'`, alert("offline"))

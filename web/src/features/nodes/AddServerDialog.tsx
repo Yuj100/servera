@@ -80,9 +80,7 @@ function AddServer({ close }: { close: () => void }) {
     <DialogContent title="Add Server" size="lg">
       <Form
         className="flex flex-col gap-5"
-        onSend={() => {
-        if (kind !== 'mac') create.mutate()
-      }}
+        onSend={() => kind !== 'mac' && create.mutate()}
       >
         <Choices label="What it is" className="grid gap-2 sm:grid-cols-3">
           {KINDS.map((k) => (

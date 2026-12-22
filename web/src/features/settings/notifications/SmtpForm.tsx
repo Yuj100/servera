@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogFooter } from '@/components/ui/Dialog'
+import { DialogBack, DialogFooter } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { Form } from '@/components/ui/Form'
 import { Field, Input, Select } from '@/components/ui/Input'
@@ -19,7 +19,7 @@ const SECURITY: ReadonlyArray<{ value: Security; label: string }> = [
 ]
 
 /** The email server, filled in with what is stored. Its password is never sent back, so it is only asked for again when it is for another account. */
-export function SmtpForm({ smtp, backLabel, onBack, onSaved }: { smtp: NotificationSettings['smtp']; backLabel: string; onBack: () => void; onSaved: () => void }) {
+export function SmtpForm({ smtp, backLabel, onBack, onSaved }: { smtp: NotificationSettings['smtp']; backLabel: 'Back' | 'Cancel'; onBack: () => void; onSaved: () => void }) {
   const qc = useQueryClient()
   const me = useQuery(meQuery).data?.user.email
   const [host, setHost] = useState(smtp.host ?? '')
@@ -79,7 +79,7 @@ export function SmtpForm({ smtp, backLabel, onBack, onSaved }: { smtp: Notificat
       </Field>
       {tested.problem && <ProblemNote problem={tested.problem.is} raw={tested.problem.raw} />}
       <DialogFooter>
-        <Button onClick={onBack}>{backLabel}</Button>
+        <DialogBack label={backLabel} onClick={onBack} />
         {tested.problem?.raw && (
           <Button disabled={tested.busy} onClick={() => tested.run('anyway')}>
             Save Anyway

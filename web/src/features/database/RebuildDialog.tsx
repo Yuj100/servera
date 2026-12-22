@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Choice, Choices } from '@/components/ui/Choice'
-import { DialogCancel, DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogCancel, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
@@ -181,9 +181,7 @@ function Progress({ state, info, onAgain }: { state: RebuildState; info: PGVersi
         {steps(size, over ? `${pluralize(doc.tables, 'table')} and ${pluralize(doc.rows, 'row')}, the same on both sides.` : undefined)}
       </Steps>
       <DialogFooter>
-        <DialogClose asChild>
-          <Button variant={over ? 'primary' : 'secondary'}>{over ? 'Done' : 'Close'}</Button>
-        </DialogClose>
+        <DialogCancel variant={over ? 'primary' : 'secondary'}>{over ? 'Done' : 'Close'}</DialogCancel>
       </DialogFooter>
     </>
   )

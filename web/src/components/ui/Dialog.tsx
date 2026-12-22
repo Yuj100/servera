@@ -8,7 +8,6 @@ import { giveFocusBack } from '@/lib/focus'
 import { Button, type ButtonProps } from './Button'
 
 export const DialogRoot = RD.Root
-export const DialogClose = RD.Close
 
 /** What lies behind everything that asks for an answer: the page, dimmed. */
 export const overlayClass =
@@ -113,6 +112,11 @@ export function DialogCancel({ onClick, children = 'Cancel', ...rest }: ButtonPr
     </Button>
   )
   return onClick ? button : <RD.Close asChild>{button}</RD.Close>
+}
+
+/** The first button of a form that is a dialog in one place, where it leaves it, and a step of one in another. */
+export function DialogBack({ label, onClick }: { label: 'Back' | 'Cancel'; onClick: () => void }) {
+  return label === 'Cancel' ? <DialogCancel onClick={onClick} /> : <Button onClick={onClick}>{label}</Button>
 }
 
 /**

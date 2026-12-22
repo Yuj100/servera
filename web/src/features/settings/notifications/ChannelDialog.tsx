@@ -40,7 +40,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
   }
   const form = {
     settings,
-    backLabel: 'Back',
+    backLabel: 'Back' as const,
     onBack: () => setStep('pick'),
     onSaved: (channel: NotificationChannel, secret?: string) => {
       if (secret) return setMade({ channel, secret })
@@ -110,7 +110,7 @@ interface FormProps {
   settings: NotificationSettings
   /** The one being changed; without it, one is added. */
   channel?: NotificationChannel
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: (channel: NotificationChannel, secret?: string) => void
 }
@@ -222,7 +222,7 @@ export function EditChannel({ channel, open, onOpenChange, settings, onSaved }: 
   const form = {
     channel,
     settings,
-    backLabel: 'Cancel',
+    backLabel: 'Cancel' as const,
     onBack: () => onOpenChange(false),
     onSaved: (c: NotificationChannel) => {
       onOpenChange(false)

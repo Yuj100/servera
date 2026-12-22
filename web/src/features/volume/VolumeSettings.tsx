@@ -113,11 +113,7 @@ function MoveDialog({ open, onClose, projectId, envId, node: { service }, from, 
   return (
     <DialogRoot open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={`Move ${service.name}`}>
-        <Form
-          onSend={() => {
-        if (target) move.mutate(target.id)
-      }}
-        >
+        <Form onSend={() => target && move.mutate(target.id)}>
           <Field label="To" htmlFor="move-to">
             <Select id="move-to" value={target?.id} onChange={(e) => setId(e.target.value)}>
               {to.map((n) => (

@@ -83,8 +83,8 @@ export function ConfirmDialog({
         >
           <Form
             onSend={() => {
-        if (Date.now() - asked.current.at > 600) onConfirm()
-      }}
+              if (Date.now() - asked.current.at > 600) onConfirm()
+            }}
           >
             <div className="flex flex-col gap-4 p-5 sm:p-6">
               <div>

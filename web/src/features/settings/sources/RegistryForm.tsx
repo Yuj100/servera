@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
+import { DialogBack, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
 import { ProblemNote } from '@/components/ui/ProblemNote'
@@ -62,7 +62,7 @@ export function RegistryForm({
   /** The credentials being changed. */
   registry?: RegistryCredential
   registries: RegistryCredential[]
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: (id: UUID) => void
 }) {
@@ -124,7 +124,7 @@ export function RegistryForm({
       </Field>
       {problem && <ProblemNote problem={problem.is} raw={problem.raw} />}
       <DialogFooter>
-        <Button onClick={onBack}>{backLabel}</Button>
+        <DialogBack label={backLabel} onClick={onBack} />
         {problem?.raw && (
           <Button disabled={save.isPending} onClick={() => save.mutate(true)}>
             Save Anyway

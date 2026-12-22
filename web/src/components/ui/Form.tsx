@@ -25,7 +25,10 @@ export function Form({ onSend, onChange, ...rest }: Omit<ComponentProps<'form'>,
           const first = e.currentTarget.querySelector<HTMLElement>('[data-wants]')
           setAsked(first?.dataset.wants)
           if (!first) return void onSend()
-          first.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled])')?.focus()
+          // Of two fields side by side, the empty one.
+          const fields = [...first.querySelectorAll<HTMLElement>('input:not([type=hidden]):not([disabled]), textarea, select, button:not([disabled])')]
+          const at = fields.find((f) => f instanceof HTMLInputElement && !f.value) ?? fields[0]
+          at?.focus()
         }}
       />
     </Asked>

@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { isSchedule, nextRuns } from '@/lib/cron'
 import { Field, Input } from './ui/Input'
 
-/** A schedule as cron writes it, with the next times it means. What is wrong with it shows once it is left. */
 const FORM = 'Use five fields for minute, hour, day, month and weekday, like 30 6 * * 1-5.'
 
+/** A schedule as cron writes it, with the next times it means. What is wrong with it shows once it is left. */
 export function ScheduleField({ id, value, onChange }: { id: string; value: string; onChange: (expr: string) => void }) {
   const [now] = useState(() => Date.now())
   const [left, setLeft] = useState(false)

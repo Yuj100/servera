@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { DialogFooter } from '@/components/ui/Dialog'
+import { DialogBack, DialogFooter } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { Form } from '@/components/ui/Form'
 import { Field, Input } from '@/components/ui/Input'
@@ -32,7 +32,7 @@ export function ChannelForm({
   settings: NotificationSettings
   /** Where it goes. On a change, only what is new. */
   target: Target
-  backLabel: string
+  backLabel: 'Back' | 'Cancel'
   onBack: () => void
   onSaved: (channel: NotificationChannel, secret?: string) => void
   children: ReactNode
@@ -103,7 +103,7 @@ export function ChannelForm({
       </fieldset>
       {problem && <ProblemNote problem={problem.is} raw={problem.raw} />}
       <DialogFooter>
-        <Button onClick={onBack}>{backLabel}</Button>
+        <DialogBack label={backLabel} onClick={onBack} />
         {problem?.raw && (
           <Button disabled={tested.busy} onClick={() => run('anyway')}>
             {channel ? 'Save Anyway' : 'Add Anyway'}

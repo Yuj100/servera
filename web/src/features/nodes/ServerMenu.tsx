@@ -288,7 +288,7 @@ function RemoveDialog({
       <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
         <DialogContent title={`${n.name} Is Still in Use`} description={`${holds} ${one ? 'is' : 'are'} on it. ${first}`}>
           <DialogFooter>
-            <Button onClick={close}>{movable ? 'Cancel' : 'Close'}</Button>
+            <DialogCancel onClick={close}>{movable ? 'Cancel' : 'Close'}</DialogCancel>
             {movable && (
               <Button
                 variant="primary"

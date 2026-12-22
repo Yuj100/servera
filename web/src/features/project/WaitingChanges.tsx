@@ -48,9 +48,10 @@ export function WaitingChanges({
   const says = waiting.length > 0 ? count && pluralize(count, 'change') : ids.length > 0 && 'Not deployed yet'
 
   // It leaves with what was on it.
-  const [shown, setShown] = useState<string>()
-  if (says && !hidden && says !== shown) setShown(says)
-  const leaves = !says || hidden
+  const now = says && !hidden ? { says, review: waiting.length > 0 } : undefined
+  const [shown, setShown] = useState(now)
+  if (now && (now.says !== shown?.says || now.review !== shown.review)) setShown(now)
+  const leaves = !now
 
   const run = () => deploy.run({ services: ids })
   // Shift and Enter deploy what waits, from anywhere but a field.
@@ -73,9 +74,9 @@ export function WaitingChanges({
             <div className={cn(changesPill, leaves && 'animate-sink')} inert={leaves} onAnimationEnd={(e) => leaves && e.target === e.currentTarget && setShown(undefined)}>
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-change" />
               <span role="status" className="mr-3 ml-1.5 truncate font-medium tabular-nums">
-                {shown}
+                {shown.says}
               </span>
-              {waiting.length > 0 && (
+              {shown.review && (
                 <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
                   Review
                 </Button>

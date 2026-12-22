@@ -19,12 +19,31 @@ export function firstSentence(reason: string | null | undefined): string {
   return (stop < 0 ? line : line.slice(0, stop)).trim().replace(/\.$/, '')
 }
 
-/** Why a deployment failed, short enough for a card, or '' when nobody said. */
+/** What a failed deployment ends with (internal/server/deployer.go, internal/agent), in the words of its page. */
+const meanings: Array<[RegExp, string]> = [
+  [/^.*\bout of memory$/, 'It ran out of memory'],
+  [/^railpack could not determine .*/, 'Servera cannot tell how to build this app'],
+  [/^(build failed|railpack)\b.*/, 'The build failed'],
+  [/^pull image: .*/, 'The image cannot be pulled'],
+  [/^pre-deploy command .*/, 'The pre-deploy command failed'],
+  [/^resolve variables: .*/, 'A variable cannot be resolved'],
+  [/^server offline: .*/, 'No server could take it'],
+  [/^container exited .*/, 'It stopped while starting'],
+  [/^the container crashed .*/, 'It keeps stopping while it starts'],
+  [/^(?:not healthy before timeout: )?port (\d+) .*/, 'Nothing answers on port $1'],
+  [/^not healthy before timeout: health .*/, 'It never passed its health check'],
+  [/^(not healthy before timeout|deployment did not become healthy)\b.*/, 'It was not ready in time'],
+  [/^exited with code .*/, 'It stopped by itself'],
+  [/^not responding\b.*/, 'It stopped answering its health check'],
+]
+
+/** Why a deployment failed, short enough for a card: the app's own last words, else what happened, or '' when nobody said. */
 export function reasonOf(d: Pick<Deployment, 'statusDetail'> | null | undefined): string {
-  const said = firstSentence(d?.statusDetail).replace(/^((deployment failed|container was killed): )+/, '')
-  if (/\bout of memory$/i.test(said)) return 'It ran out of memory'
-  if (/^build failed\b/i.test(said)) return 'The build failed'
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  const [what, printed] = (d?.statusDetail ?? '').replace(/^deployment failed: /, '').split('; it last printed: ')
+  if (printed) return firstSentence(printed)
+  const said = firstSentence(what)
+  const meaning = meanings.find(([words]) => words.test(said))
+  return meaning ? said.replace(...meaning) : said.charAt(0).toUpperCase() + said.slice(1)
 }
 
 /** When the work on a deployment began: with its build, or, where nothing is built, when it was asked for. */

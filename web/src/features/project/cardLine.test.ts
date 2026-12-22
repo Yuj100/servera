@@ -47,7 +47,7 @@ describe('the line of a card', () => {
   })
 
   it('says why a service is down, and that it is when nobody knows why', () => {
-    expect(cardLine(service({ state: { is: 'down' }, deployment: deployment({ status: 'crashed', statusDetail: 'port 3000 is not accepting connections. See its logs.' }) }))?.text).toBe('Port 3000 is not accepting connections')
+    expect(cardLine(service({ state: { is: 'down' }, deployment: deployment({ status: 'crashed', statusDetail: 'port 3000 is not accepting connections. See its logs.' }) }))?.text).toBe('Nothing answers on port 3000')
     expect(cardLine(service({ state: { is: 'down' }, replicas: [{ oomKilled: true }] as unknown as CanvasService['replicas'] }))?.text).toBe('It ran out of memory')
     expect(cardLine(service({ state: { is: 'down' } }))?.text).toBe('Down')
   })
@@ -68,10 +68,27 @@ describe('a reason', () => {
     expect(firstSentence('  It did not listen on port 3000.  \n')).toBe('It did not listen on port 3000')
   })
 
-  it('starts with what happened, not with how the server got to know', () => {
-    expect(reasonOf({ statusDetail: 'deployment failed: container was killed: out of memory' })).toBe('It ran out of memory')
-    expect(reasonOf({ statusDetail: 'deployment failed: container exited with code 1' })).toBe('Container exited with code 1')
-    expect(reasonOf({ statusDetail: 'build failed: process "npm run build" did not complete' })).toBe('The build failed')
+  it.each([
+    ['deployment failed: container was killed: out of memory', 'It ran out of memory'],
+    ['out of memory', 'It ran out of memory'],
+    ['build failed: process "npm run build" did not complete', 'The build failed'],
+    ['railpack could not determine how to build this app; add a Dockerfile or set build/start commands', 'Servera cannot tell how to build this app'],
+    ['pull image: failed to write JSON message: write tcp 172.21.0.5:8080: write: broken pipe', 'The image cannot be pulled'],
+    ['server offline: no schedulable node is online to run this deployment', 'No server could take it'],
+    ['deployment failed: container exited with code 1', 'It stopped while starting'],
+    ['deployment failed: the container crashed 3 times while starting; check the deploy logs', 'It keeps stopping while it starts'],
+    ['deployment failed: not healthy before timeout: port 3000 is not accepting connections', 'Nothing answers on port 3000'],
+    ['deployment failed: not healthy before timeout: health check /health returned 503', 'It never passed its health check'],
+    ['deployment did not become healthy in time', 'It was not ready in time'],
+    ['exited with code 137', 'It stopped by itself'],
+    ['not responding: port 3000 is not accepting connections', 'It stopped answering its health check'],
+    ['the function has no files yet', 'The function has no files yet'],
+  ])('says %j as a person would', (statusDetail, says) => {
+    expect(reasonOf({ statusDetail })).toBe(says)
+  })
+
+  it('is what the app said last, where it said something', () => {
+    expect(reasonOf({ statusDetail: 'deployment failed: container exited with code 1; it last printed: Error: DATABASE_URL is not set' })).toBe('Error: DATABASE_URL is not set')
     expect(reasonOf(undefined)).toBe('')
   })
 })

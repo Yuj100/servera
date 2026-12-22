@@ -1,6 +1,7 @@
 // Query keys and TanStack Query hooks for every API resource.
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, isApiError } from './api'
+import { withStarted } from './pending'
 import { withViewTransition } from './motion'
 import type { APIToken, Canvas, ComposeRequest, DBActionResult, DBFilter, Deployment, EnvSyncRequest, ObsMetric, PoolingConfig, Service, ServiceConfig, UUID, VariablesPatch } from './types'
 
@@ -287,25 +288,22 @@ function useInvalidateService() {
 }
 
 /**
- * Shows deployments that just started on the canvas at once, instead of after its next poll: the
- * service stops showing its changes the moment Deploy is pressed (the server, too, measures them
- * against the deployment on its way).
+ * Shows deployments that just started on the canvas at once, not after its next reading: the service is
+ * at work, and stops showing its changes, the moment Deploy is answered. A reading that is on its way
+ * may be from before, and would take that back.
  */
 function useShowStarted() {
   const qc = useQueryClient()
-  return (projectId: UUID, envId: UUID, started: Deployment[]) => {
+  return async (projectId: UUID, envId: UUID, started: Deployment[]) => {
+    const queryKey = keys.canvas(projectId, envId)
+    await qc.cancelQueries({ queryKey, exact: true })
     const by = new Map(started.map((d) => [d.serviceId, d]))
-    qc.setQueryData<Canvas>(keys.canvas(projectId, envId), (c) =>
+    qc.setQueryData<Canvas>(queryKey, (c) =>
       c && {
         ...c,
         services: c.services.map((s) => {
           const d = by.get(s.service.id)
-          // The canvas keeps showing the running deployment until the new one is live (as the
-          // server does); only a service with none shows the new one.
-          if (!d) return s
-          return s.deployment && s.deployment.status !== 'removed'
-            ? { ...s, next: d, variablesChanged: false, settingsChanged: false, changes: 0 }
-            : { ...s, deployment: d, variablesChanged: false, settingsChanged: false, changes: 0 }
+          return d ? withStarted(s, d) : s
         }),
       },
     )
@@ -317,8 +315,8 @@ export function useDeploy(projectId: UUID, envId: UUID) {
   const showStarted = useShowStarted()
   return useMutation({
     mutationFn: (serviceId: UUID) => api.deploy(serviceId, envId),
-    onSuccess: (d, serviceId) => {
-      showStarted(projectId, envId, [d])
+    onSuccess: async (d, serviceId) => {
+      await showStarted(projectId, envId, [d])
       invalidate(serviceId, envId, projectId)
     },
   })
@@ -326,9 +324,13 @@ export function useDeploy(projectId: UUID, envId: UUID) {
 
 export function useRedeploy(projectId: UUID, envId: UUID) {
   const invalidate = useInvalidateService()
+  const showStarted = useShowStarted()
   return useMutation({
     mutationFn: ({ id, rollback }: { id: UUID; rollback?: boolean; serviceId: UUID }) => api.redeploy(id, rollback),
-    onSuccess: (_d, v) => invalidate(v.serviceId, envId, projectId),
+    onSuccess: async (d, v) => {
+      await showStarted(projectId, envId, [d])
+      invalidate(v.serviceId, envId, projectId)
+    },
   })
 }
 
@@ -406,8 +408,8 @@ export function useDeployChanges(projectId: UUID, envId: UUID, { silent = false 
   return useMutation({
     mutationFn: (body: { services?: UUID[]; message?: string }) => api.deployChanges(projectId, envId, body),
     meta: { silent },
-    onSuccess: (res) => {
-      showStarted(projectId, envId, res.deployments)
+    onSuccess: async (res) => {
+      await showStarted(projectId, envId, res.deployments)
       for (const d of res.deployments) void qc.invalidateQueries({ queryKey: keys.serviceScoped(d.serviceId, envId) })
       void qc.invalidateQueries({ queryKey: keys.canvas(projectId, envId) })
     },

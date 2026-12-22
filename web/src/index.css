@@ -559,6 +559,10 @@
   min-width: 0;
   flex: 1;
 }
+/* Only two lines of words need to keep that far from the dot: a single one has room for an address. */
+.map-card:not([data-trouble]) .map-words {
+  margin-right: -10px;
+}
 .map-name,
 .map-line {
   display: block;
@@ -770,6 +774,7 @@
 }
 .map-state[data-phase='live'] .map-dot {
   scale: 0;
+  background: var(--live);
   transition: scale 120ms 560ms ease-in;
 }
 .map-state[data-phase='gone'] .map-check {
@@ -782,6 +787,7 @@
   }
   .map-state[data-phase='live'] .map-dot {
     scale: 1;
+    background: var(--success);
   }
 }
 

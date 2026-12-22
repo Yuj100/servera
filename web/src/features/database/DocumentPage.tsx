@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, Ellipsis } from 'lucide-react'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -50,6 +50,7 @@ export function DocumentPage({
   const [mark, setMark] = useState<Mark>()
   const [asking, setAsking] = useState<'stop' | 'close'>()
   const [saved, flash] = useFlash()
+  const editButton = useRef<HTMLButtonElement>(null)
   const writing = text !== undefined
   const save = useMutation({
     // What went wrong is said above the text.
@@ -61,8 +62,10 @@ export function DocumentPage({
     },
   })
   const end = () => {
-    if (start !== undefined || edit) onClose()
-    else setText(undefined)
+    if (start !== undefined || edit) return onClose()
+    setText(undefined)
+    // The keyboard goes back to where it came from.
+    setTimeout(() => editButton.current?.focus())
   }
   const stop = () => {
     save.reset()
@@ -104,6 +107,7 @@ export function DocumentPage({
             )}
             {onSave && doc && (
               <Button
+                ref={editButton}
                 className="mr-1"
                 onClick={() => {
                   setWas(shellText(doc))

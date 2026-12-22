@@ -327,3 +327,26 @@ func TestRedisEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestRedisWriteScript(t *testing.T) {
+	add := []RedisChange{{Op: "add", Name: "f", Value: "v"}}
+	for _, c := range []struct {
+		w          RedisWrite
+		how, value string
+	}{
+		{RedisWrite{Op: "set", Key: "61", Value: "x"}, "", "x"},
+		{RedisWrite{Op: "create", Key: "61", Value: "x"}, "string 0", "x"},
+		{RedisWrite{Op: "create", Key: "61", TTL: 5000, Type: "hash", Changes: add}, "hash 5000", `[{"name":"f","op":"add","value":"v","was":""}]`},
+		{RedisWrite{Op: "edit", Key: "61", Type: "hash", Changes: add}, "hash", `[{"name":"f","op":"add","value":"v","was":""}]`},
+		{RedisWrite{Op: "expire", Key: "61", TTL: 5000}, "5000", ""},
+	} {
+		if how, value, err := c.w.script(); how != c.how || value != c.value || err != nil {
+			t.Errorf("%+v: got %q %q %v", c.w, how, value, err)
+		}
+	}
+	for _, w := range []RedisWrite{{Op: "set"}, {Op: "set", Key: "user:1"}, {Op: "create", Key: "61", Type: "hash"}, {Op: "create", Key: "61", Type: "stream", Changes: add}, {Op: "rename", Key: "61"}} {
+		if _, _, err := w.script(); err == nil {
+			t.Errorf("%+v was taken", w)
+		}
+	}
+}

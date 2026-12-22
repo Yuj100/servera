@@ -50,19 +50,20 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
   const part = d && shapeOf(d.type)?.part
   const goes = d && goesAt(d.ttl, detail.dataUpdatedAt)
   const write = useWriteKey(serviceId, envId)
+  const editButton = useRef<HTMLButtonElement>(null)
   const [saved, flashSaved] = useFlash()
   const editing = draft !== undefined && text !== undefined
   // Of JSON only the space may have changed: that is no change.
   const changed = editing && draft !== written && !(written !== text && compactJSON(draft) === compactJSON(text))
   const save = () => {
     if (!editing || write.isPending) return
-    if (!changed) return setDraft(undefined)
+    if (!changed) return stop()
     write.mutate(
       { op: 'set', key: hex, value: rewriteJSON(text, draft) },
       {
         onSuccess: () => {
           flashSaved()
-          setDraft(undefined)
+          stop()
         },
       },
     )
@@ -71,6 +72,8 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
   const stop = () => {
     write.reset()
     setDraft(undefined)
+    // The keyboard goes back to where it came from.
+    setTimeout(() => editButton.current?.focus())
   }
 
   const gone = detail.error instanceof ApiError && detail.error.status === 404
@@ -106,7 +109,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
               {saved && <Done>Saved</Done>}
               {text !== undefined && !d.partial && <CopyButton value={text} label="Copy Value" />}
               {canEdit && text !== undefined && !d.partial && (
-                <Button size="sm" onClick={() => setDraft(written)}>
+                <Button ref={editButton} size="sm" onClick={() => setDraft(written)}>
                   Edit
                 </Button>
               )}

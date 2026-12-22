@@ -67,6 +67,7 @@ func (s *Server) forgetCopies(ctx context.Context) error {
 		for _, sql := range []string{
 			`UPDATE backups SET offsite_status='none', offsite_key='', offsite_detail='', offsite_at=NULL WHERE offsite_status <> 'none'`,
 			`UPDATE binlog_files SET offsite_status='', offsite_key='' WHERE offsite_key <> ''`,
+			`UPDATE wal_shipping SET last_error='' WHERE last_error <> ''`,
 			`UPDATE bucket_instances SET mirrored_at=NULL, mirror_error='', mirror_objects=0`,
 		} {
 			if _, err := tx.Exec(ctx, sql); err != nil {

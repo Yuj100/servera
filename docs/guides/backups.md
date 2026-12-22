@@ -92,13 +92,15 @@ what is wrong first:
   `ssh`'s first connection), and asks again if it ever shows another key.
 - **Backblaze B2**, **Cloudflare R2**, **Amazon S3** and **Wasabi**: the region (or R2's account ID)
   makes the endpoint. **Another S3 Storage** (MinIO, Hetzner Object Storage, Scaleway…) takes the
-  endpoint itself; path-style addresses are under **Advanced**.
+  endpoint itself; path-style addresses are under **Advanced**. An endpoint that starts with `http://`
+  turns on **Plain HTTP** there, for a storage on your own network that has no certificate.
 
 Servera then writes, reads back and deletes a test file. A storage that fails is not saved, and the
 dialog says why in words. Open the row later to **Test** it again, to change it or to remove it.
 
-Backups of the last 14 days are copied right away, and every new one when it finishes. A copy that
-fails is tried again every minute.
+Backups of the last 14 days are copied right away, with the logs that point-in-time recovery needs, and
+everything new as it comes. What fails is tried again every minute, and is shown in red here and on the
+database until it has arrived.
 
 **Changing the storage**: the last 14 days are copied to the new one. What is at the old one stays there,
 but Servera no longer counts on it; set the old one up again and its copies are found again.

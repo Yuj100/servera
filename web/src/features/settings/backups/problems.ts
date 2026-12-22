@@ -15,7 +15,7 @@ const KNOWN: Array<[RegExp, ChannelProblem | ((m: RegExpExecArray) => ChannelPro
   [/access denied|AccessDenied/i, { summary: 'The key may not use this bucket', fix: 'It has to read, write, list and delete there.' }],
   [/permission denied/i, { summary: 'The user may not write to this folder', fix: 'Choose another one under Advanced, or let the user write there.' }],
   [/no space left|quota/i, { summary: 'It is full', fix: 'Make room there, or keep backups for fewer days.' }],
-  [/HTTP response to HTTPS client/i, { summary: 'It does not speak HTTPS', fix: 'Copies are encrypted, but the access key would travel in the open.' }],
+  [/HTTP response to HTTPS client/i, { summary: 'It does not speak HTTPS', fix: 'Turn on Plain HTTP under Advanced if it stands on your own network. The access key then travels in the open.' }],
   [/x509|certificate/i, { summary: 'Its certificate is not valid', fix: 'Check the address: the certificate has to be for it.' }],
 ]
 
@@ -28,12 +28,16 @@ export function storageProblem(answer: string): ChannelProblem | undefined {
   return undefined
 }
 
+/** It was asked over HTTPS and answered without. */
+export const speaksPlain = (answer: string) => /HTTP response to HTTPS client/i.test(answer)
+
 /** The answer itself, without what Servera says before it. */
 export const answerOf = (message: string): string => message.replace(/^(the target did not pass the write\/read test|could not read the server's host key): /i, '')
 
 /** Why a copy did not arrive, where the storage has not been named: "The storage does not answer. …" */
 export function storageReason(answer: string): string {
   const known = storageProblem(answer)
-  if (!known) return answer
+  // What nobody has put into words yet stays as it is, but for the names of the files it was about.
+  if (!known) return answer.replace(/^(upload \S+|binlog\.\d+): /i, '').replace(/^(s3|sftp) (put|get|open) \S+: /i, '')
   return `${known.summary.replace(/^It /, 'The storage ').replace(/^Its /, 'The storage’s ')}. ${known.fix ?? ''}`.trim()
 }

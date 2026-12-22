@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { REDACTED, type BackupTarget } from '@/lib/types'
-import { draftOf, hasSecret, isReady, movesFrom, needsTrust, targetOf, withProvider } from './draft'
+import { draftOf, endpointOf, hasSecret, isReady, isUnusual, movesFrom, needsTrust, targetOf, withProvider } from './draft'
 
 const box: BackupTarget = {
   type: 'sftp',
@@ -53,4 +53,18 @@ test('a provider brings its own port and forgets the one before', () => {
     prefix: 'servera',
     s3: { endpoint: 's3.eu-central-1.amazonaws.com', region: 'eu-central-1' },
   })
+})
+
+test('an endpoint says by itself whether it speaks HTTPS', () => {
+  expect(endpointOf('http://minio.lan:9000/')).toEqual({ where: 'minio.lan:9000', insecure: true })
+  expect(endpointOf('HTTPS://s3.example.com')).toEqual({ where: 's3.example.com', insecure: false })
+  // Written without one, it changes nothing that was chosen by hand.
+  expect(endpointOf('minio.lan:9000')).toEqual({ where: 'minio.lan:9000' })
+})
+
+test('what is not as usual is shown', () => {
+  expect(isUnusual(draftOf(null))).toBe(false)
+  expect(isUnusual(draftOf(r2))).toBe(false)
+  expect(isUnusual({ ...draftOf(null), insecure: true })).toBe(true)
+  expect(isUnusual({ ...draftOf(null), prefix: 'elsewhere' })).toBe(true)
 })

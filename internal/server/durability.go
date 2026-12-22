@@ -1074,6 +1074,8 @@ func (s *Server) recoveryInfo(w http.ResponseWriter, r *http.Request) {
 	if engineOf(sv.Template) == "mysql" {
 		rec := s.mysqlRecovery(r.Context(), sv.ID, env.ID)
 		out.PITR, out.Earliest, out.Latest, out.Binlog = rec.Enabled, &rec.Earliest, &rec.Latest, &rec
+		copies, _ := s.store.GetWALShipping(r.Context(), sv.ID, env.ID)
+		out.WALShipping = &copies
 	}
 	t, _ := s.backupTarget(r.Context())
 	out.Offsite = t != nil

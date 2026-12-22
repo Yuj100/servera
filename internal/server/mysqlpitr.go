@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/servera-build/servera/internal/model"
 	"github.com/servera-build/servera/internal/offsite"
@@ -53,6 +54,11 @@ func (s *Server) shipBinlogs(ctx context.Context, target *offsite.Target) {
 			continue
 		}
 		on, _ := s.shipBinlogsOf(ctx, x.svc, x.env, x.node, workloadName(x.slug, x.dep, 0), target, false)
+		if target != nil {
+			s.copyBinlogs(ctx, x.svc, x.env, func(node uuid.UUID, location, key string) error {
+				return s.hub.RequestOK(ctx, node, protocol.RequestOffsiteUpload, protocol.OffsiteUploadRequest{Location: location, Key: key, Target: *target}, nil, nil)
+			})
+		}
 		if !on || s.mysqlRecovery(ctx, x.svc, x.env).Earliest != nil {
 			continue
 		}
@@ -112,6 +118,45 @@ func (s *Server) shipBinlogsOf(ctx context.Context, svc, env, node uuid.UUID, co
 		return res.Enabled, errors.New(res.Error)
 	}
 	return res.Enabled, nil
+}
+
+// copyBinlogs copies elsewhere the log files that are not there: those from before a storage was set
+// up, and those it did not take. One that cannot be read does not hold back the ones after it, and a
+// storage that does not answer is let be after a minute, until the next round.
+func (s *Server) copyBinlogs(ctx context.Context, svc, env uuid.UUID, upload func(node uuid.UUID, location, key string) error) {
+	rows, err := s.store.db.Query(ctx, `SELECT name, location, node_id FROM binlog_files
+		WHERE service_id=$1 AND environment_id=$2 AND offsite_status <> 'uploaded' ORDER BY split_part(name, '.', 2)::bigint`, svc, env)
+	if err != nil {
+		return
+	}
+	type file struct {
+		name, location string
+		node           *uuid.UUID
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (f file, err error) { return f, r.Scan(&f.name, &f.location, &f.node) })
+	if err != nil {
+		return
+	}
+	msg := ""
+	for start := time.Now(); len(list) > 0 && time.Since(start) < time.Minute; list = list[1:] {
+		f := list[0]
+		if f.node == nil {
+			continue // its server is gone
+		}
+		key, status := binlogArchive(svc, env)+"/"+f.name+".age", "uploaded"
+		if err := upload(*f.node, f.location, key); errors.Is(err, ErrNodeOffline) {
+			continue // a server the database has left; tried again later
+		} else if err != nil {
+			status, msg = "failed", f.name+": "+err.Error()
+		}
+		_, _ = s.store.db.Exec(ctx, `UPDATE binlog_files SET offsite_key=$4, offsite_status=$5 WHERE service_id=$1 AND environment_id=$2 AND name=$3`, svc, env, f.name, key, status)
+	}
+	// How the copies of a database's log stand is kept in one place for every engine.
+	var newest string
+	_ = s.store.db.QueryRow(ctx, `SELECT name FROM (SELECT name FROM binlog_files WHERE service_id=$1 AND environment_id=$2
+			AND offsite_status='uploaded' ORDER BY split_part(name, '.', 2)::bigint DESC LIMIT 1) n
+		WHERE name <> coalesce((SELECT last_shipped FROM wal_shipping WHERE service_id=$1 AND environment_id=$2), '')`, svc, env).Scan(&newest)
+	_ = s.store.SetWALShipping(ctx, svc, env, newest, msg, nil)
 }
 
 // pruneBinlogs removes copied log files older than the oldest dump they could be replayed from.

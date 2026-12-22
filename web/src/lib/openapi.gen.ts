@@ -4253,6 +4253,7 @@ export interface components {
             kitSavedAt?: string;
             /** Format: date-time */
             lastOffsite?: string;
+            logsFailed: number;
             volumes: number;
             waiting: number;
         };

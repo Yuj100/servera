@@ -1,3 +1,4 @@
+import { fold, oneSlip } from '@/lib/fold'
 import { repoName, repoSource } from '@/lib/github'
 import type { FunctionRuntime, GitHubRepo, Stack, Template } from '@/lib/types'
 import { CHOICES, choiceName, type Choice } from './choices'
@@ -34,16 +35,6 @@ const KIN = 420
 const INSIDE = 400
 /** A sentence is work for an agent, unless something here answers most of it. */
 const SENTENCE = 350
-
-/** Small letters without accents, words apart: "Uptime-Kuma" and "uptime kuma" are one name. */
-const fold = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replaceAll('ı', 'i')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
 
 /** Words that say nothing about what is wanted. */
 const SAYS_NOTHING = new Set(
@@ -376,15 +367,6 @@ function guesses(words: string[], all: Catalogue): Found[] {
     ...all.templates.filter((t) => near(templateEntry(t).names)).map((template) => ({ is: 'template' as const, template })),
     ...CHOICES.filter((c) => near(fold(c.name).split(' '))).map((c) => ({ is: 'choice' as const, choice: c.key })),
   ]
-}
-
-/** The same word but for one wrong, missing, doubled or swapped letter. */
-function oneSlip(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  const [x, y] = [a.slice(i), b.slice(i)]
-  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
 }
 
 /** As much as fits beside a name on one line. */

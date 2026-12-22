@@ -17770,6 +17770,10 @@
           "kind": {
             "$ref": "#/components/schemas/DeletedKind"
           },
+          "mark": {
+            "$ref": "#/components/schemas/ServiceMark",
+            "description": "Of a service: what its icon is chosen by."
+          },
           "name": {
             "type": "string"
           },
@@ -26171,6 +26175,25 @@
           "deploy",
           "networking",
           "backup"
+        ],
+        "type": "object"
+      },
+      "ServiceMark": {
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "template",
+          "icon"
         ],
         "type": "object"
       },

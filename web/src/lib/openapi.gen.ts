@@ -5110,6 +5110,8 @@ export interface components {
             /** Format: date-time */
             keptUntil: string;
             kind: components["schemas"]["DeletedKind"];
+            /** @description Of a service: what its icon is chosen by. */
+            mark?: components["schemas"]["ServiceMark"];
             name: string;
             project: string;
             /** Format: uuid */
@@ -7467,6 +7469,11 @@ export interface components {
             deploy: components["schemas"]["DeployConfig"];
             networking: components["schemas"]["NetworkingConfig"];
             source: components["schemas"]["SourceConfig"];
+        };
+        ServiceMark: {
+            icon: string;
+            kind: string;
+            template: string;
         };
         ServicePreview: {
             /** Format: date-time */

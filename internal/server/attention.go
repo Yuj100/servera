@@ -37,6 +37,9 @@ type attentionInput struct {
 	// cloudflareConnected: a Cloudflare token is configured, so a domain in one of its zones can
 	// be set up from the dashboard.
 	cloudflareConnected bool
+	// noRecords: the installation is on a network whose DNS is somebody's own, so a domain's settings
+	// show no record to create.
+	noRecords bool
 	// uploaded: the service runs, or is building, what was uploaded to it (ADR 0083), so it has a
 	// source even without a repository or an image.
 	uploaded bool
@@ -84,7 +87,7 @@ func serviceAttention(in attentionInput) []Attention {
 		default:
 			continue
 		}
-		out = append(out, Attention{Kind: "domain", Title: title, Detail: domainNextStep(d, in.cloudflareConnected),
+		out = append(out, Attention{Kind: "domain", Title: title, Detail: domainNextStep(d, in),
 			Tab: "settings", Section: "networking", Target: d.Hostname})
 	}
 	seen := map[string]bool{}
@@ -123,11 +126,13 @@ func serviceAttention(in attentionInput) []Attention {
 }
 
 // domainNextStep says what to do about a custom domain that is not served here yet.
-func domainNextStep(d Domain, cloudflareConnected bool) string {
+func domainNextStep(d Domain, in attentionInput) string {
 	switch {
+	case in.noRecords:
+		return d.DNS.Detail
 	case d.CloudflareZone != "":
 		return "Set it up with Cloudflare from its domain settings: Servera shows the change before making it."
-	case d.DNS.DNSHost == "Cloudflare" && !cloudflareConnected:
+	case d.DNS.DNSHost == "Cloudflare" && !in.cloudflareConnected:
 		return "Its DNS is on Cloudflare: connect Cloudflare in Settings and Servera sets the record up for you, or create it yourself."
 	case d.DNS.State == DNSProxied:
 		return "Where it leads cannot be seen from outside. If it still goes to the old host, point the record here and turn the proxy off until the certificate is issued."

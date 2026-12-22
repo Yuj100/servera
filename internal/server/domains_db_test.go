@@ -64,6 +64,10 @@ func TestDomainMoveRenamesKeepsAndRetires(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// All of them led here; under another name none has yet, and that is nothing broken.
+	if _, err := store.db.Exec(ctx, `UPDATE domains SET dns_state='live', dns_checked_at=now(), reached_at=now()`); err != nil {
+		t.Fatal(err)
+	}
 
 	s := newDomainsServer(t, store, "panel.old.test", "old.test")
 	s.loadDomains(ctx)
@@ -97,6 +101,9 @@ func TestDomainMoveRenamesKeepsAndRetires(t *testing.T) {
 	got := map[string]string{}
 	for _, d := range ds {
 		got[d.Hostname] = d.PreviousHostname
+		if (d.ReachedAt != nil) != (d.PreviousHostname == "") {
+			t.Errorf("%s, before %q: last led here %v", d.Hostname, d.PreviousHostname, d.ReachedAt)
+		}
 	}
 	want := map[string]string{"web-shop.new.test": "web-shop.old.test", "promo.new.test": "promo.old.test", "shop.example.com": ""}
 	for h, prev := range want {

@@ -268,24 +268,21 @@ func (c domainChecker) checkLocal(ctx context.Context, host string) (state, deta
 	if suffix, icann := publicsuffix.PublicSuffix(host); !icann && !strings.Contains(suffix, ".") {
 		return DNSLocal, served
 	}
-	gone, failed := false, error(nil)
-	for _, r := range []resolver{c.near, c.lookup} {
-		addrs, err := r.LookupIPAddr(ctx, host)
-		var dnsErr *net.DNSError
-		switch {
-		case err == nil && len(addrs) > 0:
-			if c.ownCA && !slices.ContainsFunc(addrs, c.reachesHere) {
-				return DNSElsewhere, "Points at addresses that are not this server's."
-			}
-			return DNSLocal, served
-		case err == nil, errors.As(err, &dnsErr) && dnsErr.IsNotFound:
-			gone = true
-		default:
-			failed = err
+	addrs, err := c.near.LookupIPAddr(ctx, host)
+	if len(addrs) == 0 {
+		if public, publicErr := c.lookup.LookupIPAddr(ctx, host); publicErr == nil {
+			addrs = public
 		}
 	}
-	if !gone {
-		return DNSError, "The DNS lookup failed: " + failed.Error()
+	var dnsErr *net.DNSError
+	switch {
+	case len(addrs) > 0 && c.ownCA && !slices.ContainsFunc(addrs, c.reachesHere):
+		return DNSElsewhere, "Points at addresses that are not this server's."
+	case len(addrs) > 0:
+		return DNSLocal, served
+	case err != nil && !(errors.As(err, &dnsErr) && dnsErr.IsNotFound):
+		// The one resolver that knows this network's names did not answer: that is no missing record.
+		return DNSError, "The DNS lookup failed: " + shortErr(err)
 	}
 	return DNSMissing, "There is no DNS record for this name yet."
 }

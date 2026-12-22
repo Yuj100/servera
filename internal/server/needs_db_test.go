@@ -105,6 +105,19 @@ func TestNeedsComeAndGo(t *testing.T) {
 			func() { f.exec(t, `UPDATE domains SET reached_at=NULL`); look(DomainDNS{State: DNSMissing}, 0) },
 			live,
 			keptHost + " does not lead here yet", needWaiting, "service", "settings"},
+		{"a domain on a network with its own DNS",
+			func() {
+				s.cfg.TLSMode = "internal"
+				f.exec(t, `UPDATE domains SET reached_at=NULL`)
+				look(DomainDNS{State: DNSMissing, Detail: "There is no DNS record for this name yet."}, 0)
+				if got := list(); len(got.Rows) != 1 || got.Rows[0].Detail != "There is no DNS record for this name yet." || got.Rows[0].Action.Label != "Open Domain" {
+					t.Errorf("it names a record its settings do not show: %+v", got.Rows)
+				}
+				look(DomainDNS{State: DNSLocal}, -time.Minute)
+				look(DomainDNS{State: DNSMissing}, 0)
+			},
+			func() { s.cfg.TLSMode = ""; live() },
+			keptHost + " does not lead here any more", needBroken, "service", "settings"},
 		{"addresses Servera gave, after their record went",
 			func() {
 				f.exec(t, `INSERT INTO domains (id, service_id, environment_id, hostname, kind, status, dns_state, dns_checked_at, reached_at)

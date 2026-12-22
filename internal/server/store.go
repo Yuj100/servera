@@ -355,7 +355,7 @@ type Domain struct {
 	// DNS is where the domain's DNS was last found to point and whether a certificate
 	// answered (domaincheck.go). Routing does not depend on it.
 	DNS DomainDNS `json:"dns"`
-	// ReachedAt is when a check last found it live.
+	// ReachedAt is when a check last found that it leads here, with everything in place.
 	ReachedAt *time.Time `json:"-"`
 	// Records are the DNS records to create for it, filled in by the API.
 	Records []DNSRecord `json:"records,omitempty"`
@@ -1605,10 +1605,10 @@ func (s *Store) SaveDomainCloudflare(ctx context.Context, id uuid.UUID, c *Domai
 	return err
 }
 
-// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last was live.
+// SaveDomainCheck stores what a DNS and certificate check found, and keeps when it last led here.
 func (s *Store) SaveDomainCheck(ctx context.Context, id uuid.UUID, c DomainDNS) error {
 	_, err := s.db.Exec(ctx, `UPDATE domains SET dns_state=$2, dns_detail=$3, dns_found=$4, dns_provider=$5, dns_checked_at=$6,
-		cert_expires_at=$7, reached_at=CASE WHEN $2='live' THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
+		cert_expires_at=$7, reached_at=CASE WHEN $2 IN ('live','local') THEN $6 ELSE reached_at END WHERE id=$1`, id, c.State, c.Detail, c.Found, c.Provider, c.CheckedAt, c.CertExpiresAt)
 	return err
 }
 

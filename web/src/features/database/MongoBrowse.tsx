@@ -8,7 +8,6 @@ import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Input } from '@/components/ui/Input'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from '@/components/ui/Popover'
-import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { count } from '@/lib/format'
@@ -20,10 +19,12 @@ import { BackLine, Over, Reload, Split, TopLine } from './DataFrame'
 import { DocumentPage } from './DocumentPage'
 import { DocumentGrid, DocumentItems, DocumentTree } from './DocumentViews'
 import type { GridHandle } from './grid'
+import { LoadingLines, LoadingRows } from './Loading'
 import { docId, plainValue, readFilter, readOrder, readSort, tooLarge } from './mongoDocs'
 import { NameList } from './NameList'
 import { tableId, useNarrow, type DataPlace } from './place'
-import { readProblem } from './problem'
+import { readProblem, refusal } from './problem'
+import { Refused } from './Refused'
 import { ShapeButton } from './ShapeButton'
 import { shellText } from './shell'
 import { useShape } from './useShape'
@@ -45,7 +46,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
   const named = (id: string | undefined) => tables.data?.find((t) => tableId(t) === id)
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" message={errorMessage(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The collections could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -115,6 +116,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
       },
     )
   const remove = useMutation({
+    meta: { silent: true },
     mutationFn: (doc: MongoDocument) => api.dbWriteDocument(serviceId, envId, { table: id, op: 'delete', id: docId(doc) }),
     onSuccess: (_, doc) => {
       toast.success('Document deleted')
@@ -181,11 +183,13 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
       <div className={cn('min-h-0 flex-1 transition-opacity', dim && 'opacity-50')}>
         {!data ? (
           found.isError ? (
-            <PageError className="h-full" title={`${table.name} could not be read`} message={errorMessage(found.error)} onRetry={reload} />
-          ) : (
-            <div className="px-12 pt-2 animate-appear max-md:px-5">
-              <SkeletonRows rows={8} />
+            <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(found.error)} onRetry={reload} />
+          ) : shape === 'tree' ? (
+            <div className="px-12 pt-1 max-md:px-5">
+              <LoadingLines lines={12} />
             </div>
+          ) : (
+            <LoadingRows />
           )
         ) : docs.length === 0 ? (
           filter ? (
@@ -234,14 +238,19 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
       )}
       <ConfirmDialog
         open={!!deleting}
-        onOpenChange={() => setDeleting(undefined)}
+        onOpenChange={() => {
+          setDeleting(undefined)
+          remove.reset()
+        }}
         title="Delete this document?"
         description="Only a backup brings it back."
         confirmLabel="Delete"
         danger
         loading={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting)}
-      />
+      >
+        {remove.isError && <Refused error={remove.error} />}
+      </ConfirmDialog>
     </div>
   )
 }
@@ -287,7 +296,7 @@ function FilterField({ applied, onApply }: { applied: string; onApply: (filter: 
   const button = 'absolute top-1 right-1 flex h-7 items-center justify-center rounded-full transition-colors'
   return (
     <form
-      className="relative min-w-0 flex-1 md:max-w-xl"
+      className="relative min-w-0 flex-1 basis-xl md:max-w-xl"
       onSubmit={(e) => {
         e.preventDefault()
         setText(wanted)

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input, Select, Textarea } from '@/components/ui/Input'
-import { errorMessage } from '@/lib/api'
+import { refusal } from './problem'
 import { EXPIRY_UNITS, textHex, type ExpiryUnit } from './redisKeys'
 import { useWriteKey } from './useWriteKey'
 
@@ -70,7 +70,7 @@ function AddKey({ serviceId, envId, onAdded, onClose }: { serviceId: string; env
       <Field label="Expires after" htmlFor={`${id}e`}>
         <Expiry id={`${id}e`} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
       </Field>
-      {write.isError && <ErrorState message={errorMessage(write.error)} />}
+      {write.isError && <ErrorState message={refusal(write.error)} />}
       <DialogFooter>
         <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={write.isPending} disabled={!name}>
@@ -108,7 +108,7 @@ function SetExpiry({ serviceId, envId, hex, ttl, onClose }: { serviceId: string;
       }}
     >
       <Expiry id={id} {...expiry} onChange={(amount, unit) => setExpiry({ amount, unit })} />
-      {write.isError && <ErrorState message={errorMessage(write.error)} />}
+      {write.isError && <ErrorState message={refusal(write.error)} />}
       <DialogFooter>
         <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={write.isPending}>

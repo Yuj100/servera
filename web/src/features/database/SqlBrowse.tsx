@@ -4,8 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
-import { SkeletonRows } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
 import { count, pluralize, short } from '@/lib/format'
 import { keep, useKept } from '@/lib/kept'
@@ -21,8 +20,10 @@ import { addRow, dropNew, NONE, putBack, rowId, setCell, setNew, setRemoved, typ
 import { sameValue, withFilter, type Sort } from './filters'
 import { spanOf, type GridColumn, type GridEditing, type GridHandle, type GridRow, type Spot } from './grid'
 import type { HeldEdits } from './held'
+import { LoadingRows } from './Loading'
 import { NameList } from './NameList'
 import { tableId, useNarrow, type DataPlace } from './place'
+import { refusal } from './problem'
 import { RowPage, type FieldEditing } from './RowPage'
 import { cutOf, duplicate, keyOf, newRowView, PAGE, plain, rowView, toJSON, toSheet } from './rowView'
 import { useRows } from './useRows'
@@ -54,7 +55,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
   const open = named(place.open) ?? (narrow ? undefined : (named(place.last) ?? tables.data?.[0]))
   const edited = useMemo(() => new Set(Object.keys(held.edits)), [held.edits])
 
-  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" message={errorMessage(tables.error)} onRetry={() => void tables.refetch()} />
+  if (tables.isError && !tables.data) return <PageError className="h-full" title="The tables could not be read" message={refusal(tables.error)} onRetry={() => void tables.refetch()} />
   if (tables.data?.length === 0) {
     return (
       <EmptyState
@@ -309,8 +310,9 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
         <span className="min-w-0 flex-1" />
         {words && !waiting && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
         {!narrow && <Reload busy={busy} onReload={reload} />}
-        {canAdd && columns && (
-          <Button className="ml-1" onClick={() => begin({})}>
+        {canAdd && (columns || !problem) && (
+          // It looks the same while the rows are on their way: the line does not blink with every table.
+          <Button className="ml-1 disabled:opacity-100" disabled={!columns} onClick={() => begin({})}>
             Add Row
           </Button>
         )}
@@ -360,11 +362,9 @@ function Rows({ of, table, place, held, catalog, canEdit, narrow }: { of: Of; ta
             }
           />
         ) : problem ? (
-          <PageError className="h-full" title={`${table.name} could not be read`} message={errorMessage(problem)} onRetry={reload} />
+          <PageError className="h-full" title={`${table.name} could not be read`} message={refusal(problem)} onRetry={reload} />
         ) : (
-          <div className="px-12 pt-10 animate-appear max-md:px-5">
-            <SkeletonRows rows={8} />
-          </div>
+          <LoadingRows />
         )}
       </div>
       {reading !== null && columns && (

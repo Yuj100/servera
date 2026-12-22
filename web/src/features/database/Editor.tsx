@@ -1,4 +1,4 @@
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, type CompletionContext } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap, completionStatus, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
@@ -9,7 +9,7 @@ import { Decoration, drawSelection, EditorView, keymap, placeholder, WidgetType,
 import { tags as t } from '@lezer/highlight'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { cn } from '@/lib/cn'
-import type { Suggestions } from './suggest'
+import { isWhole, type Suggestions } from './suggest'
 
 export type Language = 'postgres' | 'mysql' | 'mongo' | 'redis' | 'json' | 'text'
 
@@ -76,8 +76,9 @@ export default function Editor({
 
   useEffect(() => {
     if (!host.current) return
-    const call = (name: 'onRun' | 'onSave' | 'onEscape') => () => {
+    const call = (name: 'onRun' | 'onSave' | 'onEscape') => (e: EditorView) => {
       const run = latest.current[name]
+      closeCompletion(e)
       run?.()
       return !!run
     }
@@ -92,7 +93,7 @@ export default function Editor({
               { key: 'Mod-Enter', run: call('onRun') },
               { key: 'Mod-s', run: call('onSave') },
               { key: 'Tab', run: acceptCompletion },
-              { key: 'Escape', run: (e) => completionStatus(e.state) === null && call('onEscape')() },
+              { key: 'Escape', run: (e) => completionStatus(e.state) === null && call('onEscape')(e) },
             ]),
           ),
           languageOf(language),
@@ -144,10 +145,11 @@ export default function Editor({
 
 function complete(c: CompletionContext, suggest: ((text: string, pos: number) => Suggestions | null) | undefined) {
   const found = suggest?.(c.state.doc.toString(), c.pos)
-  if (!found) return null
+  // After a whole word Enter is a new line again, not a choice.
+  if (!found || (!c.explicit && isWhole(c.state.sliceDoc(found.from, c.pos), found.options))) return null
   return {
     from: found.from,
-    validFor: /^[\w$]*$/,
+    validFor: (typed: string) => /^[\w$]*$/.test(typed) && (c.explicit || !isWhole(typed, found.options)),
     options: found.options.map((o) => ({
       label: o.label,
       detail: o.detail,

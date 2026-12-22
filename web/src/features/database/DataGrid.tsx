@@ -380,7 +380,7 @@ export function DataGrid({
                   className={cn(
                     'flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2.5 text-caption transition-colors focus-visible:outline-none',
                     'enabled:hover:bg-surface-2 data-[state=open]:bg-surface-2',
-                    spot?.row === -1 && spot.col === i && 'shadow-[inset_0_0_0_1.5px_var(--fg)]',
+                    spot?.row === -1 && spot.col === i && chosen,
                   )}
                 >
                   <span className="truncate font-medium text-fg">{c.name}</span>
@@ -470,6 +470,9 @@ const Head = ({ of, render, close }: { of: number; render: (col: number, close: 
 /** Stays at the left while the rest scrolls sideways, and then has an edge. */
 const pinned = 'sticky left-0 z-[1] [background:inherit] group-data-aside/grid:after:absolute group-data-aside/grid:after:inset-y-0 group-data-aside/grid:after:right-0 group-data-aside/grid:after:w-px group-data-aside/grid:after:bg-border-strong'
 
+/** The cell the keys act on; a finger opens the row instead. */
+const chosen = 'shadow-[inset_0_0_0_1.5px_var(--fg)] [@media(hover:none)]:shadow-none'
+
 const staged = '[background:linear-gradient(var(--change-soft),var(--change-soft)),var(--bg)]'
 
 const Line = memo(function Line({
@@ -538,7 +541,7 @@ const Line = memo(function Line({
               (whole || changed) && 'text-change',
               row?.state === 'removed' && 'line-through',
               changed && staged,
-              active === i && !editing && 'rounded-xs shadow-[inset_0_0_0_1.5px_var(--fg)]',
+              active === i && !editing && cn('rounded-xs', chosen),
             )}
             style={{ width: i === 0 ? gutter + widths[0] : widths[i], paddingLeft: i === 0 ? gutter + 12 : undefined }}
           >

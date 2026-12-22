@@ -20,7 +20,7 @@ const SHORT = 32
 const HEX = /^(?:\\x|0x)([0-9a-f]*)$/i
 
 export interface Binary {
-  /** "PNG image, 24 KB", or "Binary, 1.2 MB". */
+  /** "PNG image · 24 KB", or "Binary · 1.2 MB". */
   text: string
   /** What a file of it is called at its end. */
   ending: string
@@ -38,7 +38,7 @@ export function describeBinary(value: string, cut = false): Binary | null {
   const size = hex.length / 2
   if (!cut && size <= SHORT) return null
   const [, name, ending, image] = (/^52494646.{8}57454250/i.test(hex) ? WEBP : MARKS.find(([m]) => hex.toLowerCase().startsWith(m))) ?? ['', 'Binary', 'bin']
-  return { text: cut ? name : `${name}, ${bytes(size)}`, ending, image }
+  return { text: cut ? name : `${name} · ${bytes(size)}`, ending, image }
 }
 
 /** The bytes themselves, to show a picture or save a file. */

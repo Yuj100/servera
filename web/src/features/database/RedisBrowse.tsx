@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { count } from '@/lib/format'
 import { useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
@@ -12,6 +12,7 @@ import { BackLine, Reload, Split, TopLine } from './DataFrame'
 import { FindField } from './FindField'
 import { KeyList } from './KeyList'
 import { useNarrow, type DataPlace } from './place'
+import { refusal } from './problem'
 import { AddKeyDialog } from './RedisDialogs'
 import { RedisKeyView } from './RedisKeyView'
 import { addressHex, byName, keyAddress, keyPattern } from './redisKeys'
@@ -52,7 +53,7 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
   const open = place.open ?? (narrow ? undefined : (place.last ?? opened))
   const reload = () => void qc.invalidateQueries({ queryKey: keys.database(serviceId, envId) })
 
-  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={errorMessage(found.error)} onRetry={() => void found.refetch()} />
+  if (found.isError && !data) return <PageError className="h-full" title="The keys could not be read" message={refusal(found.error)} onRetry={() => void found.refetch()} />
   const n = pattern === '*' ? total : all.length
   const words = data && `${pattern !== '*' && hasNextPage ? 'more than ' : ''}${count(n)} ${n === 1 ? 'key' : 'keys'}`
   return (
@@ -62,7 +63,7 @@ export function RedisBrowse({ of, place, canEdit }: { of: { projectId: string; s
         <span className="min-w-0 flex-1" />
         {!(narrow && open !== undefined) && (
           <>
-            {words && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
+            {words && !narrow && <span className="shrink-0 px-2 text-caption text-fg-muted tabular-nums animate-fade-in">{words}</span>}
             {!narrow && <Reload busy={isFetching} onReload={reload} />}
             {canEdit && (
               <Button className="ml-1" onClick={() => setAdding(true)}>

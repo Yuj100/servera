@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { Spinner } from '@/components/ui/Spinner'
-import { api, errorMessage } from '@/lib/api'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { overlayOpen } from '@/lib/platform'
@@ -10,7 +10,7 @@ import { keys } from '@/lib/queries'
 import { changesPill } from '../project/changesPill'
 import { allEdits, countEdits, toChanges } from './edits'
 import type { HeldEdits } from './held'
-import { readProblem } from './problem'
+import { Refused } from './Refused'
 
 /** The server takes this many changes in one transaction. */
 const MOST = 500
@@ -59,14 +59,10 @@ export function HeldChanges({ serviceId, envId, held, raised }: { serviceId: str
 
   if (n === 0) return null
   const button = 'inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-body font-medium transition-colors disabled:opacity-60'
-  const refused = apply.isError && !isPending ? readProblem(errorMessage(apply.error)) : undefined
   return (
     <div role="status" className={cn(changesPill, raised && '-translate-y-14')}>
-      {refused && (
-        <p className="over absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-card bg-surface px-4 py-3 text-caption break-words shadow-float animate-appear">
-          <span className="text-danger">{refused.text}</span>
-          {refused.more && <span className="block whitespace-pre-line text-fg-muted">{refused.more}</span>}
-        </p>
+      {apply.isError && !isPending && (
+        <Refused error={apply.error} className="over absolute bottom-[calc(100%+8px)] left-1/2 w-max max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 rounded-card bg-surface px-4 py-3 shadow-float animate-appear" />
       )}
       <span className="font-semibold whitespace-nowrap">
         {pluralize(n, 'change')}

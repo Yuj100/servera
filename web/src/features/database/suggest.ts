@@ -18,6 +18,13 @@ export interface Suggestions {
   options: Suggestion[]
 }
 
+/** Whether what is typed is one of these names as it is written, and no longer one begins with it. */
+export function isWhole(typed: string, options: Suggestion[]): boolean {
+  const word = typed.toLowerCase()
+  const rest = options.filter((o) => o.label.toLowerCase().startsWith(word))
+  return rest.length > 0 && rest.every((o) => (o.apply ?? o.label).trim().toLowerCase() === word)
+}
+
 const WORDS = (
   'select,from,where,and,or,not,null,is,in,like,between,order by,group by,having,limit,offset,join,left join,inner join,on,as,distinct,case,when,then,else,end,' +
   'union,all,exists,insert into,values,update,set,delete from,returning,create table,create index,alter table,drop table,truncate,with,explain,explain analyze,' +

@@ -47,7 +47,7 @@ const TYPES: Record<string, string> = { zset: 'sorted set' }
 
 export const typeWord = (type: string) => TYPES[type] ?? type
 
-/** What a key is, in one line: "hash, 12 fields, 1.2 KB, expires in 3 hr". */
+/** What a key is, in one line: "hash · 12 fields · 1.2 KB · expires in 3 hr". */
 export function keyFacts(d: RedisKeyDetail): string {
   const words = WORDS[d.type]
   const shown = (d.fields ?? d.items ?? d.entries ?? []).length
@@ -60,13 +60,13 @@ export function keyFacts(d: RedisKeyDetail): string {
     left && `expires in ${left}`,
   ]
     .filter(Boolean)
-    .join(', ')
+    .join(' · ')
 }
 
-/** Bytes that are no text, in words: "PNG image, 24 KB". */
+/** Bytes that are no text, in words: "PNG image · 24 KB". */
 export function bytesWord(v: RedisValue): string {
   const name = v.mime ? { 'image/png': 'PNG image', 'image/jpeg': 'JPEG image', 'image/gif': 'GIF image', 'image/webp': 'WebP image', 'application/gzip': 'gzip archive', 'application/pdf': 'PDF' }[v.mime] : undefined
-  return `${name ?? 'Binary'}, ${bytes(v.bytes)}`
+  return `${name ?? 'Binary'} · ${bytes(v.bytes)}`
 }
 
 const NAME = (name: string, end = false): GridColumn => ({ name, kind: end ? 'number' : 'text', end })

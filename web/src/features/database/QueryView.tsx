@@ -173,7 +173,14 @@ export function QueryView({
         <div className="flex min-h-15 flex-wrap items-center gap-x-1 gap-y-2 py-3 pr-3 pl-7 max-md:pl-4">
           {canEdit && (
             <label className="mr-2 flex h-9 items-center gap-2.5 text-caption font-medium">
-              <Switch checked={write} onChange={setWrite} label="Allow Writes" />
+              <Switch
+                checked={write}
+                onChange={(on) => {
+                  setWrite(on)
+                  if (problem?.writes) setProblem(undefined)
+                }}
+                label="Allow Writes"
+              />
               Allow Writes
             </label>
           )}
@@ -195,36 +202,40 @@ export function QueryView({
             </MenuRoot>
           )}
           {write && <BackUpFirst serviceId={serviceId} envId={envId} />}
-          <span className="flex-1" />
-          {shown && !isPending && (
-            <span className="px-2 text-caption text-fg-muted tabular-nums animate-fade-in">
-              {[set && set.columns.length > 0 && plan === undefined && `${set.truncated ? 'first ' : ''}${pluralize(set.rows.length, 'row')}`, documents && `${answer && 'more' in answer && answer.more ? 'first ' : ''}${pluralize(documents.length, 'document')}`, latency(shown.took)].filter(Boolean).join(' · ')}
-            </span>
-          )}
-          {documents && <ShapeButton shape={shape} onShape={setShape} />}
-          {set && set.rows.length > 0 && plan === undefined && (
-            <IconButton
-              label="Download as CSV"
-              onClick={() => {
-                saveFile(new Blob([toCSV(set.columns, set.rows)], { type: 'text/csv' }), 'result.csv')
-                if (set.cut.length > 0) toast('Values of more than 2,000 characters are cut in this file')
-              }}
-            >
-              <Download className="size-[18px]" />
-            </IconButton>
-          )}
-          {history.length > 0 && (
-            <Before
-              history={history}
-              onChoose={(q) => {
-                editor.current?.write(q)
-                setText(q)
-              }}
-            />
-          )}
-          <Button variant="primary" className="ml-1.5" loading={isPending} disabled={!text.trim()} onClick={submit}>
-            {part ? 'Run Selection' : 'Run'}
-          </Button>
+          {/* What came back; on a phone in a line of its own. */}
+          <span className="flex min-w-0 flex-1 items-center justify-end gap-1 max-md:order-1 max-md:basis-full max-md:justify-between max-md:empty:hidden">
+            {shown && !isPending && (
+              <span className="truncate px-2 text-caption text-fg-muted tabular-nums animate-fade-in max-md:px-0">
+                {[set && set.columns.length > 0 && plan === undefined && `${set.truncated ? 'first ' : ''}${pluralize(set.rows.length, 'row')}`, documents && `${answer && 'more' in answer && answer.more ? 'first ' : ''}${pluralize(documents.length, 'document')}`, latency(shown.took)].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {documents && <ShapeButton shape={shape} onShape={setShape} />}
+            {set && set.rows.length > 0 && plan === undefined && (
+              <IconButton
+                label="Download as CSV"
+                onClick={() => {
+                  saveFile(new Blob([toCSV(set.columns, set.rows)], { type: 'text/csv' }), 'result.csv')
+                  if (set.cut.length > 0) toast('Values of more than 2,000 characters are cut in this file')
+                }}
+              >
+                <Download className="size-[18px]" />
+              </IconButton>
+            )}
+          </span>
+          <span className="ml-auto flex items-center gap-1">
+            {history.length > 0 && (
+              <Before
+                history={history}
+                onChoose={(q) => {
+                  editor.current?.write(q)
+                  setText(q)
+                }}
+              />
+            )}
+            <Button variant="primary" className="ml-1.5" loading={isPending} disabled={!text.trim()} onClick={submit}>
+              {part ? 'Run Selection' : 'Run'}
+            </Button>
+          </span>
         </div>
       </div>
       {problem && !problem.mark && (
@@ -447,7 +458,7 @@ function Reply({ value }: { value: unknown }) {
       {shaped === undefined ? (
         <pre className="font-mono text-caption leading-relaxed break-words whitespace-pre-wrap">{String(value)}</pre>
       ) : (
-        <JsonTree value={shaped} className={typeof shaped === 'object' && shaped !== null ? '-ml-[18px]' : undefined} />
+        <JsonTree value={shaped} />
       )}
     </div>
   )

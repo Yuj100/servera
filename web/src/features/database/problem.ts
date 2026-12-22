@@ -1,6 +1,7 @@
 // What a database says when it refuses, split into the words to read first, the rest, and the place
 // in the text a person wrote.
 
+import { errorMessage } from '@/lib/api'
 import { sentence } from './format'
 
 export interface Problem {
@@ -19,6 +20,9 @@ const STATEMENTS = new Set(
     ' ',
   ),
 )
+
+/** What went wrong, where there is room for one sentence. */
+export const refusal = (e: unknown) => readProblem(errorMessage(e)).text
 
 /** Reads a refusal. `source` is the text that was run, to find the place in it. */
 export function readProblem(message: string, source = ''): Problem {
@@ -47,7 +51,6 @@ export function readProblem(message: string, source = ''): Problem {
     at,
   }
 }
-
 
 function place(message: string, line: string | undefined, source: string): Problem['at'] {
   if (!source) return undefined

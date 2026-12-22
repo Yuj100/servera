@@ -1,6 +1,6 @@
 # Servera
 
-An open-source alternative to Railway, on your own servers, with a way back.
+Your apps and databases on your own servers, with a way back. An open-source alternative to Railway.
 
 <p>
 <picture>
@@ -23,13 +23,14 @@ turns your Mac into one.
 - **Delete the database.** It is [kept for seven days](docs/guides/deleted.md), with its data. Put Back, and every row is there.
 - **Forget the WHERE.** Postgres, MySQL and MariaDB go back to [any second of the past seven days](docs/guides/backups.md#point-in-time-recovery-postgres).
 - **Let an agent loose.** It has to ask you. Deleting a database waits for a person's yes.
-- **Pull the plug.** The [standby](docs/guides/high-availability.md) takes over: 37 seconds, the median of 189 takeovers in a 72-hour test. Beta: you turn it on.
+- **Pull the plug.** The [standby](docs/guides/high-availability.md) takes over: 37 seconds, the median of 189 takeovers in a
+  [72-hour test](docs/guides/high-availability.md#measured). Three servers, and a beta: you turn it on.
 
 It runs apps from Git, an image, a folder, a Compose file or a [template](https://servera.build/templates/),
 and Postgres, MySQL, MariaDB, Redis, MongoDB, buckets, functions and cron jobs.
 
-Every week a test [restores your database backups](docs/guides/backups.md#test-restores). A whole
-project [moves in from Railway](docs/guides/import-from-railway.md), with its data. A real Mac app.
+Every week a test [restores your database backups](docs/guides/backups.md#test-restores). A
+project [moves in from Railway](docs/guides/import-from-railway.md), with its databases. A real Mac app.
 [Drop a folder on it](docs/guides/drop-a-folder.md) and it deploys. No meter, no paid tier.
 
 [Site](https://servera.build) · [Documentation](https://docs.servera.build) ·

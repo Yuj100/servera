@@ -588,6 +588,8 @@ wait.
   into a drawn check and what happened ("Saved", "Backed Up"), then returns.
 - **New rows mark their place** once (1.8 s); **removed rows leave in place** (160 ms) and the rest
   close up.
+- **A double click is one press.** What opens, or slides into the place of what was pressed, does not
+  take the second half.
 - **Results stay on their object**: a channel's test shows on its row ("Delivered in 120 ms" or the
   error).
 - **Toasts** are for what happens away from where you are, and for Put Back. Bottom right, on the

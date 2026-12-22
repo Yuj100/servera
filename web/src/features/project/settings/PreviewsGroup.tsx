@@ -26,7 +26,8 @@ const TITLE = 'Pull request previews'
 
 /**
  * An environment for each open pull request (ADR 0041), on GitHub, GitLab, Gitea and Forgejo (ADR
- * 0045): the switch, what they are copies of, and the pull requests there are. `children` are the last rows.
+ * 0045): the switch, what they are copies of, and the pull requests there are. `children` is
+ * the other switch, before the rows that a preview brings.
  */
 export function PreviewsGroup({
   projectId,
@@ -99,6 +100,7 @@ export function PreviewsGroup({
           </>
         )}
       </Row>
+      {children}
       {on && !missing && (
         <>
           <Row
@@ -131,7 +133,6 @@ export function PreviewsGroup({
           <PullRequests projectId={projectId} d={d} admin={admin} busy={set.isPending} onDelete={onDelete} />
         </>
       )}
-      {children}
       <ConfirmDialog
         open={turningOff.open}
         onOpenChange={(o) => !o && turningOff.close()}

@@ -243,8 +243,11 @@ function Head({ d, steps, main, facts, children }: { d: Deployment; steps: Step[
       <div className="min-w-0">
         <div className="flex min-h-9 items-center gap-3">
           <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-heading leading-tight font-semibold tracking-[-0.025em]">
-            <span key={says} role="status" className={cn(says !== first && 'animate-label-in')}>
-              {says}
+            {/* Not a status: in a heading that is left out of what the heading says. */}
+            <span aria-live="polite">
+              <span key={says} className={cn('inline-block', says !== first && 'animate-label-in')}>
+                {says}
+              </span>
             </span>
             {aside && <span className="text-lead font-normal tracking-normal text-fg-muted tabular-nums">{aside}</span>}
           </h3>

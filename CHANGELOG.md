@@ -92,6 +92,9 @@ How to write an entry:
   nothing is kept, and it asks again.
 - A new notification channel is told what goes wrong and when it works again, not every deployment that
   goes well. **Everything** adds those. ([guide](docs/guides/alerts.md))
+- A project's webhook is tried before it is added, as a notification channel is.
+- **Update automatically** is a switch, with its days and hours in a row of their own.
+- Removing a server says which backups go with it.
 - The email server is tried before it is saved, and an answer such as "Google refused the sign-in" says
   what to do.
 - Only a project admin can lower what a service's backups keep. A member could until now, and so could
@@ -115,6 +118,8 @@ How to write an entry:
 - **A database that stayed down after its server restarted.** While it was stopped, another service
   could be given its address, and it then never started again ("Address already in use"). It now
   takes a new address by itself; its name leads to it as before.
+- **An invitation that could not be mailed** says so in the list of people.
+- **An update check that failed** no longer reads as up to date.
 - **Images of deleted services** stayed on the server for good. They go with the service now.
 - **A service's icon** can go back to the logo of what it runs. Once you had chosen one, there was only
   another to choose.

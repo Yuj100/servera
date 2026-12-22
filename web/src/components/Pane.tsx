@@ -78,7 +78,8 @@ export function Row({
   const body = (
     <>
       {lead && <span className="flex shrink-0 items-center">{lead}</span>}
-      <span className="min-w-0 flex-1">
+      {/* Both take what they need. Where there is not enough, the title keeps two parts and the value three. */}
+      <span className={cn('min-w-0', value == null ? 'flex-1' : 'max-w-max flex-2')}>
         <span className="block truncate text-body font-medium">{title}</span>
         {note && (
           <span className={cn('mt-0.5 block text-caption text-pretty break-words', tone ? { danger: 'text-danger', warning: 'text-warning', change: 'text-change' }[tone] : 'text-fg-muted')}>
@@ -86,7 +87,7 @@ export function Row({
           </span>
         )}
       </span>
-      {value != null && <span className="shrink-0 truncate text-body text-fg-muted tabular-nums">{value}</span>}
+      {value != null && <span className="ml-auto max-w-max min-w-0 flex-3 truncate text-body text-fg-muted tabular-nums">{value}</span>}
     </>
   )
   const more = menu && (

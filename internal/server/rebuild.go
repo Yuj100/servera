@@ -510,7 +510,7 @@ func (s *Server) runRebuild(rb Rebuild, t dbTarget, by *uuid.UUID) {
 	}, nil, &res)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown request kind") {
-			err = errors.New("this server's agent is older than rebuilds: upgrade Servera on it")
+			err = errors.New("this server's agent is older than rebuilds: update Servera on it")
 		}
 		fail(err)
 		return

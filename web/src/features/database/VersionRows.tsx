@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogClose, DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { ErrorState } from '@/components/ui/EmptyState'
@@ -225,11 +225,11 @@ function MySQLVersion({ ctx, info }: { ctx: ServiceContext; info: MySQLVersionIn
         <DialogContent title={`Upgrade to ${name} ${to}`}>
           <div className="flex flex-col gap-6">
             {info.upgrades.length > 1 && (
-              <div role="radiogroup" aria-label="Version" className="grid gap-2 sm:grid-cols-2">
+              <Choices label="Version" className="grid gap-2 sm:grid-cols-2">
                 {info.upgrades.map((v, i) => (
                   <Choice key={v} on={v === to} onSelect={() => setPicked(v)} title={`${name} ${v}`} badge={i === 0 ? 'Newest' : undefined} />
                 ))}
-              </div>
+              </Choices>
             )}
             <Steps>
               {[

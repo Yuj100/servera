@@ -1,5 +1,5 @@
 // The activity log's entries as sentences (ADR 0054): "created the service api", "restarted worker".
-import { absoluteTime, bytes, dayTime, pluralize, shortSha } from './format'
+import { absoluteTime, bytes, capital, dayTime, pluralize, shortSha } from './format'
 import type { AuditEntry } from './types'
 
 type Data = Record<string, unknown>
@@ -246,6 +246,9 @@ export function auditSentence(e: AuditEntry): string {
     return named ? `the ${word} ${named}` : `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
   })
 }
+
+/** The same where one person did everything, and who it was is not said: "Changed the password". */
+export const auditAlone = (e: AuditEntry): string => capital(auditSentence(e).replace(' their ', ' the '))
 
 const VERBS: Record<string, string> = { create: 'created', add: 'added', update: 'changed', delete: 'deleted', remove: 'removed', restore: 'put back' }
 

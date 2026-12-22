@@ -1,6 +1,7 @@
 import { useNavigate, type LinkProps } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { settingsRoute } from '@/app/router'
+import { NotYours } from '@/components/NotYours'
 import { BackHeader, Groups, SettingsFrame } from '@/components/Pane'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { AgentsPage } from '@/features/agents/AgentsPage'
@@ -80,12 +81,13 @@ export function SettingsPage() {
     .map((p) => ({ id: p, label: PANES[p].title, to: { to: '/settings/$pane', params: { pane: p } } as LinkProps, current: p === current }))
   return (
     <SettingsFrame label="Settings" items={items} pane={pane}>
-      <h1 className="sr-only">{info.title}</h1>
+      {/* The header of a page that is under another is its heading. */}
+      {(!under || !visible.includes(pane)) && <h1 className="sr-only">{info.title}</h1>}
       {!visible.includes(pane) ? (
         pane === 'people' ? (
           <EmptyState title="You are in no workspace" description="An invitation brings you into one." />
         ) : (
-          <EmptyState title={`${info.title} is for administrators`} />
+          <NotYours who="administrators" />
         )
       ) : (
         <>

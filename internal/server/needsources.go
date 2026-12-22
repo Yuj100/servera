@@ -747,7 +747,7 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 		auto := s.autoUpgradeInfo(ctx)
 		switch {
 		case s.store.GetSetting(ctx, upgradePlanKey, &plan) == nil && plan.Phase == planFailed && canonicalVersion(plan.Version) == canonicalVersion(v.Latest.Version):
-			n := add("upgrade-failed:"+plan.Version, needWaiting, "The upgrade to "+version+" failed", "Servera still runs "+strings.TrimPrefix(v.Current, "v")+".", "See Why", "updates", !v.MustUpdate)
+			n := add("upgrade-failed:"+plan.Version, needWaiting, "The update to "+version+" failed", "Servera still runs "+strings.TrimPrefix(v.Current, "v")+".", "See Why", "updates", !v.MustUpdate)
 			if n.Since = plan.StartedAt; plan.FinishedAt != nil {
 				n.Since = *plan.FinishedAt
 			}

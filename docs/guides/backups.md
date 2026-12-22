@@ -60,7 +60,8 @@ the copy elsewhere, and fails when there is none or that one is damaged too. A d
 fails instead of ending with a wrong one.
 
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
-says how it ends. A new database whose data could not be brought is removed again.
+says how it ends. A new database whose data could not be brought is removed again. A backup that a restart
+of Servera cuts off is listed as failed, and is made again with the schedule or with **Back Up Now**.
 
 ## How often
 

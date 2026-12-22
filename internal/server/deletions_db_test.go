@@ -240,6 +240,63 @@ func TestDeletedWithoutItsServerDoesNotStart(t *testing.T) {
 	}
 }
 
+// What only a server holds is named before it is removed, and its backups no longer count as good ones.
+func TestRemovedServerNamesWhatGoesWithIt(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	node := *f.deployment.NodeID
+	made := map[string]uuid.UUID{}
+	for _, copied := range []string{"none", "failed", "uploaded"} {
+		b, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "schedule")
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[copied] = b.ID
+		f.exec(t, `UPDATE backups SET status='succeeded', location='x', node_id=$2, offsite_status=$3 WHERE id=$1`, b.ID, node, copied)
+	}
+	if deleted, backups, err := f.store.onlyOnNode(ctx, node); err != nil || len(deleted) != 0 || backups != 2 {
+		t.Errorf("before: %v, %d backups, %v", deleted, backups, err)
+	}
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	if deleted, backups, err := f.store.onlyOnNode(ctx, node); err != nil || !slices.Equal(deleted, []string{f.service.Name}) || backups != 2 {
+		t.Errorf("deleted, not gone: %v, %d backups, %v", deleted, backups, err)
+	}
+	if err := f.store.DeleteNode(ctx, node); err != nil {
+		t.Fatal(err)
+	}
+	for copied, id := range made {
+		b, err := f.store.GetBackup(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gone := copied != "uploaded"; (b.Status == "failed") != gone || strings.Contains(b.StatusDetail, "was removed") != gone {
+			t.Errorf("copied %s: %s, %q", copied, b.Status, b.StatusDetail)
+		}
+	}
+}
+
+// What is gone for good is not lost a second time.
+func TestRemovedServerForgetsWhatIsGone(t *testing.T) {
+	t.Parallel()
+	f := newKeptFixture(t)
+	ctx := t.Context()
+	b, err := f.store.CreateBackup(ctx, f.service.ID, f.env.ID, "logical", "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE backups SET status='succeeded', node_id=$2 WHERE id=$1`, b.ID, f.deployment.NodeID)
+	if err := f.store.SoftDeleteService(ctx, f.service.ID, f.drop(deletedService, f.service.ID, f.service.Name)); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE deletions SET gone_at=now()`)
+	if deleted, backups, err := f.store.onlyOnNode(ctx, *f.deployment.NodeID); err != nil || len(deleted) != 0 || backups != 0 {
+		t.Errorf("%v, %d backups, %v", deleted, backups, err)
+	}
+}
+
 // A volume that no deployment has mounted yet never had a server: it comes back with its service.
 func TestDeletedBeforeItsFirstMount(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Choice } from '@/components/ui/Choice'
+import { Choice, Choices } from '@/components/ui/Choice'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { Input, Select } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -152,10 +152,10 @@ function Picker({ first, subject, from, to, list, deployed, onCancel, onBeside, 
         </p>
       </div>
       {deployed.loading ? <Loading /> : <Timeline lines={lines} after={after} moment={moment} onChoose={choose} />}
-      <div role="radiogroup" aria-label="Where to" className="mt-4 flex flex-col gap-2">
+      <Choices label="Where to" className="mt-4 flex flex-col gap-2">
         <Choice on={!over} onSelect={() => setWanted(false)} title="Into a new database" text={`${subject.name} itself is not changed.`} />
         <Choice on={!!over} onSelect={() => setWanted(true)} disabled={!backup || !subject.running} title={`Over ${subject.name}`} text={!subject.running ? 'Only while it runs.' : backup ? outlives(subject.service) : 'Only from a backup.'} />
-      </div>
+      </Choices>
       <DialogFooter>
         <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant={over ? 'danger' : 'primary'} disabled={!!wrong}>
@@ -269,7 +269,8 @@ const closes = (l: Line | undefined) => !l || 'label' in l || 'gap' in l
 
 function said(h: Happening): string {
   if (h.kind === 'deploy') return h.failed ? `${h.service} failed to deploy` : `${h.service} deployed`
-  return { restore: 'Restored', import: 'Data imported', backup: 'Backup' }[h.kind]
+  // Known from the backup made before it, not how it ended.
+  return { restore: 'Restore started', import: 'Import started', backup: 'Backup' }[h.kind]
 }
 
 const Loading = () => (

@@ -16,6 +16,7 @@ import { useFresh, withViewTransition } from '@/lib/motion'
 import { gitConnectionsQuery, githubQuery, keys, registriesQuery, useIsAdmin } from '@/lib/queries'
 import { registryName, serverAddress, sourcesOf, type Source } from '@/lib/sources'
 import type { GitConnection, GitHubStatus, RegistryCredential } from '@/lib/types'
+import { useFailure } from '@/lib/useFailure'
 import { useWorkspace } from '@/lib/workspace'
 import { NameLine } from './NameLine'
 import { AddSource } from './sources/AddSource'
@@ -42,6 +43,9 @@ export function SourcesSection() {
   const servers = useQuery({ ...gitConnectionsQuery, enabled: isAdmin })
   const registries = useQuery({ ...registriesQuery(workspace?.id ?? ''), enabled: seesImages })
   const images = registries.data?.registries ?? []
+  const noGitHub = useFailure(github)
+  const noServers = useFailure(servers)
+  const noRegistries = useFailure(registries)
 
   // Each opening mounts a fresh dialog.
   const [adding, setAdding] = useState({ open: false, n: 0 })
@@ -95,15 +99,16 @@ export function SourcesSection() {
     },
   })
 
-  if ((isAdmin && (github.isPending || servers.isPending)) || (seesImages && registries.isPending)) return <SkeletonRows rows={3} mark />
+  if ((isAdmin && ((github.isPending && !noGitHub) || (servers.isPending && !noServers))) || (seesImages && registries.isPending && !noRegistries)) return <SkeletonRows rows={3} mark />
 
   const list = sourcesOf(github.data, servers.data ?? [], images)
   const shown = all || list.length <= FIRST + 2 ? list : list.slice(0, FIRST)
-  const failed: Array<{ title: string; mark: ReactNode; query: { error: Error | null; refetch: () => unknown } }> = [
-    { title: 'GitHub', mark: <SourceLogo kind="github" />, query: github },
-    { title: 'Git servers', mark: <GitBranch aria-hidden className="size-5 text-fg-muted" />, query: servers },
-    { title: 'Container registries', mark: <SourceLogo kind="registry" />, query: registries },
-  ].filter((f) => f.query.error)
+  // Only what is not in the list for it: with what was read before, it is all there.
+  const failed: Array<{ title: string; mark: ReactNode; error: Error | null; query: { refetch: () => unknown } }> = [
+    { title: 'GitHub', mark: <SourceLogo kind="github" />, error: noGitHub, query: github },
+    { title: 'Git servers', mark: <GitBranch aria-hidden className="size-5 text-fg-muted" />, error: noServers, query: servers },
+    { title: 'Container registries', mark: <SourceLogo kind="registry" />, error: noRegistries, query: registries },
+  ].filter((f) => f.error)
   const workspaces = github.data?.workspaces ?? []
   const add = () => setAdding((x) => ({ open: true, n: x.n + 1 }))
   const canAdd = isAdmin || managesImages
@@ -128,7 +133,7 @@ export function SourcesSection() {
           </div>
         ))}
         {failed.map((f) => (
-          <Row key={f.title} lead={f.mark} title={f.title} note={errorMessage(f.query.error)} tone="danger">
+          <Row key={f.title} lead={f.mark} title={f.title} note={errorMessage(f.error)} tone="danger">
             <Button size="sm" onClick={() => void f.query.refetch()}>
               Try Again
             </Button>

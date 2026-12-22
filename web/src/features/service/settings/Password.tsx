@@ -67,7 +67,7 @@ export function PasswordRow() {
         onOpenChange={setAsking}
         title={`Reset the password of ${service.name}?`}
         description="The services that use it are deployed again with the new one. Open connections stay; new ones fail until then, usually for less than a minute."
-        confirmLabel="Reset Password"
+        confirmLabel="Reset"
         loading={reset.isPending}
         onConfirm={() => reset.mutate()}
       />

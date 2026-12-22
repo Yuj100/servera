@@ -1,0 +1,238 @@
+# Twenty with its worker, Postgres, Redis and an S3 bucket. A Servera template (templates/README.md);
+# `docker compose up` runs it too. Twenty's first sign-up becomes the server admin and creates the
+# workspace, so the server sets Twenty up itself before it serves: the first sign-in is
+# TWENTY_ADMIN_EMAIL with the generated TWENTY_ADMIN_PASSWORD, in the workspace TWENTY_WORKSPACE_NAME.
+# Sign-up is closed once that workspace exists, and its invite link is off: invite people from
+# Settings → Members, which emails them once email is set up (EMAIL_DRIVER and the EMAIL_SMTP_*
+# variables in Twenty's documentation, on both services), or turn the invite link on there.
+#
+# The server and the worker share files through the bucket instead of a volume.
+x-servera:
+  name: Twenty
+  description: Open-source CRM with a modern interface, custom objects and fields, workflows and an API, on Postgres and Redis; needs about 2.5 GB of memory, and files live in a bucket on the control plane's disk.
+  category: Productivity
+  website: https://twenty.com
+  license: AGPL-3.0
+  icon: { color: "var(--fg)" }
+
+# What the server and the worker share: one Twenty configuration in two roles.
+x-twenty: &twenty
+  # The address in links, emails and the app's own calls.
+  SERVER_URL: https://${SERVERA_PUBLIC_DOMAIN:-localhost}
+  PG_DATABASE_URL: postgres://twenty:${POSTGRES_PASSWORD}@postgres:5432/twenty
+  # Twenty keeps BullMQ queues and its cache here, so it needs a Redis that never evicts keys:
+  # Servera's managed Redis has no memory limit, so nothing is evicted.
+  REDIS_URL: redis://redis:6379
+  # Signs sessions and tokens.
+  APP_SECRET: ${APP_SECRET}
+  # Encrypts connected accounts' tokens and other secrets at rest. Never change it once set, or what
+  # it encrypted cannot be read; to rotate it, move the old value to FALLBACK_ENCRYPTION_KEY.
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  # The variables are the configuration: the admin panel shows them but cannot change them.
+  IS_CONFIG_VARIABLES_IN_DB_ENABLED: "false"
+  # One workspace, and only invited people join it.
+  IS_MULTIWORKSPACE_ENABLED: "false"
+  # Servera offers Twenty's updates; this only stops it reporting to its maintainers.
+  TELEMETRY_ENABLED: "false"
+  # Attachments, avatars and imports. The server reads and writes them itself and serves them to the
+  # browser: on Servera the bucket's endpoint, key, name and region. Twenty addresses the bucket by
+  # path, as Garage needs. Twenty reads the bucket's name from STORAGE_S3_NAME, which the start
+  # commands copy from STORAGE_S3_BUCKET: Servera finds the bucket's name by a variable named so.
+  STORAGE_TYPE: S_3
+  STORAGE_S3_ENDPOINT: http://minio:9000
+  STORAGE_S3_BUCKET: twenty-files
+  STORAGE_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-twenty-files}
+  STORAGE_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  STORAGE_S3_REGION: us-east-1
+
+services:
+  twenty:
+    image: twentycrm/twenty:v2.74
+    x-servera: { name: Twenty }
+    ports: ["3000:3000"]
+    environment:
+      <<: *twenty
+      NODE_PORT: "3000"
+      # The image's entrypoint migrates before Postgres may answer; the start command below waits
+      # for it and then runs the entrypoint's steps itself.
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+      # Read by the admin setup below, not by Twenty.
+      TWENTY_ADMIN_EMAIL: ${TWENTY_ADMIN_EMAIL:-admin@example.com}
+      TWENTY_ADMIN_PASSWORD: ${TWENTY_ADMIN_PASSWORD}
+      TWENTY_WORKSPACE_NAME: ${TWENTY_WORKSPACE_NAME:-Twenty}
+    # Sets Twenty up before it serves, then starts it as its image does. It waits for Postgres and
+    # Redis, then creates or upgrades the database and registers the background jobs, as the image's
+    # entrypoint would. While Twenty has no active workspace (the first start), it runs Twenty on
+    # port 3001, which no domain reaches, and signs up TWENTY_ADMIN_EMAIL with TWENTY_ADMIN_PASSWORD
+    # through Twenty's own API, which makes it the server admin, and creates the workspace with it,
+    # its invite link off; then sign-up refuses everyone. Until that succeeds, the public port shows
+    # only a notice (see below). Afterwards it changes nothing, so change the password in Twenty,
+    # not in the variables.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        export STORAGE_S3_NAME="$$STORAGE_S3_BUCKET"
+        tries=0
+        until psql "$$PG_DATABASE_URL" -tAc 'SELECT 1' >/dev/null 2>&1 && node -e '
+          const u = new URL(process.env.REDIS_URL);
+          require("node:net").connect(Number(u.port) || 6379, u.hostname).on("connect", () => process.exit(0)).on("error", () => process.exit(1));
+        '; do
+          tries=$$((tries + 1))
+          if [ "$$tries" -ge 60 ]; then echo "Postgres or Redis did not answer in 5 minutes" >&2; exit 1; fi
+          sleep 5
+        done
+        DISABLE_DB_MIGRATIONS=false DISABLE_CRON_JOBS_REGISTRATION=false /app/entrypoint.sh true
+        node - <<'SETUP'
+        const { spawn, execFileSync } = require("node:child_process");
+        const http = require("node:http");
+        const env = process.env;
+        const email = env.TWENTY_ADMIN_EMAIL.trim().toLowerCase();
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const workspaces = (where) =>
+          Number(execFileSync("psql", [env.PG_DATABASE_URL, "-tAc", "SELECT count(*) FROM core.workspace WHERE " + where]).toString().trim());
+        const base = "http://127.0.0.1:3001";
+        async function call(step, query, variables, token) {
+          const res = await fetch(base + "/metadata", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+            body: JSON.stringify({ query, variables }),
+          });
+          const body = await res.json();
+          if (body.errors) throw Object.assign(new Error(step + ": " + JSON.stringify(body.errors).slice(0, 400)), { errors: body.errors });
+          return body.data[Object.keys(body.data)[0]];
+        }
+        // Signs the admin up, or in if a start that stopped half-way signed it up, creates its
+        // workspace unless that start did, activates it and turns its invite link off.
+        async function setUp() {
+          const credentials = { email, password: env.TWENTY_ADMIN_PASSWORD };
+          const fields = "{ tokens { accessOrWorkspaceAgnosticToken { token } } availableWorkspaces { availableWorkspacesForSignIn { id loginToken } } }";
+          let account;
+          try {
+            account = await call("sign-up", `mutation ($$email: String!, $$password: String!) { signUp(email: $$email, password: $$password) $${fields} }`, credentials);
+          } catch (e) {
+            if (!e.errors?.some((x) => x.extensions?.subCode === "USER_ALREADY_EXISTS")) throw e;
+            account = await call("sign-in", `mutation ($$email: String!, $$password: String!) { signIn(email: $$email, password: $$password) $${fields} }`, credentials);
+          }
+          const name = env.TWENTY_WORKSPACE_NAME;
+          let loginToken = account.availableWorkspaces.availableWorkspacesForSignIn[0]?.loginToken;
+          if (!loginToken) {
+            loginToken = (await call("workspace", "mutation ($$name: String) { signUpInNewWorkspace(input: { displayName: $$name }) { loginToken { token } } }",
+              { name }, account.tokens.accessOrWorkspaceAgnosticToken.token)).loginToken.token;
+          }
+          const token = (await call("session", "mutation ($$t: String!, $$o: String!) { getAuthTokensFromLoginToken(loginToken: $$t, origin: $$o) { tokens { accessOrWorkspaceAgnosticToken { token } } } }",
+            { t: loginToken, o: env.SERVER_URL })).tokens.accessOrWorkspaceAgnosticToken.token;
+          await call("activation", "mutation ($$name: String) { activateWorkspace(data: { displayName: $$name }) { id } }", { name }, token);
+          // The invite link lets anyone who has it join; it stays off until the admin turns it on.
+          const link = await call("invite link", "mutation { updateWorkspace(data: { isPublicInviteLinkEnabled: false }) { isPublicInviteLinkEnabled } }", {}, token);
+          if (link.isPublicInviteLinkEnabled !== false) throw new Error("invite link: still on");
+          if (workspaces(`"activationStatus" IN ('ACTIVE', 'CREATED')`) === 0) throw new Error("no workspace is active");
+        }
+        (async () => {
+          if (workspaces(`"activationStatus" IN ('ACTIVE', 'CREATED')`) > 0) {
+            console.log("Admin setup: Twenty is set up already");
+            return;
+          }
+          const app = spawn(process.execPath, ["dist/main"], { env: { ...env, NODE_PORT: "3001" }, stdio: "inherit" });
+          let stopped = false;
+          const exited = new Promise((r) => app.on("exit", () => { stopped = true; r(); }));
+          for (let i = 0; ; i++) {
+            try {
+              if ((await fetch(base + "/healthz")).ok) break;
+            } catch {}
+            if (stopped) throw new Error("Twenty stopped before it answered");
+            if (i >= 120) throw new Error("Twenty did not answer within 10 minutes");
+            await sleep(5000);
+          }
+          // A workspace needs its files in the bucket, so while the bucket cannot be reached the
+          // setup fails. Then a page on the public port says so, nothing else answers there, and
+          // the setup is tried again every 30 seconds, without restarting the container.
+          let notice;
+          for (let attempt = 1; ; attempt++) {
+            try {
+              await setUp();
+              break;
+            } catch (e) {
+              if (stopped) throw new Error("Twenty stopped during the setup: " + e.message);
+              console.error("Admin setup: attempt " + attempt + " failed, trying again in 30 seconds: " + e.message);
+              notice ??= http
+                .createServer((req, res) => {
+                  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "30" });
+                  res.end("Twenty is not set up yet: its first start could not finish setting up, most likely because its bucket cannot be reached. It tries again every 30 seconds; the service's logs say why.\n");
+                })
+                .listen(Number(env.NODE_PORT));
+              await sleep(30000);
+            }
+          }
+          if (notice) {
+            notice.closeAllConnections();
+            await new Promise((r) => notice.close(r));
+          }
+          app.kill("SIGTERM");
+          await exited;
+          console.log("Admin setup: " + email + " is the server admin of the workspace " + env.TWENTY_WORKSPACE_NAME + "; sign-up is closed");
+        })().catch((e) => {
+          console.error("Admin setup failed: " + e.message);
+          process.exit(1);
+        });
+        SETUP
+        exec node dist/main
+    depends_on: [postgres, redis, minio]
+
+  # Runs Twenty's background jobs: emails, calendar and mailbox syncs, workflows, imports. It waits,
+  # however long it takes, until the server has set Twenty up, then starts.
+  worker:
+    image: twentycrm/twenty:v2.74
+    x-servera: { name: Worker }
+    restart: on-failure
+    environment:
+      <<: *twenty
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        export STORAGE_S3_NAME="$$STORAGE_S3_BUCKET"
+        tries=0
+        until [ "$$(psql "$$PG_DATABASE_URL" -tAc "SELECT 1 FROM core.workspace WHERE \"activationStatus\" IN ('ACTIVE', 'CREATED') LIMIT 1" 2>/dev/null)" = 1 ]; do
+          if [ $$((tries % 60)) -eq 0 ]; then echo "Waiting for the Twenty service to finish its setup"; fi
+          tries=$$((tries + 1))
+          sleep 5
+        done
+        exec yarn worker:prod
+    depends_on: [postgres, redis, minio]
+
+  # The S3 server Twenty keeps its files in, for `docker compose up`. On Servera it becomes a bucket,
+  # and Twenty gets the bucket's endpoint, key, name and region instead. Silo is a maintained fork of
+  # MinIO, whose images are no longer published.
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    x-servera: { name: Files }
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-twenty-files}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio:/data
+
+  postgres:
+    image: postgres:18
+    x-servera: { name: Postgres }
+    environment:
+      POSTGRES_USER: twenty
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: twenty
+    volumes:
+      - postgres:/var/lib/postgresql
+
+  redis:
+    image: valkey/valkey:9
+    x-servera: { name: Redis }
+
+volumes:
+  minio:
+  postgres:

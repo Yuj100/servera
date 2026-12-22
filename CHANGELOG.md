@@ -30,6 +30,10 @@ How to write an entry:
   alternative, in one step: AFFiNE on Postgres with pgvector, Redis and a bucket for its uploads,
   with its admin created with a generated password before it serves, so its setup page is never
   open to strangers.
+- **Twenty template.** An open-source CRM with custom objects, workflows and an API, in one step:
+  Twenty and its worker on Postgres and Redis, with its files in a bucket. Its server admin and
+  workspace are created with a generated password before it serves, so no stranger can sign up
+  first.
 
 ### Changed
 

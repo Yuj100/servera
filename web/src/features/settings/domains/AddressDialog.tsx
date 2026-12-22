@@ -56,12 +56,15 @@ export function AddressDialog({ d, field, open, onOpenChange }: { d: DomainsStat
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" title={<span className="break-words">{head.title}</span>} description={head.description}>
         <DialogStep step={step}>
-          {step === 'names' ? <Names d={d} field={field} onCancel={close} /> : step === 'records' ? <Records names={names} onCancelled={close} /> : <Move d={d} onDone={close} />}
+          {step === 'names' ? <Names d={d} field={field} onCancel={close} /> : step === 'records' ? <Records names={names} onClose={close} /> : <Move d={d} onClose={close} />}
         </DialogStep>
       </DialogContent>
     </DialogRoot>
   )
 }
+
+/** A quiet action at the other end of a dialog's foot. */
+const aside = 'mr-auto -ml-4'
 
 /** The names: one domain for both, or each of its own. */
 function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base'; onCancel: () => void }) {
@@ -97,6 +100,8 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
     return () => cancelAnimationFrame(f)
   }, [d.free, field])
   const example = namesUnder('example.com')
+  const renames = check?.valid ? (check.renames?.length ?? 0) : 0
+  const takes = renames > 0 && <span className="animate-fade-in">{pluralize(renames, 'service address changes', 'service addresses change')} too</span>
   return (
     <form
       className="flex flex-col gap-5"
@@ -119,24 +124,29 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
               onChange={(e) => setOwn({ ...own, panel: e.target.value })}
             />
           </Field>
-          <Field label="New Services" htmlFor="domain-base" error={problem('base')}>
-            <div className="relative">
-              <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-body text-fg-subtle">
-                *.
-              </span>
-              <Input
-                id="domain-base"
-                className="pl-6"
-                value={own.base}
-                placeholder={example.base}
-                spellCheck={false}
-                autoCapitalize="none"
-                autoComplete="off"
-                aria-invalid={!!problem('base')}
-                onChange={(e) => setOwn({ ...own, base: e.target.value })}
-              />
-            </div>
-          </Field>
+          <div className="relative">
+            <p aria-live="polite" className="absolute top-px right-0 text-caption text-fg-muted">
+              {takes}
+            </p>
+            <Field label="New Services" htmlFor="domain-base" error={problem('base')}>
+              <div className="relative">
+                <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-body text-fg-subtle">
+                  *.
+                </span>
+                <Input
+                  id="domain-base"
+                  className="pl-6"
+                  value={own.base}
+                  placeholder={example.base}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  aria-invalid={!!problem('base')}
+                  onChange={(e) => setOwn({ ...own, base: e.target.value })}
+                />
+              </div>
+            </Field>
+          </div>
         </>
       ) : (
         <>
@@ -155,23 +165,30 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
           <div className="flex flex-col gap-2 text-body">
             {[
               ['Dashboard', target.panel || example.panel],
-              ['New Services', `*.${target.base || example.base}`],
-            ].map(([label, name]) => (
-              <p key={label} className="flex gap-4">
+              ['New Services', `*.${target.base || example.base}`, takes],
+            ].map(([label, name, note], i) => (
+              <p key={i} aria-live={i === 1 ? 'polite' : undefined} className="flex items-baseline gap-4">
                 <span className="w-24 shrink-0 text-fg-muted">{label}</span>
                 <span className={target.panel ? 'min-w-0 break-all' : 'min-w-0 text-fg-subtle'}>{name}</span>
+                {/* On a phone the last step says it. */}
+                {note && <span className="ml-auto shrink-0 text-caption text-fg-muted max-sm:hidden">{note}</span>}
               </p>
             ))}
           </div>
         </>
       )}
-      <Consequence renames={check?.valid ? (check.renames?.length ?? 0) : 0} slow={!!check?.valid && check.certificateWarning} />
+      {check?.valid && check.certificateWarning && (
+        <p role="status" className="text-body text-warning animate-fade-in">
+          Certificates for so many names can take days, because Let’s Encrypt issues a limited number a week. The old names answer meanwhile.
+        </p>
+      )}
       {(stage.error || checked.error) && <ErrorState message={errorMessage(stage.error ?? checked.error)} />}
       <DialogFooter>
         {!each && (
           <Button
             variant="ghost"
-            className="mr-auto -ml-4 max-sm:-mr-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-start"
+            // With two long ones beside it, it has a line of its own on a phone.
+            className={cn(aside, 'max-sm:-mr-4 max-sm:w-[calc(100%+2rem)] max-sm:justify-start')}
             onClick={() => {
               setOwn(target.panel ? target : { panel: '', base: '' })
               setEach(true)
@@ -189,26 +206,13 @@ function Names({ d, field, onCancel }: { d: DomainsState; field: 'panel' | 'base
   )
 }
 
-/** What the new names take with them; its line is kept, so that the answer moves nothing. */
-function Consequence({ renames, slow }: { renames: number; slow: boolean }) {
-  return (
-    <p aria-live="polite" className="min-h-5 text-body text-fg-muted">
-      {renames > 0 && <span className="animate-fade-in">{pluralize(renames, 'service address changes', 'service addresses change')} too.</span>}
-      {slow && (
-        <span className="mt-1 block text-warning animate-fade-in">
-          Certificates for so many names can take days, because Let’s Encrypt issues a limited number a week. The old names answer meanwhile.
-        </span>
-      )}
-    </p>
-  )
-}
-
 /** The records to make, each with how it stands: looked for again and again while this is open. */
-function Records({ names, onCancelled }: { names: NewName[]; onCancelled: () => void }) {
+function Records({ names, onClose }: { names: NewName[]; onClose: () => void }) {
+  const table = names.some((n) => n.records.length > 0)
   return (
     <div className="flex flex-col">
-      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', names.some((n) => n.records.length > 0) && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_9.75rem]')}>
-        {names.some((n) => n.records.length > 0) && (
+      <ul className={cn('mb-3 grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3', table && 'sm:grid-cols-[auto_minmax(0,1fr)_auto_9.75rem]')}>
+        {table && (
           // The words of the form they go into.
           <li aria-hidden className={cn(line, 'text-caption text-fg-subtle max-sm:hidden')}>
             <span>Type</span>
@@ -217,11 +221,12 @@ function Records({ names, onCancelled }: { names: NewName[]; onCancelled: () => 
           </li>
         )}
         {names.map((n, i) => (
-          <Name key={n.name} n={n} first={i === 0} />
+          <Name key={n.name} n={n} className={i > 0 ? 'border-t py-3' : table ? 'pb-3 sm:border-t sm:pt-3' : 'py-3'} />
         ))}
       </ul>
       <DialogFooter>
-        <CancelMove onCancelled={onCancelled} />
+        <CancelMove onCancelled={onClose} />
+        <Button onClick={onClose}>Close</Button>
       </DialogFooter>
     </div>
   )
@@ -230,7 +235,7 @@ function Records({ names, onCancelled }: { names: NewName[]; onCancelled: () => 
 /** A line across the list's columns, which are as wide as the longest type and value need. */
 const line = 'col-span-full grid grid-cols-subgrid items-center'
 
-function Name({ n, first }: { n: NewName; first: boolean }) {
+function Name({ n, className }: { n: NewName; className: string }) {
   const s = standing(n.check)
   const state = (
     <span key={s.says} role="status" className="flex shrink-0 items-center gap-2 text-body text-fg-muted animate-label-in">
@@ -239,7 +244,7 @@ function Name({ n, first }: { n: NewName; first: boolean }) {
     </span>
   )
   return (
-    <li className={cn('col-span-full grid grid-cols-subgrid gap-y-1 border-border py-3 not-first:border-t', first && 'max-sm:border-t-0 max-sm:pt-0')}>
+    <li className={cn('col-span-full grid grid-cols-subgrid gap-y-1 border-border', className)}>
       {n.records.length === 0 ? (
         <div className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="min-w-0 flex-1 text-body font-medium break-all">{n.name}</span>
@@ -253,10 +258,11 @@ function Name({ n, first }: { n: NewName; first: boolean }) {
             <span className="max-sm:col-start-2">
               <Value text={r.value} />
             </span>
-            {i === 0 && <span className="max-sm:col-start-2 max-sm:mt-1">{state}</span>}
+            {i === 0 && <span className="max-sm:hidden">{state}</span>}
           </div>
         ))
       )}
+      {n.records.length > 0 && <span className="col-start-2 mt-1 sm:hidden">{state}</span>}
       {s.fix && <p className={cn('text-caption text-warning animate-fade-in', n.records.length > 0 ? 'col-start-2 -col-end-1' : 'col-span-full')}>{s.fix}</p>}
     </li>
   )
@@ -283,14 +289,14 @@ function CancelMove({ onCancelled }: { onCancelled: () => void }) {
     },
   })
   return (
-    <Button loading={cancel.isPending} onClick={() => cancel.mutate()}>
+    <Button variant="ghost" className={aside} loading={cancel.isPending} onClick={() => cancel.mutate()}>
       Cancel the Move
     </Button>
   )
 }
 
 /** The move itself: what happens, and the password that lets it. */
-function Move({ d, onDone }: { d: DomainsState; onDone: () => void }) {
+function Move({ d, onClose }: { d: DomainsState; onClose: () => void }) {
   const qc = useQueryClient()
   const m = d.move!
   const [id, setId] = useState(noIdentity)
@@ -306,7 +312,7 @@ function Move({ d, onDone }: { d: DomainsState; onDone: () => void }) {
       // The dashboard lives at its new name now: go on there.
       if (panelMoves) return window.location.assign(`${url}/settings/domains`)
       qc.setQueryData(keys.domainsSettings, st)
-      onDone()
+      onClose()
     },
   })
   return (
@@ -342,7 +348,8 @@ function Move({ d, onDone }: { d: DomainsState; onDone: () => void }) {
       <Identity value={id} onChange={setId} />
       {commit.error && <ErrorState message={errorMessage(commit.error)} />}
       <DialogFooter>
-        <CancelMove onCancelled={onDone} />
+        <CancelMove onCancelled={onClose} />
+        <Button onClick={onClose}>Not Now</Button>
         <Button type="submit" variant="primary" disabled={!id.password || (tellFirst && !told)} loading={commit.isPending || (commit.isSuccess && panelMoves)}>
           Move
         </Button>

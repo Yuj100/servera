@@ -1,16 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { Dot } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DialogStep } from '@/components/ui/DialogStep'
+import { Disclosure } from '@/components/ui/Disclosure'
 import { DrawnCheck } from '@/components/ui/DoneButton'
 import { ErrorState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Input'
 import { api, errorMessage } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { pluralize } from '@/lib/format'
 import { noIdentity } from '@/lib/identity'
 import { keys } from '@/lib/queries'
@@ -73,7 +72,7 @@ export function OldAddresses({
               typed={step === 'retire' ? prev.panel : undefined}
               run={(id, name) => (step === 'back' ? api.moveDomainsBack(id.password, id.code, prev.panel) : api.retireDomains(id.password, id.code, name))}
               goesTo={(st) => (step === 'back' && st.panel !== d.panel ? `${st.panelUrl}/settings/domains` : null)}
-              onCancel={() => setStep('list')}
+              onBack={() => setStep('list')}
               onDone={() => onOpenChange(false)}
             />
           )}
@@ -85,28 +84,20 @@ export function OldAddresses({
 
 /** One thing that may still use an old address: its name, and on a press what to do about it. */
 function Todo({ t }: { t: DomainTodo }) {
-  const [open, setOpen] = useState(false)
   const items = t.items ?? []
   const values = t.values ?? []
-  const mark = t.state === 'done' ? <DrawnCheck className="size-4 text-success" /> : <Dot tone={t.state === 'pending' ? 'warning' : 'neutral'} />
   if (t.state === 'done') {
     return (
       <li className="flex min-h-[52px] items-center gap-4 text-body text-fg-muted">
-        <span className="flex w-4 justify-center">{mark}</span>
+        <DrawnCheck className="size-4 text-success" />
         {t.title}
       </li>
     )
   }
   return (
     <li>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group flex min-h-[52px] w-full items-center gap-4 rounded-control text-left">
-        <span className="flex w-4 shrink-0 justify-center">{mark}</span>
-        <span className="min-w-0 flex-1 text-body font-medium">{t.title}</span>
-        {items.length > 0 && <span className="shrink-0 text-body text-fg-muted tabular-nums">{items.length} left</span>}
-        <ChevronDown aria-hidden className={cn('size-4 shrink-0 text-fg-subtle transition-[rotate,color] duration-surface group-hover:text-fg', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div className="flex flex-col gap-2.5 pb-4 pl-8 text-body text-fg-muted animate-expand">
+      <Disclosure lead={<Dot tone={t.state === 'pending' ? 'warning' : 'neutral'} />} title={t.title} value={items.length > 0 && `${items.length} left`} inset="">
+        <div className="flex flex-col gap-2.5 text-body text-fg-muted">
           {t.detail && <p>{t.detail}</p>}
           {items.length > 0 && (
             <ul className="flex flex-col gap-1.5 text-fg">
@@ -132,7 +123,7 @@ function Todo({ t }: { t: DomainTodo }) {
             </dl>
           )}
         </div>
-      )}
+      </Disclosure>
     </li>
   )
 }
@@ -144,7 +135,7 @@ function Confirmed({
   typed,
   run,
   goesTo,
-  onCancel,
+  onBack,
   onDone,
 }: {
   label: string
@@ -153,7 +144,7 @@ function Confirmed({
   run: (id: typeof noIdentity, name: string) => Promise<DomainsState>
   /** Where the dashboard is after it, when that is another address. */
   goesTo: (st: DomainsState) => string | null
-  onCancel: () => void
+  onBack: () => void
   onDone: () => void
 }) {
   const qc = useQueryClient()
@@ -185,7 +176,7 @@ function Confirmed({
       <Identity value={id} onChange={setId} />
       {go.error && <ErrorState message={errorMessage(go.error)} />}
       <DialogFooter>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onBack}>Back</Button>
         <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!id.password || (!!typed && name.trim() !== typed)} loading={go.isPending || (go.isSuccess && !!goesTo(go.data))}>
           {label}
         </Button>

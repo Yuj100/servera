@@ -936,7 +936,7 @@ func (s *Server) deleteBackupTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cur, _ := s.backupTarget(r.Context()); cur != nil {
-		_ = s.store.SetSetting(r.Context(), settingBackupPlace, placeOf(*cur))
+		_ = s.store.SetSetting(r.Context(), settingBackupPlace, cur.Place())
 	}
 	if _, err := s.store.db.Exec(r.Context(), `DELETE FROM settings WHERE key=$1`, settingBackupTarget); err != nil {
 		s.fail(w, err)

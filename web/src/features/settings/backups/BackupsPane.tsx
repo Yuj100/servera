@@ -39,7 +39,8 @@ export function BackupsPane() {
   const overview = useQuery({ queryKey: keys.backupOverview, queryFn: api.backupOverview, refetchInterval: (q) => (q.state.data && copiesNote(q.state.data).note ? 5000 : false) })
   const target = useBackupTarget()
   const cover = useQuery({ queryKey: keys.backupCoverage, queryFn: api.backupCoverage })
-  const own = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups })
+  // The newest one follows to a new storage within a minute.
+  const own = useQuery({ queryKey: keys.controlPlaneBackups, queryFn: api.controlPlaneBackups, refetchInterval: (q) => (target.data?.target && ownState(q.state.data ?? []).good?.offsite !== 'uploaded' ? 5000 : false) })
   const making = useOwnBackup()
   const [dialog, setDialog] = useState<{ open: boolean; what: What; n: number }>({ open: false, what: 'copies', n: 0 })
   const [works, flashWorks] = useFlash(2400)
@@ -163,7 +164,7 @@ export function BackupsPane() {
         trouble={copies?.tone && o.failedReason}
         onSaved={() => {
           flashWorks()
-          for (const k of [keys.backupTarget, keys.backupOverview]) void qc.invalidateQueries({ queryKey: k })
+          for (const k of [keys.backupTarget, keys.backupOverview, keys.backupCoverage, keys.controlPlaneBackups]) void qc.invalidateQueries({ queryKey: k })
         }}
         onRemove={() => show('remove')}
       />

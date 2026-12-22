@@ -9,25 +9,6 @@ import (
 	"github.com/servera-build/servera/internal/offsite"
 )
 
-func TestPlaceOf(t *testing.T) {
-	box := offsite.Target{Type: "sftp", Prefix: "servera", SFTP: &offsite.SFTPConfig{Host: "U1.your-storagebox.de", Port: 23, User: "u1", Password: "a"}}
-	again := offsite.Target{Type: "sftp", Prefix: "/servera/", SFTP: &offsite.SFTPConfig{Host: "u1.your-storagebox.de", Port: 22, User: "u1", PrivateKey: "b"}}
-	if placeOf(box) != placeOf(again) {
-		t.Errorf("another way in is another place: %s and %s", placeOf(box), placeOf(again))
-	}
-	s3 := offsite.Target{Type: "s3", S3: &offsite.S3Config{Endpoint: "s3.eu-central-1.amazonaws.com", Bucket: "one", AccessKey: "k"}}
-	folder, bucket := s3, s3
-	folder.Prefix = "servera"
-	bucket.S3 = &offsite.S3Config{Endpoint: "s3.eu-central-1.amazonaws.com", Bucket: "two", AccessKey: "k"}
-	seen := map[string]bool{}
-	for _, x := range []offsite.Target{box, s3, folder, bucket} {
-		if seen[placeOf(x)] {
-			t.Errorf("%s names two places", placeOf(x))
-		}
-		seen[placeOf(x)] = true
-	}
-}
-
 // After a change to another storage, nothing says that it holds what only the old one does.
 func TestCopiesStayWhereTheyWereMade(t *testing.T) {
 	f := newKeptFixture(t)

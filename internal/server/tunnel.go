@@ -370,7 +370,7 @@ func (c *cfClient) tunnelToken(ctx context.Context, account, id string) (string,
 	var token string
 	err := c.do(ctx, http.MethodGet, "/accounts/"+account+"/cfd_tunnel/"+id+"/token", nil, &token)
 	if err == nil && token == "" {
-		err = cfAPIError{"no connector token for the tunnel"}
+		err = cfAPIError{msg: "no connector token for the tunnel"}
 	}
 	return token, err
 }

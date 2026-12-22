@@ -18,15 +18,18 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
   // The dialog shows a failure itself.
   const create = useCreateToken({ silent: true })
   const made = create.data
+  const [seen, setSeen] = useState(false)
   const close = () => {
     onClose()
     if (!made) return
+    setSeen(true)
     onMade(made.id)
     // Forgotten once the dialog has gone: it is never shown again.
     setTimeout(create.reset, 300)
   }
   return (
-    <DialogRoot open={open} onOpenChange={(o) => !o && close()}>
+    // Left while the token was made, it comes back with it: a token is shown only once.
+    <DialogRoot open={open || (!!made && !seen)} onOpenChange={(o) => !o && close()}>
       <DialogContent title={made ? 'Copy Your Token' : 'Create Token'} description={made && 'It is not shown again.'}>
         <DialogStep step={made ? 'made' : 'form'}>
           {made ? (
@@ -69,7 +72,7 @@ export function TokenDialog({ projectId, open, onClose, onMade }: { projectId: s
                     ))}
                   </Select>
                 </Field>
-                <p id="token-access-hint" className="col-span-2 text-caption text-fg-subtle">
+                <p id="token-access-hint" className="col-span-2 text-caption text-pretty text-fg-subtle">
                   {ACCESS.find((a) => a.role === role)?.hint}
                 </p>
               </div>

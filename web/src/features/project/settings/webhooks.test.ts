@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Environment, Webhook, WebhookEventInfo } from '@/lib/types'
-import { eventLabel, headersInput, receiverOf, sends, titleOf, whichOf } from './webhooks'
+import { addressProblem, eventLabel, headersInput, receiverOf, sends, titleOf, whichOf } from './webhooks'
 
 const catalog = [
   { type: 'deployment.crashed', label: 'Crashed', severity: 'critical' },
@@ -28,6 +28,12 @@ it('is called by its name, or by who receives it', () => {
   expect(titleOf(hook({ name: 'Ops' }))).toBe('Ops')
   expect(titleOf(hook({ format: 'slack' }))).toBe('Slack')
   expect(titleOf(hook({}))).toBe('ops.example.com')
+})
+
+it('says what is wrong with an address as its field does', () => {
+  expect(addressProblem('url must be an http(s) URL')).toBe('The address must be an http(s) URL')
+  expect(addressProblem('url destination is on a private or local network (10.0.0.5)')).toBe('The address is on a private or local network (10.0.0.5)')
+  expect(addressProblem('at most 20 webhooks per project')).toBeUndefined()
 })
 
 it('calls an event by its word', () => {

@@ -69,7 +69,7 @@ export function InvitePage({ token }: { token: string }) {
       await me.refetch()
     },
   })
-  const toSignIn = (redirect?: string) => void navigate({ to: '/login', search: { redirect } })
+  const toSignIn = ({ email, redirect }: { email?: string; redirect?: string } = {}) => void navigate({ to: '/login', search: { redirect }, state: { email } })
 
   if (!invitation.data || !me.isFetched || !options.isFetched) return <AuthLayout />
   const { invitation: inv, error } = invitation.data
@@ -89,10 +89,11 @@ export function InvitePage({ token }: { token: string }) {
     )
   }
   if (inv.state !== 'pending') {
+    const used = inv.state === 'accepted'
     return (
       <AuthLayout {...OVER[inv.state]}>
-        <Button variant={inv.state === 'accepted' ? 'primary' : 'secondary'} size="lg" className="w-full" onClick={() => toSignIn()}>
-          {inv.state === 'accepted' ? 'Sign In' : 'Go to Sign In'}
+        <Button variant={used ? 'primary' : 'secondary'} size="lg" className="w-full" onClick={() => toSignIn(used ? { email: inv.email } : {})}>
+          {used ? 'Sign In' : 'Go to Sign In'}
         </Button>
       </AuthLayout>
     )
@@ -147,7 +148,7 @@ export function InvitePage({ token }: { token: string }) {
       <AuthLayout title={title} line={line}>
         <div className="flex flex-col gap-2.5">
           {!options.data?.providersOnly && (
-            <Button variant="primary" size="lg" className="w-full" onClick={() => toSignIn(`/invite/${token}`)}>
+            <Button variant="primary" size="lg" className="w-full" onClick={() => toSignIn({ email: inv.email, redirect: `/invite/${token}` })}>
               Sign In
             </Button>
           )}

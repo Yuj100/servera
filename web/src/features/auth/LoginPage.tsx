@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { keys } from '@/lib/queries'
@@ -11,6 +11,13 @@ import { LockedOut } from './LockedOut'
 import { SecondStep } from './SecondStep'
 import { SignInButtons } from './SignInButtons'
 import { checkEmail, checkPassword, troubleOf } from './words'
+
+declare module '@tanstack/history' {
+  interface HistoryState {
+    /** Whose account a link to the sign-in page is about: an invitation's. */
+    email?: string
+  }
+}
 
 /** Signing in to a protected domain (ADR 0058) goes on through the server, not the dashboard. */
 const isEdge = (path?: string) => !!path?.startsWith('/api/edge/')
@@ -29,7 +36,8 @@ export function LoginPage() {
   useEffect(() => {
     if (goesOn) void navigate({ href: redirect ?? '/', replace: true })
   }, [goesOn, navigate, redirect])
-  const [email, setEmail] = useState('')
+  const invited = useLocation({ select: (l) => l.state.email })
+  const [email, setEmail] = useState(invited ?? '')
   const [challenge, setChallenge] = useState<string>()
   /** Why the second step sent them back to the first. */
   const [back, setBack] = useState<string>()

@@ -127,12 +127,15 @@ function AutoUpdateForm({ u, onDone }: { u: UpgradeInfo; onDone: () => void }) {
       <UpdateWindowFields value={w} onChange={setW} />
       <Identity value={id} onChange={setId} />
       {save.error && <ErrorState message={errorMessage(save.error)} />}
-      <DialogFooter>
-        {on && (
-          <Button variant="ghost" className="mr-auto -ml-4" loading={turningOff} disabled={save.isPending} onClick={() => save.mutate(undefined)}>
-            Turn Off
-          </Button>
-        )}
+      <DialogFooter
+        aside={
+          on && (
+            <Button variant="ghost" className="-ml-4" loading={turningOff} disabled={save.isPending} onClick={() => save.mutate(undefined)}>
+              Turn Off
+            </Button>
+          )
+        }
+      >
         <Button onClick={onDone}>Cancel</Button>
         <Button type="submit" variant="primary" loading={save.isPending && !turningOff} disabled={!id.password || save.isPending}>
           {on ? 'Save' : 'Turn On'}

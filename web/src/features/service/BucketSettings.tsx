@@ -147,7 +147,7 @@ function KeysRow({ ctx }: { ctx: ServiceContext }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Reset the keys of ${service.name}?`}
+        title={`Reset the Keys of ${service.name}?`}
         description="The keys it has now stop working at once. The services here that use it are deployed again with the new ones; anything elsewhere needs them from you."
         confirmLabel="Reset Keys"
         loading={reset.isPending}

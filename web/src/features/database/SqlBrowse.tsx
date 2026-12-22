@@ -74,7 +74,7 @@ export function SqlBrowse({ of, engine, place, held, catalog, canEdit, onQuery }
     )
   }
   return (
-    <Split list={<NameList label="Tables" find="Find a table" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} edited={edited} />}>
+    <Split list={<NameList label="Tables" find="Search tables" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} edited={edited} />}>
       {open && <Rows key={tableId(open)} of={of} table={open} place={place} held={held} catalog={catalog} canEdit={canEdit} narrow={narrow} />}
     </Split>
   )

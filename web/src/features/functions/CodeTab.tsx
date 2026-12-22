@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ellipsis, ExternalLink, FilePlus2, Pencil, Search, Trash2 } from 'lucide-react'
+import { Ellipsis, FilePlus2, Search, Trash2 } from 'lucide-react'
+import { LeaveIcon, RenameIcon } from '@/components/ui/acts'
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/Button'
@@ -173,13 +174,13 @@ function Desk({ ctx, code }: { ctx: ServiceContext; code: FunctionCode }) {
                   Search
                 </MenuItem>
                 {folder?.url && (
-                  <MenuItem icon={<ExternalLink />} onSelect={() => window.open(folder.url, '_blank', 'noopener')}>
+                  <MenuItem icon={<LeaveIcon />} onSelect={() => window.open(folder.url, '_blank', 'noopener')}>
                     Open Repository
                   </MenuItem>
                 )}
                 {ownFile && (
                   <>
-                    <MenuItem icon={<Pencil />} onSelect={() => setNaming('rename')}>
+                    <MenuItem icon={<RenameIcon />} onSelect={() => setNaming('rename')}>
                       Rename {nameOf(shown.path)}…
                     </MenuItem>
                     <MenuSeparator />
@@ -329,14 +330,12 @@ function NameForm({ from, taken, onName, onCancel }: { from?: string; taken: str
     if (path && path !== from && !problem) onName(path)
   }
   return (
-    <form onSubmit={go} className="flex flex-col gap-6">
+    <form onSubmit={go} className="flex flex-col gap-5">
       <Field label="Name" htmlFor="file-name" error={typing ? undefined : problem}>
         <Input id="file-name" autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-invalid={!!problem && !typing} placeholder="lib/db.ts" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="font-mono" />
       </Field>
       <DialogFooter>
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!path || path === from || !!problem}>
           {from ? 'Rename' : 'Add File'}
         </Button>

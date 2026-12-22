@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Archive, DatabaseZap, FlaskConical, History } from 'lucide-react'
+import { DatabaseZap, FlaskConical, History } from 'lucide-react'
+import { BackUpIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { Page } from '@/components/Page'
 import { Dot, Group, Groups, Row } from '@/components/Pane'
@@ -104,7 +105,7 @@ export function Backups({ subject }: { subject: Subject }) {
                   </MenuItem>
                 )}
                 {lead !== 'backup' && (
-                  <MenuItem icon={<Archive />} disabled={!running || busy || !!doing} hint={stopped} onSelect={() => take()}>
+                  <MenuItem icon={<BackUpIcon />} disabled={!running || busy || !!doing} hint={stopped} onSelect={() => take()}>
                     Back Up Now
                   </MenuItem>
                 )}

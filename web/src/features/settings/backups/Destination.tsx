@@ -115,12 +115,12 @@ export function DestinationDialog({
 
   const head: { title: string; description?: string } =
     step === 'pick'
-      ? { title: 'Where should copies go?', description: 'Backups and buckets, encrypted before they leave.' }
+      ? { title: 'Where Should Copies Go?', description: 'Backups and buckets, encrypted before they leave.' }
       : step === 'details'
         ? { title: current ? 'Copies Elsewhere' : provider.name }
         : changed
-          ? { title: 'It has another identity now', description: 'Trust it only if you know why: it was reinstalled, or it moved. Otherwise somebody else may be answering for it.' }
-          : { title: 'Is this your server?', description: 'Compare this fingerprint with the one your provider shows. From now on Servera connects to no other.' }
+          ? { title: 'It Has Another Identity Now', description: 'Trust it only if you know why: it was reinstalled, or it moved. Otherwise somebody else may be answering for it.' }
+          : { title: 'Is This Your Server?', description: 'Compare this fingerprint with the one your provider shows. From now on Servera connects to no other.' }
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
@@ -166,12 +166,16 @@ export function DestinationDialog({
               <Advanced key={d.provider} d={d} edit={edit} open={advanced} onOpen={setAdvanced} />
               {problem}
               {movesFrom(d, current) && <p className="text-body text-fg-muted">The backups of the last two weeks are copied there. What is at the old place stays there.</p>}
-              <DialogFooter>
-                {current ? (
-                  <Button variant="destructive" className="mr-auto" disabled={busy} onClick={onRemove}>
-                    Remove…
-                  </Button>
-                ) : (
+              <DialogFooter
+                aside={
+                  current && (
+                    <Button variant="destructive" disabled={busy} onClick={onRemove}>
+                      Remove…
+                    </Button>
+                  )
+                }
+              >
+                {!current && (
                   <Button
                     disabled={busy}
                     onClick={() => {

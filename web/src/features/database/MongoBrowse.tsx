@@ -63,7 +63,7 @@ export function MongoBrowse({ of, place, canEdit, onQuery }: { of: Of; place: Da
     )
   }
   return (
-    <Split list={<NameList label="Collections" find="Find a collection" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} />}>
+    <Split list={<NameList label="Collections" find="Search collections" projectId={of.projectId} tables={tables.data} open={open && tableId(open)} />}>
       {open && <Documents key={tableId(open)} of={of} table={open} place={place} canEdit={canEdit && open.kind === 'table'} narrow={narrow} />}
     </Split>
   )
@@ -242,7 +242,7 @@ function Documents({ of, table, place, canEdit, narrow }: { of: Of; table: DBTab
           setDeleting(undefined)
           remove.reset()
         }}
-        title="Delete this document?"
+        title="Delete This Document?"
         description="Only a backup brings it back."
         confirmLabel="Delete"
         danger

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
+import { RenameIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { ActionRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -52,7 +53,7 @@ export function EnvironmentsSection({ project, environments, viewed }: { project
               menu={
                 admin && (
                   <>
-                    <MenuItem icon={<Pencil />} onSelect={() => renaming.show(e)}>
+                    <MenuItem icon={<RenameIcon />} onSelect={() => renaming.show(e)}>
                       Rename…
                     </MenuItem>
                     {/* A project keeps one, and previews are copies of one. */}

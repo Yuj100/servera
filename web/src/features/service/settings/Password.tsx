@@ -65,7 +65,7 @@ export function PasswordRow() {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Reset the password of ${service.name}?`}
+        title={`Reset the Password of ${service.name}?`}
         description="The services that use it are deployed again with the new one. Open connections stay; new ones fail until then, usually for less than a minute."
         confirmLabel="Reset Password"
         loading={reset.isPending}

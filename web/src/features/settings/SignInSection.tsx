@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Pencil, Plus, RefreshCw, Trash2, UserPlus, UserX, Users } from 'lucide-react'
 import { ActionRow, EmptyRow, Group, Groups, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -137,20 +136,13 @@ export function SignInSection() {
         ))}
         {isPrivate ? (
           <EmptyRow>People can sign in with other accounts once this installation is published</EmptyRow>
-        ) : s.providers.length > 0 ? (
-          <ActionRow icon={<Plus />} onPress={add}>
-            Add Provider
-          </ActionRow>
         ) : (
-          <EmptyRow
-            action={
-              <Button variant="primary" size="sm" onClick={add}>
-                Add Provider
-              </Button>
-            }
-          >
-            Everyone signs in with a password
-          </EmptyRow>
+          <>
+            {s.providers.length === 0 && <EmptyRow>Everyone signs in with a password</EmptyRow>}
+            <ActionRow icon={<Plus />} onPress={add}>
+              Add Provider
+            </ActionRow>
+          </>
         )}
       </Group>
       {s.providers.length > 0 && (

@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Unread } from '@/components/Unread'
 import { ActionRow, EmptyRow, Group } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Select } from '@/components/ui/Input'
 import { MenuItem, MenuSeparator } from '@/components/ui/Menu'
@@ -112,24 +111,12 @@ export function Alerts() {
           </div>
         )
       })}
-      {data.monitors.length === 0 ? (
-        <EmptyRow
-          action={
-            canEdit && (
-              <Button variant="primary" size="sm" onClick={() => edit()}>
-                Add Alert
-              </Button>
-            )
-          }
-        >
-          No alerts yet
-        </EmptyRow>
+      {canEdit ? (
+        <ActionRow icon={<Plus />} onPress={() => edit()}>
+          Add Alert
+        </ActionRow>
       ) : (
-        canEdit && (
-          <ActionRow icon={<Plus />} onPress={() => edit()}>
-            Add Alert
-          </ActionRow>
-        )
+        data.monitors.length === 0 && <EmptyRow>No alerts</EmptyRow>
       )}
       <DialogRoot open={open} onOpenChange={setOpen}>
         <DialogContent title={editing ? 'Edit Alert' : 'Add Alert'}>

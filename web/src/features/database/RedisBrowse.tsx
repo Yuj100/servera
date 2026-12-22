@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/re
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { EmptyState, PageError } from '@/components/ui/EmptyState'
+import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { count } from '@/lib/format'
@@ -9,7 +10,6 @@ import { useKept } from '@/lib/kept'
 import { keys } from '@/lib/queries'
 import type { RedisKey } from '@/lib/types'
 import { BackLine, Reload, Split, TopLine } from './DataFrame'
-import { FindField } from './FindField'
 import type { HeldEdits } from './held'
 import { KeyList } from './KeyList'
 import { listKeys } from './listKeys'
@@ -109,7 +109,7 @@ export function RedisBrowse({ of, place, held, canEdit }: { of: { projectId: str
               }}
             >
               <div className="shrink-0 pr-3 pb-2 pl-5">
-                <FindField label="Find a key" placeholder="Find a key, or user:*" value={typed} onChange={setTyped} />
+                <SearchField label="Search keys" placeholder="Search, or user:*" value={typed} onChange={setTyped} />
               </div>
               {!data ? (
                 <div role="status" aria-label="Loading" className="pr-3 pl-5 animate-appear">

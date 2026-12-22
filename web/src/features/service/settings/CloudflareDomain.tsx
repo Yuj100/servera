@@ -89,7 +89,7 @@ export function ProxyDialog({ d, open, onClose }: { d: Domain; open: boolean; on
         if (!o) onClose()
         turnOn.reset()
       }}
-      title={`Turn on Cloudflare’s proxy for ${d.hostname}?`}
+      title={`Turn On Cloudflare’s Proxy for ${d.hostname}?`}
       description="In Cloudflare, the zone’s SSL/TLS mode has to be Full (strict), or visitors get an error."
       confirmLabel="Turn On"
       loading={turnOn.isPending}
@@ -109,7 +109,7 @@ export function MoveBackDialog({ d, open, onClose }: { d: Domain; open: boolean;
         if (!o) onClose()
         back.reset()
       }}
-      title={`Move ${d.hostname} back?`}
+      title={`Move ${d.hostname} Back?`}
       description="Servera puts these records back in Cloudflare and takes its own away. Visitors go to where the domain was before."
       confirmLabel="Move Back"
       loading={back.isPending}

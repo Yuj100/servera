@@ -221,20 +221,17 @@ function WebhookForm({ projectId, environments, catalog, webhook, onClose, onSav
       )}
 
       {why && !address && <ErrorState message={why} />}
-      <DialogFooter>
-        {/* Slack and Discord read none. */}
-        {receiver === 'servera' && (
-          <Button
-            variant="ghost"
-            className="mr-auto -ml-4"
-            onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}
-          >
-            Add Header
-          </Button>
-        )}
-        <Button onClick={onClose}>
-          Cancel
-        </Button>
+      <DialogFooter
+        // Slack and Discord read none.
+        aside={
+          receiver === 'servera' && (
+            <Button variant="ghost" className="-ml-4" onClick={() => setHeaders((rows) => [...rows, { key: Math.max(-1, ...rows.map((r) => r.key)) + 1, name: '', value: '' }])}>
+              Add Header
+            </Button>
+          )
+        }
+      >
+        <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant="primary" loading={save.isPending}>
           {webhook ? 'Save' : 'Add'}
         </Button>

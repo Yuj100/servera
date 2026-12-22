@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CloudUpload, Eye, EyeOff, History, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, History, Trash2 } from 'lucide-react'
+import { BackUpIcon } from '@/components/ui/acts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Page } from '@/components/Page'
@@ -306,12 +307,12 @@ function BackupRow({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
   const mend = words.mend ?? (problem ? 'backup' : undefined)
   const more = [
     loses ? (
-      <MenuItem key="lose" danger disabled={words.busy} icon={loses === 'all' ? <Trash2 /> : <CloudUpload />} onSelect={() => setAsk('lose')}>
+      <MenuItem key="lose" danger disabled={words.busy} icon={loses === 'all' ? <Trash2 /> : <BackUpIcon />} onSelect={() => setAsk('lose')}>
         {loses === 'all' ? 'Empty Backup…' : 'Back Up as It Is…'}
       </MenuItem>
     ) : (
       mend !== 'backup' && (
-        <MenuItem key="now" disabled={words.busy} icon={<CloudUpload />} onSelect={() => run.mutate(false)}>
+        <MenuItem key="now" disabled={words.busy} icon={<BackUpIcon />} onSelect={() => run.mutate(false)}>
           Back Up Now
         </MenuItem>
       )
@@ -351,7 +352,7 @@ function BackupRow({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
       <ConfirmDialog
         open={ask === 'restore'}
         onOpenChange={(open) => !open && setAsk(undefined)}
-        title={`Restore ${service.name} from its backup?`}
+        title={`Restore ${service.name} from Its Backup?`}
         description={`It was made ${relativeTime(mirroredAt)} and has ${pluralize(mirroredObjects, 'object')}.${b.objects === 0 ? '' : ' What has the same name in the bucket is replaced; everything else stays.'}`}
         confirmLabel="Restore"
         danger={b.objects !== 0}
@@ -361,7 +362,7 @@ function BackupRow({ ctx, b }: { ctx: ServiceContext; b?: BucketInfo }) {
       <ConfirmDialog
         open={ask === 'lose'}
         onOpenChange={(open) => !open && setAsk(undefined)}
-        title={loses === 'all' ? `Empty the backup of ${service.name} too?` : `Back up ${service.name} as it is?`}
+        title={loses === 'all' ? `Empty the Backup of ${service.name} Too?` : `Back Up ${service.name} as It Is?`}
         description={
           loses === 'all'
             ? `The bucket is empty. Its backup still has ${pluralize(mirroredObjects, 'object')}, which cannot be restored after this.`

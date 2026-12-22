@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { ActionRow, EmptyRow, Group, Groups, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Done } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
@@ -66,21 +65,10 @@ export function NotificationsSection() {
         {d.channels.map((c) => (
           <ChannelRow key={c.id} c={c} d={d} fresh={fresh === c.id} onChanged={refresh} onEdit={() => openDialog(c)} onDelete={() => setDeleting(c)} />
         ))}
-        {d.channels.length === 0 ? (
-          <EmptyRow
-            action={
-              <Button variant="primary" size="sm" onClick={add}>
-                Add Channel
-              </Button>
-            }
-          >
-            No one is told about problems yet
-          </EmptyRow>
-        ) : (
-          <ActionRow icon={<Plus />} onPress={add}>
-            Add Channel
-          </ActionRow>
-        )}
+        {d.channels.length === 0 && <EmptyRow>Nobody is told about problems</EmptyRow>}
+        <ActionRow icon={<Plus />} onPress={add}>
+          Add Channel
+        </ActionRow>
       </Group>
       <Group>
         {d.smtp.configured ? (
@@ -95,7 +83,7 @@ export function NotificationsSection() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete ${deleting?.name ?? 'channel'}?`}
+        title={`Delete ${deleting?.name ?? 'Channel'}?`}
         description="Servera stops sending alerts there. To stop only for a while, pause it instead."
         confirmLabel="Delete Channel"
         danger

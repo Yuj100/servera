@@ -86,7 +86,7 @@ export function RecentlyDeletedDialog({ open, onOpenChange, project }: { open: b
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Delete ${ending?.name} for good?`}
+        title={`Delete ${ending?.name} for Good?`}
         description="Its data is removed now and cannot be brought back. Backups stay."
         confirmLabel="Delete for Good"
         confirmText={ending?.name}

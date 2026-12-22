@@ -149,7 +149,7 @@ function DeleteDialog({ subject, backup, list, recovery, onClose }: { subject: S
     <ConfirmDialog
       open={!!backup}
       onOpenChange={(o) => !o && onClose()}
-      title={`Delete the backup from ${inSentence(b.createdAt)}?`}
+      title={`Delete the Backup from ${inSentence(b.createdAt)}?`}
       description={b.status === 'failed' ? 'It holds nothing: only its failure is forgotten.' : [b.offsiteStatus === 'uploaded' ? 'It goes from this server and from the storage elsewhere, and cannot be put back.' : 'It cannot be put back.', ...loses(b, list, recovery, subject.name)].join(' ')}
       confirmLabel="Delete"
       danger

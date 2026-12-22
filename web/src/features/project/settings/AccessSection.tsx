@@ -1,7 +1,6 @@
 import { Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { PageError } from '@/components/ui/EmptyState'
 import { MenuItem } from '@/components/ui/Menu'
@@ -37,59 +36,45 @@ export function AccessSection({ projectId }: { projectId: string }) {
   const hidden = rows.length - shown.length
   return (
     <Group>
-      {rows.length === 0 ? (
-        <EmptyRow
-          action={
-            <Button variant="primary" size="sm" onClick={() => making.show()}>
-              Create Token
-            </Button>
-          }
-        >
-          No token for this project yet
-        </EmptyRow>
-      ) : (
-        <>
-          {shown.map((t) => (
-            <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
-              <Row
-                title={t.name}
-                note={t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`}
-                tone="warning"
-                value={
-                  t.state === 'expired' ? (
-                    <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
-                  ) : t.lastUsedAt ? (
-                    <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span>
-                  ) : (
-                    'Not used yet'
-                  )
-                }
-                menuLabel={`More for ${t.name}`}
-                menu={
-                  <>
-                    <MenuFacts>{factsOf(t)}</MenuFacts>
-                    {t.state === 'expired' ? (
-                      <MenuItem icon={<X />} onSelect={() => revoke.mutate(t.id)}>
-                        Remove
-                      </MenuItem>
-                    ) : (
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => revoking.show(t)}>
-                        Revoke…
-                      </MenuItem>
-                    )}
-                  </>
-                }
-              />
-            </div>
-          ))}
-          {hidden > 0 && (
-            <ActionRow onPress={() => setAll(true)}>{first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}</ActionRow>
-          )}
-          <ActionRow icon={<Plus />} onPress={() => making.show()}>
-            Create Token
-          </ActionRow>
-        </>
+      {shown.map((t) => (
+        <div key={t.id} style={{ viewTransitionName: `token-${t.id}` }} className={cn(fresh === t.id && 'animate-row-fresh')}>
+          <Row
+            title={t.name}
+            note={t.state === 'soon' && `Stops working ${relativeTime(t.expiresAt)}`}
+            tone="warning"
+            value={
+              t.state === 'expired' ? (
+                <span title={`Expired ${absoluteTime(t.expiresAt)}`}>Expired</span>
+              ) : t.lastUsedAt ? (
+                <span title={absoluteTime(t.lastUsedAt)}>Used {relativeTime(t.lastUsedAt)}</span>
+              ) : (
+                'Not used yet'
+              )
+            }
+            menuLabel={`More for ${t.name}`}
+            menu={
+              <>
+                <MenuFacts>{factsOf(t)}</MenuFacts>
+                {t.state === 'expired' ? (
+                  <MenuItem icon={<X />} onSelect={() => revoke.mutate(t.id)}>
+                    Remove
+                  </MenuItem>
+                ) : (
+                  <MenuItem danger icon={<Trash2 />} onSelect={() => revoking.show(t)}>
+                    Revoke…
+                  </MenuItem>
+                )}
+              </>
+            }
+          />
+        </div>
+      ))}
+      {hidden > 0 && (
+        <ActionRow onPress={() => setAll(true)}>{first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}</ActionRow>
       )}
+      <ActionRow icon={<Plus />} onPress={() => making.show()}>
+        Create Token
+      </ActionRow>
       <TokenDialog key={making.key} projectId={projectId} open={making.open} onClose={making.close} onMade={markFresh} />
       <ConfirmDialog
         open={revoking.open}

@@ -158,7 +158,7 @@ export function DocumentPage({
       <ConfirmDialog
         open={!!asking}
         onOpenChange={() => setAsking(undefined)}
-        title="Discard what you wrote?"
+        title="Discard What You Wrote?"
         confirmLabel="Discard"
         danger
         onConfirm={() => {

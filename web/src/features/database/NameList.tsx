@@ -1,9 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import type { DBTable } from '@/lib/types'
-import { FindField } from './FindField'
 import { listKeys } from './listKeys'
 import { tableId, useNarrow } from './place'
 
@@ -22,7 +22,7 @@ export function NameList({
   edited,
 }: {
   label: string
-  /** What the field says: "Find a table". */
+  /** What the field searches, read out: "Search tables". */
   find: string
   projectId: string
   tables: DBTable[] | undefined
@@ -62,7 +62,7 @@ export function NameList({
     >
       {tables.length > MANY && (
         <div className="sticky top-0 z-10 bg-bg pb-2">
-          <FindField label={find} value={text} onChange={setText} />
+          <SearchField label={find} value={text} onChange={setText} />
         </div>
       )}
       {groups.map(([schema, names]) => (

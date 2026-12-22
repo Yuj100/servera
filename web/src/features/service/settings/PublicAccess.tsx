@@ -87,7 +87,7 @@ export function PublicAccess() {
       <ConfirmDialog
         open={closing}
         onOpenChange={setClosing}
-        title={`Close ${service.name} to the internet?`}
+        title={`Close ${service.name} to the Internet?`}
         description="Clients outside Servera lose access. Services that use the public address keep it until they are deployed again."
         confirmLabel="Close"
         danger

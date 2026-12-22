@@ -60,8 +60,7 @@ export function DialogForm({
           {errorMessage(send.error)}
         </p>
       )}
-      <DialogFooter>
-        {extra && <span className="mr-auto">{extra}</span>}
+      <DialogFooter aside={extra}>
         <DialogClose asChild>
           <Button>Cancel</Button>
         </DialogClose>

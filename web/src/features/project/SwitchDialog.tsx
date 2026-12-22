@@ -109,8 +109,7 @@ function Plan({ projectId, environment, env, leads, onDone, onCancel }: Omit<Pro
           {errorMessage(start.error)}
         </p>
       )}
-      <DialogFooter>
-        {steps.length > 0 && !p?.blocker && <p className="mr-auto text-caption text-fg-muted max-sm:w-full">If it fails, Railway goes on as before</p>}
+      <DialogFooter aside={steps.length > 0 && !p?.blocker && <p className="text-caption text-fg-muted">If it fails, Railway goes on as before</p>}>
         <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" loading={start.isPending} disabled={!p || !!p.blocker || (needsToken && !token.trim())}>
           {leads ? 'Switch' : pause ? 'Pause and Copy' : 'Copy'}

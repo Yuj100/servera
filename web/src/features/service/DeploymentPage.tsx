@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Download, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Download, Ellipsis, Search, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { Closer } from '@/components/Closer'
 import { Group, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -9,9 +9,9 @@ import { DialogContent, DialogFooter, DialogRoot } from '@/components/ui/Dialog'
 import { DoneButton } from '@/components/ui/DoneButton'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { Input } from '@/components/ui/Input'
 import { LinkButton } from '@/components/ui/LinkButton'
 import { MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { api, isApiError } from '@/lib/api'
 import { useCopy } from '@/lib/clipboard'
@@ -166,7 +166,7 @@ function Opened({ ctx, deploymentId, onOpen, onClose, onRetry }: Props & { onRet
         </Head>
         <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-1 sm:pr-6 sm:pl-15">
           <Steps steps={steps} onShow={(seq) => log.current?.show(seq)} />
-          {query !== null && <LogSearch ref={field} value={query} onChange={setQuery} onClose={() => setQuery(null)} />}
+          {query !== null && <SearchField ref={field} autoFocus label="Search log" value={query} onChange={setQuery} onClose={() => setQuery(null)} className="ml-auto w-full animate-fade-in sm:w-72" />}
         </div>
         <DeploymentLog
           ref={log}
@@ -311,28 +311,6 @@ function Steps({ steps, onShow }: { steps: Step[]; onShow: (seq: number) => void
         </li>
       ))}
     </ol>
-  )
-}
-
-function LogSearch({ ref, value, onChange, onClose }: { ref: Ref<HTMLInputElement>; value: string; onChange: (v: string) => void; onClose: () => void }) {
-  return (
-    <span className="relative ml-auto w-full animate-fade-in sm:w-72">
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden />
-      <Input
-        ref={ref}
-        autoFocus
-        data-escape
-        aria-label="Search log"
-        placeholder="Search log"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-        className="h-9 pr-9 pl-9"
-      />
-      <button type="button" aria-label="Close search" onClick={onClose} className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-fg-muted transition-colors hover:text-fg">
-        <X className="size-4" />
-      </button>
-    </span>
   )
 }
 

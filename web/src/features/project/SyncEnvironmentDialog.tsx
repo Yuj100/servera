@@ -134,13 +134,16 @@ function Differences({ projectId, source, target, onClose }: { projectId: string
         ))}
       </div>
       {may && (
-        <DialogFooter>
-          {sync.error && (
-            <p role="alert" className="mb-1 basis-full text-body text-danger">
-              {isApiError(sync.error) && sync.error.status === 409 ? 'Something changed meanwhile. Look at the list again.' : errorMessage(sync.error)}
-            </p>
-          )}
-          <p className="mr-auto text-caption text-fg-muted max-sm:w-full">Nothing is deployed yet</p>
+        <DialogFooter
+          over={
+            sync.error && (
+              <p role="alert" className="text-body text-danger">
+                {isApiError(sync.error) && sync.error.status === 409 ? 'Something changed meanwhile. Look at the list again.' : errorMessage(sync.error)}
+              </p>
+            )
+          }
+          aside={<p className="text-caption text-fg-muted">Nothing is deployed yet</p>}
+        >
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={count === 0} loading={sync.isPending}>
             Copy {count === 0 ? 'Changes' : pluralize(count, 'Change')}

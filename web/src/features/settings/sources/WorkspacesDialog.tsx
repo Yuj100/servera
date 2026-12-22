@@ -43,7 +43,7 @@ export function WorkspacesDialog({
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent title={<span className="break-words">Workspaces for {name}</span>} description="Its private repositories can be deployed in the workspaces you choose.">
         <form
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-5"
           onSubmit={(e) => {
             e.preventDefault()
             if (changed.length === 0) return onOpenChange(false)

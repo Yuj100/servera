@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, LogOut, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { ActionRow, EmptyRow, Group, Row } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
+import { ActionRow, Group, Row } from '@/components/Pane'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuItem } from '@/components/ui/Menu'
 import { TokenDialog } from '@/features/project/settings/TokenDialog'
@@ -55,73 +54,59 @@ export function KeyList({ tokens, arrived }: { tokens: APIToken[]; arrived?: str
   const isNew = (k: Key) => k.tokens.some((t) => t.id === arrived || t.id === made)
   return (
     <Group>
-      {rows.length === 0 ? (
-        <EmptyRow
-          action={
-            <Button size="sm" onClick={() => creating.show()}>
-              Create Token
-            </Button>
-          }
-        >
-          No agent or token yet
-        </EmptyRow>
-      ) : (
-        <>
-          {shown.map((k) => (
-            <div key={k.id} style={{ viewTransitionName: `key-${k.id}` }} className={cn(isNew(k) && 'animate-row-fresh')}>
-              <Row
-                lead={<Lead>{k.agent ? <AgentMark id={k.agent} /> : k.signIn ? <SquareTerminal /> : <KeyRound />}</Lead>}
-                title={<Whole>{k.name}</Whole>}
-                note={k.state === 'soon' && `Stops working ${relativeTime(k.expiresAt!)}`}
-                tone="warning"
-                value={
-                  k.state === 'expired' ? (
-                    <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
-                  ) : k.lastUsed ? (
-                    <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span>
-                  ) : (
-                    'Not used yet'
-                  )
-                }
-                menuLabel={`More for ${k.name}`}
-                menu={
-                  <>
-                    <MenuFacts>{factsOf(k, projectName)}</MenuFacts>
-                    {k.state === 'expired' ? (
-                      <MenuItem icon={<X />} onSelect={() => end.mutate(k)}>
-                        Remove
-                      </MenuItem>
-                    ) : k.signIn ? (
-                      <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
-                        Sign Out…
-                      </MenuItem>
-                    ) : (
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
-                        Revoke…
-                      </MenuItem>
-                    )}
-                  </>
-                }
-              />
-            </div>
-          ))}
-          {hidden > 0 && (
-            <ActionRow icon={<span className="w-6" />} onPress={() => setAll(true)}>
-              {first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}
-            </ActionRow>
-          )}
-          <ActionRow
-            icon={
-              <Lead>
-                <Plus />
-              </Lead>
+      {shown.map((k) => (
+        <div key={k.id} style={{ viewTransitionName: `key-${k.id}` }} className={cn(isNew(k) && 'animate-row-fresh')}>
+          <Row
+            lead={<Lead>{k.agent ? <AgentMark id={k.agent} /> : k.signIn ? <SquareTerminal /> : <KeyRound />}</Lead>}
+            title={<Whole>{k.name}</Whole>}
+            note={k.state === 'soon' && `Stops working ${relativeTime(k.expiresAt!)}`}
+            tone="warning"
+            value={
+              k.state === 'expired' ? (
+                <span title={`Expired ${absoluteTime(k.expiresAt)}`}>Expired</span>
+              ) : k.lastUsed ? (
+                <span title={absoluteTime(k.lastUsed)}>Used {relativeTime(k.lastUsed)}</span>
+              ) : (
+                'Not used yet'
+              )
             }
-            onPress={() => creating.show()}
-          >
-            Create Token
-          </ActionRow>
-        </>
+            menuLabel={`More for ${k.name}`}
+            menu={
+              <>
+                <MenuFacts>{factsOf(k, projectName)}</MenuFacts>
+                {k.state === 'expired' ? (
+                  <MenuItem icon={<X />} onSelect={() => end.mutate(k)}>
+                    Remove
+                  </MenuItem>
+                ) : k.signIn ? (
+                  <MenuItem icon={<LogOut />} onSelect={() => ending.show(k)}>
+                    Sign Out…
+                  </MenuItem>
+                ) : (
+                  <MenuItem danger icon={<Trash2 />} onSelect={() => ending.show(k)}>
+                    Revoke…
+                  </MenuItem>
+                )}
+              </>
+            }
+          />
+        </div>
+      ))}
+      {hidden > 0 && (
+        <ActionRow icon={<span className="w-6" />} onPress={() => setAll(true)}>
+          {first.length === live.length ? `Show ${hidden} Expired` : `Show ${hidden} More`}
+        </ActionRow>
       )}
+      <ActionRow
+        icon={
+          <Lead>
+            <Plus />
+          </Lead>
+        }
+        onPress={() => creating.show()}
+      >
+        Create Token
+      </ActionRow>
       <TokenDialog key={creating.key} open={creating.open} onClose={creating.close} onMade={markMade} />
       <ConfirmDialog
         open={ending.open}

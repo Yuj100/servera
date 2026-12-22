@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, ExternalLink, RefreshCw, Trash2 } from 'lucide-react'
+import { ChevronDown, RefreshCw, Trash2 } from 'lucide-react'
+import { LeaveIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { useWindowActions } from '@/app/windowActions'
 import { EmptyRow, Group, Row, ShowMore } from '@/components/Pane'
@@ -235,7 +236,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
               menu={
                 <>
                   <MenuFacts>{factsOf(p)}</MenuFacts>
-                  <MenuItem icon={<ExternalLink />} onSelect={() => window.open(p.url, '_blank', 'noopener,noreferrer')}>
+                  <MenuItem icon={<LeaveIcon />} onSelect={() => window.open(p.url, '_blank', 'noopener,noreferrer')}>
                     {viewLabel(p.repo)}
                   </MenuItem>
                   {admin && p.environmentId && (
@@ -265,7 +266,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
       <ConfirmDialog
         open={approving.open}
         onOpenChange={(o) => !o && approving.close()}
-        title={p?.state === 'approval' ? `Run the New Commit of #${p.number}?` : `Run #${p?.number} From ${p?.author ? `${p.author}'s` : 'a'} Fork?`}
+        title={p?.state === 'approval' ? `Run the New Commit of #${p.number}?` : `Run #${p?.number} from ${p?.author ? `${p.author}'s` : 'a'} Fork?`}
         description={`Commit ${shortSha(p?.headSha)} runs with a copy of the variables of ${d.base?.name}, except sealed ones. The next commit asks again.`}
         confirmLabel="Run"
         loading={approve.isPending}
@@ -275,7 +276,7 @@ function PullRequests({ projectId, d, admin, busy, onDelete }: { projectId: UUID
         {p && (
           <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-body font-medium hover:underline">
             Read the Changes
-            <ExternalLink className="size-3.5 text-fg-muted" aria-hidden />
+            <LeaveIcon className="size-3.5 text-fg-muted" aria-hidden />
           </a>
         )}
       </ConfirmDialog>

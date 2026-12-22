@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, Unplug, Users } from 'lucide-react'
+import { GitBranch, ListChecks, Pencil, Plus, Settings2, Trash2, Users } from 'lucide-react'
+import { DisconnectIcon, LeaveIcon } from '@/components/ui/acts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { SourceLogo } from '@/components/SourceLogo'
@@ -132,24 +133,12 @@ export function SourcesSection() {
           <Unread key={f.title} lead={f.mark} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
         <ShowMore left={list.length - shown.length} onPress={() => setAll(true)} />
-        {list.length === 0 && failed.length === 0 ? (
-          <EmptyRow
-            action={
-              canAdd && (
-                <Button variant="primary" size="sm" onClick={add}>
-                  {isAdmin ? 'Add Source' : 'Add Registry'}
-                </Button>
-              )
-            }
-          >
-            {isAdmin ? 'Only public repositories and images so far' : 'Only public images so far'}
-          </EmptyRow>
+        {canAdd ? (
+          <ActionRow icon={<Plus />} onPress={add}>
+            {isAdmin ? 'Add Source' : 'Add Registry'}
+          </ActionRow>
         ) : (
-          canAdd && (
-            <ActionRow icon={<Plus />} onPress={add}>
-              {isAdmin ? 'Add Source' : 'Add Registry'}
-            </ActionRow>
-          )
+          list.length + failed.length === 0 && <EmptyRow>Only public images</EmptyRow>
         )}
       </Group>
 
@@ -247,7 +236,7 @@ function SourceRow({
           Choose Repositories
         </MenuLink>
         {share}
-        <MenuLink icon={<ExternalLink />} href={`https://github.com/${encodeURIComponent(i.account)}`}>
+        <MenuLink icon={<LeaveIcon />} href={`https://github.com/${encodeURIComponent(i.account)}`}>
           Open on GitHub
         </MenuLink>
       </>
@@ -257,7 +246,7 @@ function SourceRow({
     menu = (
       <>
         {share}
-        <MenuLink icon={<ExternalLink />} href={c.baseUrl}>
+        <MenuLink icon={<LeaveIcon />} href={c.baseUrl}>
           Open {serverAddress(c.baseUrl).replace(/^http:\/\//, '')}
         </MenuLink>
         <MenuSeparator />
@@ -296,7 +285,7 @@ function SourceRow({
         <MenuLink icon={<Settings2 />} href={app.htmlUrl}>
           App Settings on GitHub
         </MenuLink>
-        <MenuItem icon={<Unplug />} onSelect={() => onRemove({ remove: 'github' })}>
+        <MenuItem icon={<DisconnectIcon />} danger onSelect={() => onRemove({ remove: 'github' })}>
           Disconnect GitHub…
         </MenuItem>
       </>
@@ -365,7 +354,7 @@ function RemoveDialog({ asking, accounts, loading, onCancel, onConfirm }: { aski
       title={<span className="break-words">{text.title}</span>}
       description={text.description}
       confirmLabel={text.label}
-      danger={last?.remove !== 'github'}
+      danger
       loading={loading}
       onConfirm={onConfirm}
     />

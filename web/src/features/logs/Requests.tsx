@@ -17,7 +17,7 @@ import { Failed, LineShapes } from './LogStream'
 import { useLook } from './look'
 import { narrowed, wordsIn } from './query'
 import { COLUMNS, facts, KEPT, matcher, merged, type Request, requestLine } from './request'
-import { SearchField } from './SearchField'
+import { LineSearch } from './LineSearch'
 import { More, Toolbar } from './Toolbar'
 
 /**
@@ -72,7 +72,7 @@ export function Requests({
 
   return (
     <div className="relative flex h-full flex-col">
-      <Toolbar lead={lead} search={<SearchField value={q} onSearch={onSearch} placeholder="Search" />}>
+      <Toolbar lead={lead} search={<LineSearch value={q} onSearch={onSearch} />}>
         <More>
           <MenuItem disabled={lines.length === 0} onSelect={download}>
             Download

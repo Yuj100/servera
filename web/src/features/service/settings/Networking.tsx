@@ -3,11 +3,10 @@ import { Copy, EthernetPort, Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Unread } from '@/components/Unread'
 import { ActionMenu, Dot, EmptyRow, Group, Groups, Row, ShowMore } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { DialogContent, DialogRoot } from '@/components/ui/Dialog'
 import { Field, Input } from '@/components/ui/Input'
-import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { MenuItem } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { api } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
@@ -174,29 +173,11 @@ function Addresses() {
         {failed.map((f) => (
           <Unread key={f.title} title={f.title} error={f.query.error} onRetry={f.query.refetch} />
         ))}
-        {names.length + ports.length + failed.length === 0 ? (
-          <EmptyRow
-            action={
-              canEdit && (
-                <MenuRoot>
-                  <MenuTrigger asChild>
-                    <Button variant="primary" size="sm" loading={generate.isPending}>
-                      Add Address
-                    </Button>
-                  </MenuTrigger>
-                  <MenuContent align="end">{menu}</MenuContent>
-                </MenuRoot>
-              )
-            }
-          >
-            Not reachable from the internet
-          </EmptyRow>
-        ) : (
-          canEdit && failed.length < 2 && (
-            <ActionMenu icon={<Plus />} menu={menu}>
-              Add Address
-            </ActionMenu>
-          )
+        {names.length + ports.length + failed.length === 0 && <EmptyRow>Not reachable from the internet</EmptyRow>}
+        {canEdit && failed.length < 2 && (
+          <ActionMenu icon={<Plus />} menu={menu}>
+            Add Address
+          </ActionMenu>
         )}
       </Group>
       <DialogRoot open={adding === 'domain'} onOpenChange={(o) => !o && setAdding(undefined)}>

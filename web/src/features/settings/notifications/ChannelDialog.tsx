@@ -54,7 +54,7 @@ export function AddChannel({ open, onOpenChange, settings, onSaved }: Props) {
     slack: { title: 'Connect Slack' },
     discord: { title: 'Connect Discord' },
     telegram: { title: 'Connect Telegram' },
-    chat: { title: `Where should @${bot?.username} write?` },
+    chat: { title: `Where Should @${bot?.username} Write?` },
     server: { title: 'Set Up Email Server', description: 'Servera needs one to send emails.' },
     email: { title: 'Add Email Address' },
     webhook: { title: 'Add Webhook' },

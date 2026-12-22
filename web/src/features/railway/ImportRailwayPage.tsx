@@ -10,8 +10,9 @@ import { BackArrow } from '@/components/ui/BackArrow'
 import { Button } from '@/components/ui/Button'
 import { PageError } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
-import { Input, Switch } from '@/components/ui/Input'
+import { Switch } from '@/components/ui/Input'
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from '@/components/ui/Menu'
+import { SearchField } from '@/components/ui/SearchField'
 import { SkeletonRows } from '@/components/ui/Skeleton'
 import { ImportPill, ProjectName } from '@/features/compose/ImportPill'
 import { api, errorMessage } from '@/lib/api'
@@ -170,18 +171,13 @@ function Projects({ projects, onBack, onChoose }: { projects: RailwayProject[]; 
   return (
     <Question title="Choose a Project" onBack={onBack}>
       {all.length > LONG && (
-        <Input
-          type="text"
-          inputMode="search"
+        <SearchField
+          label="Search projects"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && shown.length === 1) onChoose(shown[0])
-            if (e.key === 'Escape' && !query) onBack()
           }}
-          aria-label="Search projects"
-          placeholder="Search"
-          autoComplete="off"
           className="mb-3"
         />
       )}

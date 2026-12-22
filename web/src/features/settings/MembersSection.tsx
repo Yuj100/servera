@@ -4,7 +4,6 @@ import { Copy, Link2, LogOut, Mail, Plus, UserMinus, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ActionRow, EmptyRow, Group, Initials, Row, ShowMore } from '@/components/Pane'
-import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { MenuChoice, MenuChoices, MenuItem, MenuSeparator } from '@/components/ui/Menu'
 import { SkeletonRows } from '@/components/ui/Skeleton'
@@ -190,16 +189,6 @@ export function MembersSection({ workspace }: { workspace: Workspace }) {
       {manages &&
         (isPrivate ? (
           <EmptyRow>People can be invited once this installation is published</EmptyRow>
-        ) : members.length === 1 && invites.length === 0 ? (
-          <EmptyRow
-            action={
-              <Button variant="primary" size="sm" onClick={invite}>
-                Invite People
-              </Button>
-            }
-          >
-            Nobody else yet
-          </EmptyRow>
         ) : (
           <ActionRow
             icon={

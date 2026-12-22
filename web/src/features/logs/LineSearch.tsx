@@ -26,21 +26,17 @@ function useSlow(busy: boolean): boolean {
  * The search over the lines (docs/guides/logs.md). It searches as one types, once the last word can
  * be read; with a vocabulary it suggests tags, fields and their values. / leads to it from anywhere.
  */
-export function SearchField({
+export function LineSearch({
   value,
   onSearch,
-  placeholder,
   vocabulary,
   busy = false,
-  className,
 }: {
   value: string
   onSearch: (q: string) => void
-  placeholder: string
   vocabulary?: Vocabulary
   /** The answer is taking a moment. */
   busy?: boolean
-  className?: string
 }) {
   const [text, setText] = useState(value)
   const [asked, setAsked] = useState(value)
@@ -96,7 +92,7 @@ export function SearchField({
   }
 
   return (
-    <div className={cn('relative min-w-0', className)}>
+    <div className="relative min-w-0">
       <form
         role="search"
         onSubmit={(e) => {
@@ -140,8 +136,8 @@ export function SearchField({
               take(offers[at])
             }
           }}
-          placeholder={placeholder}
-          aria-label={placeholder}
+          placeholder="Search"
+          aria-label="Search logs"
           role={vocabulary ? 'combobox' : undefined}
           aria-expanded={vocabulary ? offers.length > 0 : undefined}
           aria-controls={offers.length ? 'log-search-offers' : undefined}

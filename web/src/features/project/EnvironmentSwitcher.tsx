@@ -57,7 +57,7 @@ function NewEnvironmentForm({
   })
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
         create.mutate()

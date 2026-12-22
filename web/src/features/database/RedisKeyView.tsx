@@ -159,7 +159,7 @@ export function RedisKeyView({ of, address, held, canEdit, narrow, onDeleted }: 
           <ConfirmDialog
             open={asking === 'discard'}
             onOpenChange={() => setAsking(undefined)}
-            title="Discard what you wrote?"
+            title="Discard What You Wrote?"
             confirmLabel="Discard"
             danger
             onConfirm={() => {

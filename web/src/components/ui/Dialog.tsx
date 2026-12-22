@@ -92,11 +92,29 @@ export function DialogContent({
   )
 }
 
-/** The dialog's actions, at its foot whatever its length: the main one on the right. With nothing over them they stand as close as in a question. */
-export function DialogFooter({ children }: { children: ReactNode }) {
+/**
+ * The dialog's actions, at its foot whatever its length: the main one on the right, as far from what is
+ * over them in a form with a gap of its own as anywhere. With nothing over them they stand as close as in
+ * a question.
+ */
+export function DialogFooter({
+  over,
+  aside,
+  children,
+}: {
+  /** What goes with the actions, a line of its own over them: why one was refused. */
+  over?: ReactNode
+  /** What stands at the other end. Where the line is too short for all of them, it goes over the others. */
+  aside?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 first:-mt-1 flex flex-wrap items-center justify-end gap-2 bg-surface px-5 pt-4 pb-5 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
-      {children}
+    <div className="sticky -bottom-5 z-10 -mx-5 mt-3 -mb-5 flex flex-col gap-3 bg-surface px-5 pt-4 pb-5 first:-mt-1 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6 [.gap-5>&]:-mt-2">
+      {over}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {aside && <div className="mr-auto">{aside}</div>}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">{children}</div>
+      </div>
     </div>
   )
 }

@@ -25,7 +25,7 @@ export function ProjectPicker({ projectId, name }: { projectId: string; name: st
   return (
     <PathMenu
       label={`Project: ${name}. Switch project`}
-      find="Find a project"
+      find="Search projects"
       current={projectId}
       tight={(current?.environments?.length ?? 0) > 1}
       groups={[
@@ -64,7 +64,7 @@ export function ServicePicker({
   return (
     <PathMenu
       label={`${name}. Switch service`}
-      find="Find a service"
+      find="Search services"
       current={volume ? undefined : current.service.id}
       groups={[
         [...services]
@@ -105,7 +105,7 @@ export function EnvironmentPicker({ projectId, environments, current }: { projec
     <>
       <PathMenu
         label={`Environment: ${current.name}. Switch environment`}
-        find="Find an environment"
+        find="Search environments"
         current={current.id}
         tight
         groups={[

@@ -164,18 +164,25 @@ function Body({
           )}
         </div>
         {mayDeploy && (
-          <DialogFooter>
-            <Problems says={back.problems.length > 0 ? back.problems : deploy.problems} className="mb-1 basis-full" />
-            {note !== undefined && (
-              <div className="mb-1 basis-full animate-expand">
-                <Input autoFocus aria-label="Note" placeholder="What is this deploy for?" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-              </div>
-            )}
-            {undo.count > 0 && (
-              <Button variant="ghost" className="mr-auto -ml-4" onClick={() => setDiscarding(true)}>
-                Discard All…
-              </Button>
-            )}
+          <DialogFooter
+            over={
+              <>
+                <Problems says={back.problems.length > 0 ? back.problems : deploy.problems} />
+                {note !== undefined && (
+                  <div className="animate-expand">
+                    <Input autoFocus aria-label="Note" placeholder="What is this deploy for?" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+                  </div>
+                )}
+              </>
+            }
+            aside={
+              undo.count > 0 && (
+                <Button variant="ghost" className="-ml-4" onClick={() => setDiscarding(true)}>
+                  Discard All…
+                </Button>
+              )
+            }
+          >
             {note === undefined && (
               <Button variant="ghost" onClick={() => setNote('')}>
                 Add Note

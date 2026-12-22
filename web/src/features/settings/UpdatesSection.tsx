@@ -1,4 +1,5 @@
-import { ArrowUpRight, FileText, History, RefreshCw, SquareTerminal } from 'lucide-react'
+import { FileText, History, RefreshCw, SquareTerminal } from 'lucide-react'
+import { LeaveIcon } from '@/components/ui/acts'
 import { useState } from 'react'
 import { Group, Groups, Row } from '@/components/Pane'
 import { Button } from '@/components/ui/Button'
@@ -45,7 +46,7 @@ export function UpdatesSection() {
           </MenuItem>
         ),
         at.is === 'new' && (
-          <MenuItem key="github" icon={<ArrowUpRight />} onSelect={() => window.open(at.release.url, '_blank', 'noopener')}>
+          <MenuItem key="github" icon={<LeaveIcon />} onSelect={() => window.open(at.release.url, '_blank', 'noopener')}>
             Open on GitHub
           </MenuItem>
         ),

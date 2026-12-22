@@ -38,7 +38,7 @@ export function WorkspaceSwitcher() {
     <>
       <PathMenu
         label={`Workspace: ${current?.name ?? 'none'}${invitations.length ? `, ${invitations.length} ${invitations.length === 1 ? 'invitation' : 'invitations'}` : ''}. Switch workspace`}
-        find="Find a workspace"
+        find="Search workspaces"
         current={current?.id}
         groups={[
           invitations.map((i) => ({ id: i.id, name: `Join ${i.workspace}…`, icon: logos && <Mail />, onSelect: () => setAsked(i) })),

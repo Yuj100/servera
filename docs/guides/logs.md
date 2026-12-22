@@ -48,11 +48,15 @@ structured lines, and the values of `@service` and `@level`.
 
 ## Levels
 
-A structured line's level comes from its `level`, `severity`, `lvl` or `levelname` field (pino's
-numbers too). A plain line is an **error** when it says error, fatal, panic, exception or critical,
-or was written to stderr without naming a calmer level (PostgreSQL writes its routine `LOG:` lines
-to stderr); a **warning** when it says warn or warning; **debug** when it says debug or trace;
-otherwise **info**.
+A line's level is the one it gives itself. A structured line has it in its `level`, `severity`,
+`lvl` or `levelname` field (pino's numbers and MongoDB's letters too). A plain line has it where
+its logger wrote it: `ERROR`, `[error]`, `level=error`, `error:`, or **Error** as its first word;
+the name of a failure at the head of a message (`TypeError: …`, `panic:`, `Traceback`) counts too.
+A line that names no level is **info**.
+
+The stream says nothing about it: PostgreSQL, MySQL, nginx and many others write their whole log to
+stderr. The word alone is not enough either: `GET /error 200` and `Error handler registered` are no
+errors.
 
 ## Export
 

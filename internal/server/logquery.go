@@ -9,58 +9,14 @@ import (
 
 // ---- parsing a line (ADR 0020) ---------------------------------------------------------------
 
-// Log levels a line can have, from calm to loud.
-const (
-	LevelDebug = "debug"
-	LevelInfo  = "info"
-	LevelWarn  = "warn"
-	LevelError = "error"
-)
-
-var (
-	warnLine = regexp.MustCompile(`(?i)\bwarn(ing)?\b`)
-	debugish = regexp.MustCompile(`(?i)\b(debug|trace)\b`)
-)
-
-// normalizeLevel maps the level names logging libraries use onto four.
-func normalizeLevel(v any) string {
-	var s string
-	switch t := v.(type) {
-	case string:
-		s = strings.ToLower(strings.TrimSpace(t))
-	case float64: // pino and bunyan: 10 trace … 60 fatal
-		switch {
-		case t >= 50:
-			return LevelError
-		case t >= 40:
-			return LevelWarn
-		case t >= 30:
-			return LevelInfo
-		default:
-			return LevelDebug
-		}
-	}
-	switch s {
-	case "error", "err", "fatal", "panic", "critical", "crit", "emerg", "alert", "severe":
-		return LevelError
-	case "warn", "warning":
-		return LevelWarn
-	case "debug", "trace", "verbose":
-		return LevelDebug
-	case "":
-		return ""
-	}
-	return LevelInfo
-}
-
 var (
 	messageKeys = []string{"msg", "message", "event", "text", "@message"}
 	levelKeys   = []string{"level", "severity", "lvl", "levelname", "@level", "log.level"}
 )
 
 // parseLogLine reads one line of output: a JSON object gives its message, level and fields;
-// anything else is a message whose level comes from its words and the stream it was written to.
-func parseLogLine(stream, line string) (level, message string, attrs map[string]any) {
+// anything else is a message, whose level is the one it gives itself.
+func parseLogLine(line string) (level, message string, attrs map[string]any) {
 	trimmed := strings.TrimSpace(line)
 	if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
 		var obj map[string]any
@@ -83,11 +39,14 @@ func parseLogLine(stream, line string) (level, message string, attrs map[string]
 					}
 				}
 			}
+			if level == "" {
+				level = mongoLevel(obj)
+			}
 			if message == "" {
 				message = trimmed
 			}
 			if level == "" {
-				level = plainLevel(stream, message)
+				level = levelOf(message)
 			}
 			if len(obj) == 0 {
 				obj = nil
@@ -95,19 +54,17 @@ func parseLogLine(stream, line string) (level, message string, attrs map[string]
 			return level, message, obj
 		}
 	}
-	return plainLevel(stream, line), line, nil
+	return levelOf(line), line, nil
 }
 
-func plainLevel(stream, line string) string {
-	switch {
-	case isErrorLine(stream, line):
-		return LevelError
-	case warnLine.MatchString(line):
-		return LevelWarn
-	case debugish.MatchString(line):
-		return LevelDebug
+// mongoLevel reads MongoDB's severity, a letter under "s" ("I", "W", "D1").
+func mongoLevel(obj map[string]any) string {
+	s, ok := obj["s"].(string)
+	if !ok || s == "" || obj["c"] == nil || obj["ctx"] == nil {
+		return ""
 	}
-	return LevelInfo
+	delete(obj, "s")
+	return levelLetters[s[:1]]
 }
 
 // ---- the query language ----------------------------------------------------------------------

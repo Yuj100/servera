@@ -27,9 +27,7 @@ workspace who opens the environment.
 Every block can be limited to some services; by default it covers all of them. A service keeps its
 colour in every block (its place in the project), so the same line is the same service everywhere.
 
-"Errors only" keeps lines that say error, fatal, panic, exception or critical, and lines written to
-stderr that do not name a calmer level (`LOG:`, `INFO`, `WARN`…): PostgreSQL, for one, writes its
-routine log to stderr.
+"Errors only" keeps the lines that say so themselves ([levels](logs.md#levels)).
 
 ## API
 

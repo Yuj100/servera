@@ -6,7 +6,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -496,22 +495,6 @@ func (s *Server) observabilityUsage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, u)
-}
-
-var (
-	errorLine = regexp.MustCompile(`(?i)\b(error|err|fatal|panic|exception|traceback|crit(ical)?)\b`)
-	// A line that names a calm level of its own (Postgres writes "LOG:" to stderr, many servers
-	// log "INFO" there) is not an error just because of where it was written.
-	calmLevel = regexp.MustCompile(`(?i)(\b(info|debug|notice|trace)\b|\bLOG:|\bwarn(ing)?\b)`)
-)
-
-// isErrorLine says whether a line reads as an error: it says so, or it was written to stderr
-// without naming a calmer level.
-func isErrorLine(stream, line string) bool {
-	if errorLine.MatchString(line) {
-		return true
-	}
-	return stream == "stderr" && !calmLevel.MatchString(line)
 }
 
 // HTTPLogRow is one request with the service that answered it.

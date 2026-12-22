@@ -163,7 +163,7 @@ func (s *Server) runLogWriter(ctx context.Context) {
 				if id, err := uuid.Parse(l.DeploymentID); err == nil {
 					dep = &id
 				}
-				level, msg, attrs := parseLogLine(l.Stream, l.Line)
+				level, msg, attrs := parseLogLine(l.Line)
 				var raw []byte
 				if attrs != nil {
 					raw, _ = json.Marshal(attrs)
@@ -188,6 +188,53 @@ func (s *Server) runLogWriter(ctx context.Context) {
 				}()
 			}
 		}
+	}
+}
+
+const logLevelsReadKey = "log_levels_read"
+
+// rereadLogLevels takes back, once, the errors of lines stored while writing to stderr was enough
+// to be one. Structured lines keep theirs: what they said about it is no longer stored.
+func (s *Server) rereadLogLevels(ctx context.Context) {
+	var done bool
+	if err := s.store.GetSetting(ctx, logLevelsReadKey, &done); !errors.Is(err, ErrNotFound) {
+		return
+	}
+	type stored struct {
+		id   int64
+		line string
+	}
+	for last := int64(0); ; {
+		rows, err := s.store.db.Query(ctx, `SELECT id, message FROM service_logs
+			WHERE id > $1 AND stream = 'stderr' AND level = 'error' AND attributes IS NULL ORDER BY id LIMIT 5000`, last)
+		if err != nil {
+			return
+		}
+		lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stored, error) {
+			var l stored
+			return l, r.Scan(&l.id, &l.line)
+		})
+		if err != nil {
+			return
+		}
+		if len(lines) == 0 {
+			break
+		}
+		last = lines[len(lines)-1].id
+		ids := map[string][]int64{}
+		for _, l := range lines {
+			if level := levelOf(l.line); level != LevelError {
+				ids[level] = append(ids[level], l.id)
+			}
+		}
+		for level, ids := range ids {
+			if _, err := s.store.db.Exec(ctx, `UPDATE service_logs SET level = $1 WHERE id = ANY($2)`, level, ids); err != nil {
+				return
+			}
+		}
+	}
+	if err := s.store.SetSetting(ctx, logLevelsReadKey, true); err != nil {
+		s.log.Warn("remember that log levels were read again", "err", err)
 	}
 }
 

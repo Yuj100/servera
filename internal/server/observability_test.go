@@ -61,25 +61,3 @@ func TestValidateBlocks(t *testing.T) {
 		}
 	}
 }
-
-func TestIsErrorLine(t *testing.T) {
-	for line, want := range map[string]bool{
-		"ERROR: relation does not exist": true,
-		"panic: runtime error":           true,
-		"GET /health 200":                false,
-		"checkpoint starting: time":      false,
-	} {
-		if got := isErrorLine("stdout", line); got != want {
-			t.Fatalf("%q: got %v", line, got)
-		}
-	}
-	if !isErrorLine("stderr", "something went wrong") {
-		t.Fatal("stderr lines are errors")
-	}
-	if isErrorLine("stderr", "2026-12-08 08:31:15 UTC [58] LOG:  checkpoint starting: time") {
-		t.Fatal("Postgres LOG lines on stderr are not errors")
-	}
-	if !isErrorLine("stderr", "2026-12-08 08:31:15 UTC [58] ERROR:  relation \"x\" does not exist") {
-		t.Fatal("Postgres ERROR lines are errors")
-	}
-}

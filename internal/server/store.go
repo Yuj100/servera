@@ -425,6 +425,7 @@ type LogLine struct {
 	Seq    int64     `json:"seq"`
 	TS     time.Time `json:"ts"`
 	Stream string    `json:"stream"`
+	Level  string    `json:"level"` // read from the line (loglevel.go), not stored
 	Line   string    `json:"line"`
 }
 
@@ -2182,7 +2183,9 @@ func (s *Store) DeploymentLogs(ctx context.Context, deploymentID uuid.UUID, afte
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (LogLine, error) {
 		var l LogLine
-		return l, r.Scan(&l.Seq, &l.TS, &l.Stream, &l.Line)
+		err := r.Scan(&l.Seq, &l.TS, &l.Stream, &l.Line)
+		l.Level, _, _ = parseLogLine(l.Line)
+		return l, err
 	})
 }
 

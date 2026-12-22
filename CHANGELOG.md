@@ -152,6 +152,10 @@ you, and a way back for a week from every delete.
   `2.11.9-4`: updating restarts the edge on each server once.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **An app that closes well stayed down after its server was restarted,** when its restart policy was On
+  failure: Docker starts only what ended with an error. It comes back with its server now. A job that had done
+  its work is no longer called crashed after a restart, and a web app that ended by itself is no longer called
+  online.
 - **A function answered 502 for minutes after an update of its server,** until another service's image had
   been pulled, and one that slept meanwhile did not wake.
 - **A restore could fill the server's disk**, and with it stop every database there; so could the weekly test

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	goruntime "runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,6 +91,7 @@ type keptAddr struct {
 
 type healthState struct {
 	port portState // whether its port takes requests, once it is healthy (port.go)
+	w    protocol.Workload
 
 	hash      string
 	started   time.Time
@@ -222,6 +224,15 @@ func (r *Runtime) Apply(ctx context.Context, ds protocol.DesiredState) error {
 			if cur.State != container.StateRunning && cur.State != container.StateRestarting && cur.State != container.StatePaused && (w.Restart == "always" || w.Restart == "supervised") {
 				if err := r.startStopped(ctx, cur.ID, w); err != nil {
 					errs = append(errs, fmt.Errorf("start %s: %w", w.Name, err))
+				}
+			} else if cur.State == container.StateExited && w.Restart != "never" {
+				// Docker leaves one that ended cleanly when the server went down where it is.
+				insp, err := r.docker.ContainerInspect(ctx, cur.ID, client.ContainerInspectOptions{})
+				if err == nil && r.endedWithServer(ctx, insp.Container.State) {
+					r.log.Info("starting a workload that stopped with the server", "name", w.Name)
+					if err := r.startStopped(ctx, cur.ID, w); err != nil {
+						errs = append(errs, fmt.Errorf("start %s: %w", w.Name, err))
+					}
 				}
 			}
 			continue
@@ -950,6 +961,7 @@ func (r *Runtime) ensureHealthCheck(parent context.Context, w protocol.Workload)
 		r.health[w.Name] = h
 	}
 	h.port.set(w)
+	h.w = w
 	if h.healthy || h.unresponsive {
 		// The health check settings are not in the hash: turning liveness on or off, or changing
 		// what it checks, takes effect on the running workload.
@@ -1003,13 +1015,64 @@ const defaultPidsLimit = 4096
 
 func int64Ptr(v int64) *int64 { return &v }
 
-// finishedJob says a container that exited did its work: it is not restarted, it exited cleanly,
-// and nothing waits for its port. A port alone does not make it a server: a service with no
+// quietStart is how long a workload that nothing can be asked of keeps running to count as healthy.
+const quietStart = 5 * time.Second
+
+// finishedJob says a container that exited did its work: it exited cleanly, nothing waits for its
+// port, and it either is not restarted or ran long enough to have counted as healthy. A port alone does not make it a server: a service with no
 // published port takes the one its image exposes, so a one-shot job that runs the app's own image
 // (a template's admin setup) has one, and it would otherwise fail when it finishes within the
 // seconds a running container needs to count as healthy.
-func finishedJob(w protocol.Workload, exitCode int) bool {
-	return w.Restart == "never" && exitCode == 0 && !w.WaitForPort
+func finishedJob(w protocol.Workload, exitCode int, ran time.Duration) bool {
+	return exitCode == 0 && !w.WaitForPort && (w.Restart == "never" || w.Healthcheck == nil && ran > quietStart)
+}
+
+// ranFor is how long a container that exited had run.
+func ranFor(st *container.State) time.Duration {
+	started, err := time.Parse(time.RFC3339Nano, st.StartedAt)
+	ended, eerr := time.Parse(time.RFC3339Nano, st.FinishedAt)
+	if err != nil || eerr != nil {
+		return 0
+	}
+	return ended.Sub(started)
+}
+
+// endedWithServer says a container ended cleanly because its server, or Docker there, was stopped. Docker
+// starts such a one again only with the policy "always": for "on-failure" it looks at the exit code, and an
+// app that closes well when it is told to stop has 0. What tells the two apart is that every container
+// stops then: the edge and the agent, which Docker started again, ended at the same time as it did.
+func (r *Runtime) endedWithServer(ctx context.Context, st *container.State) bool {
+	if st == nil || st.Status != container.StateExited || st.ExitCode != 0 || len(r.systemContainers) < 2 {
+		return false
+	}
+	ended, err := time.Parse(time.RFC3339Nano, st.FinishedAt)
+	if err != nil {
+		return false
+	}
+	const together = 30 * time.Second // what Docker gives containers to stop, twice
+	var first, last time.Time
+	for _, name := range r.systemContainers {
+		insp, err := r.docker.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+		if err != nil || insp.Container.State == nil {
+			return false
+		}
+		// A container that runs keeps the time it ended before that.
+		down, err := time.Parse(time.RFC3339Nano, insp.Container.State.FinishedAt)
+		if err != nil || down.Year() < 2000 {
+			return false
+		}
+		up, err := time.Parse(time.RFC3339Nano, insp.Container.State.StartedAt)
+		if err != nil || !ended.Before(up) {
+			return false
+		}
+		if first.IsZero() || down.Before(first) {
+			first = down
+		}
+		if down.After(last) {
+			last = down
+		}
+	}
+	return last.Sub(first) < together && ended.After(first.Add(-together))
 }
 
 // healthClient asks a workload's health path. Redirects are not followed: the agent must not fetch
@@ -1102,7 +1165,7 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload, note fun
 		if err == nil && insp.Container.State != nil {
 			st := insp.Container.State
 			if st.Status == container.StateExited || st.Status == container.StateDead {
-				if finishedJob(w, st.ExitCode) {
+				if finishedJob(w, st.ExitCode, ranFor(st)) {
 					return nil // a job that finished successfully
 				}
 				lastErr = fmt.Errorf("container exited with code %d", st.ExitCode)
@@ -1122,7 +1185,7 @@ func (r *Runtime) waitHealthy(ctx context.Context, w protocol.Workload, note fun
 					}
 				default:
 					// No traffic to wait for: healthy once it keeps running for a few seconds.
-					if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil && time.Since(started) > 5*time.Second {
+					if started, err := time.Parse(time.RFC3339Nano, st.StartedAt); err == nil && time.Since(started) > quietStart {
 						return nil
 					}
 				}
@@ -1178,6 +1241,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 			defer func() { <-sem }()
 
 			ws := protocol.WorkloadStatus{Name: name, DeploymentID: c.Labels[LabelDeployment]}
+			var ended *container.State
 			insp, err := r.docker.ContainerInspect(ctx, c.ID, client.ContainerInspectOptions{})
 			if err == nil {
 				if ns := insp.Container.NetworkSettings; ns != nil {
@@ -1195,6 +1259,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 				}
 				r.mu.Unlock()
 				if st != nil {
+					ended = st
 					ws.ExitCode = st.ExitCode
 					ws.OOMKilled = st.OOMKilled
 					ws.StartedAt, _ = time.Parse(time.RFC3339Nano, st.StartedAt)
@@ -1214,8 +1279,14 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 				ws.State, ws.Detail = protocol.StateStarting, "restoring a volume backup"
 			case c.State == container.StateExited || c.State == container.StateDead:
 				ws.State = protocol.StateExited
-				if h != nil && h.healthy && ws.ExitCode == 0 {
-					ws.State = protocol.StateHealthy // a finished one-off job
+				switch {
+				case ended == nil || ended.ExitCode != 0:
+				case h == nil:
+					return // this agent has just started: whether it is a job is not known before the first reconcile
+				case finishedJob(h.w, 0, ranFor(ended)), h.healthy && h.w.Restart == "supervised": // the agent starts that one
+					ws.State = protocol.StateHealthy
+				case r.endedWithServer(ctx, ended):
+					ws.State, ws.Detail = protocol.StateStarting, "starting after its server"
 				}
 			case c.State == container.StateRestarting:
 				ws.State, ws.Detail = protocol.StateStarting, "restarting after a crash"
@@ -1242,6 +1313,7 @@ func (r *Runtime) Status(ctx context.Context) ([]protocol.WorkloadStatus, error)
 		}(i, it.name, it.c)
 	}
 	wg.Wait()
+	out = slices.DeleteFunc(out, func(ws protocol.WorkloadStatus) bool { return ws.Name == "" })
 	return append(out, r.refusedStatuses(existing)...), nil
 }
 

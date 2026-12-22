@@ -238,6 +238,10 @@ const visitLimit = 30 * time.Second
 // looked at must not take over there meanwhile.
 const visitPatience = 5 * time.Minute
 
+// visitCuts is how often it may be cut off, however long the server was away in between: the visit itself
+// may be what takes the server down.
+const visitCuts = 8
+
 // firstVisit is what watch remembers of the visit between two looks at a deployment that starts.
 type firstVisit struct {
 	over   bool          // it was here, or there is nothing to compare
@@ -262,13 +266,19 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	}
 	start := time.Now()
 	plan, why, err := d.srv.planVisit(ctx, dep)
+	if (v.lost >= visitPatience || v.cuts >= visitCuts) && (plan != nil || errors.Is(err, errVisitCutOff)) && d.srv.hub.holds(dep.ID) {
+		why, err = "The server did not stay connected.", nil
+	}
 	if !errors.Is(err, errVisitCutOff) {
 		d.visitWaits(ctx, dep, v, "", "")
 	}
 	visiting := err == nil && why == ""
 	if visiting {
-		if plan == nil { // nothing to compare: nothing to say
+		if plan == nil { // nothing to compare: nothing to say, unless it was announced
 			v.over = true
+			if len(v.said) > 0 {
+				d.logf(dep.ID, "deploy", "Pages not checked. The version before did not answer.")
+			}
 			return true
 		}
 		var res protocol.CheckPagesResult
@@ -286,9 +296,11 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 	}
 	if errors.Is(err, errVisitCutOff) { // the server's agent restarted, or lost its connection
 		pause := time.Second
-		if visiting { // longer each time: it may be the visit that the agent does not survive
+		if visiting { // longer each time: together they are the patience
+			pause <<= v.cuts
 			v.cuts++
-			pause *= time.Duration(v.cuts)
+		} else if !d.srv.hub.holds(dep.ID) {
+			pause *= 3 // it may be away for days
 		}
 		if errors.Is(err, errVisitEarly) {
 			d.visitWaits(ctx, dep, v, "the version before", "Waiting for the version before to be ready, then comparing the pages with it")
@@ -300,14 +312,10 @@ func (d *deployer) visit(ctx context.Context, dep Deployment, v *firstVisit) boo
 			return true
 		case <-time.After(pause):
 		}
-		if !d.srv.hub.holds(dep.ID) {
-			return true
+		if d.srv.hub.holds(dep.ID) {
+			v.lost += time.Since(start)
 		}
-		if v.lost += time.Since(start); v.lost < visitPatience {
-			return true
-		}
-		d.visitWaits(ctx, dep, v, "", "")
-		why = "The server did not stay connected."
+		return true
 	}
 	if why == "" {
 		d.srv.log.Warn("the first visit of a deployment failed", "deployment", dep.ID, "err", err)

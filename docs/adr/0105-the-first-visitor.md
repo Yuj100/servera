@@ -62,7 +62,8 @@ Between "healthy" and "live", Servera opens the pages people open on both versio
    somebody does at night.
 8. **A check that cannot be made never holds a deploy.** An older agent, an error of ours, or thirty seconds
    gone: the deploy goes on, and its log and `check` say that it was not checked and why. A visit that is
-   cut off is made again for five minutes first. The time its server is away does not count: a rebooted
+   cut off is made again for five minutes first, and eight times at most: it may be what takes the server
+   down. The time its server is away does not count: a rebooted
    server would come back with a version nobody has looked at. The deployment says that it waits for its
    server; a newer one or Cancel ends that. When the server is lost, the version before runs again elsewhere
    ([ADR 0031](0031-surviving-a-node-loss.md)).

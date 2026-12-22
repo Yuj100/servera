@@ -701,6 +701,11 @@ func TestFirstVisitHasPatience(t *testing.T) {
 	if _, is := f.both(t); is.StatusDetail != "" || is.Check == nil || is.Check.Result != checkSkipped || is.Check.Why != "The server did not stay connected." {
 		t.Errorf("%q, check %+v", is.StatusDetail, is.Check)
 	}
+
+	// Nor is a server asked for ever that every visit takes down, for longer than anybody waits after it.
+	if worn = (firstVisit{cuts: visitCuts}); !f.s.deployer.visit(ctx, f.new, &worn) || !worn.over {
+		t.Errorf("still tried: %+v", worn)
+	}
 }
 
 // A lost server's services run elsewhere (ADR 0031) also when a new version waits there to be looked at.
@@ -775,6 +780,7 @@ func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
 		"it went away a moment ago":      {protocol.StateHealthy, 0, time.Second, true},
 		"it has been starting for hours": {protocol.StateStarting, time.Hour, 0, false},
 		"its server is gone for hours":   {protocol.StateHealthy, 0, time.Hour, false},
+		"it does not come back":          {protocol.StateHealthy, 0, time.Minute - 2*time.Second, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newVisitFixture(t)
@@ -821,6 +827,9 @@ func TestFirstVisitWaitsForTheVersionBefore(t *testing.T) {
 			}
 			if !c.held && is.Check != nil {
 				t.Errorf("check %+v", is.Check)
+			}
+			if log := f.log(t); !c.held && strings.Contains(log, "Waiting for the version before") != strings.Contains(log, "Pages not checked. The version before did not answer.\n") {
+				t.Errorf("log:\n%s", log)
 			}
 		})
 	}

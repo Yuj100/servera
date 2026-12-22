@@ -126,6 +126,10 @@ describe('trouble', () => {
     const reason = (answer: string) => troubles({ list: [], recovery: recovery({ restore: { ...restore, error: restore.error + answer } }) }, now)[0].reason
     expect(reason('507 Insufficient Storage')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: 507 Insufficient Storage")
     expect(reason('Please reduce your request rate.')).toBe("The backup's file on this server is damaged, and its copy elsewhere could not be read: the storage is too busy right now.")
+    const log = "replay the binary log: binlog.000006: the backup's file is not on this server, and its copy elsewhere could not be read: decrypt b/e/s/binlog.000006.age: Please reduce your request rate."
+    expect(troubles({ list: [], recovery: recovery({ restore: { ...restore, error: log } }) }, now)[0].reason).toBe(
+      'A file of the log is not on this server, and its copy elsewhere could not be read: the storage is too busy right now.',
+    )
   })
   it('says where a restore ended that could not go up to its moment', () => {
     const restore = { kind: 'moment' as const, to: ago(2), startedAt: ago(1), finishedAt: ago(1), short: true, reached: new Date(2026, 11, 22, 6, 54, 50).toISOString() }

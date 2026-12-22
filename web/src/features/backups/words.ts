@@ -47,7 +47,9 @@ const TRIGGERS: Record<string, string> = {
 export const sentence = (text: string): string => (/^[a-z]+[ ,]/.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text)
 
 /** Why something failed, as a sentence. What a storage answered is put into words, or given without the names of its files. */
-function said(error: string): string {
+function said(text: string): string {
+  // MySQL's log is read like a backup, file by file.
+  const error = text.replace(/^replay the binary log: \S+\.\d+: the backup's (file|copy)/, (_, what) => (what === 'file' ? 'a file of the log' : "the log's copy"))
   const [, before, answer] = /^(.*elsewhere could not be read: )([^]+)$/.exec(error) ?? []
   return sentence(answer ? before + storageReason(answer).replace(/^The storage/, 'the storage') : withoutFiles(error))
 }

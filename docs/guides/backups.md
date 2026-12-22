@@ -53,7 +53,7 @@ Every backup has a SHA-256 checksum. A restore refuses a file whose checksum doe
 download of one fails instead of ending with a wrong file.
 
 Only one restore or import runs at a time per database. It goes on when you leave the page, and the page
-says how it ends.
+says how it ends. A new database whose data could not be brought is removed again.
 
 ## How often
 

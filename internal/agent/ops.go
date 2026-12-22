@@ -395,7 +395,7 @@ func verifyChecksum(path, want string) error {
 		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); want != "" && got != want {
-		return fmt.Errorf("backup checksum mismatch: file is corrupted (want %s, got %s)", want, got)
+		return errors.New("the backup's file is damaged: its checksum does not match")
 	}
 	return nil
 }

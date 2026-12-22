@@ -16,7 +16,7 @@ import { Keeping } from './Keeping'
 import { List } from './List'
 import { MomentDialog } from './MomentDialog'
 import { useDeployed, useMay, useProtection, useRunTest, useSaveBackup, type Subject } from './useProtection'
-import { headline, isOwn, reach, sentence, when } from './words'
+import { firstStep, headline, isOwn, reach, sentence, when } from './words'
 
 const DAILY = SCHEDULE_PRESETS[0].cron
 
@@ -47,9 +47,8 @@ export function Backups({ subject }: { subject: Subject }) {
   const restore = !may.admin ? undefined : beside ? () => setOpen('moment') : inPlace && can.good ? () => setAsk({ backup: can.good!, choose: true }) : undefined
   const testing = p.tests.data?.[0]?.status === 'running'
 
-  // What mends the page leads; where all is well, bringing something back does.
   const trouble = says?.trouble?.id
-  const lead = !says || says.busy || !may.member ? null : !can.from && !can.good ? (state.config.schedule ? 'backup' : 'daily') : trouble === 'backup' || trouble === 'base' || trouble === 'test' ? trouble : (trouble === 'copy' || trouble === 'log') && installation ? 'copy' : restore ? 'restore' : null
+  const lead = !says || says.busy || !may.member ? null : firstStep(trouble, can, { scheduled: !!state.config.schedule, storage: installation, restore: !!restore })
   const action = lead && {
     daily: (
       <Button variant="primary" loading={busy} disabled={!running} onClick={() => save('schedule', { schedule: DAILY, retentionDays: isVolume ? 7 : state.config.retentionDays }, take)}>

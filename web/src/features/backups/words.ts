@@ -183,7 +183,7 @@ export function headline(p: Protection, now = Date.now()): Headline {
       title: trouble.words,
       aside: trouble.since && (LASTING.has(trouble.id) ? `since ${inSentence(trouble.since, now)}` : when(trouble.since, now)),
       trouble,
-      facts: [stillFact(trouble, p, can, now)].filter((f) => f !== undefined),
+      facts: [stillFact(trouble, p, can, now)],
       more,
     }
   }
@@ -192,6 +192,15 @@ export function headline(p: Protection, now = Date.now()): Headline {
   if (can.good) return { tone: goodTone(can.good, p, now), title: `Backed up ${when(can.good.createdAt, now)}`, facts, more }
   if (p.asked || list.some((b) => isOwn(b) && isRunning(b))) return { tone: 'warning', busy: true, title: 'Making the first backup…', facts: facts.filter((f) => f.id === 'where'), more }
   return { tone: 'neutral', title: config.schedule || running === false ? 'No backup yet' : 'Not backed up', facts: facts.filter((f) => f.id !== 'test'), more }
+}
+
+/** The one thing to do first: what mends the page, and where all is well, bringing something back. */
+export function firstStep(trouble: Trouble['id'] | undefined, can: Reach, may: { scheduled: boolean; storage: boolean; restore: boolean }) {
+  if (trouble === 'base') return 'base'
+  if (!can.from && !can.good) return may.scheduled ? 'backup' : 'daily'
+  if (trouble === 'backup' || trouble === 'test') return trouble
+  if ((trouble === 'copy' || trouble === 'log') && may.storage) return 'copy'
+  return may.restore ? 'restore' : null
 }
 
 /** Green while the schedule keeps up; a backup older than that waits for the next one. */
@@ -242,7 +251,7 @@ function whereFact({ list, recovery }: Protection, all: readonly Trouble[]): Fac
 }
 
 /** What still holds while something is wrong. */
-function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: number): Fact | undefined {
+function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: number): Fact {
   if (t.id === 'test') {
     if (drills?.[0]?.status === 'running') return { id: 'still', text: 'Testing again…' }
     const passed = drills?.find((d) => d.status === 'succeeded')
@@ -254,7 +263,7 @@ function stillFact(t: Trouble, { list, drills }: Protection, can: Reach, now: nu
   const span = anySecond(can, now)
   if (span) return { id: 'still', text: `You can still go back to ${span.charAt(0).toLowerCase()}${span.slice(1)}.` }
   if (can.good) return { id: 'still', text: `The newest good backup is from ${inSentence(can.good.createdAt, now)}.` }
-  return t.id === 'backup' ? { id: 'still', text: 'There is no good backup yet.' } : undefined
+  return { id: 'still', text: 'There is no good backup yet.' }
 }
 
 const HOLDS: Record<DatabaseEngine, [string, string]> = { postgres: ['table', 'row'], mysql: ['table', 'row'], mongo: ['collection', 'document'], redis: ['database', 'key'] }

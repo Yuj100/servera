@@ -18,6 +18,15 @@ describe('settings in words', () => {
     expect(settingValue('source.watchPaths', [])).toBeNull()
   })
 
+  it('says choices and sizes as the settings do', () => {
+    expect(settingValue('build.builder', null)).toBe('Automatic')
+    expect(settingValue('build.builder', 'static')).toBe('Static files')
+    expect(settingValue('deploy.restartPolicy', 'on-failure')).toBe('On failure')
+    expect(settingValue('deploy.restartPolicy', null)).toBeNull()
+    expect(settingValue('deploy.resources.memoryMB', 1536)).toBe('1.5 GB')
+    expect(settingValue('deploy.shmSizeMB', null)).toBeNull()
+  })
+
   it('counts each change once', () => {
     expect(changeCount({ fields: [1, 2], settings: ['deploy', 'database'], variables: [1], shared: [] })).toBe(4)
   })

@@ -15238,7 +15238,7 @@
             "$ref": "#/components/schemas/Service"
           },
           "settingsChanged": {
-            "description": "Whether settings differ from those deployed, including libraries loaded at startup.",
+            "description": "Whether settings differ from those deployed, including libraries loaded at startup and a volume added since.",
             "type": "boolean"
           },
           "state": {
@@ -26322,7 +26322,7 @@
             "description": "Its value in the running deployment; null when it was not set."
           },
           "path": {
-            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder.",
+            "description": "The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path.",
             "type": "string"
           },
           "to": {

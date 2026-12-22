@@ -4357,7 +4357,7 @@ export interface components {
             next?: components["schemas"]["Deployment"];
             replicas: components["schemas"]["WorkloadStatus"][];
             service: components["schemas"]["Service"];
-            /** @description Whether settings differ from those deployed, including libraries loaded at startup. */
+            /** @description Whether settings differ from those deployed, including libraries loaded at startup and a volume added since. */
             settingsChanged: boolean;
             state: components["schemas"]["ServiceState"];
             /** @description Whether variables differ from those used for the latest deployment. */
@@ -7512,7 +7512,7 @@ export interface components {
             by?: string;
             /** @description Its value in the running deployment; null when it was not set. */
             from: unknown;
-            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. */
+            /** @description The setting, as in the service's configuration: deploy.replicas, build.builder. A volume that was added is volume, with its mount path. */
             path: string;
             /** @description Its saved value; null when it is no longer set. */
             to: unknown;

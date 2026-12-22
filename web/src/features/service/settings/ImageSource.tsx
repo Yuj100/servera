@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Copy, Unlink } from 'lucide-react'
-import { useState } from 'react'
 import { GitReposMark } from '@/components/GitProviderMark'
 import { Group } from '@/components/Pane'
 import { ServiceIcon } from '@/components/ServiceIcon'
@@ -11,17 +10,16 @@ import { credentialFor } from '@/lib/registries'
 import { useWorkspace } from '@/lib/workspace'
 import { AutoUpdateRows } from './AutoUpdate'
 import { checkImage } from './checks'
-import { ConnectDialog, DisconnectDialog } from './ConnectSource'
+import type { Asked } from './ConnectSource'
 import { FieldMenu, SettingRow, TextRow } from './fields'
 import { NewerImageRow } from './ImageUpdate'
 import { useImageUpdate } from './useImageUpdate'
 import { useSettings } from './useSettings'
 
 /** A service made from an image: which one, what pulls it, and how it stays up to date. */
-export function ImageSource() {
+export function ImageSource({ ask }: { ask: (asked: Asked) => void }) {
   const { ctx, config } = useSettings()
   const { running } = useImageUpdate(ctx)
-  const [asking, setAsking] = useState<'repo' | 'disconnect' | null>(null)
   const image = config.source.image ?? ''
   return (
     <Group>
@@ -38,11 +36,11 @@ export function ImageSource() {
                 Copy Digest
               </MenuItem>
             )}
-            <MenuItem icon={<GitReposMark />} onSelect={() => setAsking('repo')}>
+            <MenuItem icon={<GitReposMark />} onSelect={() => ask({ kind: 'repo' })}>
               Use a Repository Instead…
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={<Unlink />} danger onSelect={() => setAsking('disconnect')}>
+            <MenuItem icon={<Unlink />} danger onSelect={() => ask({ kind: 'disconnect', name: 'the image' })}>
               Disconnect…
             </MenuItem>
           </FieldMenu>
@@ -51,8 +49,6 @@ export function ImageSource() {
       <NewerImageRow />
       <AutoUpdateRows />
       <CredentialsRow image={image} />
-      <ConnectDialog kind={asking === 'repo' ? 'repo' : null} onClose={() => setAsking(null)} />
-      <DisconnectDialog name="the image" open={asking === 'disconnect'} onOpenChange={(o) => !o && setAsking(null)} service={ctx.node.service.name} />
     </Group>
   )
 }

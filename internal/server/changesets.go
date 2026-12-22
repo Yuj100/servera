@@ -404,9 +404,10 @@ type changeSetService struct {
 }
 
 type changeSetDeploy struct {
-	ID        uuid.UUID        `json:"id"`
-	ServiceID uuid.UUID        `json:"serviceId"`
-	Status    DeploymentStatus `json:"status"`
+	ID           uuid.UUID        `json:"id"`
+	ServiceID    uuid.UUID        `json:"serviceId"`
+	Status       DeploymentStatus `json:"status"`
+	StatusDetail string           `json:"statusDetail,omitempty"`
 }
 
 func (s *Server) deployChanges(w http.ResponseWriter, r *http.Request) {
@@ -546,7 +547,7 @@ func (s *Store) DeleteChangeSet(ctx context.Context, id uuid.UUID) error {
 // ChangeSets are an environment's sets, newest first, with their deployments as they are now.
 func (s *Store) ChangeSets(ctx context.Context, envID uuid.UUID, before *time.Time, limit int) ([]ChangeSet, error) {
 	rows, err := s.db.Query(ctx, `SELECT c.id, c.message, coalesce(nullif(u.name, ''), u.email, ''), c.created_at, c.summary,
-			coalesce((SELECT json_agg(json_build_object('id', d.id, 'serviceId', d.service_id, 'status', d.status) ORDER BY d.created_at)
+			coalesce((SELECT json_agg(json_build_object('id', d.id, 'serviceId', d.service_id, 'status', d.status, 'statusDetail', d.status_detail) ORDER BY d.created_at)
 				FROM deployments d WHERE d.change_set_id = c.id), '[]')
 		FROM change_sets c LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.environment_id = $1 AND ($2::timestamptz IS NULL OR c.created_at < $2)

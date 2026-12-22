@@ -1,10 +1,12 @@
-import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Download } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { IconButton } from '@/components/ui/IconButton'
-import { Kbd } from '@/components/ui/Kbd'
 import { cn } from '@/lib/cn'
-import { clockTime, dayMonth } from '@/lib/format'
-import { isTypingTarget } from '@/lib/platform'
+import { stripAnsi } from '@/lib/logStreams'
+import { saveFile } from '../logs/exportLines'
+import type { Column, Line } from '../logs/line'
+import { Lines } from '../logs/Lines'
+import { SearchField } from '../logs/SearchField'
 
 export interface LogEntry {
   key: string
@@ -13,15 +15,15 @@ export interface LogEntry {
   stream: string
   text: string
   source?: string
-  /** What the line says about itself; errors and warnings get a coloured bar. */
-  level?: 'error' | 'warn' | 'info'
+  /** What the line says about itself, as the server read it. */
+  level?: 'error' | 'warn' | 'info' | 'debug'
 }
 
-const barClass = { error: 'bg-danger', warn: 'bg-warning', info: 'bg-border-strong' }
+const SOURCE: Column[] = [{ id: 'source', width: '4ch' }]
 
 /**
- * A log as a two-column table (time, message) with a level bar on each line, a filter on `/`,
- * download, and follow mode: it sticks to the newest line unless the reader scrolls up.
+ * A log that is at hand from its first line to its last, a build for one: the lines of Logs with a
+ * search over them. It has no frame, so it stands in one that has a height.
  */
 export function LogViewer({
   lines,
@@ -38,181 +40,49 @@ export function LogViewer({
   className?: string
   filename?: string
 }) {
-  const [filter, setFilter] = useState('')
-  const [follow, setFollow] = useState(true)
-  const [atTop, setAtTop] = useState(true)
-  const scroller = useRef<HTMLDivElement>(null)
-  const search = useRef<HTMLInputElement>(null)
-  const needle = filter.trim().toLowerCase()
+  const [q, setQ] = useState('')
+  const needle = q.toLowerCase()
   const shown = useMemo(() => (needle ? lines.filter((l) => l.text.toLowerCase().includes(needle)) : lines), [lines, needle])
-  const multiDay = useMemo(() => lines.length > 1 && dayMonth(lines[0].ts) !== dayMonth(lines[lines.length - 1].ts), [lines])
-  const cols = multiDay ? '9.5rem 1fr' : '6.25rem 1fr'
-
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (el && follow) el.scrollTop = el.scrollHeight
-  }, [shown, follow])
-
-  useEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    const onScroll = () => {
-      setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 24)
-      setAtTop(el.scrollTop < 24)
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || isTypingTarget(e.target)) return
-      if (!search.current?.offsetParent) return
-      e.preventDefault()
-      search.current.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const download = () => {
-    const text = shown.map((l) => `${l.ts} ${l.text}`).join('\n')
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-  const jump = (to: 'top' | 'bottom') => {
-    const el = scroller.current
-    if (!el) return
-    setFollow(to === 'bottom')
-    el.scrollTo({ top: to === 'top' ? 0 : el.scrollHeight, behavior: 'smooth' })
-  }
-
+  const drawn = useMemo(
+    () =>
+      shown.map((l): Line => ({
+        key: l.key,
+        ts: l.ts,
+        text: stripAnsi(l.text),
+        place: l.source ?? '',
+        cells: l.source ? { source: l.source } : undefined,
+        error: l.level === 'error',
+        aside: l.stream === 'system',
+      })),
+    [shown],
+  )
+  const words = useMemo(() => (q ? [q] : []), [q])
+  const sources = lines.some((l) => l.source)
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col gap-3', className)}>
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-fg-subtle" aria-hidden />
-          <input
-            ref={search}
-            aria-label="Filter log lines"
-            placeholder="Filter logs"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setFilter('')
-                e.currentTarget.blur()
-              }
-            }}
-            className="h-9 w-full rounded-control bg-[var(--field)] pr-10 pl-8.5 text-body shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-fg-subtle focus:shadow-[inset_0_0_0_1px_var(--fg-subtle),0_0_0_4px_var(--accent-soft)]"
-          />
-          {!filter && <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">/</Kbd>}
+    <div className={cn('flex min-h-0 flex-1 flex-col', className)}>
+      <div className="flex shrink-0 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <SearchField className="max-w-[560px]" value={q} onSearch={setQ} placeholder="Search" />
         </div>
         {toolbar}
-        <IconButton label="Download" onClick={download} disabled={shown.length === 0}>
+        <IconButton
+          label="Download"
+          disabled={shown.length === 0}
+          onClick={() => saveFile(filename, shown.map((l) => `${l.ts} ${l.text}`).join('\n'), 'text/plain')}
+          className="bg-surface-2 hover:bg-surface-3"
+        >
           <Download className="size-4" />
         </IconButton>
       </div>
-
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-card bg-log-bg shadow-[inset_0_0_0_1px_var(--border)]">
-        <div ref={scroller} role="log" aria-live="off" aria-label="Log output" tabIndex={0} className="h-full overflow-auto">
-          <div
-            className="sticky top-0 z-[1] grid border-b border-border bg-log-bg/95 px-4 py-2 text-micro font-medium text-fg-subtle backdrop-blur"
-            style={{ gridTemplateColumns: cols }}
-          >
-            <span className="pl-3">Time</span>
-            <span>Message</span>
-          </div>
-          {shown.length === 0 ? (
-            <div className="flex h-[calc(100%-33px)] items-center justify-center px-6 text-center text-body text-fg-muted">
-              {needle && lines.length ? `No lines match “${filter}”.` : emptyText}
-            </div>
-          ) : (
-            <div className="py-1.5 font-mono text-caption leading-[1.65]">
-              {shown.map((l) => {
-                const level = l.level ?? (l.stream === 'stderr' ? 'error' : 'info')
-                return (
-                  <div
-                    key={l.key}
-                    style={{ gridTemplateColumns: cols }}
-                    className={cn('grid px-4 [content-visibility:auto] hover:bg-surface-2/50', level === 'error' && 'bg-danger-soft/40')}
-                  >
-                    <span className="flex gap-2.5 text-fg-subtle tabular-nums select-none" title={l.ts}>
-                      <span aria-hidden className={cn('my-[3px] w-[3px] shrink-0 rounded-full', barClass[level])} />
-                      {multiDay && <span>{dayMonth(l.ts)}</span>}
-                      {clockTime(l.ts)}
-                    </span>
-                    <span
-                      className={cn(
-                        'min-w-0 break-words whitespace-pre-wrap',
-                        l.stream === 'system' ? 'text-log-system' : level === 'error' ? 'text-log-stderr' : 'text-fg',
-                      )}
-                    >
-                      {l.source && <span className="mr-2 text-fg-subtle select-none">{l.source}</span>}
-                      {needle ? highlight(l.text, needle) : l.text}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-        {shown.length > 0 && (
-          <div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
-            {!atTop && (
-              <JumpButton label="Jump to the first line" onClick={() => jump('top')}>
-                <ArrowUp className="size-3.5" />
-              </JumpButton>
-            )}
-            {!follow && (
-              <JumpButton label="Jump to the newest line" onClick={() => jump('bottom')}>
-                <ArrowDown className="size-3.5" />
-              </JumpButton>
-            )}
-          </div>
+      {/* As wide as the page: it goes over the room at its sides, and keeps a height where the page gives none. */}
+      <div className="-mx-4 mt-3 flex min-h-[calc(100dvh-340px)] flex-1 sm:-mx-7">
+        {shown.length ? (
+          <Lines label="Log" lines={drawn} columns={sources ? SOURCE : undefined} words={words} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center px-6 pb-(--foot) text-center text-body text-fg-muted">{needle && lines.length ? 'Nothing matches' : emptyText}</div>
         )}
       </div>
-      {status && <div className="flex items-center justify-between px-1 text-caption text-fg-muted">{status}</div>}
+      {status && <div className="flex shrink-0 items-center gap-2 pt-2 text-caption text-fg-muted">{status}</div>}
     </div>
   )
-}
-
-function JumpButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="inline-flex size-8 items-center justify-center rounded-control bg-surface-2 text-fg-muted shadow-[0_0_0_1px_var(--border-strong),0_6px_16px_-6px_rgb(0_0_0/0.4)] transition-colors hover:bg-surface-3 hover:text-fg"
-    >
-      {children}
-    </button>
-  )
-}
-
-function highlight(text: string, needle: string): ReactNode {
-  const lower = text.toLowerCase()
-  const out: ReactNode[] = []
-  let i = 0
-  let n = 0
-  while (i < text.length) {
-    const j = lower.indexOf(needle, i)
-    if (j < 0) {
-      out.push(text.slice(i))
-      break
-    }
-    if (j > i) out.push(text.slice(i, j))
-    out.push(
-      <mark key={n++} className="rounded-xs bg-warning/30 text-inherit">
-        {text.slice(j, j + needle.length)}
-      </mark>,
-    )
-    i = j + needle.length
-  }
-  return out
 }

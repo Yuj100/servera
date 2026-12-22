@@ -134,6 +134,23 @@ export function MenuChoice({ value, icon, hint, disabled, children }: { value: s
   )
 }
 
+/** Something that is on or off. The menu stays open, so several can be set at once. */
+export function MenuCheckItem({ children, checked, onChange }: { children: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <DM.CheckboxItem
+      checked={checked}
+      onCheckedChange={onChange}
+      onSelect={(e) => e.preventDefault()}
+      className="flex h-9 cursor-default items-center gap-2.5 rounded-control px-2.5 text-body text-fg outline-none select-none data-[highlighted]:bg-surface-3"
+    >
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <DM.ItemIndicator className="shrink-0">
+        <Check className="size-4" aria-hidden />
+      </DM.ItemIndicator>
+    </DM.CheckboxItem>
+  )
+}
+
 export function MenuLabel({ children }: { children: ReactNode }) {
   return <DM.Label className="px-2 pt-1.5 pb-1 text-micro font-semibold text-fg-subtle">{children}</DM.Label>
 }

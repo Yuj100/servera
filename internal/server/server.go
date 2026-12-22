@@ -292,6 +292,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.runMonitors(ctx)
 	go s.runMetricsSampler(ctx)
 	go s.runLogWriter(ctx)
+	go s.rereadLogLevels(ctx)
 	go s.runPlatformMonitor(ctx)
 	go s.runNeeds(ctx)
 	go s.runPhoneSweep(ctx)

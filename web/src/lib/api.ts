@@ -399,15 +399,16 @@ export const api = {
   logHistogram: (
     projectId: UUID,
     environmentId: UUID,
-    opts: Omit<operations['logHistogram']['parameters']['query'], 'environment' | 'services' | 'from'> & { from: string },
+    opts: Omit<operations['logHistogram']['parameters']['query'], 'environment' | 'services' | 'from'> & { from: string; services?: UUID[] },
   ) =>
     request<LogHistogram>('GET', `/projects/${projectId}/logs/histogram`, {
-      query: { ...env(environmentId), q: opts.q || undefined, from: opts.from, until: opts.until },
+      query: { ...env(environmentId), q: opts.q || undefined, from: opts.from, until: opts.until, steps: opts.steps, services: opts.services?.join(',') || undefined },
     }),
   logAttributes: (projectId: UUID, environmentId: UUID) =>
     request<Schemas['LogAttributesResponse']>('GET', `/projects/${projectId}/logs/attributes`, { query: env(environmentId) }),
-  logContext: (projectId: UUID, environmentId: UUID, id: number) =>
-    request<Schemas['LogContextResponse']>('GET', `/projects/${projectId}/logs/${id}/context`, { query: env(environmentId) }),
+  /** A line with the `n` lines its service wrote before it and after it. */
+  logContext: (projectId: UUID, environmentId: UUID, id: number, n?: number) =>
+    request<Schemas['LogContextResponse']>('GET', `/projects/${projectId}/logs/${id}/context`, { query: { ...env(environmentId), n } }),
   dashboard: (projectId: UUID, environmentId: UUID) =>
     request<Schemas['DashboardResponse']>('GET', `/projects/${projectId}/dashboard`, { query: env(environmentId) }),
   saveDashboard: (projectId: UUID, environmentId: UUID, blocks: DashboardBlock[]) =>
@@ -430,8 +431,9 @@ export const api = {
     request<Schemas['EnvComparison']>('GET', `/projects/${projectId}/environments/compare`, { query: { from, to } }),
   syncEnvironments: (projectId: UUID, body: Schemas['EnvSyncRequest']) =>
     request<Schemas['EnvSyncResponse']>('POST', `/projects/${projectId}/environments/sync`, { body }),
-  changeSets: (projectId: UUID, environmentId: UUID) =>
-    request<Schemas['ChangeSetsResponse']>('GET', `/projects/${projectId}/change-sets`, { query: env(environmentId) }),
+  /** What happened in the environment, newest first; `before` is the at of the last one read. */
+  activity: (projectId: UUID, environmentId: UUID, before?: string) =>
+    request<Schemas['ActivityResponse']>('GET', `/projects/${projectId}/activity`, { query: { ...env(environmentId), before } }),
   /** A cron job's run outside its schedule. */
   runCron: (id: UUID, environmentId: UUID) => request<Schemas['RunCronResponse']>('POST', `/services/${id}/cron/run`, { query: env(environmentId) }),
   cronRuns: (id: UUID, environmentId: UUID, limit?: number) =>
@@ -516,9 +518,9 @@ export const api = {
   recheckDomain: (domainId: UUID) => request<Domain>('POST', `/domains/${domainId}/check`),
   httpMetrics: (id: UUID, environmentId: UUID, since: string) =>
     request<HTTPMetrics>('GET', `/services/${id}/http-metrics`, { query: { ...env(environmentId), since } }),
-  httpLogs: (id: UUID, environmentId: UUID, limit = 50) =>
+  httpLogs: (id: UUID, environmentId: UUID, limit = 50, since?: string) =>
     request<Schemas['HTTPLogs']>('GET', `/services/${id}/http-logs`, {
-      query: { ...env(environmentId), limit: String(limit) },
+      query: { ...env(environmentId), limit: String(limit), since },
     }),
   webhooks: (projectId: UUID) =>
     request<Schemas['ListWebhooksResponse']>('GET', `/projects/${projectId}/webhooks`),
@@ -797,6 +799,4 @@ export const streamUrls = {
   /** What changes in the projects the signed-in person can see (internal/server/livechanges.go). */
   changes: () => buildUrl('/changes'),
   deploymentLogs: (deploymentId: UUID) => buildUrl(`/deployments/${deploymentId}/logs`),
-  runtimeLogs: (serviceId: UUID, environmentId: UUID, tail = 200) =>
-    buildUrl(`/services/${serviceId}/logs`, { environment: environmentId, tail }),
 }

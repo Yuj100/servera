@@ -25,9 +25,10 @@ Untick a service to leave it out of this deploy; its changes keep waiting.
 ## Deploy
 
 **Deploy** on the pill (⇧↵) deploys everything that waits. In Review, **Add Note** says what it is for.
-The services are deployed together as one **change set**: **Activity**, under the project's **Health**,
-lists it with its note, who deployed it and what changed, and each of its deployments shows the note.
-What could not be deployed is said where you pressed Deploy, and keeps waiting.
+The services are deployed together as one **change set**: **Activity**, on the project's
+[Health](observability.md), lists it with its note, who deployed it and what changed (press it for
+the list), and each of its deployments shows the note. What could not be deployed is said where you
+pressed Deploy, and keeps waiting.
 
 Services that reference each other go live in that order: an app waits for the apps and databases
 of the same deploy whose variables it uses ([order](variables.md#references)).

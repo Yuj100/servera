@@ -238,6 +238,11 @@ export interface ProjectSearch {
   terminal?: boolean
   /** A volume open in its own sheet, instead of a service. */
   volume?: string
+  /** In a service's Logs, as in a project's: the search, its span and the open line. */
+  q?: string
+  from?: string
+  until?: string
+  log?: number
 }
 
 export const projectRoute = createRoute({
@@ -252,6 +257,7 @@ export const projectRoute = createRoute({
     deployment: typeof s.deployment === 'string' ? s.deployment : undefined,
     section: typeof s.section === 'string' && /^[a-z-]{1,32}$/.test(s.section) ? s.section : undefined,
     volume: typeof s.volume === 'string' ? s.volume : undefined,
+    ...logsSearch(s),
   }),
   // Read while the pointer is still on the project's card, so the canvas is there when it opens.
   // A slow answer does not hold the page back.
@@ -276,8 +282,8 @@ const envSearch = (s: Record<string, unknown>): { env?: string } => ({ env: type
 export const projectHealthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/health',
-  validateSearch: envSearch,
-  component: lazyRouteComponent(() => import('@/features/observability/ObservabilityPage'), 'ObservabilityPage'),
+  validateSearch: (s: Record<string, unknown>): { env?: string; /** Its range: 6h, 24h, 168h. */ from?: string } => ({ ...envSearch(s), from: typeof s.from === 'string' ? s.from : undefined }),
+  component: lazyRouteComponent(() => import('@/features/observability/HealthPage'), 'HealthPage'),
 })
 
 export const projectSettingsRoute = createRoute({
@@ -323,16 +329,18 @@ export interface LogsSearch {
   log?: number
 }
 
+const logsSearch = (s: Record<string, unknown>): Omit<LogsSearch, 'env'> => ({
+  // The address holds a search for a number as one.
+  q: (typeof s.q === 'string' || typeof s.q === 'number') && s.q !== '' ? String(s.q) : undefined,
+  from: typeof s.from === 'string' ? s.from : undefined,
+  until: typeof s.until === 'string' ? s.until : undefined,
+  log: typeof s.log === 'number' ? s.log : typeof s.log === 'string' && /^\d+$/.test(s.log) ? Number(s.log) : undefined,
+})
+
 export const projectLogsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/logs',
-  validateSearch: (s: Record<string, unknown>): LogsSearch => ({
-    env: typeof s.env === 'string' ? s.env : undefined,
-    q: typeof s.q === 'string' && s.q ? s.q : undefined,
-    from: typeof s.from === 'string' ? s.from : undefined,
-    until: typeof s.until === 'string' ? s.until : undefined,
-    log: typeof s.log === 'number' ? s.log : typeof s.log === 'string' && /^\d+$/.test(s.log) ? Number(s.log) : undefined,
-  }),
+  validateSearch: (s: Record<string, unknown>): LogsSearch => ({ ...envSearch(s), ...logsSearch(s) }),
   component: lazyRouteComponent(() => import('@/features/logs/LogsPage'), 'LogsPage'),
 })
 

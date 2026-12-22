@@ -120,6 +120,9 @@ export type EnvironmentChanges = Schemas['EnvironmentChanges']
 /** Changes deployed together, with their note (ADR 0056). */
 export type ChangeSet = Schemas['ChangeSet']
 
+/** Something that happened in an environment: a change set, or a deployment that belongs to none. */
+export type ActivityEntry = Schemas['ActivityEntry']
+
 /** What differs between two environments, service by service (ADR 0057). */
 export type EnvComparison = Schemas['EnvComparison']
 
@@ -268,16 +271,6 @@ export interface DeploymentLogLine {
   /** What the line says about itself. */
   level?: 'debug' | 'info' | 'warn' | 'error'
   line: string
-}
-
-/** A service's runtime line, from the log store (ADR 0020). */
-export interface RuntimeLogLine {
-  ts: ISODate
-  stream: 'stdout' | 'stderr' | 'system' | string
-  level?: 'debug' | 'info' | 'warn' | 'error'
-  line: string
-  source?: string
-  deploymentId?: UUID
 }
 
 // ---- request bodies ----

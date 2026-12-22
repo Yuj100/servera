@@ -62,7 +62,7 @@ export const keys = {
   canvas: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId] as const,
   // Under the canvas's key: whatever refreshes the canvas refreshes these too.
   environmentChanges: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'changes'] as const,
-  changeSets: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'change-sets'] as const,
+  activity: (projectId: UUID, envId: UUID) => ['canvas', projectId, envId, 'activity'] as const,
   environmentComparison: (projectId: UUID, from: UUID, to: UUID) => ['canvas', projectId, to, 'compare', from] as const,
   migration: (projectId: UUID) => ['project', projectId, 'migration'] as const,
   cutoverPlan: (projectId: UUID, envId: UUID) => ['project', projectId, 'migration', 'cutover', envId] as const,
@@ -122,11 +122,15 @@ export const keys = {
   /** Who a Telegram bot is and the chats it can write to: by a pasted token, or a saved channel's. */
   telegramLookup: (botToken: string, channelId?: UUID) => ['settings', 'notifications', 'telegram', botToken, channelId ?? ''] as const,
   deployment: (id: UUID) => ['deployment', id] as const,
-  logs: (projectId: UUID, envId: UUID, q: string, from: string, until?: string) => ['logs', projectId, envId, q, from, until] as const,
-  logHistogram: (projectId: UUID, envId: UUID | undefined, q: string, from: string, until?: string) =>
-    ['log-histogram', projectId, envId, q, from, until] as const,
+  logHistogram: (projectId: UUID, envId: UUID, serviceId: UUID | undefined, q: string, from: string, until: string | undefined, steps: number) =>
+    ['log-histogram', projectId, envId, serviceId, q, from, until, steps] as const,
+  logContext: (projectId: UUID, envId: UUID, id: number) => ['log-context', projectId, envId, id] as const,
+  /** What a service wrote around a request. */
+  logsAround: (serviceId: UUID, envId: UUID, ts: string) => ['service', serviceId, envId, 'logs-around', ts] as const,
   logAttributes: (projectId: UUID, envId: UUID | undefined) => ['log-attributes', projectId, envId] as const,
   dashboard: (projectId: UUID, envId: UUID | undefined) => ['dashboard', projectId, envId] as const,
+  /** The errors its services wrote, for the top of Health. */
+  failures: (projectId: UUID, envId: UUID, range: string) => ['failures', projectId, envId, range] as const,
   // The blocks of an environment's dashboard, each by what it shows.
   observability: (projectId: UUID, envId: UUID, metric: ObsMetric, range: string, services?: UUID[]) =>
     ['observability', projectId, envId, metric, range, services?.join(',') ?? ''] as const,
@@ -387,10 +391,6 @@ export function useSyncEnvironments(projectId: UUID, to: UUID, { silent = false 
       void qc.invalidateQueries({ queryKey: keys.sharedVariables(projectId, to) })
     },
   })
-}
-
-export function useChangeSets(projectId: UUID, envId: UUID, enabled = true) {
-  return useQuery({ queryKey: keys.changeSets(projectId, envId), queryFn: () => api.changeSets(projectId, envId), enabled })
 }
 
 /**

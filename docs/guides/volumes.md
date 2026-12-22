@@ -36,10 +36,10 @@ Backups, encrypted and [copied elsewhere](backups.md#copies-elsewhere).
   to one a day.
 - **Back Up Now**, behind ⋯, takes one at any time, scheduled or not.
 - **While copying**:
-  - *The app keeps running* (default): no interruption. A file written during the copy may be copied
-    half-written; the backup then names the files that changed ("1 file changed while copied:
+  - *api keeps running*, by the service's name (default): no interruption. A file written during the
+    copy may be copied half-written; the backup then names the files that changed ("1 file changed while copied:
     app.db").
-  - *Pause the app*: its containers are frozen while the files are copied, so every file is as it was
+  - *Pause api*: its containers are frozen while the files are copied, so every file is as it was
     at one moment. Requests wait meanwhile. Choose it for SQLite and other single-file databases.
 - **Restore…** replaces the volume's contents with a backup. What the volume holds now is backed up
   first (*Before a restore*), the app stops while the files are put back and starts again after, on

@@ -3,7 +3,7 @@ import type { DomainsState } from '@/lib/types'
 import { asName, movesByItself, moveNote, namesUnder, newNames, sharedDomain, standing } from './move'
 
 const check = (host: string, detail: string, ok = false) => ({ host, detail, ok })
-const now: DomainsState = { panel: 'a1b2c.servera.run', base: 'a1b2c.servera.run', panelUrl: 'https://a1b2c.servera.run', free: true, fixed: false, tunnel: false, signInProviders: 0, todo: [] }
+const now: DomainsState = { panel: 'a1b2c.servera.run', base: 'a1b2c.servera.run', panelUrl: 'https://a1b2c.servera.run', free: true, fixed: false, tunnel: false, signInProviders: 0, passkeys: 0, todo: [] }
 const move = (o: Partial<NonNullable<DomainsState['move']>> = {}): DomainsState => ({
   ...now,
   move: {

@@ -563,6 +563,42 @@ func (s *Server) runBucketJanitor(ctx context.Context) {
 	}
 }
 
+// runStorageWatch asks the storage every 20 seconds whether it is there: a bucket has no deployment that
+// would say so.
+func (s *Server) runStorageWatch(ctx context.Context) {
+	if !s.storageEnabled() {
+		return
+	}
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		s.askStorage(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Server) askStorage(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	err := s.garage.call(ctx, http.MethodGet, "/v2/GetClusterStatus", nil, nil, nil)
+	var said garageError
+	if err == nil || errors.As(err, &said) && said.status < http.StatusInternalServerError {
+		s.storageQuiet.Store(0)
+	} else if ctx.Err() == nil || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		s.storageQuiet.CompareAndSwap(0, time.Now().Unix())
+	}
+}
+
+// storageLost: the storage has not answered for as long as a server may be away.
+func (s *Server) storageLost() bool {
+	since := s.storageQuiet.Load()
+	return since != 0 && time.Since(time.Unix(since, 0)) >= lostAfter
+}
+
 // ---- API ----------------------------------------------------------------------------------------
 
 type bucketInfo struct {

@@ -105,6 +105,202 @@
         "x-servera-access": "signed-in"
       }
     },
+    "/account/passkeys": {
+      "get": {
+        "description": "Requires a dashboard session or a paired app's token. The account's passkeys, with those made at an address the dashboard no longer has.",
+        "operationId": "listPasskeys",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPasskeys"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      },
+      "post": {
+        "description": "Requires a dashboard session. Keeps the passkey the browser made.",
+        "operationId": "addPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/account/passkeys/options": {
+      "post": {
+        "description": "Requires a dashboard session. Checks the password, and the second step, and gives the browser what it needs to make a passkey: it works once, for five minutes.",
+        "operationId": "passkeyAddOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
+    "/account/passkeys/{passkeyID}": {
+      "delete": {
+        "description": "Requires a dashboard session or a paired app's token, and the password. Signs out the other browsers that signed in with it.",
+        "operationId": "removePasskey",
+        "parameters": [
+          {
+            "name": "passkeyID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "x-servera-access": "signed-in"
+      },
+      "patch": {
+        "description": "Requires a dashboard session or a paired app's token.",
+        "operationId": "renamePasskey",
+        "parameters": [
+          {
+            "name": "passkeyID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "signed-in"
+      }
+    },
     "/approvals": {
       "get": {
         "description": "The questions that wait for a person and that you can see, oldest first (ADR 0108). From the dashboard or a paired app; an API token gets 403.",
@@ -363,6 +559,74 @@
           },
           "204": {
             "description": "No Content"
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
+    "/auth/passkey/login": {
+      "post": {
+        "description": "Starts a session with a passkey. No second step follows: the device verified its user.",
+        "operationId": "passkeyLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          }
+        },
+        "x-servera-access": "public"
+      }
+    },
+    "/auth/passkey/options": {
+      "post": {
+        "description": "A challenge for signing in with a passkey, for the browser that asks: it works once, for five minutes. Says nothing about accounts.",
+        "operationId": "passkeyLoginOptions",
+        "responses": {
+          "default": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptions"
+                }
+              }
+            }
           }
         },
         "x-servera-access": "public"
@@ -679,9 +943,21 @@
     },
     "/backups/{backupID}/restore": {
       "post": {
-        "description": "Restores the backup in place. A logical database restore takes a safety backup first.",
+        "description": "Restores the backup in place, to its end even when the client leaves. A logical database restore takes a safety backup first. With wait=false it is answered at once, and restore in the service's recovery says how it goes.",
         "operationId": "restore",
         "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "schema": {
+              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+              "type": [
+                "null",
+                "boolean"
+              ]
+            }
+          },
           {
             "name": "backupID",
             "in": "path",
@@ -699,6 +975,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
                 }
               }
             }
@@ -7731,7 +8017,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PendingResponse"
+                  "$ref": "#/components/schemas/StartedBackupResponse"
                 }
               }
             }
@@ -7917,7 +8203,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PendingResponse"
+                  "$ref": "#/components/schemas/StartedBackupResponse"
                 }
               }
             }
@@ -10988,7 +11274,7 @@
     },
     "/services/{serviceID}/pitr": {
       "post": {
-        "description": "Restores a database into a new service at the requested time.",
+        "description": "Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made.",
         "operationId": "pitr",
         "parameters": [
           {
@@ -10998,6 +11284,18 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+            "schema": {
+              "description": "Set to false to be answered at once: the service's recovery says how the restore goes.",
+              "type": [
+                "null",
+                "boolean"
+              ]
             }
           },
           {
@@ -11037,6 +11335,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreStarted"
                 }
               }
             }
@@ -15296,6 +15604,24 @@
         ],
         "type": "object"
       },
+      "AccountPasskeys": {
+        "properties": {
+          "origin": {
+            "description": "Where a browser can add one: the dashboard's own address. Absent when none can be made: the dashboard has no name, or the account signs in through an identity provider.",
+            "type": "string"
+          },
+          "passkeys": {
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "passkeys"
+        ],
+        "type": "object"
+      },
       "AccountProvider": {
         "properties": {
           "connected": {
@@ -15472,6 +15798,21 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "AddPasskeyRequest": {
+        "properties": {
+          "browser": {
+            "description": "The browser and system it is made with: its name, where what keeps it is not known.",
+            "type": "string"
+          },
+          "credential": {
+            "description": "The browser's answer, as PublicKeyCredential.toJSON gives it."
+          }
+        },
+        "required": [
+          "credential"
         ],
         "type": "object"
       },
@@ -20403,6 +20744,9 @@
           "panelUrl": {
             "type": "string"
           },
+          "passkeys": {
+            "type": "integer"
+          },
           "previous": {
             "$ref": "#/components/schemas/DomainsPrev"
           },
@@ -20430,6 +20774,7 @@
           "fixed",
           "tunnel",
           "signInProviders",
+          "passkeys",
           "todo"
         ],
         "type": "object"
@@ -20457,6 +20802,11 @@
       },
       "DrillAccepted": {
         "properties": {
+          "id": {
+            "description": "The test restore; it is listed once it has begun.",
+            "format": "uuid",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "running"
@@ -20465,7 +20815,8 @@
           }
         },
         "required": [
-          "status"
+          "status",
+          "id"
         ],
         "type": "object"
       },
@@ -24749,6 +25100,87 @@
         ],
         "type": "object"
       },
+      "Passkey": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "credentialId": {
+            "description": "The browser's name for it, as base64url: what a page needs to tell the browser that it was removed.",
+            "type": "string"
+          },
+          "host": {
+            "description": "The dashboard's host name it was made at: it works there only.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "usable": {
+            "description": "It can sign in at the address the dashboard is open at; for an app, at any address the dashboard has now.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "usable",
+          "createdAt",
+          "lastUsedAt",
+          "credentialId"
+        ],
+        "type": "object"
+      },
+      "PasskeyConfirm": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "PasskeyLoginRequest": {
+        "properties": {
+          "credential": {
+            "description": "The browser's answer, as PublicKeyCredential.toJSON gives it."
+          }
+        },
+        "required": [
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyOptions": {
+        "properties": {
+          "publicKey": {
+            "description": "The options for the browser, as PublicKeyCredential.parseCreationOptionsFromJSON or parseRequestOptionsFromJSON reads them."
+          }
+        },
+        "required": [
+          "publicKey"
+        ],
+        "type": "object"
+      },
       "PasswordRotation": {
         "properties": {
           "error": {
@@ -27160,9 +27592,37 @@
         ],
         "type": "object"
       },
+      "RemovePasskeyRequest": {
+        "properties": {
+          "code": {
+            "description": "Authenticator or recovery code, required while two-step sign-in is enabled.",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
       "RenameEnvironmentRequest": {
         "properties": {
           "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RenamePasskeyRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -27368,6 +27828,30 @@
         ],
         "type": "object"
       },
+      "RestoreStarted": {
+        "properties": {
+          "environmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "serviceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "serviceId",
+          "environmentId"
+        ],
+        "type": "object"
+      },
       "RestoreState": {
         "properties": {
           "error": {
@@ -27389,6 +27873,11 @@
           "reached": {
             "description": "The last change the new database holds then, when that is known.",
             "format": "date-time",
+            "type": "string"
+          },
+          "serviceId": {
+            "description": "The new database a restore to a moment made, once it is there.",
+            "format": "uuid",
             "type": "string"
           },
           "short": {
@@ -28753,6 +29242,10 @@
       },
       "SignInOptions": {
         "properties": {
+          "passkeyOrigin": {
+            "description": "The one address where a page can ask for a passkey: the dashboard's own. Absent where passkeys cannot work, as at a bare IP address.",
+            "type": "string"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/PublicSignInProvider"
@@ -29228,6 +29721,29 @@
         "required": [
           "version",
           "password"
+        ],
+        "type": "object"
+      },
+      "StartedBackupResponse": {
+        "properties": {
+          "backups": {
+            "description": "The backups being made: one, or one for each volume of an app. The service's list says how each goes.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "backups"
         ],
         "type": "object"
       },

@@ -179,7 +179,7 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		return err
 	}
 	type place struct{ project, env uuid.UUID }
-	away := map[place][]string{}
+	away, dark := map[place][]string{}, map[place][]string{}
 	for _, n := range states {
 		if !sc.counts(n.EnvironmentID) || n.State.Is == isNone {
 			continue
@@ -204,6 +204,10 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		switch {
 		case n.State.Is == isUnknown, onAway && n.State.Is != isStopped:
 			k := place{n.ProjectID, n.EnvironmentID}
+			if sc.services[n.ServiceID].Kind == "bucket" { // the storage has no row of its own
+				dark[k] = append(dark[k], name)
+				continue
+			}
 			away[k] = append(away[k], name)
 			continue
 		case n.State.Doing != "": // a newer deployment is on its way: it decides
@@ -235,6 +239,15 @@ func (s *Server) serviceNeeds(ctx context.Context, sc *needScope, snap *needsSna
 		p, e := k.project, k.env
 		snap.rows = append(snap.rows, Need{ID: "unreachable:" + e.String(), Rank: needBroken, Title: title, Detail: detail,
 			Where: sc.where(e), ProjectID: &p, notAdmin: true, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
+	}
+	for k, names := range dark {
+		title, detail := names[0]+" cannot be reached", "The storage it is in does not answer."
+		if len(names) > 1 {
+			title, detail = words.Plural(len(names), "bucket", "buckets")+" cannot be reached", "The storage they are in does not answer."
+		}
+		p, e := k.project, k.env
+		snap.rows = append(snap.rows, Need{ID: "storage:" + e.String(), Rank: needBroken, Title: title, Detail: detail, Since: time.Unix(s.storageQuiet.Load(), 0),
+			Where: sc.where(e), ProjectID: &p, Action: NeedAction{Label: "Open Project", Place: "project", ProjectID: &p, EnvironmentID: &e}})
 	}
 	return nil
 }
@@ -1076,20 +1089,27 @@ func (s *Server) installationNeeds(ctx context.Context, sc *needScope, snap *nee
 	return nil
 }
 
-// accountNeeds: a second step for the administrators who sign in with a password only. On a
-// computer nobody else reaches there is no one to keep out.
+// accountNeeds: a second step for the administrators who sign in with a password only. A passkey that
+// works at the present address is enough (ADR 0111); one from an old address is not. On a computer
+// nobody else reaches there is no one to keep out.
 func (s *Server) accountNeeds(ctx context.Context, sc *needScope, snap *needsSnapshot) error {
 	if s.private() || len(sc.projects) == 0 {
 		return nil
 	}
-	rows, err := s.store.db.Query(ctx, `SELECT id FROM users WHERE admin AND totp_enabled_at IS NULL`)
+	hosts := s.passkeyHosts()
+	rows, err := s.store.db.Query(ctx, `SELECT id FROM users u WHERE admin AND totp_enabled_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM passkeys k WHERE k.user_id=u.id AND k.host = ANY($1))`, hosts)
 	if err != nil {
 		return err
+	}
+	detail := "With it, a stolen password is not enough to sign in."
+	if len(hosts) > 0 {
+		detail = "With it, a stolen password is not enough to sign in. With a passkey you no longer type one."
 	}
 	var id uuid.UUID
 	_, err = pgx.ForEachRow(rows, []any{&id}, func() error {
 		user := id
-		snap.rows = append(snap.rows, Need{ID: "two-step:" + user.String(), Rank: needIdea, Title: "Your account has no second step", Detail: "With it, a stolen password is not enough to sign in.",
+		snap.rows = append(snap.rows, Need{ID: "two-step:" + user.String(), Rank: needIdea, Title: "Your account has no second step", Detail: detail,
 			user: &user, Snoozable: true, Action: NeedAction{Label: "Turn On", Place: "settings", Section: "you"}})
 		return nil
 	})

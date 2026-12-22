@@ -89,10 +89,10 @@ api POST "/services/$JOB/deployments?environment=$ENV" >/dev/null
 wait_active "$JOB"
 api POST "/services/$JOB/cron/run?environment=$ENV" >/dev/null
 wait_log "$JOB" "run-0" 60 || fail "first run did not start"
-api POST "/services/$JOB/cron/run?environment=$ENV" >/dev/null
-wait_log "$JOB" "Cron run skipped: the previous run is still running" 10 || fail "a second run started over the first"
-ok "a run that comes due while the last one runs is skipped"
+api POST "/services/$JOB/cron/run?environment=$ENV" >/dev/null 2>&1 && fail "a second run started over the first"
+ok "a run by hand over one that has not ended is refused"
 wait_log "$JOB" "Cron run finished with exit code 0" 40 || fail "first run did not finish"
+sleep 2 # the run is closed just after its last line
 api POST "/services/$JOB/cron/run?environment=$ENV" >/dev/null
 wait_log "$JOB" "run-1" 60 || fail "the second run did not see the first run's file"
 ok "cron runs get the service's volume"
@@ -102,4 +102,12 @@ sleep 20
 running=$(docker ps --filter "label=dev.servera.service=$JOB" --format '{{.Names}}'; for n in $(docker ps --format '{{.Names}}' -f name='^servera-node[0-9]+$'); do docker exec "$n" docker ps --filter "label=dev.servera.service=$JOB" --format '{{.Names}}' 2>/dev/null || true; done)
 [ -z "$running" ] || fail "a cron service has a container running between runs: $running"
 ok "no container runs between cron runs"
+
+# 5. A run that comes due while the last one goes on: every minute, and each takes longer than one.
+LONG=$(api POST "/projects/$PID/services" '{"name":"long","source":{"type":"image","image":"alpine:3.22"}}' | json 'd["id"]')
+api PUT "/services/$LONG/config?environment=$ENV" '{"source":{"type":"image","image":"alpine:3.22"},"build":{},"deploy":{"cronSchedule":"* * * * *","startCommand":"echo begun; sleep 75"},"networking":{},"backup":{}}' >/dev/null
+api POST "/services/$LONG/deployments?environment=$ENV" >/dev/null
+wait_active "$LONG"
+wait_log "$LONG" "Cron run skipped: the previous run is still running" 150 || fail "a run that came due over another was not skipped"
+ok "a run that comes due while the last one runs is skipped"
 echo "cron test passed"

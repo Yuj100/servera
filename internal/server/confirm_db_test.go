@@ -155,7 +155,7 @@ func TestDeviceConfirmation(t *testing.T) {
 	if _, err := store.db.Exec(ctx, `UPDATE users SET password_hash='' WHERE id=$1`, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	if rec := call(http.MethodPost, "/api/v1/me/confirm", `{"password":""}`, bearer(app.Token)); rec.Code != http.StatusConflict {
+	if rec := call(http.MethodPost, "/api/v1/me/confirm", `{"password":""}`, bearer(app.Token)); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "open the dashboard") {
 		t.Fatalf("confirm without a password: %d %s", rec.Code, rec.Body.String())
 	}
 }

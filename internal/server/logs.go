@@ -167,10 +167,9 @@ func (s *Server) runLogWriter(ctx context.Context) {
 				var raw []byte
 				if attrs != nil {
 					raw, _ = json.Marshal(attrs)
+					raw = storableJSON(raw)
 				}
-				// Postgres text cannot hold NUL bytes or invalid UTF-8 sequences.
-				msg = strings.ToValidUTF8(strings.ReplaceAll(msg, "\x00", ""), "")
-				pending = append(pending, []any{l.TS, env, svc, dep, l.Replica, l.Stream, level, msg, raw})
+				pending = append(pending, []any{l.TS, env, svc, dep, l.Replica, l.Stream, level, storable(msg), raw})
 				dirty[logKey{serviceID: svc, environmentID: env}] = struct{}{}
 			}
 			if len(pending) >= 2000 {

@@ -117,8 +117,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 
 - **On the left, where you are**, as a path of names. The logo leads to all projects and an earlier
   name back to its thing. The last name is a menu of what else is here: other projects, the other
-  services. A workspace's name stands first once there is a second workspace or another person, and is a
-  menu only where there is another workspace to go to or an invitation; the environment stands after the
+  services. The workspace's name stands only at home, once there is a second workspace or another person, and
+  is a menu only where there is another workspace to go to or an invitation; the environment stands after the
   project once there is a second one.
 - **In the middle, the places** of what is open, as words. A soft ground lies under the current one
   and travels to the next. 1 to 9 choose them by the order they stand in.
@@ -137,7 +137,8 @@ logo  Storefront / api ▾     Overview  Deployments  Logs  Variables  Settings 
 called Search everywhere, never Find or Command Palette.
 
 A page under the bar is one column in the middle, 720 px wide where it is read or set, 1,120 px where
-cards or charts stand side by side, and the whole window for lines and tables.
+cards or charts stand side by side, both counted with the 32 px left free at each side, and the whole
+window for lines and tables.
 
 ### The state control
 

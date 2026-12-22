@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/servera-build/servera/internal/model"
 )
 
 // Live Activities on paired phones (ADR 0077). A phone that starts a deploy shows it on its Lock
@@ -143,7 +145,10 @@ func activityEnded(status DeploymentStatus) bool {
 
 // deploymentActivityState is the phase a deployment is in and when that phase began.
 func deploymentActivityState(dep Deployment) activityState {
-	since := dep.CreatedAt
+	since, phase := dep.CreatedAt, dep.Status
+	if phase == StatusBuilding && dep.Config.Source.Type == model.SourceImage && dep.Source.Upload == "" {
+		phase = StatusDeploying // it is fetched, not built
+	}
 	switch {
 	case slices.Contains(endedStatuses(), dep.Status) && dep.FinishedAt != nil:
 		since = *dep.FinishedAt
@@ -155,7 +160,7 @@ func deploymentActivityState(dep Deployment) activityState {
 	case dep.Status == StatusBuilding && dep.BuildStartedAt != nil:
 		since = *dep.BuildStartedAt
 	}
-	return activityState{Phase: string(dep.Status), Since: since.Unix()}
+	return activityState{Phase: string(phase), Since: since.Unix()}
 }
 
 func (s *Server) sendActivity(ctx context.Context, f followedDeployment, state activityState, ended bool) {

@@ -67,7 +67,7 @@ Three scenes, each one moved by the reader's hand and none by scrolling:
 - **Every answer is true.** What the headline and the cards say comes from the guides:
   [deleted things](../docs/guides/deleted.md), [backups](../docs/guides/backups.md),
   [high availability](../docs/guides/high-availability.md) and
-  [several servers](../docs/guides/multi-node.md), and the guides of the first visitor (a broken
+  [several servers](../docs/guides/servers.md), and the guides of the first visitor (a broken
   version) and of what an agent has to ask for. When one of them changes, change the sentence in
   `home.js`, and the same answer in `home.html`, where it stands in words for a reader without the
   script and for `index.md`.

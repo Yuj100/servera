@@ -41,9 +41,10 @@ export function OldAddresses({
   const two = prev.panel !== d.panel && prev.base !== d.base
   const both = two ? `${prev.panel} and *.${prev.base}` : prev.panel !== d.panel ? prev.panel : `*.${prev.base}`
   const them = two ? 'them' : 'it'
+  const passkeys = prev.panel !== d.panel && d.passkeys > 0 ? ` Passkeys made at ${d.panel} stop working; those from ${prev.panel} work again.` : ''
   const head = {
     list: { title: 'Old Addresses', description: `${both} still ${two ? 'answer' : 'answers'}, so nothing that uses ${them} breaks.${again ? ` Retire ${them} before you change the addresses again.` : ''}` },
-    back: { title: `Move Back to ${prev.panel !== d.panel ? prev.panel : `*.${prev.base}`}?`, description: 'Every name made since the move goes back too. The addresses in use now keep answering until you retire them.' },
+    back: { title: `Move Back to ${prev.panel !== d.panel ? prev.panel : `*.${prev.base}`}?`, description: 'Every name made since the move goes back too. The addresses in use now keep answering until you retire them.' + passkeys },
     retire: {
       title: `Retire ${two ? 'the Old Addresses' : both}?`,
       description: `${both} ${two ? 'stop' : 'stops'} answering for good${pending > 0 ? `, and ${pluralize(pending, `thing that still uses ${them} breaks`, `things that still use ${them} break`)}` : ''}. This cannot be undone.`,

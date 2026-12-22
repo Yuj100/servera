@@ -304,7 +304,7 @@ export const wasStopped = (d: Deployment) => d.status === 'removed' && d.statusD
 
 /** Its word: "Live", "Building", "Failed"; "Stopped" when a person stopped the service. An image is not built. */
 export const wordOf = (d: Deployment): Word =>
-  wasStopped(d) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && d.config.source.type === 'image' && !d.source.commit ? 'deploying' : d.status)
+  wasStopped(d) ? serviceWords.stopped : deploymentStatusInfo(d.status === 'building' && d.config.source.type === 'image' && !d.source.commit && !d.source.upload ? 'deploying' : d.status)
 
 /** What else its word leaves open: "Cancelled for a newer one", "Removed, live for 20 hr", or when it crashed. */
 export function asideOf(d: Deployment, now = Date.now()): string {

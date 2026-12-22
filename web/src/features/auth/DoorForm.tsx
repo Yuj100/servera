@@ -25,6 +25,7 @@ export function DoorForm({
   send,
   explain = troubleOf,
   trouble: from,
+  quiet,
   children,
 }: {
   fields: DoorField[]
@@ -34,11 +35,13 @@ export function DoorForm({
   explain?: (err: unknown) => Trouble | undefined | Promise<Trouble | undefined>
   /** What is wrong before anything was sent. */
   trouble?: Trouble
+  /** Another way in is tried beside the form: what was wrong with this one is not said meanwhile. */
+  quiet?: boolean
   children?: ReactNode
 }) {
   const form = useRef<HTMLFormElement>(null)
   const [troubles, setTroubles] = useState<Trouble[]>(from ? [from] : [])
-  const at = (name?: string) => troubles.find((t) => t.field === name || (!name && !fields.some((f) => f.name === t.field)))
+  const at = (name?: string) => (quiet ? undefined : troubles.find((t) => t.field === name || (!name && !fields.some((f) => f.name === t.field))))
   const show = (list: Trouble[]) => {
     setTroubles(list)
     const first = fields.find((f) => list.some((t) => t.field === f.name))

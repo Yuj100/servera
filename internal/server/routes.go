@@ -77,7 +77,7 @@ const (
 
 var declaredRoutes = slices.Concat(serviceRoutes, projectRoutes, projectToolRoutes, observabilityRoutes, workspaceRoutes,
 	registryRoutes, auditRoutes, cronRoutes, needsRoutes, accountRoutes, systemRoutes, settingsRoutes, integrationRoutes, resourceRoutes,
-	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
+	changeSetRoutes, envSyncRoutes, domainRoutes, poolingRoutes, bucketCORSRoutes, signInRoutes, passkeyRoutes, scimRoutes, sleepRoutes, deletionRoutes, approvalRoutes,
 	publicVariableRoutes, planRoutes)
 
 var serviceRoutes = []route{
@@ -172,7 +172,7 @@ var serviceRoutes = []route{
 		Request: serviceEnvParams{}, Response: []Backup{}, Handler: (*Server).listBackups},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/backups", Access: accessMember, NoAsk: onlyAdds,
 		Description: "Starts a background backup, or returns the completed backup with wait=true. Of an app each volume gets its own; wait=true returns the first of them, or the first that failed.",
-		Request:     createBackupParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
+		Request:     createBackupParams{}, Response: startedBackupResponse{}, Status: http.StatusAccepted,
 		AlternateStatus: http.StatusCreated, AlternateResponse: Backup{}, Handler: (*Server).createBackup},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/import-data", Access: accessAdmin, Ask: askImportData,
 		Description: "Replaces the database with a copy from a connection URL after taking a safety backup.",
@@ -211,11 +211,12 @@ var serviceRoutes = []route{
 	// Point-in-time recovery and restore drills.
 	{Method: http.MethodPost, Path: "/services/{serviceID}/base-backups", Access: accessMember, NoAsk: onlyAdds,
 		Description: "Starts a Postgres base backup in the background. With wait=true, waits for the backup record.",
-		Request:     serviceWaitParams{}, Response: pendingResponse{}, Status: http.StatusAccepted,
+		Request:     serviceWaitParams{}, Response: startedBackupResponse{}, Status: http.StatusAccepted,
 		AlternateResponse: Backup{}, AlternateStatus: http.StatusCreated, Handler: (*Server).createBaseBackup},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/pitr", Access: accessAdmin, NoAsk: onlyAdds,
-		Description: "Restores a database into a new service at the requested time.",
-		Request:     pitrRequest{}, Response: Service{}, Status: http.StatusCreated, Handler: (*Server).pitr},
+		Description: "Restores a database into a new service at the requested time. With wait=false it is answered at once, and restore in the service's recovery says how it goes and which service it made.",
+		Request:     pitrRequest{}, Response: Service{}, Status: http.StatusCreated,
+		AlternateStatus: http.StatusAccepted, AlternateResponse: restoreStarted{}, Handler: (*Server).pitr},
 	{Method: http.MethodPost, Path: "/services/{serviceID}/use-instead", Access: accessMember, NoAsk: changesBack,
 		Description: "Points the services that use the database this one was restored from to this one. Only their variables change: each uses it from its next deployment.",
 		Request:     serviceEnvParams{}, Response: repointed{}, Handler: (*Server).useInstead},

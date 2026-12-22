@@ -271,7 +271,7 @@ func TestAskingRoutesHold(t *testing.T) {
 		"POST /backups/{backupID}/restore": {{"/backups/" + backup.ID.String() + "/restore", "", "restore a backup over postgres in shop / production"}},
 		"POST /services/{serviceID}/import-data": {
 			{db + "/import-data" + env, `{"sourceUrl":"postgres://u:hunter2@old.example.com/app"}`, "copy another database over postgres in shop / production"}},
-		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the off-site copy over assets in shop / production"}},
+		"POST /services/{serviceID}/bucket/restore": {{"/services/" + f.bucket.ID.String() + "/bucket/restore" + env, "", "restore the copy kept elsewhere over assets in shop / production"}},
 		"POST /services/{serviceID}/bucket/mirror": {
 			{"/services/" + f.bucket.ID.String() + "/bucket/mirror" + env + "&asIs=true", "", "take what is missing from assets in shop / production out of its backup"}},
 		"POST /projects/{projectID}/migration/copy":     {{project + "/migration/copy" + env, `{}`, "copy the data from Railway again over shop / production"}},

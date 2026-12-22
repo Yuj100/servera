@@ -20,6 +20,7 @@ type RestoreState struct {
 	Error      string     `json:"error,omitempty"`
 	Short      bool       `json:"short,omitempty" description:"A part of the database's log is missing: the new database ends before the moment chosen."`
 	Reached    *time.Time `json:"reached,omitempty" description:"The last change the new database holds then, when that is known."`
+	ServiceID  *uuid.UUID `json:"serviceId,omitempty" description:"The new database a restore to a moment made, once it is there."`
 }
 
 // restores remembers, per service and environment, the restore that runs or ran last.
@@ -37,27 +38,47 @@ var errDataComing = conflictError{errors.New("its data is still being restored: 
 // run does a restore as the only one of its service, to its end: who asked for it can leave, and
 // a proxy can give up waiting, without leaving a database half restored.
 func (rs *restores) run(ctx context.Context, serviceID, envID uuid.UUID, kind string, to *time.Time, do func(context.Context) error) error {
+	finish, err := rs.begin(serviceID, envID, kind, to)
+	if err != nil {
+		return err
+	}
+	return finish(ctx, do)
+}
+
+// begin notes that a restore runs, or refuses it while another does; what it returns then does it.
+func (rs *restores) begin(serviceID, envID uuid.UUID, kind string, to *time.Time) (func(context.Context, func(context.Context) error) error, error) {
 	key := serviceID.String() + "/" + envID.String()
 	st := &RestoreState{Kind: kind, To: to, StartedAt: time.Now().UTC()}
 	rs.mu.Lock()
 	if cur := rs.by[key]; cur != nil && cur.FinishedAt == nil {
 		rs.mu.Unlock()
-		return errRestoring
+		return nil, errRestoring
 	}
 	if rs.by == nil {
 		rs.by = map[string]*RestoreState{}
 	}
 	rs.by[key] = st
 	rs.mu.Unlock()
-	err := do(context.WithoutCancel(ctx))
-	now := time.Now().UTC()
+	return func(ctx context.Context, do func(context.Context) error) error {
+		err := do(context.WithoutCancel(ctx))
+		now := time.Now().UTC()
+		rs.mu.Lock()
+		st.FinishedAt = &now
+		if err != nil {
+			st.Error = err.Error()
+		}
+		rs.mu.Unlock()
+		return err
+	}, nil
+}
+
+// made notes which database the restore that runs has made.
+func (rs *restores) made(serviceID, envID, database uuid.UUID) {
 	rs.mu.Lock()
-	st.FinishedAt = &now
-	if err != nil {
-		st.Error = err.Error()
+	defer rs.mu.Unlock()
+	if st := rs.by[serviceID.String()+"/"+envID.String()]; st != nil && st.FinishedAt == nil {
+		st.ServiceID = &database
 	}
-	rs.mu.Unlock()
-	return err
 }
 
 // short notes of the restore that runs that it cannot go up to its moment, but only to reached.

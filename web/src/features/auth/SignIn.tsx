@@ -9,10 +9,11 @@ import { DoorForm } from './DoorForm'
 import { LockedOut } from './LockedOut'
 import { SecondStep } from './SecondStep'
 import { SignInButtons } from './SignInButtons'
+import { usePasskey } from './usePasskey'
 import { checkEmail, checkPassword, troubleOf } from './words'
 
 /**
- * Sign in: the password or an identity provider, then, for an account that asks for it, a code (ADR 0034).
+ * Sign in: the password, a passkey or an identity provider, then, for an account that asks for it, a code (ADR 0034).
  * It is a page of its own (LoginPage), and stands over one whose session ended (app/SignInAgain.tsx).
  */
 export function SignIn({
@@ -64,6 +65,10 @@ export function SignIn({
     })
   }
 
+  const providersOnly = options.data?.providersOnly ?? false
+  const form = options.isFetched && !other && !forgot && !challenge && (!providersOnly || password)
+  const passkey = usePasskey({ origin: options.data?.passkeyOrigin, shown: form, onSignedIn: signedIn })
+
   if (!options.isFetched || other) return <AuthLayout />
   if (forgot) return <LockedOut lost="password" email={email} onBack={() => setForgot(false)} />
   if (challenge) {
@@ -79,14 +84,14 @@ export function SignIn({
       />
     )
   }
-  const providersOnly = options.data?.providersOnly ?? false
   return (
     <AuthLayout title="Sign In to Servera" line={line}>
-      <div className="flex flex-col gap-5">
-        {(!providersOnly || password) && (
+      <div className="flex flex-col gap-5" onSubmit={passkey.quiet}>
+        {form && (
           <DoorForm
+            quiet={passkey.busy || !!passkey.trouble}
             fields={[
-              { name: 'email', label: 'Email', type: 'email', autoComplete: 'username', autoFocus: !email, defaultValue: email, check: checkEmail },
+              { name: 'email', label: 'Email', type: 'email', autoComplete: passkey.works ? 'username webauthn' : 'username', autoFocus: !email, defaultValue: email, check: checkEmail },
               { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password', autoFocus: !!email, check: checkPassword },
             ]}
             button="Sign In"
@@ -104,9 +109,21 @@ export function SignIn({
           />
         )}
         {!(providersOnly && password) && <SignInButtons redirect={redirect} auto={auto} beside={beside} />}
-        {providersOnly && (
-          <div className="flex justify-center">
-            <QuietButton onClick={() => setPassword(!password)}>{password ? 'Back' : 'Use a Password'}</QuietButton>
+        {(providersOnly || passkey.works) && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex justify-center gap-4">
+              {passkey.works && (
+                <QuietButton busy={passkey.busy} onClick={() => void passkey.press()}>
+                  Use a Passkey
+                </QuietButton>
+              )}
+              {providersOnly && <QuietButton onClick={() => setPassword(!password)}>{password ? 'Back' : 'Use a Password'}</QuietButton>}
+            </div>
+            {passkey.trouble && (
+              <p role="alert" className="text-center text-caption text-balance text-danger">
+                {passkey.trouble}
+              </p>
+            )}
           </div>
         )}
       </div>

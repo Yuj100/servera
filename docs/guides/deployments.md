@@ -1,13 +1,12 @@
 # Deployments
 
-A service's **Deployments** lists everything that was deployed, newest first: the commit's subject,
-the image, or the note its changes were deployed with ([changes](changes.md)). Where the code is the
-one that ran before, it is called by what it changed, such as `Port 9999` or `GREETING added`. A
-[function](functions.md) has no commit, so it is what changed in its files, such as `index.ts +3
-−1`. The live one has a green dot, one on its way says what it is doing and for how long, or what it
-waits for, and one that failed says why, in red until a newer one is live; one that was [held
-back](first-visitor.md) says it in amber. Where the same commit or image was deployed by several
-people, or in several ways, its rows also say by whom.
+A service's **Deployments** lists everything that was deployed, newest first, and is where an older
+one is put back. Each is called by its commit's subject, its image, or the note its changes were deployed
+with ([changes](changes.md)); where the code is the one that ran before, by what it changed: `Port 9999`,
+`GREETING added`, or `index.ts +3 −1` for a [function](functions.md).
+
+The live one has a green dot. One that failed says why, in red until a newer one is live; one that was
+[held back](first-visitor.md) says it in amber.
 
 ## One deployment
 
@@ -33,6 +32,7 @@ What the ⋯ menu offers depends on the deployment:
 | --- | --- | --- |
 | **Redeploy**, for the live one and one that failed | this deployment's | today's |
 | **Put This One Back**, for one that was live before | this deployment's | as they were |
+| **Deploy Anyway**, for one that was [held back](first-visitor.md#deploy-it-anyway) | this deployment's | its settings, today's variables |
 | **Deploy Latest Commit**, where a push does not deploy by itself | the newest of the branch | today's |
 
 **Put This One Back** takes the service back whole: its settings and its own variables are the saved

@@ -25,13 +25,15 @@ you, and a way back for a week from every delete.
   ([guide](docs/guides/deleted.md#how-long))
 - **Only a project admin can lower what backups keep, or change what a database runs.** A script or
   an agent that did it with a member's token needs one that an admin makes, with **Full**.
-- **A token made in the dashboard starts with Deploy.** Until now it could do everything you can: that is
-  **Same as yours**. The tokens you have stay as they are.
+- **The tokens you have stay as they are, and do not ask first.** To have your agent ask, sign its command
+  line in again (`servera login`), or choose **Ask First** in its menu under **Agents and Tokens**. A new
+  token made in the dashboard starts with **Deploy**; what it was until now is **Same as yours**.
 - **A new notification channel is told only of problems.** The deployments that go well come with
   **Everything**. The channels you have stay as they are.
 - **An app from an image that declares its data folder gets a volume there** with its next deployment, when
   it never had one. The volume is empty. What the container holds now is not in it: copy out what you need
   first (`servera service files download`).
+- **Updating restarts the edge once on each server**, for its new image.
 
 ### Added
 
@@ -65,6 +67,9 @@ you, and a way back for a week from every delete.
   domain that does not open, a disk that will be full on Thursday, a backup that failed. Each row leads
   to where it is mended, and leaves by itself. `servera status` shows it in any folder.
   ([guide](docs/guides/needs.md))
+- **Sign in with a passkey.** A fingerprint, a face or a PIN instead of the password and the code: the browser
+  suggests it in the email field. Add one in Settings → You. Your password stays.
+  ([guide](docs/guides/account-security.md#passkeys))
 - **Projects you recognise by their shape.** A project's card is a small picture of its map. On the map,
   a light travels around a service that builds, with the time beside it, and a card shows the requests
   of the last hour as a pale shape.
@@ -96,15 +101,14 @@ you, and a way back for a week from every delete.
   the password to copy. ([guide](docs/guides/template-sign-in.md))
 - **A terminal you can use on a phone.** A row above the keyboard has Escape, Tab, Control and the arrows.
   A screen reader can read its lines, and a service that sleeps stays awake while it is open.
-
 - **An image brings its volume along.** An image that says where it keeps its data, such as Uptime Kuma,
   gets a volume there with its next deployment, backed up like any other. Until now every deployment
   emptied it. ([guide](docs/guides/volumes.md))
 - **A name after a command** is the service it is about: `servera restart api`, also for `down`,
   `redeploy`, `service delete` and `project delete`. The first characters of an ID are enough.
+- `servera backup download` writes a backup's file, and takes a broken connection up where it broke.
 - `--skip-final-backup`, and `skipFinalBackup` for agents: delete a database that can no longer be backed
   up, as the dashboard can.
-
 - **A new token for a Git server**, before the old one expires: **Replace Token…** in its menu under
   Settings → Sources. Its webhooks and workspaces stay. ([guide](docs/guides/git-servers.md))
 - **Remove the email server** at the foot of its dialog, once no channel sends emails.
@@ -145,10 +149,10 @@ you, and a way back for a week from every delete.
 - **`servera redeploy` waits until the deployment is live.** It exits with 1 when it is not, and
   `--detach` returns at once. The agent tools that deploy wait too, for up to 50 seconds.
 - `servera templates` lists what the dashboard offers, apps and databases, with the command that adds it.
-  Its `--json` has other field names than before.
+  Its `--json` has other field names than before; every other command keeps the ones it had.
 - **The command line, the messages and the guides speak as the dashboard does.** A deployment is Live, not
   `active`, a server is no node, and a failure says "It was not running on its server" instead of what
-  Docker answered. Old command names still work, and `--json` is unchanged.
+  Docker answered. Old command names still work.
 
 ### Fixed
 
@@ -157,17 +161,31 @@ you, and a way back for a week from every delete.
 - **An open page showed everything as fine** while Servera did not answer. It says so within a second or
   two, and catches up when Servera is back.
 - **No visitor's request is lost to a deploy.** Each time the edge loaded its routes, with every deploy
-  and every domain, a busy server dropped a few requests that had just arrived. The edge image goes to
-  `2.11.9-4`: updating restarts the edge on each server once.
+  and every domain, a busy server dropped a few requests that had just arrived.
 - **The command line stopped, restarted or deleted the wrong service.** A name after a command that did not
   expect one was ignored, and the linked service was meant. It is taken as the name now, or refused.
+- **A program that prints a zero byte no longer leaves things unfinished:** a deployment that never ended, a
+  cron run that ran for ever, and logs of other services that were lost with the line.
+- **A bucket was Online on the map also when its storage did not answer.** It says Cannot reach then, and the
+  list of what needs you has it.
+- **`servera logs` marks what the dashboard marks,** as an error or a warning, and keeps a stack trace whole
+  when another service wrote in between. `--json` says the level of each line.
+- **An app that closes well stayed down after its server was restarted,** when its restart policy was On
+  failure: Docker starts only what ended with an error. It comes back with its server now. A job that had done
+  its work is no longer called crashed after a restart, and a web app that ended by itself is no longer called
+  online.
+- **A function answered 502 for minutes after an update of its server,** until another service's image had
+  been pulled, and one that slept meanwhile did not wake.
+- **A restore could fill the server's disk**, and with it stop every database there; so could the weekly test
+  restore. Now one that does not fit is refused, and one that turns out larger is stopped in time.
+- **A large backup made from the command line** was broken off after ten minutes, or when a proxy gave up
+  waiting, and one that failed was said to be "Backed up". Backups, restores and test restores now go on
+  by themselves, and the command says how they ended.
 - **Two services of a project with one name.** The command line and agents took the first. A name that is
   taken is refused, and between two that share one already you are asked which.
-- **Two people changing the settings of one service at once** undid each other's change without a word.
 - **A container that Docker could not start** made its deployment wait for minutes and then blamed the
   app's health. It fails at once and says what Docker said.
 - **An app without an address** when it needed a while before it answered for the first time.
-- **Put back, but not started,** when Servera itself restarted at that moment.
 - **An app that listens on another port** than its address leads to says so on its Overview, with the port it
   does listen on, and **Use Port 3000** mends it.
 - **Put This One Back** takes back the variables and the saved settings too, so the next deploy does not
@@ -193,8 +211,8 @@ you, and a way back for a week from every delete.
   reached.
 - **Changes that nobody was told of.** Setting the overlap to 0, letting a function scale to zero and adding
   a volume to a running service now wait for a deploy like any other change, and can be discarded.
-- **Settings that undid each other.** Adding an extension to a PostgreSQL database no longer turns its
-  connection pooling off, and two settings that change at the same moment both stay.
+- **Settings that undid each other.** When two people change one service at the same moment, both changes
+  stay, and adding an extension to a PostgreSQL database no longer turns its connection pooling off.
 - **Pages that hung while Servera or the network was away.** The dashboard says that it cannot reach
   Servera and opens the page when it is back. What you press without a network is refused at once,
   not done hours later.
@@ -209,11 +227,6 @@ you, and a way back for a week from every delete.
 - **An update waits for a cron run**, which it would have broken off, and two presses start only one update.
 - **A server that did not follow an update** was counted like one that did. Its reason is there while the
   others go on.
-
-### Upgrade notes
-
-- The tokens you have keep working as they did, your agent's too: they do not ask. Sign its command line in
-  again (`servera login`) to have it ask first, or choose **Ask First** in its menu under **Agents and Tokens**.
 
 ## v0.1.0-rc.41 (2026-12-21)
 

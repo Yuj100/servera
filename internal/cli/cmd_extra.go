@@ -196,28 +196,37 @@ func apiCmd() *cobra.Command {
 			}
 			method := strings.ToUpper(args[0])
 			path := "/" + strings.TrimPrefix(strings.TrimPrefix(args[1], "/api/v1"), "/")
-			var body io.Reader
+			var in []byte
+			ct := ""
 			if len(args) == 3 {
-				raw := []byte(args[2])
+				in, ct = []byte(args[2]), "application/json"
 				if args[2] == "-" {
-					if raw, err = io.ReadAll(os.Stdin); err != nil {
+					if in, err = io.ReadAll(os.Stdin); err != nil {
 						return err
 					}
 				}
-				if !json.Valid(raw) {
+				if !json.Valid(in) {
 					return errors.New("JSON_BODY is not valid JSON")
 				}
-				body = bytes.NewReader(raw)
 			}
-			ct := ""
-			if body != nil {
-				ct = "application/json"
+			var resp *http.Response
+			for {
+				var body io.Reader
+				if ct != "" {
+					body = bytes.NewReader(in)
+				}
+				if resp, err = cl.req(cmd.Context(), method, path, body, ct); err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				held := heldFor(resp)
+				if held == "" {
+					break
+				}
+				if err := cl.waitForYes(cmd.Context(), held); err != nil {
+					return err
+				}
 			}
-			resp, err := cl.req(cmd.Context(), method, path, body, ct)
-			if err != nil {
-				return err
-			}
-			defer resp.Body.Close()
 			raw, _ := io.ReadAll(resp.Body)
 			var pretty bytes.Buffer
 			if json.Indent(&pretty, raw, "", "  ") == nil {

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/tls"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"net"
@@ -14,19 +15,56 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// Database tools run SQL through psql inside the database container (over the same exec
-// channel as `servera connect`), so no port has to be exposed and nothing is installed locally.
+// Database tools need no open port and nothing installed here. What only reads goes through the
+// server's read-only queries; what changes something runs in psql inside the database's container, over
+// the same channel as `servera connect`, and waits for a person's yes there (ADR 0108).
 
 // psqlCmd reads SQL from stdin and prints CSV; it stops at the first error.
 var psqlCmd = []string{"sh", "-c", `PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -q -v ON_ERROR_STOP=1 --csv`}
 
-func runSQL(ctx context.Context, tg *target, sql string) (string, error) {
+func needPostgres(tg *target) error {
 	if tg.service.Service.Template != "postgres" {
-		return "", fmt.Errorf("%s is not a Postgres database (these tools support Postgres)", tg.service.Service.Name)
+		return fmt.Errorf("%s is not a Postgres database (these tools support Postgres)", tg.service.Service.Name)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	out, errOut, code, err := execCapture(ctx, tg, psqlCmd, []byte(sql))
+	return nil
+}
+
+// readSQL runs queries that change nothing and prints each result as CSV, one after the other.
+func readSQL(ctx context.Context, tg *target, queries ...string) (string, error) {
+	if err := needPostgres(tg); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for _, sql := range queries {
+		var res struct {
+			Columns []string    `json:"columns"`
+			Rows    [][]*string `json:"rows"`
+		}
+		if err := tg.client.Do(ctx, http.MethodPost, "/services/"+tg.service.Service.ID+"/database/query"+tg.envQ(), map[string]string{"query": sql}, &res); err != nil {
+			return "", err
+		}
+		w := csv.NewWriter(&out)
+		_ = w.Write(res.Columns)
+		for _, r := range res.Rows {
+			line := make([]string, len(r))
+			for i, v := range r {
+				if v != nil {
+					line[i] = *v
+				}
+			}
+			_ = w.Write(line)
+		}
+		w.Flush()
+	}
+	return out.String(), nil
+}
+
+// runSQL runs statements that change something.
+func runSQL(ctx context.Context, tg *target, sql string) (string, error) {
+	if err := needPostgres(tg); err != nil {
+		return "", err
+	}
+	out, errOut, code, err := execCapture(ctx, tg, 2*time.Minute, psqlCmd, []byte(sql))
 	if err != nil {
 		return "", err
 	}
@@ -88,20 +126,19 @@ func registerDatabaseTools(s *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return runSQL(ctx, tg, `
+		return readSQL(ctx, tg, `
 SELECT 'database_size' AS metric, pg_size_pretty(pg_database_size(current_database())) AS value
 UNION ALL SELECT 'version', current_setting('server_version')
 UNION ALL SELECT 'connections', (SELECT count(*) FROM pg_stat_activity)::text || ' / ' || current_setting('max_connections')
 UNION ALL SELECT 'cache_hit_ratio', coalesce(round(100.0 * sum(blks_hit) / nullif(sum(blks_hit) + sum(blks_read), 0), 2)::text || '%', 'n/a') FROM pg_stat_database WHERE datname = current_database()
 UNION ALL SELECT 'transactions_committed', xact_commit::text FROM pg_stat_database WHERE datname = current_database()
-UNION ALL SELECT 'deadlocks', deadlocks::text FROM pg_stat_database WHERE datname = current_database();
+UNION ALL SELECT 'deadlocks', deadlocks::text FROM pg_stat_database WHERE datname = current_database()`, `
 SELECT schemaname || '.' || relname AS table, n_live_tup AS rows, n_dead_tup AS dead_rows,
        pg_size_pretty(pg_total_relation_size(relid)) AS total_size, last_autovacuum
-FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 15;
+FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 15`, `
 SELECT pid, state, now() - query_start AS running_for, left(query, 200) AS query
 FROM pg_stat_activity WHERE state <> 'idle' AND pid <> pg_backend_pid() AND now() - query_start > interval '5 seconds'
-ORDER BY query_start LIMIT 10;
-`)
+ORDER BY query_start LIMIT 10`)
 	}, readOnly)
 
 	tool(s, "list-database-indexes", "Indexes of a Postgres database with size and how often each is used.", func(ctx context.Context, in serviceIn) (any, error) {
@@ -109,12 +146,11 @@ ORDER BY query_start LIMIT 10;
 		if err != nil {
 			return nil, err
 		}
-		return runSQL(ctx, tg, `
+		return readSQL(ctx, tg, `
 SELECT s.schemaname || '.' || s.relname AS table, s.indexrelname AS index, s.idx_scan AS scans,
        pg_size_pretty(pg_relation_size(s.indexrelid)) AS size, i.indexdef AS definition
 FROM pg_stat_user_indexes s JOIN pg_indexes i ON i.schemaname = s.schemaname AND i.indexname = s.indexrelname
-ORDER BY s.schemaname, s.relname, s.indexrelname;
-`)
+ORDER BY s.schemaname, s.relname, s.indexrelname`)
 	}, readOnly)
 
 	type createIndexIn struct {
@@ -196,7 +232,7 @@ ORDER BY s.schemaname, s.relname, s.indexrelname;
 		if err != nil {
 			return nil, err
 		}
-		return runSQL(ctx, tg, `SELECT name, default_version, installed_version, left(comment, 100) AS comment FROM pg_available_extensions ORDER BY installed_version IS NULL, name;`)
+		return readSQL(ctx, tg, `SELECT name, default_version, installed_version, left(comment, 100) AS comment FROM pg_available_extensions ORDER BY installed_version IS NULL, name`)
 	}, readOnly)
 
 	type extIn struct {
@@ -251,7 +287,7 @@ ORDER BY s.schemaname, s.relname, s.indexrelname;
 		if err != nil {
 			return nil, err
 		}
-		return runSQL(ctx, tg, `
+		return readSQL(ctx, tg, `
 SELECT 'table without primary key' AS finding, n.nspname || '.' || c.relname AS object, '' AS detail
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%'
@@ -275,8 +311,7 @@ SELECT 'idle in transaction', pid::text, 'for ' || (now() - state_change)::text
 FROM pg_stat_activity WHERE state = 'idle in transaction' AND now() - state_change > interval '1 minute'
 UNION ALL
 SELECT 'connection pressure', current_database(), count(*) || ' of ' || current_setting('max_connections')
-FROM pg_stat_activity HAVING count(*) > 0.8 * current_setting('max_connections')::int;
-`)
+FROM pg_stat_activity HAVING count(*) > 0.8 * current_setting('max_connections')::int`)
 	}, readOnly)
 }
 

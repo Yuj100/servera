@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -81,8 +80,8 @@ func tool[In any](s *mcp.Server, name, desc string, h handler[In], annotations .
 			a(t.Annotations)
 		}
 	}
-	mcp.AddTool(s, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		out, err := h(ctx, in)
+	mcp.AddTool(s, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		out, err := h(withCaller(ctx, mcpCaller(ctx, req)), in)
 		if err != nil {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil, nil
 		}
@@ -124,6 +123,8 @@ func NewMCPServer() *mcp.Server {
 		Instructions: "Use these tools to deploy, inspect and operate apps and databases on a self-hosted Servera installation. " +
 			"Targets default to the project/environment/service linked to the working directory (`servera link`). " +
 			"Confirm with the user before destructive tools (delete-*, restore-*, stop-service). " +
+			"What would lose data or open it to strangers then waits, inside the tool, for a person's yes in Servera: up to 10 minutes. " +
+			"If it is refused, stop: do not look for another way to the same end. " +
 			"When the person wants something to run on a particular machine (their Mac, a home server, one that costs nothing), " +
 			"pass its name as `server` to create-service, deploy-template or deploy-directory (list-nodes shows the servers): " +
 			"it then runs there from the start, never on another server first.",
@@ -1183,9 +1184,7 @@ func NewMCPServer() *mcp.Server {
 		if in.Timeout <= 0 {
 			in.Timeout = 120
 		}
-		ctx, cancel := context.WithTimeout(ctx, time.Duration(in.Timeout)*time.Second)
-		defer cancel()
-		stdout, stderr, code, err := execCapture(ctx, tg, in.Command)
+		stdout, stderr, code, err := execCapture(ctx, tg, time.Duration(in.Timeout)*time.Second, in.Command)
 		if err != nil {
 			return nil, err
 		}
@@ -1449,7 +1448,7 @@ func uploadArchive(ctx context.Context, tg *target, archive []byte, message stri
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+tg.client.Token)
+	tg.client.sign(ctx, req.Header)
 	req.Header.Set("Content-Type", "application/gzip")
 	req.Header.Set("X-Content-SHA256", hex.EncodeToString(sum[:]))
 	req.Header.Set("X-Servera-Message", message)
@@ -1511,26 +1510,17 @@ func waitDeployment(ctx context.Context, cl *Client, depID string) (any, error) 
 	}
 }
 
-// execCapture runs a non-interactive command in a service container and collects its output.
-func execCapture(ctx context.Context, tg *target, command []string, stdin ...[]byte) (string, string, int, error) {
+// execCapture runs a non-interactive command in a service container and collects its output. The
+// command may take as long as limit; a yes it has to wait for first does not count.
+func execCapture(ctx context.Context, tg *target, limit time.Duration, command []string, stdin ...[]byte) (string, string, int, error) {
 	raw, _ := json.Marshal(command)
-	params := url.Values{"environment": {tg.env.ID}, "mode": {"cmd"}, "cmd": {string(raw)}, "tty": {"0"}}
-	u := strings.Replace(tg.client.URL, "http", "ws", 1) + "/api/v1/services/" + tg.service.Service.ID + "/exec?" + params.Encode()
-	ws, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tg.client.Token}}})
+	ws, err := dialExec(ctx, tg, url.Values{"mode": {"cmd"}, "cmd": {string(raw)}, "tty": {"0"}})
 	if err != nil {
-		if resp != nil && resp.Body != nil {
-			body, _ := io.ReadAll(resp.Body)
-			var e struct {
-				Error string `json:"error"`
-			}
-			if json.Unmarshal(body, &e) == nil && e.Error != "" {
-				return "", "", 0, errors.New(e.Error)
-			}
-		}
 		return "", "", 0, err
 	}
-	ws.SetReadLimit(16 << 20)
 	defer ws.CloseNow()
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	for _, in := range stdin {
 		if err := wsjson.Write(ctx, ws, execMsg{Type: "stdin", Data: base64.StdEncoding.EncodeToString(in)}); err != nil {
 			return "", "", 0, err
@@ -1538,7 +1528,7 @@ func execCapture(ctx context.Context, tg *target, command []string, stdin ...[]b
 	}
 	_ = wsjson.Write(ctx, ws, execMsg{Type: "eof"})
 	var stdout, stderr bytes.Buffer
-	const limit = 256 << 10
+	const keep = 256 << 10
 	for {
 		var m execMsg
 		if err := wsjson.Read(ctx, ws, &m); err != nil {
@@ -1551,8 +1541,8 @@ func execCapture(ctx context.Context, tg *target, command []string, stdin ...[]b
 			if m.Type == "stderr" {
 				buf = &stderr
 			}
-			if buf.Len() < limit {
-				buf.Write(data[:min(len(data), limit-buf.Len())])
+			if buf.Len() < keep {
+				buf.Write(data[:min(len(data), keep-buf.Len())])
 			}
 		case "exit":
 			return stdout.String(), stderr.String(), m.Code, nil

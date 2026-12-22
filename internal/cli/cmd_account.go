@@ -81,7 +81,15 @@ func deviceLogin(ctx context.Context, base string, browserless bool) (string, er
 		Interval   int    `json:"interval"`
 		ExpiresIn  int    `json:"expiresIn"`
 	}
-	if err := anon.Do(ctx, http.MethodPost, "/cli/login", map[string]string{"client": host}, &start); err != nil {
+	// The approval page offers to limit an agent to the project linked here (ADR 0108).
+	in := map[string]string{"client": host, "agent": agentName(ctx)}
+	if cfg, err := LoadConfig(); err == nil && cfg.URL == base {
+		wd, _ := os.Getwd()
+		if link, _, ok := cfg.LinkFor(wd); ok {
+			in["projectId"] = link.ProjectID
+		}
+	}
+	if err := anon.Do(ctx, http.MethodPost, "/cli/login", in, &start); err != nil {
 		return "", fmt.Errorf("cannot reach %s: %w", base, err)
 	}
 	var wait *tui.Live

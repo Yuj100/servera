@@ -128,33 +128,57 @@ func (c *Client) req(ctx context.Context, method, path string, body io.Reader, c
 	if err != nil {
 		return nil, err
 	}
-	if c.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Token)
-	}
+	c.sign(ctx, req.Header)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("User-Agent", "servera-cli")
 	return c.HTTP.Do(req)
 }
 
-// Do sends a JSON request and decodes a JSON response into out (if not nil).
+// Do sends a JSON request and decodes a JSON response into out (if not nil). A call that needs a
+// person's yes waits for it and is then sent again as it was (ADR 0108).
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
+	var raw []byte
 	ct := ""
 	if in != nil {
-		raw, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if raw, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body, ct = bytes.NewReader(raw), "application/json"
+		ct = "application/json"
 	}
+	for {
+		held, err := c.once(ctx, method, path, raw, ct, out)
+		if held == "" {
+			return err
+		}
+		if err := c.waitForYes(ctx, held); err != nil {
+			return err
+		}
+	}
+}
+
+// once sends a request once. held names the question when it waits for a person instead.
+func (c *Client) once(ctx context.Context, method, path string, body []byte, contentType string, out any) (held string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	resp, err := c.req(ctx, method, path, body, ct)
-	if err != nil {
-		return err
+	var r io.Reader
+	if contentType != "" {
+		r = bytes.NewReader(body)
 	}
+	resp, err := c.req(ctx, method, path, r, contentType)
+	if err != nil {
+		return "", err
+	}
+	if held = heldFor(resp); held != "" {
+		resp.Body.Close()
+		return held, nil
+	}
+	return "", readJSON(resp, out)
+}
+
+// readJSON takes an answer: its JSON into out, or the server's words as an APIError.
+func readJSON(resp *http.Response, out any) error {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if resp.StatusCode >= 300 {

@@ -17,6 +17,7 @@ type apiToken struct {
 	CreatedAt  string   `json:"createdAt"`
 	LastUsedAt *string  `json:"lastUsedAt"`
 	ExpiresAt  *string  `json:"expiresAt"`
+	Asks       bool     `json:"asks"`
 }
 
 func tokenCmd() *cobra.Command {
@@ -37,7 +38,7 @@ func tokenCmd() *cobra.Command {
 		if asJSON {
 			return printJSON(ts)
 		}
-		rows := [][]string{{dim("ID"), dim("NAME"), dim("SCOPE"), dim("LAST USED"), dim("EXPIRES")}}
+		rows := [][]string{{dim("ID"), dim("NAME"), dim("SCOPE"), dim("ASKS FIRST"), dim("LAST USED"), dim("EXPIRES")}}
 		for _, t := range ts {
 			scope := "full access"
 			if t.Role != nil || t.Projects != nil {
@@ -58,12 +59,17 @@ func tokenCmd() *cobra.Command {
 			if t.ExpiresAt != nil {
 				exp = (*t.ExpiresAt)[:10]
 			}
-			rows = append(rows, []string{t.ID[:8], t.Name, scope, last, exp})
+			asks := "no"
+			if t.Asks {
+				asks = "yes"
+			}
+			rows = append(rows, []string{t.ID[:8], t.Name, scope, asks, last, exp})
 		}
 		table(rows)
 		return nil
 	}}
 	create := &cobra.Command{Use: "create NAME", Short: "Create a token; restrict it with --project, --role and --expires-in", Args: cobra.ExactArgs(1),
+		Long: "What would lose data or open it to strangers waits for a person's yes when this token asks for it. A token that only deploys apps never waits.\nOnly a person can turn that off, in the dashboard.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cl, err := apiClient()
 			if err != nil {
